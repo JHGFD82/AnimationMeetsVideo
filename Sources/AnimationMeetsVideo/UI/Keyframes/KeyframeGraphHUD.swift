@@ -330,7 +330,18 @@ final class KeyframeGraphHUDs {
         case .graphs(let id): links.removeValue(forKey: id)
         case .designer(let key): designerFocus.removeValue(forKey: key)
         }
+        // The keys are only for panels; the next one to open listens again.
+        // Kept, every editor that had opened one left a monitor that ran on
+        // each key press for the rest of the session (code-review-notes.md,
+        // F130).
+        if panels.isEmpty, let spaceMonitor {
+            NSEvent.removeMonitor(spaceMonitor)
+            self.spaceMonitor = nil
+        }
     }
+
+    /// Whether the panels' key monitor is installed, for a test.
+    var isListeningForKeys: Bool { spaceMonitor != nil }
 
     private func title(of subject: Subject) -> String {
         switch subject {

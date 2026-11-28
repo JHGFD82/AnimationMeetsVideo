@@ -120,6 +120,14 @@ final class BeatClickPlayer {
         ]
     }
 
+    /// Block observers stay with the notification center until removed:
+    /// each player made left three, one of them called for every player
+    /// item's jumps in the app (code-review-notes.md, F130).
+    isolated deinit {
+        for token in notificationTokens { NotificationCenter.default.removeObserver(token) }
+        timer?.invalidate()
+    }
+
     /// Plays one blip now, at the current pitch and volume: a downbeat's
     /// when asked for.
     func preview(downbeat: Bool = false) {
