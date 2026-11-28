@@ -226,39 +226,57 @@ final class SpectrogramStore: @unchecked Sendable {
     private let lock = NSLock()
     private var spectrograms: [URL: Spectrogram] = [:]
     private var loading: Set<URL> = []
+    /// Counts `invalidateAll`s. A read started before one is of the file
+    /// as it was, and is dropped when it arrives (code-review-notes.md,
+    /// F128): stored, it was kept for the session, and Audio Keys made
+    /// keyframes from the replaced file's sound.
+    private var generation = 0
 
     /// The file's spectrogram, or nil while it is being read (the read
     /// starts on the first ask). One that couldn't be read is empty.
     func spectrogram(for url: URL) -> Spectrogram? {
-        let (found, start) = lock.withLock { () -> (Spectrogram?, Bool) in
-            if let spectrogram = spectrograms[url] { return (spectrogram, false) }
-            return (nil, loading.insert(url).inserted)
+        let (found, start) = lock.withLock { () -> (Spectrogram?, Int?) in
+            if let spectrogram = spectrograms[url] { return (spectrogram, nil) }
+            return (nil, loading.insert(url).inserted ? generation : nil)
         }
-        if start { read(url) }
+        if let start { read(url, generation: start) }
         return found
     }
 
     /// Whether the file's spectrogram is ready, without handing it over;
     /// the read starts on the first ask, as for `spectrogram(for:)`.
     func hasSpectrogram(for url: URL) -> Bool {
-        let (found, start) = lock.withLock { () -> (Bool, Bool) in
-            if spectrograms[url] != nil { return (true, false) }
-            return (false, loading.insert(url).inserted)
+        let (found, start) = lock.withLock { () -> (Bool, Int?) in
+            if spectrograms[url] != nil { return (true, nil) }
+            return (false, loading.insert(url).inserted ? generation : nil)
         }
-        if start { read(url) }
+        if let start { read(url, generation: start) }
         return found
     }
 
-    private func read(_ url: URL) {
+    private func read(_ url: URL, generation: Int) {
         Task.detached(priority: .utility) {
             let made = (try? await Spectrogram.read(url: url)) ?? Spectrogram(levels: [])
-            self.set(made, for: url)
+            self.set(made, for: url, readIn: generation)
         }
     }
 
+    /// The count of `invalidateAll`s so far, for a read to say when it
+    /// started.
+    var currentGeneration: Int { lock.withLock { generation } }
+
     /// Stores a spectrogram and tells the editor.
     func set(_ spectrogram: Spectrogram, for url: URL) {
+        set(spectrogram, for: url, readIn: currentGeneration)
+    }
+
+    /// Stores a spectrogram read in `generation`, unless the store was
+    /// invalidated since, when the file it was read from may be gone.
+    /// Either way the editor is told, so effects waiting on it ask again,
+    /// which reads a dropped one afresh.
+    func set(_ spectrogram: Spectrogram, for url: URL, readIn generation: Int) {
         lock.withLock {
+            guard generation == self.generation else { return }
             spectrograms[url] = spectrogram
             loading.remove(url)
         }
@@ -266,8 +284,13 @@ final class SpectrogramStore: @unchecked Sendable {
     }
 
     /// Forgets every spectrogram, for when a file was swapped under the
-    /// same path.
+    /// same path. Reads under way are of the old file: what they bring is
+    /// dropped, and the next ask reads the file again.
     func invalidateAll() {
-        lock.withLock { spectrograms.removeAll() }
+        lock.withLock {
+            generation += 1
+            spectrograms.removeAll()
+            loading.removeAll()
+        }
     }
 }

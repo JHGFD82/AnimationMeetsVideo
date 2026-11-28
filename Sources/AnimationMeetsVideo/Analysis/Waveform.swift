@@ -163,6 +163,11 @@ final class WaveformCache {
 
     private var waveforms: [URL: Waveform] = [:]
     @ObservationIgnored private var loading: Set<URL> = []
+    /// Counts `invalidateAll`s. A read started before one is of the file
+    /// as it was, and is dropped when it arrives (code-review-notes.md,
+    /// F128): stored, the replaced file's waveform was kept for the
+    /// session.
+    @ObservationIgnored private(set) var generation = 0
 
     /// The file's waveform, or nil while it is being read (the read starts
     /// on the first ask).
@@ -170,13 +175,21 @@ final class WaveformCache {
         if let waveform = waveforms[url] { return waveform }
         if !loading.contains(url) {
             loading.insert(url)
+            let started = generation
             Task {
                 let waveform = (try? await Waveform.read(url: url)) ?? Waveform(peaks: [])
-                waveforms[url] = waveform
-                loading.remove(url)
+                store(waveform, for: url, readIn: started)
             }
         }
         return nil
+    }
+
+    /// Keeps a waveform read in `generation`, unless the cache was
+    /// invalidated since.
+    func store(_ waveform: Waveform, for url: URL, readIn generation: Int) {
+        guard generation == self.generation else { return }
+        waveforms[url] = waveform
+        loading.remove(url)
     }
 
     /// The file's waveform if it has been read, without starting a read.
@@ -185,8 +198,11 @@ final class WaveformCache {
     }
 
     /// Forgets every waveform, for when a file was swapped under the same
-    /// path.
+    /// path. Reads under way are of the old file: what they bring is
+    /// dropped, and the views, redrawn by this, read the file again.
     func invalidateAll() {
+        generation += 1
         waveforms.removeAll()
+        loading.removeAll()
     }
 }
