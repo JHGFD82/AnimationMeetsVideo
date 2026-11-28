@@ -22,10 +22,14 @@ enum FrameThumbnails {
     /// nearest a time when that time has none.
     private static var madeTimes: [String: [CMTime]] = [:]
     private static let limiter = Limiter(slots: concurrency)
+    /// Counts `invalidate`s: a picture being made before one is of the
+    /// file as it was, and isn't kept (code-review-notes.md, F128).
+    private(set) static var generation = 0
 
     /// Forgets every picture and generator, for when a file was swapped
     /// under the same path.
     static func invalidate() {
+        generation += 1
         cache.removeAllObjects()
         generators = [:]
         madeTimes = [:]
@@ -86,6 +90,7 @@ enum FrameThumbnails {
         if let cached = cache.object(forKey: key) { return cached }
 
         guard await limiter.acquire() else { return nil }
+        let started = generation
         let made = MediaImporter.isImage(url)
             ? await still(url: url, pixels: pixels)
             : await render(HandedOver(value: generator(for: url, pixels: pixels)), time: time)
@@ -93,6 +98,8 @@ enum FrameThumbnails {
 
         guard let made else { return nil }
         let image = NSImage(cgImage: made, size: NSSize(width: made.width, height: made.height))
+        // Of the file as it was: shown to the one who asked, not kept.
+        guard started == generation else { return image }
         cache.setObject(image, forKey: key)
         madeTimes[fileKey(url: url, height: height), default: []].append(time)
         return image
