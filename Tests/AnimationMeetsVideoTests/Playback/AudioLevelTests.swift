@@ -193,6 +193,33 @@ import Testing
         try? FileManager.default.removeItem(at: StereoProxies.folder.appending(path: copy))
     }
 
+    /// Without its stereo copy a panned mono clip plays centered. An export
+    /// was written that way and reported done (code-review-notes.md, F33):
+    /// it now stops and says why, while the viewer goes on playing it.
+    @Test func aPanThatCantBeMadeStopsTheExport() async throws {
+        let url = try AudioMixSupport.tone(channels: 1)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var (project, _, layerID) = try AudioMixSupport.project(playing: url)
+        project.editPan(of: layerID, in: project.rootTimelineID) { $0.set(100, at: .zero) }
+        // A folder where the copy goes: it is taken for the copy, and
+        // reading it fails.
+        let copy = StereoProxies.folder.appending(path: try #require(StereoProxies.cacheName(for: url)), directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copy) }
+
+        await #expect(throws: CompositionError.self) {
+            _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        }
+        let output = FileManager.default.temporaryDirectory.appending(path: "amv-mono-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: output) }
+        await #expect(throws: CompositionError.self) {
+            try await AudioExport.exportMix(project: project, timelineID: project.rootTimelineID, loudness: .asMixed, to: output)
+        }
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+        // The viewer plays it, centered.
+        _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID, forPreview: true)
+    }
+
     /// Centered, mono plays from its own file, as before.
     @Test func aCenteredMonoSoundNeedsNoCopy() async throws {
         let url = try AudioMixSupport.tone(channels: 1)

@@ -100,7 +100,9 @@ reading queue, and kept in the user's Caches folder, named for the file's
 path, size and modification date, so a changed file gets a new one.
 Whether each pan is centered is part of `CompositionKey`, so moving one
 off center rebuilds the player onto the copy; moving it further doesn't.
-A file whose copy can't be made plays centered.
+A file whose copy can't be made plays centered in the viewer; an
+export of it stops instead, naming the file, rather than be written
+without the pan.
 
 ## Sound effects
 

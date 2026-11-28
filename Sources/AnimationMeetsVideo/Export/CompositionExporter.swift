@@ -147,12 +147,27 @@ enum CompositionExporter {
                 let info = placement.info
                 var audioInfo = info
                 if pans, placement.includesAudio, info.audioChannels == 1 {
+                    // Without its copy the sound plays centered: in the
+                    // viewer, which goes on playing; an export would be
+                    // written without the pan asked for, and said nothing
+                    // (code-review-notes.md, F33), so it stops with why.
+                    func panLost(_ reason: String) -> Error {
+                        CompositionError.exportFailed(
+                            "The sound of \u{201C}\(info.url.lastPathComponent)\u{201D} is mono, and the stereo copy its pan needs couldn\u{2019}t be made (\(reason)). Export again, or center its pan."
+                        )
+                    }
                     do {
-                        if let stereo = try await StereoProxies.stereo(for: info) { audioInfo = stereo }
+                        if let stereo = try await StereoProxies.stereo(for: info) {
+                            audioInfo = stereo
+                        } else if !forPreview, info.audio != nil {
+                            throw panLost("its file can\u{2019}t be looked at")
+                        }
                     } catch is CancellationError {
                         throw CancellationError()
+                    } catch let error as CompositionError {
+                        throw error
                     } catch {
-                        // Without its copy the sound plays centered.
+                        if !forPreview { throw panLost(error.localizedDescription) }
                     }
                 }
                 if var sourceVideo = info.video, placement.includesVideo {
