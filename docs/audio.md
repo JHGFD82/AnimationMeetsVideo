@@ -511,7 +511,16 @@ timeline while recording** on (the default), the timeline plays from the
 playhead while the take records, for voice-over or for catching what a
 DAW or browser plays in time with the picture; off, the take lands at the
 playhead. **Stop** (or Return) ends it. The button stays red while a take
-records, and the popover shows its length and level. While a stopped
+records, and the popover shows its length and level. While a take
+records the pointer doesn't skim the timeline: a skim would move the
+viewer from where the take lands and play grains of the mix into a
+microphone. When no sound at all has come in 1.5 s into a take, the
+popover says so, with what to do: macOS gives nothing, and no error, to
+a build of the app whose microphone permission it holds for an earlier
+copy, as each ad-hoc-signed build is (turning the app off and on in
+Privacy & Security › Microphone, or `tccutil reset Microphone
+com.jhgfd.animationmeetsvideo`, has it asked again). A take stopped
+with nothing in it says the same. While a stopped
 take is saved it says **Saving take…** and Record waits; if saving
 fails, the popover opens again to say why. Both choices are remembered
 in the app's defaults.

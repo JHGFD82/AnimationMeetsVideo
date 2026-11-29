@@ -11,11 +11,14 @@ extension TimelineView {
         // A take over the playing timeline lines up with it, so the loop
         // lets it play straight on until the take stops.
         if playing { playback.loop.isSuspended = true }
+        // The pointer doesn't skim while the take records.
+        playback.holdsSkimming = true
         Task {
             do {
                 try await recorder.start(source, player: playback.player, from: playhead, playing: playing)
             } catch {
                 playback.loop.isSuspended = false
+                playback.holdsSkimming = false
                 recordError = error.localizedDescription
             }
         }
@@ -30,6 +33,7 @@ extension TimelineView {
         let timelineID = recordingTimelineID ?? timelineID
         recordingTimelineID = nil
         playback.loop.isSuspended = false
+        playback.holdsSkimming = false
         do {
             take = try recorder.stop()
         } catch {

@@ -2508,6 +2508,17 @@ struct UISnapshots {
         )
     }
 
+    /// The record popover during a take that hears nothing at all.
+    @Test func recordPopoverHearingNothing() throws {
+        let recorder = AudioRecorder()
+        recorder.showRecordingWithoutCapture(seconds: 0, hearsNothing: true)
+        try SnapshotSupport.render(
+            RecordPopover(recorder: recorder, onRecord: { _, _ in }, onStop: {}, error: nil)
+                .background(Design.Surface.overlay.color),
+            "record-popover-hearing-nothing", size: CGSize(width: 300, height: 260)
+        )
+    }
+
     /// The record popover while a stopped take is saved.
     @Test func recordPopoverSaving() throws {
         try SnapshotSupport.render(

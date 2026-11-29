@@ -108,6 +108,10 @@ enum RecordingError: LocalizedError {
     /// Copying the take into the project failed; it was kept at `keptAt`.
     case notCopiedIntoProject(keptAt: URL, because: String)
 
+    /// What to do when macOS lets a take start but gives it no sound: it
+    /// can hold a microphone permission for an earlier copy of the app.
+    static let permissionAdvice = "If System Settings › Privacy & Security › Microphone already allows Animation Meets Video, turn it off and on again there: macOS can keep that permission for an earlier copy of the app."
+
     var errorDescription: String? {
         switch self {
         case .cantWrite(let status): "The recording couldn't be written (error \(status))."
@@ -115,7 +119,7 @@ enum RecordingError: LocalizedError {
         case .microphoneDenied:
             "Animation Meets Video isn't allowed to record from the microphone. Allow it in System Settings › Privacy & Security › Microphone."
         case .cantTap(let status): "That app's sound couldn't be recorded (error \(status))."
-        case .nothingRecorded: "Nothing was recorded."
+        case .nothingRecorded: "Nothing was recorded: no sound came in. \(Self.permissionAdvice)"
         case .notCopiedIntoProject(let kept, let reason):
             "The recording couldn't be copied into the project, so it was kept as \u{201C}\(kept.lastPathComponent)\u{201D} in \(kept.deletingLastPathComponent().path). \(reason)"
         }

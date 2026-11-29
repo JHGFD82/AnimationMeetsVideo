@@ -81,6 +81,9 @@ struct RecordPopover: View {
                     }
                 }
             }
+            if recorder.isRecording, recorder.hearsNothing {
+                SheetCallout(.warning, "No sound is coming in. \(RecordingError.permissionAdvice)")
+            }
             if let error {
                 Text(error)
                     .font(Design.Typeface.label)

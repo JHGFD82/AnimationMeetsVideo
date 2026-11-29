@@ -661,11 +661,18 @@ final class PlaybackModel {
         show(time, exact: exact)
     }
 
+    /// Set while a take records: the pointer doesn't skim. A skim moved the
+    /// viewer from where the take lands and played grains of the mix,
+    /// which a microphone records.
+    var holdsSkimming = false {
+        didSet { if holdsSkimming { endSkim() } }
+    }
+
     /// Shows the timeline at `time`, where the pointer is, without moving
-    /// the playhead, with a grain of the mix there. Nothing while playing
-    /// or tape scrubbing, which the viewer follows instead.
+    /// the playhead, with a grain of the mix there. Nothing while playing,
+    /// tape scrubbing, which the viewer follows instead, or recording.
     func skim(to time: CMTime) {
-        guard !isPlaying, !isTapeScrubbing, player.currentItem != nil, time != skimTime else { return }
+        guard !isPlaying, !isTapeScrubbing, !holdsSkimming, player.currentItem != nil, time != skimTime else { return }
         skimTime = time
         playerIsSkimmed = true
         playGrain(at: time)

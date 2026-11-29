@@ -28,6 +28,26 @@ import Testing
         }
     }
 
+    /// While a take records the pointer doesn't skim: a skim moved the
+    /// viewer from where the take lands and played grains a microphone
+    /// records. One under way ends when the hold starts.
+    @Test func aTakeRecordingHoldsSkimming() async throws {
+        let (playback, url) = try await makePlayback(parkedAt: 1)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        playback.skim(to: seconds(2.5))
+        #expect(playback.skimTime == seconds(2.5))
+        playback.holdsSkimming = true
+        #expect(playback.skimTime == nil)
+        playback.skim(to: seconds(3))
+        #expect(playback.skimTime == nil)
+        try await waitForPlayer(playback, at: 1)
+
+        playback.holdsSkimming = false
+        playback.skim(to: seconds(3))
+        #expect(playback.skimTime == seconds(3))
+    }
+
     @Test func skimmingShowsThePointersTimeAndLeavesThePlayhead() async throws {
         let (playback, url) = try await makePlayback(parkedAt: 1)
         defer { try? FileManager.default.removeItem(at: url) }

@@ -166,4 +166,49 @@ import Testing
         #expect(RecordPopover.duration(7.9) == "0:07")
         #expect(RecordPopover.duration(3727) == "1:02:07")
     }
+
+    /// A take macOS gives no sound at all, as it does a build whose
+    /// microphone permission belongs to an earlier one, counted at 0:00
+    /// and then said only that nothing was recorded. It now says, while
+    /// recording, that nothing is coming in; a take that gets sound
+    /// doesn't.
+    @Test @MainActor func aTakeThatHearsNothingSaysSo() async throws {
+        for delivers in [false, true] {
+            let recorder = AudioRecorder()
+            recorder.makeCapture = { _ in StandInCapture(delivers: delivers) }
+            try await recorder.start(.input(uid: nil), player: AVPlayer(), from: .zero, playing: false)
+            #expect(!recorder.hearsNothing)
+            try await Task.sleep(for: AudioRecorder.silenceNotice + .milliseconds(400))
+            #expect(recorder.hearsNothing == !delivers)
+            if delivers {
+                let take = try recorder.stop()
+                try? FileManager.default.removeItem(at: take.url)
+            } else {
+                #expect(throws: RecordingError.self) { try recorder.stop() }
+            }
+            #expect(!recorder.hearsNothing)
+        }
+    }
+}
+
+/// A capture that hands its writer one buffer of sound when it starts, or
+/// nothing at all.
+private final class StandInCapture: AudioCapture {
+    private let avFormat = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+    private let delivers: Bool
+    var format: AudioStreamBasicDescription { avFormat.streamDescription.pointee }
+    let latency = 0.0
+
+    init(delivers: Bool) {
+        self.delivers = delivers
+    }
+
+    func start(writing writer: TakeWriter) throws {
+        guard delivers, let buffer = AVAudioPCMBuffer(pcmFormat: avFormat, frameCapacity: 4800) else { return }
+        buffer.frameLength = 4800
+        buffer.floatChannelData![0].update(repeating: 0.25, count: 4800)
+        writer.write(buffer.audioBufferList, frames: 4800, hostTime: 0)
+    }
+
+    func stop() {}
 }

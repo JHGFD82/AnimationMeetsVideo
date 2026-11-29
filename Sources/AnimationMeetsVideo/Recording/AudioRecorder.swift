@@ -21,6 +21,18 @@ final class AudioRecorder {
     private(set) var seconds: Double = 0
     /// The loudest recent sample, 0...1, for a level meter.
     private(set) var level: Float = 0
+    /// Recording, but no sound has come in at all since `silenceNotice`
+    /// after the take started: not quiet, nothing. macOS gives nothing,
+    /// and no error, to a build of the app whose microphone permission
+    /// belongs to an earlier one, as each ad-hoc-signed build is; the take
+    /// counted at 0:00 and Stop then said only that nothing was recorded.
+    private(set) var hearsNothing = false
+    /// How long a take may go without any sound before `hearsNothing`.
+    static let silenceNotice: Duration = .seconds(1.5)
+    /// Makes the capture for a source: the real one, which a test stands
+    /// in for.
+    @ObservationIgnored var makeCapture: (RecordingSource) throws -> AudioCapture = { try $0.makeCapture() }
+    @ObservationIgnored private var startedAt = ContinuousClock.now
 
     @ObservationIgnored private var capture: AudioCapture?
     @ObservationIgnored private var writer: TakeWriter?
@@ -34,7 +46,7 @@ final class AudioRecorder {
     func start(_ source: RecordingSource, player: AVPlayer, from playhead: CMTime, playing: Bool) async throws {
         guard !isRecording else { return }
         if case .input = source, !(await Self.microphoneAllowed()) { throw RecordingError.microphoneDenied }
-        let capture = try source.makeCapture()
+        let capture = try makeCapture(source)
         let url = FileManager.default.temporaryDirectory.appending(path: "Recording-\(UUID().uuidString).caf")
 
         let anchor: @Sendable (UInt64) -> CMTime?
@@ -67,6 +79,8 @@ final class AudioRecorder {
         self.playhead = playhead
         isRecording = true
         seconds = 0
+        hearsNothing = false
+        startedAt = .now
         if timebase != nil {
             player.play()
             playedPlayer = player
@@ -76,8 +90,18 @@ final class AudioRecorder {
                 guard let self, let writer = self.writer else { return }
                 self.seconds = writer.seconds
                 self.level = writer.takePeak()
+                let silent = writer.seconds == 0 && ContinuousClock.now - self.startedAt >= Self.silenceNotice
+                if silent != self.hearsNothing { self.hearsNothing = silent }
             }
         }
+    }
+
+    /// Shows a take under way, `seconds` long, hearing nothing or not,
+    /// without recording, for a picture of the popover (`UISnapshots`).
+    func showRecordingWithoutCapture(seconds: Double, hearsNothing: Bool) {
+        isRecording = true
+        self.seconds = seconds
+        self.hearsNothing = hearsNothing
     }
 
     /// Stops recording and returns the take, or throws when nothing came in.
@@ -93,6 +117,7 @@ final class AudioRecorder {
         playedPlayer = nil
         isRecording = false
         level = 0
+        hearsNothing = false
         guard writer.seconds > 0 else {
             try? FileManager.default.removeItem(at: writer.url)
             throw RecordingError.nothingRecorded
