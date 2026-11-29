@@ -349,6 +349,12 @@ now says. *Not a gate on other work:* phase 6 and F24's move to `load(_:)`
 go ahead. Runs are bounded and recorded: each batch of whole-suite
 `UI_EVENTS` runs names its commit, its count of runs, the Mac's load
 during them (`uptime` before and after) and keeps `build/test-logs`.
+The ten runs at `9c66dc51` didn't keep theirs: they ran in a worktree,
+whose `build/test-logs` went when the worktree was removed. What is
+known of them is what is written here and in F5 and F126 (counts,
+failures with their lines, the beat errors); the 28 at `c98b3d93` are
+kept. A batch run in a worktree has its logs copied into the main
+checkout's `build/test-logs` before the worktree is removed.
 Before F24 changes `WaveformAudio`, a checkout of the commit before it
 is kept to try for the hang; F24's change isn't to be said to fix F4
 without a capture showing why.
