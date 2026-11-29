@@ -22,7 +22,7 @@ Follow Google's change-description conventions for every commit.
 - Reference bugs or issues in a footer (`Bug: #123`) when applicable.
 - Use real newlines in the message (pass it through a HEREDOC); never write a
   literal `\n`.
-- Do not skip hooks or amend published commits. Only commit when asked.
+- Do not skip hooks or amend published commits.
 
 ## Project notes
 
