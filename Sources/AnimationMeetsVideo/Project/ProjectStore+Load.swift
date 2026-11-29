@@ -1,5 +1,9 @@
 import CoreMedia
 import Foundation
+import os
+
+/// Opening and saving projects' log: what a file needed changed to open.
+let projectLog = Logger(subsystem: "com.jhgfd.animationmeetsvideo", category: "Project")
 
 extension ProjectStore {
     /// Loads a package. `importMedia` reads a media file's metadata, by
@@ -172,7 +176,17 @@ extension ProjectStore {
                 "The timeline \u{201C}\(looped.name)\u{201D} contains itself, through a nested timeline or an effect\u{2019}s input."
             )
         }
-        project.alignClipLengthsToFrames()
+        // Clips saved off their timeline's frames, as retimed ones were
+        // before their lengths were exact (F140), go onto them; each change
+        // is logged with how far it moved the clip's end.
+        for aligned in project.alignClipLengthsToFrames() {
+            let delta = CMTimeSubtract(aligned.after, aligned.before).seconds
+            projectLog.notice("""
+                Opening moved clip \(aligned.clipID.uuidString, privacy: .public)'s end onto a frame: \
+                \(aligned.before.seconds, format: .fixed(precision: 9)) s to \(aligned.after.seconds, format: .fixed(precision: 9)) s \
+                (\(delta * 1e3, format: .fixed(precision: 6)) ms)
+                """)
+        }
         var scores: [UUID: ChangeScoreTrack] = [:]
         var references: [UUID: AssetReference] = [:]
         var beats: [UUID: BeatTrack] = [:]
