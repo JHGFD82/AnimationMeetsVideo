@@ -288,7 +288,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
 | F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
 | F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
-| F138 | Composition reads stall for good beside the whole suite | 1 | test harness | 2 | reproduced | open | | blocking |
+| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | open | probe `ExportStallReproTests`: 26 of 360 reads of a −37.5% export stall, none passed through draws 0 of 180 | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
@@ -1438,12 +1438,46 @@ back. Alone the suite has always finished (five runs), and the whole
 suite without it passes (2,872 tests). *Why it matters beyond tests:*
 the app's exports and background renders read compositions the same
 way, beside the viewer's; F4's capture had render tests timing out too.
-Severity 2 while it may be a hang an export can meet. *Next:* reproduce
-outside the test runner (several compositions read at once in one
-process, as the suite does), find what AVFoundation waits on (a
-`sample` with symbols for MediaToolbox, or `os_log` of the compositor's
-requests), and whether the app can meet it (a background render beside
-an export). Until then the check runs alone.
+Severity 2 while it may be a hang an export can meet.
+*Counted (2026-11-29, `CompositorCensus`):* AVFoundation makes one
+compositor per pipeline, and the census keeps each one's requests. Over
+a whole-suite run that stalled, 3,386 requests were started and 3,386
+finished; the stalled reader's compositor had been asked for one frame,
+drew it and held none. The app's compositor isn't what is waited on.
+The stalls with the census were both in the export read of a −37.5%
+case, not a plain forward clip; the earlier "plain forward clip" was
+said before the runner could name the case (F139). Beside the suite
+under added load the check stalled in two whole-suite runs of six.
+*Reproduced alone (`ExportStallReproTests`):* reading the export
+composition of "24 on 24.000 at -37.5%" 60 times, four at once, stalls
+for good in about one read of fourteen (26 of 360), at any frame from
+the 6th to the 110th, the reader still `.reading`; one at a time it
+still stalls (1 of 60). "29.97 on 24.000 at -37.5%" stalls as often.
+Nothing else tried does: forward at 37.5% (113 frames, as long), −50%,
+±100%, and a clip passed through followed by one drawn, forwards or
+backwards (0 of 660 reads). *Ruled out:* the asset shared through
+`MediaTrackCache` (a fresh asset for every composition, 15 of 180) and
+the conversion to half floats (the export drawn in BGRA, 19 of 180).
+*What the stalling compositions alone have:* the backwards clip's
+one-frame pieces round so that its video track runs 21 µs past the last
+frame (4666687500/1e9 s for 112/24). The stretch past the clip holds
+nothing, so it is drawn, a 21 µs black frame after the last, which an
+export writes too; but folding that stretch into the one passed through
+before it left the stalls (15 of 360). Drawing every frame through the
+compositor, with nothing passed through, did away with them (0 of 180),
+as did cutting the track back to 112/24 with `removeTimeRange`, only
+because then no read gave a single frame. *Also found:* cancelling a
+reader blocked in `copyNextSampleBuffer` from another thread crashed
+the process in both runs that tried it (a null read and a CF assertion
+in MediaToolbox just past the wait the read blocks in), once let one
+go; a watchdog can't cancel a stalled read in the app's own process.
+The pipelines' private waits are at MediaToolbox +0x252dc0 (videomentor)
+and +0x75e43c (the read) on macOS 26.7.3 (25G342), for a Feedback
+report. *Next:* find which of passing through and the 21 µs tail stalls
+the read (draw only the last stretch; place the pieces so the track
+ends on the frame); then either keep footage that ends off its frame
+from being passed through, or end the pieces on the frame. Until then
+the check runs alone.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
