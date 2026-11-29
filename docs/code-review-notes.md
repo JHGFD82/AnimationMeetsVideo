@@ -94,13 +94,13 @@ reviewers. Nothing here has been checked by anyone outside it.
 
 | Phase | Coverage | What keeps it from complete | Open findings |
 | --- | --- | --- | --- |
-| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4) | F4, F5, F24, F126 |
+| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F138, F139 |
 | 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F61, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed) |
 | Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
-| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); no frame-identity check over mixed rates, VFR, ramps and reverse (F119) | F114–F120 |
+| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash | F129, F131 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
@@ -271,7 +271,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F116 | Beat lead set on sharp clicks only | 5 | timing | 3 | suspected | open | | blocking |
 | F117 | Rescored scenes move saved projects' scene-bounded trims | 5 | correctness | 3 | reported | open | | nonblocking |
 | F118 | Saved projects' cuts between sound clips now crossfade | 5 | sound | 3 | reported | open | | nonblocking |
-| F119 | No frame-identity check over rates, VFR, ramps and reverse | 5 | test harness | 3 | suspected | open | | blocking |
+| F119 | No frame-identity check over rates, VFR, ramps and reverse | 5 | test harness | 3 | reproduced | fixed (check built; gaps listed) | `85a061fe` · found F135–F137 | blocking |
 | F120 | An export reads effect approvals frame by frame | 5 | export | 3 | code-verified | open | | nonblocking |
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
@@ -285,6 +285,11 @@ From the plan's checkpoint, with the findings each part covers.
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
 | F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
 | F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | fixed | `8e6e1f1d` · test (the registry), not tried on screen | blocking |
+| F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
+| F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
+| F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
+| F138 | Composition reads stall for good beside the whole suite | 1 | test harness | 2 | reproduced | open | | blocking |
+| F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
@@ -1097,6 +1102,26 @@ rounding. The expected frame numbers are worked out by the test from
 the fixture's own record of what it wrote, not by the app's mapping
 code, and compared for the viewer, an export with background renders
 and one without.
+*Fixed (check built, `85a061fe`):* timeline.md states the policy ("Which
+source frame a timeline frame shows": the source moment, the frame
+presented then by its stamp and a nudge, ties and ends, coarse stamps),
+and `FrameIdentityTests` checks it over 43 cases: five rates onto 24,
+29.97 and 60 fps, backwards, speeds of 50, 200 and 37.5% both ways, a
+50% to 200% ramp both ways, a variable rate, timescales of 1/1000,
+1/90000 and 1/30, and a split, each timeline frame read from the
+viewer's composition at its time and from the export's in order. The
+expected frames come from a closed form of the clip's speed and from
+the fixture's frames decoded with their presented times; the app's
+time map agreed with the closed form to 2 µs. It found three defects,
+each fixed with the check failing without the fix: F135 (backwards
+clips out of order in export only), F136 (a ramp's picture a frame off
+its time map) and F137 (whole-tick stamps nudged a quarter frame).
+Question (2) is answered by rule 4: a file stamped by more than a
+quarter frame off its grid is shown as stamped. *Gaps, not covered:*
+an export with background renders (the export's composition is read
+without a render cache); Blend's and temporal effects' samples; "joined
+again"; holds (speed can't be zero; a hold keyframe's step is a piece
+edge, untested here). It runs alone (`FRAME_IDENTITY=1`), F138.
 
 **F120 — An export reads effect approvals frame by frame** (from F107).
 *Expected:* an export is of one fixed state, as its copy of the project
@@ -1398,6 +1423,35 @@ stable development identity in `build-app.sh` would spare each rebuild
 the reset. F59 (another app's sound with permission refused) is
 untouched: a process tap gives silent buffers, which count, so this
 warning doesn't catch it.
+
+**F138 — Composition reads stall for good beside the whole suite.**
+*Observed (reproduced three times of three, 2026-11-29):* with
+`FrameIdentityTests` in the whole suite, `run-tests.sh` stopped the run
+for no test finishing in 120 s, each time inside that suite, on a plain
+forward clip: twice an `AVAssetExportSession` waiting on its progress,
+once an `AVAssetReaderVideoCompositionOutput`'s `copyNextSampleBuffer`,
+reading the same composition with no export session. The samples
+(`build/test-logs/hang-20261129-*`) show no thread in the app's
+compositor and the main thread idle in its run loop: AVFoundation
+waited for frames it never asked the compositor for, or never took
+back. Alone the suite has always finished (five runs), and the whole
+suite without it passes (2,872 tests). *Why it matters beyond tests:*
+the app's exports and background renders read compositions the same
+way, beside the viewer's; F4's capture had render tests timing out too.
+Severity 2 while it may be a hang an export can meet. *Next:* reproduce
+outside the test runner (several compositions read at once in one
+process, as the suite does), find what AVFoundation waits on (a
+`sample` with symbols for MediaToolbox, or `os_log` of the compositor's
+requests), and whether the app can meet it (a background render beside
+an export). Until then the check runs alone.
+
+**F139 — The runner lists no unfinished tests for a hung parameterized
+test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
+hang, though 251 tests had started and not finished: Swift Testing
+reports a parameterized test's cases as "Test case passing … started"
+and finishes them only in the test's summary, which the runner's
+matching doesn't pair. *Next:* pair a test's cases with its summary, and
+list the last case started of a test with none finished.
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
