@@ -1,5 +1,6 @@
 import Accelerate
 import Foundation
+import os
 
 /// Finds the tempo of an onset curve and places beats on it, after Ellis,
 /// "Beat Tracking by Dynamic Programming", extended to a tempo that changes:
@@ -7,6 +8,11 @@ import Foundation
 /// may glide or jump, and the beats are the string that lands on strong
 /// onsets while keeping close to the period at each moment.
 enum BeatTracker {
+    /// Which of `OnsetAnalyzer`'s curves a result's frames are on.
+    enum Source: Equatable {
+        case flux, transients
+    }
+
     struct Result {
         /// Envelope frame of each beat.
         var frames: [Int]
@@ -14,6 +20,82 @@ enum BeatTracker {
         var beatsPerMinute: Double
         /// Why the beats were taken for a steady pulse.
         var confidence: Confidence
+        /// The curve `frames` are on.
+        var source = Source.flux
+    }
+
+    private static let logger = Logger(subsystem: "AnimationMeetsVideo", category: "BeatTracker")
+
+    /// The beats of a song, from both of `OnsetAnalyzer`'s curves: whether
+    /// there is a pulse at all is `track` on `flux`, the curve the
+    /// `Confidence` thresholds were set on from real recordings; where the
+    /// beats are is the chain on `transients`, which follows the kick and
+    /// snare rather than whatever is loudest across the spectrum (hats, a
+    /// pad) and so keeps to their phase and tempo. When the two tempos are
+    /// more than an octave apart the transient chain has found something
+    /// else, and the flux's beats are kept instead. Given `body`
+    /// (`OnsetAnalyzer.body`), a chain that doubled a slow tempo is halved
+    /// (`undoubled`). Throws as `track`.
+    static func track(
+        flux: [Float], transients: [Float], body: [Float]? = nil, framesPerSecond: Double,
+        checkpoint: (Double) throws -> Void = { _ in }
+    ) throws -> Result? {
+        guard let gate = try track(envelope: flux, framesPerSecond: framesPerSecond, checkpoint: { try checkpoint(0.5 * $0) })
+        else { return nil }
+        let picked = try candidate(envelope: transients, framesPerSecond: framesPerSecond, checkpoint: { try checkpoint(0.5 + 0.5 * $0) })
+        var result: Result
+        if let picked, abs(log2(picked.beatsPerMinute / gate.beatsPerMinute)) <= octaveAgreement {
+            result = Result(frames: picked.frames, beatsPerMinute: picked.beatsPerMinute, confidence: gate.confidence, source: .transients)
+        } else {
+            logger.info("""
+                Transient beats at \(picked?.beatsPerMinute ?? 0, privacy: .public) BPM disagree with the flux's \
+                \(gate.beatsPerMinute, privacy: .public) BPM; keeping the flux's
+                """)
+            result = gate
+        }
+        if let body {
+            let frames = undoubled(result.frames, body: body, framesPerSecond: framesPerSecond)
+            if frames != result.frames, let tempo = beatsPerMinute(ofFrames: frames, framesPerSecond: framesPerSecond) {
+                result.frames = frames
+                result.beatsPerMinute = tempo
+            }
+        }
+        return result
+    }
+
+    /// How far apart, in octaves, the two curves' tempos may be: an octave
+    /// (a tempo and its double or half), give or take the few percent two
+    /// medians of gaps between beats differ by.
+    static let octaveAgreement = 1.05
+
+    /// A chain at twice a tempo below this is a candidate for halving.
+    static let slowestUndoubled = 90.0
+    /// Every other beat at most this share as strong in `body` as the rest
+    /// is a doubled tempo: those beats are on hats alone.
+    static let doubledShare: Float = 0.3
+
+    /// `frames` without every other beat, when they are a slow tempo taken
+    /// at its double: a chain from `2 × minimumBPM` up to
+    /// `2 × slowestUndoubled` whose beats alternate between strong and next
+    /// to nothing in `body`, where a kick and a snare sound and a hi-hat
+    /// doesn't, keeps the strong ones. Doubling a slow song puts every
+    /// other cut on an offbeat, which shows, while halving a fast one only
+    /// cuts on every other beat; and a beat of kick on one and three,
+    /// snare on two and four, has body on every beat, so it is kept.
+    static func undoubled(_ frames: [Int], body: [Float], framesPerSecond: Double) -> [Int] {
+        guard frames.count >= 8, let bpm = beatsPerMinute(ofFrames: frames, framesPerSecond: framesPerSecond),
+              bpm >= 2 * minimumBPM, bpm < 2 * slowestUndoubled
+        else { return frames }
+        let strength = frames.map { frame -> Float in
+            let low = max(0, frame - onsetReach), high = min(body.count - 1, frame + onsetReach)
+            return low <= high ? body[low...high].max() ?? 0 : 0
+        }
+        let sums = [0, 1].map { phase in strength.enumerated().filter { $0.offset % 2 == phase }.map(\.element).reduce(0, +) }
+        let counts = [0, 1].map { phase in Float(strength.indices.filter { $0 % 2 == phase }.count) }
+        let means = zip(sums, counts).map { $0 / max($1, 1) }
+        let strong = means[0] >= means[1] ? 0 : 1
+        guard means[strong] > 0, means[1 - strong] <= doubledShare * means[strong] else { return frames }
+        return frames.enumerated().filter { $0.offset % 2 == strong }.map(\.element)
     }
 
     static let minimumBPM = 60.0
@@ -69,6 +151,18 @@ enum BeatTracker {
     static func track(
         envelope raw: [Float], framesPerSecond: Double, checkpoint: (Double) throws -> Void = { _ in }
     ) throws -> Result? {
+        guard let found = try candidate(envelope: raw, framesPerSecond: framesPerSecond, checkpoint: checkpoint),
+              found.confidence.isSteadyBeat
+        else { return nil }
+        return found
+    }
+
+    /// The beats the chain lays over `raw`, with how sure it is of them,
+    /// whether or not they pass `Confidence.isSteadyBeat`; nil for a curve
+    /// too short to tell or with nothing standing out. Throws as `track`.
+    static func candidate(
+        envelope raw: [Float], framesPerSecond: Double, checkpoint: (Double) throws -> Void = { _ in }
+    ) throws -> Result? {
         guard framesPerSecond.isFinite, framesPerSecond > 0 else {
             throw InputError.invalidFrameRate(framesPerSecond)
         }
@@ -87,9 +181,8 @@ enum BeatTracker {
         let kept = trimmed(frames, onsets: onsets)
         guard let tempo = beatsPerMinute(ofFrames: kept, framesPerSecond: framesPerSecond) else { return nil }
         // The chain lays a regular string of beats over any sound at all,
-        // noise and speech included, so it is kept only if it is a pulse.
+        // noise and speech included, so `track` keeps it only if it is a pulse.
         let confidence = confidence(of: kept, onsets: onsets, periodicity: periods.periodicity)
-        guard confidence.isSteadyBeat else { return nil }
         return Result(frames: kept, beatsPerMinute: tempo, confidence: confidence)
     }
 

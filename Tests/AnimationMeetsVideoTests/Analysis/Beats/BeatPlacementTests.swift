@@ -17,19 +17,20 @@ import Testing
 
     /// The constants that move a curve's peak onto the hit are what the
     /// analyzer measures now, so a change to the window, hop or flux can't
-    /// leave a stale one: median over 64 phases across a hop of the bursts
-    /// the beat tests use (0.8 peak, about -2 dBFS).
-    @Test func detectionLeadIsWhatTheAnalyzerMeasures() {
-        let errors = S.refinedErrors(of: S.burst(), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 4))
-        let measured = Double(OnsetAnalyzer.detectionLead) - S.median(errors) * S.rate
-        #expect(abs(measured - Double(OnsetAnalyzer.detectionLead)) <= 22,
-                "detectionLead is \(OnsetAnalyzer.detectionLead) samples; the analyzer now measures \(Int(measured.rounded()))")
+    /// leave a stale one: the median over 64 phases across a hop of
+    /// full-scale (0 dBFS) bursts, which is where each lead is defined.
+    @Test(arguments: [BeatTracker.Source.flux, .transients])
+    func eachCurvesLeadIsWhatTheAnalyzerMeasures(source: BeatTracker.Source) {
+        let lead = OnsetAnalyzer.lead(of: source)
+        let errors = S.refinedErrors(of: S.burst(level: 1), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 4), source: source)
+        let measured = Double(lead) - S.median(errors) * S.rate
+        #expect(abs(measured - Double(lead)) <= 25, "the \(source) lead is \(lead) samples; the analyzer now measures \(Int(measured.rounded()))")
         // Every phase, not just the median: the parabola takes out the hop.
         #expect(errors.allSatisfy { abs($0) < 2.5 * Self.ms }, "from \(errors.min()! / Self.ms) to \(errors.max()! / Self.ms) ms")
     }
 
     @Test func beatMatchLeadIsWhatItsCurveMeasures() {
-        let leads = S.beatMatchLeads(of: S.burst(), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 4))
+        let leads = S.beatMatchLeads(of: S.burst(level: 1), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 4))
         let measured = S.median(leads)
         #expect(abs(measured - BeatFitting.onsetLead) <= Self.ms,
                 "onsetLead is \(BeatFitting.onsetLead * 1000) ms; the beat match curve now measures \(measured * 1000) ms")
@@ -42,12 +43,14 @@ import Testing
     @Test(arguments: [-40.0, -20, -6, 0])
     func quieterHitsLandAtMostAFewMillisecondsLate(decibels: Double) {
         let level = Float(pow(10, decibels / 20))
-        for sound in [S.impulse(level: level), S.burst(level: level)] {
-            let errors = S.refinedErrors(of: sound, phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 16))
-            let median = S.median(errors)
-            #expect(median > -1 * Self.ms && median < 5 * Self.ms, "median \(median / Self.ms) ms at \(decibels) dBFS")
-            #expect(errors.allSatisfy { $0 > -3 * Self.ms && $0 < 6.5 * Self.ms },
-                    "from \(errors.min()! / Self.ms) to \(errors.max()! / Self.ms) ms at \(decibels) dBFS")
+        for source in [BeatTracker.Source.flux, .transients] {
+            for sound in [S.impulse(level: level), S.burst(level: level)] {
+                let errors = S.refinedErrors(of: sound, phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 16), source: source)
+                let median = S.median(errors)
+                #expect(median > -1.5 * Self.ms && median < 5 * Self.ms, "\(source): median \(median / Self.ms) ms at \(decibels) dBFS")
+                #expect(errors.allSatisfy { $0 > -3.5 * Self.ms && $0 < 6.5 * Self.ms },
+                        "\(source): from \(errors.min()! / Self.ms) to \(errors.max()! / Self.ms) ms at \(decibels) dBFS")
+            }
         }
     }
 
@@ -100,7 +103,7 @@ import Testing
     // MARK: Drums, bass and mixes
 
     enum Loop: String, CaseIterable {
-        case fourOnTheFloor90, fourOnTheFloor120, syncopated120, swung, drifting, droppingOut
+        case fourOnTheFloor90, fourOnTheFloor120, syncopated120, backbeat120, backbeat150, swung, drifting, droppingOut
 
         func drums(seconds: Double) -> S.Drums {
             let steady = S.beatTimes(seconds: seconds, first: 0.4) { _ in 120 }
@@ -108,6 +111,8 @@ import Testing
             case .fourOnTheFloor90: return S.drums(.fourOnTheFloor, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in 90 }, seconds: seconds)
             case .fourOnTheFloor120: return S.drums(.fourOnTheFloor, grid: steady, seconds: seconds)
             case .syncopated120: return S.drums(.syncopated, grid: steady, seconds: seconds)
+            case .backbeat120: return S.drums(.backbeat, grid: steady, seconds: seconds)
+            case .backbeat150: return S.drums(.backbeat, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in 150 }, seconds: seconds)
             case .swung: return S.drums(.syncopated, grid: steady, seconds: seconds, swing: 1)
             case .drifting:
                 let grid = S.beatTimes(seconds: seconds, first: 0.4) { 120 * (1 + 0.03 * sin(2 * .pi * $0 / seconds)) }
@@ -122,30 +127,58 @@ import Testing
         }
     }
 
+    /// Scored at the level the beats came out at: half tempo is allowed
+    /// above 140 BPM (a cut every other beat), double never.
     @Test(arguments: Loop.allCases)
     func drumLoopsAreFoundOnTheirBeats(loop: Loop) throws {
         let seconds = 20.0
         let drums = loop.drums(seconds: seconds)
         let found = try S.detect(drums.samples)
-        let score = S.score(found.beats, against: drums.beats, tolerance: 0.02, seconds: seconds)
+        let nominal = loop == .fourOnTheFloor90 ? 90.0 : loop == .backbeat150 ? 150 : 120
+        let level = S.metricalLevel(found, nominal: nominal)
+        #expect(level == 1 || (nominal > 140 && level == 0.5), "\(found.beatsPerMinute ?? 0) BPM")
+        #expect(abs((found.beatsPerMinute ?? 0) / (nominal * level) - 1) < 0.04, "\(found.beatsPerMinute ?? 0) BPM")
+        let score = S.score(found.beats, atLevel: level, of: drums.beats, tolerance: 0.02, seconds: seconds)
         #expect(score.fMeasure >= 0.95, "\(score)")
         // The kick's 5 ms attack puts it a few milliseconds in.
         #expect(score.median > -2 * Self.ms && score.median < 6 * Self.ms, "\(score)")
-        let nominal = loop == .fourOnTheFloor90 ? 90.0 : 120
-        #expect(abs((found.beatsPerMinute ?? 0) / nominal - 1) < 0.04, "\(found.beatsPerMinute ?? 0) BPM")
+        // The beats keep on unbroken, rather than being right in patches.
+        let references = level == 0.5 ? drums.beats.enumerated().filter { $0.offset % 2 == 0 }.map(\.element) : drums.beats
+        let continuity = [references, drums.beats.enumerated().filter { $0.offset % 2 == 1 }.map(\.element)]
+            .prefix(level == 0.5 ? 2 : 1)
+            .map { S.continuity(found.beats, against: $0, seconds: seconds) }
+            .max { $0.total < $1.total }!
+        #expect(continuity.total >= 0.9, "CMLt \(continuity.total), CMLc \(continuity.longest)")
     }
 
-    /// A kick, snare and offbeat hats 6 dB louder than the kick: the
-    /// hats' broadband flux outweighs the kick's few low bins, so the
-    /// beats land on the offbeats. Weighting the flux by band would fix it
-    /// but changes the curve the confidence thresholds were set on (see
-    /// docs/beat-detection.md).
-    @Test func loudOffbeatHatsDontTakeTheBeat() throws {
+    /// A kick, snare and offbeat hats 6 dB louder than the kick. On the
+    /// flux, the hats' hundreds of high bins outweighed the kick's few low
+    /// ones and every beat landed on an offbeat (F = 0); the transient
+    /// curve gives each octave the same say, so the beats are the kick's.
+    /// Above 140 BPM they may come at half tempo, every other beat, which
+    /// is a fine rhythm to cut to, but never between the hits.
+    @Test(arguments: [90.0, 120, 150, 180])
+    func loudOffbeatHatsDontTakeTheBeat(bpm: Double) throws {
         let seconds = 20.0
-        let drums = S.drums(.loudOffbeatHats, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in 120 }, seconds: seconds)
-        let score = S.score(try S.detect(drums.samples).beats, against: drums.beats, tolerance: 0.02, seconds: seconds)
-        withKnownIssue("Offbeat hats louder than the kick take the beat") {
-            #expect(score.fMeasure >= 0.95, "\(score)")
+        let drums = S.drums(.loudOffbeatHats, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in bpm }, seconds: seconds)
+        let found = try S.detect(drums.samples)
+        #expect(found.source == .transients)
+        let level = S.metricalLevel(found, nominal: bpm)
+        #expect(level == 1 || (bpm > 140 && level == 0.5), "\(found.beatsPerMinute ?? 0) BPM for \(bpm)")
+        let score = S.score(found.beats, atLevel: level, of: drums.beats, tolerance: 0.02, seconds: seconds)
+        #expect(score.fMeasure >= 0.95, "\(score)")
+    }
+
+    /// No kit below 90 BPM comes out at double tempo, which would put every
+    /// other cut on an offbeat. (60 BPM is the slowest the tracker looks
+    /// for, so a kit slower than that can only double.)
+    @Test(arguments: [60.0, 70, 80])
+    func slowKitsAreNotDoubled(bpm: Double) throws {
+        let seconds = 24.0
+        for pattern in [S.Pattern.fourOnTheFloor, .syncopated, .loudOffbeatHats] {
+            let drums = S.drums(pattern, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in bpm }, seconds: seconds)
+            let found = try S.detect(drums.samples)
+            #expect(S.metricalLevel(found, nominal: bpm) == 1, "\(pattern): \(found.beatsPerMinute ?? 0) BPM for \(bpm)")
         }
     }
 
@@ -193,10 +226,30 @@ import Testing
         }
     }
 
+    /// Pads, and a singing voice on its own, notes at irregular times or
+    /// one held note, with a singer's vibrato (its rate wandering, its
+    /// depth changing from note to note, setting in after the note starts)
+    /// at 4 to 7 Hz, get no beats. Vibrato that is a perfectly regular sine
+    /// is a pulse, and is found as one; a voice whose notes change on the
+    /// beat is a rhythm, and is too.
     @Test func padsAndVoicesAloneHaveNoBeats() throws {
-        let band = Band(seconds: 16)
-        for sound in [band.padOnBeat, band.padOffBeat, band.voice] {
+        let seconds = 20.0
+        let band = Band(seconds: seconds)
+        for sound in [band.padOnBeat, band.padOffBeat] {
             #expect(try S.detect(sound).beats.isEmpty)
+        }
+        var generator = SeededGenerator(state: 21)
+        var notes: [(time: Double, frequency: Double)] = []
+        var at = 0.3
+        while at < seconds {
+            notes.append((at, [220.0, 246.9, 261.6, 293.7, 329.6].randomElement(using: &generator)!))
+            at += Double.random(in: 0.7...2.3, using: &generator)
+        }
+        for vibrato in [4.0, 5, 6, 7] {
+            for phrase in [notes, [(0.3, 246.9)]] {
+                let voice = S.normalized(S.vocal(notes: phrase, seconds: seconds, vibrato: vibrato, wander: 0.15), rmsDecibels: -20)
+                #expect(try S.detect(voice).beats.isEmpty, "\(phrase.count) notes, \(vibrato) Hz vibrato")
+            }
         }
     }
 

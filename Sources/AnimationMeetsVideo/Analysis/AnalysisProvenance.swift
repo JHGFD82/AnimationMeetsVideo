@@ -98,6 +98,9 @@ struct AnalysisProvenance: Codable, Equatable, Sendable {
                 "agreement=\(BeatTracker.Confidence.minimumAgreement)",
                 "supported=\(BeatTracker.Confidence.minimumSupportedShare)x\(BeatTracker.Confidence.minimumSupportedIntervals)",
                 "lead=\(OnsetAnalyzer.detectionLead)",
+                "transients=\(OnsetAnalyzer.bandsPerOctave)/oct,\(OnsetAnalyzer.lowestBand)-\(OnsetAnalyzer.highestBand)Hz,"
+                    + "lag=\(OnsetAnalyzer.transientLag),lead=\(OnsetAnalyzer.transientLead),octaves=\(BeatTracker.octaveAgreement)",
+                "undoubled=<\(BeatTracker.slowestUndoubled),\(BeatTracker.doubledShare),body<\(OnsetAnalyzer.bodyTop)Hz",
             ]
             // 2: the FFT's packed DC and Nyquist values no longer count
             // toward onsets. 3: the tempo is the beats' median gap. 4: beats
@@ -105,7 +108,10 @@ struct AnalysisProvenance: Codable, Equatable, Sendable {
             // contrast with other lags, so real songs aren't rejected. 6:
             // beats are on their hits, refined between frames and moved by
             // the onset lead, not at frame centers about 9 ms early (F110).
-            return (settings.joined(separator: ";"), 6)
+            // 7: beats are placed on the transient curve, so hats louder
+            // than the kick no longer take the beat, and a slow tempo taken at
+            // its double, every other beat on hats alone, is halved.
+            return (settings.joined(separator: ";"), 7)
         }
     }
 

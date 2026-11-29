@@ -188,7 +188,9 @@ enum BeatDetector {
         report(readingShare)
 
         let origin = timed.origin ?? 0
-        let beats = try BeatTracker.track(envelope: analyzer.envelope, framesPerSecond: OnsetAnalyzer.framesPerSecond) { done in
+        let beats = try BeatTracker.track(
+            flux: analyzer.envelope, transients: analyzer.transients, body: analyzer.body, framesPerSecond: OnsetAnalyzer.framesPerSecond
+        ) { done in
             try checkCancellation()
             // Short of 1, which is for the finished result.
             report(readingShare + (1 - readingShare) * done.clamped(between: 0, and: 0.99))
@@ -198,7 +200,10 @@ enum BeatDetector {
             report(1)
             return .none(timescale: Int32(sampleRate))
         }
-        let times = try OnsetAnalyzer.hitSamples(ofFrames: beats.frames, in: analyzer.envelope).map { sample -> Int64 in
+        let curve = beats.source == .transients ? analyzer.transients : analyzer.envelope
+        let times = try OnsetAnalyzer.hitSamples(
+            ofFrames: beats.frames, in: curve, lead: OnsetAnalyzer.lead(of: beats.source)
+        ).map { sample -> Int64 in
             let (time, overflow) = origin.addingReportingOverflow(sample)
             guard !overflow else { throw DetectionError.malformedAudio("the audio's timestamps are out of range") }
             return time

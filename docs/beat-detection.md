@@ -33,6 +33,27 @@ its beats, following the tempo where it ramps or changes:
    FFT packs together into its first slot, are left out. The result is an
    onset curve: about 86 values per second saying how much new sound
    starts there.
+
+   From the same transform it makes a second curve, `transients`, that
+   hears hits rather than any new sound (after Böck and Widmer's
+   SuperFlux). The spectrum is summed into bands, 12 to an octave from
+   40 Hz to 10 kHz (below about 360 Hz each band is one bin), log
+   compressed, and each band's growth is measured against the loudest of
+   it and its two neighbours 512 samples (two hops) before, so energy
+   that only slid to the next band, as vibrato and glides do, isn't new.
+   Each band's growth counts by the octaves it spans, so every octave has
+   the same say: summed over bins, or over bands alone, a hat's dozens of
+   high bands outweigh a kick's handful of low ones. `body` is the same
+   for the bands below 400 Hz only, where a kick and a snare's body sound
+   and a hi-hat doesn't.
+   Steps 3 to 7 run on each curve (`BeatTracker.track(flux:transients:body:)`):
+   on the flux to decide whether there is a pulse at all, since the
+   thresholds of step 7 were set on it from real recordings; on the
+   transient curve to place the beats, which then follow the kick and
+   snare rather than whatever is loudest across the spectrum. Where the
+   two tempos are more than an octave apart (by 5%), the transient chain
+   has found something else and the flux's beats are kept, which is
+   logged.
 3. `BeatTracker` measures the tempo locally: for each 8-second stretch,
    one second apart, it scores every period from 60 to 200 BPM by the
    curve's autocorrelation, weighted toward 120 BPM (which settles tempo
@@ -53,11 +74,20 @@ its beats, following the tempo where it ramps or changes:
    about one local period after the previous one. Weak beats at the very
    start and end are trimmed. Each beat's time is the onset curve's peak
    found between its frames (the parabola through the frame and its
-   neighbors), moved 180 samples (8.2 ms) later
-   (`OnsetAnalyzer.detectionLead`), since spectral flux peaks as a hit
-   enters the window, before the hit: reported at frame centers, beats
-   came a median 9 ms early. How well that holds is under
-   [Where beats land](#where-beats-land).
+   neighbors), moved later by that curve's lead: 180 samples (8.2 ms)
+   for the flux (`OnsetAnalyzer.detectionLead`), 96 (4.4 ms) for the
+   transient curve (`transientLead`), since a curve peaks as a hit enters
+   the window, before the hit: reported at frame centers, beats came a
+   median 9 ms early. Each lead is that of a full-scale (0 dBFS) burst.
+   How well it holds is under [Where beats land](#where-beats-land).
+
+   A chain at 120 to 180 BPM whose every other beat has at most 0.3 of
+   the others' strength in `body` is a slow tempo taken at its double,
+   the weak beats on hats alone, and keeps only the strong ones
+   (`BeatTracker.undoubled`). Doubling a slow song puts every other cut
+   on an offbeat, which shows, where halving a fast one only cuts on
+   every other beat; a beat of kick on one and three and snare on two
+   and four has body on every beat, so it isn't halved.
 7. The chain lays a regular string of beats over any sound, so it is then
    checked for a real pulse (`BeatTracker.Confidence`), and rejected
    unless all of these hold:
@@ -115,41 +145,51 @@ to a beat takes the frame the beat falls in (see
 [timeline.md](timeline.md#snapping)), so what matters is that a beat is
 never more than a few milliseconds late.
 
-- **The leads** (`OnsetAnalyzer.detectionLead`, and `BeatFitting.onsetLead`
-  for the beat match panel's finer curve) are measured again from the
-  analyzer by the tests, on bursts at every phase against the hop, so a
-  change to the window, hop or flux that leaves one stale fails.
+- **The leads** (`OnsetAnalyzer.detectionLead` and `transientLead`, and
+  `BeatFitting.onsetLead` for the beat match panel's finer curve) are
+  measured again from the analyzer by the tests, on full-scale bursts at
+  every phase against the hop, within 25 samples, so a change to the
+  window, hop or a curve that leaves one stale fails.
 - **Clicks** at 60 to 180 BPM land within 2 ms (median), 4 ms (5–95%).
-- **Level** moves the lead: the flux is log compressed, so a loud hit's
-  rise counts as a ratio of levels and a quiet one's as a difference,
-  which peaks later. Hits at -40 dBFS land about 4 ms later than at
-  0 dBFS (the beat match curve, 6.6 ms).
+- **Level** moves the lead: both curves are log compressed, so a loud
+  hit's rise counts as a ratio of levels and a quiet one's as a
+  difference, which peaks later. Hits at -40 dBFS land about 4 ms later
+  than at 0 dBFS (the beat match curve, 6.6 ms). That is a sixth of a
+  frame, and is left alone.
 - **Slow attacks** never pull a beat late. A linear swell is found near
   its start (its first, relatively fastest growth counts most), an
   exponential one near the point its energy reaches half its peak.
-- **Drums** (four on the floor, syncopated, swung, drifting ±3%, two
-  silent bars, which the tracker carries the beat through), **bass**
-  (40 to 80 Hz notes, 808s) and drums 12 dB under a pad and a voice,
-  limited or not, give F ≥ 0.95 at 20 ms, the drum beats landing 2 to
-  6 ms after the hit's start (a kick's attack is 5 ms). Pads, voices and
-  noise alone get no beats.
+- **Drums** (four on the floor, syncopated, backbeat, swung, drifting
+  ±3%, two silent bars, which the tracker carries the beat through, and
+  offbeat hats 6 dB louder than the kick), **bass** (40 to 80 Hz notes,
+  808s) and drums 12 dB under a pad and a voice, limited or not, give
+  F ≥ 0.95 at 20 ms and continuity (CMLt, after mir_eval) of at least
+  0.9, the drum beats landing 2 to 6 ms after the hit's start (a kick's
+  attack is 5 ms). Scored at the level they come out at: above 140 BPM a
+  kit may be taken at half tempo, its beats on the kick or snare; below
+  90 BPM none is taken at double.
+- **Alone, pads, noise and a singing voice get no beats**: notes at
+  irregular times or one held note, with a singer's vibrato at 4 to 7 Hz
+  (its rate wandering, its depth changing from note to note, setting in
+  after each note starts).
 - **AAC** songs get the same beats as their PCM: the priming samples
   are dropped on reading.
 
-Known to go wrong:
+Known to go wrong, or not settled:
 
-- **Offbeat hats louder than the kick take the beat** (F = 0). The flux
-  is summed over linear bins, so a hat's hundreds of high bins outweigh
-  a kick's few low ones. A flux weighted per band (each third of an
-  octave its bins' mean, `bandedEnvelope` in the report) fixes it, puts
-  beats in mixes 1 to 2 ms nearer their hits and corrects some half
-  tempos, but lets a vocal-like tone alone through the pulse check.
-  Adopting it needs the thresholds checked again against the real
-  files they were set on.
-- **Tempo octaves**: weighted toward 120 BPM, four-on-the-floor kits at
-  60 BPM are taken at 120, and at 150 and 180 BPM at half tempo, the
-  beats on every other hit. The beat match panel is where the person
-  settles the tempo.
+- **Vibrato that is a perfectly regular sine** is a pulse to the flux,
+  periodicity 0.9 or more on a held note, so a voice with machine-steady
+  vibrato on its own gets beats. A singer's is far less regular (the
+  vocal stems the thresholds were set on scored at most 0.26). A voice
+  whose notes change on the beat is a rhythm, and gets beats too.
+- **A transientness gate** (how far a curve's peaks stand above its
+  median), suggested to stop vibrato passing alone, was tried and not
+  used: limited mixes with quiet drums score as low as voices do on
+  either curve, so it would reject dense, mastered songs.
+- **Kits slower than 60 BPM**, the slowest tempo looked for, can only be
+  taken at double.
+- The beat match panel's curve is still the flux; only detection uses
+  the transient curve.
 
 ## Beats are stored per asset, in the asset's time
 

@@ -22,13 +22,29 @@ final class OnsetAnalyzer {
     /// was at its finer hop (180 samples, 8.2 ms, the median lead of refined
     /// peaks). Reported at the center, beats came a median
     /// 9 ms early, so a quarter landed a frame early at 24 fps (F110).
+    ///
+    /// It is the lead of a full-scale (0 dBFS) burst: log compression
+    /// makes a quiet hit's curve peak later, by about 4 ms at -40 dBFS.
     static let detectionLead = 180
+
+    /// `detectionLead` for the `transients` curve, measured the same way.
+    /// Smaller: it compares each band with the frames two hops back, so its
+    /// growth comes at the hit rather than as the hit enters the window.
+    static let transientLead = 96
+
+    /// The lead of `source`'s curve.
+    static func lead(of source: BeatTracker.Source) -> Int {
+        switch source {
+        case .flux: detectionLead
+        case .transients: transientLead
+        }
+    }
 
     /// The sample where the hit at `frame` of `envelope` is: the curve's
     /// peak there found between frames, by the parabola through it and its
     /// neighbors (its center, for a frame that isn't a peak), moved later
-    /// by `detectionLead`.
-    static func hitSample(ofFrame frame: Int, in envelope: [Float]) -> Int64 {
+    /// by `lead`, the lead of the curve `envelope` is.
+    static func hitSample(ofFrame frame: Int, in envelope: [Float], lead: Int = detectionLead) -> Int64 {
         var center = Double(centerSample(ofFrame: frame))
         if frame > 0, frame + 1 < envelope.count {
             let before = Double(envelope[frame - 1]), at = Double(envelope[frame]), after = Double(envelope[frame + 1])
@@ -38,16 +54,16 @@ final class OnsetAnalyzer {
                 center += offset * Double(hopSize)
             }
         }
-        return Int64((center + Double(detectionLead)).rounded())
+        return Int64((center + Double(lead)).rounded())
     }
 
     /// `hitSample` of each of `frames`, in order, kept strictly increasing:
     /// two beats a frame apart could otherwise meet between them.
-    static func hitSamples(ofFrames frames: [Int], in envelope: [Float]) -> [Int64] {
+    static func hitSamples(ofFrames frames: [Int], in envelope: [Float], lead: Int = detectionLead) -> [Int64] {
         var samples: [Int64] = []
         samples.reserveCapacity(frames.count)
         for frame in frames {
-            let sample = hitSample(ofFrame: frame, in: envelope)
+            let sample = hitSample(ofFrame: frame, in: envelope, lead: lead)
             samples.append(samples.last.map { max(sample, $0 + 1) } ?? sample)
         }
         return samples
@@ -60,6 +76,73 @@ final class OnsetAnalyzer {
     var framesPerSecond: Double { BeatDetector.sampleRate / Double(hop) }
 
     private(set) var envelope: [Float] = []
+
+    // MARK: Transients
+
+    /// A second onset curve that hears hits rather than any new sound
+    /// (after Böck and Widmer's SuperFlux): the spectrum summed into bands
+    /// `bandsPerOctave` to an octave from `lowestBand` to `highestBand` Hz;
+    /// log compressed; each band's growth measured against the loudest of
+    /// it and its neighbours `transientLag` samples before, so energy that
+    /// only slid to the next band (vibrato, a glide) isn't counted as a new
+    /// sound; and the growth weighted by the octaves the band spans
+    /// (`bandWeights`), so every octave has the same say.
+    private(set) var transients: [Float] = []
+
+    static let bandsPerOctave = 12.0
+    /// Above the bin next to DC, which is rumble and offset more than notes.
+    static let lowestBand = 40.0
+    static let highestBand = 10_000.0
+    /// How far back each band is compared, in samples: two of detection's
+    /// hops, about 23 ms, so the curve doesn't depend on where a hit falls
+    /// against the hop and slow growth counts for less than a hit.
+    static let transientLag = 512
+
+    /// The first bin of each band, then one past the last band's last bin.
+    /// Bands narrower than a bin, below about 360 Hz, are one bin each.
+    static let bandEdges: [Int] = {
+        let binWidth = BeatDetector.sampleRate / Double(windowSize)
+        let top = min(Int((highestBand / binWidth).rounded()), windowSize / 2 - 1)
+        var edges: [Int] = []
+        var frequency = lowestBand
+        while frequency < highestBand {
+            let bin = max(1, Int((frequency / binWidth).rounded()))
+            if bin < top && bin > (edges.last ?? 0) { edges.append(bin) }
+            frequency *= pow(2, 1 / bandsPerOctave)
+        }
+        edges.append(top + 1)
+        return edges
+    }()
+
+    /// Each band's share of the transient curve: the octaves it spans,
+    /// in `bandsPerOctave`ths, so a one-bin band low down, which spans far
+    /// more than a twelfth of an octave, counts for as much as the bands
+    /// of a twelfth higher up that cover the same span. Without it a kick,
+    /// a handful of bins, is outvoted by a hat's dozens of bands and the
+    /// beat goes to the hats.
+    static let bandWeights: [Float] = zip(bandEdges, bandEdges.dropFirst()).map { low, high in
+        Float(bandsPerOctave * log2((Double(high) - 0.5) / (Double(low) - 0.5)))
+    }
+
+    /// The transient curve of the bands up to `bodyTop` Hz alone: where a
+    /// kick and a snare's body sound and a hi-hat doesn't, so beats on
+    /// hats alone show as nothing here (`BeatTracker.undoubled`).
+    private(set) var body: [Float] = []
+
+    static let bodyTop = 400.0
+
+    /// The bands `body` sums: those wholly below `bodyTop`.
+    static let bodyBands: Range<Int> = {
+        let binWidth = BeatDetector.sampleRate / Double(windowSize)
+        let count = zip(bandEdges, bandEdges.dropFirst()).prefix { (Double($1) - 0.5) * binWidth <= bodyTop }.count
+        return 0..<count
+    }()
+
+    private var bands: [Float]
+    /// The compressed bands of the last frames, oldest first, as many as
+    /// `transientLag` spans.
+    private var bandHistory: [[Float]] = []
+    private var lagFrames: Int { max(1, Self.transientLag / hop) }
 
     private let log2n = vDSP_Length(10)
     private let fft: FFTSetup
@@ -90,6 +173,7 @@ final class OnsetAnalyzer {
         magnitudes = [Float](repeating: 0, count: bins)
         scaled = [Float](repeating: 0, count: bins)
         compressed = [Float](repeating: 0, count: bins)
+        bands = [Float](repeating: 0, count: Self.bandEdges.count - 1)
     }
 
     deinit {
@@ -128,6 +212,42 @@ final class OnsetAnalyzer {
         envelope.append(flux)
         hasPrevious = true
         swap(&previous, &compressed)
+        appendTransient()
+    }
+
+    /// The transient curve's value for the frame in `magnitudes`.
+    private func appendTransient() {
+        let edges = Self.bandEdges
+        let count = edges.count - 1
+        magnitudes.withUnsafeBufferPointer { magnitude in
+            for band in 0..<count {
+                var sum: Float = 0
+                vDSP_sve(magnitude.baseAddress! + edges[band], 1, &sum, vDSP_Length(edges[band + 1] - edges[band]))
+                bands[band] = sum
+            }
+        }
+        var scale = 1000 / Float(Self.windowSize)
+        var n = Int32(count)
+        bands.withUnsafeMutableBufferPointer { band in
+            vDSP_vsmul(band.baseAddress!, 1, &scale, band.baseAddress!, 1, vDSP_Length(count))
+            vvlog1pf(band.baseAddress!, band.baseAddress!, &n)
+        }
+
+        var flux: Float = 0, bodyFlux: Float = 0
+        if bandHistory.count == lagFrames, let then = bandHistory.first {
+            for band in 0..<count {
+                let low = max(0, band - 1), high = min(count - 1, band + 1)
+                var reference = then[low]
+                for neighbour in low...high { reference = max(reference, then[neighbour]) }
+                let growth = max(0, bands[band] - reference) * Self.bandWeights[band]
+                flux += growth
+                if Self.bodyBands.contains(band) { bodyFlux += growth }
+            }
+        }
+        transients.append(flux)
+        body.append(bodyFlux)
+        bandHistory.append(bands)
+        if bandHistory.count > lagFrames { bandHistory.removeFirst() }
     }
 
     /// The magnitude of every frequency bin of `frame` into `magnitudes`,

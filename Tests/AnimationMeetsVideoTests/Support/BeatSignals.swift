@@ -141,32 +141,52 @@ enum BeatSignals {
         return out
     }
 
+    /// Three formants' gain at every hertz up to Nyquist, and one past.
+    private static let formantTable: [Double] = {
+        let formants: [(center: Double, width: Double, gain: Double)] = [(700, 130, 1), (1220, 170, 0.6), (2600, 250, 0.3)]
+        return (0...Int(rate / 2) + 1).map { hertz in
+            formants.reduce(0.0) { $0 + $1.gain * exp(-pow((Double(hertz) - $1.center) / $1.width, 2) / 2) }
+        }
+    }()
+
     /// A sung-sounding tone: a sawtooth's harmonics weighted by three
-    /// formants, with 5.5 Hz vibrato, notes swelling in over 80 ms and
-    /// gliding to the next pitch over `glide` seconds.
-    static func vocal(notes: [(time: Double, frequency: Double)], seconds: Double, glide: Double = 0.06, level: Float = 0.3) -> [Float] {
+    /// formants, notes swelling in over 80 ms and gliding to the next pitch
+    /// over `glide` seconds, with `vibrato` Hz vibrato of about ±3%. With
+    /// `wander` (a singer's), the vibrato's rate drifts by up to that share
+    /// of it, its depth differs from note to note, and it sets in 150 ms
+    /// into each note; without, it is a perfectly regular sine throughout.
+    static func vocal(
+        notes: [(time: Double, frequency: Double)], seconds: Double, glide: Double = 0.06,
+        vibrato: Double = 5.5, wander: Double = 0, level: Float = 0.3, seed: UInt64 = 5
+    ) -> [Float] {
         var out = [Float](repeating: 0, count: samples(seconds))
         guard let first = notes.first else { return out }
-        let formants: [(center: Double, width: Double, gain: Double)] = [(700, 130, 1), (1220, 170, 0.6), (2600, 250, 0.3)]
+        var generator = SeededGenerator(state: seed)
+        // The vibrato's rate, a point every quarter second joined linearly,
+        // and each note's depth.
+        let rates = (0...Int(seconds * 4) + 1).map { _ in vibrato * (1 + wander * Double.random(in: -1...1, using: &generator)) }
+        let depths = notes.map { _ in 0.03 * (1 + (wander > 0 ? Double.random(in: -0.4...0.4, using: &generator) : 0)) }
+        var vibratoPhase = 0.0
         var phases = [Double](repeating: 0, count: 40)
         var note = 0
         for i in samples(first.time)..<out.count {
             let t = Double(i) / rate
             while note + 1 < notes.count, notes[note + 1].time <= t { note += 1 }
             var f0 = notes[note].frequency
-            if note > 0 {
-                let into = t - notes[note].time
-                if into < glide { f0 = notes[note - 1].frequency + (f0 - notes[note - 1].frequency) * into / glide }
-            }
-            f0 *= 1 + 0.03 * sin(2 * .pi * 5.5 * t)
+            let into = t - notes[note].time
+            if note > 0, into < glide { f0 = notes[note - 1].frequency + (f0 - notes[note - 1].frequency) * into / glide }
+            let slot = t * 4, low = Int(slot), share = slot - Double(low)
+            vibratoPhase += 2 * .pi * (rates[low] * (1 - share) + rates[min(low + 1, rates.count - 1)] * share) / rate
+            let onset = wander > 0 ? min(1, max(0, (into - 0.15) / 0.2)) : 1
+            f0 *= 1 + depths[note] * onset * sin(vibratoPhase)
             var value = 0.0
             for harmonic in 1...40 {
                 let frequency = f0 * Double(harmonic)
                 guard frequency < rate / 2 else { break }
                 phases[harmonic - 1] += 2 * .pi * frequency / rate
-                let weight = formants.reduce(0.0) { sum, formant in
-                    sum + formant.gain * exp(-pow((frequency - formant.center) / formant.width, 2) / 2)
-                }
+                // The formants' gain from a table every hertz, interpolated.
+                let place = frequency, below = Int(place), part = place - Double(below)
+                let weight = formantTable[below] * (1 - part) + formantTable[below + 1] * part
                 value += sin(phases[harmonic - 1]) * (0.05 + weight) / Double(harmonic).squareRoot()
             }
             out[i] = Float(value * min(1, (t - first.time) / 0.08)) * level * 0.3
@@ -234,6 +254,8 @@ enum BeatSignals {
         /// Kicks and snares as `fourOnTheFloor`, hats only on the offbeat
         /// eighths and 6 dB louder than the kick.
         case loudOffbeatHats
+        /// Kick on 1 and 3, snare on 2 and 4, hats on eighths: rock's beat.
+        case backbeat
     }
 
     struct Drums {
@@ -271,6 +293,10 @@ enum BeatSignals {
             case .loudOffbeatHats:
                 add(kick, at: time, into: &out)
                 add(hat, at: offbeat, gain: 2 * 0.9 / 0.3, into: &out)
+            case .backbeat:
+                if inBar == 0 || inBar == 2 { add(kick, at: time, into: &out) }
+                add(hat, at: time, into: &out)
+                add(hat, at: offbeat, into: &out)
             }
             if inBar == 1 || inBar == 3 { add(snare, at: time, into: &out) }
             beats.append(time)
@@ -321,25 +347,31 @@ enum BeatSignals {
         /// The beats found, in seconds, from `OnsetAnalyzer.hitSamples`.
         var beats: [Double]
         var beatsPerMinute: Double?
+        /// The curve the beats were placed on, nil with none.
+        var source: BeatTracker.Source?
     }
 
-    /// Beats as `BeatDetector.analyze` places them, nil when the tracker
+    /// Beats as `BeatDetector.analyze` places them, none when the tracker
     /// finds no steady pulse.
     static func detect(_ samples: [Float]) throws -> Placement {
         let analyzer = OnsetAnalyzer()
         samples.withUnsafeBufferPointer { analyzer.append($0) }
-        guard let result = try BeatTracker.track(envelope: analyzer.envelope, framesPerSecond: OnsetAnalyzer.framesPerSecond) else {
-            return Placement(beats: [], beatsPerMinute: nil)
+        guard let result = try BeatTracker.track(
+            flux: analyzer.envelope, transients: analyzer.transients, body: analyzer.body, framesPerSecond: OnsetAnalyzer.framesPerSecond
+        ) else {
+            return Placement(beats: [], beatsPerMinute: nil, source: nil)
         }
-        let beats = OnsetAnalyzer.hitSamples(ofFrames: result.frames, in: analyzer.envelope).map { Double($0) / rate }
-        return Placement(beats: beats, beatsPerMinute: result.beatsPerMinute)
+        let curve = result.source == .transients ? analyzer.transients : analyzer.envelope
+        let beats = OnsetAnalyzer.hitSamples(ofFrames: result.frames, in: curve, lead: OnsetAnalyzer.lead(of: result.source))
+            .map { Double($0) / rate }
+        return Placement(beats: beats, beatsPerMinute: result.beatsPerMinute, source: result.source)
     }
 
     /// Signed error, in seconds, of each of `sound` placed every half second
     /// at each of `phases` (samples into a hop), refined at the curve's peak
     /// nearest it as detection refines a beat (`OnsetAnalyzer.hitSample`),
     /// without the tracker choosing the frame.
-    static func refinedErrors(of sound: [Float], phases: some Sequence<Int>) -> [Double] {
+    static func refinedErrors(of sound: [Float], phases: some Sequence<Int>, source: BeatTracker.Source = .flux) -> [Double] {
         var errors: [Double] = []
         for phase in phases {
             let times = (0..<6).map { 0.3 + Double($0) * 0.5 + Double(phase) / rate }
@@ -347,13 +379,13 @@ enum BeatSignals {
             for time in times { add(sound, at: time, into: &track) }
             let analyzer = OnsetAnalyzer()
             track.withUnsafeBufferPointer { analyzer.append($0) }
-            let envelope = analyzer.envelope
+            let envelope = source == .transients ? analyzer.transients : analyzer.envelope
             for time in times {
                 let hit = time * rate
                 let center = Int(((hit - Double(OnsetAnalyzer.windowSize / 2)) / Double(OnsetAnalyzer.hopSize)).rounded())
                 let range = max(1, center - 4)...min(envelope.count - 2, center + 4)
                 guard let peak = range.max(by: { envelope[$0] < envelope[$1] }) else { continue }
-                errors.append((Double(OnsetAnalyzer.hitSample(ofFrame: peak, in: envelope)) - hit) / rate)
+                errors.append((Double(OnsetAnalyzer.hitSample(ofFrame: peak, in: envelope, lead: OnsetAnalyzer.lead(of: source))) - hit) / rate)
             }
         }
         return errors
@@ -434,5 +466,64 @@ enum BeatSignals {
             recall: references.isEmpty ? 0 : Double(used.count) / Double(references.count),
             errors: errors
         )
+    }
+
+    /// The metrical level `found` came out at against a `nominal` tempo:
+    /// 1, 0.5 (half tempo) or 2 (double), whichever its tempo is within 15%
+    /// of; 0 for none of them or no beats.
+    static func metricalLevel(_ found: Placement, nominal: Double) -> Double {
+        guard let bpm = found.beatsPerMinute, bpm > 0 else { return 0 }
+        return [0.5, 1, 2].first { abs(bpm / nominal / $0 - 1) < 0.15 } ?? 0
+    }
+
+    /// `score` against `references` taken at metrical `level`: every other
+    /// one at half tempo (whichever half scores better, so a chain on 2
+    /// and 4 counts as much as one on 1 and 3), with the points between
+    /// added at double.
+    static func score(_ beats: [Double], atLevel level: Double, of references: [Double], tolerance: Double, seconds: Double) -> Score {
+        switch level {
+        case 0.5:
+            let halves = [0, 1].map { offset in references.enumerated().filter { $0.offset % 2 == offset }.map(\.element) }
+            return halves.map { score(beats, against: $0, tolerance: tolerance, seconds: seconds) }.max { $0.fMeasure < $1.fMeasure }!
+        case 2:
+            let between = zip(references, references.dropFirst()).map { ($0 + $1) / 2 }
+            return score(beats, against: (references + between).sorted(), tolerance: tolerance, seconds: seconds)
+        default:
+            return score(beats, against: references, tolerance: tolerance, seconds: seconds)
+        }
+    }
+
+    /// Continuity, after mir_eval's: a beat is correct when it lies within
+    /// 17.5% of the local reference interval of a reference, and, after the
+    /// first, its interval from the beat before is within 17.5% of that
+    /// reference's interval from the one before, which the beat before
+    /// was nearest. `longest` (CMLc) is the longest run of correct beats,
+    /// `total` (CMLt) all of them, each over the larger of the two counts.
+    /// Away from the first and last `margin` seconds, as `score`.
+    static func continuity(_ beats: [Double], against references: [Double], seconds: Double, margin: Double = 2) -> (longest: Double, total: Double) {
+        let inside = { (time: Double) in time > margin && time < seconds - margin }
+        let references = references.filter(inside), beats = beats.filter(inside)
+        guard references.count > 1, !beats.isEmpty else { return (0, 0) }
+        func interval(at index: Int) -> Double {
+            index + 1 < references.count ? references[index + 1] - references[index] : references[index] - references[index - 1]
+        }
+        let nearest = beats.map { beat in references.indices.min { abs(references[$0] - beat) < abs(references[$1] - beat) }! }
+        var run = 0, longest = 0, total = 0
+        for (i, beat) in beats.enumerated() {
+            let j = nearest[i], tolerance = 0.175 * interval(at: j)
+            var correct = abs(beat - references[j]) < tolerance
+            if correct, i > 0 {
+                correct = nearest[i - 1] == j - 1 && abs((beat - beats[i - 1]) - (references[j] - references[j - 1])) < tolerance
+            }
+            if correct {
+                run += 1
+                total += 1
+                longest = max(longest, run)
+            } else {
+                run = 0
+            }
+        }
+        let count = Double(max(beats.count, references.count))
+        return (Double(longest) / count, Double(total) / count)
     }
 }
