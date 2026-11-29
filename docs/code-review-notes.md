@@ -100,7 +100,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
-| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
+| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120, F140 |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash | F129, F131 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
@@ -288,8 +288,9 @@ From the plan's checkpoint, with the findings each part covers.
 | F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
 | F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
 | F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
-| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: an extra 21 µs frame; check still alone) | `4a3055fa` · fails without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
+| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: check still alone; the extra frame is F140) | `4a3055fa`, `15ee9156` · fail without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
+| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | open | | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
@@ -1494,10 +1495,13 @@ and beside the whole suite under added load (three runs, no stall; two
 of them failed on `ViewerFramingRedrawTests` and `BeatDetectorTests`,
 which hold no retimed clip and pass alone). The probe's −37.5% exports
 stalled in none of 360 reads, against 26 before. `BackwardsPieceTests`
-checks the pieces meet and fails without the change. *Left:* the extra
-20.8 µs piece past a −37.5% clip's last frame is still placed, so an
-export of it ends with one more frame than the timeline holds, the
-clip's own picture for 21 µs; cancelling a stalled read crashes the
+checks the pieces meet and fails without the change. The extra 20.8 µs
+piece past a −37.5% clip's last frame is gone too (`15ee9156`): the
+0.3 ns its rounded end left past the frame was given a piece of its own,
+which AVFoundation couldn't stretch that short, and now ends the piece
+before it. *Left:* the export still writes a frame more than the
+timeline holds, as a forward clip at 37.5% does (F140); cancelling a
+stalled read crashes the
 process (above), which matters if another cause stalls one; and the
 check still runs alone (`FRAME_IDENTITY`), to be put back in the suite
 once more whole-suite runs show no stall.
@@ -1509,6 +1513,24 @@ reports a parameterized test's cases as "Test case passing … started"
 and finishes them only in the test's summary, which the runner's
 matching doesn't pair. *Next:* pair a test's cases with its summary, and
 list the last case started of a test with none finished.
+
+**F140 — An export of a retimed clip whose length ends past its last
+frame writes a frame more.** *Observed (2026-11-29):* a clip of 112
+frames at 37.5% (forwards or backwards, `FrameIdentityTests`' "24 on
+24.000 at ±37.5%") is 14/3 s long, kept to the nanosecond as
+4666666667/1e9 s, 0.3 ns past 112/24. The composition ends there, so it
+holds a frame at 112/24, 0.3 ns long, and a ProRes 422 export writes it
+as a whole frame: 113 frames of 1/24 s, a 2825/600 s movie, where the
+timeline holds 112. At −100% the export is 42 frames, as it should be.
+The 113th is the clip's own last picture (black before F138's fix of
+the 21 µs piece). *Why it matters:* exports of retimed clips can run a
+frame long, which shifts anything placed after them in an edit
+elsewhere. *Next:* end a clip's length on its frame where it is within
+a microsecond past one, either in the model (`placedDuration`) or where
+export sets the composition's length, and keep every track's end there;
+times in nanoseconds against 1/24 s overflow CoreMedia's 32-bit
+timescales, which turned a 0.3 ns stretch's duration to zero before
+(F138), so the snapped length should be built in the frame's timescale.
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
