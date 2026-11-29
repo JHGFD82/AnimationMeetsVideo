@@ -511,8 +511,16 @@ extension CompositionExporter {
             // from its edge time instead, the exclusive out point at the
             // clip's start, so a backwards clip began on the next shot's
             // first frame and never showed its own first (F106).
+            let lower = CMTimeMinimum(first, last)
+            // Backwards, a piece reads only the moment it shows, stretched
+            // over its frame, as a still is. Reading its whole span, an
+            // export, which reads the file in order, showed a frame that
+            // began inside the span on the next timeline frame, one frame
+            // out of order, and at the clip's start one past its out point;
+            // the viewer, which seeks, didn't (code-review-notes.md, F135).
+            let span = clip.isReversed ? Self.reversedPieceSpan : CMTimeSubtract(max(first, last), lower)
             return Placement.Piece(
-                file: CMTimeRange(start: media.fileTime(forSourceTime: CMTimeMinimum(first, last)), duration: CMTimeSubtract(max(first, last), min(first, last))),
+                file: CMTimeRange(start: media.fileTime(forSourceTime: lower), duration: span),
                 at: CMTimeAdd(a, offset), duration: CMTimeSubtract(b, a)
             )
         }
@@ -521,6 +529,10 @@ extension CompositionExporter {
         let base = info.orientedTransform.concatenating(fitTransform(from: info.orientedSize, to: frameSize))
         return (Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio), base)
     }
+
+    /// How much of the file a backwards piece reads at the moment it
+    /// shows: far less than any frame.
+    static let reversedPieceSpan = CMTime(value: 1, timescale: 48_000)
 
     /// Where a retimed clip's pieces start and end across `visible`, in its
     /// timeline's time, first and last included: each piece plays at one
