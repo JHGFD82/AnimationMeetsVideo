@@ -580,12 +580,22 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   on whole frames of the timeline's rate, never between two. This uses
   exact frame counts, so it holds at 23.976 and 29.97. A source rarely
   lasts a whole number of frames, so a clip put on a timeline (a whole
-  asset, a scene or a nested timeline) is trimmed back to whole frames at
-  the end (`coveringWholeFrames`), and so are clips in projects saved
-  before this. Otherwise its end falls between frames and no neighbor
-  can meet it to make a cut.
+  asset, a scene or a nested timeline), or retimed, is trimmed at its
+  trailing edge to the nearest whole number of frames, half a frame
+  rounding up (`coveringWholeFrames`). It rounds down instead where the
+  footage runs out, or where a backwards clip would have to start its
+  source before its in-point: its last frame would show the frame before
+  it, on a scene cut one of the shot before. Otherwise its end falls
+  between frames and no neighbor can meet it to make a cut.
+- **Opening a project** puts any clip saved off its frames onto them the
+  same way (`alignClipLengthsToFrames`), as retimed clips were before
+  their lengths were exact (code-review-notes.md, F140). Each clip moved
+  is logged (subsystem `com.jhgfd.animationmeetsvideo`, category
+  `Project`) with its length before and after and the difference; the
+  file itself changes only when next saved.
 - **Changing a timeline's frame rate** moves what is on it onto the new
-  frames (`alignToFrames`): clip edges with pictures, transition lengths,
+  frames (`alignToFrames`): clip edges with pictures, a retimed clip's
+  included (its length then fitted to its footage), transition lengths,
   keyframes and sections each go to the nearest frame, so edges that met
   still meet. Keyframes that land on one frame merge, keeping the later.
   Rates other than whole numbers and the NTSC family (such as 12.5) are
@@ -915,15 +925,31 @@ and trails (a camera aperture mark) are under Shutter. See
 
 A clip's end is exclusive: a clip that ends at frame 50 and one that starts
 at frame 50 meet; one that starts at 51 leaves a one-frame gap. At a fixed
-speed a clip's length is exact. Under a speed ramp, where the source time
+speed a clip's length is exact: a speed that is a fraction of denominator
+at most 10 000 (37.5% is 75/2, 33.333…% is 100/3) multiplies times as a
+ratio of integers (`TimelineClip.scaled`); only other speeds go through a
+Double, to the nanosecond. Under a speed ramp, where the source time
 for a moment is found by searching and stored to 1/240000 s, a clip's end
 is only known to a few microseconds, so these rules apply:
 
 - **1 ms is the tolerance** for "the same place": about 3% of a frame at
   30 fps, far above the 4 µs of error and far below anything a person
   could mean. It is `Timeline.abutmentTolerance`.
-- A retimed clip's length within 1 ms of a whole number of frames is that
-  number; otherwise trimming it back to whole frames rounds down.
+- A clip's length is a whole number of frames exactly, at a steady speed
+  or under a ramp, whose trim is nudged by a tick or two until it is
+  (`exactlyLasting`). The speed decides which moment of the source each
+  frame shows; the number of frames, the nearest, decides how many.
+- Rounding up can carry a forwards clip's trim up to half a frame past its
+  out-point. Its pictures stay inside it (its last frame starts before
+  the out-point), but its sound plays that much further: a scene's clip,
+  placed on a timeline of another rate, may play up to half a frame of
+  the next scene's sound, which the next clip plays again.
+- A composition ends on a frame: where sound runs on past the pictures,
+  or an audio clip ends between frames, the black that follows the
+  pictures runs to the next frame. An export writes whole frames: one of
+  a composition that still ends between frames stops at its last whole
+  frame and logs it (category `Export`), as the sign that something placed
+  a clip off its frames.
 - A clip that met a retimed clip's end before an edit still meets it after
   (it moves to the frame the end is at).
 - Building a composition closes any gap between clips under 1 ms, so a

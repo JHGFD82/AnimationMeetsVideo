@@ -36,9 +36,12 @@ end; the boundary properties run over 400 seeded random tracks each.
   sound together (they are one clip). Adding scenes and splitting each
   undo and redo as one step.
 - **Scenes on a timeline of another frame rate** (24 fps footage on a 30 fps
-  timeline): clips abut on the timeline, nothing is repeated in the footage,
-  at most one timeline frame is left out where a scene end was trimmed back
-  to a whole frame.
+  timeline): clips abut on the timeline, and each scene's clip is the
+  nearest whole number of frames, so its trim ends up to half a timeline
+  frame short of the scene's end or past it. No picture shows another
+  scene, but past it the clip's sound plays up to half a frame of the next
+  scene's, which the next clip plays again (timeline.md, "Rounding and
+  gaps"; code-review-notes.md, F140).
 
 ## Defects
 
