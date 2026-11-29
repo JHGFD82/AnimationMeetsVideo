@@ -10,7 +10,9 @@ import Testing
 /// backup runs, which waits behind it in the `PackageCoordinator`. On
 /// APFS each file after the first backup is a clone; elsewhere every
 /// backup copies the media again (code-review-notes.md, F73). Prints the
-/// times and asserts nothing, since they depend on the disk.
+/// times and asserts nothing, since they depend on the disk. Since D12
+/// the app makes no backup off APFS; this still writes them there
+/// (`clones` stood in), to measure what that decision rested on.
 ///
 ///     hdiutil create -size 8g -fs HFS+ -volname AMVBackups -type SPARSE /tmp/amv.sparseimage
 ///     hdiutil attach /tmp/amv.sparseimage
@@ -55,11 +57,11 @@ struct BackupCostBenchmark {
         let volume = try package.resourceValues(forKeys: [.volumeSupportsFileCloningKey, .volumeLocalizedFormatDescriptionKey])
 
         var start = ContinuousClock.now
-        try ProjectBackups.write(project, packageURL: package, now: Date())
+        try ProjectBackups.write(project, packageURL: package, now: Date(), clones: { _ in true })
         let first = Self.seconds(since: start)
 
         start = .now
-        try ProjectBackups.write(project, packageURL: package, now: Date(timeIntervalSinceNow: 60))
+        try ProjectBackups.write(project, packageURL: package, now: Date(timeIntervalSinceNow: 60), clones: { _ in true })
         let second = Self.seconds(since: start)
 
         // A save asked for just after a backup starts waits for it.
@@ -68,7 +70,7 @@ struct BackupCostBenchmark {
         start = .now
         let backup = Task {
             try await PackageCoordinator.shared.run(on: [package]) {
-                try ProjectBackups.write(snapshot, packageURL: package, now: Date(timeIntervalSinceNow: 120))
+                try ProjectBackups.write(snapshot, packageURL: package, now: Date(timeIntervalSinceNow: 120), clones: { _ in true })
             }
         }
         try await Task.sleep(for: .milliseconds(20))

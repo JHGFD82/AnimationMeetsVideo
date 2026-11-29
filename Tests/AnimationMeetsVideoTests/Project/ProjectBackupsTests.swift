@@ -110,6 +110,22 @@ private struct BackupSandbox {
         #expect(newestFirstMinute == start.addingTimeInterval(120))
     }
 
+    /// Off APFS every backup copied all the media again (F73), so backups
+    /// are made only where the disk clones files (D12): elsewhere nothing
+    /// is written, and the reason says so.
+    @Test func noBackupIsMadeWhereTheDiskDoesntClone() async throws {
+        let sandbox = try await BackupSandbox()
+        defer { sandbox.cleanUp() }
+        #expect(throws: ProjectBackups.NeedsAPFS.self) {
+            try ProjectBackups.write(sandbox.project, packageURL: sandbox.packageURL, clones: { _ in false })
+        }
+        let folder = ProjectBackups.location(forPackage: sandbox.packageURL)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(ProjectBackups.NeedsAPFS().localizedDescription.contains("APFS"))
+        // The test's own disk clones, as the Mac's internal one does.
+        #expect(ProjectBackups.volumeClones(sandbox.root))
+    }
+
     /// A backup cut off while it copied, as by quitting, left a hidden
     /// partial folder that nothing listed or deleted, holding a copy of
     /// the media off APFS (code-review-notes.md, F127). The next backup

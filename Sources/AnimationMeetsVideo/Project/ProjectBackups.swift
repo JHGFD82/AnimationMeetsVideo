@@ -95,8 +95,19 @@ enum ProjectBackups {
     /// Writes a backup of `project`, saved in `packageURL`, into its folder
     /// beside the package, and deletes the oldest there past `kept`.
     /// Returns the backup.
+    ///
+    /// Only where the disk clones files, as APFS does (decision D12): each
+    /// backup holds the project's media, which a clone costs nothing to
+    /// keep; elsewhere every backup copied all of it again, up to ten kept,
+    /// with saves waiting behind it (code-review-notes.md, F73). There it
+    /// throws `NeedsAPFS` and writes nothing. `clones` says whether the
+    /// disk of a folder clones; a test stands in for it.
     @discardableResult
-    static func write(_ project: EditingProject, packageURL: URL, now: Date = Date()) throws -> URL {
+    static func write(
+        _ project: EditingProject, packageURL: URL, now: Date = Date(),
+        clones: (URL) -> Bool = ProjectBackups.volumeClones
+    ) throws -> URL {
+        guard clones(packageURL.deletingLastPathComponent()) else { throw NeedsAPFS() }
         let fileManager = FileManager.default
         let folder = folder(forPackage: packageURL)
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -129,6 +140,20 @@ enum ProjectBackups {
             try? fileManager.removeItem(at: old)
         }
         return destination
+    }
+
+    /// Why no backup was made beside a project on a disk that doesn't
+    /// clone files.
+    struct NeedsAPFS: LocalizedError {
+        var errorDescription: String? {
+            "Backups beside a project are made only on an APFS disk, and this project\u{2019}s disk isn\u{2019}t one. The project\u{2019}s own autosaves go on."
+        }
+    }
+
+    /// Whether the disk `folder` is on clones files; false when it can't
+    /// be told.
+    static func volumeClones(_ folder: URL) -> Bool {
+        (try? folder.resourceValues(forKeys: [.volumeSupportsFileCloningKey]).volumeSupportsFileCloning) ?? false
     }
 
     /// Deletes what backups cut off in `folder` left: the app quitting
