@@ -210,8 +210,50 @@ extension TimelineClip {
         }
         let speed = abs(speed(atSource: a))
         if speed == 100 { return span }
-        if speed.rounded() == speed, speed >= 1 { return CMTimeMultiplyByRatio(span, multiplier: 100, divisor: Int32(speed)) }
-        return CMTimeMultiplyByFloat64(span, multiplier: 100 / speed)
+        return Self.scaled(span, byPercent: speed, dividing: true)
+    }
+
+    /// `time` times `percent / 100`, or divided by it when `dividing`. A
+    /// percentage of at most four decimal places is a ratio of integers
+    /// (37.5 is 75/2), and CoreMedia multiplies by a ratio exactly, raising
+    /// the timescale as it needs; by a Double it rounds to the nanosecond.
+    /// 1.75 s at 37.5% came out 4666666667 ns, 0.3 ns past its 112th
+    /// frame, and an export of it wrote a 113th (code-review-notes.md,
+    /// F140). Other percentages still go by the Double.
+    static func scaled(_ time: CMTime, byPercent percent: Double, dividing: Bool = false) -> CMTime {
+        if let (numerator, denominator) = fraction(of: percent), numerator != 0 {
+            var multiplier = dividing ? 100 * denominator : numerator
+            var divisor = dividing ? numerator : 100 * denominator
+            if divisor < 0 { multiplier = -multiplier; divisor = -divisor }
+            let common = greatestCommonDivisor(abs(multiplier), divisor)
+            multiplier /= common
+            divisor /= common
+            if abs(multiplier) <= Int64(Int32.max), divisor <= Int64(Int32.max) {
+                return CMTimeMultiplyByRatio(time, multiplier: Int32(multiplier), divisor: Int32(divisor))
+            }
+        }
+        return CMTimeMultiplyByFloat64(time, multiplier: dividing ? 100 / percent : percent / 100)
+    }
+
+    /// `value` as `numerator / denominator` in lowest terms, the
+    /// denominator a power of ten up to 10 000 before reducing; nil when it
+    /// has more decimal places than that.
+    private static func fraction(of value: Double) -> (Int64, Int64)? {
+        guard value.isFinite, abs(value) < 1e9 else { return nil }
+        for denominator: Int64 in [1, 10, 100, 1000, 10_000] {
+            let scaled = value * Double(denominator)
+            guard abs(scaled - scaled.rounded()) < 1e-6 else { continue }
+            let numerator = Int64(scaled.rounded())
+            let common = greatestCommonDivisor(abs(numerator), denominator)
+            return (numerator / common, denominator / common)
+        }
+        return nil
+    }
+
+    private static func greatestCommonDivisor(_ a: Int64, _ b: Int64) -> Int64 {
+        var (a, b) = (a, b)
+        while b != 0 { (a, b) = (b, a % b) }
+        return max(a, 1)
     }
 
     /// How long the clip lasts on the timeline.
@@ -234,14 +276,7 @@ extension TimelineClip {
         let anchor = reversed ? trimEnd : trimStart
         guard self.time.speed.isAnimated else {
             let speed = abs(speed(atSource: trimStart))
-            let moved: CMTime
-            if speed == 100 {
-                moved = elapsed
-            } else if speed.rounded() == speed {
-                moved = CMTimeMultiplyByRatio(elapsed, multiplier: Int32(speed), divisor: 100)
-            } else {
-                moved = CMTimeMultiplyByFloat64(elapsed, multiplier: speed / 100)
-            }
+            let moved = speed == 100 ? elapsed : Self.scaled(elapsed, byPercent: speed)
             return reversed ? CMTimeSubtract(anchor, moved) : CMTimeAdd(anchor, moved)
         }
         // Playing the source takes more time the more of it has played, so
@@ -311,7 +346,7 @@ extension TimelineClip {
     func sourceDelta(forPlacedDelta placedDelta: CMTime) -> CMTime {
         let speed = speed(atSource: trimStart)
         if speed == 100 { return placedDelta }
-        return CMTimeMultiplyByFloat64(placedDelta, multiplier: speed / 100)
+        return Self.scaled(placedDelta, byPercent: speed)
     }
 }
 
