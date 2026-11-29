@@ -336,7 +336,10 @@ runs go under `caffeinate -d -u` with the Mac left alone, so a stolen
 focus is told from a hang of the suite's own. *Since:* two whole-suite
 `UI_EVENTS` runs through `scripts/run-tests.sh` at `ccdb6ea7` passed
 (2,749 tests, 81 s each), so the hang is intermittent or was disturbed
-by fixes since (F5's pacing among them). *Next:* run whole-suite event
+by fixes since (F5's pacing among them). Nor did 28 more at
+`c98b3d93` (2026-11-29, an hour, load not recorded), run without the
+holder, watch and front app above, which weren't on `main` yet; four
+failed, on suites the event lock didn't keep out (F5). *Next:* run whole-suite event
 runs through the runner (`STALL_SECONDS=60`) until it recurs; its
 samples and unfinished list are the diagnosis to take before any change
 to `WaveformAudio`. Until then run event suites by filter, as AGENTS.md
@@ -359,6 +362,23 @@ passing on the rerun: `AssetAnalysisTests.aReadThatFailsIsTriedAgainRatherThanAn
 (a 50 ms sleep) and `TapeScrubTests.theTapeRunsAtTheSpeedAskedAndComesToRest`
 (a real audio engine against sleeps). *Next:* the same clock for
 skimming's preroll waits, and for these two.
+*Not load, three of them (2026-11-29):* 28 whole-suite `UI_EVENTS`
+runs at `c98b3d93` (an hour, load not recorded; none hung, F4) failed
+four times: `aClickSelectsWithTheArrowAndCutsWithTheBlade` twice (99
+and 107, then 106), `EscapableDragTests.theButtonComingUpStopsEscapeBeingTheDrags`
+once (64) and `thePictureFollowsAScrollAtOnce` once (66). Each of the
+first three had a suite in flight that the event lock didn't keep out:
+`TimelineSkimmingTests` (a key window held across its waits, clicks
+and pointer moves through `NSApp.sendEvent`) beside both clip-block
+failures, and `LoopBar`'s drag beside the Escape one, which reads
+`DragEscape.isActive`, a count the whole process shares. Those suites,
+`TimelineReleaseTests` (a key window for a second at a time) and the
+responsiveness benchmark now take `.eventsOneAtATime`, which says
+which suites need it. That they were the cause rests on what was in
+flight, not on a run that failed and then didn't: the same batch of
+runs is what tells. `thePictureFollowsAScrollAtOnce`'s window is
+borderless and only ordered front, so it takes no key status; it stays
+here as load.
 
 **F7 — A clean checkout builds with no Python.** *(fixed in
 `96409e50`)* The pin is committed (D3) and `build-app.sh` fails unless

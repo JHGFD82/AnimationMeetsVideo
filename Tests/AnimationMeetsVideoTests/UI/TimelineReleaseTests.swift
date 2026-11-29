@@ -10,7 +10,7 @@ import Testing
 /// timeline host and graph panels), and kept would keep them alive, with
 /// their project.
 @MainActor
-@Suite(.serialized) struct TimelineReleaseTests {
+@Suite(.serialized, .eventsOneAtATime) struct TimelineReleaseTests {
     private final class Host: TimelineHost {
         func dispatch(_ action: TimelineAction) {}
         func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, kind: LayerKind?) -> Bool { false }

@@ -11,6 +11,11 @@ import Testing
 /// would take turns there, each opening its own window, which takes the
 /// key status and the events from the other's. Run one suite at a time
 /// they always passed; run together, about half failed.
+///
+/// So it goes on every suite that makes a window key, posts events or
+/// reads state a real drag holds (`DragEscape.isActive`), whether or not
+/// it uses `EventHarness` or waits for `UI_EVENTS`: one that doesn't wait
+/// for it still runs beside the event tests when they run.
 struct EventsOneAtATime: SuiteTrait, TestTrait, TestScoping {
     /// Reaches each test in the suite, which is what the lock is taken for.
     var isRecursive: Bool { true }

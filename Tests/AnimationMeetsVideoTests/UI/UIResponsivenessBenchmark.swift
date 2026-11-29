@@ -33,7 +33,7 @@ import Testing
 /// events made up in a test. A clip being dragged or trimmed only moves
 /// its preview until it is let go, so `nudge` times the move it commits.
 @MainActor
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["UI_BENCHMARK"] != nil))
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["UI_BENCHMARK"] != nil), .eventsOneAtATime)
 struct UIResponsivenessBenchmark {
     /// The editor as the app's scene holds it: the same history, analysis
     /// and replacement for the window's life, and `.equatable()`, since

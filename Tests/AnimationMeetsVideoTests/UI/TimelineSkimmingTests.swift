@@ -10,7 +10,7 @@ import Testing
 /// moving over the tracks (a mouse-moved event, as the window sends one)
 /// shows its time in the viewer and leaves the playhead.
 @MainActor
-@Suite(.serialized) struct TimelineSkimmingTests {
+@Suite(.serialized, .eventsOneAtATime) struct TimelineSkimmingTests {
     /// The editor in a window, playing a 4 s movie, with skimming on or
     /// off, and its timeline's input monitor.
     private func hostEditor(

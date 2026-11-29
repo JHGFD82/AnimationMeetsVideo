@@ -4,9 +4,12 @@ import Testing
 /// How a drag that Escape cancels begins, is cancelled and ends
 /// (`EscapableDrag`), with the key and the button stood in for. Each test
 /// is synchronous, so none runs between another's steps and sees its
-/// `DragEscape.isActive`.
+/// `DragEscape.isActive`. But that count is the whole process's, and an
+/// event test's real drag holds it up across its waits, so these run
+/// alone among the event tests (a `LoopBar` drag in flight once failed
+/// `theButtonComingUpStopsEscapeBeingTheDrags`).
 @MainActor
-struct EscapableDragTests {
+@Suite(.eventsOneAtATime) struct EscapableDragTests {
     @Test func escapeCancelsOnceAndTheRestIsIgnored() {
         let drag = EscapableDrag()
         var cancels = 0
