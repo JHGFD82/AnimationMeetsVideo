@@ -156,6 +156,9 @@ struct ViewerCanvasInteractionTests {
             let harness = EventHarness(rig.view, size: Self.well)
             rig.playback.togglePlayback()
             try await harness.settle(200)
+            // Else a press that moved the box says nothing about playing
+            // (it failed once in a whole-suite UI_EVENTS run; F5).
+            #expect(rig.playback.isPlaying, "not playing yet when pressed")
             let inside = try rig.boxInside()
             try await harness.press(at: inside, dragTo: CGPoint(x: inside.x + 50, y: inside.y))
             harness.mouse(.leftMouseUp, at: CGPoint(x: inside.x + 50, y: inside.y))

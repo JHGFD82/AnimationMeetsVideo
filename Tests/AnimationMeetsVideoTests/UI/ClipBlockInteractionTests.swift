@@ -20,6 +20,15 @@ struct ClipBlockInteractionTests {
         var groupMoves: [CMTime] = []
         /// What the next move's edit answers: made, or refused.
         var movesAreMade = true
+
+        /// Every count, and the keys held now, for a failed expectation:
+        /// a click heard with Shift or Command held is a range or a toggle,
+        /// not a select (`SelectClick.current`), which tells a click that
+        /// was lost from one read with keys someone else held.
+        var heard: String {
+            "selects \(selects), toggles \(toggles), ranges \(ranges), blades \(blades.count), moves \(moves.count)"
+                + ", keys held \(NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)"
+        }
     }
 
     /// The tool, changed while the block is up.
@@ -96,15 +105,15 @@ struct ClipBlockInteractionTests {
         let tool = Tool(.arrow)
         let harness = harness(tool, calls)
         try await harness.click(at: middle)
-        #expect(calls.selects == 1)
-        #expect(calls.blades.isEmpty)
+        #expect(calls.selects == 1, "\(calls.heard)")
+        #expect(calls.blades.isEmpty, "\(calls.heard)")
 
         // The blade's hover overlay doesn't take its click.
         tool.tool = .blade
         try await harness.settle()
         try await harness.click(at: middle)
-        #expect(calls.blades.count == 1)
-        #expect(calls.selects == 1)
+        #expect(calls.blades.count == 1, "\(calls.heard)")
+        #expect(calls.selects == 1, "\(calls.heard)")
     }
 
     /// A clip picked with others moves them all by as much, not alone.

@@ -339,7 +339,9 @@ focus is told from a hang of the suite's own. *Since:* two whole-suite
 by fixes since (F5's pacing among them). Nor did 28 more at
 `c98b3d93` (2026-11-29, an hour, load not recorded), run without the
 holder, watch and front app above, which weren't on `main` yet; four
-failed, on suites the event lock didn't keep out (F5). *Next:* run whole-suite event
+failed, on suites the event lock didn't keep out (F5). Nor did ten at
+`9c66dc51` with all three, where `MainActorWatch` never reported the
+main actor silent for 3 s. *Next:* run whole-suite event
 runs through the runner (`STALL_SECONDS=60`) until it recurs; its
 samples and unfinished list are the diagnosis to take before any change
 to `WaveformAudio`. Until then run event suites by filter, as AGENTS.md
@@ -379,6 +381,22 @@ flight, not on a run that failed and then didn't: the same batch of
 runs is what tells. `thePictureFollowsAScrollAtOnce`'s window is
 borderless and only ordered front, so it takes no key status; it stays
 here as load.
+*The next batch (ten runs at `9c66dc51`, none hung, the main actor
+never silent for 3 s) took back the clip-block one:* it failed again
+(99 and 107) with `TimelineSkimmingTests` kept out, and
+`EventHarness` sends its mouse events to its own window, which takes
+them key or not, so a key window elsewhere couldn't have lost them.
+What it did show: the click's tap is heard after its events, and
+reads `SelectClick.current` from the keys held on the Mac
+(`NSEvent.modifierFlags`) and the app's current event, so Shift or
+Command held then makes it a range or a toggle and no select, as at
+99 and 107; the blade's miss at 106 reads no keys. Its failures now
+print every count and the keys held. The Escape one didn't recur in
+ten, too few to say. Two others failed once each:
+`ViewerCanvasInteractionTests.playingHidesTheHandlesAndTakesNoPresses`
+(164: the press moved the box), which presses 200 ms after starting
+playback without checking it had started, and now checks; and
+`BeatDetectorTests`' half hop (F126).
 
 **F7 — A clean checkout builds with no Python.** *(fixed in
 `96409e50`)* The pin is committed (D3) and `build-app.sh` fails unless
