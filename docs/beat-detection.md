@@ -56,8 +56,8 @@ its beats, following the tempo where it ramps or changes:
    neighbors), moved 180 samples (8.2 ms) later
    (`OnsetAnalyzer.detectionLead`), since spectral flux peaks as a hit
    enters the window, before the hit: reported at frame centers, beats
-   came a median 9 ms early. On sharp clicks at 100 to 150 BPM they are
-   now within 2 ms.
+   came a median 9 ms early. How well that holds is under
+   [Where beats land](#where-beats-land).
 7. The chain lays a regular string of beats over any sound, so it is then
    checked for a real pulse (`BeatTracker.Confidence`), and rejected
    unless all of these hold:
@@ -105,6 +105,51 @@ project closes) is checked before reading starts, before every buffer
 (so also at the end of the audio), while a gap is filled, through the
 tempo and beat passes, and before the result is returned; it always ends
 in `CancellationError`, with the reader cancelled.
+
+## Where beats land
+
+`BeatPlacementTests` measures placement on synthetic music whose every
+hit start is known to the sample (`BeatSignals`); `BEAT_REPORT=1 swift
+test --filter BeatPlacementReport` prints the full tables. A cut snapped
+to a beat takes the frame the beat falls in (see
+[timeline.md](timeline.md#snapping)), so what matters is that a beat is
+never more than a few milliseconds late.
+
+- **The leads** (`OnsetAnalyzer.detectionLead`, and `BeatFitting.onsetLead`
+  for the beat match panel's finer curve) are measured again from the
+  analyzer by the tests, on bursts at every phase against the hop, so a
+  change to the window, hop or flux that leaves one stale fails.
+- **Clicks** at 60 to 180 BPM land within 2 ms (median), 4 ms (5–95%).
+- **Level** moves the lead: the flux is log compressed, so a loud hit's
+  rise counts as a ratio of levels and a quiet one's as a difference,
+  which peaks later. Hits at -40 dBFS land about 4 ms later than at
+  0 dBFS (the beat match curve, 6.6 ms).
+- **Slow attacks** never pull a beat late. A linear swell is found near
+  its start (its first, relatively fastest growth counts most), an
+  exponential one near the point its energy reaches half its peak.
+- **Drums** (four on the floor, syncopated, swung, drifting ±3%, two
+  silent bars, which the tracker carries the beat through), **bass**
+  (40 to 80 Hz notes, 808s) and drums 12 dB under a pad and a voice,
+  limited or not, give F ≥ 0.95 at 20 ms, the drum beats landing 2 to
+  6 ms after the hit's start (a kick's attack is 5 ms). Pads, voices and
+  noise alone get no beats.
+- **AAC** songs get the same beats as their PCM: the priming samples
+  are dropped on reading.
+
+Known to go wrong:
+
+- **Offbeat hats louder than the kick take the beat** (F = 0). The flux
+  is summed over linear bins, so a hat's hundreds of high bins outweigh
+  a kick's few low ones. A flux weighted per band (each third of an
+  octave its bins' mean, `bandedEnvelope` in the report) fixes it, puts
+  beats in mixes 1 to 2 ms nearer their hits and corrects some half
+  tempos, but lets a vocal-like tone alone through the pulse check.
+  Adopting it needs the thresholds checked again against the real
+  files they were set on.
+- **Tempo octaves**: weighted toward 120 BPM, four-on-the-floor kits at
+  60 BPM are taken at 120, and at 150 and 180 BPM at half tempo, the
+  beats on every other hit. The beat match panel is where the person
+  settles the tempo.
 
 ## Beats are stored per asset, in the asset's time
 
