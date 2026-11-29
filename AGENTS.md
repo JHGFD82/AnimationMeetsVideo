@@ -54,6 +54,11 @@ Follow Google's change-description conventions for every commit.
   having run, rather than on the exit status, which once said 0 for a
   run that ended early; a run with no test finishing for
   `STALL_SECONDS` is sampled and stopped. Logs go to `build/test-logs`.
+- Which source frame each timeline frame shows is checked by
+  `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
+  (about 45 s): beside the whole suite its composition reads have
+  stalled (`docs/code-review-notes.md`, F138). Run it after a change to
+  how clips are placed, retimed or read.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

@@ -930,6 +930,57 @@ is only known to a few microseconds, so these rules apply:
   microsecond of difference never draws a black frame.
 - A gap of a frame or more is a real gap, and is never closed for you.
 
+### Which source frame a timeline frame shows
+
+Each timeline frame `[T, T + f)`, `f` being the timeline's frame, shows
+one frame of the source file, the same in the viewer and the export.
+The rules, in order:
+
+1. **The moment of the source.** A clip played forwards shows the
+   source from the moment playing at `T` on. Played backwards, it shows
+   the lower end of the span the frame plays, the moment playing at
+   `T + f`, so it begins on its last included frame and ends on its
+   first (`TimelineClip.shownSourceTime`). That moment comes from the
+   clip's trim, its start and its speed, ramps included, through the
+   clip's own time map.
+2. **The frame presented then.** The frame shown is the last one whose
+   time stamp, as written in the file, is at or before that moment
+   plus a nudge: one tick of the video track's timescale, at most a
+   quarter of a frame at the file's rate (`videoReadNudge`), or, where
+   a frame is a whole number of ticks and so the stamps can't have been
+   rounded, 1/240000 s, the grid a ramp's times are kept on. So a
+   moment exactly on a frame's stamp shows that frame, and a
+   variable-rate file shows the frame on screen at that moment of the
+   recording, whatever its rate.
+3. **Ties and ends.** A moment within the nudge before a stamp counts as
+   that frame (the nudge is what makes stamps rounded late still read
+   as their frame). A source range is end-exclusive: the frame at a
+   clip's out point is the next clip's, never shown by this one.
+4. **Coarse stamps.** A constant-rate file whose stamps were rounded to
+   a coarse timescale (1/1000 s from a Matroska file remuxed to MP4,
+   1/90000 s from MPEG-TS, QuickTime's 1/600) shows the frame its maker
+   meant wherever the rounding is within the nudge, which covers those.
+   Rounding by more than a quarter frame (a 23.976 fps file stamped in
+   1/30 s, up to 16.7 ms off a 41.7 ms frame) can show the frame before
+   at some boundaries: the stamp is all the file says, and a larger
+   nudge would cross a real boundary of a variable-rate file, where the
+   stamps are true. The file is shown as stamped.
+
+The composition carries these out in pieces: a clip at a steady speed
+is one; a backwards clip, or one whose speed changes, a piece for every
+timeline frame, so each frame starts on the clip's time map, and a
+backwards piece reads only the moment it shows, so an export, which
+reads the file in order, shows what the viewer does.
+
+`FrameIdentityTests` checks these against numbered footage over equal
+and differing rates, forwards and backwards, fixed and fractional
+speeds, ramps, a variable rate, coarse timescales and a split, in the
+viewer's composition and the export's, the expected frames worked out
+from the files' own stamps rather than the app's mapping. It runs on
+its own, `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`
+(about 45 s): beside the rest of the suite, reading its compositions
+stalled (code-review-notes.md, F138).
+
 ## Following the music
 
 Clips on video and sound layers are attached to the song under their

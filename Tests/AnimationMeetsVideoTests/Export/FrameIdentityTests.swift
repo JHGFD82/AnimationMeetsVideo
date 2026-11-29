@@ -1,0 +1,373 @@
+import AVFoundation
+import CoreImage
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+/// Which source frame each timeline frame shows (docs/timeline.md, "Which
+/// source frame a timeline frame shows"; code-review-notes.md, F119), in
+/// the viewer's composition and in a ProRes 422 export, over numbered
+/// footage (`ReviewFixtures`): equal and differing rates, forwards and
+/// backwards, fixed and fractional speeds, a ramp, a variable rate, coarse
+/// timescales and a split.
+///
+/// The expected frames are worked out here, not by the app's mapping: the
+/// moment of the source from the clip's trim and speed in closed form
+/// (speed is linear between keyframes in source time, so the timeline
+/// time a span takes is a logarithm), and the frame presented then from
+/// the stamps the file holds, read back from its track, with the nudge
+/// the policy states (one tick of the track's timescale, at most a quarter
+/// of a frame). Where the moment lies within 10 µs of a stamp, either
+/// neighbour is taken: a ramp's times are kept to 1/240000 s.
+///
+/// Runs only with `FRAME_IDENTITY` set, alone:
+///
+///     FRAME_IDENTITY=1 swift test --filter FrameIdentityTests
+///
+/// Beside the rest of the suite, a read of its compositions three times
+/// stalled for good, an export session's twice and a reader's once,
+/// with the app's compositor idle (code-review-notes.md, F138); alone it
+/// takes about 45 s and has always finished.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["FRAME_IDENTITY"] != nil))
+struct FrameIdentityTests {
+    /// A source movie, by how its frames are timed and stamped.
+    struct Source: Sendable {
+        var timing: ReviewFixtures.Timing
+        var mediaTimeScale: CMTimeScale?
+        /// Frames written.
+        var count = 150
+        /// Whether its stamps are its frame grid to within the nudge, so
+        /// the frame its maker meant is the one shown (rule 4).
+        var meantIsShown = true
+    }
+
+    static let sources: [String: Source] = [
+        "23.976": Source(timing: .constant(CMTime(value: 1001, timescale: 24000))),
+        "24": Source(timing: .constant(CMTime(value: 1, timescale: 24))),
+        "29.97": Source(timing: .constant(CMTime(value: 1001, timescale: 30000))),
+        "30": Source(timing: .constant(CMTime(value: 1, timescale: 30))),
+        "60": Source(timing: .constant(CMTime(value: 1, timescale: 60)), count: 240),
+        // A screen recording's: frames of 1/60, 1/30, 1/24 and 1/50 s.
+        "variable": Source(timing: .variable([
+            CMTime(value: 1, timescale: 60), CMTime(value: 1, timescale: 30), CMTime(value: 1, timescale: 24), CMTime(value: 1, timescale: 50),
+        ]), mediaTimeScale: 600, meantIsShown: false),
+        // Remuxed from Matroska (1 ms), from MPEG-TS (90 kHz), and stamped
+        // in 1/30 s, coarser than a quarter frame.
+        "23.976@1000": Source(timing: .constant(CMTime(value: 1001, timescale: 24000)), mediaTimeScale: 1000),
+        "23.976@90000": Source(timing: .constant(CMTime(value: 1001, timescale: 24000)), mediaTimeScale: 90000),
+        "29.97@1000": Source(timing: .constant(CMTime(value: 1001, timescale: 30000)), mediaTimeScale: 1000),
+        "23.976@30": Source(timing: .constant(CMTime(value: 1001, timescale: 24000)), mediaTimeScale: 30, meantIsShown: false),
+    ]
+
+    /// One clip on a timeline.
+    struct Case: Sendable, CustomTestStringConvertible {
+        var source: String
+        var timeline: CMTime
+        var speed = AnimatedValue(100.0)
+        var trimStart = CMTime(value: 1, timescale: 4)
+        var trimEnd = CMTime(value: 2, timescale: 1)
+        /// A timeline frame to split the clip at.
+        var splitAt: Int?
+        var testDescription: String {
+            let rate = Double(timeline.timescale) / Double(timeline.value)
+            let speeds = speed.keyframes.isEmpty ? "\(speed.value)%" : speed.keyframes.map { "\($0.value)%" }.joined(separator: "→")
+            return "\(source) on \(String(format: "%.3f", rate)) at \(speeds)\(splitAt.map { ", split at \($0)" } ?? "")"
+        }
+    }
+
+    static let t24 = CMTime(value: 1, timescale: 24), t2997 = CMTime(value: 1001, timescale: 30000), t60 = CMTime(value: 1, timescale: 60)
+
+    static let cases: [Case] = {
+        var cases: [Case] = []
+        // Every rate onto 24, 29.97 and 60.
+        for source in ["23.976", "24", "29.97", "30", "60"] {
+            for timeline in [t24, t2997, t60] { cases.append(Case(source: source, timeline: timeline)) }
+        }
+        // Backwards.
+        cases.append(Case(source: "24", timeline: t24, speed: AnimatedValue(-100)))
+        cases.append(Case(source: "23.976", timeline: t2997, speed: AnimatedValue(-100)))
+        cases.append(Case(source: "60", timeline: t24, speed: AnimatedValue(-100)))
+        // Fixed and fractional speeds, both ways.
+        for speed in [50.0, 200.0, 37.5, -50.0, -37.5] {
+            cases.append(Case(source: "24", timeline: t24, speed: AnimatedValue(speed)))
+            cases.append(Case(source: "29.97", timeline: t24, speed: AnimatedValue(speed)))
+        }
+        // A ramp from 50% to 200% over the trim, both ways.
+        for sign in [1.0, -1.0] {
+            let ramp = AnimatedValue(100.0, keyframes: [
+                Keyframe(time: CMTime(value: 1, timescale: 4), value: 50 * sign),
+                Keyframe(time: CMTime(value: 2, timescale: 1), value: 200 * sign),
+            ])
+            cases.append(Case(source: "24", timeline: t24, speed: ramp))
+            cases.append(Case(source: "23.976", timeline: t60, speed: ramp))
+        }
+        // A variable rate.
+        for timeline in [t24, t60] {
+            cases.append(Case(source: "variable", timeline: timeline))
+            cases.append(Case(source: "variable", timeline: timeline, speed: AnimatedValue(-100)))
+        }
+        // Coarse timescales.
+        cases.append(Case(source: "23.976@1000", timeline: t2997))
+        cases.append(Case(source: "23.976@1000", timeline: t24))
+        cases.append(Case(source: "23.976@90000", timeline: t60))
+        cases.append(Case(source: "29.97@1000", timeline: t2997))
+        cases.append(Case(source: "23.976@30", timeline: t24))
+        // Split, and the halves show what the whole did.
+        cases.append(Case(source: "23.976", timeline: t2997, splitAt: 13))
+        cases.append(Case(source: "24", timeline: t24, speed: AnimatedValue(-50), splitAt: 7))
+        return cases
+    }()
+
+    @Test(arguments: cases) func eachTimelineFrameShowsTheFrameItsSourceMomentPresents(_ testCase: Case) async throws {
+        let source = try #require(Self.sources[testCase.source])
+        let movie = try await Fixtures.shared.movie(testCase.source, source)
+        let file = try await FileFacts.read(movie)
+        let frame = testCase.timeline.seconds
+        let oracle = Oracle(speed: testCase.speed, trimStart: testCase.trimStart.seconds, trimEnd: testCase.trimEnd.seconds)
+        let frames = Int(((oracle.placed - 0.001) / frame).rounded(.down))
+        try #require(frames > 4)
+
+        let expected: [Set<Int>] = (0..<frames).map { k in
+            file.shown(atSource: oracle.shownSource(timelineFrame: k, frame: frame))
+        }
+        // The frame its maker meant, where the stamps allow it (rule 4):
+        // within the nudge and half a tick of a frame's time, a stamp
+        // rounded either way decides, so either frame is right there.
+        if source.meantIsShown, case .constant(let duration) = source.timing {
+            let window = file.exactGrid ? 1e-5 : file.nudge + file.tick / 2 + 1e-6
+            for k in 0..<frames {
+                let moment = oracle.shownSource(timelineFrame: k, frame: frame)
+                let meant = Int(((moment + 1e-9) / duration.seconds).rounded(.down))
+                let nearestEdge = (moment / duration.seconds).rounded() * duration.seconds
+                let ambiguous = abs(moment - nearestEdge) <= window
+                #expect(expected[k].contains(meant) || ambiguous, "timeline frame \(k): the stamps give \(expected[k]), its maker meant \(meant)")
+            }
+        }
+
+        var project = EditingProject.empty
+        project.timelines[0].frameRate = 1 / frame
+        project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
+        let media = MediaClip(
+            name: "Numbered", kind: .video, url: movie, duration: file.duration, frameRate: file.nominalRate, colorSpace: .rec709, codecName: "H.264"
+        )
+        project.addMedia(media)
+        var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: testCase.trimStart, trimEnd: testCase.trimEnd)
+        clip.time.speed = testCase.speed
+        let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
+        project.timelines[0].layers = [layer]
+        if let split = testCase.splitAt {
+            project.split(clip.id, in: project.rootTimelineID, layer: layer.id, atTimelineTime: CMTimeMultiply(testCase.timeline, multiplier: Int32(split)))
+            try #require(project.timelines[0].layers[0].clips.count == 2)
+        }
+
+        let viewer = try await Self.viewerFrames(of: project, count: frames, frame: testCase.timeline)
+        let exported = try await Self.exportedFrames(of: project, count: frames, frame: frame)
+        for (what, shown) in [("viewer", viewer), ("export", exported)] {
+            let wrong = (0..<frames).filter { k in shown[k].map { !expected[k].contains($0) } ?? true }
+            let listed = wrong.prefix(6).map { "\($0): \(shown[$0].map(String.init) ?? "unread") for \(expected[$0].sorted())" }
+            #expect(wrong.isEmpty, "\(what): \(wrong.count) of \(frames) frames wrong: \(listed.joined(separator: "; "))")
+        }
+    }
+
+    // MARK: - The oracle
+
+    /// The moment of the source each timeline frame shows, worked out from
+    /// the clip's trim and speed alone, the clip starting the timeline.
+    struct Oracle {
+        /// Speed sizes (percent) at source times, linear between, constant
+        /// outside: the speed's keyframes, or its one value.
+        let points: [(time: Double, speed: Double)]
+        let reversed: Bool
+        let trimStart: Double, trimEnd: Double
+
+        init(speed: AnimatedValue<Double>, trimStart: Double, trimEnd: Double) {
+            reversed = (speed.keyframes.first?.value ?? speed.value) < 0
+            points = speed.keyframes.isEmpty
+                ? [(0, abs(speed.value))]
+                : speed.keyframes.map { ($0.time.seconds, max(1, abs($0.value))) }
+            self.trimStart = trimStart
+            self.trimEnd = trimEnd
+        }
+
+        /// The speed at source time `s`.
+        private func speed(_ s: Double) -> Double {
+            guard let first = points.first, s > first.time else { return points[0].speed }
+            for (a, b) in zip(points, points.dropFirst()) where s <= b.time {
+                return a.speed + (b.speed - a.speed) * (s - a.time) / (b.time - a.time)
+            }
+            return points[points.count - 1].speed
+        }
+
+        /// Timeline seconds the source takes from `a` to `b` (a ≤ b): the
+        /// integral of 100 / speed, exact on each linear piece.
+        func length(_ a: Double, _ b: Double) -> Double {
+            var edges = [a] + points.map(\.time).filter { $0 > a && $0 < b } + [b]
+            edges.sort()
+            var total = 0.0
+            for (x, y) in zip(edges, edges.dropFirst()) {
+                let vx = speed(x), vy = speed(y)
+                if abs(vy - vx) < 1e-12 {
+                    total += 100 * (y - x) / vx
+                } else {
+                    total += 100 * (y - x) / (vy - vx) * log(vy / vx)
+                }
+            }
+            return total
+        }
+
+        var placed: Double { length(trimStart, trimEnd) }
+
+        /// The source moment playing `elapsed` timeline seconds into the
+        /// clip, by bisection on `length`.
+        func source(afterElapsed elapsed: Double) -> Double {
+            var low = trimStart, high = trimEnd
+            for _ in 0..<80 {
+                let middle = (low + high) / 2
+                let used = reversed ? length(middle, trimEnd) : length(trimStart, middle)
+                if reversed ? used > elapsed : used < elapsed { low = middle } else { high = middle }
+            }
+            return (low + high) / 2
+        }
+
+        /// Rule 1: forwards the moment playing at the frame's start;
+        /// backwards, at its end.
+        func shownSource(timelineFrame k: Int, frame: Double) -> Double {
+            source(afterElapsed: Double(k) * frame + (reversed ? frame : 0))
+        }
+    }
+
+    /// What the file says of itself.
+    struct FileFacts {
+        var stamps: [Double]
+        var nudge: Double
+        var nominalRate: Double
+        var duration: CMTime
+        /// One tick of the video track's timescale, in seconds.
+        var tick: Double
+        /// Whether a frame is a whole number of ticks, so its stamps are
+        /// its frame times exactly.
+        var exactGrid: Bool
+
+        static func read(_ url: URL) async throws -> FileFacts {
+            let asset = AVURLAsset(url: url)
+            let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+            let timescale = try await track.load(.naturalTimeScale)
+            let rate = Double(try await track.load(.nominalFrameRate))
+            // Each frame decoded and its number read, with the time it is
+            // presented at: what the file shows when, whatever its samples'
+            // order or its edit list.
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+            reader.add(output)
+            #expect(reader.startReading())
+            let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+            var presented: [Int: Double] = [:]
+            while let sample = output.copyNextSampleBuffer() {
+                let time = CMSampleBufferGetPresentationTimeStamp(sample)
+                guard time.isNumeric, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+                let image = CIImage(cvPixelBuffer: pixels)
+                if let number = context.createCGImage(image, from: image.extent).flatMap(FrameIdentityTests.numbered) {
+                    presented[number] = time.seconds
+                }
+            }
+            let stamps = (0..<presented.count).compactMap { presented[$0] }
+            #expect(stamps.count == presented.count, "the frames' numbers aren't 0 to \(presented.count - 1)")
+            #expect(zip(stamps, stamps.dropFirst()).allSatisfy { $0 < $1 }, "frames out of order")
+            // The policy's nudge (rule 2): a tick, at most a quarter frame,
+            // or where a frame is a whole number of ticks, 1/240000 s.
+            let ticksPerFrame = Double(timescale) / rate
+            let exactGrid = ticksPerFrame >= 0.999 && abs(ticksPerFrame - ticksPerFrame.rounded()) < 0.01
+            let tick = 1 / Double(timescale)
+            let nudge = exactGrid ? min(tick, 1 / 240_000) : min(tick, 0.25 / rate)
+            return FileFacts(
+                stamps: stamps, nudge: nudge, nominalRate: rate, duration: try await asset.load(.duration), tick: tick, exactGrid: exactGrid
+            )
+        }
+
+        /// Rule 2: the last frame stamped at or before `moment` plus the
+        /// nudge, with its neighbour where that lies within 10 µs of a stamp.
+        func shown(atSource moment: Double) -> Set<Int> {
+            let reach = moment + nudge
+            let index = max(0, (stamps.lastIndex { $0 <= reach + 1e-12 }) ?? 0)
+            var accepted: Set<Int> = [index]
+            if abs(reach - stamps[index]) < 1e-5, index > 0 { accepted.insert(index - 1) }
+            if index + 1 < stamps.count, abs(stamps[index + 1] - reach) < 1e-5 { accepted.insert(index + 1) }
+            return accepted
+        }
+    }
+
+    /// Movies written once per run, shared between cases.
+    actor Fixtures {
+        static let shared = Fixtures()
+        private let folder = FileManager.default.temporaryDirectory.appending(path: "amv-frame-identity-\(UUID().uuidString)", directoryHint: .isDirectory)
+        private var made: [String: URL] = [:]
+
+        func movie(_ name: String, _ source: Source) async throws -> URL {
+            if let url = made[name] { return url }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: "\(name.replacingOccurrences(of: "@", with: "-")).mov")
+            try await ReviewFixtures.writeMovie(
+                to: url, picture: .held(hold: 1), timing: source.timing, count: source.count, keyFrameInterval: 24, mediaTimeScale: source.mediaTimeScale
+            )
+            made[name] = url
+            return url
+        }
+    }
+
+    // MARK: - Reading what was shown
+
+    /// A picture as 8-bit RGBA, for the barcode.
+    static func numbered(_ image: CGImage) -> Int? {
+        let width = image.width, height = image.height
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage().flatMap(ReviewFixtures.frameNumber(in:))
+    }
+
+    /// The viewer's composition, drawn at each timeline frame's start.
+    private static func viewerFrames(of project: EditingProject, count: Int, frame: CMTime) async throws -> [Int?] {
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID, forPreview: true)
+        let generator = AVAssetImageGenerator(asset: composed.composition)
+        generator.videoComposition = composed.videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        var shown = [Int?](repeating: nil, count: count)
+        let times = (0..<count).map { CMTimeMultiply(frame, multiplier: Int32($0)) }
+        for await result in generator.images(for: times) {
+            guard case .success(let requested, let image, _) = result else { continue }
+            let k = Int((requested.seconds / frame.seconds).rounded())
+            if k < count { shown[k] = numbered(image) }
+        }
+        return shown
+    }
+
+    /// The export's composition, built as an export builds it, read in
+    /// order as an export reads it. Not through an export session: in the
+    /// whole suite, beside other suites' exports, a session here twice
+    /// never finished (code-review-notes.md, F138).
+    private static func exportedFrames(of project: EditingProject, count: Int, frame: Double) async throws -> [Int?] {
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        let reader = try AVAssetReader(asset: composed.composition)
+        let output = AVAssetReaderVideoCompositionOutput(
+            videoTracks: try await composed.composition.loadTracks(withMediaType: .video),
+            videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        )
+        output.videoComposition = composed.videoComposition
+        reader.add(output)
+        #expect(reader.startReading())
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        var shown = [Int?](repeating: nil, count: count)
+        while let sample = output.copyNextSampleBuffer() {
+            guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+            let k = Int((CMSampleBufferGetPresentationTimeStamp(sample).seconds / frame).rounded())
+            guard k < count else { continue }
+            let image = CIImage(cvPixelBuffer: pixels)
+            shown[k] = context.createCGImage(image, from: image.extent).flatMap(numbered)
+        }
+        return shown
+    }
+}
