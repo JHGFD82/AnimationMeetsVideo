@@ -288,7 +288,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
 | F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
 | F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
-| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | open | probe `ExportStallReproTests`: 26 of 360 reads of a −37.5% export stall, none passed through draws 0 of 180 | blocking |
+| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | open | probe `ExportStallReproTests`: 26 of 360 reads of a −37.5% export stall; without its 667 ns empty edits 0 of 300 | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
@@ -1473,11 +1473,22 @@ in MediaToolbox just past the wait the read blocks in), once let one
 go; a watchdog can't cancel a stalled read in the app's own process.
 The pipelines' private waits are at MediaToolbox +0x252dc0 (videomentor)
 and +0x75e43c (the read) on macOS 26.7.3 (25G342), for a Feedback
-report. *Next:* find which of passing through and the 21 µs tail stalls
-the read (draw only the last stretch; place the pieces so the track
-ends on the frame); then either keep footage that ends off its frame
-from being passed through, or end the pieces on the frame. Until then
-the check runs alone.
+report.
+*Split (`F138_LAYOUT`):* the "tail" is a 113th piece, 20,833 ns long, at
+112/24, and between every two of the 112 pieces is an empty edit of
+667 ns: each piece reads 1/48000 s of the file from a moment in
+nanoseconds (250004167/1e9), and scaled to 1/24 s it comes out
+41,666,000 ns, cut to the microsecond. At −50% and ±100% the moments
+fall on 1/240000 s and each piece is exactly 1/24 s, with no empty edit
+and no extra piece. Taking out the extra piece left the stalls (14 of
+180), as did drawing it and the last frame (9 of 180); taking out the
+empty edits as well did away with them (0 of 300, both −37.5% cases).
+A passed-through track with sub-microsecond empty edits between its
+pieces is what stalls the read. *Next:* place each backwards piece's
+read on a timescale its scaling to a frame keeps exact (the source
+track's own, as at −50%), so no empty edit is left; check F137's nudge
+still holds with `FrameIdentityTests`; then run the check beside the
+suite again. Until then the check runs alone.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
