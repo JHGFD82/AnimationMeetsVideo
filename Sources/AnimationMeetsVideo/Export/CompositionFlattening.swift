@@ -581,7 +581,15 @@ extension CompositionExporter {
             // be stretched that short, kept the length it reads, 1/48000 s,
             // and gave an export a frame more than the timeline holds
             // (code-review-notes.md, F138).
-            if visible.end.seconds - end.seconds < Self.shortestPiece { end = visible.end }
+            // With retimed lengths exact (F140) this shouldn't be needed;
+            // it is logged so a regression shows.
+            if end < visible.end, visible.end.seconds - end.seconds < Self.shortestPiece {
+                exportLog.error("""
+                    A retimed clip's end was \((visible.end.seconds - end.seconds) * 1e9, format: .fixed(precision: 2)) ns \
+                    past a frame (\(visible.end.value)/\(visible.end.timescale) s); it ends the piece before it
+                    """)
+                end = visible.end
+            }
             if let jump = steps.first(where: { $0 > cursor && $0 < end }) { end = jump }
             edges.append(end)
             cursor = end

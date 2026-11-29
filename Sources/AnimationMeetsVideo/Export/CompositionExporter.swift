@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreMedia
 import Foundation
+import os
 
 import AVFoundation
 import CoreMedia
@@ -484,6 +485,9 @@ enum CompositionExporter {
             throw CompositionError.noExportSession
         }
         exportSession.videoComposition = composed.videoComposition
+        if let frame = composed.videoComposition?.frameDuration, let range = wholeFrameRange(of: composed.composition, frame: frame) {
+            exportSession.timeRange = range
+        }
         // Mastered or rendered sound is already mixed, in tracks of its own.
         exportSession.audioMix = premixed ? nil : composed.audioMix(curves: curves)
 
@@ -515,4 +519,26 @@ enum CompositionExporter {
         }
         return composed.cachedKeys.count
     }
+
+    /// The range an export writes, when `composition` ends less than a
+    /// microsecond past a whole frame: up to that frame. A length rounded to
+    /// the nanosecond leaves such a sliver, and the export writes it as a
+    /// whole frame more than the timeline holds (code-review-notes.md,
+    /// F140). Retimed lengths are exact now, so this is logged if it is
+    /// ever needed again. Nil for a composition on the frame or longer by
+    /// more, as when sound runs on past the pictures.
+    static func wholeFrameRange(of composition: AVComposition, frame: CMTime) -> CMTimeRange? {
+        let duration = composition.duration
+        let end = Timeline.frameAligned(duration, toFramesOf: frame, .down)
+        let excess = duration.seconds - end.seconds
+        guard end > .zero, CMTimeCompare(end, duration) < 0, excess < shortestPiece else { return nil }
+        exportLog.error("""
+            A composition ended \(excess * 1e9, format: .fixed(precision: 2)) ns past its last frame \
+            (\(duration.value)/\(duration.timescale) s); exporting up to the frame
+            """)
+        return CMTimeRange(start: .zero, end: end)
+    }
 }
+
+/// Exporting's log: what a check caught that should never happen.
+let exportLog = Logger(subsystem: "com.jhgfd.animationmeetsvideo", category: "Export")
