@@ -8,7 +8,9 @@
 # passed, at least MIN_TESTS tests ran, and every suite in REQUIRED_SUITES
 # finished without being skipped. A run in which no test finishes for
 # STALL_SECONDS is taken for a hang: every test process's threads are
-# sampled and its tasks listed before it is stopped (F4), so the hang can
+# sampled, the tests left unfinished, the event lock's holder, whether
+# the main actor still answers and the front app listed before it is
+# stopped (F4), so the hang can
 # be diagnosed rather than only rerun. Only the processes this run started
 # are sampled and stopped. A run with a test that legitimately takes long
 # (a benchmark) wants a larger STALL_SECONDS. Everything is kept in LOG_DIR.
@@ -34,7 +36,8 @@ if [ "$#" -eq 0 ]; then
 fi
 
 echo "run-tests: swift test $* (log: $log)"
-swift test "$@" > "$log" 2>&1 &
+# The main actor's watch (`MainActorWatch`) runs only when asked.
+AMV_WATCH_MAIN_ACTOR=1 swift test "$@" > "$log" 2>&1 &
 runner=$!
 
 # Every process this run started, below its `swift test`: only these are
@@ -85,6 +88,18 @@ while kill -0 "$runner" 2>/dev/null; do
             <(grep -oE 'Test [A-Za-z0-9_]+\(\) started' "$clean" | awk '{print $2}' | sort -u) \
             <(grep -oE 'Test [A-Za-z0-9_]+\(\) (passed|failed|skipped)' "$clean" | awk '{print $2}' | sort -u) \
             > "$log_dir/hang-$stamp-unfinished.txt"
+        # Event tests waiting on the event lock are unfinished too; the
+        # last test to take it, if it hasn't finished, is the one the
+        # others wait behind.
+        holder="$(grep -oE 'EventTestLock: [A-Za-z0-9_]+\(\) holds the lock' "$clean" | tail -1 | awk '{print $2}')"
+        if [ -n "$holder" ] && grep -qxF "$holder" "$log_dir/hang-$stamp-unfinished.txt"; then
+            echo "event lock holder: $holder" >> "$log_dir/hang-$stamp-unfinished.txt"
+        fi
+        # Whether the main actor still answered, and what had the focus:
+        # event tests stop if their window isn't the key one.
+        grep -E 'MainActorWatch: ' "$clean" | tail -1 >> "$log_dir/hang-$stamp-unfinished.txt"
+        echo "front app: $(lsappinfo info -only name "$(lsappinfo front)" 2>/dev/null)" \
+            >> "$log_dir/hang-$stamp-unfinished.txt"
         # Deepest first, then the run itself; nothing outside this run.
         for pid in $(printf '%s\n' $own | sort -rn); do kill "$pid" 2>/dev/null; done
         kill "$runner" 2>/dev/null

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 /// Runs each test of the suites it's on alone among them: one test at a
@@ -20,7 +21,8 @@ struct EventsOneAtATime: SuiteTrait, TestTrait, TestScoping {
         // The suite itself, as distinct from its tests, runs nothing that
         // opens a window: only its tests wait for the lock.
         guard !test.isSuite else { return try await function() }
-        try await EventTestLock.shared.run(function)
+        MainActorWatch.started
+        try await EventTestLock.shared.run(test.name, function)
     }
 }
 
@@ -37,15 +39,26 @@ private actor EventTestLock {
     private var isHeld = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    func run(_ body: @Sendable () async throws -> Void) async throws {
+    func run(_ name: String, _ body: @Sendable () async throws -> Void) async throws {
         await acquire()
+        // Every waiting test has been reported started too, so a hang's
+        // list of unfinished tests can't tell the holder from the tests
+        // queued behind it; `scripts/run-tests.sh` reads the last of these
+        // lines when a run hangs (code-review-notes.md, F4).
+        say("\(name) holds the lock")
         do {
             try await body()
         } catch {
+            say("\(name) let the lock go")
             release()
             throw error
         }
+        say("\(name) let the lock go")
         release()
+    }
+
+    private func say(_ message: String) {
+        FileHandle.standardError.write(Data("EventTestLock: \(message)\n".utf8))
     }
 
     private func acquire() async {

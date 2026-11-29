@@ -308,7 +308,32 @@ later: five event tests waited on the event lock (one held it), and
 finished; two `RenderCacheTests` timed out alongside. Event suites by
 filter, and the suite without `UI_EVENTS`, never hung. *Lead, not
 diagnosis:* the spectrogram reads sound through `WaveformAudio`, whose
-synchronous asset loads are deprecated (F24). *Since:* two whole-suite
+synchronous asset loads are deprecated (F24). *Read against the code
+(2026-11-29), weakening that lead:* the spectrogram test never reaches
+AVFoundation: its fixture hands `WaveformAudio` the samples (`store`)
+under a `/dev/null/…` URL of its own, so `decode` and its synchronous
+loads don't run for it, and F24's move to `load(_:)` can't be said to
+fix this test. Nor were the waiters holding threads: `EventTestLock` is
+an actor whose waiters suspend on continuations, so the five queued
+event tests cost the cooperative pool nothing. And the pool was still
+running work, since the two `RenderCacheTests` reached `waitUntil`'s
+120 s limit, which takes a free thread to notice. What did not reach a
+limit is the holder: an event test is on the main actor and its waits
+end after 120 s too, so one still holding the lock 15 minutes on points
+at the main thread, blocked or never coming back to it, which a sample
+of the main thread would show. The spectrogram test is synchronous and
+not on the main actor, and draws nothing with AppKit (`WaveformDrawing`
+builds `CGPath`s, with no context, text or hop to the main thread), so
+it can't be in a lock order with the main thread's event handling; a
+sample shows its thread wherever it is stuck. The runner now adds to
+the unfinished tests the lock's holder (`EventTestLock` logs each test
+that takes and lets go of it), whether the main actor still answered
+(`MainActorWatch`, on only under the runner, says when it hasn't for
+3 s, 6 s, 12 s and so on) and the front app. Look first at the main
+thread in the sample: a tracking loop under `mouseDown:` waiting for a
+mouse-up that went elsewhere, a modal session or a semaphore. Recurrence
+runs go under `caffeinate -d -u` with the Mac left alone, so a stolen
+focus is told from a hang of the suite's own. *Since:* two whole-suite
 `UI_EVENTS` runs through `scripts/run-tests.sh` at `ccdb6ea7` passed
 (2,749 tests, 81 s each), so the hang is intermittent or was disturbed
 by fixes since (F5's pacing among them). *Next:* run whole-suite event
