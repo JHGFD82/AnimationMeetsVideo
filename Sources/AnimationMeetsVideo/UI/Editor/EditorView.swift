@@ -243,6 +243,11 @@ struct EditorView: View {
             // which closing it asked about (`ExportWindow.confirmStopping`).
             exportWindow.cancel()
             exportWindow.close()
+            // Background renders and viewer copies stop with it: the
+            // renderer's worker held it while it ran, so every stretch
+            // pending was rendered into the package after its window had
+            // gone and its lock been let go (code-review-notes.md, F132).
+            renderer.packageURL = nil
         }
         .onChange(of: project.id) { _, _ in
             // The timeline open when the project was last left, if any.

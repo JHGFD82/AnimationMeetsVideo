@@ -450,6 +450,35 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         #expect(!scheduler.pending.isEmpty)
     }
 
+    /// What a closing editor does (code-review-notes.md, F132): letting go
+    /// of the package stops the render under way and starts no other.
+    /// The worker held the scheduler while it ran, so without this every
+    /// stretch pending was rendered after the window had gone.
+    @Test func lettingGoOfThePackageStopsRendering() async throws {
+        let sandbox = try await RenderSandbox()
+        defer { sandbox.cleanUp() }
+        let (project, _, _) = try sandbox.stackedProject()
+        let t = project.rootTimelineID
+        let scheduler = RenderScheduler()
+        scheduler.idleSeconds = 0.05
+        scheduler.packageURL = sandbox.packageURL
+        let started = Counter()
+        scheduler.render = { _, _, _, _ in
+            started.add()
+            try await Task.sleep(for: .seconds(60))
+        }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
+        scheduler.update(project: project, timelineID: t, segments: composed.segments)
+        try await waitUntil("a render to start") { scheduler.active != nil }
+
+        scheduler.packageURL = nil
+        try await waitUntil("the render to stop", every: .milliseconds(10)) { scheduler.active == nil }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(started.value == 1)
+        #expect(scheduler.finishedCount == 0)
+        #expect(scheduler.pending.isEmpty)
+    }
+
     @Test func pendingRendersStartAtThePlayhead() {
         let scheduler = RenderScheduler()
         func segment(_ start: Int64, _ key: String) -> RenderSegment {

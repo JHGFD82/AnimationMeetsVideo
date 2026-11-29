@@ -855,6 +855,11 @@ final class ProjectSession {
         viewMemory.save(for: project)
         scriptLibrary.watch(package: nil)
         fileMonitor.stop()
+        // Before the lock goes: the worker held the analysis while it ran,
+        // so every asset still queued was analyzed after the window had
+        // gone and written into a package no longer locked
+        // (code-review-notes.md, F132).
+        analysis.reset()
         projectLock?.release()
         projectLock = nil
         DetectedBeats.shared.remove(owner: ObjectIdentifier(analysis))
