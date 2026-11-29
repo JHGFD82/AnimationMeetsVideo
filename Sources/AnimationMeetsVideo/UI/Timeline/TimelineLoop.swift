@@ -64,7 +64,7 @@ extension TimelineView {
             limits: CMTimeRange(start: .zero, end: timeline.duration),
             x: { viewport.x(atSeconds: $0.seconds) },
             time: { CMTime(seconds: max(0, viewport.seconds(atX: $0)), preferredTimescale: 600) },
-            snap: { [liveSnap] time in liveSnap.targets?.nearest(to: time, within: tolerance) },
+            snap: { [liveSnap] time in liveSnap.targets?.nearest(to: time, within: tolerance, framed: true) },
             onSnapIndicator: { viewportModel.snapIndicator = $0 },
             onDraw: { loop.draw($0) },
             onAdjust: { loop.adjust(to: $0) },

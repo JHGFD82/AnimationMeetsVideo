@@ -57,6 +57,72 @@ private func seconds(_ value: Double) -> CMTime {
         #expect(times == [0, 4, 10, 14, 7, 1.5])
     }
 
+    /// A framed snap to a beat takes the start of the frame the beat falls
+    /// in, however late in it the beat is; to anything else, and unframed,
+    /// it takes the target itself.
+    @Test func aFramedSnapToABeatTakesTheFrameItFallsIn() {
+        let frame = CMTime(value: 1, timescale: 24)
+        let early = CMTime(value: 24 * 1000 + 100, timescale: 24_000), late = CMTime(value: 48 * 1000 - 100, timescale: 24_000)
+        let edge = CMTime(value: 3, timescale: 1)
+        let snap = SnapTargets(targets: [
+            .init(time: early, ownerID: nil, isBeat: true),
+            .init(time: late, ownerID: nil, isBeat: true),
+            .init(time: edge, ownerID: clipA),
+        ], frame: frame)
+        let window = seconds(0.2)
+        #expect(snap.nearest(to: early, within: window, framed: true) == CMTime(value: 24, timescale: 24))
+        #expect(snap.nearest(to: late, within: window, framed: true) == CMTime(value: 47, timescale: 24))
+        #expect(snap.nearest(to: late, within: window) == late)
+        #expect(snap.nearest(to: edge, within: window, framed: true) == edge)
+        // A span snapping by its end puts the end on the frame.
+        let span = snap.snappedStart(seconds(1.5), duration: seconds(0.5), within: window, framed: true)
+        #expect(span?.target == CMTime(value: 47, timescale: 24))
+        // Without a frame length, there is nothing to put it on.
+        #expect(SnapTargets(targets: snap.targets).nearest(to: late, within: window, framed: true) == late)
+        #expect(snap != SnapTargets(targets: snap.targets, frame: CMTime(value: 1, timescale: 30)))
+    }
+
+    /// A clip with pictures moved to snap to a beat starts on the frame
+    /// at or before it, never after, for a beat anywhere in a frame, at
+    /// whole and NTSC rates; a sound clip starts on the beat to the sample.
+    @Test(arguments: [CMTime(value: 1, timescale: 24), CMTime(value: 1001, timescale: 24_000)])
+    func clipsSnappedToABeatCutAtOrJustBeforeIt(frame: CMTime) throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.timelines[0].frameRate = Double(frame.timescale) / Double(frame.value)
+        let video = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(1), frameRate: project.timelines[0].frameRate, colorSpace: .rec709, codecName: "H.264")
+        var audio = MediaClip(name: "Song", kind: .audio, url: nil, duration: seconds(1), frameRate: 0, colorSpace: .rec709, codecName: "PCM")
+        audio.hasAudio = true
+        let importedPictures = project.importClip(video, intoTimeline: t)
+        let pictures = try #require(importedPictures)
+        let importedSound = project.importClip(audio, intoTimeline: t)
+        let sound = try #require(importedSound)
+        let frameSeconds = frame.seconds
+        for step in 0..<40 {
+            // Beats at 22,050 Hz, as detection gives them, across a frame.
+            let beatSeconds = 3 + (Double(step) + 0.5) / 40 * frameSeconds
+            let beat = CMTime(value: Int64((beatSeconds * 22_050).rounded()), timescale: 22_050)
+            // Only the beat: the other clip's edges, near it, are targets too.
+            let all = project.snapTargets(in: t, playhead: nil, markers: [beat])
+            let snap = SnapTargets(targets: all.targets.filter(\.isBeat), frame: all.frame)
+            for placed in [pictures, sound] {
+                let clip = try #require(project.timelines[0].layers.first { $0.id == placed.layerID }?.clips.first)
+                let framed = project.isFrameLocked(clip)
+                let start = try #require(snap.snappedStart(
+                    CMTimeAdd(beat, seconds(0.01)), duration: clip.placedDuration, within: seconds(0.1), excluding: clip.id, framed: framed
+                ))
+                project.moveClip(placed.clipID, in: t, layer: placed.layerID, to: start.start)
+                let landed = try #require(project.timelines[0].layers.first { $0.id == placed.layerID }?.clips.first).startOffset
+                let error = CMTimeSubtract(landed, beat).seconds
+                if framed {
+                    #expect(error <= 0 && error > -frameSeconds, "beat \(beatSeconds): cut \(error * 1000) ms from it")
+                } else {
+                    #expect(abs(error) <= 1 / 48_000, "beat \(beatSeconds): sound \(error * 1000) ms from it")
+                }
+            }
+        }
+    }
+
     /// A live playhead is snapped to where it is when asked, and moving it
     /// doesn't make the targets compare as changed, so timeline rows aren't
     /// redrawn as the playhead moves.

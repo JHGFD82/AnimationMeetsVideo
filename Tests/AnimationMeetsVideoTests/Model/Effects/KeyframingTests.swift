@@ -363,10 +363,11 @@ private struct KeyframingFixture {
 
     // F111: a pulse went on the first frame at or after its beat, already
     // decayed by the time since; at no decay a beat between frames, as
-    // nearly every detected or confirmed beat is, was never seen. A cut
-    // snapped to the same beat goes to the nearest frame.
+    // nearly every detected or confirmed beat is, was never seen. It goes
+    // on the frame the beat falls in, as a cut snapped to the beat does,
+    // whether the beat is early or late in that frame.
     @Test(arguments: [0.24, 0.6])
-    func aBeatBetweenFramesPulsesInFullOnTheNearestFrame(phase: Double) {
+    func aBeatBetweenFramesPulsesInFullOnTheFrameItFallsIn(phase: Double) {
         let frame = 1.0 / 24
         for decay in [250.0, 0] {
             var (f, layerID) = fixture(shift: phase * frame)
@@ -374,10 +375,10 @@ private struct KeyframingFixture {
             f.point(id, at: .rotation)
             f.edit(id) { $0.keyframing?.beatLayer = layerID }
             f.set(id, .decay, to: decay)
-            // The beat after 1 s (not a downbeat), and its nearest frame.
-            let nearest = (1.0 / frame + (phase < 0.5 ? 0 : 1)) * frame
-            #expect(abs(f.value(.rotation, at: nearest) - 10) < 0.1, "phase \(phase), decay \(decay)")
-            if decay == 0 { #expect(abs(f.value(.rotation, at: nearest + frame)) < 0.1) }
+            // The beat just after 1 s (not a downbeat) falls in the frame at 1 s.
+            let onFrame = (1.0 / frame).rounded() * frame
+            #expect(abs(f.value(.rotation, at: onFrame) - 10) < 0.1, "phase \(phase), decay \(decay)")
+            if decay == 0 { #expect(abs(f.value(.rotation, at: onFrame + frame)) < 0.1) }
         }
     }
 

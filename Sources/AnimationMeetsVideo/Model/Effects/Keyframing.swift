@@ -1219,12 +1219,14 @@ private struct KeyframeSignal {
         for beat in beats where beat.time >= start && (!downbeatsOnly || beat.isDownbeat) {
             defer { index += 1 }
             guard index >= offset, (index - offset) % every == 0 else { continue }
-            // On the frame nearest the beat, by the rounding cuts snapped
-            // to it use, and to the sample's own time there: the first
-            // frame at or after it came a fraction of a frame late, already
-            // decaying, and at no decay a beat between frames, as nearly
-            // all are, was never seen.
-            let onFrame = Timeline.frameAligned(CMTimeSubtract(beat.time, start), toFramesOf: sampling.frame, .nearest)
+            // On the frame the beat falls in, the one cuts snapped to it
+            // take (`SnapTargets.nearest`, framed), and to the sample's own
+            // time there: the first frame at or after it came a fraction of
+            // a frame late, already decaying, and at no decay a beat
+            // between frames, as nearly all are, was never seen. The frame
+            // at or before, not the nearest, since picture after sound is
+            // noticed far sooner than picture before it.
+            let onFrame = Timeline.frameAligned(CMTimeSubtract(beat.time, start), toFramesOf: sampling.frame, .down)
             let elapsed = CMTimeSubtract(CMTimeAdd(start, onFrame), start).seconds
             let k = min(sampling.elapsed.lowerBound(of: elapsed) { $0 }, sampling.elapsed.count - 1)
             let height = peak.at(max(k, 0), default: 10)

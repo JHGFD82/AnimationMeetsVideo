@@ -8,48 +8,67 @@ struct SnapTargets: Equatable {
         var time: CMTime
         /// The clip or section whose edge this is, so it doesn't snap to itself.
         var ownerID: UUID?
+        /// A beat marker, which a cut takes the frame at or before.
+        var isBeat = false
     }
 
     var targets: [Target]
+    /// The timeline's frame length, for `framed` snaps to beats.
+    var frame: CMTime?
     /// The playhead, read as a drag snaps rather than kept in `targets`.
     /// Timeline rows compare their targets to skip redrawing, and a
     /// playhead among them made every row redraw each time it moved. Not
     /// compared: the same object always reads where the playhead is now.
     var playhead: LivePlayhead?
 
-    init(targets: [Target], playhead: LivePlayhead? = nil) {
+    init(targets: [Target], frame: CMTime? = nil, playhead: LivePlayhead? = nil) {
         self.targets = targets
+        self.frame = frame
         self.playhead = playhead
     }
 
     static func == (lhs: SnapTargets, rhs: SnapTargets) -> Bool {
-        lhs.targets == rhs.targets && lhs.playhead === rhs.playhead
+        lhs.targets == rhs.targets && lhs.frame == rhs.frame && lhs.playhead === rhs.playhead
     }
 
     /// The target nearest `time` no more than `tolerance` away, leaving out
     /// the edges of `excluding`.
-    func nearest(to time: CMTime, within tolerance: CMTime, excluding ownerID: UUID? = nil) -> CMTime? {
-        var best: (time: CMTime, distance: Double)?
+    ///
+    /// `framed` is for what lands on the timeline's frames (a clip with
+    /// pictures, the blade through one, the playhead, the loop, sections):
+    /// a beat then gives the start of the frame it falls in, the frame on
+    /// screen as the beat is heard. Left to the frame grid, which rounds to
+    /// the nearest frame, half of all cuts would land after their beat,
+    /// and picture after sound is noticed far sooner than picture before
+    /// it. Audio isn't framed, and lands on the beat itself.
+    func nearest(to time: CMTime, within tolerance: CMTime, excluding ownerID: UUID? = nil, framed: Bool = false) -> CMTime? {
+        var best: (target: Target, distance: Double)?
         let live = playhead?.time.map { [Target(time: $0, ownerID: nil)] } ?? []
         for target in targets + live where ownerID == nil || target.ownerID != ownerID {
             let distance = abs(CMTimeSubtract(target.time, time).seconds)
             guard distance <= tolerance.seconds, distance < (best?.distance ?? .infinity) else { continue }
-            best = (target.time, distance)
+            best = (target, distance)
         }
-        return best?.time
+        guard let target = best?.target else { return nil }
+        if framed, target.isBeat, let frame, frame.isNumeric, frame > .zero {
+            return Timeline.frameAligned(target.time, toFramesOf: frame, .down)
+        }
+        return target.time
     }
 
     /// Where a span of `duration` starting at `start` lands when whichever
-    /// of its ends is nearer a target snaps to it, and that target.
+    /// of its ends is nearer a target snaps to it, and that target
+    /// (`framed` as `nearest` takes it).
     func snappedStart(
         _ start: CMTime,
         duration: CMTime,
         within tolerance: CMTime,
-        excluding ownerID: UUID? = nil
+        excluding ownerID: UUID? = nil,
+        framed: Bool = false
     ) -> (start: CMTime, target: CMTime)? {
         let end = CMTimeAdd(start, duration)
-        let byStart = nearest(to: start, within: tolerance, excluding: ownerID)
-        let byEnd = nearest(to: end, within: tolerance, excluding: ownerID)
+        let byStart = nearest(to: start, within: tolerance, excluding: ownerID, framed: framed)
+        let byEnd = nearest(to: end, within: tolerance, excluding: ownerID, framed: framed)
         let startDistance = byStart.map { abs(CMTimeSubtract($0, start).seconds) } ?? .infinity
         let endDistance = byEnd.map { abs(CMTimeSubtract($0, end).seconds) } ?? .infinity
         if let byStart, startDistance <= endDistance {
@@ -87,7 +106,8 @@ final class LiveSnapTargets {
 extension EditingProject {
     /// What edges and the playhead snap to in a timeline: its start, every
     /// clip's start and end on every layer, every section's, `playhead`
-    /// when given, and `markers` (the beat markers shown). `live` is a
+    /// when given, and `markers` (the beat markers shown), with the
+    /// timeline's frame length for `framed` snaps to them. `live` is a
     /// playhead read as a drag snaps instead.
     func snapTargets(in timelineID: UUID, playhead: CMTime?, live: LivePlayhead? = nil, markers: [CMTime]) -> SnapTargets {
         var targets = [SnapTargets.Target(time: .zero, ownerID: nil)]
@@ -103,7 +123,7 @@ extension EditingProject {
             targets.append(SnapTargets.Target(time: section.end, ownerID: section.id))
         }
         if let playhead { targets.append(SnapTargets.Target(time: playhead, ownerID: nil)) }
-        targets += markers.map { SnapTargets.Target(time: $0, ownerID: nil) }
-        return SnapTargets(targets: targets, playhead: live)
+        targets += markers.map { SnapTargets.Target(time: $0, ownerID: nil, isBeat: true) }
+        return SnapTargets(targets: targets, frame: timeline?.frameDuration, playhead: live)
     }
 }

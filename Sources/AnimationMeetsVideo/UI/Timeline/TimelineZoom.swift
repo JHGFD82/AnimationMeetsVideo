@@ -212,7 +212,7 @@ extension TimelineView {
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         // With snapping on, the playhead snaps to clip edges and beat markers.
         let snapped = snapping
-            ? project.snapTargets(in: timelineID, playhead: nil, markers: drawnBeats(viewport)).nearest(to: time, within: snapTolerance(viewport))
+            ? project.snapTargets(in: timelineID, playhead: nil, markers: drawnBeats(viewport)).nearest(to: time, within: snapTolerance(viewport), framed: true)
             : nil
         host.dispatch(.scrub(timeline.snappedToFrame(snapped ?? time)))
     }

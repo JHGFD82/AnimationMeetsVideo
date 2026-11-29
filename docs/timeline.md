@@ -540,6 +540,14 @@ beat is drawn, and only those snap).
 - **The loop region**'s edges snap when drawn, resized or moved (a move
   by whichever end is nearer). Nothing snaps to the loop region.
 
+What lands on frames (a clip with pictures, the blade through one, the
+playhead, the loop region, sections) takes a beat as the start of the
+frame the beat falls in, the frame on screen as it is heard, rather than
+the frame nearest it: a cut on a beat comes up to a frame early, never
+late, since picture after sound is noticed far sooner than picture
+before it. Sound clips land on the beat itself. Beat Keys pulses go on
+the same frame.
+
 A clip never snaps to its own edges. While a drag has snapped, a yellow
 line runs through the layers at the target. The usual placement rules still
 apply after snapping: a snapped position that would overlap another clip

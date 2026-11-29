@@ -583,7 +583,7 @@ struct TimelineView: View {
             sections: timeline.sections,
             viewport: viewport,
             selectedID: selectedSectionID,
-            snap: { [liveSnap] time, owner in liveSnap.targets?.nearest(to: time, within: tolerance, excluding: owner) },
+            snap: { [liveSnap] time, owner in liveSnap.targets?.nearest(to: time, within: tolerance, excluding: owner, framed: true) },
             resolveMove: { id, start in project.resolvedSectionMove(id, in: timelineID, to: start) },
             resolveEdge: { id, edge, time in project.resolvedSectionEdge(id, edge: edge, in: timelineID, to: time) },
             onSelect: { id in

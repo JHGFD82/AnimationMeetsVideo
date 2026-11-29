@@ -352,9 +352,9 @@ struct LayerClipRow: View {
             resolveSlip: { project.resolvedSlip(of: clip.id, in: timelineID, layer: layer.id, by: $0) },
             onSlip: { delta in onSlip(clip.id, delta) },
             onSlipDraft: { draft, committing in slipDraft(of: clip, draft, committing: committing) },
-            snapTime: { liveSnap.targets?.nearest(to: $0, within: snapTolerance, excluding: clip.id) },
+            snapTime: { liveSnap.targets?.nearest(to: $0, within: snapTolerance, excluding: clip.id, framed: project.isFrameLocked(clip)) },
             snapSpan: { start, duration in
-                liveSnap.targets?.snappedStart(start, duration: duration, within: snapTolerance, excluding: clip.id)
+                liveSnap.targets?.snappedStart(start, duration: duration, within: snapTolerance, excluding: clip.id, framed: project.isFrameLocked(clip))
             },
             onSnapIndicator: onSnapIndicator,
             onSetTransitionDuration: { edge, duration in onSetTransitionDuration(clip.id, edge, duration) },
