@@ -20,7 +20,9 @@ import Testing
 /// video runs 21 µs past its last frame; about one read in fourteen
 /// stalls). `F138_FRESH_ASSET` and `F138_SDR_EXPORT` work as in
 /// `FrameIdentityTests`; `F138_NO_PASSTHROUGH` draws every frame,
-/// `F138_MIX` adds a drawn copy of the clip after it, and `F138_CANCEL=0`
+/// `F138_MIX` adds a drawn copy of the clip after it, `F138_LAYOUT`
+/// changes the composition's end or its empty edits (see `layout`), and
+/// `F138_CANCEL=0`
 /// leaves a stalled read blocked rather than cancelling it, which has
 /// crashed the process. Results are in code-review-notes.md, F138.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["F138_REPRO"] != nil))
@@ -107,10 +109,68 @@ struct ExportStallReproTests {
                     )
                 }
             }
+            func exact(_ time: CMTime) -> String { "\(time.value)/\(time.timescale)" }
+            if let layout, let first = videoComposition.instructions.first as? LayeredInstruction,
+               let track = composed.composition.tracks(withMediaType: .video).first {
+                let frame = videoComposition.frameDuration
+                let grid = CompositionExporter.instructionTimescale(for: frame)
+                let frames = Int((composed.composition.duration.seconds / frame.seconds).rounded(.down))
+                let frameEnd = CMTimeMultiply(frame, multiplier: Int32(frames))
+                func onGrid(_ time: CMTime, up: Bool = false) -> CMTime {
+                    CMTimeConvertScale(time, timescale: grid, method: up ? .roundAwayFromZero : .roundHalfAwayFromZero)
+                }
+                func instruction(from start: CMTime, to end: CMTime, passthrough: CMPersistentTrackID) -> LayeredInstruction {
+                    LayeredInstruction(
+                        timeRange: CMTimeRange(start: start, end: end), clips: first.clips, passthrough: passthrough,
+                        renderSize: first.renderSize, colorSpace: first.colorSpace, canvasMargin: first.canvasMargin,
+                        meter: first.meter, options: first.options, capture: first.capture, keeping: first.keeping,
+                        background: first.background, decodedOnly: first.decodedOnly, mattes: first.mattes
+                    )
+                }
+                if number == 0 {
+                    let segments = track.segments.suffix(3).map {
+                        "target \(exact($0.timeMapping.target.start))+\(exact($0.timeMapping.target.duration)) source \(exact($0.timeMapping.source.start))+\(exact($0.timeMapping.source.duration))"
+                    }
+                    log("layout \(layout): \(track.segments.count) segments, last: \(segments.joined(separator: "; ")); frames \(frames), ending \(exact(frameEnd))")
+                }
+                switch layout {
+                case "tail-drawn":
+                    // The last whole frame and the tail after it drawn, the
+                    // rest passed through.
+                    let boundary = onGrid(CMTimeSubtract(frameEnd, frame))
+                    videoComposition.instructions = [
+                        instruction(from: .zero, to: boundary, passthrough: first.passthroughTrackID),
+                        instruction(from: boundary, to: onGrid(composed.composition.duration, up: true), passthrough: kCMPersistentTrackID_Invalid),
+                    ]
+                case "gapless":
+                    // As on-frame, and the empty edits between pieces (667 ns
+                    // each, where a piece's frame was cut to the microsecond)
+                    // taken out too; the pieces after each move up by it, at
+                    // most 75 µs in all, well inside a frame.
+                    for segment in track.segments.reversed()
+                    where segment.isEmpty || segment.timeMapping.target.start >= frameEnd {
+                        track.removeTimeRange(segment.timeMapping.target)
+                    }
+                    videoComposition.instructions = [
+                        instruction(from: .zero, to: onGrid(composed.composition.duration, up: true), passthrough: first.passthroughTrackID),
+                    ]
+                case "on-frame":
+                    // The pieces placed at or after the last frame's end
+                    // taken out whole (a backwards clip has an extra one
+                    // there, 21 µs long), and everything passed through.
+                    for segment in track.segments.reversed() where segment.timeMapping.target.start >= frameEnd {
+                        track.removeTimeRange(segment.timeMapping.target)
+                    }
+                    videoComposition.instructions = [
+                        instruction(from: .zero, to: onGrid(composed.composition.duration, up: true), passthrough: first.passthroughTrackID),
+                    ]
+                default:
+                    Issue.record("F138_LAYOUT \(layout) isn't one of tail-drawn and on-frame")
+                }
+            }
             if number == 0 {
                 let instructions = videoComposition.instructions
                 let drawn = instructions.filter { $0.passthroughTrackID == kCMPersistentTrackID_Invalid }
-                func exact(_ time: CMTime) -> String { "\(time.value)/\(time.timescale)" }
                 let ranges = instructions.prefix(8).map {
                     "\($0.passthroughTrackID == kCMPersistentTrackID_Invalid ? "drawn" : "passed") \(exact($0.timeRange.start))+\(exact($0.timeRange.duration))"
                 }
@@ -172,6 +232,11 @@ struct ExportStallReproTests {
     /// `F138_NO_PASSTHROUGH`: every instruction drawn by the compositor,
     /// none passed through.
     static let drawsEveryFrame = ProcessInfo.processInfo.environment["F138_NO_PASSTHROUGH"] != nil
+    /// `F138_LAYOUT`: `tail-drawn` passes through all but the last whole
+    /// frame and draws it and the extra piece after it; `on-frame` takes
+    /// out the extra piece and passes everything through; `gapless` takes
+    /// out the empty edits between pieces as well.
+    static let layout = ProcessInfo.processInfo.environment["F138_LAYOUT"]
 
     static func log(_ line: String) {
         FileHandle.standardError.write(Data("F138 repro \(line)\n".utf8))
