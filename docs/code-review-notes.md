@@ -290,7 +290,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
 | F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: check still alone; the extra frame is F140) | `4a3055fa`, `15ee9156` · fail without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed | `96044fc9` · fails without (`RetimedLengthTests`), ffprobe; guards `ee3c054b` | blocking |
+| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed (trade-off: sound past an out-point by under half a frame) | `96044fc9`, `71a86ba4` · fail without (`RetimedLengthTests`), ffprobe; guards `ee3c054b`, `e2a326fc` | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
@@ -1545,8 +1545,38 @@ composition less than a microsecond past a whole frame writes up to it
 through the session's `timeRange` and logs; the flattener's rule for a
 sub-microsecond remainder (F138) logs. Undoing the ratio, both logged
 and the export still wrote 112 and 109 frames; with it, neither logged
-across the whole suite. *Left:* a speed with more than four decimal
-places still goes by the Double; the guards catch its sliver.
+across the whole suite.
+*Follow-on, the whole-frames invariant (`71a86ba4`, `56f4219e`,
+`e2a326fc`):* a placed length is exactly a whole number of the
+timeline's frames, the nearest with a half rounding up, at a steady
+speed or a ramp; the speed decides which source moment each frame shows,
+the count how many. It is held as an invariant of the trim, kept by
+every edit that changes a length (placing, pasting, retiming, a frame
+rate change, opening), not as a stored frame count, which the clip,
+not knowing its timeline's rate, can't hold. Speeds that are fractions
+of denominator up to 10 000 (continued fractions) are exact, 33.333…%
+as 100/3; a ramp's trim is nudged a tick until exact. Two exceptions
+round down: where the footage runs out, and a backwards clip, which
+rounded up would start before its in-point and show the frame before
+it (frame 5 of an in-point at 6, `RetimedLengthTests`, without the
+exception). Opening logs each clip it moves (category `Project`, before,
+after, difference). An export always stops at the last whole frame and
+logs any cut at any size (category `Export`); the black after the
+pictures runs to the next frame so sound isn't cut. *Accepted:*
+`RetimedLengthTests` passes for 112 frames at ±37.5%, 41 source frames
+at 37.5% (109), 33.333…% (126), a ramp (39), 45 frames of a 29.97 source
+at 24 (36), 2825/600 s (113), and 109.6 frames forwards (110) and
+backwards from a cut (109): composition, timeline, player item and
+movie lengths equal the frames exactly, the ProRes export writes that
+many by `AVAssetReader` and `ffprobe -count_frames`, and no frame shows
+footage outside the trim. The export log was silent across the whole
+suite (2,876 tests, `FrameIdentityTests` among them). *Trade-off:*
+rounding up carries a forwards clip's trim up to half a frame past its
+out-point; pictures stay inside, but sound plays that far on, so scenes
+placed on a timeline of another rate overlap by that much of the next
+scene's sound (`SceneReviewTests` now allows it). *Left:* speeds not
+within a billionth of such a fraction still go by the Double; the
+export check reports their sliver.
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
