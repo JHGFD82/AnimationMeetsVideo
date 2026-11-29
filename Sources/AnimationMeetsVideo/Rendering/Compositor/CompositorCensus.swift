@@ -40,17 +40,39 @@ enum CompositorCensus {
 
     private static let state = OSAllocatedUnfairLock(initialState: State())
 
+    /// Whether each instance's making and letting go is written to standard
+    /// error, with the app's frames that made it: `AMV_COMPOSITOR_CENSUS`
+    /// set, for finding whose pipelines stay alive.
+    static let logsLifetimes = ProcessInfo.processInfo.environment["AMV_COMPOSITOR_CENSUS"] != nil
+
     static func born(_ compositor: AnyObject) {
         let key = ObjectIdentifier(compositor)
-        state.withLock {
+        let serial = state.withLock {
             $0.made += 1
             $0.live[key] = Entry(serial: $0.made, made: .now)
+            return $0.made
         }
+        guard logsLifetimes else { return }
+        // The frames of this module and its tests, outermost last.
+        let frames = Thread.callStackSymbols.dropFirst(3)
+            .filter { $0.contains("AnimationMeetsVideo") }
+            .compactMap { line in line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true).last.map(String.init) }
+            .prefix(12)
+        let thread = Thread.isMainThread ? "main" : (Thread.current.name.flatMap { $0.isEmpty ? nil : $0 } ?? "other")
+        log("#\(serial) born on \(thread) from: \(frames.isEmpty ? "no app frames" : frames.joined(separator: " < "))")
     }
 
     static func died(_ compositor: AnyObject) {
         let key = ObjectIdentifier(compositor)
-        _ = state.withLock { $0.live.removeValue(forKey: key) }
+        let entry = state.withLock { $0.live.removeValue(forKey: key) }
+        guard logsLifetimes, let entry else { return }
+        let age = (ContinuousClock.now - entry.made).components
+        let seconds = Double(age.seconds) + Double(age.attoseconds) / 1e18
+        log("#\(entry.serial) died after \(String(format: "%.1f", seconds)) s, started \(entry.started) open \(entry.open)")
+    }
+
+    private static func log(_ line: String) {
+        FileHandle.standardError.write(Data("F138 compositor \(line)\n".utf8))
     }
 
     static func started(_ compositor: AnyObject) {
