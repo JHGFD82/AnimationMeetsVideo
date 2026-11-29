@@ -119,7 +119,9 @@ final class OnsetAnalyzer {
     /// more than a twelfth of an octave, counts for as much as the bands
     /// of a twelfth higher up that cover the same span. Without it a kick,
     /// a handful of bins, is outvoted by a hat's dozens of bands and the
-    /// beat goes to the hats.
+    /// beat goes to the hats. It is a weight of about 1/f on each bin.
+    /// Capping it for the lowest bins, against rumble, was tried: it gave
+    /// the hats the beat back at 120 BPM and didn't help under rumble.
     static let bandWeights: [Float] = zip(bandEdges, bandEdges.dropFirst()).map { low, high in
         Float(bandsPerOctave * log2((Double(high) - 0.5) / (Double(low) - 0.5)))
     }

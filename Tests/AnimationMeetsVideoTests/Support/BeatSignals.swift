@@ -194,6 +194,26 @@ enum BeatSignals {
         return out
     }
 
+    /// Brown noise (white noise, leakily integrated) in bursts of 150 to
+    /// 400 ms with a 20 ms attack, at random times, its RMS `decibels`:
+    /// rumble, handling noise.
+    static func rumble(seconds: Double, decibels: Double = -20, seed: UInt64 = 41) -> [Float] {
+        var generator = SeededGenerator(state: seed)
+        var out = [Float](repeating: 0, count: samples(seconds))
+        var level = 0.0
+        var at = 0.2
+        while at < seconds {
+            let length = samples(Double.random(in: 0.15...0.4, using: &generator)), start = samples(at)
+            for i in 0..<length where start + i < out.count {
+                level = 0.995 * level + Double.random(in: -1...1, using: &generator)
+                let envelope = min(1, Double(i) / Double(samples(0.02))) * min(1, Double(length - i) / Double(samples(0.02)))
+                out[start + i] = Float(level * envelope)
+            }
+            at += Double.random(in: 0.3...1.5, using: &generator)
+        }
+        return normalized(out, rmsDecibels: decibels)
+    }
+
     // MARK: Putting sounds together
 
     /// `sound` added into `track` from `start` seconds.
@@ -256,6 +276,11 @@ enum BeatSignals {
         case loudOffbeatHats
         /// Kick on 1 and 3, snare on 2 and 4, hats on eighths: rock's beat.
         case backbeat
+        /// No kick: snare on 2 and 4, hats on eighths.
+        case snareOnly
+        /// Kick and snare together on 3 alone, hats on eighths: a one drop,
+        /// or half time.
+        case oneDrop
     }
 
     struct Drums {
@@ -269,10 +294,14 @@ enum BeatSignals {
 
     /// A drum kit playing `pattern` on `grid`. `swing` delays every second
     /// eighth toward a triplet (0 straight, 1 full triplet). Bars in
-    /// `silentBars` (counted from 0, four beats each) are left out.
-    static func drums(_ pattern: Pattern, grid: [Double], seconds: Double, swing: Double = 0, silentBars: Set<Int> = []) -> Drums {
+    /// `silentBars` (counted from 0, four beats each) are left out, and
+    /// `missingSnares` of the snares on 2 and 4, at random.
+    static func drums(
+        _ pattern: Pattern, grid: [Double], seconds: Double, swing: Double = 0, silentBars: Set<Int> = [], missingSnares: Double = 0
+    ) -> Drums {
         var out = [Float](repeating: 0, count: samples(seconds))
         var beats: [Double] = []
+        var generator = SeededGenerator(state: 31)
         let kick = kick(), snare = snare(), hat = hat()
         for (index, time) in grid.enumerated() {
             guard !silentBars.contains(index / 4) else { continue }
@@ -297,8 +326,19 @@ enum BeatSignals {
                 if inBar == 0 || inBar == 2 { add(kick, at: time, into: &out) }
                 add(hat, at: time, into: &out)
                 add(hat, at: offbeat, into: &out)
+            case .snareOnly:
+                add(hat, at: time, into: &out)
+                add(hat, at: offbeat, into: &out)
+            case .oneDrop:
+                if inBar == 2 {
+                    add(kick, at: time, into: &out)
+                    add(snare, at: time, into: &out)
+                }
+                add(hat, at: time, into: &out)
+                add(hat, at: offbeat, into: &out)
             }
-            if inBar == 1 || inBar == 3 { add(snare, at: time, into: &out) }
+            let missing = Double.random(in: 0..<1, using: &generator) < missingSnares
+            if pattern != .oneDrop, inBar == 1 || inBar == 3, !missing { add(snare, at: time, into: &out) }
             beats.append(time)
         }
         return Drums(samples: out, beats: beats, grid: grid)

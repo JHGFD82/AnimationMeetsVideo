@@ -170,15 +170,112 @@ import Testing
     }
 
     /// No kit below 90 BPM comes out at double tempo, which would put every
-    /// other cut on an offbeat. (60 BPM is the slowest the tracker looks
-    /// for, so a kit slower than that can only double.)
-    @Test(arguments: [60.0, 70, 80])
+    /// other cut on an offbeat, down to 50 BPM, below the 60 the tracker
+    /// looks for (`BeatTracker.undoubledTempos`).
+    @Test(arguments: [50.0, 55, 60, 70, 80])
     func slowKitsAreNotDoubled(bpm: Double) throws {
-        let seconds = 24.0
+        let seconds = 30.0
         for pattern in [S.Pattern.fourOnTheFloor, .syncopated, .loudOffbeatHats] {
             let drums = S.drums(pattern, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in bpm }, seconds: seconds)
             let found = try S.detect(drums.samples)
             #expect(S.metricalLevel(found, nominal: bpm) == 1, "\(pattern): \(found.beatsPerMinute ?? 0) BPM for \(bpm)")
+            let score = S.score(found.beats, against: drums.beats, tolerance: 0.02, seconds: seconds)
+            #expect(score.fMeasure >= 0.95, "\(pattern) \(bpm): \(score)")
+        }
+    }
+
+    /// The halving rule's edges: a backbeat missing a quarter or more of
+    /// its snares at random still has body on most of its 2s and 4s, so it
+    /// isn't halved; and a slow kit with bass on every eighth has body on
+    /// every beat of its double, so it stays doubled. That second is the
+    /// rule's boundary, not something it should catch.
+    @Test func halvingNeedsTheOtherBeatsEmpty() throws {
+        let seconds = 20.0
+        for bpm in [120.0, 150] {
+            for missing in [0.25, 0.4] {
+                let drums = S.drums(.backbeat, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in bpm }, seconds: seconds, missingSnares: missing)
+                let found = try S.detect(drums.samples)
+                #expect(S.metricalLevel(found, nominal: bpm) == 1, "\(bpm), \(missing) missing: \(found.beatsPerMinute ?? 0) BPM")
+            }
+        }
+        let slow = S.beatTimes(seconds: seconds, first: 0.4) { _ in 60 }
+        var bass = [Float](repeating: 0, count: S.samples(seconds))
+        for time in slow {
+            for eighth in [time, time + 0.5] { S.add(S.sine(55, attack: 0.01, length: 0.35, level: 0.6), at: eighth, into: &bass) }
+        }
+        let found = try S.detect(S.mix([S.drums(.loudOffbeatHats, grid: slow, seconds: seconds).samples, bass], gains: [0, 0]))
+        #expect(S.metricalLevel(found, nominal: 60) == 2, "\(found.beatsPerMinute ?? 0) BPM")
+    }
+
+    /// When halving, the beats kept are the strong ones in `body`, whether
+    /// the chain starts on one of them or between them.
+    @Test(arguments: [0, 1])
+    func halvingKeepsTheBeatsWithBody(strongPhase: Int) {
+        let frames = (0..<40).map { 20 + $0 * 43 }  // 120 BPM at 86 frames a second
+        var body = [Float](repeating: 0, count: 20 + 40 * 43)
+        for (index, frame) in frames.enumerated() { body[frame] = index % 2 == strongPhase ? 1 : 0.05 }
+        let kept = BeatTracker.undoubled(frames, body: body, framesPerSecond: OnsetAnalyzer.framesPerSecond)
+        #expect(kept == frames.enumerated().filter { $0.offset % 2 == strongPhase }.map(\.element))
+        // Too short a chain is left alone.
+        #expect(BeatTracker.undoubled(Array(frames.prefix(20)), body: body, framesPerSecond: OnsetAnalyzer.framesPerSecond).count == 20)
+    }
+
+    /// A kit with no kick (snare on 2 and 4), and a one drop (kick and
+    /// snare on 3 alone), with hats on eighths, keep their phase on the
+    /// hits: at full tempo, or at half with the beats on the snare.
+    @Test(arguments: [S.Pattern.snareOnly, .oneDrop])
+    func kitsWithOneHitABarStayOnTheHits(pattern: S.Pattern) throws {
+        let seconds = 20.0
+        for bpm in pattern == .snareOnly ? [90.0, 120, 150] : [90.0, 120] {
+            let drums = S.drums(pattern, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in bpm }, seconds: seconds)
+            let found = try S.detect(drums.samples)
+            let level = S.metricalLevel(found, nominal: bpm)
+            #expect(level == 1 || level == 0.5, "\(pattern) \(bpm): \(found.beatsPerMinute ?? 0) BPM")
+            let score = S.score(found.beats, atLevel: level, of: drums.beats, tolerance: 0.02, seconds: seconds)
+            #expect(score.fMeasure >= 0.95, "\(pattern) \(bpm): \(score)")
+        }
+    }
+
+    /// A one drop at 150, its hats at 300 a minute and its one hit a bar at
+    /// 37.5, is found at about 100 BPM, two thirds of the way between.
+    @Test func aFastOneDropIsFoundAtNeitherTempo() throws {
+        let seconds = 20.0
+        let drums = S.drums(.oneDrop, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in 150 }, seconds: seconds)
+        let found = try S.detect(drums.samples)
+        withKnownIssue("A one drop at 150 BPM is found at about 100") {
+            #expect(S.metricalLevel(found, nominal: 150) != 0, "\(found.beatsPerMinute ?? 0) BPM")
+        }
+    }
+
+    /// Brown-noise bursts at random times (rumble, handling noise) under a
+    /// kit, 6 dB below it, move its beats less than a millisecond. Alone
+    /// they pass the flux's pulse check, which this doesn't change.
+    @Test func rumbleDoesntMoveTheBeats() throws {
+        let seconds = 20.0
+        let grid = S.beatTimes(seconds: seconds, first: 0.4) { _ in 120 }
+        let kit = S.drums(.fourOnTheFloor, grid: grid, seconds: seconds)
+        let rumble = S.rumble(seconds: seconds)
+        let alone = S.score(try S.detect(kit.samples).beats, against: grid, tolerance: 0.02, seconds: seconds)
+        let under = S.score(
+            try S.detect(S.mix([kit.samples, S.normalized(rumble, rmsDecibels: 20 * log10(S.rms(kit.samples)))], gains: [0, -6])).beats,
+            against: grid, tolerance: 0.02, seconds: seconds
+        )
+        #expect(under.fMeasure >= 0.95, "\(under)")
+        #expect(abs(under.median - alone.median) <= Self.ms, "alone \(alone), under rumble \(under)")
+        let rumbleAlone = try S.detect(rumble)
+        withKnownIssue("Random rumble bursts alone pass the flux's pulse check") {
+            #expect(rumbleAlone.beats.isEmpty)
+        }
+    }
+
+    /// The lead is defined on a burst; a kick (5 ms attack) and a snare
+    /// land within 4 ms of it, so it holds for what now anchors the beats.
+    @Test func kicksAndSnaresLandWithinFourMillisecondsOfClicks() {
+        let phases = stride(from: 0, to: OnsetAnalyzer.hopSize, by: 8)
+        let click = S.median(S.refinedErrors(of: S.burst(level: 1), phases: phases, source: .transients))
+        for (name, sound) in [("kick", S.kick()), ("808", S.eightOhEight()), ("snare", S.snare())] {
+            let hit = S.median(S.refinedErrors(of: sound, phases: phases, source: .transients))
+            #expect(abs(hit - click) <= 4 * Self.ms, "\(name) \(hit * 1000) ms, click \(click * 1000) ms")
         }
     }
 

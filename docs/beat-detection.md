@@ -81,13 +81,18 @@ its beats, following the tempo where it ramps or changes:
    median 9 ms early. Each lead is that of a full-scale (0 dBFS) burst.
    How well it holds is under [Where beats land](#where-beats-land).
 
-   A chain at 120 to 180 BPM whose every other beat has at most 0.3 of
-   the others' strength in `body` is a slow tempo taken at its double,
-   the weak beats on hats alone, and keeps only the strong ones
-   (`BeatTracker.undoubled`). Doubling a slow song puts every other cut
-   on an offbeat, which shows, where halving a fast one only cuts on
-   every other beat; a beat of kick on one and three and snare on two
-   and four has body on every beat, so it isn't halved.
+   A chain of at least 32 beats (eight bars) at 90 to 180 BPM whose
+   every other beat has, median against median, at most 0.2 of the
+   others' strength in `body` is a slow tempo taken at its double, the
+   weak beats on hats alone, and keeps only the strong ones
+   (`BeatTracker.undoubled`), down to 45 BPM, below the 60 the tracker
+   looks for. Doubling a slow song puts every other cut on an offbeat,
+   which shows, where halving a fast one only cuts on every other beat.
+   A beat of kick on one and three and snare on two and four has body on
+   every beat, so it isn't halved, even with 40% of its snares missing;
+   nor is a slow kit with bass on every eighth, which has body on every
+   beat of its double. A kit whose only low hit is a snare on 2 and 4,
+   or a kick and snare on 3, is halved, its beats on that hit.
 7. The chain lays a regular string of beats over any sound, so it is then
    checked for a real pulse (`BeatTracker.Confidence`), and rejected
    unless all of these hold:
@@ -166,9 +171,11 @@ never more than a few milliseconds late.
   F ≥ 0.95 at 20 ms and continuity (CMLt, after mir_eval) of at least
   0.9, the drum beats landing 2 to 6 ms after the hit's start (a kick's
   attack is 5 ms). Scored at the level they come out at: above 140 BPM a
-  kit may be taken at half tempo, its beats on the kick or snare; below
-  90 BPM none is taken at double.
-- **Alone, pads, noise and a singing voice get no beats**: notes at
+  kit may be taken at half tempo, its beats on the kick or snare; from 50 to
+  90 BPM none is taken at double. Kits with no kick, or one hit a bar,
+  keep their phase on the hits, at full or half tempo. A sustained sub
+  under a kit moves its beats under 2 ms.
+- **Alone, pads, white noise and a singing voice get no beats**: notes at
   irregular times or one held note, with a singer's vibrato at 4 to 7 Hz
   (its rate wandering, its depth changing from note to note, setting in
   after each note starts).
@@ -182,12 +189,25 @@ Known to go wrong, or not settled:
   vibrato on its own gets beats. A singer's is far less regular (the
   vocal stems the thresholds were set on scored at most 0.26). A voice
   whose notes change on the beat is a rhythm, and gets beats too.
-- **A transientness gate** (how far a curve's peaks stand above its
-  median), suggested to stop vibrato passing alone, was tried and not
-  used: limited mixes with quiet drums score as low as voices do on
-  either curve, so it would reject dense, mastered songs.
-- **Kits slower than 60 BPM**, the slowest tempo looked for, can only be
-  taken at double.
+  Flagging a "weak pulse" by how far periodicity clears its threshold
+  wouldn't catch it: machine vibrato clears it by 0.6 or more.
+- **Two gates against vibrato** were tried and not used: how far a
+  curve's peaks stand above its median (limited mixes with quiet drums
+  score as low as voices, on either curve), and the width of its peaks
+  at half height (on the transient curve a limited quiet-drum mix's are
+  26 ms wide, 6 Hz vibrato's 28 and 8 Hz's 20; on the flux, 51 against
+  42 to 94).
+- **Rumble**: brown-noise bursts at random times, alone, pass the flux's
+  pulse check, as they did before the transient curve. Under a kit, 6 dB
+  down, they move its beats under a millisecond (F 0.97). Capping the
+  lowest bands' weight against it gave the hats the beat back at 120
+  BPM and didn't help.
+- **A one drop at 150 BPM** (hats at 300 a minute, one hit a bar at
+  37.5) is found at about 100, neither.
+- **The lead differs by hit**: on the transient curve a kick lands
+  2.1 ms after a burst would, a snare 2.5, an 808 3.4, within the 4 ms
+  that would call for defining it on the kick instead.
+- **Kits slower than 45 BPM** can only be taken at double.
 - The beat match panel's curve is still the flux; only detection uses
   the transient curve.
 

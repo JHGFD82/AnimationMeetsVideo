@@ -100,7 +100,7 @@ struct AnalysisProvenance: Codable, Equatable, Sendable {
                 "lead=\(OnsetAnalyzer.detectionLead)",
                 "transients=\(OnsetAnalyzer.bandsPerOctave)/oct,\(OnsetAnalyzer.lowestBand)-\(OnsetAnalyzer.highestBand)Hz,"
                     + "lag=\(OnsetAnalyzer.transientLag),lead=\(OnsetAnalyzer.transientLead),octaves=\(BeatTracker.octaveAgreement)",
-                "undoubled=<\(BeatTracker.slowestUndoubled),\(BeatTracker.doubledShare),body<\(OnsetAnalyzer.bodyTop)Hz",
+                "undoubled=\(BeatTracker.undoubledTempos),\(BeatTracker.doubledShare)x\(BeatTracker.undoublingBeats),body<\(OnsetAnalyzer.bodyTop)Hz",
             ]
             // 2: the FFT's packed DC and Nyquist values no longer count
             // toward onsets. 3: the tempo is the beats' median gap. 4: beats

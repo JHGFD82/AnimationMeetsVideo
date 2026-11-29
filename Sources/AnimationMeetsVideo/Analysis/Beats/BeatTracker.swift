@@ -68,33 +68,43 @@ enum BeatTracker {
     /// medians of gaps between beats differ by.
     static let octaveAgreement = 1.05
 
-    /// A chain at twice a tempo below this is a candidate for halving.
-    static let slowestUndoubled = 90.0
-    /// Every other beat at most this share as strong in `body` as the rest
-    /// is a doubled tempo: those beats are on hats alone.
-    static let doubledShare: Float = 0.3
+    /// The tempos a chain halved by `undoubled` may come out at: from 45
+    /// BPM, below the 60 the tracker looks for, since a 50 BPM kit is
+    /// otherwise only found at 100 (the margin for a tempo measured in
+    /// whole frames, 50 coming out as 49.7), up to (not including) 90.
+    static let undoubledTempos = 45.0..<90.0
+    /// Every other beat at most this share as strong in `body` as the rest,
+    /// median against median, is a doubled tempo: those beats are on hats
+    /// alone. A median, so a kick that skips a few beats doesn't count.
+    static let doubledShare: Float = 0.2
+    /// At least this many beats, eight bars, before a chain is halved.
+    static let undoublingBeats = 32
 
     /// `frames` without every other beat, when they are a slow tempo taken
-    /// at its double: a chain from `2 × minimumBPM` up to
-    /// `2 × slowestUndoubled` whose beats alternate between strong and next
+    /// at its double: a chain at twice `undoubledTempos`, of at least
+    /// `undoublingBeats`, whose beats alternate between strong and next
     /// to nothing in `body`, where a kick and a snare sound and a hi-hat
     /// doesn't, keeps the strong ones. Doubling a slow song puts every
     /// other cut on an offbeat, which shows, while halving a fast one only
     /// cuts on every other beat; and a beat of kick on one and three,
-    /// snare on two and four, has body on every beat, so it is kept.
+    /// snare on two and four, has body on every beat, so it is kept. So
+    /// is a slow kit with bass on every eighth: there is body on every
+    /// beat of the double. A kit with nothing low but a snare on 2 and 4
+    /// (or a kick and snare on 3) is halved, its beats on the snare.
     static func undoubled(_ frames: [Int], body: [Float], framesPerSecond: Double) -> [Int] {
-        guard frames.count >= 8, let bpm = beatsPerMinute(ofFrames: frames, framesPerSecond: framesPerSecond),
-              bpm >= 2 * minimumBPM, bpm < 2 * slowestUndoubled
+        guard frames.count >= undoublingBeats, let bpm = beatsPerMinute(ofFrames: frames, framesPerSecond: framesPerSecond),
+              undoubledTempos.contains(bpm / 2)
         else { return frames }
         let strength = frames.map { frame -> Float in
             let low = max(0, frame - onsetReach), high = min(body.count - 1, frame + onsetReach)
             return low <= high ? body[low...high].max() ?? 0 : 0
         }
-        let sums = [0, 1].map { phase in strength.enumerated().filter { $0.offset % 2 == phase }.map(\.element).reduce(0, +) }
-        let counts = [0, 1].map { phase in Float(strength.indices.filter { $0 % 2 == phase }.count) }
-        let means = zip(sums, counts).map { $0 / max($1, 1) }
-        let strong = means[0] >= means[1] ? 0 : 1
-        guard means[strong] > 0, means[1 - strong] <= doubledShare * means[strong] else { return frames }
+        let medians = [0, 1].map { phase -> Float in
+            let sorted = strength.enumerated().filter { $0.offset % 2 == phase }.map(\.element).sorted()
+            return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+        }
+        let strong = medians[0] >= medians[1] ? 0 : 1
+        guard medians[strong] > 0, medians[1 - strong] <= doubledShare * medians[strong] else { return frames }
         return frames.enumerated().filter { $0.offset % 2 == strong }.map(\.element)
     }
 
