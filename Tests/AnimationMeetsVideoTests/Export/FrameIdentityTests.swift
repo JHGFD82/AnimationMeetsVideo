@@ -161,8 +161,16 @@ struct FrameIdentityTests {
             try #require(project.timelines[0].layers[0].clips.count == 2)
         }
 
+        // The compositors alive as each read ends, and every 10 s while
+        // one runs, for a stall's log (F138).
+        let label = testCase.testDescription
+        Self.census("\(label), before")
+        let ticker = CensusTicker(label)
+        defer { ticker.stop() }
         let viewer = try await Self.viewerFrames(of: project, count: frames, frame: testCase.timeline)
+        Self.census("\(label), viewer read")
         let exported = try await Self.exportedFrames(of: project, count: frames, frame: frame)
+        Self.census("\(label), export read")
         for (what, shown) in [("viewer", viewer), ("export", exported)] {
             let wrong = (0..<frames).filter { k in shown[k].map { !expected[k].contains($0) } ?? true }
             let listed = wrong.prefix(6).map { "\($0): \(shown[$0].map(String.init) ?? "unread") for \(expected[$0].sorted())" }
@@ -369,5 +377,27 @@ struct FrameIdentityTests {
             shown[k] = context.createCGImage(image, from: image.extent).flatMap(numbered)
         }
         return shown
+    }
+
+    /// The compositor census, written to standard error, which isn't
+    /// buffered, so a stalled run's log ends with the last one.
+    static func census(_ label: String) {
+        FileHandle.standardError.write(Data("F138 census [\(label)]: \(CompositorCensus.report())\n".utf8))
+    }
+}
+
+/// Writes the census every 10 s from a dispatch thread, which a read
+/// stalled on the cooperative pool doesn't hold up.
+private final class CensusTicker: @unchecked Sendable {
+    private let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+
+    init(_ label: String) {
+        timer.schedule(deadline: .now() + 10, repeating: 10)
+        timer.setEventHandler { FrameIdentityTests.census("\(label), still reading") }
+        timer.resume()
+    }
+
+    func stop() {
+        timer.cancel()
     }
 }

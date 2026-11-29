@@ -201,9 +201,19 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     var supportsWideColorSourceFrames: Bool { Self.pixelFormat == kCVPixelFormatType_64RGBAHalf }
     var supportsHDRSourceFrames: Bool { Self.pixelFormat == kCVPixelFormatType_64RGBAHalf }
 
+    override init() {
+        super.init()
+        CompositorCensus.born(self)
+    }
+
+    deinit {
+        CompositorCensus.died(self)
+    }
+
     func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
 
     func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+        CompositorCensus.started(self)
         let requestedIn = generation.withLock { $0 }
         let instruction = request.videoCompositionInstruction as? LayeredInstruction
         if let instruction, instruction.options == nil {
@@ -215,11 +225,13 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
 
     private func draw(_ request: AVAsynchronousVideoCompositionRequest, _ instruction: LayeredInstruction?, requestedIn: Int) {
         guard generation.withLock({ $0 }) == requestedIn else {
+            CompositorCensus.finished(self, .cancelled)
             request.finishCancelledRequest()
             return
         }
         autoreleasepool {
             guard let instruction, let output = request.renderContext.newPixelBuffer() else {
+                CompositorCensus.finished(self, .failed)
                 request.finish(with: CompositionError.exportFailed("A frame couldn't be drawn."))
                 return
             }
@@ -256,6 +268,7 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 meter.record(renderSeconds: CACurrentMediaTime() - started, frameSeconds: playing ? frameSeconds : nil)
                 if playing { instruction.options?.adapt(to: meter) }
             }
+            CompositorCensus.finished(self, .drawn)
             request.finish(withComposedVideoFrame: output)
         }
     }
@@ -263,6 +276,7 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     /// Lets go of the queued requests rather than drawing them first; the
     /// one being drawn finishes as usual.
     func cancelAllPendingVideoCompositionRequests() {
+        CompositorCensus.cancelledAll(self)
         generation.withLock { $0 += 1 }
     }
 
