@@ -8,7 +8,10 @@
 # process callback, on different threads. MTAudioProcessingTap calls prepare
 # before any process and never at the same time; the hand-off is inside
 # MediaToolbox, which isn't instrumented, so the sanitizer sees no ordering.
-# Matched on the top frame of an access, and only prepare's: a race between
+# Its unprepare callback, which frees what prepare made, is reported the same
+# way against an earlier process, for the same reason. Matched on the top
+# frame of an access, and only prepare's and unprepare's: a race between
 # process and anything else in the tap is still reported. Left hidden: a
-# real race whose one side is prepare itself.
+# real race whose one side is prepare or unprepare itself.
 race_top:AudioLevelTap.TapContext.prepare
+race_top:AudioLevelTap.TapContext.unprepare

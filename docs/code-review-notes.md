@@ -1336,10 +1336,27 @@ race: `TapContext.prepare` writes on the reader's thread and
 instrumented. Judged a false positive and suppressed in
 `scripts/tsan-suppressions.txt` by `race_top:` on `prepare` alone
 (first written as `race:` on the whole class, which would have hidden
-any later race in the tap; narrowed on a reviewer's note). Blind spot,
-accepted for the sanitizer runs: a real race with `prepare` as one
-side. With it, the second run reported no race before F131's crash
-ended it.
+any later race in the tap; narrowed on a reviewer's note). The
+narrowed rule then let through the mirror report, `unprepare` (which
+frees the meter's buffer and empties the units) against an earlier
+`process`, with the same framework mutexes held on the writer's side;
+judged the same and suppressed by `race_top:` on `unprepare`. Blind
+spot, accepted for the sanitizer runs: a real race with `prepare` or
+`unprepare` as one side. The design rests on MediaToolbox never
+overlapping them with `process`, which no run here has disproved and
+none can prove; if it ever did, `unprepare` would free `weighted`
+under `process`, so freeing it only in `deinit` is cheap hardening to
+consider with F131. *Runs:* the second stopped on F131's crash; the
+third ran 726 tests with no race in the app's code (a thread leak
+inside CoreMedia only) and no crash; a fourth, of the sound suites
+alone, ended in a SEGV inside the sanitizer's own allocator
+(`__tsan::MetaMap::AllocBlock`, under `AVAssetReader.startReading`),
+an artifact of the instrumentation. In the third and fourth, about a
+dozen sound tests read the mix as silent (0.0 for 0.25), which they
+don't without the sanitizer or run alone under it; a probe logging each
+tap's source audio found every call succeeding. Whether that is
+loose-ends.md's load-sensitive silence or the sanitizer's slowdown
+isn't told apart here, so it isn't evidence for F5 either way.
 
 ## Fixed findings: detail
 
