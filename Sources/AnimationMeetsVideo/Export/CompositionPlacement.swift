@@ -100,13 +100,28 @@ actor MediaTrackCache {
     }
 
     /// One tick of `timescale`, at most a quarter of a frame at
-    /// `frameRate` (`MediaTrackInfo.videoReadNudge`).
+    /// `frameRate` (`MediaTrackInfo.videoReadNudge`), where stamps can have
+    /// been rounded. Where a frame is a whole number of ticks (24 fps in
+    /// 1/24 s or 1/600, 23.976 in 1/24000), its stamps are its frame times
+    /// exactly, and the nudge is only `exactGridNudge`: a tick of the
+    /// timescale there moved every moment up to a quarter frame later, so
+    /// a 24 fps file on a 60 fps timeline showed a frame a timeline frame
+    /// early (code-review-notes.md, F137).
     static func readNudge(timescale: CMTimeScale, frameRate: Double) -> CMTime {
         guard timescale > 0 else { return .zero }
         let tick = CMTime(value: 1, timescale: timescale)
         guard frameRate > 0, frameRate.isFinite else { return tick }
+        let ticksPerFrame = Double(timescale) / frameRate
+        if ticksPerFrame >= 0.999, abs(ticksPerFrame - ticksPerFrame.rounded()) < 0.01 {
+            return CMTimeMinimum(tick, exactGridNudge)
+        }
         return CMTimeMinimum(tick, CMTime(seconds: 0.25 / frameRate, preferredTimescale: 1_000_000))
     }
+
+    /// The nudge for stamps on their frames' times: the grid a ramp's
+    /// times are kept on (`TimelineClip.nearestTick`), so one that lands a
+    /// hair before its frame still reads it.
+    static let exactGridNudge = CMTime(value: 1, timescale: 240_000)
 
     /// Whether frames in `format` have no transparency: those of codecs
     /// without an alpha channel, and ProRes 4444 written 24 bits deep.

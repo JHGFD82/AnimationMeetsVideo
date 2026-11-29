@@ -53,7 +53,19 @@ import Testing
 
     @Test func theNudgeIsATickAndNeverMoreThanAQuarterFrame() {
         #expect(MediaTrackCache.readNudge(timescale: 1000, frameRate: 23.976) == CMTime(value: 1, timescale: 1000))
-        #expect(MediaTrackCache.readNudge(timescale: 24, frameRate: 24) == CMTime(seconds: 0.25 / 24, preferredTimescale: 1_000_000))
+        #expect(MediaTrackCache.readNudge(timescale: 30, frameRate: 23.976) == CMTime(seconds: 0.25 / 23.976, preferredTimescale: 1_000_000))
         #expect(MediaTrackCache.readNudge(timescale: 0, frameRate: 24) == .zero)
+    }
+
+    /// Stamps on their frames' times exactly were read up to a quarter
+    /// frame late all the same, and a 24 fps file on a 60 fps timeline
+    /// showed a frame a timeline frame early (F137): there the nudge is
+    /// only the ramp grid's tick.
+    @Test func framesOnWholeTicksAreHardlyNudged() {
+        let exact = MediaTrackCache.exactGridNudge
+        #expect(MediaTrackCache.readNudge(timescale: 24, frameRate: 24) == exact)
+        #expect(MediaTrackCache.readNudge(timescale: 600, frameRate: 24) == exact)
+        #expect(MediaTrackCache.readNudge(timescale: 24000, frameRate: 23.976025) == exact)
+        #expect(MediaTrackCache.readNudge(timescale: 60, frameRate: 60) == exact)
     }
 }
