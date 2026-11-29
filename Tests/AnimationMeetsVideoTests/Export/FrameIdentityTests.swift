@@ -317,17 +317,24 @@ struct FrameIdentityTests {
     actor Fixtures {
         static let shared = Fixtures()
         private let folder = FileManager.default.temporaryDirectory.appending(path: "amv-frame-identity-\(UUID().uuidString)", directoryHint: .isDirectory)
-        private var made: [String: URL] = [:]
+        /// Each movie's writing, kept from its start: suites run side by side
+        /// ask for the same one, and the actor lets a second ask in while the
+        /// first is writing, which wrote the file twice at once.
+        private var made: [String: Task<URL, any Error>] = [:]
 
         func movie(_ name: String, _ source: Source) async throws -> URL {
-            if let url = made[name] { return url }
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appending(path: "\(name.replacingOccurrences(of: "@", with: "-")).mov")
-            try await ReviewFixtures.writeMovie(
-                to: url, picture: .held(hold: 1), timing: source.timing, count: source.count, keyFrameInterval: 24, mediaTimeScale: source.mediaTimeScale
-            )
-            made[name] = url
-            return url
+            if let making = made[name] { return try await making.value }
+            let folder = folder
+            let making = Task {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let url = folder.appending(path: "\(name.replacingOccurrences(of: "@", with: "-")).mov")
+                try await ReviewFixtures.writeMovie(
+                    to: url, picture: .held(hold: 1), timing: source.timing, count: source.count, keyFrameInterval: 24, mediaTimeScale: source.mediaTimeScale
+                )
+                return url
+            }
+            made[name] = making
+            return try await making.value
         }
     }
 
