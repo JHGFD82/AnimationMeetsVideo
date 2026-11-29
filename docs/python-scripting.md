@@ -724,7 +724,11 @@ rules, in order of weight:
 2. **Expressions are confined.** Their helper runs under a sandbox
    profile: no network, no writing files, no starting processes, and no
    reading the home folder beyond the interpreter and the helper's own
-   code. An expression is arithmetic; it needs none of them. The helper
+   code. Nor can it look up any other path: whether a file exists, its
+   size, dates and owner are visible only for the folders on the way to
+   what it reads, so its results, which become keyframes in a project
+   that may be shared, can't carry them (code-review-notes.md, D11). An
+   expression is arithmetic; it needs none of them. The helper
    is started through `sandbox-exec`, which Apple marks deprecated and
    which still works and has no replacement for this; if it goes, the
    helper becomes a signed tool with App Sandbox entitlements. The

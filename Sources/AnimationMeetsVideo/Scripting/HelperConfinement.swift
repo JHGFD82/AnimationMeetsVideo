@@ -83,7 +83,11 @@ enum HelperConfinement {
     /// mustn't have whatever the base allows.
     static func profile(interpreter: URL, host: URL) -> String {
         let files = interpreterFiles(interpreter).map { "    (literal \(quoted($0)))" }
-        let readable = (readableFolders(interpreter: interpreter, host: host).map { "    (subpath \(quoted($0)))" } + files)
+        let folders = readableFolders(interpreter: interpreter, host: host)
+        let readable = (folders.map { "    (subpath \(quoted($0)))" } + files)
+            .joined(separator: "\n")
+        let passedThrough = ancestors(of: folders + interpreterFiles(interpreter))
+            .map { "    (literal \(quoted($0)))" }
             .joined(separator: "\n")
         let runnable = (installations(of: interpreter).map { "    (subpath \(quoted($0)))" } + files)
             .joined(separator: "\n")
@@ -98,8 +102,11 @@ enum HelperConfinement {
         ; What Python and the system libraries read to start and run.
         (allow file-read*
         \(readable))
-        ; Looking a path up isn't reading what is in it.
-        (allow file-read-metadata)
+        ; Looking up the folders on the way to what it reads, and nothing
+        ; else: anywhere, an expression could learn whether any file exists,
+        ; with its size, dates and owner (decision D11).
+        (allow file-read-metadata
+        \(passedThrough))
         (allow file-write-data
             (literal "/dev/null"))
         (allow sysctl-read)
@@ -109,6 +116,24 @@ enum HelperConfinement {
         (deny process-fork)
         (deny network*)
         """
+    }
+
+    /// `/` and every folder above each of `paths`, which reaching them
+    /// looks up, each once and in order.
+    static func ancestors(of paths: [String]) -> [String] {
+        var seen = Set<String>()
+        var found: [String] = []
+        for path in paths {
+            var folder = (path as NSString).deletingLastPathComponent
+            var chain: [String] = []
+            while !folder.isEmpty {
+                chain.append(folder)
+                if folder == "/" { break }
+                folder = (folder as NSString).deletingLastPathComponent
+            }
+            for folder in chain.reversed() where seen.insert(folder).inserted { found.append(folder) }
+        }
+        return found
     }
 
     /// A string as the profile language writes one.

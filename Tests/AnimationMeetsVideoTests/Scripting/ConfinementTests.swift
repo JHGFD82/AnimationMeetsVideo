@@ -153,6 +153,26 @@ struct ConfinementTests {
         #expect(try await outcome("import os\nos.listdir(\"\(home)\")") != "'allowed'")
     }
 
+    /// Confined code could learn whether any path exists, with its size,
+    /// dates and owner, and send that out in its results, which become
+    /// keyframes in a project that may be shared (code-review-notes.md,
+    /// F60). Decided (D11): it may look up only the folders on the way to
+    /// what it may read.
+    @Test func pathsOutsideWhatItReadsCantBeLookedUp() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-metadata-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "private.txt")
+        try Data("secret".utf8).write(to: file)
+        let library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library").path
+
+        #expect(try await outcome("import os\nos.stat(\"\(file.path)\")") == "'PermissionError'")
+        #expect(try await outcome("import os\nos.stat(\"\(library)\")") == "'PermissionError'")
+        #expect(try await run("import os\nos.path.exists(\"\(file.path)\")") == "False")
+        // Python still finds its own files.
+        #expect(try await run("import os, json\nos.path.exists(os.__file__) and json.dumps([1])") == "'[1]'")
+    }
+
     @Test func theScriptsHelperIsntConfined() async throws {
         let python = TestPython.interpreter!
         let helper = PythonHelper(interpreter: { PythonInterpreter(executable: python, source: .development) })
@@ -204,6 +224,16 @@ struct ConfinementTests {
         // The denials come last, so they win over anything allowed before.
         #expect(profile.hasSuffix("(deny process-fork)\n(deny network*)"))
         #expect(!profile.contains("(allow network") && !profile.contains("(allow process-fork") && !profile.contains("file-write*"))
+    }
+
+    /// Metadata only for the folders on the way to what may be read
+    /// (D11), never everywhere.
+    @Test func onlyTheFoldersOnTheWayCanBeLookedUp() {
+        let profile = HelperConfinement.profile(
+            interpreter: URL(filePath: "/opt/py/bin/python3"), host: URL(filePath: "/App/Python/amv_host/__main__.py")
+        )
+        #expect(!profile.contains("(allow file-read-metadata)"))
+        #expect(HelperConfinement.ancestors(of: ["/opt/py", "/App/Python", "/opt/py/bin/python3"]) == ["/", "/opt", "/App", "/opt/py", "/opt/py/bin"])
     }
 
     /// A Python linked from the home folder's bin gives the home folder
