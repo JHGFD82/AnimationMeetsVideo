@@ -145,8 +145,31 @@ struct FrameIdentityTests {
             }
         }
 
+        let project = try Self.project(for: testCase, movie: movie, file: file)
+
+        // The compositors alive as each read ends, and every 10 s while
+        // one runs, for a stall's log (F138).
+        let label = testCase.testDescription
+        Self.census("\(label), before")
+        let ticker = CensusTicker(label)
+        defer { ticker.stop() }
+        if Self.freshAssets { await MediaTrackCache.shared.forget(MediaFile.readableURL(for: movie)) }
+        let viewer = try await Self.viewerFrames(of: project, count: frames, frame: testCase.timeline)
+        Self.census("\(label), viewer read")
+        if Self.freshAssets { await MediaTrackCache.shared.forget(MediaFile.readableURL(for: movie)) }
+        let exported = try await Self.exportedFrames(of: project, count: frames, frame: frame)
+        Self.census("\(label), export read")
+        for (what, shown) in [("viewer", viewer), ("export", exported)] {
+            let wrong = (0..<frames).filter { k in shown[k].map { !expected[k].contains($0) } ?? true }
+            let listed = wrong.prefix(6).map { "\($0): \(shown[$0].map(String.init) ?? "unread") for \(expected[$0].sorted())" }
+            #expect(wrong.isEmpty, "\(what): \(wrong.count) of \(frames) frames wrong: \(listed.joined(separator: "; "))")
+        }
+    }
+
+    /// The case's one clip, cut from `movie`, alone on a timeline of its rate.
+    static func project(for testCase: Case, movie: URL, file: FileFacts) throws -> EditingProject {
         var project = EditingProject.empty
-        project.timelines[0].frameRate = 1 / frame
+        project.timelines[0].frameRate = 1 / testCase.timeline.seconds
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         let media = MediaClip(
             name: "Numbered", kind: .video, url: movie, duration: file.duration, frameRate: file.nominalRate, colorSpace: .rec709, codecName: "H.264"
@@ -160,22 +183,7 @@ struct FrameIdentityTests {
             project.split(clip.id, in: project.rootTimelineID, layer: layer.id, atTimelineTime: CMTimeMultiply(testCase.timeline, multiplier: Int32(split)))
             try #require(project.timelines[0].layers[0].clips.count == 2)
         }
-
-        // The compositors alive as each read ends, and every 10 s while
-        // one runs, for a stall's log (F138).
-        let label = testCase.testDescription
-        Self.census("\(label), before")
-        let ticker = CensusTicker(label)
-        defer { ticker.stop() }
-        let viewer = try await Self.viewerFrames(of: project, count: frames, frame: testCase.timeline)
-        Self.census("\(label), viewer read")
-        let exported = try await Self.exportedFrames(of: project, count: frames, frame: frame)
-        Self.census("\(label), export read")
-        for (what, shown) in [("viewer", viewer), ("export", exported)] {
-            let wrong = (0..<frames).filter { k in shown[k].map { !expected[k].contains($0) } ?? true }
-            let listed = wrong.prefix(6).map { "\($0): \(shown[$0].map(String.init) ?? "unread") for \(expected[$0].sorted())" }
-            #expect(wrong.isEmpty, "\(what): \(wrong.count) of \(frames) frames wrong: \(listed.joined(separator: "; "))")
-        }
+        return project
     }
 
     // MARK: - The oracle
@@ -364,6 +372,7 @@ struct FrameIdentityTests {
             videoTracks: try await composed.composition.loadTracks(withMediaType: .video),
             videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         )
+        if sdrExport { composed.videoComposition?.customVideoCompositorClass = SDRLayeredCompositor.self }
         output.videoComposition = composed.videoComposition
         reader.add(output)
         #expect(reader.startReading())
@@ -378,6 +387,12 @@ struct FrameIdentityTests {
         }
         return shown
     }
+
+    /// F138's trials, by environment: a composition's own asset rather
+    /// than the one cached for its file, and the export drawn in BGRA, so
+    /// a frame passed through is converted once rather than twice.
+    static let freshAssets = ProcessInfo.processInfo.environment["F138_FRESH_ASSET"] != nil
+    static let sdrExport = ProcessInfo.processInfo.environment["F138_SDR_EXPORT"] != nil
 
     /// The compositor census, written to standard error, which isn't
     /// buffered, so a stalled run's log ends with the last one.
