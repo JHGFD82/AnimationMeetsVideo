@@ -541,8 +541,13 @@ extension CompositionExporter {
         guard clip.isReversed || clip.time.speed.isAnimated else { return [visible.start, visible.end] }
         // A composition can't play footage backwards, so backwards
         // footage is a piece for every frame, each placed after the
-        // one that follows it in the file.
-        let step = clip.isReversed ? frameDuration : CMTimeMultiply(frameDuration, multiplier: 4)
+        // one that follows it in the file. A ramp is a piece for every
+        // frame too, so each frame starts on the clip's own time map:
+        // with a piece every four frames, the straight line between the
+        // ends strayed from the curve, and a frame inside showed the next
+        // source frame where keyframes read the one before
+        // (code-review-notes.md, F136).
+        let step = frameDuration
         // A piece plays at one speed, so one also ends where a hold
         // keyframe's step does, rather than spreading the jump over it.
         let keyframes = clip.time.speed.keyframes
