@@ -8,7 +8,7 @@ import Testing
 /// noise burst, which is what a drum hit looks like to an onset detector.
 private func clickTrack(seconds: Double, interval: Double, first: Double, sampleRate: Double) -> [Float] {
     var samples = [Float](repeating: 0, count: Int(seconds * sampleRate))
-    var generator = SystemRandomNumberGenerator()
+    var generator = SeededGenerator(state: 1)
     var time = first
     while time < seconds {
         let start = Int(time * sampleRate)
@@ -25,7 +25,7 @@ private func clickTrack(seconds: Double, interval: Double, first: Double, sample
 /// Clicks at the given times, like `clickTrack`.
 private func clicks(at times: [Double], seconds: Double, sampleRate: Double) -> [Float] {
     var samples = [Float](repeating: 0, count: Int(seconds * sampleRate))
-    var generator = SystemRandomNumberGenerator()
+    var generator = SeededGenerator(state: 1)
     for time in times {
         let start = Int(time * sampleRate)
         let length = Int(0.03 * sampleRate)

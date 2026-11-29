@@ -1306,6 +1306,25 @@ failure's line, not the range of errors it printed. *Next:* run it
 repeatedly beside a loaded suite, keeping the message, and look for
 state shared with other suites, before calling it one of F5's
 load-sensitive tests.
+*Since (2026-11-29):* it failed once in ten whole-suite `UI_EVENTS`
+runs (one beat 6.4 ms early, the test at 3.1 s, its fastest of the
+ten) and once in 40 runs of it alone (6.0 ms late, 0.5 s), against a
+half hop of 5.8 ms: not load. The test was arithmetic on random
+material, though: `clickTrack` and `clicks` drew each click's noise
+from the system generator, so every run measured a different track.
+Its random material didn't account for it in one process: 300 runs of
+the test's tracks on the system generator in one process, and 200 on
+seeds 1 to 200, put no beat past half a hop (worst 5.3 ms and 5.6 ms),
+against two failures in about 50 separate runs; nor did 80 separate
+runs on seed 1. Neither the noise's tail nor something set once a
+process is shown. Nothing in `Analysis/Beats/` holds state between
+runs, reads the clock or chooses at random; `BeatTracker`'s
+`vDSP_dotpr` and `vDSP_meanv` sums start at offsets into the curve,
+whose rounding could follow its alignment, which is a lead, not
+tried. The click helpers now draw from `SeededGenerator`
+(`Support/`, moved from `BeatConfidenceTests`), so a failure from
+here on is on the same material every run, which tells the two
+apart: one that recurs on seed 1 is the process, not the noise.
 
 ### From checkpoint A's fixes
 
