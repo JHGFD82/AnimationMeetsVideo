@@ -289,7 +289,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
-| F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced | open | | blocking |
+| F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -1328,7 +1328,16 @@ while playing sets the rate to 0 and releases the old tapped item at
 once (`PlaybackModel.swift:389–390`), as every edit made during
 playback does. Severity 2 if the app can hit it. *Next:* a stress
 probe swapping tapped items while playing, without the sanitizer; if
-it crashes, keep the old item until its tap is unprepared.
+it crashes, keep the old item until its tap is unprepared. *Tried:*
+`TappedItemSwapStress` (run with `PLAYER_SWAP_STRESS=<swaps>`) plays a
+tone through the taps and a compressor and swaps in a new tapped item
+every 10 to 100 ms, stopped, replaced and played again as
+`PlaybackModel` does: 2,400 swaps in four runs, one of them beside
+twelve busy processes (load average about 8), and no crash. Not
+reproduced outside the sanitizer, which also crashed in its own
+allocator in a later run. *Gate proposed nonblocking:* seen once, under
+instrumentation, inside Apple's code. Kept open, with the stress test
+to run again in phase 9's profiling and on the signed app (phase 12).
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
