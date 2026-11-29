@@ -26,9 +26,16 @@ import Testing
         let empty = segments.filter(\.isEmpty)
         #expect(segments.count > 40)
         #expect(empty.isEmpty, "\(empty.count) of \(segments.count) segments empty, the first at \(empty.first?.timeMapping.target.start.seconds ?? 0) s")
-        // Each piece but a last sliver is a whole frame.
+        // Each piece but the last is exactly a frame, and the last at least
+        // a frame less a microsecond: no piece of its own for what a
+        // clip's end rounded to the nanosecond leaves past its last frame,
+        // which kept 1/48000 s and made an extra frame.
         let frame = testCase.timeline
+        func exact(_ time: CMTime) -> String { "\(time.value)/\(time.timescale)" }
         let short = segments.dropLast().filter { $0.timeMapping.target.duration != frame }
-        #expect(short.isEmpty, "\(short.count) pieces aren't a frame long, as \(short.first.map { "\($0.timeMapping.target.duration.value)/\($0.timeMapping.target.duration.timescale)" } ?? "")")
+        #expect(short.isEmpty, "\(short.count) pieces aren't a frame long, as \(short.first.map { exact($0.timeMapping.target.duration) } ?? "")")
+        let last = try #require(segments.last).timeMapping.target
+        #expect(last.duration.seconds > frame.seconds - 1e-6, "the last piece, at \(exact(last.start)), is \(exact(last.duration))")
+        #expect(segments.count == Int((composed.composition.duration.seconds / frame.seconds).rounded()), "\(segments.count) pieces")
     }
 }

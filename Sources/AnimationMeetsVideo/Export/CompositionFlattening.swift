@@ -548,6 +548,11 @@ extension CompositionExporter {
     /// (code-review-notes.md, F138).
     static let reversedPieceTimescale: CMTimeScale = 240_000
 
+    /// The shortest stretch of a timeline given a retimed piece of its
+    /// own, in seconds: far less than any frame, far more than a time's
+    /// rounding to the nanosecond.
+    static let shortestPiece = 1e-6
+
     /// Where a retimed clip's pieces start and end across `visible`, in its
     /// timeline's time, first and last included: each piece plays at one
     /// speed. A clip whose speed is steady is one piece.
@@ -570,6 +575,13 @@ extension CompositionExporter {
         var cursor = visible.start
         while cursor < visible.end {
             var end = CMTimeMinimum(CMTimeAdd(cursor, step), visible.end)
+            // What is left past a frame too short to be a piece (a clip's
+            // end rounded to the nanosecond, 0.3 ns past its last frame)
+            // ends the piece before it instead. A piece of its own couldn't
+            // be stretched that short, kept the length it reads, 1/48000 s,
+            // and gave an export a frame more than the timeline holds
+            // (code-review-notes.md, F138).
+            if visible.end.seconds - end.seconds < Self.shortestPiece { end = visible.end }
             if let jump = steps.first(where: { $0 > cursor && $0 < end }) { end = jump }
             edges.append(end)
             cursor = end
