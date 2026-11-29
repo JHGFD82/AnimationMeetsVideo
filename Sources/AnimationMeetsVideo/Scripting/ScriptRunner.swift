@@ -74,7 +74,9 @@ struct ScriptTarget {
 @MainActor
 @Observable
 final class ScriptRunner {
-    static let shared = ScriptRunner(helper: PythonHelpers.scripts)
+    /// Scripts on the scripts helper, a process for each run; each
+    /// project's console lines on a process of its own (decision D10).
+    static let shared = ScriptRunner(helper: PythonHelpers.scripts, makeConsoleHelper: { PythonHelper() })
 
     /// The run under way, for the sheet that names it and offers Stop.
     struct Run: Equatable {
@@ -99,13 +101,42 @@ final class ScriptRunner {
     }
 
     private(set) var current: Run?
+    /// What runs scripts, and console lines too when there is no
+    /// `makeConsoleHelper`.
     @ObservationIgnored let helper: any ScriptHelper
+    /// Makes a project's console its own helper, kept from line to line
+    /// so names set on one line are there on the next, and apart from
+    /// scripts and other projects; nil runs console lines on `helper`.
+    @ObservationIgnored private let makeConsoleHelper: (() -> any ScriptHelper)?
+    /// Each open project's console helper, by its project state, which is
+    /// the session's: two open projects can share an ID.
+    @ObservationIgnored private var consoleHelpers: [ObjectIdentifier: any ScriptHelper] = [:]
+    /// The helper of the run under way, which Stop stops.
+    @ObservationIgnored private var runningHelper: (any ScriptHelper)?
     /// Where printed text and results go: the console.
     @ObservationIgnored var transcript: ScriptTranscript
 
-    init(helper: any ScriptHelper, transcript: ScriptTranscript = .shared) {
+    init(helper: any ScriptHelper, makeConsoleHelper: (() -> any ScriptHelper)? = nil, transcript: ScriptTranscript = .shared) {
         self.helper = helper
+        self.makeConsoleHelper = makeConsoleHelper
         self.transcript = transcript
+    }
+
+    /// The helper a request of `kind` runs on for the project of
+    /// `projectState`.
+    func helper(for kind: HelperRequest.Kind, of projectState: ProjectState) -> any ScriptHelper {
+        guard kind == .line, let makeConsoleHelper else { return helper }
+        let key = ObjectIdentifier(projectState)
+        if let made = consoleHelpers[key] { return made }
+        let made = makeConsoleHelper()
+        consoleHelpers[key] = made
+        return made
+    }
+
+    /// Ends the console helper of a project that closed.
+    func endConsole(of projectState: ProjectState) {
+        guard let ended = consoleHelpers.removeValue(forKey: ObjectIdentifier(projectState)) else { return }
+        Task { await ended.shutDown() }
     }
 
     var isRunning: Bool { current != nil }
@@ -128,6 +159,9 @@ final class ScriptRunner {
             locks: target.projectState.clipLocks
         ))
         let transcript = transcript
+        let helper = helper(for: request.kind, of: target.projectState)
+        runningHelper = helper
+        defer { runningHelper = nil }
         let end: ScriptRunEnd
         do {
             end = try await helper.run(
@@ -171,8 +205,8 @@ final class ScriptRunner {
 
     /// Stops the run under way.
     func stop() {
-        guard current != nil else { return }
-        Task { await helper.stop() }
+        guard current != nil, let runningHelper else { return }
+        Task { await runningHelper.stop() }
     }
 
     /// The Edit menu's name for a run's step.

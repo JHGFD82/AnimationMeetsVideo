@@ -860,6 +860,8 @@ final class ProjectSession {
         // gone and written into a package no longer locked
         // (code-review-notes.md, F132).
         analysis.reset()
+        // Its console's Python, kept from line to line, goes with it (D10).
+        ScriptRunner.shared.endConsole(of: projectState)
         projectLock?.release()
         projectLock = nil
         DetectedBeats.shared.remove(owner: ObjectIdentifier(analysis))

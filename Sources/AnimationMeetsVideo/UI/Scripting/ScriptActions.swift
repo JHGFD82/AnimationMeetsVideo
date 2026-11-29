@@ -161,7 +161,7 @@ enum ScriptActions {
             : "Approving covers this script exactly as it is now"
         return "Scripts aren't restricted: this one can read, change and delete your files and use the network, with your permissions. "
             + "\(covered); if any of it changes, in this app or elsewhere, you're asked again. "
-            + "Modules it imports from outside its folder, such as installed packages, aren't checked. "
+            + "Modules it imports from outside its folder, such as installed packages, aren't checked, nor is what Python runs as it starts (your own site-packages). "
             + "Run it only if you trust where it came from."
     }
 

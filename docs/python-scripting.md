@@ -257,9 +257,15 @@ expression gets whole tables, not single values, and scripts read and
 write lists in one call.
 
 A helper is started the first time something needs it, never at
-launch. There are two: one for expressions, confined, and one for
-scripts and the console, with the person's rights. Each runs one thing
-at a time. The scripts helper is kept until the app quits. The
+launch. Expressions have one, confined; scripts another, with the
+person's rights; and each open project's console its own, with the
+person's rights too. Each runs one thing at a time. A script run is a
+process of its own, ended when the run ends, so what one script changes
+never reaches the next (code-review-notes.md, D10); starting Python
+costs about 45 ms, small beside a script someone chose to run. A
+project's console keeps its process from line to line, so names set on
+one line are there on the next, and ends it when the project closes;
+nothing typed there reaches scripts or another project's console. The
 expressions helper is a process of its own for each run, ended when the
 run ends, so nothing one expression's code changes (a builtin, a module,
 the helper's own state, a thread it leaves) reaches the next run, of
@@ -710,15 +716,13 @@ rules, in order of weight:
      own.
    - Not bounded, and the question says so: modules from outside the
      folder (the standard library, installed packages, the interpreter's
-     `site`), and files a script opens and runs itself. Not bounded, and
-     the question doesn't say so: the user's site-packages and their
-     `.pth` files, which run as the helper starts (it isn't started
-     with `-s`), and what earlier runs left in the scripts helper, which
-     every script and console line of every open project shares until
-     the app quits. A builtin, a module or `amv` one of them changes,
-     or a thread it leaves, is there for the next script, which then
-     doesn't run exactly as approved (code-review-notes.md, F124 and
-     D10).
+     `site`), the user's site-packages and their `.pth` files, which
+     run as Python starts (it isn't started with `-s`, so packages
+     installed with `pip install --user` stay usable), and files a
+     script opens and runs itself. What earlier runs left is no longer
+     among them: each script runs in a process no code has run in, and
+     a project's console in one of its own (code-review-notes.md, F124,
+     decided D10).
    - A file picked with **Run Script File…** runs: picking it is the
      person's act, as opening a file is.
 2. **Expressions are confined.** Their helper runs under a sandbox

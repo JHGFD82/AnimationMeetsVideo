@@ -19,6 +19,13 @@ protocol ScriptHelper: Sendable {
     /// Asks the helper which Python it is running on, starting it if need
     /// be.
     func ping() async throws -> HelperPong
+
+    /// Ends its process, if one is running, as when its project closes.
+    func shutDown() async
+}
+
+extension ScriptHelper {
+    func shutDown() async {}
 }
 
 /// The helper's answer to a ping.
@@ -27,13 +34,17 @@ struct HelperPong: Equatable, Sendable {
     var executable: String
 }
 
-/// The app's two helpers (see docs/python-scripting.md, "A helper
-/// process"): one for scripts and the console, with the person's rights,
-/// started the first time something needs it, never at launch, and kept
-/// until the app quits; and one for expressions, a process of its own for
-/// each run.
+/// The app's helpers (see docs/python-scripting.md, "A helper process"):
+/// one for scripts, with the person's rights, a process of its own for
+/// each run, started when a script runs, never at launch; one for
+/// expressions, confined, a process of its own for each run; and each
+/// open project's console, with the person's rights, kept from line to
+/// line until the project closes (`ScriptRunner.consoleHelper`). Scripts
+/// and console lines shared one process for the app's life, so what one
+/// changed reached every later run of any project (code-review-notes.md,
+/// F124, decided D10).
 enum PythonHelpers {
-    static let scripts = PythonHelper()
+    static let scripts = PythonHelper(freshEachRun: true)
     /// Confined (`HelperConfinement`): an expression is arithmetic.
     static let expressions = PythonHelper(confined: true)
 }
@@ -59,6 +70,12 @@ actor PythonHelper: ScriptHelper {
     /// Whether it runs in the sandbox, as the expressions' helper does,
     /// and so a process of its own for each run.
     let confined: Bool
+    /// Whether each run has a process no code has run in, ended when the
+    /// run ends: always when confined, and for scripts (decision D10), so
+    /// nothing one script changes (builtins, modules, `sys.path`, a thread)
+    /// reaches the next. Not for a project's console, whose names last
+    /// from line to line.
+    let freshEachRun: Bool
     private var connection: HelperConnection?
     /// Whether to start a process for the next run once one ends: from a
     /// confined run until `shutDown`.
@@ -77,11 +94,13 @@ actor PythonHelper: ScriptHelper {
     init(
         interpreter: @escaping @Sendable () -> PythonInterpreter? = { PythonRuntime.interpreter() },
         host: URL? = PythonRuntime.hostScript,
-        confined: Bool = false
+        confined: Bool = false,
+        freshEachRun: Bool = false
     ) {
         findInterpreter = interpreter
         self.host = host
         self.confined = confined
+        self.freshEachRun = confined || freshEachRun
     }
 
     func run(
@@ -92,9 +111,9 @@ actor PythonHelper: ScriptHelper {
         await enter()
         defer { leave() }
         let connection = try connect()
-        // Confined, the process is this run's alone: ended when it ends,
-        // whatever the end, before the next run is let in.
-        defer { if confined { retire(connection) } }
+        // Fresh each run, the process is this run's alone: ended when it
+        // ends, whatever the end, before the next run is let in.
+        defer { if freshEachRun { retire(connection) } }
         nextID += 1
         let id = nextID
         activeRun = id
@@ -237,10 +256,13 @@ actor PythonHelper: ScriptHelper {
         if connection === dropped { connection = nil }
     }
 
-    /// Ends a confined run's process, and starts the next run's off the
-    /// run's own time.
+    /// Ends a run's process. Confined, the next run's is started off the
+    /// run's own time, as expressions come quickly one after another; a
+    /// script's is started when the next script runs, rather than leave an
+    /// unconfined Python waiting.
     private func retire(_ used: HelperConnection) {
         drop(used)
+        guard confined else { return }
         keepsSpare = true
         Task { [weak self] in await self?.startSpare() }
     }
