@@ -2,17 +2,13 @@
 
 Status: **review notes** for the first pass of
 [code-review-plan.md](code-review-plan.md). Phases 1 to 3 have been
-reviewed (phase 1 only in part), phases 4 and 5 are being reviewed, and
-the plan's stabilization checkpoint is partial: B and D are done, C is
-done but for F4's hang, which hasn't recurred to be captured, and A has
-one open path to lost work, found in phase 6 (F133, a take recording
-when its project closes or the app quits), and waits on the owner for
-F73, what a backup off APFS promises (D12; F72's stems, F123 and F127
-since fixed);
-the owner's
-decisions D3 to D9 are recorded and built (F55, F89, F90), but for
-release gates that wait for phase 12, and D10 to D12 wait on the owner;
-phase 6 has started, as a recorded exception to the plan's order, and
+reviewed (phase 1 only in part), phases 4 to 6 are being reviewed, and
+the plan's stabilization checkpoint is partial: A, B and D are done (A's
+last paths, F133's take at close and F73's backups off APFS, closed on
+2026-11-29, F133 not yet tried on screen), and C is done but for F4's
+hang, which hasn't recurred to be captured; the owner's decisions D3 to
+D12 are recorded and built, but for release gates that wait for phase
+12; phase 6 started as a recorded exception to the plan's order, and
 phases 7 to 12 haven't. Many findings
 are still open: being reviewed is not being resolved. Where each phase
 stands is under "Where each phase stands"; every finding is in the
@@ -100,39 +96,32 @@ reviewers. Nothing here has been checked by anyone outside it.
 | --- | --- | --- | --- |
 | 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4) | F4, F5, F24, F126 |
 | 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
-| 3. Security, privacy and dependencies | Complete | | F54, F59–F62, F124, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 waits on D11) |
-| Owner's decisions D3–D12 | D3–D9 done but for release gates; D10 to D12 open | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8; D10 (the scripts helper shared between runs), D11 (confined code reading metadata) and D12 (what a backup promises off APFS) wait on the owner | F60, F73, F121, F124 |
-| Stabilization checkpoint | Partial | A: one open path to lost work (F133, found in phase 6), and F73 waits on D12; A isn't done until both are settled. C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. B and D done | F4, F73, F133 |
-| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed; F73 blocks a release until D12 is decided and built | F69, F70, F73, F75–F78, F82–F88, F122 |
+| 3. Security, privacy and dependencies | Complete | | F54, F59, F61, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed) |
+| Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
+| Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
+| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); no frame-identity check over mixed rates, VFR, ramps and reverse (F119) | F114–F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite is met: checkpoint A is open for F73 (D12) and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders now, F132; a recording not, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash | F129, F131, F133 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash | F129, F131 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
 
 From the plan's checkpoint, with the findings each part covers.
 
-- **A. Data-loss paths. Partial.** Fixed: F25 (Beat Match Confirm), F26
-  (viewer handle drag), F27 (no lock without `flock`), F28 (provenance),
-  F29 (backups across a clock change), F51 (names made into paths), F52
-  (clips dropped at load), F71 (failed import), F74 (folder marked
-  before load), F79 (package replaced), F81 (undo past arrived
-  analysis, reproduced first), F80 (a take left in the temporary
-  folder); F67 (a moved package split in two); F72 (an export over a
-  source, and stems over files of their names); F35 (a console line
-  edited another open project with a Timeline window in front); F123
-  (writes in the moments after a move); F127 (backups cut off left
-  hidden copies of the media). *Open, so A isn't done:*
-  - F133 (found in phase 6): a take recording when its project closes
-    or the app quits stays in the temporary folder, unplaced and
-    unmentioned; read, not yet tried on screen.
-  - F73: not a loss by itself. Off APFS, backups copy all of `Media/`
-    every 15 minutes and saves wait behind the copy (a save waited
-    1.7 s behind a backup of 1 GB, on the best case for such a disk),
-    and quitting
-    doesn't wait (the cut-off copy is F127, fixed). Its risk is in the
-    fix: until what a backup promises is settled (D12), leaving the
-    media out to save time would make backups that can't be restored.
+- **A. Data-loss paths. Done** (2026-11-29). Fixed: F25 (Beat Match
+  Confirm), F26 (viewer handle drag), F27 (no lock without `flock`), F28
+  (provenance), F29 (backups across a clock change), F51 (names made
+  into paths), F52 (clips dropped at load), F71 (failed import), F74
+  (folder marked before load), F79 (package replaced), F81 (undo past
+  arrived analysis, reproduced first), F80 (a take left in the
+  temporary folder); F67 (a moved package split in two); F72 (an export
+  over a source, and stems over files of their names); F35 (a console
+  line edited another open project with a Timeline window in front);
+  F123 (writes in the moments after a move); F127 (backups cut off left
+  hidden copies of the media); F133 (a take recording when its project
+  closed or the app quit, found in phase 6; asked about and kept now,
+  not yet tried on screen); F73 (backups off APFS copied all the media
+  each time; made only on APFS now, as the owner decided, D12).
 - **B. Untrusted input. Done.** Fixed: F48 and F49 (numbers, text
   runs), F50 (timeline cycles), F56 (non-finite samples), F57 (helper
   budgets: a payload only on an expression's result and only of its
@@ -223,7 +212,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F57 | Helper messages buffered without limit | 3 | security | 2 | code-verified | fixed | `2d03725a`, `ee6beea1` (per run, in bytes) · test (`AMV_PYTHON` run) | blocking |
 | F58 | A script's rational time has no bound | 3 | crash | 3 | code-verified | fixed | `958abd9b` · test | nonblocking |
 | F59 | Recording an app with permission refused | 3 | usability | 3 | suspected | open | | nonblocking |
-| F60 | Confined code can stat any path | 3 | security | 5 | reproduced | decision (D11, reads only) | `ab33f3e3` · test: no write through `cfprefsd` (`AMV_PYTHON`) | nonblocking |
+| F60 | Confined code can stat any path | 3 | security | 5 | reproduced | fixed (D11) | `ab33f3e3` (writes), `d6e4a026` (reads) · fails without (`AMV_PYTHON`) | nonblocking |
 | F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | open (part fixed) | `96409e50` · CPython's own license required | blocking |
 | F62 | `--pin` trusts the first download | 3 | security | 5 | code-verified | open | | nonblocking |
 | F63 | A save wrote over an outside edit not yet seen | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
@@ -236,7 +225,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F70 | Errors don't name the project | 4 | usability | 5 | code-verified | open (part fixed) | `667aaad6`, `82160372` name the reload's and the open's | nonblocking |
 | F71 | A failed import deletes a file in the package | 4 | data safety | 1 | reproduced | fixed | `76e74035` · fails without | blocking |
 | F72 | An export can replace a source media file | 4 | data safety | 1 | reproduced | fixed | `2142ee55` · test; `cb9bea9d` (stems) · fails without | blocking |
-| F73 | Backups copy all media off APFS | 4 | performance | 2 | reproduced | decision (D12) | `9cd7129e` · measured (`BackupCostBenchmark`) | blocking |
+| F73 | Backups copy all media off APFS | 4 | performance | 2 | reproduced | fixed (D12) | `9cd7129e` measured; `a748def5` · test | blocking |
 | F74 | Opening a folder marks and locks it first | 4 | data safety | 1 | code-verified | fixed | `82160372` · test | blocking |
 | F75 | A file gone while open isn't offline | 4 | export | 3 | reported | open | | nonblocking |
 | F76 | An MKV offline at open stays unreadable | 4 | export | 3 | suspected | open | | nonblocking |
@@ -287,7 +276,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
 | F123 | Writes in the moments after a move land at the old place | 4 | data safety | 3 | reproduced | fixed | `8a7cb332` · fails without | blocking |
-| F124 | Scripts and the console share one interpreter for the app's life | 3 | security | 3 | code-verified | decision (D10) | | blocking |
+| F124 | Scripts and the console share one interpreter for the app's life | 3 | security | 3 | code-verified | fixed (D10) | `fbda1da3` · fails without (`AMV_PYTHON`) | blocking |
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
 | F126 | A beat timing test failed once under load | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F127 | A backup cut off leaves a hidden copy of the media | 4 | performance | 4 | reproduced | fixed | `34b7fcab` · fails without | nonblocking |
@@ -295,7 +284,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
 | F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
-| F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | open | | blocking |
+| F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | fixed | `8e6e1f1d` · test (the registry), not tried on screen | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
@@ -570,7 +559,7 @@ same bound as `TimeEntry`.
 gives a silent take with no message (`AudioCapture.swift:79–116`).
 *Next:* try with `tccutil reset`.
 
-**F60 — Confined code can stat any path** (`file-read-metadata`), and
+**F60 — *(fixed in `ab33f3e3`, `d6e4a026`, D11)* Confined code can stat any path** (`file-read-metadata`), and
 whether `cfprefsd` refuses it a write was untested. Two questions, kept
 apart. *Writes, tested (`ab33f3e3`):* confined, `CFPreferencesSetAppValue`
 and a synchronize through `ctypes` fail and no value or plist appears;
@@ -582,7 +571,7 @@ project, which is saved and may be shared, so metadata can leave in
 them. What is accepted, if the owner agrees, is that metadata (not
 contents) of the person's files is visible to approved expression code,
 as it is to every app they run. Until the owner does, it is a
-decision (D11), not an accepted risk.
+decision (D11), not an accepted risk. *Fixed (D11, `d6e4a026`):* metadata only for `/` and each folder above what may be read; a file in a new temporary folder and `~/Library` can no longer be looked up (the test failed before), and Python starts and imports as before on 3.13 and the bundled 3.14.
 
 **F61 — Python's licenses aren't shipped:** *(part fixed in
 `96409e50`)* the CPython license (`lib/python3.14/LICENSE.txt`) is now
@@ -670,7 +659,7 @@ the question, Cancel and Replace. *Left, in loose-ends.md:* a WAV Mix
 saved into a stems folder under a stem's name while the stems export
 runs or waits ahead of it is still written over by the mix.
 
-**F73 — Backups copy all of `Media/` off APFS** every 15 minutes, up to
+**F73 — *(fixed in `a748def5`, D12)* Backups copy all of `Media/` off APFS** every 15 minutes, up to
 ten kept, holding saves behind them (`ProjectBackups.swift:145–166`).
 *Next:* first say what a backup promises. Today every backup is a
 self-contained copy of the project, media included, and restoring one
@@ -689,7 +678,7 @@ read:* with nothing unsaved the app quits at once
 (`ProjectWindows.shouldTerminate`), cutting a backup off; that left a
 hidden copy of the media (F127, fixed). With unsaved edits, quitting
 saves, and that save waits behind the backup's copy with nothing on
-screen to say so. *Next:* the owner decides D12.
+screen to say so. *Next:* the owner decides D12. *Fixed (D12, `a748def5`):* backups beside a project are made only where the disk clones files; elsewhere nothing is written, and the header's "Not backed up" says why.
 
 **F74 — *(fixed in `82160372`)* Opening any folder with a `project.json` marks it a package and
 writes `.lock` into it before the format is checked**
@@ -1192,7 +1181,7 @@ outside backups, which go beside the package, still go beside where it
 was until the move is followed, outside the package, as a backup of
 its own.
 
-**F124 — Scripts and the console share one interpreter for the app's
+**F124 — *(fixed in `fbda1da3`, D10)* Scripts and the console share one interpreter for the app's
 life** (from F20 and F89; F20's residual pointed at F55, which is fixed
 and covered only confined expressions). *Expected (D5):* the approved
 snapshot is what runs. *Observed (read):* `PythonHelpers.scripts` is
@@ -1214,7 +1203,7 @@ Python's own included, so the shared process gives approved code no
 power it lacked. *What it breaks:* remembered approval no longer
 describes everything that later runs. Severity 3 for that reason; the
 gate is blocking as F89's was, unless the owner accepts it. *Next:*
-the owner decides D10; python-scripting.md's Safety now says how it is.
+the owner decides D10; python-scripting.md's Safety now says how it is. *Fixed (D10, `fbda1da3`):* each script run has a process of its own and each project's console one kept until it closes; a builtin one script sets is gone in the next, and a console's names reach neither scripts nor another project (tests with `AMV_PYTHON`; the console test fails with one shared helper put back). The user's site-packages still load, and the question says so.
 
 **F125 — Limits that hold alone aren't tried together** (from the
 second review's budgets). *Expected (checkpoint B):* budgets keep memory
@@ -1369,7 +1358,7 @@ app-wide `ScriptRunner.shared`'s and goes on after its project closes,
 its edits landing on a closed session (nothing lost; scripts are
 unconfined by design); and F133.
 
-**F133 — A take recording when its project closes or the app quits is
+**F133 — *(fixed in `8e6e1f1d`)* A take recording when its project closes or the app quits is
 left in the temporary folder.** *Expected:* a take is never lost
 (F9, F80). *Observed (read, not tried):* the recorder is `TimelineView`
 state (`TimelineView.swift:40`) writing to `Recording-<UUID>.caf` in
@@ -1385,7 +1374,7 @@ are asked about (`ExportWindow.confirmStopping`), and on going ahead
 stop and keep the take where `AudioRecorder.keep` puts it. Not fixed
 blind: stopping the take whenever the timeline view disappears could
 cut off takes meant to go on across timeline switches
-(`recordingTimelineID`).
+(`recordingTimelineID`). *Fixed (`8e6e1f1d`), as the owner asked:* takes register while they record (`TakesUnderWay`); closing a timeline window or project, or quitting, asks (Keep Recording, or Stop and Keep Take) and on going ahead stops each take and waits until it is on its timeline, before the save question. Tested: the registry, the answer and the wait; the flows themselves aren't driven by a test, and none of it has been tried on screen.
 
 **F134 — *(fixed in `e4bfc9ba`, residual under D6)* A microphone take
 in a rebuilt app gets no sound and says only "Nothing was recorded."**
@@ -1660,7 +1649,11 @@ review, not claims that the code meets them; each says what is done.
   python-scripting.md's Safety and a test that one project's run can't
   see another's state.
 - **D10. How far one script's run is kept from another's** (F124).
-  *Waiting on the owner.* D9 settled confined expressions; scripts and
+  *Decided by the owner (2026-11-29): (a), as recommended. Done*
+  (`fbda1da3`): a process for each script run, each project's console
+  a process of its own kept until the project closes, the user's
+  site-packages kept and the approval question saying start-up code
+  isn't checked. As proposed: D9 settled confined expressions; scripts and
   console lines share one unconfined process for the app's life, so an
   approved script or a console line can change what a later approved
   script runs (builtins, modules, threads), and the user's site-packages
@@ -1678,7 +1671,10 @@ review, not claims that the code meets them; each says what is done.
   the folder isn't checked; a test that a builtin one script sets is
   gone in the next.
 - **D11. Whether confined code may read file metadata** (F60).
-  *Waiting on the owner.* Confined expressions can't write through
+  *Decided by the owner (2026-11-29): restrict it, (b). Done*
+  (`d6e4a026`): metadata only for `/` and the folders above what may
+  be read; Python starts and runs as before on 3.13 and 3.14. As
+  proposed: Confined expressions can't write through
   `cfprefsd` (tested), but can learn whether any path exists, with its
   size, dates and owner, and their results become keyframes in a
   project that may be shared. Options: **(a)** accept it, as metadata
@@ -1688,7 +1684,10 @@ review, not claims that the code meets them; each says what is done.
   under it. *Recommended:* try (b) first, since an expression needs no
   metadata; (a) if Python can't run under it.
 - **D12. What a backup promises where files can't be cloned** (F73).
-  *Waiting on the owner.* Every backup beside a project is a whole copy
+  *Decided by the owner (2026-11-29): backups beside a project only on
+  APFS, none of the options below, as the app's only user works on
+  APFS. Done* (`a748def5`): elsewhere nothing is written and the
+  header says why; the package's own autosaves go on. As proposed: Every backup beside a project is a whole copy
   that opens on its own, media included. On APFS unchanged files are
   clones and cost nothing; elsewhere (HFS+, ExFAT, most network
   shares) every backup copies all of `Media/` again, up to ten kept,
