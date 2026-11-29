@@ -296,6 +296,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
 | F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
 | F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | open | | blocking |
+| F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
 ## Open findings: detail and next action
@@ -1385,6 +1386,29 @@ stop and keep the take where `AudioRecorder.keep` puts it. Not fixed
 blind: stopping the take whenever the timeline view disappears could
 cut off takes meant to go on across timeline switches
 (`recordingTimelineID`).
+
+**F134 — *(fixed in `e4bfc9ba`, residual under D6)* A microphone take
+in a rebuilt app gets no sound and says only "Nothing was recorded."**
+*Observed (reproduced by the owner, on screen):* from the MacBook's
+microphone, with the timeline playing and not, Record turned to Stop,
+the length stayed at 0:00, and Stop said "Nothing was recorded"; the
+pointer went on skimming the timeline meanwhile. *Diagnosed:* the
+same `InputCapture` and `AudioRecorder`, run in a test process allowed
+the microphone, recorded 1.5 s of sound in 1.5 s, paused and playing
+(`InputCaptureProbe`, `RECORDING_PROBE=1`). The app's permission check
+read authorized, so no error was raised, yet nothing arrived: each
+build `build-app.sh` signs ad hoc is a new copy to macOS, which can
+hold the permission for an earlier one. Not confirmed by resetting the
+permission yet. *Fixed:* a take with no sound at all 1.5 s in says so
+while it records, with what to do, and "Nothing was recorded" says the
+same; skimming is held while a take records (it moved the viewer and
+played grains into the microphone). *Tested:* stand-in captures, one
+silent and one sounding; a skim held and let go; a snapshot of the
+warning. *Left:* the cause is the signing, phase 12's gate under D6; a
+stable development identity in `build-app.sh` would spare each rebuild
+the reset. F59 (another app's sound with permission refused) is
+untouched: a process tap gives silent buffers, which count, so this
+warning doesn't catch it.
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
