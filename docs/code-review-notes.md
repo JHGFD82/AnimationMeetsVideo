@@ -100,7 +100,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
-| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120, F140 |
+| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash | F129, F131 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
@@ -290,7 +290,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
 | F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: check still alone; the extra frame is F140) | `4a3055fa`, `15ee9156` · fail without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | open | | blocking |
+| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed | `96044fc9` · fails without (`RetimedLengthTests`), ffprobe; guards `ee3c054b` | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
@@ -1525,12 +1525,28 @@ timeline holds 112. At −100% the export is 42 frames, as it should be.
 The 113th is the clip's own last picture (black before F138's fix of
 the 21 µs piece). *Why it matters:* exports of retimed clips can run a
 frame long, which shifts anything placed after them in an edit
-elsewhere. *Next:* end a clip's length on its frame where it is within
-a microsecond past one, either in the model (`placedDuration`) or where
-export sets the composition's length, and keep every track's end there;
-times in nanoseconds against 1/24 s overflow CoreMedia's 32-bit
-timescales, which turned a 0.3 ns stretch's duration to zero before
-(F138), so the snapped length should be built in the frame's timescale.
+elsewhere.
+*Fixed (`96044fc9`, guards `ee3c054b`), in the model:* the length came
+from multiplying by a Double, which CoreMedia rounds to the nanosecond;
+a speed of up to four decimal places is now a ratio of integers (37.5 is
+75/2), which CoreMedia multiplies by exactly, so 1.75 s at 37.5% is
+14/3 s. The clip's whole-frame placement (`coveringWholeFrames`) then
+gives a whole number of frames exactly, where it got within a
+tolerance. Its policy stays: the nearest frame when within the
+tolerance and the footage lasts, else down, so the last frame is always
+footage, and ramps go the same way. Placed lengths are worked out, not
+stored, so saved projects need nothing done. `RetimedLengthTests` checks
+the timeline, composition, player item and ProRes export agree exactly
+(`CMTimeCompare`) on 112 frames at ±37.5%, 109 for 41 source frames at
+37.5%, 42 at −100% and 38 for a 50%-to-200% ramp, and that the export's
+last frame shows what the composition's does; ffprobe counts the same;
+the 37.5% clips fail without the change. *Guards:* an export of a
+composition less than a microsecond past a whole frame writes up to it
+through the session's `timeRange` and logs; the flattener's rule for a
+sub-microsecond remainder (F138) logs. Undoing the ratio, both logged
+and the export still wrote 112 and 109 frames; with it, neither logged
+across the whole suite. *Left:* a speed with more than four decimal
+places still goes by the Double; the guards catch its sliver.
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
