@@ -131,7 +131,7 @@ struct ExportStallReproTests {
                     let segments = track.segments.suffix(3).map {
                         "target \(exact($0.timeMapping.target.start))+\(exact($0.timeMapping.target.duration)) source \(exact($0.timeMapping.source.start))+\(exact($0.timeMapping.source.duration))"
                     }
-                    log("layout \(layout): \(track.segments.count) segments, last: \(segments.joined(separator: "; ")); frames \(frames), ending \(exact(frameEnd))")
+                    log("layout \(layout): \(track.segments.count) segments, \(track.segments.filter(\.isEmpty).count) empty, last: \(segments.joined(separator: "; ")); frames \(frames), ending \(exact(frameEnd))")
                 }
                 switch layout {
                 case "tail-drawn":

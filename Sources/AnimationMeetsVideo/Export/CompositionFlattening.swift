@@ -519,8 +519,11 @@ extension CompositionExporter {
             // out of order, and at the clip's start one past its out point;
             // the viewer, which seeks, didn't (code-review-notes.md, F135).
             let span = clip.isReversed ? Self.reversedPieceSpan : CMTimeSubtract(max(first, last), lower)
+            let start = clip.isReversed
+                ? CMTimeConvertScale(media.fileTime(forSourceTime: lower), timescale: Self.reversedPieceTimescale, method: .roundHalfAwayFromZero)
+                : media.fileTime(forSourceTime: lower)
             return Placement.Piece(
-                file: CMTimeRange(start: media.fileTime(forSourceTime: lower), duration: span),
+                file: CMTimeRange(start: start, duration: span),
                 at: CMTimeAdd(a, offset), duration: CMTimeSubtract(b, a)
             )
         }
@@ -533,6 +536,17 @@ extension CompositionExporter {
     /// How much of the file a backwards piece reads at the moment it
     /// shows: far less than any frame.
     static let reversedPieceSpan = CMTime(value: 1, timescale: 48_000)
+
+    /// The timescale a backwards piece's read starts on: a multiple of
+    /// 48 000 (`reversedPieceSpan`) and of the common frame rates (24,
+    /// 25, 30, 50, 60 and their 1000/1001), so a piece stretched over its
+    /// frame keeps the frame exactly, at about 4 µs from the moment shown.
+    /// Read from a moment in nanoseconds, as at a speed of −37.5%, the
+    /// stretched piece came out cut to the microsecond, leaving an empty
+    /// edit of 667 ns before the next; and a reader passing those pieces
+    /// through stalled for good in about one read of fourteen
+    /// (code-review-notes.md, F138).
+    static let reversedPieceTimescale: CMTimeScale = 240_000
 
     /// Where a retimed clip's pieces start and end across `visible`, in its
     /// timeline's time, first and last included: each piece plays at one
