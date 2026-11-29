@@ -10,7 +10,8 @@ backup off APFS promises (D12; F72's stems, F123 and F127 since fixed);
 the owner's
 decisions D3 to D9 are recorded and built (F55, F89, F90), but for
 release gates that wait for phase 12, and D10 to D12 wait on the owner;
-phases 6 to 12 haven't started. Many findings
+phase 6 has started, as a recorded exception to the plan's order, and
+phases 7 to 12 haven't. Many findings
 are still open: being reviewed is not being resolved. Where each phase
 stands is under "Where each phase stands"; every finding is in the
 ledger.
@@ -102,7 +103,8 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | A: no open path to lost work; F73 waits on D12, and A isn't done until it is settled. C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. B and D done | F4, F73 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed; F73 blocks a release until D12 is decided and built | F69, F70, F73, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); no frame-identity check over mixed rates, VFR, ramps and reverse (F119) | F114–F120 |
-| 6 to 12 | Not started | Phase 6 may start as an exception to the plan's order, not because its prerequisite is met: checkpoint A is open for F73 (D12) and C is open for F4. Phase 6 reads concurrency and lifetimes, which A's open findings don't make unsafe to review, and runs event suites by filter while F4 is open. Phase 5 also started before A was closed, unrecorded until now. The plan has the rest wait for A to C | F113 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite is met: checkpoint A is open for F73 (D12) and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, and Thread Sanitizer over the playback, rendering, analysis and export suites. Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation of each kind of long work, F5's load-sensitive audio tests, and F131's crash | F129, F131 |
+| 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
 
@@ -189,7 +191,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F30 | Keyframes drift on speed-ramped clips | 2 | timing | 3 | reproduced | fixed | `f42d3664` · fails without | blocking |
 | F31 | The Waveform builds its own mix | 2 | sound | 3 | reported | open | | nonblocking |
 | F32 | Typed value edit leaves rendered stretches stale | 2 | rendering | 3 | reported | open | | nonblocking |
-| F33 | Mono clip's pan dropped silently | 2 | export | 3 | reported | open | | blocking |
+| F33 | Mono clip's pan dropped silently | 2 | export | 3 | reproduced | fixed | `85af3886` · fails without | blocking |
 | F34 | Stale Matroska reference movie used | 2 | export | 3 | suspected | open | | nonblocking |
 | F35 | Python console edits the wrong project | 2 | data safety | 1 | code-verified | fixed | `a1edb8c8` · fails without | blocking |
 | F36 | Render stretch may start between frames | 2 | timing | 3 | suspected | open | | nonblocking |
@@ -284,6 +286,10 @@ From the plan's checkpoint, with the findings each part covers.
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
 | F126 | A beat timing test failed once under load | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F127 | A backup cut off leaves a hidden copy of the media | 4 | performance | 4 | reproduced | fixed | `34b7fcab` · fails without | nonblocking |
+| F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
+| F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
+| F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
+| F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced | open | | blocking |
 
 ## Open findings: detail and next action
 
@@ -389,9 +395,13 @@ or accept with the documentation as it is.
 stale** (`PlaybackModel.showValues`, `:304`); export is right. *Next:*
 test `playedUsesRenders` after `showValues`.
 
-**F33 — A mono clip's pan is dropped silently** when its stereo copy
+**F33 — *(fixed in `85af3886`)* A mono clip's pan is dropped silently** when its stereo copy
 can't be made (`CompositionExporter.swift:150–156`,
 `StereoProxies.swift:126`). *Next:* fail the export with the reason.
+*Fixed:* the viewer still plays it centered; an export stops, naming
+the file, as it does when the copy can't even be named. *Tested:* a
+folder put where the copy goes makes it fail; without the change a WAV
+Mix was written centered and nothing thrown.
 
 **F34 — A stale Matroska reference movie is used** when remaking it
 fails (`MatroskaMedia.swift:48`). *Next:* verify; refuse rather than
@@ -1248,6 +1258,88 @@ beside a backup is gone after the next, and the whole backups stay;
 it fails without the deletion. Quitting still doesn't wait for a
 backup, which off APFS would hold the app open for the whole copy
 (D12).
+
+### Phase 6
+
+**F128 — *(fixed in `e4806d20`, `33226c20`)* A sound read before a file
+swap is kept after it.** *Expected (plan, "Stale results"):* an
+asynchronous result is checked against what it was made for before it
+is kept. *Observed (read):* `WaveformCache`, `SpectrogramStore` and
+`FrameThumbnails` are kept by path and emptied (`invalidateAll`,
+`invalidate`) when a file is replaced or changes under its path
+(`MediaReplacementController.swift:178,465`); a read already under way
+was of the old file, stored when it arrived, and kept for the session,
+its URL marked loading meanwhile so the asks in between didn't read
+the new file. The spectrogram feeds Audio Keys (`Keyframing.swift:393`),
+whose keyframes go into the project and so into exports: severity 3.
+*Fixed:* each counts its invalidations, a read is kept only if the
+count hasn't moved, and invalidating forgets what was loading; the
+spectrogram store still posts its change notice, so a waiting Audio
+Keys effect asks again. *Tested:* the guard, not the race: with it off,
+a result read before an invalidation is kept. Thumbnails untested (a
+static enum over `AVAssetImageGenerator`).
+
+**F129 — The mix's render path allocates on the audio thread.**
+*Expected (plan, "Real-time audio"):* the taps, `AudioEffectUnit` and
+`EqualizerFilter` don't allocate, lock or call into Swift concurrency
+on the render thread. *Observed (read):* each buffer builds a Swift
+array of channels (`AudioLevelTap.swift:381–389`,
+`EqualizerFilter.swift:77–86`), works out the equalizer's settings
+and their sections from its controls (`Equalizer.settings(of:at:)`,
+`appendSections`), and reads Audio Unit controls through
+`values(at:)`, which returns an array; filter state is made again when
+bands change. `MixCurves` takes an `OSAllocatedUnfairLock` for a copy
+of three dictionary references, short and priority-donating, so that
+part stands. `MixTimeMap`'s comment says nothing is allocated there,
+which is true of it alone. Severity 4: under load, a dropout in
+playback, not a wrong result; export reads the mix off the real-time
+thread. *Next (phase 9):* measure allocations on the audio thread
+while a heavy equalized project plays (Allocations, filtered by
+thread), then keep the channels in fixed storage and work settings out
+when the curves change (`MixCurves.replace`), not per buffer.
+
+**F130 — *(fixed in `07d1d8dc`)* The graph panels' key monitor and the
+click player's observers are never removed.** *Observed (read, then a
+test):* `KeyframeGraphHUDs`, one per timeline editor, installed a key
+monitor when its first panel opened and never removed it, so every
+editor that had shown a graph left one that ran on each key press for
+the session; `BeatClickPlayer` added three block observers, one for
+every player item's time jumps, and never removed them. *Fixed:* the
+monitor goes with the last panel and comes back with the next; the
+observers are removed in an isolated deinit, and its timer
+invalidated. *Tested:* the monitor's test fails with the removal off;
+the observers' removal isn't testable from outside. The other monitors
+without a removal are app-wide and installed once on purpose
+(`TextEditEnding`, `FieldTextSelection`, `DragPress`,
+`WindowInputBlock.blockUnderSheets`).
+
+**F131 — AudioToolbox crashed in a tap's process callback, once.**
+*Observed (reproduced once):* the Thread Sanitizer run over the
+playback, rendering, analysis and export suites stopped on a SEGV, a
+null read inside `AudioQueueProcessingTapGetSourceAudio`, called from
+`AudioLevelTap`'s process callback (`AudioLevelTap.swift:210`) on
+AudioQueue's tap thread, the thread a playing `AVPlayer` taps on.
+`VoiceIsolationPlaybackTests`, the only test playing a tapped item
+through a real player, ends by pausing and releasing the player
+mid-sound; it didn't crash in 12 runs alone under the sanitizer (each
+failed one check instead: the offline read through voice isolation
+measures 0 there, not without it). *Suspected for the app:* a swap
+while playing sets the rate to 0 and releases the old tapped item at
+once (`PlaybackModel.swift:389–390`), as every edit made during
+playback does. Severity 2 if the app can hit it. *Next:* a stress
+probe swapping tapped items while playing, without the sanitizer; if
+it crashes, keep the old item until its tap is unprepared.
+
+*Thread Sanitizer, and what it can't see.* The first run reported one
+race: `TapContext.prepare` writes on the reader's thread and
+`process` reads on the tap's, ordered by MediaToolbox, which isn't
+instrumented. Judged a false positive and suppressed in
+`scripts/tsan-suppressions.txt` by `race_top:` on `prepare` alone
+(first written as `race:` on the whole class, which would have hidden
+any later race in the tap; narrowed on a reviewer's note). Blind spot,
+accepted for the sanitizer runs: a real race with `prepare` as one
+side. With it, the second run reported no race before F131's crash
+ended it.
 
 ## Fixed findings: detail
 

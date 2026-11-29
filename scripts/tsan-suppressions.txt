@@ -1,0 +1,14 @@
+# Thread Sanitizer suppressions for `swift test --sanitize=thread`, run as
+#   TSAN_OPTIONS="halt_on_error=0 suppressions=$PWD/scripts/tsan-suppressions.txt" \
+#     swift test --sanitize=thread --filter <suites>
+# Each entry says why the report is not a race. See docs/code-review-notes.md,
+# phase 6.
+
+# An audio tap's context is written in its prepare callback and read in its
+# process callback, on different threads. MTAudioProcessingTap calls prepare
+# before any process and never at the same time; the hand-off is inside
+# MediaToolbox, which isn't instrumented, so the sanitizer sees no ordering.
+# Matched on the top frame of an access, and only prepare's: a race between
+# process and anything else in the tap is still reported. Left hidden: a
+# real race whose one side is prepare itself.
+race_top:AudioLevelTap.TapContext.prepare
