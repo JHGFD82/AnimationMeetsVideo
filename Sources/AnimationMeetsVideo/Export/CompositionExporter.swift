@@ -281,11 +281,18 @@ enum CompositionExporter {
         // instruction shows that track, so the stretch plays as black. The
         // black frame for stills covers everything, so there is always a
         // video track to draw, however long the sound runs.
-        if composition.duration < length || blank != nil, let filler,
+        // The composition ends on a frame, so an export writes whole frames
+        // and cuts no sound (`wholeFrameRange`): sound running on past the
+        // pictures, or an audio clip ending between frames, is followed to
+        // the next frame. A gap under a microsecond is left, since a stretch
+        // that short can't be made (F138); the export's check reports it.
+        let framedEnd = Timeline.frameAligned(CMTimeMaximum(composition.duration, length), toFramesOf: frameDuration(for: timeline.frameRate), .up)
+        if composition.duration < framedEnd || blank != nil, let filler,
+           blank != nil || CMTimeSubtract(framedEnd, composition.duration).seconds >= 1e-6,
            let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) {
             let gap = blank != nil
-                ? CMTimeRange(start: .zero, end: CMTimeMaximum(composition.duration, length))
-                : CMTimeRange(start: composition.duration, end: length)
+                ? CMTimeRange(start: .zero, end: framedEnd)
+                : CMTimeRange(start: composition.duration, end: framedEnd)
             let piece = CMTimeRange(start: filler.range.start, duration: CMTimeMinimum(filler.range.duration, frameDuration(for: timeline.frameRate)))
             try withExtendedLifetime(blank) {
                 try track.insertTimeRange(piece, of: filler.track, at: gap.start)
@@ -520,20 +527,19 @@ enum CompositionExporter {
         return composed.cachedKeys.count
     }
 
-    /// The range an export writes, when `composition` ends less than a
-    /// microsecond past a whole frame: up to that frame. A length rounded to
-    /// the nanosecond leaves such a sliver, and the export writes it as a
-    /// whole frame more than the timeline holds (code-review-notes.md,
-    /// F140). Retimed lengths are exact now, so this is logged if it is
-    /// ever needed again. Nil for a composition on the frame or longer by
-    /// more, as when sound runs on past the pictures.
+    /// The range an export writes when `composition` doesn't end on a
+    /// frame: up to its last whole frame. Whatever is past it the export
+    /// would write as a whole frame more than the timeline holds
+    /// (code-review-notes.md, F140). Clips are placed on whole frames and
+    /// the composition is padded to the next frame, so this is never needed;
+    /// it is logged, at any size, as the sign of a regression in whatever
+    /// placed a clip. Nil for a composition ending on a frame.
     static func wholeFrameRange(of composition: AVComposition, frame: CMTime) -> CMTimeRange? {
         let duration = composition.duration
         let end = Timeline.frameAligned(duration, toFramesOf: frame, .down)
-        let excess = duration.seconds - end.seconds
-        guard end > .zero, CMTimeCompare(end, duration) < 0, excess < shortestPiece else { return nil }
+        guard end > .zero, CMTimeCompare(end, duration) < 0 else { return nil }
         exportLog.error("""
-            A composition ended \(excess * 1e9, format: .fixed(precision: 2)) ns past its last frame \
+            A composition ended \((duration.seconds - end.seconds) * 1e9, format: .fixed(precision: 2)) ns past its last frame \
             (\(duration.value)/\(duration.timescale) s); exporting up to the frame
             """)
         return CMTimeRange(start: .zero, end: end)
