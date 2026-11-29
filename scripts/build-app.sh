@@ -57,9 +57,25 @@ else
     exit 1
 fi
 
-# Ad-hoc signed, so it runs on the Mac that built it. Sharing it with
-# other Macs needs a Developer ID signature and notarization.
-codesign --force --sign - "$app"
+# Signed with a development identity of this Mac's keychain, so macOS
+# takes each build for the same app and keeps what it was allowed (the
+# microphone, other apps' sound) across rebuilds. Signed ad hoc, each
+# build was a new app to macOS, which could keep the microphone from it
+# without an error (code-review-notes.md, F134). SIGN_IDENTITY picks one
+# (a certificate's SHA-1 or name, or "-" for ad hoc); otherwise the first
+# Apple Development identity that isn't revoked, by its SHA-1, since a
+# revoked one can share its name. Sharing the app with other Macs still
+# needs a Developer ID signature and notarization (phase 12).
+identity="${SIGN_IDENTITY:-}"
+if [ -z "$identity" ]; then
+    identity="$(security find-identity -v -p codesigning 2>/dev/null \
+        | grep 'Apple Development' | grep -v 'CSSMERR' | head -n 1 | awk '{ print $2 }')"
+fi
+if [ -z "$identity" ]; then
+    echo "warning: no Apple Development identity in the keychain; signing ad hoc, so macOS may ask for the microphone again after each build." >&2
+    identity="-"
+fi
+codesign --force --timestamp=none --sign "$identity" "$app"
 
 # Registers the bundle's types now rather than when Finder next notices it.
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
