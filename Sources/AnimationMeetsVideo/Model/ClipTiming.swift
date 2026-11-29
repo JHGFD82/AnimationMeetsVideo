@@ -214,8 +214,9 @@ extension TimelineClip {
     }
 
     /// `time` times `percent / 100`, or divided by it when `dividing`. A
-    /// percentage of at most four decimal places is a ratio of integers
-    /// (37.5 is 75/2), and CoreMedia multiplies by a ratio exactly, raising
+    /// percentage that is a fraction of denominator at most 10 000 is a
+    /// ratio of integers (37.5 is 75/2, 33.333… is 100/3; `fraction(of:)`),
+    /// and CoreMedia multiplies by a ratio exactly, raising
     /// the timescale as it needs; by a Double it rounds to the nanosecond.
     /// 1.75 s at 37.5% came out 4666666667 ns, 0.3 ns past its 112th
     /// frame, and an export of it wrote a 113th (code-review-notes.md,
@@ -236,16 +237,33 @@ extension TimelineClip {
     }
 
     /// `value` as `numerator / denominator` in lowest terms, the
-    /// denominator a power of ten up to 10 000 before reducing; nil when it
-    /// has more decimal places than that.
-    private static func fraction(of value: Double) -> (Int64, Int64)? {
+    /// denominator at most 10 000, when such a fraction is within a
+    /// billionth of it: 37.5 is 75/2, and 33.333… (a third of the way to
+    /// 100, as a Double) 100/3. Nil when none is. Found by continued
+    /// fractions, whose convergents are the closest fractions for their
+    /// denominators.
+    static func fraction(of value: Double) -> (Int64, Int64)? {
         guard value.isFinite, abs(value) < 1e9 else { return nil }
-        for denominator: Int64 in [1, 10, 100, 1000, 10_000] {
-            let scaled = value * Double(denominator)
-            guard abs(scaled - scaled.rounded()) < 1e-6 else { continue }
-            let numerator = Int64(scaled.rounded())
-            let common = greatestCommonDivisor(abs(numerator), denominator)
-            return (numerator / common, denominator / common)
+        let sign: Int64 = value < 0 ? -1 : 1
+        let target = abs(value)
+        // Convergents h/k of the continued fraction of `target`.
+        var (h0, h1): (Int64, Int64) = (0, 1)
+        var (k0, k1): (Int64, Int64) = (1, 0)
+        var rest = target
+        for _ in 0..<40 {
+            let whole = rest.rounded(.down)
+            guard whole < 1e12 else { return nil }
+            let a = Int64(whole)
+            (h0, h1) = (h1, a * h1 + h0)
+            (k0, k1) = (k1, a * k1 + k0)
+            guard k1 <= 10_000 else { return nil }
+            if abs(Double(h1) / Double(k1) - target) <= 1e-9 * max(1, target) {
+                let common = greatestCommonDivisor(h1, k1)
+                return (sign * h1 / common, k1 / common)
+            }
+            let fractional = rest - whole
+            guard fractional > 1e-15 else { return nil }
+            rest = 1 / fractional
         }
         return nil
     }

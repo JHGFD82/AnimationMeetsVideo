@@ -20,6 +20,10 @@ import Testing
         var speed: AnimatedValue<Double>
         var trimEnd = CMTime(value: 2, timescale: 1)
         var frames: Int
+        /// The source frames the export's frames must stay within: none
+        /// before the in-point, none past the out-point.
+        var firstSourceFrame = 0
+        var lastSourceFrame = Int.max
 
         var testDescription: String { name }
     }
@@ -29,15 +33,35 @@ import Testing
         Keyframe(time: CMTime(value: 2, timescale: 1), value: 200),
     ])
 
+    /// A source frame of 1/24 s at 0.25 s (frame 6), the in-point all but
+    /// one of the clips start their trim at, as on a scene cut.
+    static let inPointFrame = 6
+
+    /// 109.6 frames at 37.5%: 1.7125 s of source.
+    static let pastHalf = CMTime(value: 157, timescale: 80)
+
     static let clips: [Clip] = [
-        Clip(name: "112 frames at 37.5%", speed: AnimatedValue(37.5), frames: 112),
-        Clip(name: "112 frames at -37.5%", speed: AnimatedValue(-37.5), frames: 112),
-        Clip(name: "42 frames at -100%", speed: AnimatedValue(-100), frames: 42),
+        Clip(name: "112 frames at 37.5%", speed: AnimatedValue(37.5), frames: 112, firstSourceFrame: inPointFrame, lastSourceFrame: 47),
+        Clip(name: "112 frames at -37.5%", speed: AnimatedValue(-37.5), frames: 112, firstSourceFrame: inPointFrame, lastSourceFrame: 47),
+        Clip(name: "42 frames at -100%", speed: AnimatedValue(-100), frames: 42, firstSourceFrame: inPointFrame, lastSourceFrame: 47),
         // 41 source frames at 37.5% are 109⅓ timeline frames: placed, 109.
-        Clip(name: "41 source frames at 37.5%", speed: AnimatedValue(37.5), trimEnd: CMTime(value: 47, timescale: 24), frames: 109),
+        Clip(name: "41 source frames at 37.5%", speed: AnimatedValue(37.5), trimEnd: CMTime(value: 47, timescale: 24), frames: 109, firstSourceFrame: inPointFrame),
+        // A third, 100/3 as a Double: 1.75 s of source over 5.25 s.
+        Clip(name: "126 frames at 33.333…%", speed: AnimatedValue(100.0 / 3), frames: 126, firstSourceFrame: inPointFrame, lastSourceFrame: 47),
         // 1.75 s ramped from 50% to 200% lasts 1.75 ln 4 / 1.5 s, 38.8
-        // frames: placed, 38, as the footage runs out before a 39th.
-        Clip(name: "a ramp from 50% to 200%", speed: ramp, frames: 38),
+        // frames: placed, the nearest, 39.
+        Clip(name: "a ramp from 50% to 200%", speed: ramp, frames: 39, firstSourceFrame: inPointFrame),
+        // 45 frames of a 29.97 source are 36.04 frames at 24: placed, 36.
+        Clip(name: "45 frames of 29.97 at 100%", source: "29.97", speed: AnimatedValue(100.0),
+             trimEnd: CMTimeAdd(CMTime(value: 1, timescale: 4), CMTime(value: 45 * 1001, timescale: 30000)), frames: 36),
+        // The 113-frame movie F140 exported for 112, as a clip of its own.
+        Clip(name: "2825/600 s at 100%", speed: AnimatedValue(100.0),
+             trimEnd: CMTimeAdd(CMTime(value: 1, timescale: 4), CMTime(value: 2825, timescale: 600)), frames: 113, firstSourceFrame: inPointFrame),
+        // 109.6 frames: forwards the nearest, 110, its last frame still
+        // before the out-point; backwards, 109, as a 110th would show the
+        // frame before the in-point.
+        Clip(name: "109.6 frames at 37.5%", speed: AnimatedValue(37.5), trimEnd: pastHalf, frames: 110, firstSourceFrame: inPointFrame, lastSourceFrame: 47),
+        Clip(name: "109.6 frames at -37.5% from a cut", speed: AnimatedValue(-37.5), trimEnd: pastHalf, frames: 109, firstSourceFrame: inPointFrame, lastSourceFrame: 47),
     ]
 
     @Test(arguments: clips) func anExportWritesTheFramesTheTimelineHolds(_ clip: Clip) async throws {
@@ -62,15 +86,50 @@ import Testing
         // The export writes those frames, the last showing what the
         // composition's last does.
         let folder = ProcessInfo.processInfo.environment["F140_KEEP"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
-        let name = "f140 \(clip.name) \(UUID().uuidString.prefix(8)).mov"
+        let name = "f140 \(clip.name.replacingOccurrences(of: "/", with: " over ")) \(UUID().uuidString.prefix(8)).mov"
         let exported = folder.appending(path: name)
         defer { if ProcessInfo.processInfo.environment["F140_KEEP"] == nil { try? FileManager.default.removeItem(at: exported) } }
         try await CompositionExporter.export(project: project, timelineID: project.rootTimelineID, preset: .proRes422, to: exported)
-        let written = try await Self.frames(of: AVURLAsset(url: exported), videoComposition: nil)
+        let output = AVURLAsset(url: exported)
+        let outputLength = try await output.load(.duration)
+        #expect(CMTimeCompare(outputLength, length) == 0, "the movie lasts \(Self.exact(outputLength))")
+        let written = try await Self.frames(of: output, videoComposition: nil)
         #expect(written.count == clip.frames, "the export wrote \(written.count) frames")
+        let shown = written.compactMap { $0 }
+        #expect(shown.count == written.count, "\(written.count - shown.count) frames unread")
+        let lowest = shown.min() ?? -1, highest = shown.max() ?? -1
+        let within = shown.allSatisfy { $0 >= clip.firstSourceFrame && $0 <= clip.lastSourceFrame }
+        #expect(within, "frames \(lowest) to \(highest) shown, of \(clip.firstSourceFrame) to \(clip.lastSourceFrame)")
         let composedFrames = try await Self.frames(of: composed.composition, videoComposition: composed.videoComposition)
         #expect(composedFrames.count == clip.frames, "the composition gives \(composedFrames.count) frames")
         #expect(written.last != nil && written.last == composedFrames.last, "the export ends on \(String(describing: written.last)), the composition on \(String(describing: composedFrames.last))")
+    }
+
+    /// Opening a project goes through `alignClipLengthsToFrames`, which
+    /// puts a clip saved off its frames onto them and reports by how much,
+    /// for the log; a clip already on them is left out.
+    @Test func openingPutsAClipSavedOffItsFramesOnThemAndSaysByHowMuch() throws {
+        let media = MediaClip(
+            name: "m", kind: .video, url: URL(fileURLWithPath: "/tmp/none.mov"), duration: CMTime(value: 10, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        var project = EditingProject.empty
+        project.timelines[0].frameRate = 24
+        project.addMedia(media)
+        var off = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: CMTime(value: 1, timescale: 4), trimEnd: Self.pastHalf)
+        off.time.speed = AnimatedValue(37.5)
+        var whole = TimelineClip(source: .media(media.id), startOffset: CMTime(value: 5, timescale: 1), trimStart: CMTime(value: 1, timescale: 4), trimEnd: CMTime(value: 2, timescale: 1))
+        whole.time.speed = AnimatedValue(37.5)
+        project.timelines[0].layers = [TimelineLayer(customName: nil, kind: .video, clips: [off, whole])]
+
+        let changed = project.alignClipLengthsToFrames()
+        try #require(changed.count == 1)
+        #expect(changed[0].clipID == off.id)
+        #expect(abs(changed[0].before.seconds * 24 - 109.6) < 1e-9)
+        #expect(CMTimeCompare(changed[0].after, CMTime(value: 110, timescale: 24)) == 0)
+        let placed = try #require(project.timelines[0].layers[0].clips.first { $0.id == off.id })
+        #expect(CMTimeCompare(placed.placedDuration, CMTime(value: 110, timescale: 24)) == 0)
+        #expect(project.alignClipLengthsToFrames().isEmpty)
     }
 
     /// The number shown on each frame `asset` gives, in order.

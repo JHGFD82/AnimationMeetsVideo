@@ -149,8 +149,11 @@ import Testing
         clip.trimEnd = CMTimeSubtract(CMTime(value: 51, timescale: 24), CMTime(value: 1, timescale: 240_000))
         let covered = project.coveringWholeFrames(clip, in: timeline)
         #expect(covered.endOffset == CMTime(value: 51, timescale: 24))
-        // A real shortfall still rounds down.
+        // A shortfall under half a frame rounds up (F140): 50.76 frames are 51.
         clip.trimEnd = CMTimeSubtract(CMTime(value: 51, timescale: 24), CMTime(value: 1, timescale: 100))
+        #expect(project.coveringWholeFrames(clip, in: timeline).endOffset == CMTime(value: 51, timescale: 24))
+        // One over half a frame rounds down: 50.4 frames are 50.
+        clip.trimEnd = CMTimeSubtract(CMTime(value: 51, timescale: 24), CMTime(value: 1, timescale: 40))
         #expect(project.coveringWholeFrames(clip, in: timeline).endOffset == CMTime(value: 50, timescale: 24))
     }
 }

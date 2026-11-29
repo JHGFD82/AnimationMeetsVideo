@@ -71,36 +71,92 @@ extension EditingProject {
         isFrameLocked(clip) ? timeline.frameDuration : CMTime(value: 1, timescale: 20)
     }
 
-    /// `clip` with its end trimmed back to cover a whole number of the
+    /// `clip` with its trailing edge trimmed to cover a whole number of the
     /// timeline's frames, if it has pictures. Sources rarely last a whole
     /// number of frames at the timeline's rate, and a clip that doesn't
     /// ends between two frames, where no neighbor can meet it: placement
     /// rounds the neighbor onto the next frame, leaving a sliver of gap
-    /// and no cut to join with a transition. Under a frame it is left alone.
+    /// and no cut to join with a transition. Under half a frame it is left
+    /// alone.
+    ///
+    /// The number of frames is the nearest, a half frame rounding up, for
+    /// a clip at a steady speed and a ramped one alike, or a frame less when
+    /// the footage runs out first. Its speed still decides which moment of
+    /// the source each frame shows; the count decides how many there are.
+    /// The length is then exactly that many frames (code-review-notes.md,
+    /// F140): a length a hair past a frame ended where an export wrote a
+    /// frame more.
     func coveringWholeFrames(_ clip: TimelineClip, in timeline: Timeline) -> TimelineClip {
         guard isFrameLocked(clip) else { return clip }
-        // A retimed clip's length is found to a few microseconds, so one
-        // meant to be a whole number of frames can come out just short of
-        // it; that is the whole number, not a frame less, unless the
-        // footage runs out first.
         let nearest = timeline.frameAligned(clip.placedDuration, .nearest)
-        let isNearWhole = abs(CMTimeSubtract(clip.placedDuration, nearest).seconds) < Timeline.abutmentTolerance.seconds
-        let lasting = clip.lasting(nearest)
-        let fits = hasEndlessSource(clip) || (sourceDuration(for: clip.source).map { lasting.trimEnd <= $0 && lasting.trimStart >= .zero } ?? true)
-        let length = isNearWhole && fits ? nearest : timeline.frameAligned(clip.placedDuration, .down)
-        guard length > .zero, length != clip.placedDuration else { return clip }
-        return clip.lasting(length)
+        guard nearest > .zero else { return clip }
+        if CMTimeCompare(nearest, clip.placedDuration) == 0 { return clip }
+        let lasting = exactlyLasting(clip, nearest)
+        if fitsFootage(lasting), keepsInPoint(lasting, of: clip) { return lasting }
+        let down = timeline.frameAligned(clip.placedDuration, .down)
+        guard down > .zero else { return clip }
+        return exactlyLasting(clip, down)
+    }
+
+    /// Whether `lasting`, `clip` made longer or shorter, still starts its
+    /// source at `clip`'s in-point or after it. Forwards, a clip rounded up
+    /// a frame plays past its out-point, but its last frame still shows a
+    /// moment before it. Backwards, the trailing edge is the in-point, and
+    /// a frame shows the lower end of its span: rounded up, its last frame
+    /// showed footage from before the in-point, on a scene cut a frame of
+    /// the shot before. A backwards clip rounds down instead.
+    func keepsInPoint(_ lasting: TimelineClip, of clip: TimelineClip) -> Bool {
+        !clip.isReversed || CMTimeCompare(lasting.trimStart, clip.trimStart) >= 0
+    }
+
+    /// Whether `clip`'s trim lies inside its footage.
+    func fitsFootage(_ clip: TimelineClip) -> Bool {
+        hasEndlessSource(clip) || (sourceDuration(for: clip.source).map { clip.trimEnd <= $0 && clip.trimStart >= .zero } ?? true)
+    }
+
+    /// `clip` lasting `length` on the timeline, exactly. A ramp's times are
+    /// kept to 1/240000 s, so the trim its length gives can come back a
+    /// tick off it; the trim's moving end is then nudged by a tick or two
+    /// until the length is `length`.
+    func exactlyLasting(_ clip: TimelineClip, _ length: CMTime) -> TimelineClip {
+        let lasting = clip.lasting(length)
+        guard CMTimeCompare(lasting.placedDuration, length) != 0 else { return lasting }
+        let tick = CMTime(value: 1, timescale: 240_000)
+        for nudge in [1, -1, 2, -2, 3, -3] as [Int32] {
+            var tried = lasting
+            let step = CMTimeMultiply(tick, multiplier: nudge)
+            if clip.isReversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
+            if CMTimeCompare(tried.placedDuration, length) == 0 { return tried }
+        }
+        return lasting
+    }
+
+    /// A clip `alignClipLengthsToFrames` changed: its length before and after.
+    struct LengthAlignment: Equatable, Sendable {
+        var clipID: UUID
+        var before: CMTime
+        var after: CMTime
     }
 
     /// Trims every clip with pictures to whole frames, for projects saved
-    /// before clips were created that way. See `coveringWholeFrames`.
-    mutating func alignClipLengthsToFrames() {
+    /// before clips were created that way, or before retimed lengths were
+    /// exact (F140). See `coveringWholeFrames`. Returns the clips it changed.
+    @discardableResult
+    mutating func alignClipLengthsToFrames() -> [LengthAlignment] {
+        var changed: [LengthAlignment] = []
         for t in timelines.indices {
             let timeline = timelines[t]
             for l in timeline.layers.indices {
-                timelines[t].layers[l].clips = timeline.layers[l].clips.map { coveringWholeFrames($0, in: timeline) }
+                timelines[t].layers[l].clips = timeline.layers[l].clips.map { clip in
+                    let aligned = coveringWholeFrames(clip, in: timeline)
+                    if CMTimeCompare(aligned.placedDuration, clip.placedDuration) != 0 {
+                        changed.append(LengthAlignment(clipID: clip.id, before: clip.placedDuration, after: aligned.placedDuration))
+                    }
+                    return aligned
+                }
             }
         }
+        return changed
     }
 
     /// Puts what is on a timeline back on its frames, after its frame rate
@@ -123,9 +179,16 @@ extension EditingProject {
             layer.clips = layer.clips.map { original in
                 var clip = original
                 if project.isFrameLocked(clip), clip.isRetimed {
-                    // A retimed clip's length follows from its speed, so
-                    // only its start moves.
-                    clip.startOffset = nearest(clip.startOffset)
+                    // Both edges go to the nearest frame, as other clips'
+                    // do, so edges that met still meet, and the length is
+                    // a whole number of the new frames (F140); where the
+                    // footage doesn't reach, the nearest that fits.
+                    let start = nearest(clip.startOffset)
+                    let end = CMTimeMaximum(nearest(clip.endOffset), CMTimeAdd(start, frame))
+                    clip.startOffset = start
+                    let lasting = project.exactlyLasting(clip, CMTimeSubtract(end, start))
+                    clip = project.fitsFootage(lasting) && project.keepsInPoint(lasting, of: clip)
+                        ? lasting : project.coveringWholeFrames(clip, in: timeline)
                 } else if project.isFrameLocked(clip) {
                     let start = nearest(clip.startOffset)
                     var end = CMTimeMaximum(nearest(clip.endOffset), CMTimeAdd(start, frame))

@@ -383,12 +383,15 @@ private func clip(_ frame: Int) -> CMTime { CMTime(value: Int64(frame), timescal
         for (a, b) in zip(clips, clips.dropFirst()) {
             // On the timeline each clip starts where the last ends.
             #expect(abs(b.startOffset.seconds - a.endOffset.seconds) < Timeline.abutmentTolerance.seconds)
-            // In the footage nothing is repeated, and less than one timeline
-            // frame at most is left out where a scene's end was trimmed back
-            // to a whole frame.
+            // A scene's clip is the nearest whole number of frames (F140),
+            // so its trim may end up to half a timeline frame past the
+            // scene or short of it; its last frame still shows its own
+            // scene, never the next one's first.
             let skipped = (b.trimStart - a.trimEnd).seconds
-            #expect(skipped >= -1e-9)
-            #expect(skipped < frame + 1e-9)
+            #expect(skipped > -frame / 2 - 1e-9)
+            #expect(skipped < frame / 2 + 1e-9)
+            let lastShown = a.trimStart.seconds + a.placedDuration.seconds - frame
+            #expect(lastShown < b.trimStart.seconds)
             // Every clip is a whole number of timeline frames.
             let frames = a.placedDuration.seconds / frame
             #expect(abs(frames - frames.rounded()) < 1e-6)
