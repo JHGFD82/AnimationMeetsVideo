@@ -288,7 +288,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
 | F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
 | F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
-| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | open | probe `ExportStallReproTests`: 26 of 360 reads of a −37.5% export stall; without its 667 ns empty edits 0 of 300 | blocking |
+| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: an extra 21 µs frame; check still alone) | `4a3055fa` · fails without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
@@ -1484,11 +1484,23 @@ and no extra piece. Taking out the extra piece left the stalls (14 of
 180), as did drawing it and the last frame (9 of 180); taking out the
 empty edits as well did away with them (0 of 300, both −37.5% cases).
 A passed-through track with sub-microsecond empty edits between its
-pieces is what stalls the read. *Next:* place each backwards piece's
-read on a timescale its scaling to a frame keeps exact (the source
-track's own, as at −50%), so no empty edit is left; check F137's nudge
-still holds with `FrameIdentityTests`; then run the check beside the
-suite again. Until then the check runs alone.
+pieces is what stalls the read.
+*Fixed (`4a3055fa`):* a backwards piece's read starts on 1/240000 s
+(`reversedPieceTimescale`), a multiple of 48 000 and of the common frame
+rates, so each stretched piece is exactly a frame; the moment read moves
+by at most 2 µs. Of the 43 cases' export compositions none now has an
+empty edit (two had 112 each). `FrameIdentityTests` passes alone (twice)
+and beside the whole suite under added load (three runs, no stall; two
+of them failed on `ViewerFramingRedrawTests` and `BeatDetectorTests`,
+which hold no retimed clip and pass alone). The probe's −37.5% exports
+stalled in none of 360 reads, against 26 before. `BackwardsPieceTests`
+checks the pieces meet and fails without the change. *Left:* the extra
+20.8 µs piece past a −37.5% clip's last frame is still placed, so an
+export of it ends with one more frame than the timeline holds, the
+clip's own picture for 21 µs; cancelling a stalled read crashes the
+process (above), which matters if another cause stalls one; and the
+check still runs alone (`FRAME_IDENTITY`), to be put back in the suite
+once more whole-suite runs show no stall.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
