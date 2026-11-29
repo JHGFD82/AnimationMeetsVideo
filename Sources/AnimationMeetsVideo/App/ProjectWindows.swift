@@ -207,12 +207,36 @@ final class ProjectWindows {
     /// only once the draft panels and save questions have let the app
     /// quit, so a Keep Editing or Cancel keeps them and their queue
     /// running; quitting waits for them to delete their partial files.
+    ///
+    /// Takes recording are asked about after exports; going ahead stops
+    /// each and puts it on its timeline before the save questions, so it is
+    /// saved rather than left in the temporary folder (code-review-notes.md,
+    /// F133).
     func shouldTerminate() -> NSApplication.TerminateReply {
         guard ExportWindow.confirmStopping(ExportWindow.runningAnywhere, because: "Quitting") else { return .terminateCancel }
+        let takes = TakesUnderWay.anywhere
+        guard TakesUnderWay.confirmStopping(takes, because: "Quitting") else { return .terminateCancel }
         // Beat Match and the motion designer ask about their drafts first.
         guard DraftPanelPresentation.confirmQuitting() else { return .terminateCancel }
         // Windows aren't sure to close on the way out.
         for session in sessions { session.viewMemory.save(for: session.project) }
+        if !takes.isEmpty {
+            isTerminating = true
+            Task {
+                await TakesUnderWay.stopAndKeep(takes)
+                for session in sessions where session.hasUnsavedChanges && session.projectURL != nil {
+                    let question = "Save changes to \u{201C}\(session.project.name)\u{201D} before quitting?"
+                    guard await session.settleUnsavedChanges(asking: question) else {
+                        isTerminating = false
+                        NSApp.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                }
+                await ExportWindow.stopEverythingAndWait()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
         let unsaved = sessions.filter { $0.hasUnsavedChanges && $0.projectURL != nil }
         isTerminating = true
         guard !unsaved.isEmpty else {

@@ -49,7 +49,18 @@ struct TimelineWindow: View {
             .background(WindowCloseGuard { window in
                 let exports = ExportWindow.running(in: window)
                 guard ExportWindow.confirmStopping(exports, because: "Closing the window") else { return false }
+                // A take recording here is kept before the window goes
+                // (code-review-notes.md, F133); the project stays open.
+                let takes = TakesUnderWay.recording(in: window)
+                guard TakesUnderWay.confirmStopping(takes, because: "Closing the window") else { return false }
                 ExportWindow.stopExports(exports)
+                guard takes.isEmpty else {
+                    Task {
+                        await TakesUnderWay.stopAndKeep(takes)
+                        window.close()
+                    }
+                    return false
+                }
                 return true
             })
             .navigationTitle(title(in: session, ref: ref))

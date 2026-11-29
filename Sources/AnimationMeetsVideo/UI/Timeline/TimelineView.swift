@@ -45,6 +45,11 @@ struct TimelineView: View {
     @State var recordingTimelineID: UUID?
     /// A stopped take is being kept and imported: no new one starts yet.
     @State var isSavingTake = false
+    /// The take recording now, as closing and quitting find it
+    /// (`TakesUnderWay`).
+    @State var takeUnderWay: TakesUnderWay.Take?
+    /// The window this timeline is in, for closing it to find its take.
+    @State var hostWindow = WeakWindow()
 
     /// The zoom, the scroll and their edges, which only the tracks follow
     /// (see `TimelineViewportModel`).
@@ -464,6 +469,7 @@ struct TimelineView: View {
         }
         .padding(.top, topPadding)
         .background(KeyPressMonitor(handler: handleKey))
+        .background(WindowReader { [hostWindow] in hostWindow.window = $0 })
         // The Timeline menu rests while a song is beat matched, or clips
         // are in the motion designer.
         .focusedSceneValueUnlessDrafting(\.timelineActions, actions)

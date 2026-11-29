@@ -520,7 +520,12 @@ a build of the app whose microphone permission it holds for an earlier
 copy, as each ad-hoc-signed build is (turning the app off and on in
 Privacy & Security › Microphone, or `tccutil reset Microphone
 com.jhgfd.animationmeetsvideo`, has it asked again). A take stopped
-with nothing in it says the same. While a stopped
+with nothing in it says the same. Closing the timeline's window or
+its project, or quitting, while a take records asks first: **Keep
+Recording**, or **Stop and Keep Take**, which stops it as Stop would and
+puts it on its timeline before the save question, so it is saved with
+the project; the take records into the temporary folder until then
+(`TakesUnderWay`). While a stopped
 take is saved it says **Saving take…** and Record waits; if saving
 fails, the popover opens again to say why. Both choices are remembered
 in the app's defaults.

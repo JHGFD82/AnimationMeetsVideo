@@ -16,6 +16,11 @@ extension TimelineView {
         Task {
             do {
                 try await recorder.start(source, player: playback.player, from: playhead, playing: playing)
+                // Closing the window or project, or quitting, asks about
+                // it and keeps it (code-review-notes.md, F133).
+                takeUnderWay = TakesUnderWay.began(window: hostWindow.window, packageURL: renderer?.packageURL) {
+                    await stopAndKeepTake()
+                }
             } catch {
                 playback.loop.isSuspended = false
                 playback.holdsSkimming = false
@@ -29,6 +34,15 @@ extension TimelineView {
     /// started in, even if another is open now. A failure opens the
     /// popover again to say why, as it may have been closed meanwhile.
     func stopRecording() {
+        Task { await stopAndKeepTake() }
+    }
+
+    /// `stopRecording`, returning once the take is on its timeline, or
+    /// kept beside it when that failed: what closing and quitting wait for.
+    func stopAndKeepTake() async {
+        guard recorder.isRecording else { return }
+        if let takeUnderWay { TakesUnderWay.ended(takeUnderWay) }
+        takeUnderWay = nil
         let take: AudioRecorder.Take
         let timelineID = recordingTimelineID ?? timelineID
         recordingTimelineID = nil
@@ -43,17 +57,15 @@ extension TimelineView {
         // Where the package is now, followed if it was moved (F123).
         let packageURL = ProjectSession.packageNow(renderer?.packageURL)
         isSavingTake = true
-        Task {
-            defer { isSavingTake = false }
-            do {
-                let url = try await AudioRecorder.keep(take.url, packageURL: packageURL)
-                var clip = try await MediaImporter.importClip(at: url, packageURL: packageURL)
-                clip.name = url.deletingPathExtension().lastPathComponent
-                host.dispatch(.editProject { $0.addRecording(clip, at: take.start, in: timelineID) })
-                showingRecord = false
-            } catch {
-                failRecording(error)
-            }
+        defer { isSavingTake = false }
+        do {
+            let url = try await AudioRecorder.keep(take.url, packageURL: packageURL)
+            var clip = try await MediaImporter.importClip(at: url, packageURL: packageURL)
+            clip.name = url.deletingPathExtension().lastPathComponent
+            host.dispatch(.editProject { $0.addRecording(clip, at: take.start, in: timelineID) })
+            showingRecord = false
+        } catch {
+            failRecording(error)
         }
     }
 

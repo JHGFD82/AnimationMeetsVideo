@@ -170,9 +170,29 @@ struct ProjectWindow: View {
     /// screen, so it is asked after saying no, and the window closed again
     /// once settled. Exports stop only once the window is sure to close,
     /// so cancelling the save question keeps them and their queue going.
+    ///
+    /// A take recording in any of the project's timelines is asked about
+    /// too; going ahead stops it and puts it on its timeline before the
+    /// save question, so it is saved with the project rather than left in
+    /// the temporary folder (code-review-notes.md, F133).
     private func shouldClose(_ window: NSWindow) -> Bool {
         let exports = ExportWindow.running(in: window, packageURL: session.projectURL)
         guard ExportWindow.confirmStopping(exports, because: "Closing the project") else { return false }
+        let takes = TakesUnderWay.recording(in: window, packageURL: session.projectURL)
+        guard TakesUnderWay.confirmStopping(takes, because: "Closing the project") else { return false }
+        if !takes.isEmpty {
+            Task {
+                await TakesUnderWay.stopAndKeep(takes)
+                if session.hasUnsavedChanges, session.projectURL != nil {
+                    let question = "Save changes to \u{201C}\(session.project.name)\u{201D} before closing?"
+                    guard await session.settleUnsavedChanges(asking: question) else { return }
+                }
+                ExportWindow.stopExports(ExportWindow.running(in: window, packageURL: session.projectURL))
+                session.closeConfirmed = true
+                window.close()
+            }
+            return false
+        }
         guard session.hasUnsavedChanges, session.projectURL != nil, !session.closeConfirmed else {
             ExportWindow.stopExports(exports)
             return true
