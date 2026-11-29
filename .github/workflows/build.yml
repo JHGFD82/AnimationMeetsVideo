@@ -50,6 +50,13 @@ jobs:
       # pass on its exit status, and samples the test process if it hangs.
       - name: Test
         run: MIN_TESTS=2700 LOG_DIR=build/test-logs scripts/run-tests.sh --experimental-maximum-parallelization-width 8
+      # Which source frame each timeline frame shows (docs/timeline.md),
+      # alone: beside the rest of the suite its composition reads have
+      # stalled (code-review-notes.md, F138). Required to have run, so
+      # the gate can't skip it quietly.
+      - name: Check frame identity
+        if: always()
+        run: FRAME_IDENTITY=1 REQUIRED_SUITES=FrameIdentityTests STALL_SECONDS=180 LOG_DIR=build/test-logs scripts/run-tests.sh --filter FrameIdentityTests
       - name: Upload the test logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

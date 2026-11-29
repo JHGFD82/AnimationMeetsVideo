@@ -57,8 +57,9 @@ Follow Google's change-description conventions for every commit.
 - Which source frame each timeline frame shows is checked by
   `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
   (about 45 s): beside the whole suite its composition reads have
-  stalled (`docs/code-review-notes.md`, F138). Run it after a change to
-  how clips are placed, retimed or read.
+  stalled (`docs/code-review-notes.md`, F138). CI runs it alone after
+  the suite; run it yourself after a change to how clips are placed,
+  retimed or read, since the pre-commit hook's whole-suite run skips it.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.
