@@ -5,8 +5,10 @@ Status: **review notes** for the first pass of
 reviewed (phase 1 only in part), phases 4 and 5 are being reviewed, and
 the plan's stabilization checkpoint is partial: B and D are done, C is
 done but for F4's hang, which hasn't recurred to be captured, and A has
-no open path to lost work left but waits on the owner for F73, what a
-backup off APFS promises (D12; F72's stems, F123 and F127 since fixed);
+one open path to lost work, found in phase 6 (F133, a take recording
+when its project closes or the app quits), and waits on the owner for
+F73, what a backup off APFS promises (D12; F72's stems, F123 and F127
+since fixed);
 the owner's
 decisions D3 to D9 are recorded and built (F55, F89, F90), but for
 release gates that wait for phase 12, and D10 to D12 wait on the owner;
@@ -100,10 +102,10 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59–F62, F124, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 waits on D11) |
 | Owner's decisions D3–D12 | D3–D9 done but for release gates; D10 to D12 open | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8; D10 (the scripts helper shared between runs), D11 (confined code reading metadata) and D12 (what a backup promises off APFS) wait on the owner | F60, F73, F121, F124 |
-| Stabilization checkpoint | Partial | A: no open path to lost work; F73 waits on D12, and A isn't done until it is settled. C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. B and D done | F4, F73 |
+| Stabilization checkpoint | Partial | A: one open path to lost work (F133, found in phase 6), and F73 waits on D12; A isn't done until both are settled. C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. B and D done | F4, F73, F133 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed; F73 blocks a release until D12 is decided and built | F69, F70, F73, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); no frame-identity check over mixed rates, VFR, ramps and reverse (F119) | F114–F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite is met: checkpoint A is open for F73 (D12) and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, and Thread Sanitizer over the playback, rendering, analysis and export suites. Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation of each kind of long work, F5's load-sensitive audio tests, and F131's crash | F129, F131 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite is met: checkpoint A is open for F73 (D12) and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders now, F132; a recording not, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash | F129, F131, F133 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -121,6 +123,9 @@ From the plan's checkpoint, with the findings each part covers.
   edited another open project with a Timeline window in front); F123
   (writes in the moments after a move); F127 (backups cut off left
   hidden copies of the media). *Open, so A isn't done:*
+  - F133 (found in phase 6): a take recording when its project closes
+    or the app quits stays in the temporary folder, unplaced and
+    unmentioned; read, not yet tried on screen.
   - F73: not a loss by itself. Off APFS, backups copy all of `Media/`
     every 15 minutes and saves wait behind the copy (a save waited
     1.7 s behind a backup of 1 GB, on the best case for such a disk),
@@ -289,6 +294,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
+| F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
+| F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | open | | blocking |
 | F131 | AudioToolbox crashed in a tap's process callback, once | 6 | crash | 2 | reproduced (once, under the sanitizer) | open | probe `TappedItemSwapStress`: 2,400 swaps, no crash | nonblocking |
 
 ## Open findings: detail and next action
@@ -1338,6 +1345,46 @@ reproduced outside the sanitizer, which also crashed in its own
 allocator in a later run. *Gate proposed nonblocking:* seen once, under
 instrumentation, inside Apple's code. Kept open, with the stress test
 to run again in phase 9's profiling and on the signed app (phase 12).
+
+**F132 — *(fixed in `7075fa0a`)* A closed project's analysis and
+renders run on, unlocked.** *Expected (plan, "Cancellation"):* closing
+a project stops its long work. *Observed (reproduced):*
+`ProjectSession.close` released the lock and stopped the file watch
+only. The analysis worker loops `while let self`, and the render
+scheduler's `await self?.work()`, each holding its owner for the whole
+loop, so every asset still queued was analyzed, and every pending
+stretch rendered, after the window had gone, each written into a
+package no longer locked. Severity 3: the results are the same data,
+written through the package coordinator, but another window or Mac can
+open the package meanwhile, and the work can go on for as long as a
+season of episodes takes to analyze. *Fixed:* `close` resets the
+analysis before releasing the lock; the editor lets go of its
+renderer's package as it disappears, which stops renders and viewer
+copies. *Tested:* a session closed with one asset's scoring held and
+another queued scores and writes nothing more (it failed before); the
+scheduler stops a render under way when its package is let go. The
+view's call isn't tested. *Not covered, recorded:* a script run is the
+app-wide `ScriptRunner.shared`'s and goes on after its project closes,
+its edits landing on a closed session (nothing lost; scripts are
+unconfined by design); and F133.
+
+**F133 — A take recording when its project closes or the app quits is
+left in the temporary folder.** *Expected:* a take is never lost
+(F9, F80). *Observed (read, not tried):* the recorder is `TimelineView`
+state (`TimelineView.swift:40`) writing to `Recording-<UUID>.caf` in
+the temporary folder (`AudioRecorder.swift:38`) until Stop moves it
+into the project (`AudioRecorder.keep`). Nothing on the close or quit
+paths looks at it: `ProjectWindows.shouldTerminate` asks about
+exports, draft panels and unsaved edits only, and the timeline's
+`onDisappear` doesn't stop it. So a take under way when the window
+closes or the app quits stays in the temporary folder, unplaced and
+unmentioned. Severity 1, as F80. *Next:* try it in the running app;
+then ask before closing or quitting while a take records, as exports
+are asked about (`ExportWindow.confirmStopping`), and on going ahead
+stop and keep the take where `AudioRecorder.keep` puts it. Not fixed
+blind: stopping the take whenever the timeline view disappears could
+cut off takes meant to go on across timeline switches
+(`recordingTimelineID`).
 
 *Thread Sanitizer, and what it can't see.* The first run reported one
 race: `TapContext.prepare` writes on the reader's thread and
