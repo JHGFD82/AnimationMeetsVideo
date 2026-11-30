@@ -120,7 +120,7 @@ enum ScriptActions {
         switch await runner.run(request, named: name, on: ScriptTarget(session: session)) {
         case .failed(let failure) where !failure.wasStopped:
             // Its traceback is in the console.
-            ScriptConsoleWindow.shared.show()
+            ScriptConsolePopover.shared.show()
             AccessibilityNotification.Announcement("\u{201C}\(name)\u{201D} stopped with an error. \(failure.summary)").post()
         case .couldNotRun(let reason):
             showProblem("Couldn't Run \u{201C}\(name)\u{201D}", reason)

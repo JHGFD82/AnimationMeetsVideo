@@ -380,6 +380,11 @@ struct TimelineEditorSurface<Library: View>: View {
                 .editorAnimation(Design.Motion.panel, value: showsMeter)
             }
         }
+        // While the Keyframe Designer is open, its card stands along the
+        // bottom and the rest of the editor is dimmed and takes no input,
+        // as for the motion designer (see `EditorView`).
+        .disabled(graphs.designerCard != nil)
+        .overlay { DraftCardStage(card: graphs.designerCard) }
         .environment(graphs)
         .environment(activePanel)
         .environment(nestedPreviews)

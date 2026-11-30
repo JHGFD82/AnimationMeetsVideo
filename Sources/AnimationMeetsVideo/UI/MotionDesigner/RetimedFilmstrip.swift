@@ -39,7 +39,7 @@ struct RetimedFilmstrip: View {
         .clipped()
         .background(Design.Surface.sunken.color)
         // A sheet over the panel takes a move's or trim's release.
-        .onDraftPanelSheet { if session.isDragging { session.cancelDrag() } }
+        .onDraftCardSheet { if session.isDragging { session.cancelDrag() } }
     }
 
     @ViewBuilder

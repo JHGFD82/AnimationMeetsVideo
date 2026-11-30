@@ -30,10 +30,11 @@ enum TextEditEnding {
     }
 
     /// Before the window handles a press: one outside the text being
-    /// edited ends the edit. A window under a sheet takes no clicks
-    /// (`WindowInputBlock`), so its edit stays.
+    /// edited ends the edit. A window under a sheet, or the part of one
+    /// under a draft card, takes no clicks (`WindowInputBlock`), so its
+    /// edit stays.
     static func pressed(_ event: NSEvent) {
-        guard let window = event.window, !WindowInputBlock.isBlocked(window),
+        guard let window = event.window, !WindowInputBlock.keeps(press: event),
               let editing = editedView(in: window) else { return }
         // Hit-tested, not compared with frames: SwiftUI's AppKit views can
         // span more than they draw.

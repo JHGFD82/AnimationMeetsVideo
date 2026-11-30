@@ -8,64 +8,90 @@ extension EnvironmentValues {
     @Entry var scriptWindow: ScriptWindowState?
 }
 
-/// The Python Console's floating panel (Scripts > Python Console): output
-/// above, one input line below. Each line entered is a run of its own on
-/// the project in the front window, its own or a timeline window, so each
-/// is an undo step when it changed something; names set on one line are
-/// there on the next. The title names that project. What scripts print,
-/// and their tracebacks, come here too.
+/// The Python Console (Scripts > Python Console, or the console button in
+/// the editor's header): output above, one input line below, in a popover
+/// drawn in the editor window under that button (`WindowPopover`), not a
+/// window of its own, so sharing the window's screen shows it. There is
+/// one console for the app; it shows in the window of the project its
+/// lines run on, the one in front, and moves with it to another project's
+/// window brought forward. Each line entered is a run of its own on that
+/// project, so each is an undo step when it changed something; names set
+/// on one line are there on the next. The title names that project. What
+/// scripts print, and their tracebacks, come here too. It stays open
+/// until closed, so a script's output is there to read.
 @MainActor
-final class ScriptConsoleWindow {
-    static let shared = ScriptConsoleWindow()
+@Observable
+final class ScriptConsolePopover {
+    static let shared = ScriptConsolePopover()
 
-    private var panel: NSPanel?
-    private var closeWatcher: ConsoleCloseWatcher?
-    private var mainWindowObservers: [NSObjectProtocol] = []
+    /// The editor window it shows in; nil while closed.
+    private(set) var window: ObjectIdentifier?
     /// The project the last line ran on, so a line on another says so.
-    weak var lastProject: ProjectSession?
+    @ObservationIgnored weak var lastProject: ProjectSession?
+    /// The editor windows that can show it, each drawing it while it is
+    /// theirs.
+    @ObservationIgnored private var hosts: [ObjectIdentifier: () -> NSWindow?] = [:]
+    @ObservationIgnored private var mainObserver: NSObjectProtocol?
 
-    var isOpen: Bool { panel != nil }
+    var isOpen: Bool { window != nil }
 
-    /// Opens the panel, or brings it to the front.
-    func show() {
-        UserDefaults.standard.set(true, forKey: Preferences.showsScriptConsole)
-        if let panel {
-            panel.makeKeyAndOrderFront(nil)
-            return
-        }
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 380),
-            styleMask: [.titled, .closable, .resizable, .utilityWindow],
-            backing: .buffered,
-            defer: false
-        )
-        panel.title = Self.title(for: ProjectWindows.shared.frontProject)
-        panel.isFloatingPanel = true
-        panel.becomesKeyOnlyIfNeeded = false
-        panel.hidesOnDeactivate = true
-        panel.isReleasedWhenClosed = false
-        panel.appearance = NSAppearance(named: .darkAqua)
-        panel.minSize = NSSize(width: 360, height: 200)
-        panel.contentView = NSHostingView(rootView: ScriptConsole(transcript: .shared, runner: .shared))
-        let watcher = ConsoleCloseWatcher { [weak self] in self?.didClose() }
-        panel.delegate = watcher
-        panel.center()
-        panel.setFrameAutosaveName("PythonConsole")
-        self.panel = panel
-        closeWatcher = watcher
-        // The title follows the window in front, so it always names the
-        // project a line would run on.
-        mainWindowObservers = [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateTitle() }
+    init() {
+        // It follows the window in front, so it is always in the window of
+        // the project a line would run on.
+        mainObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] note in
+            guard let window = note.object as? NSWindow else { return }
+            let id = ObjectIdentifier(window)
+            MainActor.assumeIsolated {
+                guard let self, self.isOpen else { return }
+                if self.hosts[id] != nil, self.window != id { self.window = id }
             }
         }
-        panel.makeKeyAndOrderFront(nil)
     }
 
-    /// Names the project in front in the title.
-    func updateTitle() {
-        panel?.title = Self.title(for: ProjectWindows.shared.frontProject)
+    /// An editor window that can show the console, while it is open.
+    func register(_ window: NSWindow) {
+        hosts[ObjectIdentifier(window)] = { [weak window] in window }
+    }
+
+    func unregister(_ window: NSWindow) {
+        let id = ObjectIdentifier(window)
+        hosts.removeValue(forKey: id)
+        // Moves to another project's window, if one is open.
+        if self.window == id { self.window = frontHost() }
+    }
+
+    /// Opens it in the window in front, or moves it there.
+    func show() {
+        UserDefaults.standard.set(true, forKey: Preferences.showsScriptConsole)
+        guard let host = frontHost() else {
+            RefusalNotice.shared.tell("Open a project to use the Python Console.")
+            return
+        }
+        window = host
+    }
+
+    /// The console button: opens it in `window`, or closes it there.
+    func toggle(in window: NSWindow?) {
+        guard let window else { return }
+        let id = ObjectIdentifier(window)
+        if self.window == id { return close() }
+        register(window)
+        UserDefaults.standard.set(true, forKey: Preferences.showsScriptConsole)
+        self.window = id
+    }
+
+    func close() {
+        UserDefaults.standard.set(false, forKey: Preferences.showsScriptConsole)
+        window = nil
+    }
+
+    /// The editor window in front, else any that can show it.
+    private func frontHost() -> ObjectIdentifier? {
+        for candidate in [NSApp.mainWindow, NSApp.keyWindow].compactMap({ $0 }) {
+            let id = ObjectIdentifier(candidate)
+            if hosts[id] != nil { return id }
+        }
+        return hosts.first { $0.value() != nil }?.key
     }
 
     static func title(for front: ProjectWindows.FrontProject) -> String {
@@ -73,39 +99,15 @@ final class ScriptConsoleWindow {
         return "Python Console \u{2014} \(name)"
     }
 
-    func close() {
-        panel?.close()
-    }
-
-    private func didClose() {
-        UserDefaults.standard.set(false, forKey: Preferences.showsScriptConsole)
-        panel = nil
-        closeWatcher = nil
-        for observer in mainWindowObservers { NotificationCenter.default.removeObserver(observer) }
-        mainWindowObservers = []
-    }
-
     /// Why a line can't run on any project, or nil with the project it runs
     /// on: the one whose window, its own or a timeline window, is the main
-    /// window, which it stays while the console has the keyboard.
+    /// window.
     static func problem(with front: ProjectWindows.FrontProject) -> String? {
         switch front {
         case .project: nil
         case .none: "Open a project to run Python on it."
         case .unclear: "More than one project is open and the window in front is none of theirs. Click a window of the project to run it on, then press Return again."
         }
-    }
-}
-
-private final class ConsoleCloseWatcher: NSObject, NSWindowDelegate {
-    private let onClose: @MainActor () -> Void
-
-    init(onClose: @escaping @MainActor () -> Void) {
-        self.onClose = onClose
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        MainActor.assumeIsolated { onClose() }
     }
 }
 
@@ -172,17 +174,16 @@ struct ScriptConsole: View {
         // none to tell, the line stays to run again once one is chosen.
         let front = ProjectWindows.shared.frontProject
         guard case .project(let session) = front else {
-            let problem = ScriptConsoleWindow.problem(with: front) ?? ""
+            let problem = ScriptConsolePopover.problem(with: front) ?? ""
             transcript.append(.problem(problem))
             AccessibilityNotification.Announcement(problem).post()
             return
         }
-        let console = ScriptConsoleWindow.shared
+        let console = ScriptConsolePopover.shared
         if console.lastProject !== session, let name = session.displayName {
             transcript.append(.note("On \u{201C}\(name)\u{201D}"))
         }
         console.lastProject = session
-        console.updateTitle()
         transcript.append(.input(code))
         line = ""
         historyIndex = nil

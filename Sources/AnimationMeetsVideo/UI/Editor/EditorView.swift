@@ -43,7 +43,7 @@ struct EditorView: View {
     @State private var renderer = RenderScheduler()
     @State private var beatMatch = BeatMatchController()
     @State private var motionDesign = MotionDesignController()
-    @State private var tapeScrubber = TapeScrubberWindow()
+    @State private var tapeScrubber = TapeScrubber()
     /// The floating panel that splits and merges the scenes picked in the
     /// browser.
     @State private var sceneSplitter = SceneSplitter()
@@ -155,6 +155,8 @@ struct EditorView: View {
                 )
                 .equatable()
                 .grooved(.trailing)
+                // What the scene splitter's popover points at.
+                .windowPopoverSource(.sceneSplitter)
             }
             .environment(renderer)
             .environment(skim)
@@ -164,26 +166,18 @@ struct EditorView: View {
             .environment(\.timelineViewMemory, viewMemory)
         }
         // While a song is beat matched, or clips are in the motion
-        // designer, the editor is dimmed and takes no clicks; a click on it
-        // brings the panel back (the chip's button only reads as one: the
-        // click is the block's). It stays readable, and the timeline can
-        // still be scrolled and zoomed to look along it
-        // (`WindowInputBlock.lookingEvents`).
+        // designer, its card stands along the bottom of the window and the
+        // rest of the editor is dimmed and takes no clicks; a click on it
+        // gives the card the keyboard. It stays readable, and the timeline
+        // can still be scrolled and zoomed to look along it
+        // (`WindowInputBlock.lookingEvents`). Drawn in this window, not one
+        // of its own, so a screen share of the window shows it.
         .disabled(beatMatch.isActive || motionDesign.isActive)
-        .overlay {
-            if beatMatch.isActive || motionDesign.isActive {
-                let name = beatMatch.isActive ? "Beat Match" : "The Motion Designer"
-                let bringToFront = { beatMatch.isActive ? beatMatch.bringToFront() : motionDesign.bringToFront() }
-                Color.black.opacity(0.32)
-                    .contentShape(Rectangle())
-                    .onTapGesture { bringToFront() }
-                    .overlay(alignment: .top) { DraftPanelChip(name: name, bringToFront: bringToFront) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(name) is open")
-                    .accessibilityHint("Bring its panel to the front")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { bringToFront() }
-            }
+        .overlay { DraftCardStage(card: beatMatch.card ?? motionDesign.card) }
+        // The scene splitter and the Python Console, drawn in this window
+        // beside what they point at.
+        .overlayPreferenceValue(WindowPopoverAnchors.self) { anchors in
+            EditorPopovers(anchors: anchors, splitter: sceneSplitter)
         }
         // Why something just asked for wasn't done, under the header.
         .overlay(alignment: .top) {
@@ -192,7 +186,7 @@ struct EditorView: View {
                 .padding(.horizontal, Design.Space.sheet)
         }
         // The pointer is kept out meanwhile (`WindowInputBlock`); a skim
-        // under way when the panel opened stops with it.
+        // under way when the card opened stops with it.
         .onChange(of: beatMatch.isActive || motionDesign.isActive) { _, blocked in
             guard blocked else { return }
             skim.end()
@@ -213,7 +207,8 @@ struct EditorView: View {
         .preferredColorScheme(.dark)
         .tint(Design.accent)
         .environment(\.projectHistory, history)
-        .focusedSceneValue(\.showTapeScrubber, TapeScrubberOpener { [tapeScrubber, playback] in tapeScrubber.show(playback: playback) })
+        .environment(tapeScrubber)
+        .focusedSceneValue(\.showTapeScrubber, TapeScrubberOpener { [canvasState] in canvasState.pick(.tape) })
         // The tape scrubber plays only the Main timeline.
         .onChange(of: activeTimeline.wrappedValue == project.rootTimelineID, initial: true) { _, isMain in
             tapeScrubber.isMainTimeline = isMain
@@ -236,7 +231,6 @@ struct EditorView: View {
             // A color picker left open mustn't go on recoloring a project
             // no longer on screen.
             BarColorPanel.shared.end()
-            tapeScrubber.close()
             sceneSplitter.close()
             usesFinder.close()
             // An export of a project whose window is gone stops with it,
@@ -478,27 +472,3 @@ final class ProjectAccess {
         })
     }
 }
-
-/// Says over the dimmed editor which panel is open and why it takes no
-/// clicks, with a button to go back to it.
-private struct DraftPanelChip: View {
-    let name: String
-    let bringToFront: () -> Void
-
-    var body: some View {
-        HStack(spacing: Design.Space.step) {
-            Text("\(name) is open. Scroll and zoom the timeline to look along it; editing waits until the panel closes.")
-                .font(Design.Typeface.label)
-                .foregroundStyle(Design.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Go to Panel", action: bringToFront)
-                .controlSize(.small)
-        }
-        .padding(.horizontal, Design.Space.group)
-        .padding(.vertical, Design.Space.close)
-        .frame(maxWidth: 560)
-        .floatingSurface(radius: Design.Radius.panel)
-        .padding(.top, 52)
-    }
-}
-

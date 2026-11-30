@@ -3,9 +3,10 @@ import CoreMedia
 import Observation
 import SwiftUI
 
-/// Opens the motion designer on a selection of clips. While it is open the
-/// editor is darkened and takes no input (`isActive`); clicking it brings
-/// the panel back. The panel has its own undo, and each change it makes
+/// Opens the motion designer on a selection of clips, in a card along the
+/// bottom of the editor window (`DraftCard`). While it is open the rest of
+/// the editor is darkened and takes no input (`isActive`); clicking it
+/// gives the card the keyboard. The card has its own undo, and each change it makes
 /// reaches the project at once, so the timeline follows and the editor's
 /// player plays it; the editor's history holds them back meanwhile.
 /// **Done** keeps them, as one undo step, and **Cancel** (or closing the
@@ -44,7 +45,9 @@ final class MotionDesignController {
     /// reach: its scene.
     @ObservationIgnored var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
 
-    @ObservationIgnored private var presentation: DraftPanelPresentation?
+    /// The card the designer works in, while it is open, which the editor
+    /// draws.
+    private(set) var card: DraftCard?
 
     /// Opens the panel on the clips with these IDs, or says why it can't.
     func open(clips ids: Set<UUID>, in timelineID: UUID, of project: EditingProject) {
@@ -69,9 +72,16 @@ final class MotionDesignController {
 
         let names = run.pieces.compactMap { project.resolvedInfo(for: $0.clip.source)?.name }
         let title = names.count == 1 ? "Motion Designer: \(names[0])" : "Motion Designer: \(names.count) Clips"
-        presentation = DraftPanelPresentation(
-            title: title, size: NSSize(width: 1120, height: 560),
-            minimum: NSSize(width: 860, height: 420), undo: session.undoManager, over: editorWindow,
+        let card = DraftCard(
+            title: title, name: "Motion Designer", defaultHeight: 480, minimumHeight: 420,
+            heightKey: Preferences.motionDesignerCardHeight,
+            undo: DraftUndo(
+                manager: session.undoManager,
+                canUndo: { [weak session] in session?.canUndo ?? false },
+                canRedo: { [weak session] in session?.canRedo ?? false },
+                undo: { [weak session] in session?.undo() },
+                redo: { [weak session] in session?.redo() }
+            ),
             content: MotionDesignView(
                 session: session,
                 onDone: { [weak self] in self?.done() },
@@ -79,20 +89,20 @@ final class MotionDesignController {
             ),
             onClose: { [weak self] in self?.requestClose() }
         )
-        presentation?.onQuit = { [weak self] in self?.closeForQuitting() ?? true }
-        presentation?.onHide = { [weak session] in session?.playback.player.pause() }
+        card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }
+        self.card = card
     }
 
     /// Before the app quits, which would save the retiming already in the
     /// project: asks whether to keep it or put the clips back, and closes;
     /// false to stay open.
     private func closeForQuitting() -> Bool {
-        guard let session, let presentation else { return true }
+        guard let session, let card else { return true }
         guard session.isChanged else {
             tearDown()
             return true
         }
-        presentation.bringToFront()
+        card.window?.makeKeyAndOrderFront(nil)
         let alert = NSAlert()
         alert.messageText = "Keep your retiming before quitting?"
         alert.informativeText = "The motion designer is still open. Discarding puts the clips back as they were before it opened."
@@ -149,8 +159,9 @@ final class MotionDesignController {
         if !session.run.pieces.allSatisfy({ present.contains($0.id) }) { discardAndClose() }
     }
 
+    /// Gives the card the keyboard.
     func bringToFront() {
-        presentation?.bringToFront()
+        card?.focus()
     }
 
     /// Keeps the changes, already in the project, and closes.
@@ -161,9 +172,9 @@ final class MotionDesignController {
     /// Cancel and the close button: closes, asking first when the draft
     /// differs from the project.
     func requestClose() {
-        guard let session, let presentation else { return }
+        guard let session, let card else { return }
         guard session.isChanged else { return tearDown() }
-        presentation.askToDiscard(
+        card.askToDiscard(
             "Discard your retiming?",
             detail: "The clips go back to how they were before the motion designer opened."
         ) { [weak self] in self?.revertAndClose() }
@@ -196,8 +207,8 @@ final class MotionDesignController {
         }
         session?.end()
         session = nil
-        presentation?.end()
-        presentation = nil
+        card?.end()
+        card = nil
     }
 
     /// Writes the run's clips, as the owner of their lock.

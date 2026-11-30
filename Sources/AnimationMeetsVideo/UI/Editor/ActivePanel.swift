@@ -97,7 +97,7 @@ struct ActivePanelMonitor: NSViewRepresentable {
         }
 
         private func handle(_ event: NSEvent) {
-            guard let window, event.window === window, !WindowInputBlock.isBlocked(window),
+            guard let window, event.window === window, !WindowInputBlock.isBlocked(self),
                   let height = window.contentView?.bounds.height
             else { return }
             active?.click(at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y))

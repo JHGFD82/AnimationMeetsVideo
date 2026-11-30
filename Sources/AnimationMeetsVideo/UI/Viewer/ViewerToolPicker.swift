@@ -1,18 +1,26 @@
 import SwiftUI
 
-/// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow
-/// and Pen (P). Beside them, while the pen is picked, Shape | Mask, which
-/// says what a new path becomes, and the well of the path color (see
-/// docs/pen-tool.md, "Picking the pen").
+/// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
+/// Pen (P) and, with a player to scrub, the Tape Scrubber. Beside them,
+/// while the pen is picked, Shape | Mask, which says what a new path
+/// becomes, and the well of the path color (see docs/pen-tool.md,
+/// "Picking the pen"); while the tape scrubber is, its dial.
 struct ViewerToolPicker: View {
     let state: ViewerCanvasState
+    /// The player the tape scrubber plays, and whether it can (Main is
+    /// open); nil where there is none, which leaves the tool out.
+    var tape: (playback: PlaybackModel, isAvailable: Bool)?
+
+    private var tools: [ViewerTool] {
+        ViewerTool.allCases.filter { $0 != .tape || tape != nil }
+    }
 
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
 
     var body: some View {
         HStack(spacing: Design.Space.close) {
             Picker("Tool", selection: Binding(get: { state.tool }, set: { state.pick($0) })) {
-                ForEach(ViewerTool.allCases) { tool in
+                ForEach(tools) { tool in
                     Image(systemName: tool.systemImage)
                         .help(tool.help)
                         .accessibilityLabel(tool.name)
@@ -39,6 +47,9 @@ struct ViewerToolPicker: View {
                 .accessibilityLabel("New Path")
                 .accessibilityValue(state.pen.mode.name)
                 PenColorWell(hex: $penColor)
+            }
+            if state.tool == .tape, let tape {
+                TapeScrubberView(playback: tape.playback, isAvailable: tape.isAvailable)
             }
         }
     }

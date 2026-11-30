@@ -56,7 +56,7 @@ import Testing
         #expect(chosen(ProjectWindows.frontProject(among: sessions, mainWindow: timeline)) === second.session)
         #expect(chosen(ProjectWindows.frontProject(among: sessions, mainWindow: first.editor)) === first.session)
         #expect(chosen(ProjectWindows.frontProject(among: sessions, mainWindow: second.editor)) === second.session)
-        #expect(ScriptConsoleWindow.title(for: .project(second.session)) == "Python Console \u{2014} Second")
+        #expect(ScriptConsolePopover.title(for: .project(second.session)) == "Python Console \u{2014} Second")
     }
 
     @Test func withSeveralOpenAndNoneOfTheirsInFrontNothingIsGuessed() async throws {
@@ -71,8 +71,8 @@ import Testing
                 continue
             }
         }
-        #expect(ScriptConsoleWindow.problem(with: .unclear) != nil)
-        #expect(ScriptConsoleWindow.title(for: .unclear) == "Python Console")
+        #expect(ScriptConsolePopover.problem(with: .unclear) != nil)
+        #expect(ScriptConsolePopover.title(for: .unclear) == "Python Console")
     }
 
     @Test func theOnlyOpenProjectIsChosenWhateverIsInFront() async throws {

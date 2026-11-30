@@ -173,6 +173,32 @@ struct UISnapshots {
         try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-5-remove", size: size)
     }
 
+    /// Beat Match in its card along the bottom of the editor, which is
+    /// dimmed behind it with the viewer still in sight.
+    @Test func beatMatchCard() async throws {
+        let song = try SnapshotSupport.clickSong(named: "beat-match-card-song")
+        var project = EditingProject.empty
+        project.clips = [song]
+        project.putOnMusicLayer([song.id])
+        let session = BeatMatchSession(asset: song, url: try #require(song.url))
+        defer { session.end() }
+        try await waitUntil("the song's sound to load", every: .milliseconds(50)) { session.audio != nil }
+        let card = DraftCard(
+            title: "Beat Match: \(song.name)", name: "Beat Match", defaultHeight: 420, minimumHeight: 340,
+            heightKey: "beatMatchCardSnapshotHeight",
+            undo: DraftUndo(manager: session.undoManager, canUndo: { false }, canRedo: { false }, undo: {}, redo: {}),
+            content: BeatMatchView(session: session, onConfirm: {}, onCancel: {}),
+            onClose: {}
+        )
+        defer { card.end() }
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        .overlay { DraftCardStage(card: card) }
+        try SnapshotSupport.render(editor, "beat-match-card", size: CGSize(width: 1500, height: 900))
+    }
+
     /// The scene splitter on the last three shots of a four-shot movie,
     /// the second of them split by hand: two scenes picked, the marker in
     /// the second and the pointer skimming the next; then with the
@@ -199,7 +225,7 @@ struct UISnapshots {
         let splitter = SceneSplitter()
         splitter.sceneTracks = { [footage.id: track] }
         splitter.update(project: project)
-        splitter.openWithoutPanel(SceneSplitter.Focus(assetID: footage.id, start: CMTime(value: 1, timescale: 1), end: CMTime(value: 4, timescale: 1)))
+        splitter.openForPreview(SceneSplitter.Focus(assetID: footage.id, start: CMTime(value: 1, timescale: 1), end: CMTime(value: 4, timescale: 1)))
         defer { splitter.skim.end() }
         // Scenes 3 and 4 picked, the marker in 4, the pointer skimming 5.
         splitter.click(atSeconds: 1.2)
@@ -208,6 +234,20 @@ struct UISnapshots {
         let size = CGSize(width: 680, height: 600)
         // The strip's pictures load in the background.
         try await SnapshotSupport.render(SceneSplitterView(splitter: splitter), "scene-splitter", size: size, settle: .seconds(2))
+        // In its popover, out of a browser along the left, over a viewer.
+        let stage = CGSize(width: 1000, height: 700)
+        let browser = CGRect(x: 0, y: 40, width: 260, height: 560)
+        try await SnapshotSupport.render(
+            ZStack(alignment: .topLeading) {
+                Design.viewerSurround
+                Design.Surface.raised.color.frame(width: browser.width, height: browser.height).offset(y: browser.minY)
+                WindowPopover(title: "Scene Splitter", anchor: browser, edge: .trailing, size: CGSize(width: 680, height: 600), stage: stage, onClose: {}) {
+                    SceneSplitterView(splitter: splitter)
+                }
+            }
+            .preferredColorScheme(.dark),
+            "scene-splitter-popover", size: stage, settle: .seconds(1)
+        )
         splitter.drag(sensitivity: 0.95)
         try SnapshotSupport.render(SceneSplitterView(splitter: splitter), "scene-splitter-sensitivity", size: size)
         // Made larger, the picture takes the room and the strip stays at
@@ -1071,16 +1111,28 @@ struct UISnapshots {
         )
     }
 
-    /// The Tape Scrubber's box, its dial ready, and dimmed while a timeline
-    /// other than Main is open.
+    /// The Tape Scrubber picked in the viewer's rail, its dial beside the
+    /// tools, ready, and dimmed while a timeline other than Main is open.
     @Test func tapeScrubber() throws {
         let playback = PlaybackModel()
+        let state = ViewerCanvasState()
+        state.pick(.tape)
         try SnapshotSupport.render(
             VStack(spacing: 0) {
-                TapeScrubberView(playback: playback, isAvailable: true).frame(width: 384, height: 104)
-                TapeScrubberView(playback: playback, isAvailable: false).frame(width: 384, height: 104)
-            },
-            "tape-scrubber", size: CGSize(width: 384, height: 208)
+                ViewerToolPicker(state: state, tape: (playback, true))
+                    .padding(.horizontal, Design.Space.rail)
+                    .padding(.vertical, Design.Space.close)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .rail(.raised)
+                ViewerToolPicker(state: state, tape: (playback, false))
+                    .padding(.horizontal, Design.Space.rail)
+                    .padding(.vertical, Design.Space.close)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .rail(.raised)
+            }
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "tape-scrubber", size: CGSize(width: 460, height: 80)
         )
     }
 
@@ -2421,6 +2473,15 @@ struct UISnapshots {
             ),
             "keyframe-designer", size: CGSize(width: 900, height: 520)
         )
+        // In its card along the bottom of the editor, which is dimmed.
+        hud.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: shape.clipID), target: target)
+        defer { hud.closeAll() }
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        .overlay { DraftCardStage(card: hud.designerCard) }
+        try SnapshotSupport.render(editor, "keyframe-designer-card", size: CGSize(width: 1500, height: 900))
         let graph = try #require(KeyframeDesigner.parameterKey(of: target, in: clip, timelineID: timelineID))
         let time = try #require(project.components(of: graph)?.keyframes.dropFirst().first?.time)
         project.editComponents(of: graph) { $0.applyEase(.easyEase, at: time) }

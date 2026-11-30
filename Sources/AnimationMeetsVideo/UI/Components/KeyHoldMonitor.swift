@@ -76,7 +76,8 @@ struct KeyHoldMonitor: NSViewRepresentable {
             guard let window, event.window === window, event.keyCode == keyCode else { return false }
             switch event.type {
             case .keyDown:
-                guard isActive, !(window.firstResponder is NSText), !(window.firstResponder is NSControl) else { return false }
+                guard isActive, !(window.firstResponder is NSText), !(window.firstResponder is NSControl),
+                      !WindowInputBlock.isBlocked(self) else { return false }
                 // Command or Control with the key is someone else's.
                 guard event.modifierFlags.isDisjoint(with: [.command, .control]) else { return false }
                 if event.isARepeat { return isDown }

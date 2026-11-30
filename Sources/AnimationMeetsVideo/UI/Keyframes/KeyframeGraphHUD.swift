@@ -6,7 +6,9 @@ import SwiftUI
 /// The graph editors open for an editor surface: floating HUD panels, one
 /// per parameter (a layer's position, its volume, …) or several linked
 /// into one on a shared timeline, so several can be open side by side, and
-/// the Keyframe Designers, one per clip. The surface
+/// the Keyframe Designer, one clip's at a time, in a card along the bottom
+/// of the editor window (`DraftCard`), as the motion designer is: the rest
+/// of the editor is dimmed and takes no input while it is open. The surface
 /// keeps `project` and `playhead` current and says how to edit and seek;
 /// the panels' graphs read from here.
 @MainActor @Observable
@@ -104,6 +106,10 @@ final class KeyframeGraphHUDs {
     private var links: [UUID: KeyframeGraphLink] = [:]
     /// The control each open Keyframe Designer drives.
     @ObservationIgnored private var designerFocus: [KeyframeDesignerKey: KeyframeDesignerFocus] = [:]
+    /// The Keyframe Designer's card while it is open, which the surface
+    /// draws, and the clip it shows.
+    private(set) var designerCard: DraftCard?
+    @ObservationIgnored private var designerKey: KeyframeDesignerKey?
 
     /// What a panel shows.
     private enum Subject: Hashable {
@@ -124,22 +130,48 @@ final class KeyframeGraphHUDs {
         openGraphs(KeyframeGraphLink([key]))
     }
 
-    /// Opens a clip's Keyframe Designer on `target`, or brings it to the
-    /// front, turned to `target` when one is given.
+    /// Opens a clip's Keyframe Designer on `target` in its card, or gives
+    /// the card the keyboard, turned to `target` when one is given. Another
+    /// clip's designer open in the card gives way to this one.
     func showDesigner(_ key: KeyframeDesignerKey, target: KeyframingTarget?) {
-        if let focus = designerFocus[key], let panel = panels[.designer(key)] {
+        if designerKey == key, let focus = designerFocus[key], let designerCard {
             if let target { focus.target = target }
-            panel.orderFront(nil)
+            designerCard.focus()
             return
         }
+        closeDesigner()
         let focus = KeyframeDesignerFocus(target: target)
         designerFocus[key] = focus
-        let input = GraphInput()
-        let host = GraphHostingView(rootView: KeyframeDesigner(hud: self, key: key, focus: focus, input: input)
-            .environment(projectState)
-            .environment(\.projectHistory, history))
-        host.input = input
-        open(.designer(key), content: host, size: NSSize(width: 900, height: 520), minimum: NSSize(width: 700, height: 400))
+        let manager = undoManager ?? UndoManager()
+        // Its edits are the project's, as the graphs' are: Undo in the card
+        // is the editor's.
+        let card = DraftCard(
+            title: title(of: .designer(key)), name: Design.ToolTone.keyframeDesigner.name,
+            defaultHeight: 480, minimumHeight: 400, heightKey: Preferences.keyframeDesignerCardHeight,
+            undo: DraftUndo(
+                manager: manager,
+                canUndo: { [weak self] in self?.undoManager?.canUndo ?? false },
+                canRedo: { [weak self] in self?.undoManager?.canRedo ?? false },
+                undo: { [weak self] in self?.undoManager?.undo() },
+                redo: { [weak self] in self?.undoManager?.redo() }
+            ),
+            content: KeyframeDesigner(hud: self, key: key, focus: focus, input: GraphInput())
+                .environment(projectState)
+                .environment(\.projectHistory, history),
+            onClose: { [weak self] in self?.closeDesigner() }
+        )
+        designerKey = key
+        designerCard = card
+        watchSpace()
+    }
+
+    /// Closes the Keyframe Designer's card, if it is open.
+    func closeDesigner() {
+        guard let designerCard else { return }
+        designerCard.end()
+        self.designerCard = nil
+        if let designerKey { forget(.designer(designerKey)) }
+        designerKey = nil
     }
 
     private func openGraphs(_ link: KeyframeGraphLink) {
@@ -206,10 +238,19 @@ final class KeyframeGraphHUDs {
                 if panel.title != title { panel.title = title }
             }
         }
+        if let designerKey, let designerCard {
+            if !exists(.designer(designerKey)) {
+                closeDesigner()
+            } else {
+                let title = title(of: .designer(designerKey))
+                if designerCard.title != title { designerCard.title = title }
+            }
+        }
     }
 
     func closeAll() {
         for panel in Array(panels.values) { panel.close() }
+        closeDesigner()
     }
 
     // MARK: Linking
@@ -267,12 +308,13 @@ final class KeyframeGraphHUDs {
 
     // MARK: Panels
 
-    /// Starts listening for Space in the graphs' panels, once.
-    /// Space plays or pauses, C turns the loop on or off, [ and ] move
-    /// its start or end to the playhead, and while the loop region is
-    /// selected, Delete deletes it and Escape lets go of it: in a panel,
-    /// not while text is typed or a control has the keys. Delete and
-    /// Escape otherwise go on to the graph, for its keyframes.
+    /// Starts listening for Space in the graphs' panels and the Keyframe
+    /// Designer's card, once. Space plays or pauses, C turns the loop on
+    /// or off, [ and ] move its start or end to the playhead, and while
+    /// the loop region is selected, Delete deletes it and Escape lets go
+    /// of it: in a panel, or the card's window, not while text is typed or
+    /// a control has the keys. Delete and Escape otherwise go on to the
+    /// graph, for its keyframes.
     private func watchSpace() {
         guard spaceMonitor == nil else { return }
         spaceMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -291,7 +333,9 @@ final class KeyframeGraphHUDs {
                   let window = event.window, !(window.firstResponder is NSText), !event.isForFocusedControl
             else { return event }
             let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let subject = self.panels.first(where: { $0.value === window })?.key else { return false }
+                guard let self, let subject = self.panels.first(where: { $0.value === window })?.key
+                    ?? self.designerKey.flatMap({ self.designerCard?.window === window ? .designer($0) : nil })
+                else { return false }
                 switch key {
                 case .space:
                     self.onTogglePlayback()
@@ -334,7 +378,7 @@ final class KeyframeGraphHUDs {
         // Kept, every editor that had opened one left a monitor that ran on
         // each key press for the rest of the session (code-review-notes.md,
         // F130).
-        if panels.isEmpty, let spaceMonitor {
+        if panels.isEmpty, designerCard == nil, let spaceMonitor {
             NSEvent.removeMonitor(spaceMonitor)
             self.spaceMonitor = nil
         }
@@ -396,6 +440,68 @@ private final class GraphHostingView<Content: View>: NSHostingView<Content> {
             dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale, phase: ScrollInputPhase(event),
             location: CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
         )
+    }
+}
+
+/// Hands the scrolling over a graph in the window's own views (the Keyframe
+/// Designer's card) to the graph, as `GraphHostingView` does in a panel:
+/// SwiftUI has no modifier for it. Only scrolling over its view, which
+/// spans the graph and not the card's sidebar, whose scroll view keeps
+/// its own.
+struct GraphScrollMonitor: NSViewRepresentable {
+    let input: GraphInput
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.input = input
+        view.isInDraftCard = context.environment.isInDraftCard
+    }
+
+    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
+        view.stop()
+    }
+
+    final class MonitorView: NSView, DraftCardMember {
+        var input: GraphInput?
+        var isInDraftCard = false
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                nonisolated(unsafe) let event = event
+                let taken = MainActor.assumeIsolated { self?.handle(event) ?? false }
+                return taken ? nil : event
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> Bool {
+            guard let input, let window, event.window === window, let content = window.contentView,
+                  !isHiddenOrHasHiddenAncestor, !WindowInputBlock.isBlocked(self),
+                  bounds.contains(convert(event.locationInWindow, from: nil))
+            else { return false }
+            let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
+            input.scroll = GraphInput.Scroll(
+                dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale, phase: ScrollInputPhase(event),
+                // SwiftUI's global space: the window's content, top left.
+                location: CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
+            )
+            return true
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }
 

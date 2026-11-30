@@ -1,57 +1,89 @@
 import AppKit
 
-/// Keeps the pointer out of a window while a draft panel works over it, as
-/// Beat Match and the motion designer do: the window is dimmed and takes
-/// no clicks, drags or hovering until the panel closes. SwiftUI's
-/// `disabled` stops clicks on controls but not hovering, so skimming and
-/// hover highlights went on under the dim; this takes those pointer
-/// events aimed at the window before the window sees it. A click on it
-/// calls `onClick` instead, to bring the panel back.
+/// Keeps the pointer out of a window, all but a card of it, while a
+/// draft card works there, as Beat Match and the motion designer do: the
+/// rest of the window is dimmed and takes no clicks, drags or hovering
+/// until the card closes. SwiftUI's `disabled` stops clicks on controls
+/// but not hovering, so skimming and hover highlights went on under the
+/// dim; this takes those pointer events before the window sees them. A
+/// click outside the card calls `onClick` instead, to give the card the
+/// keyboard back.
 ///
-/// Scrolling and pinching still reach a window under a draft panel
+/// The card is drawn in the window's own views, so it is known by where
+/// it is (`exempt`, in the window's coordinates): it gets every event
+/// there, and the rest of a press that began on it wherever the pointer
+/// goes, so a drag in the card can run past its edge. The pointer leaving
+/// it is heard once, so hovering in the card ends. A monitor's view in
+/// the card (`DraftCardMember`) keeps its input; views behind it never
+/// see its events, though they lie under them (`blocks(_:for:)`).
+///
+/// Scrolling and pinching outside the card still reach the window
 /// (`lookingEvents`), so the person can look along the timeline while the
-/// panel is open: they move and zoom views and change nothing. Views that
+/// card is open: they move and zoom views and change nothing. Views that
 /// turn a scroll into a change of value (`ScrollWheelMonitor`) still ask
 /// `isBlocked` and take none.
 ///
 /// A window with a sheet attached (a dialog such as New Timeline, or an
-/// alert, which darken it) is kept from the pointer the same way, by one
-/// monitor installed at launch (`blockUnderSheets`): AppKit stops clicks
-/// on its controls, but not hovering, so skimming went on under the
-/// dialog, and the local monitors still saw its clicks.
+/// alert, which darken it) is kept from the pointer the same way, card
+/// and all, by one monitor installed at launch (`blockUnderSheets`):
+/// AppKit stops clicks on its controls, but not hovering, so skimming
+/// went on under the dialog, and the local monitors still saw its clicks.
 ///
 /// Other local monitors may run before this one, so those that act on the
-/// pointer (`TimelineInputMonitor` and the like) also ask `isBlocked`.
+/// pointer or keys (`TimelineInputMonitor`, `KeyPressMonitor` and the
+/// like) also ask `isBlocked` or `blocks(_:for:)`.
 @MainActor
 final class WindowInputBlock {
-    private static var blocked: Set<ObjectIdentifier> = []
+    private static var active: [ObjectIdentifier: WindowInputBlock] = [:]
     private static var sheetMonitor: Any?
 
-    /// Whether pointer events aimed at `window` are being kept from it:
-    /// while a draft panel works over it, or a sheet is attached to it.
+    /// Whether `view` is kept from the pointer and the keys: its window
+    /// has a sheet, or a block on it, and the view isn't in the card.
     /// Scrolling and pinching may still reach it (see `blocks`).
-    static func isBlocked(_ window: NSWindow?) -> Bool {
-        guard let window else { return false }
-        return blocked.contains(ObjectIdentifier(window)) || window.attachedSheet != nil
+    static func isBlocked(_ view: NSView) -> Bool {
+        guard let window = view.window else { return false }
+        if window.attachedSheet != nil { return true }
+        guard active[ObjectIdentifier(window)] != nil else { return false }
+        return !Self.isInCard(view)
+    }
+
+    /// Whether `view` is a monitor's in a draft card.
+    private static func isInCard(_ view: NSView) -> Bool {
+        (view as? DraftCardMember)?.isInDraftCard == true
     }
 
     /// Pointer events that only look around: scrolling and pinching,
-    /// which move and zoom views without changing anything. A draft panel
+    /// which move and zoom views without changing anything. A draft card
     /// lets them through to the window it works over; a sheet doesn't.
     static let lookingEvents: NSEvent.EventTypeMask = [.scrollWheel, .magnify, .smartMagnify]
 
-    /// Whether `event`, aimed at `window`, is kept from it: every pointer
-    /// event under a sheet, and all but `lookingEvents` under a draft
-    /// panel. For monitors that only move or zoom a view.
-    static func blocks(_ event: NSEvent, in window: NSWindow?) -> Bool {
-        blocks(event.type, in: window)
+    /// Whether `event` is kept from `view`, a view of the event's window:
+    /// every pointer event under a sheet; under a card, the card's own
+    /// events, and all but `lookingEvents` elsewhere. For monitors that
+    /// only move or zoom a view.
+    static func blocks(_ event: NSEvent, for view: NSView) -> Bool {
+        blocks(event.type, at: event.locationInWindow, for: view)
     }
 
-    static func blocks(_ type: NSEvent.EventType, in window: NSWindow?) -> Bool {
-        guard let window else { return false }
+    /// `blocks(_:for:)` for an event of `type` at `location`, in the
+    /// window's coordinates.
+    static func blocks(_ type: NSEvent.EventType, at location: NSPoint, for view: NSView) -> Bool {
+        guard let window = view.window else { return false }
         if window.attachedSheet != nil { return true }
-        guard blocked.contains(ObjectIdentifier(window)) else { return false }
+        guard let block = active[ObjectIdentifier(window)], !isInCard(view) else { return false }
+        // The card's events are its own, though the view lies under it.
+        if block.contains(location) { return true }
         return !lookingEvents.contains(NSEvent.EventTypeMask(type: type))
+    }
+
+    /// Whether a press is kept from the window it is aimed at: under a
+    /// sheet, or under a card and outside it. For monitors that act on
+    /// any press in a window, such as ending a text edit.
+    static func keeps(press event: NSEvent) -> Bool {
+        guard let window = event.window else { return false }
+        if window.attachedSheet != nil { return true }
+        guard let block = active[ObjectIdentifier(window)] else { return false }
+        return !block.contains(event.locationInWindow)
     }
 
     /// Keeps the pointer out of any window while a sheet is attached to
@@ -66,7 +98,14 @@ final class WindowInputBlock {
     }
 
     private weak var window: NSWindow?
+    /// Where the card is, which keeps its input.
+    private var exempt: () -> CGRect? = { nil }
     private var monitor: Any?
+    /// Whether the button held now went down on the card, whose drag
+    /// goes on wherever the pointer goes.
+    private var isPressInCard = false
+    /// Whether the pointer was last on the card, so its leaving is heard.
+    private var wasOnCard = false
 
     private static let pointerEvents: NSEvent.EventTypeMask = [
         .mouseMoved, .mouseEntered, .mouseExited, .cursorUpdate,
@@ -76,29 +115,72 @@ final class WindowInputBlock {
         .scrollWheel, .magnify, .smartMagnify, .rotate, .swipe, .pressure,
     ]
 
-    init(window: NSWindow?, onClick: @escaping () -> Void) {
+    private static let presses: Set<NSEvent.EventType> = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    private static let drags: Set<NSEvent.EventType> = [.leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+    private static let releases: Set<NSEvent.EventType> = [.leftMouseUp, .rightMouseUp, .otherMouseUp]
+
+    /// Blocks `window` but where `exempt` says the card is, in the
+    /// window's coordinates, until `end`.
+    init(window: NSWindow?, except exempt: @escaping () -> CGRect?, onClick: @escaping () -> Void) {
         guard let window else { return }
         self.window = window
-        Self.blocked.insert(ObjectIdentifier(window))
-        monitor = NSEvent.addLocalMonitorForEvents(matching: Self.pointerEvents) { [weak window] event in
+        self.exempt = exempt
+        Self.active[ObjectIdentifier(window)] = self
+        self.onClick = onClick
+        monitor = NSEvent.addLocalMonitorForEvents(matching: Self.pointerEvents) { [weak self] event in
             // Local monitors run on the main thread.
             nonisolated(unsafe) let event = event
-            let taken = MainActor.assumeIsolated { () -> Bool in
-                guard let window, event.window === window, Self.blocks(event, in: window) else { return false }
-                if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { onClick() }
-                return true
-            }
+            let taken = MainActor.assumeIsolated { self?.handle(event) ?? false }
             return taken ? nil : event
         }
         // Whatever the pointer was doing over the window stops with it.
         NSCursor.arrow.set()
     }
 
+    private var onClick: () -> Void = {}
+
+    /// What the monitor does with `event`, a pointer event: true when the
+    /// block takes it, which a press outside the card calls `onClick` for.
+    private func handle(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, takes(event) else { return false }
+        if Self.presses.contains(event.type) { onClick() }
+        return true
+    }
+
+    /// Whether the block takes `event`, aimed at its window, before the
+    /// window sees it.
+    private func takes(_ event: NSEvent) -> Bool {
+        let type = event.type
+        if Self.presses.contains(type) {
+            isPressInCard = contains(event.locationInWindow)
+            return !isPressInCard
+        }
+        if Self.drags.contains(type) { return !isPressInCard }
+        if Self.releases.contains(type) {
+            defer { isPressInCard = false }
+            return !isPressInCard
+        }
+        if Self.lookingEvents.contains(NSEvent.EventTypeMask(type: type)) { return false }
+        if isPressInCard { return false }
+        let onCard = contains(event.locationInWindow)
+        defer { if [.mouseMoved, .mouseEntered, .mouseExited].contains(type) { wasOnCard = onCard } }
+        // The first move off the card is heard, so its hovering ends.
+        if type == .mouseMoved, wasOnCard { return false }
+        return !onCard
+    }
+
+    /// Whether `location`, in the window's coordinates, is on the card.
+    func contains(_ location: NSPoint) -> Bool {
+        exempt()?.contains(location) ?? false
+    }
+
     /// Gives the window its pointer back.
     func end() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        if let window { Self.blocked.remove(ObjectIdentifier(window)) }
+        if let window, Self.active[ObjectIdentifier(window)] === self {
+            Self.active.removeValue(forKey: ObjectIdentifier(window))
+        }
         window = nil
     }
 }

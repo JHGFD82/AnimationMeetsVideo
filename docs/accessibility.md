@@ -133,9 +133,10 @@ Delete);
 see
 [motion-designer.md](motion-designer.md#the-panel).
 
-The Tape Scrubber (Window menu) runs the sound like tape while the Left
-or Right Arrow key is held, at four times normal speed with Shift; its
-dial is one element whose adjust action plays half a second either way.
+The Tape Scrubber (a viewer tool, or the Window menu) runs the sound like
+tape, with its dial focused, while the Left or Right Arrow key is held,
+at four times normal speed with Shift; its dial is one element whose
+adjust action plays half a second either way.
 
 Moving the playhead from the keyboard pauses playback, and scrolls the
 playhead to the middle of the view when it lands out of view.

@@ -116,7 +116,7 @@ struct BeatMatchWaveform: View {
             .onChange(of: geometry.size.width, initial: true) { _, width in session.viewWidth = width }
         }
         // A sheet over the panel takes the drag's release: it lets go now.
-        .onDraftPanelSheet { abandonDrag() }
+        .onDraftCardSheet { abandonDrag() }
         .accessibilityElement()
         .accessibilityLabel("Waveform of \(session.assetName)")
         .accessibilityValue(accessibilityValue)

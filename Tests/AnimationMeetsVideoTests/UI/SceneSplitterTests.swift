@@ -34,7 +34,7 @@ private final class Harness {
     }
 
     func open(from start: Double, to end: Double) {
-        splitter.openWithoutPanel(SceneSplitter.Focus(assetID: footage.id, start: seconds(start), end: seconds(end)))
+        splitter.openForPreview(SceneSplitter.Focus(assetID: footage.id, start: seconds(start), end: seconds(end)))
     }
 
     var starts: [Double] { splitter.scenes.map(\.start.seconds) }
@@ -127,7 +127,7 @@ private final class Harness {
     @Test func picksFromTheBrowserSeedTheSelection() {
         let harness = Harness(cuts: [2, 5])
         defer { harness.splitter.skim.end() }
-        harness.splitter.openWithoutPanel(
+        harness.splitter.openForPreview(
             SceneSplitter.Focus(assetID: harness.footage.id, start: .zero, end: seconds(5)),
             selecting: [CMTime.zero.sceneID, seconds(2).sceneID]
         )

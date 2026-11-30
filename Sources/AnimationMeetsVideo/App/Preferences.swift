@@ -61,6 +61,11 @@ enum Preferences {
     // MARK: Layout
 
     static let timelineHeight = "timelineHeight"
+    /// How tall the Beat Match and Motion Designer cards stand over the
+    /// timeline (`DraftCard`), each kept on its own.
+    static let beatMatchCardHeight = "beatMatchCardHeight"
+    static let motionDesignerCardHeight = "motionDesignerCardHeight"
+    static let keyframeDesignerCardHeight = "keyframeDesignerCardHeight"
     static let browserWidth = "browserWidth"
     static let inspectorPanelWidth = "inspectorPanelWidth"
     static let effectsPanelWidth = "effectsPanelWidth"
@@ -185,6 +190,7 @@ enum Preferences {
         timelineHeight, browserWidth, inspectorPanelWidth, effectsPanelWidth,
         showsSidePanel, sidePanelTab, showsEffectsLibrary, effectsLibraryTab,
         showsAudioMeter, browserTab, timelineAreaLayout, effectsPanelShowsKeyframeLanes,
+        beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight,
     ]
 
     /// Puts the panels back as a first launch has them. Views read these

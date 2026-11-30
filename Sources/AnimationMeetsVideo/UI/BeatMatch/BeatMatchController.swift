@@ -2,9 +2,10 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Opens the beat match panel for a song. While it is open the editor
-/// window is darkened and takes no input (`isActive`); clicking it brings
-/// the panel back to the front. The panel edits a draft with its own undo;
+/// Opens beat matching for a song, in a card along the bottom of the editor
+/// window (`DraftCard`). While it is open the rest of the editor is
+/// darkened and takes no input (`isActive`); clicking it gives the card
+/// the keyboard. The card edits a draft with its own undo;
 /// **Confirm** writes it to the project as one undo step and turns on that
 /// song's beat markers in the timeline, while **Cancel** (or closing the
 /// panel) leaves the project as it was, asking first if anything changed.
@@ -27,7 +28,9 @@ final class BeatMatchController {
     /// Stops the editor's own playback, so only the song plays.
     @ObservationIgnored var onOpen: () -> Void = {}
 
-    @ObservationIgnored private var presentation: DraftPanelPresentation?
+    /// The card Beat Match works in, while it is open, which the editor
+    /// draws.
+    private(set) var card: DraftCard?
 
     /// Opens the panel for an asset, or brings it to the front if it is
     /// open for that asset already. Nothing happens for an offline asset.
@@ -42,10 +45,16 @@ final class BeatMatchController {
         let session = BeatMatchSession(asset: asset, url: url)
         self.session = session
 
-        presentation = DraftPanelPresentation(
-            title: "Beat Match: \(asset.name)", size: NSSize(width: 1060, height: 480),
-            minimum: NSSize(width: 820, height: 340), undo: session.undoManager,
-            over: NSApp.mainWindow ?? NSApp.keyWindow,
+        let card = DraftCard(
+            title: "Beat Match: \(asset.name)", name: "Beat Match", defaultHeight: 420, minimumHeight: 340,
+            heightKey: Preferences.beatMatchCardHeight,
+            undo: DraftUndo(
+                manager: session.undoManager,
+                canUndo: { [weak session] in session?.canUndo ?? false },
+                canRedo: { [weak session] in session?.canRedo ?? false },
+                undo: { [weak session] in session?.undo() },
+                redo: { [weak session] in session?.redo() }
+            ),
             content: BeatMatchView(
                 session: session,
                 onConfirm: { [weak self] in self?.confirm() },
@@ -53,15 +62,15 @@ final class BeatMatchController {
             ),
             onClose: { [weak self] in self?.requestClose() }
         )
-        presentation?.onQuit = { [weak self] in self?.closeForQuitting() ?? true }
-        presentation?.onHide = { [weak session] in session?.player.pause() }
+        card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }
+        self.card = card
     }
 
     /// Before the app quits: closes, asking first when the draft differs
     /// from the project; false to stay open.
     private func closeForQuitting() -> Bool {
-        guard let session, let presentation else { return true }
-        if session.isChanged, !presentation.askToDiscardNow(
+        guard let session, let card else { return true }
+        if session.isChanged, !card.askToDiscardNow(
             "Quit and discard your changes to this song's beats?",
             detail: "Nothing you did in Beat Match reaches the timeline until you confirm it."
         ) { return false }
@@ -75,8 +84,9 @@ final class BeatMatchController {
         discardAndClose()
     }
 
+    /// Gives the card the keyboard.
     func bringToFront() {
-        presentation?.bringToFront()
+        card?.focus()
     }
 
     /// Writes the draft to the project, as one undo step, shows the song's
@@ -143,9 +153,9 @@ final class BeatMatchController {
     /// Cancel and the close button: closes, asking first when the draft
     /// differs from the project.
     func requestClose() {
-        guard let session, let presentation else { return }
+        guard let session, let card else { return }
         guard session.isChanged else { return tearDown() }
-        presentation.askToDiscard(
+        card.askToDiscard(
             "Discard your changes to this song's beats?",
             detail: "Nothing you did in Beat Match reaches the timeline until you confirm it."
         ) { [weak self] in self?.tearDown() }
@@ -159,7 +169,7 @@ final class BeatMatchController {
     private func tearDown() {
         session?.end()
         session = nil
-        presentation?.end()
-        presentation = nil
+        card?.end()
+        card = nil
     }
 }
