@@ -217,6 +217,8 @@ Known to go wrong, or not settled:
   2.1 ms after a burst would, a snare 2.5, an 808 3.4, within the 4 ms
   that would call for defining it on the kick instead.
 - **Kits slower than 45 BPM** can only be taken at double.
+- The beat match panel's curve is still the flux; only detection uses
+  the transient curve.
 
 Behaviour, not issues:
 
@@ -261,8 +263,23 @@ the pulse check's 0.25 threshold sits among real songs, how often the
 tie-breaker would fire, at what margin, and whether it would be right,
 and whether grid agreement falls below about 0.5 for songs found at 3:2
 or 2:3 and not for correct ones.
-- The beat match panel's curve is still the flux; only detection uses
-  the transient curve.
+
+Read first, before changing anything:
+
+1. **Where the annotated period sits among the candidates.** The one
+   drop's 1, 0.95 and 0.89 spread is mostly the pull toward 120 BPM, not
+   equal evidence, so a margin wide enough to catch it (about 12%) may
+   fire on many songs. Count how often the annotated period isn't the
+   top candidate and how far down it sits. If, where it isn't, it sits
+   within a margin that the runner-up never comes within where it is,
+   the tie-breaker gets that margin. If the two overlap, bar
+   divisibility goes into the score itself and the pull toward 120 BPM
+   is fitted again with it: a bigger change, but one the songs justify.
+2. **The pulse scores of songs the check rejects**, beside those it
+   passes: the new threshold goes between the two, not just above the
+   worst of one (0.25 now sits 0.01 under the vocal stems' worst).
+
+Grid agreement and bar divisibility are logged, not acted on.
 
 ## Beats are stored per asset, in the asset's time
 
