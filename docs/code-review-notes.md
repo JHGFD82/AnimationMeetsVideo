@@ -157,7 +157,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
 | F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
 | F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | open | | blocking |
-| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (part fixed) | `c23427a8` for `ScrubCacheTests` · reproduced at load 14 | nonblocking |
+| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (part fixed) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c` tests · reproduced at load 14; `TapeScrubTests` left | nonblocking |
 | F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
 | F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
 | F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
@@ -396,6 +396,37 @@ take the deadline at the move (`sleep(until:)` from `show`), which
 would also keep a slow task start out of a real landing, or have the
 test wait for a registered sleeper before advancing, or both. Put to an
 outside model with the code in the remedies brief's F5 page.
+*Confirmed and fixed (2026-11-30), with the outside model's review:*
+the deadline was taken late not on the main actor but after the pace
+clock's nonisolated sleep hopped to the cooperative pool, which load
+saturates, so no `Task.yield()` could order it. `PaceClock` now only
+sleeps until a deadline, an exact `Duration` (a `Double` 0.23 + 0.1
+misses 330 ms), that `show` and `drainSeeks` take when they ask
+(`4bbc48cf`); `ViewerPipeline`'s debounce likewise (`a0d063f5`). The
+fast drag now holds every sleep at a gate until the rest has passed: on
+the old code it timed out every time (120.45 s), and passes with the
+fix. No wait for registered sleepers was added; `ManualClock` already
+drops a cancelled one. The rest of the review, each test run beside 14
+busy processes unless said: `PlaybackSkimTests`' three drags step a
+`ManualClock`, the preroll's wait moving it on as it polls, and play
+after a fast drag checks only that the player reached the drag's end
+(6 of 6, `9c25c4a3`); the failed-read test sets a clock its automatic
+retry never reaches, after a 1.2 s pause standing in for load failed it
+every time without one (`52ed9847`); the framing tests wait for the
+picture to be drawn zoomed, then moved 40 points, rather than 0.3 s (5
+of 5, `2839f613`; likely cause, a reading taken mid-zoom, not
+confirmed); the Escape tests count listeners from where each began
+(`7815ea1e`). Left: `TapeScrubTests`' speed, which divides the tape's
+`position`, refreshed by a 30 ms timer, by wall time; the review's fix
+reads the engine's own render time (`lastRenderTime`) or renders
+offline, a change inside `TapeScrub`. And a lint against `Task.sleep`
+in tests, which still has many legitimate users to sort first. The
+rules the review proposed, followed above: a deadline is taken by the
+caller, in the isolation that owns the pacing; `Task.yield()` never
+orders work across an executor hop; tests wait on conditions, not time;
+a negative is checked after the positive event that bounds it; a test
+reading process-wide state counts from where it began or runs alone
+with what writes it.
 *Not load, three of them (2026-11-29):* 28 whole-suite `UI_EVENTS`
 runs at `c98b3d93` (an hour, load not recorded; none hung, F4) failed
 four times: `aClickSelectsWithTheArrowAndCutsWithTheBlade` twice (99
@@ -423,7 +454,19 @@ reads `SelectClick.current` from the keys held on the Mac
 (`NSEvent.modifierFlags`) and the app's current event, so Shift or
 Command held then makes it a range or a toggle and no select, as at
 99 and 107; the blade's miss at 106 reads no keys. Its failures now
-print every count and the keys held. The Escape one didn't recur in
+print every count and the keys held.
+*Fixed (2026-11-30, `4652436b`):* a click is read by the keys its own
+press carried, noted by a local monitor (`ClickKeys`) while the button
+is down and for 2 s after, not by the keys held when its tap is heard
+nor the app's current event, which the harness's events, sent straight
+to the app, never become. A Shift-click let go before its tap is heard
+fails with the old reading and passes. A key queued to the app before a
+plain click, to make the stale current event happen, ended the test
+process early with status 0 and wasn't kept. The blade's miss: the test
+switched the same block to the blade and clicked 60 ms later; it now
+waits for the block to be drawn with the blade, then for the cut
+(`3d0f869c`). A late draw is a guess, not seen; if it misses again its
+message says which tool the block was drawn with. The Escape one didn't recur in
 ten, too few to say. Two others failed once each:
 `ViewerCanvasInteractionTests.playingHidesTheHandlesAndTakesNoPresses`
 (164: the press moved the box), which presses 200 ms after starting
@@ -1734,6 +1777,11 @@ format, the length kept and the cuts.
 where it should stop; it passed alone at once, and in the next two
 whole-suite runs. Not reproduced; if it recurs, keep the run's log and
 read whether the tail was cut (this fix) or the read ran late (F141).
+*Again (2026-11-30, once, the pre-commit hook's whole-suite run of
+`4bbc48cf`, load 7 to 9):* `aMixExportPassesAndHoldsItsSound` "at
+twice its speed", the same `runOn == nil` at `ExportReachTests.swift:246`,
+this time the mix; the next whole-suite run passed. The hook keeps no
+log, so none was kept: a run through `scripts/run-tests.sh` would.
 
 **F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
 pitch can stall for good.** *Expected:* an export finishes or fails.
