@@ -19,6 +19,19 @@ output="${1:-build}"
 configuration="${CONFIGURATION:-release}"
 app="$output/AnimationMeetsVideo.app"
 
+# Cortex XDR, where installed, stops an app signed with an Apple
+# Development certificate at launch ("Launchd job spawn failed", error
+# 163) and removes it, while the same app signed ad hoc opens (found on
+# the owner's Mac, 2026-11-30). There, unless SIGN_IDENTITY says
+# otherwise, the app is signed ad hoc, and with recording from inputs
+# off (AMVMicrophoneOff in its Info.plist, read by
+# MicrophoneAvailability), since macOS gives a rebuilt ad-hoc app no
+# sound from them and no error (code-review-notes.md, F134).
+adhoc_fallback=""
+if [ -z "${SIGN_IDENTITY:-}" ] && [ -d "/Library/Application Support/PaloAltoNetworks/Traps" ]; then
+    adhoc_fallback=1
+fi
+
 # Apple silicon only, whatever Mac builds it: the app supports no Intel Mac.
 swift build -c "$configuration" --arch arm64 --product AnimationMeetsVideo
 bin="$(swift build -c "$configuration" --arch arm64 --show-bin-path)"
@@ -38,6 +51,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/AnimationMeetsVideo"
 cp -R "$resources" "$app/Contents/Resources/"
 cp Packaging/Info.plist "$app/Contents/Info.plist"
+if [ -n "$adhoc_fallback" ]; then
+    plutil -insert AMVMicrophoneOff -bool YES "$app/Contents/Info.plist"
+fi
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
 # The Python scripts and expressions run on, in Contents/Resources/Python
@@ -67,8 +83,13 @@ fi
 # (a certificate's SHA-1 or name, or "-" for ad hoc); otherwise the first
 # Apple Development identity that isn't revoked, by its SHA-1, since a
 # revoked one can share its name. Sharing the app with other Macs still
-# needs a Developer ID signature and notarization (phase 12).
+# needs a Developer ID signature and notarization (phase 12). Where
+# Cortex XDR runs, ad hoc instead, with inputs off (above).
 identity="${SIGN_IDENTITY:-}"
+if [ -n "$adhoc_fallback" ]; then
+    echo "note: Cortex XDR won't open the app signed with a certificate here; signing ad hoc, with recording from inputs off. SIGN_IDENTITY overrides." >&2
+    identity="-"
+fi
 if [ -z "$identity" ]; then
     identity="$(security find-identity -v -p codesigning 2>/dev/null \
         | grep 'Apple Development' | grep -v 'CSSMERR' | head -n 1 | awk '{ print $2 }')"

@@ -2539,6 +2539,20 @@ struct UISnapshots {
         )
     }
 
+    /// The record popover in a build with recording from inputs off (one
+    /// signed ad hoc for Cortex XDR): an input picked, so Record is off
+    /// and the popover says why.
+    @Test func recordPopoverInputsOff() throws {
+        let recorder = AudioRecorder()
+        recorder.inputsOff = MicrophoneAvailability.offReason
+        UserDefaults.standard.removeObject(forKey: Preferences.recordingSource)
+        try SnapshotSupport.render(
+            RecordPopover(recorder: recorder, onRecord: { _, _ in }, onStop: {}, error: nil)
+                .background(Design.Surface.overlay.color),
+            "record-popover-inputs-off", size: CGSize(width: 300, height: 260)
+        )
+    }
+
     /// The record popover while a stopped take is saved.
     @Test func recordPopoverSaving() throws {
         try SnapshotSupport.render(

@@ -189,6 +189,48 @@ import Testing
             #expect(!recorder.hearsNothing)
         }
     }
+
+    /// The Info.plist key the build sets where it signs ad hoc for Cortex
+    /// XDR turns recording from inputs off; without it, or false, they
+    /// stay on.
+    @Test func inputsAreOffOnlyWhereTheBuildSaysSo() {
+        #expect(MicrophoneAvailability.reason(info: [MicrophoneAvailability.infoKey: true]) == MicrophoneAvailability.offReason)
+        #expect(MicrophoneAvailability.reason(info: [MicrophoneAvailability.infoKey: false]) == nil)
+        #expect(MicrophoneAvailability.reason(info: ["CFBundleShortVersionString": "0.1"]) == nil)
+        #expect(MicrophoneAvailability.reason(info: nil) == nil)
+        // The tests run without an app's Info.plist, so with inputs on.
+        #expect(MicrophoneAvailability.current == nil)
+    }
+
+    /// With inputs off, a take from an input is refused with the reason,
+    /// before any capture is made or the permission asked for; an app's
+    /// sound still records.
+    @Test @MainActor func aBuildWithInputsOffRefusesThemAndRecordsApps() async throws {
+        let recorder = AudioRecorder()
+        recorder.inputsOff = MicrophoneAvailability.offReason
+        var captures = 0
+        recorder.makeCapture = { _ in
+            captures += 1
+            return StandInCapture(delivers: true)
+        }
+        for uid in [nil, "some-interface"] {
+            do {
+                try await recorder.start(.input(uid: uid), player: AVPlayer(), from: .zero, playing: false)
+                Issue.record("an input was recorded from")
+            } catch let error as RecordingError {
+                #expect(error.localizedDescription == MicrophoneAvailability.offReason)
+            }
+        }
+        #expect(captures == 0)
+        #expect(!recorder.isRecording)
+
+        let app = AudioApp(id: "/Applications/Stand-in.app", name: "Stand-in", processes: [], isPlaying: true)
+        try await recorder.start(.app(app), player: AVPlayer(), from: .zero, playing: false)
+        #expect(captures == 1)
+        #expect(recorder.isRecording)
+        let take = try recorder.stop()
+        try? FileManager.default.removeItem(at: take.url)
+    }
 }
 
 /// A capture that hands its writer one buffer of sound when it starts, or

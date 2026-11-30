@@ -534,7 +534,14 @@ a build of the app whose microphone permission it holds for an earlier
 copy, as each ad-hoc-signed build is (turning the app off and on in
 Privacy & Security › Microphone, or `tccutil reset Microphone
 com.jhgfd.animationmeetsvideo`, has it asked again). A take stopped
-with nothing in it says the same. Closing the timeline's window or
+with nothing in it says the same. On a Mac running Cortex XDR, which
+won't open the app signed with a certificate, `scripts/build-app.sh`
+signs it ad hoc and turns recording from inputs off in that build
+(`AMVMicrophoneOff` in its Info.plist, read by
+`MicrophoneAvailability`): the inputs show but can't be picked, Record
+stays off with one chosen, the popover says why, and an app's sound
+still records. With `SIGN_IDENTITY` set the build signs as asked and
+leaves inputs on. Closing the timeline's window or
 its project, or quitting, while a take records asks first: **Keep
 Recording**, or **Stop and Keep Take**, which stops it as Stop would and
 puts it on its timeline before the save question, so it is saved with

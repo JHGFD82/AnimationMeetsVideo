@@ -32,6 +32,9 @@ final class AudioRecorder {
     /// Makes the capture for a source: the real one, which a test stands
     /// in for.
     @ObservationIgnored var makeCapture: (RecordingSource) throws -> AudioCapture = { try $0.makeCapture() }
+    /// Why this build can't record from inputs, or nil when it can
+    /// (`MicrophoneAvailability`); a test sets it.
+    @ObservationIgnored var inputsOff: String? = MicrophoneAvailability.current
     @ObservationIgnored private var startedAt = ContinuousClock.now
 
     @ObservationIgnored private var capture: AudioCapture?
@@ -45,6 +48,8 @@ final class AudioRecorder {
     /// heard; otherwise it lands at the playhead.
     func start(_ source: RecordingSource, player: AVPlayer, from playhead: CMTime, playing: Bool) async throws {
         guard !isRecording else { return }
+        // Before the permission is asked for, which would be in vain.
+        if case .input = source, let inputsOff { throw RecordingError.inputsOff(inputsOff) }
         if case .input = source, !(await Self.microphoneAllowed()) { throw RecordingError.microphoneDenied }
         let capture = try makeCapture(source)
         let url = FileManager.default.temporaryDirectory.appending(path: "Recording-\(UUID().uuidString).caf")
