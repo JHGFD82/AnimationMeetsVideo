@@ -421,8 +421,13 @@ playing lets go of its engine.
 
 ## Tape scrubbing
 
-**Window > Tape Scrubber** opens a small floating box with a slit, and
-the ridged edge of a dial standing out of it (`TapeScrubberView`). It
+The **Tape Scrubber** is one of the viewer's tools, beside Arrow and Pen
+in its rail (`ViewerTool.tape`; **Window > Tape Scrubber** picks it too).
+Picked, it shows a slit in the rail, as tall as the rail's other
+controls, with the ridged edge of a dial standing out of it
+(`TapeScrubberView`). It is part of the editor window rather than a
+window of its own, so sharing the window's screen shows it. The picture
+takes the arrow's drags meanwhile. It
 plays the Main timeline's sound the way tape sounds rocked by hand
 across a playback head: without a break, at the speed and direction the
 dial is turned, its pitch going up and down with the speed
@@ -435,12 +440,13 @@ further it goes, up to 8 times normal; to the left it plays backwards.
 Dragging back past where it was grabbed reverses it. Letting go brings
 the tape to rest, and the playhead onto the start of the frame it
 stopped in. Holding the Left or Right Arrow key runs it at normal
-speed that way, four times with Shift, until it is let go or the panel
-loses the keys (another window clicked, or the app left); VoiceOver's
-adjust plays half a second either way.
+speed that way, four times with Shift, while the dial has the keyboard
+(it claims them from the viewer's and timeline's own arrows), until it
+is let go or the window loses the keys (another window clicked, or the
+app left); VoiceOver's adjust plays half a second either way.
 
-Nothing waits on the dial. The engine starts when the window opens and
-runs until it closes, so grabbing it doesn't wait for a device. The
+Nothing waits on the dial. The engine starts when the dial shows and
+runs until another tool is picked, so grabbing it doesn't wait for a device. The
 speed asked for goes to the render thread through an atomic, and the
 render thread moves its head over the mix one output frame at a time
 (`TapeTransport`), so a turn is heard within one output buffer, about

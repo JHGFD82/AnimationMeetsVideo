@@ -4,9 +4,9 @@ private struct ShowTapeScrubberKey: FocusedValueKey {
     typealias Value = TapeScrubberOpener
 }
 
-/// Opens the Tape Scrubber for the editor on screen. Always equal to
-/// another: the editor makes a new one each redraw, opening the same
-/// scrubber, and a value that differed every time would rebuild the menu
+/// Picks the Tape Scrubber in the viewer on screen. Always equal to
+/// another: the editor makes a new one each redraw, picking the same
+/// tool, and a value that differed every time would rebuild the menu
 /// bar on every edit.
 struct TapeScrubberOpener: Equatable {
     let open: () -> Void
@@ -17,8 +17,8 @@ struct TapeScrubberOpener: Equatable {
 }
 
 extension FocusedValues {
-    /// Opens the Tape Scrubber for the editor on screen, which publishes
-    /// it with `focusedSceneValue`.
+    /// Picks the Tape Scrubber in the viewer on screen, which publishes it
+    /// with `focusedSceneValue`.
     var showTapeScrubber: TapeScrubberOpener? {
         get { self[ShowTapeScrubberKey.self] }
         set { self[ShowTapeScrubberKey.self] = newValue }
@@ -50,7 +50,7 @@ struct WindowCommands: Commands {
 
             Button("Tape Scrubber") { showTapeScrubber?() }
                 .disabled(showTapeScrubber == nil)
-                .help("Scrub the Main timeline's sound like tape, with a dial")
+                .help("Pick the viewer's Tape Scrubber, a dial that scrubs the Main timeline's sound like tape")
         }
     }
 }

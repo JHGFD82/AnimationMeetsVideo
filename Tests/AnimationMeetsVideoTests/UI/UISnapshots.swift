@@ -225,7 +225,7 @@ struct UISnapshots {
         let splitter = SceneSplitter()
         splitter.sceneTracks = { [footage.id: track] }
         splitter.update(project: project)
-        splitter.openWithoutPanel(SceneSplitter.Focus(assetID: footage.id, start: CMTime(value: 1, timescale: 1), end: CMTime(value: 4, timescale: 1)))
+        splitter.openForPreview(SceneSplitter.Focus(assetID: footage.id, start: CMTime(value: 1, timescale: 1), end: CMTime(value: 4, timescale: 1)))
         defer { splitter.skim.end() }
         // Scenes 3 and 4 picked, the marker in 4, the pointer skimming 5.
         splitter.click(atSeconds: 1.2)
@@ -234,6 +234,20 @@ struct UISnapshots {
         let size = CGSize(width: 680, height: 600)
         // The strip's pictures load in the background.
         try await SnapshotSupport.render(SceneSplitterView(splitter: splitter), "scene-splitter", size: size, settle: .seconds(2))
+        // In its popover, out of a browser along the left, over a viewer.
+        let stage = CGSize(width: 1000, height: 700)
+        let browser = CGRect(x: 0, y: 40, width: 260, height: 560)
+        try await SnapshotSupport.render(
+            ZStack(alignment: .topLeading) {
+                Design.viewerSurround
+                Design.Surface.raised.color.frame(width: browser.width, height: browser.height).offset(y: browser.minY)
+                WindowPopover(title: "Scene Splitter", anchor: browser, edge: .trailing, size: CGSize(width: 680, height: 600), stage: stage, onClose: {}) {
+                    SceneSplitterView(splitter: splitter)
+                }
+            }
+            .preferredColorScheme(.dark),
+            "scene-splitter-popover", size: stage, settle: .seconds(1)
+        )
         splitter.drag(sensitivity: 0.95)
         try SnapshotSupport.render(SceneSplitterView(splitter: splitter), "scene-splitter-sensitivity", size: size)
         // Made larger, the picture takes the room and the strip stays at
@@ -1097,16 +1111,28 @@ struct UISnapshots {
         )
     }
 
-    /// The Tape Scrubber's box, its dial ready, and dimmed while a timeline
-    /// other than Main is open.
+    /// The Tape Scrubber picked in the viewer's rail, its dial beside the
+    /// tools, ready, and dimmed while a timeline other than Main is open.
     @Test func tapeScrubber() throws {
         let playback = PlaybackModel()
+        let state = ViewerCanvasState()
+        state.pick(.tape)
         try SnapshotSupport.render(
             VStack(spacing: 0) {
-                TapeScrubberView(playback: playback, isAvailable: true).frame(width: 384, height: 104)
-                TapeScrubberView(playback: playback, isAvailable: false).frame(width: 384, height: 104)
-            },
-            "tape-scrubber", size: CGSize(width: 384, height: 208)
+                ViewerToolPicker(state: state, tape: (playback, true))
+                    .padding(.horizontal, Design.Space.rail)
+                    .padding(.vertical, Design.Space.close)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .rail(.raised)
+                ViewerToolPicker(state: state, tape: (playback, false))
+                    .padding(.horizontal, Design.Space.rail)
+                    .padding(.vertical, Design.Space.close)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .rail(.raised)
+            }
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "tape-scrubber", size: CGSize(width: 460, height: 80)
         )
     }
 

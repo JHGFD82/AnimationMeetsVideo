@@ -34,6 +34,8 @@ extension Design {
         static let settings = "gearshape"
         static let add = "plus"
         static let close = "xmark"
+        /// The Python Console.
+        static let console = "apple.terminal"
         static let remove = "minus.circle"
         static let edit = "pencil"
         /// Starting over, and a value put back where it began

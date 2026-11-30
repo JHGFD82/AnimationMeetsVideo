@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The editor's window-wide controls: the external display, the autosave
-/// warning, pasted changes to resolve, and Export. They sit at the right
+/// The editor's window-wide controls: the Python Console, the external
+/// display, the autosave warning, pasted changes to resolve, and Export. They sit at the right
 /// end of the timeline's header (`TimelineHeaderBar`), which the editor
 /// hands them to, so the window has one bar above the viewer.
 struct EditorToolbar: View {
@@ -25,6 +25,8 @@ struct EditorToolbar: View {
     /// steps of.
     @Environment(\.projectHistory) private var history
     @State private var showsPasteChanges = false
+    /// The window, which the console button opens the console in.
+    @State private var window: NSWindow?
     /// Whether the Paste Changes list was opened by trying to export.
     @State private var exportAfterAccepting = false
     @AppStorage(Preferences.showsSidePanel) private var showsSidePanel = true
@@ -44,6 +46,18 @@ struct EditorToolbar: View {
         // Once a redraw: it looks through the app's windows.
         let externalScreens = externalScreens
         return HStack(spacing: Design.Space.group) {
+            let console = ScriptConsolePopover.shared
+            let consoleIsHere = console.window != nil && console.window == window.map(ObjectIdentifier.init)
+            Toggle(isOn: Binding(get: { consoleIsHere }, set: { _ in console.toggle(in: window) })) {
+                Image(systemName: Design.Symbol.console)
+            }
+            .toggleStyle(.icon)
+            .help(consoleIsHere ? "Close the Python Console (⌥⌘Y)" : "Python Console (⌥⌘Y)")
+            .accessibilityLabel("Python Console")
+            .accessibilityValue(consoleIsHere ? "Open" : "Closed")
+            // What the console's popover points at.
+            .windowPopoverSource(.pythonConsole)
+
             Menu {
                 ForEach(externalScreens.indices, id: \.self) { index in
                     let screen = externalScreens[index]
@@ -126,6 +140,7 @@ struct EditorToolbar: View {
         .onChange(of: pasteChanges.isEmpty) { _, empty in
             if empty { showsPasteChanges = false }
         }
+        .background(WindowReader { window = $0 })
         .focusedSceneValue(\.exportTimeline, FileMenuAction { showExport() })
         .onChange(of: pasteChanges.count, initial: true) { _, count in
             exportWindow.pasteChangeCount = count

@@ -1,10 +1,13 @@
 import SwiftUI
 
 /// The Tape Scrubber: the ridged edge of a dial standing out of a slit in
-/// a box, seen straight on. Grabbing the dial and dragging it sideways runs
-/// the main timeline's sound like tape, slowly at first and faster the
-/// further it is dragged, backwards to the left (`TapeScrub.rate`). The
-/// dial turns under the pointer. See docs/audio.md, "Tape scrubbing".
+/// the viewer's rail, seen straight on, as tall as the rail's controls.
+/// Grabbing the dial and dragging it sideways runs the main timeline's
+/// sound like tape, slowly at first and faster the further it is dragged,
+/// backwards to the left (`TapeScrub.rate`). The dial turns under the
+/// pointer. Its sound engine runs while the dial shows
+/// (`PlaybackModel.openTape`), so it is heard the moment it is grabbed.
+/// See docs/audio.md, "Tape scrubbing".
 struct TapeScrubberView: View {
     let playback: PlaybackModel
     /// False while a timeline other than Main is open: the dial is dimmed
@@ -18,11 +21,13 @@ struct TapeScrubberView: View {
     /// The arrow key running the tape, if one is.
     @State private var heldKey: KeyEquivalent?
     @State private var burst: Task<Void, Never>?
-    /// Whether the panel has the keys: a key let go of after it lost them
+    /// Whether the window has the keys: a key let go of after it lost them
     /// is never heard here.
     @Environment(\.controlActiveState) private var activeState
+    @FocusState private var isFocused: Bool
 
-    static let slit = CGSize(width: 320, height: 40)
+    /// The slit, as tall as the rail's other controls.
+    static let slit = CGSize(width: 180, height: 22)
 
     var body: some View {
         RidgedDial(turn: turn)
@@ -31,12 +36,13 @@ struct TapeScrubberView: View {
             .contentShape(Rectangle())
             .gesture(drag, including: isAvailable ? .all : .none)
             .pointerStyle(isAvailable ? (turnAtGrab == nil ? .grabIdle : .grabActive) : nil)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Self.box)
-            .help(isAvailable ? "" : "The tape scrubber plays the Main timeline. Open it to scrub.")
+            .help(isAvailable ? "Drag sideways to play the sound like tape; with the dial focused, hold ← or →" : "The tape scrubber plays the Main timeline. Open it to scrub.")
             .focusable(isAvailable)
-            .focusEffectDisabled()
+            .focused($isFocused)
             .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat, .up], action: handleKey)
+            // The viewer's and timeline's own arrows wait while it has them.
+            .claimsKeys([.leftArrow, .rightArrow], while: $isFocused)
+            .onAppear { playback.openTape() }
             .onChange(of: isAvailable) { _, available in
                 if !available { letGo() }
             }
@@ -45,7 +51,10 @@ struct TapeScrubberView: View {
             .onChange(of: activeState) { _, state in
                 if state != .key { releaseKey() }
             }
-            .onDisappear { letGo() }
+            .onDisappear {
+                letGo()
+                playback.closeTape()
+            }
             .accessibilityElement()
             .accessibilityLabel("Tape scrubber")
             .accessibilityValue(isAvailable ? "" : "Only for the Main timeline")
@@ -58,11 +67,6 @@ struct TapeScrubberView: View {
                 @unknown default: break
                 }
             }
-    }
-
-    /// The box's face: dark, lit a little from above.
-    private static var box: some View {
-        LinearGradient(colors: [Design.hex(0x262B32), Design.hex(0x15181C)], startPoint: .top, endPoint: .bottom)
     }
 
     private var drag: some Gesture {

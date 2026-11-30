@@ -144,8 +144,14 @@ for clip in amv.selection:
 
 ### The console
 
-**Python Console** is a floating panel: output above, one input line
-below, with history on the up and down arrows. `amv` is already
+**Python Console** (Scripts menu, ⌥⌘Y, or the console button in the
+editor's header) is a popover under that button, drawn in the editor
+window itself rather than a window of its own, so sharing the window's
+screen shows it (`ScriptConsolePopover`, `EditorPopovers`). There is one
+console for the app: it shows in the front project's window, and moves
+to another project's window when that one comes forward. It stays open
+until closed (its close button, the console button or Escape), so a
+script's output is there to read. Output above, one input line below, with history on the up and down arrows. `amv` is already
 imported. Each line entered is a run of its own, so each is an undo step
 when it changed something. Names set on one line are there on the next.
 What scripts print, and their tracebacks, go here too.

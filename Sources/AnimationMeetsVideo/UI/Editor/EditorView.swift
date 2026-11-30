@@ -43,7 +43,7 @@ struct EditorView: View {
     @State private var renderer = RenderScheduler()
     @State private var beatMatch = BeatMatchController()
     @State private var motionDesign = MotionDesignController()
-    @State private var tapeScrubber = TapeScrubberWindow()
+    @State private var tapeScrubber = TapeScrubber()
     /// The floating panel that splits and merges the scenes picked in the
     /// browser.
     @State private var sceneSplitter = SceneSplitter()
@@ -155,6 +155,8 @@ struct EditorView: View {
                 )
                 .equatable()
                 .grooved(.trailing)
+                // What the scene splitter's popover points at.
+                .windowPopoverSource(.sceneSplitter)
             }
             .environment(renderer)
             .environment(skim)
@@ -172,6 +174,11 @@ struct EditorView: View {
         // of its own, so a screen share of the window shows it.
         .disabled(beatMatch.isActive || motionDesign.isActive)
         .overlay { DraftCardStage(card: beatMatch.card ?? motionDesign.card) }
+        // The scene splitter and the Python Console, drawn in this window
+        // beside what they point at.
+        .overlayPreferenceValue(WindowPopoverAnchors.self) { anchors in
+            EditorPopovers(anchors: anchors, splitter: sceneSplitter)
+        }
         // Why something just asked for wasn't done, under the header.
         .overlay(alignment: .top) {
             RefusalNoticeView(notice: .shared)
@@ -200,7 +207,8 @@ struct EditorView: View {
         .preferredColorScheme(.dark)
         .tint(Design.accent)
         .environment(\.projectHistory, history)
-        .focusedSceneValue(\.showTapeScrubber, TapeScrubberOpener { [tapeScrubber, playback] in tapeScrubber.show(playback: playback) })
+        .environment(tapeScrubber)
+        .focusedSceneValue(\.showTapeScrubber, TapeScrubberOpener { [canvasState] in canvasState.pick(.tape) })
         // The tape scrubber plays only the Main timeline.
         .onChange(of: activeTimeline.wrappedValue == project.rootTimelineID, initial: true) { _, isMain in
             tapeScrubber.isMainTimeline = isMain
@@ -223,7 +231,6 @@ struct EditorView: View {
             // A color picker left open mustn't go on recoloring a project
             // no longer on screen.
             BarColorPanel.shared.end()
-            tapeScrubber.close()
             sceneSplitter.close()
             usesFinder.close()
             // An export of a project whose window is gone stops with it,

@@ -69,7 +69,7 @@ struct ScriptCommands: Commands {
                 if let project { ExpressionReviewWindow.shared.show(for: project) }
             }
             .disabled(project == nil)
-            Button("Python Console") { ScriptConsoleWindow.shared.show() }
+            Button("Python Console") { ScriptConsolePopover.shared.show() }
                 .keyboardShortcut("y", modifiers: [.command, .option])
         }
     }

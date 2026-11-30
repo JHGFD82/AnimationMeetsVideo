@@ -28,6 +28,9 @@ struct ViewerPanel: View {
     /// A clip skimmed in the browser, shown in place of the timeline;
     /// absent in windows without a browser.
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
+    /// Whether the tape scrubber can play here; absent where there is
+    /// none to offer.
+    @Environment(TapeScrubber.self) private var tapeScrubber: TapeScrubber?
     /// The viewer's zoom and place, its own (see `ViewerFraming`). Read
     /// only by the views that show it, so a pinch or a scroll doesn't
     /// rebuild the panel.
@@ -129,7 +132,7 @@ struct ViewerPanel: View {
                 ViewerTimecode(playback: playback, frameRate: frameRate)
                 Spacer()
                 if let handles {
-                    ViewerToolPicker(state: handles.state)
+                    ViewerToolPicker(state: handles.state, tape: tapeScrubber.map { (playback, $0.isMainTimeline) })
                 }
                 if handles != nil {
                     Toggle(isOn: $showsHandles) {

@@ -3,8 +3,9 @@ import CoreMedia
 import Observation
 import SwiftUI
 
-/// The scene splitter: a floating panel for splitting an asset's scenes
-/// and merging them, by hand at a frame or by the cut sensitivity of a
+/// The scene splitter: a popover beside the browser, drawn in the editor
+/// window (`WindowPopover`), for splitting an asset's scenes and merging
+/// them, by hand at a frame or by the cut sensitivity of a
 /// stretch. It shows what is selected in the browser, as an inspector
 /// does, and follows it. Every change is made at once as its own undo
 /// step, and the timeline clips cut from those scenes are split and joined
@@ -77,9 +78,9 @@ final class SceneSplitter {
     @ObservationIgnored var onEdit: ((inout EditingProject) -> Void) -> Void = { _ in }
     /// How wide the strip is on screen, which sets how far it can zoom.
     @ObservationIgnored var stripWidth: CGFloat = 560
-    @ObservationIgnored private var panel: NSPanel?
+    /// The editor window it is drawn in, whose keys it takes while open.
+    @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private var keyMonitor: Any?
-    @ObservationIgnored private var closeObserver: NSObjectProtocol?
 
     private static let skimItem = AnyHashable("sceneSplitter")
     /// The most the strip zooms in to: this many points a frame.
@@ -152,68 +153,34 @@ final class SceneSplitter {
 
     // MARK: - Opening
 
-    /// Opens the panel on `focus` with `selecting` (scene IDs) picked, or
-    /// brings it to the front.
+    /// Opens the popover on `focus` with `selecting` (scene IDs) picked,
+    /// or turns it there if it is open.
     func show(_ focus: Focus?, selecting ids: [String] = []) {
         if let focus { setFocus(focus, selecting: ids) }
-        if let panel {
-            refresh()
-            panel.makeKeyAndOrderFront(nil)
-            return
+        if !isOpen {
+            isOpen = true
+            watchKeys()
         }
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 680, height: 600),
-            styleMask: [.titled, .closable, .resizable, .utilityWindow],
-            backing: .buffered,
-            defer: false
-        )
-        panel.title = "Scene Splitter"
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = true
-        panel.isReleasedWhenClosed = false
-        panel.appearance = NSAppearance(named: .darkAqua)
-        // Resized freely down to what its controls need; the picture takes
-        // the room.
-        let host = NSHostingView(rootView: SceneSplitterView(splitter: self))
-        host.sizingOptions = [.minSize]
-        panel.contentView = host
-        closeObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification, object: panel, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.didClose() }
-        }
-        panel.setFrameAutosaveName("SceneSplitter")
-        if panel.frame.origin == .zero { panel.center() }
-        self.panel = panel
-        isOpen = true
-        watchKeys()
         refresh()
-        panel.makeKeyAndOrderFront(nil)
     }
 
     func close() {
-        panel?.close()
-    }
-
-    /// Shows `focus` as if open, without a panel, for a picture of the view
-    /// (`UISnapshots`) and tests.
-    func openWithoutPanel(_ focus: Focus, selecting ids: [String] = []) {
-        setFocus(focus, selecting: ids)
-        isOpen = true
-        refresh()
-    }
-
-    private func didClose() {
-        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        guard isOpen else { return }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        closeObserver = nil
         keyMonitor = nil
-        panel = nil
         isOpen = false
         pendingEdit = nil
         draftSensitivity = nil
         skimming = nil
         skim.end()
+    }
+
+    /// Shows `focus` as if open, without taking keys, for a picture of the
+    /// view (`UISnapshots`) and tests.
+    func openForPreview(_ focus: Focus, selecting ids: [String] = []) {
+        setFocus(focus, selecting: ids)
+        isOpen = true
+        refresh()
     }
 
     /// Shows what the browser has picked: `focus`, with the scenes
@@ -533,23 +500,31 @@ final class SceneSplitter {
 
     // MARK: - Keys
 
-    /// While the panel has the keyboard and no text field does: ← and →
+    /// While it is open and no text field has the keyboard: ← and →
     /// step the marker a frame (ten with Shift), ↑ and ↓ take it to the
     /// previous or next cut, Return picks the scene it is in (Shift and
     /// Command as clicks do), Space plays, S splits, M merges, = and - zoom,
-    /// \ fits, as on the timeline, and Escape closes.
+    /// \ fits, as on the timeline, and Escape closes. The editor's own
+    /// keys wait meanwhile (`keys`, which the popover claims).
     private func watchKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let panel = self.panel, event.window === panel,
-                      !(panel.firstResponder is NSText), self.pendingEdit == nil
+                guard let self, self.isOpen, let window = self.window, event.window === window,
+                      window.attachedSheet == nil, !(window.firstResponder is NSText), self.pendingEdit == nil
                 else { return false }
                 return self.handle(event)
             }
             return handled ? nil : event
         }
     }
+
+    /// The keys it takes, which the editor's own key monitors leave to it
+    /// while it is open (`KeyClaim`).
+    static let keys: Set<KeyEquivalent> = [
+        .leftArrow, .rightArrow, .upArrow, .downArrow, .return, .space, .escape,
+        "s", "m", "=", "+", "-", "\\",
+    ]
 
     private func handle(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
