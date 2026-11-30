@@ -38,6 +38,9 @@ struct ClipBlockInteractionTests {
     @MainActor @Observable
     final class Tool {
         var tool: TimelineTool
+        /// The tool the block was last drawn with, which a click is taken
+        /// by; not observed, so noting it draws nothing again.
+        @ObservationIgnored var drawn: TimelineTool?
         init(_ tool: TimelineTool) { self.tool = tool }
     }
 
@@ -51,6 +54,7 @@ struct ClipBlockInteractionTests {
         var inGroup = false
 
         var body: some View {
+            tool.drawn = tool.tool
             var model = ClipBlockModel.sample(Self.clip, selected: inGroup, tool: tool.tool)
             model.isInGroup = inGroup
             return ClipBlockView(model: model, handlers: box)
@@ -108,15 +112,20 @@ struct ClipBlockInteractionTests {
         let tool = Tool(.arrow)
         let harness = harness(tool, calls)
         try await harness.click(at: middle)
+        try await waitUntil("the click to be heard") { calls.clicksHeard == 1 }
         #expect(calls.selects == 1, "\(calls.heard)")
         #expect(calls.blades.isEmpty, "\(calls.heard)")
 
-        // The blade's hover overlay doesn't take its click.
+        // The blade's hover overlay doesn't take its click. Clicked once the
+        // block is drawn with the blade, not a fixed time after the switch,
+        // which a busy Mac may not have drawn yet (a guess for F5's miss at
+        // 106, not seen: if it misses again, `drawn` tells which).
         tool.tool = .blade
-        try await harness.settle()
+        try await waitUntil("the block to be drawn with the blade") { tool.drawn == .blade }
         try await harness.click(at: middle)
-        #expect(calls.blades.count == 1, "\(calls.heard)")
-        #expect(calls.selects == 1, "\(calls.heard)")
+        try await waitUntil("the click to be heard") { calls.clicksHeard == 2 }
+        #expect(calls.blades.count == 1, "\(calls.heard), drawn with \(String(describing: tool.drawn))")
+        #expect(calls.selects == 1, "\(calls.heard), drawn with \(String(describing: tool.drawn))")
     }
 
     /// A Shift-click picks the run by the keys its press carried, though
@@ -268,10 +277,10 @@ struct ClipBlockInteractionTests {
         #expect(calls.moves.isEmpty)
 
         tool.tool = .arrow
-        try await harness.settle()
+        try await waitUntil("the block to be drawn with the arrow") { tool.drawn == .arrow }
         try await harness.press(at: middle, dragTo: CGPoint(x: 150, y: 20))
         harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))
-        try await harness.settle(250)
+        try await waitUntil("the move") { !calls.moves.isEmpty }
         #expect(calls.moves.count == 1)
     }
 }
