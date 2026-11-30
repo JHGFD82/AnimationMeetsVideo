@@ -39,9 +39,12 @@ and the beats they confirm are what the timeline uses.
   (the view options' picker chooses its Music layer). **Cancel**, or the
   card's close button (or ⌘W, or File ▸ Close), leaves the timeline as
   it was, asking first if anything
-  changed, so a fill gone wrong never touches the project. Quitting
-  with a changed draft open asks too
-  (`DraftCard.confirmQuitting`). The Edit menu's Undo and Redo undo the
+  changed, so a fill gone wrong never touches the project; every designer's card asks the same question
+  (`DraftCard.discardQuestion`): "Discard your changes in <name>?",
+  Keep Editing or Discard Changes.
+  Quitting with a changed draft open asks the question all the
+  designers ask then (`DraftCard.quitQuestion`): Keep Changes (offered
+  when Confirm or Remove Beats is), Discard Changes or Cancel. The Edit menu's Undo and Redo undo the
   draft while the card is open (`DraftCardResponder`).
 - The person can come back at any time to move, add or delete beats,
   reanalyze a section, or start over. Starting over on a song that had

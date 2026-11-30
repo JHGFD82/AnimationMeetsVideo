@@ -28,10 +28,6 @@ struct KeyframeDesignerTransport: View {
             GraphSkimToggle(hud: hud)
             GraphLoopToggle()
             Spacer()
-            Text("Changes apply immediately")
-                .font(Design.Typeface.micro)
-                .foregroundStyle(Design.textSecondary)
-                .help("Closing keeps your edits. Use Undo to revert a change; Bake keeps the generated keyframes and removes the method.")
         }
         .controlSize(.small)
         .frame(minHeight: 28)

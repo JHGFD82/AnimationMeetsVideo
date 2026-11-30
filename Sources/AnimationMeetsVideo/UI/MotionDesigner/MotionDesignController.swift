@@ -102,17 +102,10 @@ final class MotionDesignController {
             tearDown()
             return true
         }
-        card.window?.makeKeyAndOrderFront(nil)
-        let alert = NSAlert()
-        alert.messageText = "Keep your retiming before quitting?"
-        alert.informativeText = "The motion designer is still open. Discarding puts the clips back as they were before it opened."
-        alert.addButton(withTitle: "Keep Retiming")
-        alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: done()
-        case .alertSecondButtonReturn: revertAndClose()
-        default: return false
+        switch card.askBeforeQuitting(canKeep: true) {
+        case .keep: done()
+        case .discard: revertAndClose()
+        case .stay: return false
         }
         return true
     }
@@ -174,10 +167,7 @@ final class MotionDesignController {
     func requestClose() {
         guard let session, let card else { return }
         guard session.isChanged else { return tearDown() }
-        card.askToDiscard(
-            "Discard your retiming?",
-            detail: "The clips go back to how they were before the motion designer opened."
-        ) { [weak self] in self?.revertAndClose() }
+        card.askToDiscard { [weak self] in self?.revertAndClose() }
     }
 
     /// Puts the clips back as they were when the panel opened, and closes.

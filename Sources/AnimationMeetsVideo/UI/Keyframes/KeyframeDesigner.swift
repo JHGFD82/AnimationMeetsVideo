@@ -35,12 +35,16 @@ final class KeyframeDesignerFocus {
 /// the control its keyframes can't be changed by hand, here or anywhere
 /// else (`ProjectState.Refusal.drivenKeyframes`). Settings are set at the
 /// playhead, as in the effects panel, so a keyframed one gets a keyframe
-/// there.
+/// there. Under the methods, as in the motion designer, Undo and Redo, and
+/// Cancel, which puts the clip back as it was when the designer opened,
+/// and Done, which keeps it.
 struct KeyframeDesigner: View {
     let hud: KeyframeGraphHUDs
     let key: KeyframeDesignerKey
     let focus: KeyframeDesignerFocus
     let input: GraphInput
+    var onDone: () -> Void = {}
+    var onCancel: () -> Void = {}
 
     static let sidebarWidth: CGFloat = 290
 
@@ -54,11 +58,15 @@ struct KeyframeDesigner: View {
                     KeyframeDesignerTransport(hud: hud, frameRate: timeline.frameRate)
                     toolbar(target, targets: targets, driver: driver, clip: clip)
                     HStack(spacing: 0) {
-                        ScrollView {
-                            KeyframeDesignerSidebar(
-                                hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
-                            )
-                            .padding(Design.Space.group)
+                        VStack(spacing: 0) {
+                            ScrollView {
+                                KeyframeDesignerSidebar(
+                                    hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
+                                )
+                                .padding(Design.Space.group)
+                            }
+                            Groove()
+                            KeyframeDesignerFooter(hud: hud, onDone: onDone, onCancel: onCancel)
                         }
                         .frame(width: Self.sidebarWidth)
                         .background(Design.Surface.base.color)
@@ -156,6 +164,48 @@ struct KeyframeDesigner: View {
                 effect.changeControl(kind, change)
             }
         }
+    }
+}
+
+/// Undo and Redo, and the ways out, as in the motion designer's sidebar
+/// and Beat Match's footer. Its changes are the project's as they are
+/// made, so Undo and Redo are the editor's.
+private struct KeyframeDesignerFooter: View {
+    let hud: KeyframeGraphHUDs
+    let onDone: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        // Read so the buttons follow each edit, which the undo manager
+        // doesn't announce.
+        _ = hud.project
+        let undo = hud.undoManager
+        return HStack(spacing: Design.Space.close) {
+            HStack(spacing: 0) {
+                Button { undo?.undo() } label: { Image(systemName: Design.Symbol.undo) }
+                    .buttonStyle(.icon)
+                    .disabled(undo?.canUndo != true)
+                    .help("\(undo?.undoMenuItemTitle ?? "Undo") (⌘Z)")
+                    .accessibilityLabel(undo?.undoMenuItemTitle ?? "Undo")
+                Button { undo?.redo() } label: { Image(systemName: Design.Symbol.redo) }
+                    .buttonStyle(.icon)
+                    .disabled(undo?.canRedo != true)
+                    .help("\(undo?.redoMenuItemTitle ?? "Redo") (⇧⌘Z)")
+                    .accessibilityLabel(undo?.redoMenuItemTitle ?? "Redo")
+            }
+            Spacer(minLength: 0)
+            // ⌘. rather than Escape, which lets go of the loop or the
+            // graph's keyframes, as in the other designers.
+            Button("Cancel", action: onCancel)
+                .keyboardShortcut(".", modifiers: .command)
+                .help("Put the clip's keyframes and effects back as they were and close (⌘.)")
+            Button("Done", action: onDone)
+                .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .tint(Design.accentFill)
+                .help("Keep the changes and close (⌘Return)")
+        }
+        .padding(Design.Space.rail)
     }
 }
 

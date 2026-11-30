@@ -26,8 +26,12 @@ else around it, by dragging frames along a time graph.
   markers, locks and handles as they were (see
   [Opening on keyframed clips](#opening-on-keyframed-clips)). **Cancel**
   puts the clips back as they were when the panel opened, asking first if
-  anything changed, and leaves no undo step. Quitting with a changed run
-  open asks whether to keep the retiming, discard it, or stay.
+  anything changed, and leaves no undo step; every designer's card asks the same question
+  (`DraftCard.discardQuestion`): "Discard your changes in <name>?",
+  Keep Editing or Discard Changes.
+  Quitting with a changed run open asks the question all the designers
+  ask then (`DraftCard.quitQuestion`): Keep Changes, Discard Changes or
+  Cancel.
 - **The run's clips are locked** while the panel is open: nothing but
   the panel may change them. The lock is in the project's state, which
   every window, panel and command writes the project through

@@ -201,10 +201,32 @@ final class DraftCard {
         responder.nextResponder = nil
     }
 
-    /// Asks on the card's window whether to throw away the draft's
-    /// changes, and calls `discard` if so.
-    func askToDiscard(_ question: String, detail: String, then discard: @escaping () -> Void) {
-        let alert = Self.discardAlert(question, detail: detail)
+    // MARK: Asking
+
+    /// What every card asks before it throws away changes, on Cancel, its
+    /// close button, ⌘W or File ▸ Close, the same for each but for its
+    /// name: whether to put everything back as it was when it opened.
+    static func discardQuestion(name: String) -> (message: String, detail: String) {
+        ("Discard your changes in \(name)?",
+         "Everything \(name) changed goes back to how it was before it opened.")
+    }
+
+    /// What every card asks before the app quits with changes in it.
+    static func quitQuestion(name: String) -> (message: String, detail: String) {
+        ("Keep your changes in \(name) before quitting?",
+         "\(name) is still open. Discarding puts everything back to how it was before it opened.")
+    }
+
+    /// Asks on the card's window whether to throw away its changes
+    /// (`discardQuestion`), and calls `discard` if so; Keep Editing leaves
+    /// the card open.
+    func askToDiscard(then discard: @escaping () -> Void) {
+        let question = Self.discardQuestion(name: name)
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: "Keep Editing")
+        alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
         guard let window else {
             if alert.runModal() == .alertSecondButtonReturn { discard() }
             return
@@ -214,20 +236,28 @@ final class DraftCard {
         }
     }
 
-    /// Asks at once, with the card's window in front, whether to throw
-    /// away the draft's changes, for quitting, which can't wait on a sheet.
-    func askToDiscardNow(_ question: String, detail: String) -> Bool {
-        window?.makeKeyAndOrderFront(nil)
-        return Self.discardAlert(question, detail: detail).runModal() == .alertSecondButtonReturn
-    }
+    /// What to do with a card's changes as the app quits.
+    enum QuitChoice { case keep, discard, stay }
 
-    private static func discardAlert(_ question: String, detail: String) -> NSAlert {
+    /// Asks at once, with the card's window in front, what to do with its
+    /// changes before quitting, which can't wait on a sheet
+    /// (`quitQuestion`): keep them (when `canKeep`, as Done or Confirm
+    /// would), discard them, or not quit.
+    func askBeforeQuitting(canKeep: Bool) -> QuitChoice {
+        window?.makeKeyAndOrderFront(nil)
+        let question = Self.quitQuestion(name: name)
         let alert = NSAlert()
-        alert.messageText = question
-        alert.informativeText = detail
-        alert.addButton(withTitle: "Keep Editing")
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        if canKeep { alert.addButton(withTitle: "Keep Changes") }
         alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
-        return alert
+        alert.addButton(withTitle: "Cancel")
+        let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        switch canKeep ? response : response + 1 {
+        case 0: return .keep
+        case 1: return .discard
+        default: return .stay
+        }
     }
 
     // MARK: Open cards
