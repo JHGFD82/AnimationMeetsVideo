@@ -2473,6 +2473,15 @@ struct UISnapshots {
             ),
             "keyframe-designer", size: CGSize(width: 900, height: 520)
         )
+        // In its card along the bottom of the editor, which is dimmed.
+        hud.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: shape.clipID), target: target)
+        defer { hud.closeAll() }
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        .overlay { DraftCardStage(card: hud.designerCard) }
+        try SnapshotSupport.render(editor, "keyframe-designer-card", size: CGSize(width: 1500, height: 900))
         let graph = try #require(KeyframeDesigner.parameterKey(of: target, in: clip, timelineID: timelineID))
         let time = try #require(project.components(of: graph)?.keyframes.dropFirst().first?.time)
         project.editComponents(of: graph) { $0.applyEase(.easyEase, at: time) }

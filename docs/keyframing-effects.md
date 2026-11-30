@@ -365,11 +365,21 @@ the category (`EffectsListPanel.kinds`). Every effect's ⋯ menu with a
 numeric control has **Keyframe Designer…**, as does a numeric control's
 own ⋯ menu, and the badge on a driven control (see [The badge](#the-badge))
 opens it too. The menus never list the methods
-themselves: they open the designer, a floating panel beside the graph
-editors, one per clip (`KeyframeDesigner`,
+themselves: they open the designer (`KeyframeDesigner`,
 `KeyframeGraphHUDs.showDesigner`), turned to the control it was opened
 from: the one asked for, else the effect's first a method drives, else
-its first.
+its first. It opens in a card along the bottom of the editor window, as
+the motion designer does ([motion-designer.md](motion-designer.md),
+`DraftCard`): as wide as the window, over the timeline, leaving the
+viewer in sight, and resized by the grip along its top (↑ and ↓ with the
+grip focused), its height kept between launches. It is drawn in the
+window itself, so sharing the window's screen shows it. While it is
+open the rest of the editor is dimmed and takes no clicks or hovering,
+only the timeline's scrolling and pinching, and the menus that act on
+the project rest. One clip's designer is open at a time; opening
+another's turns the card to it, and it closes with its clip. The close
+button, ⌘W and File ▸ Close close it, and the Edit menu's Undo is the
+editor's, since its changes are the project's.
 
 - **Along the top**: Play/Pause, the playhead's timecode, skimming and
   the loop button, as in the other designers; the graph has the loop

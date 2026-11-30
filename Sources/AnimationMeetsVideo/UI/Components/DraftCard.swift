@@ -10,8 +10,9 @@ import SwiftUI
 // belong to its views. `DraftCardStage` draws it.
 
 extension View {
-    /// Publishes an editor's menu commands, except while a draft card
-    /// (Beat Match or the motion designer) works over the editor: the
+    /// Publishes an editor's menu commands, except while a card (Beat
+    /// Match, the motion designer or the Keyframe Designer) works over the
+    /// editor: the
     /// menus would act on the project behind the card, cutting clips the
     /// designer has open, or closing it. The commands rest meanwhile.
     func focusedSceneValueUnlessDrafting<Value>(_ key: WritableKeyPath<FocusedValues, Value?>, _ value: Value?) -> some View {
@@ -24,9 +25,10 @@ private struct RestsWhileDrafting<Value>: ViewModifier {
     let value: Value?
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     @Environment(MotionDesignController.self) private var motionDesign: MotionDesignController?
+    @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
 
     func body(content: Content) -> some View {
-        let drafting = beatMatch?.isActive == true || motionDesign?.isActive == true
+        let drafting = beatMatch?.isActive == true || motionDesign?.isActive == true || graphs?.designerCard != nil
         content.focusedSceneValue(key, drafting ? nil : value)
     }
 }
@@ -52,7 +54,7 @@ struct DraftUndo {
 @MainActor @Observable
 final class DraftCard {
     /// Along the card's top, as "Beat Match: Song".
-    let title: String
+    var title: String
     /// The editor it is, as "Beat Match", for VoiceOver.
     let name: String
     /// The least the card stands, grip and all, for its content to fit.

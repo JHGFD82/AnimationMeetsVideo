@@ -19,8 +19,9 @@ final class KeyframeDesignerFocus {
     }
 }
 
-/// The Keyframe Designer: a floating panel, beside the graph editors, for
-/// making a control's keyframes from a method (see
+/// The Keyframe Designer: a card along the bottom of the editor window
+/// (`DraftCard`, as the motion designer's), for making a control's
+/// keyframes from a method (see
 /// docs/keyframing-effects.md, "The Keyframe Designer"). Along the top,
 /// the control it drives, any of the clip's; down the left, the methods
 /// (None, Audio Keys, Beat Keys, Wiggler, …) and, under the one picked,
@@ -84,6 +85,8 @@ struct KeyframeDesigner: View {
                                 }
                             }
                         }
+                        // Scrolling over the graph moves it.
+                        .background(GraphScrollMonitor(input: input))
                         .toolEdge(.keyframeDesigner)
                     }
                 }

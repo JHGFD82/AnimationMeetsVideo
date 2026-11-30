@@ -52,11 +52,18 @@ struct KeyframeDesignerInteractionTests {
             self.undo = undo
         }
 
+        /// Opens the designer's card and shows what it holds, 900 by 620,
+        /// filling a window of its own, which the card works in as it does
+        /// along the bottom of the editor's (`DraftCardStage` draws it
+        /// there; here the points stay those of the designer itself).
         func open() throws -> EventHarness {
             hud.showDesigner(key, target: target)
-            let window = try #require(NSApp.windows.first { $0.title.hasPrefix("Keyframe Designer:") })
-            window.setContentSize(CGSize(width: 900, height: 620))
-            return EventHarness(window: window)
+            let card = try #require(hud.designerCard)
+            let size = CGSize(width: 900, height: 620)
+            let harness = EventHarness(card.content.environment(\.isInDraftCard, true), size: size)
+            card.frame = CGRect(origin: .zero, size: size)
+            card.attach(to: harness.window)
+            return harness
         }
     }
 
