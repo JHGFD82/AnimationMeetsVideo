@@ -296,7 +296,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
-| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (not yet tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
+| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -2150,7 +2150,7 @@ a stems export failing with F141's error) before AudioToolbox crashed
 (F131); the rest never finished, and it printed no race report before
 then.
 
-**F144 — *(fixed in `82004e19`; not yet tried by hand in the app)* A
+**F144 — *(fixed in `82004e19`)* A
 designer's Done undoes an edit made elsewhere with its own.**
 *Expected:* an edit made elsewhere while the motion designer or the
 Keyframe Designer is open (in a Timeline window, by a script, an import
@@ -2193,9 +2193,9 @@ repeats), `KeyframeDesignerCardTests` and, under `UI_EVENTS`,
 `KeyframeDesignerInteractionTests.doneByItsKeyIsUndoneApartFromAnEditElsewhere`
 (⌘Return as a real event, the event's own group closing) all fail with
 the boundary taken out. The motion designer's Done goes through the
-same call, tested at the history; no event test drives its panel. Left:
-pressing Done in the running app after an edit in a Timeline window and
-checking one ⌘Z keeps it.
+same call, tested at the history; no event test drives its panel. The
+owner pressed Done in the running app after an edit elsewhere and one
+⌘Z kept that edit (2026-11-30).
 
 ## Fixed findings: detail
 
