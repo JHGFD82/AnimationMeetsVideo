@@ -56,3 +56,53 @@ import Testing
         #expect(pacing.tolerance(forMoveTo: 60, at: 0.016) == ScrubPacing.farthest)
     }
 }
+
+/// The pace clock's waits run until a deadline taken when they're asked
+/// for, so one that starts late still ends on time (F5 in
+/// docs/code-review-notes.md).
+@Suite struct PaceClockTests {
+    @Test func aDeadlineIsKeptExactly() {
+        let clock = ManualClock()
+        let paced = PaceClock(clock)
+        for _ in 0..<23 { clock.advance(by: .milliseconds(10)) }
+        // 0.23 + 0.1 in seconds isn't 0.33; the deadline is.
+        #expect(paced.deadline(after: .milliseconds(100)) == .milliseconds(330))
+        #expect(abs(paced.now() - 0.23) < 1e-12)
+    }
+
+    @Test func aWaitStartedAfterItsDeadlineEndsAtOnce() async throws {
+        let clock = ManualClock()
+        let paced = PaceClock(clock)
+        let deadline = paced.deadline(after: .milliseconds(100))
+        clock.advance(by: .milliseconds(100))
+        // Nothing moves the clock again, so this would hang if the wait
+        // were taken from now.
+        try await paced.sleep(deadline)
+        #expect(clock.sleeping == 0)
+    }
+
+    @Test func aCancelledWaitLeavesTheClock() async throws {
+        let clock = ManualClock()
+        let paced = PaceClock(clock)
+        let deadline = paced.deadline(after: .milliseconds(100))
+        let waiting = Task { try await paced.sleep(deadline) }
+        try await waitUntil("the wait to start") { clock.sleeping == 1 }
+        waiting.cancel()
+        await #expect(throws: CancellationError.self) { try await waiting.value }
+        #expect(clock.sleeping == 0)
+    }
+
+    /// A wait whose task was cancelled before it began never joins the
+    /// clock: a landing superseded before its task ran leaves nothing.
+    @Test func aWaitCancelledBeforeItBeginsNeverJoinsTheClock() async throws {
+        let clock = ManualClock()
+        let paced = PaceClock(clock)
+        let deadline = paced.deadline(after: .milliseconds(100))
+        let waiting = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await paced.sleep(deadline)
+        }
+        await #expect(throws: CancellationError.self) { try await waiting.value }
+        #expect(clock.sleeping == 0)
+    }
+}

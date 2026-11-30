@@ -279,36 +279,6 @@ import Testing
 
 }
 
-/// A step that stays suspended until the test lets it finish.
-final class Gate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuations: [CheckedContinuation<Void, Never>] = []
-    private var isOpen = false
-    private(set) var arrivals = 0
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            let resume = lock.withLock { () -> Bool in
-                arrivals += 1
-                if !isOpen { continuations.append(continuation) }
-                return isOpen
-            }
-            if resume { continuation.resume() }
-        }
-    }
-
-    func open() {
-        let pending = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
-            isOpen = true
-            defer { continuations = [] }
-            return continuations
-        }
-        pending.forEach { $0.resume() }
-    }
-
-    var arrived: Int { lock.withLock { arrivals } }
-}
-
 @MainActor
 @Suite struct AssetAnalysisRaceTests {
     private func project(ids: [UUID] = [UUID()], hasAudio: Bool = false) -> EditingProject {
@@ -1007,6 +977,9 @@ final class Gate: @unchecked Sendable {
         let video = stamped(project(ids: [id]), stampA)
         try ProjectStore.writeChangeScores(track(1), for: id, in: package, source: stampA)
         let analysis = AssetAnalysis()
+        // Not tried again of itself: on a busy Mac the automatic retry's
+        // real second could pass before the problem is looked for.
+        analysis.readRetryClock = PaceClock(ManualClock())
         let scored = Mutex(0)
         scoring(analysis) { ChangeScoreTrack(timescale: 600, times: [0, 1], scores: [0, UInt8(9 + scored.increment())]) }
         observing(analysis) { self.stampA }
@@ -1018,8 +991,6 @@ final class Gate: @unchecked Sendable {
         analysis.reset(packageURL: package)
         analysis.update(with: video)
         try await settle { reads.value == 1 && !analysis.isLoadingSaved }
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(scored.value == 0)
         // Shown in the library, with a way to try again.
         #expect(analysis.persistenceProblem(for: id)?.kind == .unreadableProject)
 

@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122, F144 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -157,7 +157,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
 | F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
 | F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | open | | blocking |
-| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (part fixed) | `c23427a8` for `ScrubCacheTests` · reproduced at load 14 | nonblocking |
+| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
 | F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
 | F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
 | F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
@@ -294,7 +294,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
-| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests` | nonblocking |
+| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | open | | nonblocking |
 
@@ -396,6 +396,56 @@ take the deadline at the move (`sleep(until:)` from `show`), which
 would also keep a slow task start out of a real landing, or have the
 test wait for a registered sleeper before advancing, or both. Put to an
 outside model with the code in the remedies brief's F5 page.
+*Confirmed and fixed (2026-11-30), with the outside model's review:*
+the deadline was taken late not on the main actor but after the pace
+clock's nonisolated sleep hopped to the cooperative pool, which load
+saturates, so no `Task.yield()` could order it. `PaceClock` now only
+sleeps until a deadline, an exact `Duration` (a `Double` 0.23 + 0.1
+misses 330 ms), that `show` and `drainSeeks` take when they ask
+(`4bbc48cf`); `ViewerPipeline`'s debounce likewise (`a0d063f5`). The
+fast drag now holds every sleep at a gate until the rest has passed: on
+the old code it timed out every time (120.45 s), and passes with the
+fix. No wait for registered sleepers was added; `ManualClock` already
+drops a cancelled one. The rest of the review, each test run beside 14
+busy processes unless said: `PlaybackSkimTests`' three drags step a
+`ManualClock`, the preroll's wait moving it on as it polls, and play
+after a fast drag checks only that the player reached the drag's end
+(6 of 6, `9c25c4a3`); the failed-read test sets a clock its automatic
+retry never reaches, after a 1.2 s pause standing in for load failed it
+every time without one (`52ed9847`); the framing tests wait for the
+picture to be drawn zoomed, then moved 40 points, rather than 0.3 s (5
+of 5, `2839f613`; likely cause, a reading taken mid-zoom, not
+confirmed); the Escape tests count listeners from where each began
+(`7815ea1e`). The tape's speed (`38781804`): its position is the render
+thread's, read with the clock, so a late reading didn't skew it, but a
+500 ms sleep from 3 s stretched past 1.5 s ran the tape into the start,
+where it stops, and read slow (likely, the message wasn't kept); it
+now runs from 5.5 s for a second of the timeline, not a time (6 of 6
+under load), with no need for the engine's render time the review
+suggested. A lint against every `Task.sleep` in tests still has many
+legitimate users to sort first; the
+commit hook now refuses new ones instead (`bea594d0`) and runs the
+suite through `scripts/run-tests.sh`, keeping its log. The second
+review asked whether counting Escape's listeners from a test's start
+closes the race; it does for these tests: each is synchronous on the
+main actor and sends no events, and every change to the count is the
+main actor's, so a drag in flight at a check was in flight at the
+start. The rules the review proposed, followed above: a deadline is taken by the
+caller, in the isolation that owns the pacing; `Task.yield()` never
+orders work across an executor hop; tests wait on conditions, not time;
+a negative is checked after the positive event that bounds it; a test
+reading process-wide state counts from where it began or runs alone
+with what writes it.
+*Merged (2026-11-30, PR #56), after three rounds of outside review:*
+every test in F5's list is fixed (the tape scrub's too, `38781804`),
+with a click bug users could hit (keys read after the click,
+`4652436b`), and F142's export tail, which varied with load, cut at the
+clip's end (`d9b92506`). The commit hook now runs the suite through the
+runner and keeps its log. *Next:* whole-suite runs through the hook and
+`UI_EVENTS` batches as they come; F5 closes when ten whole-suite runs
+under ordinary load show none of these, and any new one gets the same
+treatment (a condition, a manual clock with the deadline at the call,
+or a count from the test's start).
 *Not load, three of them (2026-11-29):* 28 whole-suite `UI_EVENTS`
 runs at `c98b3d93` (an hour, load not recorded; none hung, F4) failed
 four times: `aClickSelectsWithTheArrowAndCutsWithTheBlade` twice (99
@@ -423,7 +473,21 @@ reads `SelectClick.current` from the keys held on the Mac
 (`NSEvent.modifierFlags`) and the app's current event, so Shift or
 Command held then makes it a range or a toggle and no select, as at
 99 and 107; the blade's miss at 106 reads no keys. Its failures now
-print every count and the keys held. The Escape one didn't recur in
+print every count and the keys held.
+*Fixed (2026-11-30, `4652436b`):* a click is read by the keys its own
+press carried, noted by a local monitor (`ClickKeys`) while the button
+is down and for 2 s after, not by the keys held when its tap is heard
+nor the app's current event, which the harness's events, sent straight
+to the app, never become. A Shift-click let go before its tap is heard
+fails with the old reading and passes. A key queued to the app before a
+plain click, to make the stale current event happen, ended the test
+process early with status 0 and wasn't kept (any posted event does, F2);
+`SelectClick` no longer reads the current event, so it would guard
+nothing. The blade's miss: the test
+switched the same block to the blade and clicked 60 ms later; it now
+waits for the block to be drawn with the blade, then for the cut
+(`3d0f869c`). A late draw is a guess, not seen; if it misses again its
+message says which tool the block was drawn with. The Escape one didn't recur in
 ten, too few to say. Two others failed once each:
 `ViewerCanvasInteractionTests.playingHidesTheHandlesAndTakesNoPresses`
 (164: the press moved the box), which presses 200 ms after starting
@@ -1734,6 +1798,47 @@ format, the length kept and the cuts.
 where it should stop; it passed alone at once, and in the next two
 whole-suite runs. Not reproduced; if it recurs, keep the run's log and
 read whether the tail was cut (this fix) or the read ran late (F141).
+*Again (2026-11-30, once, the pre-commit hook's whole-suite run of
+`4bbc48cf`, load 7 to 9):* `aMixExportPassesAndHoldsItsSound` "at
+twice its speed", the same `runOn == nil` at `ExportReachTests.swift:246`,
+this time the mix; the next whole-suite run passed. The hook keeps no
+log, so none was kept: a run through `scripts/run-tests.sh` would.
+*And with a log (2026-11-30, the hook's first run through the runner,
+`build/test-logs/run-20261130-141755`, kept from the
+`worktree-f5-deadline-at-move` checkout):* the movie "at twice its
+speed", heard at 1.03002 s after its range ending at 1.0, against a
+tolerance ending at 1.03: 0.02 ms, one sample, past it.
+*Not at the edge, but timing-dependent (2026-11-30, a review's
+question):* exported ten times alone, the movie and the mix of that
+case each end their sound (above -60 dB) on frame 48,883, 1.0184 s,
+every time, well inside the tolerance. Beside 14 busy processes there
+are two outcomes: the mix ends on frame 49,559 (1.0325 s, 676 frames
+on, past the tolerance) in 21 of 23 exports, the movie in 3 of 23; the
+extra is faint (7 more samples above -20 dB). The same timeline, read
+offline, shouldn't depend on how busy the Mac is, so something in the
+export's sound path depends on timing: likely how retimed sound is cut
+into slices as it is pulled, which the time-pitch stage's output
+depends on (F141's taps saw retimed tracks handed 85 to 97% of their
+frames). Severity stays low for what is heard, but an export that
+differs run to run is a product fault, and the test's tolerance is
+kept, not widened, so it keeps showing. `ExportTailRepeatTests`
+(`EXPORT_TAIL_RUNS=<n>`) repeats the export and expects one end frame:
+it passes alone and fails under load. *Next:* find what sets the
+slices (the tap's `maxFrames`, the reader's output slice, the mix
+reader's request size), make them fixed, and run that test under load.
+*Fixed (2026-11-30, `d9b92506`), by the length rather than the slices,
+as a review suggested:* the 18.4 ms tail alone and the 32.5 ms one
+under load are the same thing, the stage ringing into its drain, so
+each retimed track's tap silences every frame from the end of its last
+segment before the drain, ahead of the track's effects. The slicing,
+which the export can't fix from outside, no longer decides anything.
+`ExportReachTests` now allows 8 frames past each clip's end instead of
+30 ms: the old tap fails it every run alone (each keep-pitch retimed
+case, movie and mix); with the cut every case ends within 5 frames (5
+from the 44.1 kHz file, likely conversion after the tap, the rest 0 to
+4), and 16 exports beside 14 busy processes ended on one frame. The
+opt-in repeat test was dropped for it. Playback composes the same drain
+and so cuts the same way.
 
 **F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
 pitch can stall for good.** *Expected:* an export finishes or fails.
@@ -2083,6 +2188,16 @@ that, landing on the main run loop Swift Testing runs on, made the
 process `exit(0)` without a summary, so later tests never ran and
 printed failures still exited 0. Traced in `lldb` on `CFRunLoopStop` and
 `exit`. The button's cell now counts the click instead of flashing.
+*The same way, any posted event (2026-11-30):* a test posting an event
+to the app's queue (`NSApp.postEvent`) ended the process with status
+0: a `keyDown`, a `flagsChanged` and an `applicationDefined` event
+alike, so not a key equivalent or a key handler. An `atexit` stack
+showed `exit` called from `swift_task_asyncMainDrainQueue`: with no
+`NSApp.run`, nothing is inside AppKit's event fetch, and the queue's
+wake-up stops the main run loop Swift Testing runs on. The app runs
+`NSApp.run`, which takes it, so nothing the user meets. The commit hook
+refuses a test that posts (`bea594d0`); the harness sends its events
+with `NSApp.sendEvent`.
 
 **F3 — Convert to Path's refusal said "nil".**
 `EffectsPanelEffects.swift:329` interpolated the optional `Effect.name`;

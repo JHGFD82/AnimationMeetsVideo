@@ -16,6 +16,27 @@ import Testing
         #expect(!SelectClick.lassoAdds(.option))
     }
 
+    /// A click is read by the keys its press carried (`ClickKeys`), while
+    /// its button is down and for a while after, whatever is held then.
+    @Test func aClickIsReadByTheKeysAtItsPress() {
+        var record = PressRecord()
+        #expect(record.keys(at: 0).isEmpty)
+        record.note(.leftMouseDown, flags: .shift, at: 10)
+        #expect(record.keys(at: 10.5) == .shift)
+        // Shift let go before the release: still the press's.
+        record.note(.leftMouseUp, flags: [], at: 11)
+        #expect(record.keys(at: 11 + PressRecord.heardWithin - 0.1) == .shift)
+        // Long after, a selection is asked for some other way: plain.
+        #expect(record.keys(at: 11 + PressRecord.heardWithin).isEmpty)
+        // A plain press is plain, whatever the last one held.
+        record.note(.leftMouseDown, flags: [], at: 20)
+        record.note(.leftMouseUp, flags: .command, at: 20.1)
+        #expect(record.keys(at: 20.2).isEmpty)
+        // Held down longer than that, a press for a drag keeps its keys.
+        record.note(.leftMouseDown, flags: .command, at: 30)
+        #expect(record.keys(at: 30 + 10 * PressRecord.heardWithin) == .command)
+    }
+
     @Test func aPlainClickPicksOneAlone() {
         var picked = SelectionSet<String>(["a", "c"])
         picked.click("d", .only, in: order)

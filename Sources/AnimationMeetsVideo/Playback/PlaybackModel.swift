@@ -704,8 +704,10 @@ final class PlaybackModel {
         landing = nil
         if tolerance > 0 {
             playerIsRough = true
+            // From this move, not from when the task first runs (`PaceClock`).
+            let rested = paceClock.deadline(after: ScrubPacing.rest)
             landing = Task { [weak self, paceClock] in
-                try? await paceClock.sleep(ScrubPacing.rest)
+                try? await paceClock.sleep(rested)
                 guard !Task.isCancelled, let self else { return }
                 self.landing = nil
                 self.land()
@@ -778,8 +780,9 @@ final class PlaybackModel {
         // Settled: the frame is drawn at full size if it was drawn smaller.
         if !isPlaying, level != .full { redrawPausedFrame() }
         restingPreroll?.cancel()
+        let rested = paceClock.deadline(after: Self.prerollRest)
         restingPreroll = Task { [weak self, paceClock] in
-            try? await paceClock.sleep(Self.prerollRest)
+            try? await paceClock.sleep(rested)
             guard !Task.isCancelled, let self else { return }
             self.restingPreroll = nil
             self.prerollIfPaused()

@@ -25,7 +25,9 @@ import CoreMedia
 /// Each retimed clip's sound has a track of its own, so the silence moves
 /// nothing after it. It never runs past the composition's end, so the
 /// composition is no longer for it. The stage rings on 0 to 26 ms into
-/// the silence, the last of its window.
+/// the silence, the last of its window, by an amount that depends on how
+/// the read slices the sound, so on how busy the Mac is; the track's tap
+/// cuts it at the sound's end (`AudioLevelTap.drainedSoundEnd`).
 ///
 /// Drained, `.spectral` needs 100 ms of silence and `.varispeed` 20 ms
 /// (measured, 2026-11-30). Where a clip's sound ends closer than that to

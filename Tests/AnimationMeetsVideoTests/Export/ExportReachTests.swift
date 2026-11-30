@@ -228,10 +228,18 @@ struct ExportReachTests {
     /// time-pitch stage's last window rings down over a few ms.
     static let endTolerance = 0.03
 
+    /// The frame at 48 kHz a time falls on.
+    static func frame(_ seconds: Double) -> Int { Int((seconds * 48_000).rounded()) }
+
+    /// How many frames past where sound should end it may still be heard:
+    /// the boundary, not a ring-down (see `expectHolds`).
+    static let boundaryFrames = 8
+
     /// No mismatch, and over each range it should be heard over, sound
     /// heard from within `endTolerance` of its start to within it of its
-    /// end, and not after that for the next tenth of a second, where the
-    /// windows don't look (a cut to make room ends it early).
+    /// end, and none more than `boundaryFrames` past its end for the next
+    /// tenth of a second, where the windows don't look (a cut to make
+    /// room ends it early).
     private static func expectHolds(_ heard: Heard, for test: Case) {
         let mismatches = mismatches(heard.windows, heard: test.heard)
         #expect(mismatches.isEmpty, "\(mismatches)")
@@ -240,10 +248,16 @@ struct ExportReachTests {
             #expect(abs(first - range.lowerBound) <= Self.endTolerance, "heard from \(first) s of \(range)")
             let last = heard.last(after: range.lowerBound, by: range.upperBound + endTolerance) ?? range.lowerBound
             #expect(range.upperBound - last <= Self.endTolerance, "heard to \(last) s of \(range)")
+            // Nothing past the range's end but a few frames, in frames: the
+            // time-pitch stage's ring-down into the silence that drains it
+            // is cut there (F142), where it ran on 18 ms, or 32 ms on a
+            // busy Mac. What is left is 1 to 5 frames at the boundary
+            // (5 from a 44.1 kHz file), likely from converting after the
+            // cut, the same every export.
             let next = test.heard.map(\.lowerBound).filter { $0 > range.upperBound }.min() ?? .infinity
-            let after = range.upperBound + endTolerance, until = min(range.upperBound + 0.1, next)
-            let runOn = heard.loud.first { $0 > after && $0 < until }
-            #expect(runOn == nil, "heard at \(runOn ?? 0) s, after \(range)")
+            let endFrame = Self.frame(range.upperBound) + Self.boundaryFrames, until = min(range.upperBound + 0.1, next)
+            let runOn = heard.loud.first { Self.frame($0) >= endFrame && $0 < until }
+            #expect(runOn == nil, "heard at frame \(runOn.map(Self.frame) ?? 0) (\(runOn ?? 0) s), after \(range), ending at frame \(endFrame)")
         }
     }
 
