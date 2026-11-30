@@ -28,6 +28,96 @@ extension BeatPlacementReport {
         return S.median(widths)
     }
 
+    /// Hits of `sound` at random times: gaps drawn uniformly from 0.3 to
+    /// 1.5 s, or exponentially (Poisson) with a mean of 0.6 s and at least
+    /// 80 ms.
+    static func randomHits(_ sound: [Float], seconds: Double, poisson: Bool, seed: UInt64) -> [Float] {
+        var generator = SeededGenerator(state: seed)
+        var out = [Float](repeating: 0, count: S.samples(seconds))
+        var at = 0.3
+        while at < seconds {
+            S.add(sound, at: at, into: &out)
+            at += poisson ? max(0.08, -0.6 * log(Double.random(in: 1e-9..<1, using: &generator))) : Double.random(in: 0.3...1.5, using: &generator)
+        }
+        return out
+    }
+
+    /// How much of what is heard falls on the beats: the share of the
+    /// height of `curve`'s peaks, standing above the surrounding second
+    /// (`BeatTracker.prepared`), from the first beat to the last, within
+    /// 20 ms of a beat or of the point halfway to the next. Proposed as a
+    /// confidence for the beat match panel and not used: correct kits at
+    /// half tempo or swung score 0.62 to 0.76, and a chain laid over random
+    /// hits that passes the pulse check is fitted to those hits, so they
+    /// score 0.63 to 0.75.
+    static func gridAgreement(of frames: [Int], on curve: [Float]) -> Double? {
+        guard frames.count >= 2, let first = frames.first, let last = frames.last, last > first,
+              let onsets = BeatTracker.prepared(curve, framesPerSecond: OnsetAnalyzer.framesPerSecond)
+        else { return nil }
+        let reach = 0.02 * OnsetAnalyzer.framesPerSecond
+        var points: [Double] = []
+        for (beat, next) in zip(frames, frames.dropFirst()) { points += [Double(beat), Double(beat + next) / 2] }
+        points.append(Double(last))
+        var on = 0.0, all = 0.0, point = 0
+        for frame in max(1, first - 2)..<min(onsets.count - 1, last + 3) {
+            let value = onsets[frame]
+            guard value > 0, value >= onsets[frame - 1], value >= onsets[frame + 1] else { continue }
+            while point + 1 < points.count, points[point + 1] <= Double(frame) { point += 1 }
+            let after = point + 1 < points.count ? abs(points[point + 1] - Double(frame)) : .infinity
+            all += Double(value)
+            if min(abs(Double(frame) - points[point]), after) <= reach { on += Double(value) }
+        }
+        return all > 0 ? on / all : nil
+    }
+
+    /// The detector's beats on `samples` and their grid agreement, or why there are none.
+    func agreement(_ samples: [Float]) throws -> String {
+        let analyzer = OnsetAnalyzer()
+        samples.withUnsafeBufferPointer { analyzer.append($0) }
+        guard let found = try BeatTracker.track(
+            flux: analyzer.envelope, transients: analyzer.transients, body: analyzer.body, framesPerSecond: OnsetAnalyzer.framesPerSecond
+        ) else { return "no pulse" }
+        let grid = Self.gridAgreement(of: found.frames, on: analyzer.transients)
+        return String(format: "grid %.2f  (%.0f BPM, %d beats)", grid ?? -1, found.beatsPerMinute, found.frames.count)
+    }
+
+    @Test func gridAgreementPopulations() throws {
+        print("\n== Grid agreement: kits ==")
+        for seconds in [10.0, 60.0] {
+            for bpm in [70.0, 120, 150] {
+                let grid = S.beatTimes(seconds: seconds, first: 0.4) { _ in bpm }
+                for pattern in [S.Pattern.fourOnTheFloor, .syncopated, .loudOffbeatHats, .backbeat, .snareOnly, .oneDrop] {
+                    line("\(pattern) \(Int(bpm)), \(Int(seconds)) s", try agreement(S.drums(pattern, grid: grid, seconds: seconds).samples))
+                }
+                line("dropouts \(Int(bpm)), \(Int(seconds)) s", try agreement(S.drums(.fourOnTheFloor, grid: grid, seconds: seconds, silentBars: [2, 3, 9]).samples))
+                line("swung \(Int(bpm)), \(Int(seconds)) s", try agreement(S.drums(.syncopated, grid: grid, seconds: seconds, swing: 1).samples))
+                let kit = S.normalized(S.drums(.fourOnTheFloor, grid: grid, seconds: seconds).samples, rmsDecibels: -20)
+                let pad = S.normalized(S.pad(chords: S.progression(grid: grid), seconds: seconds), rmsDecibels: -20)
+                let voice = S.normalized(S.vocal(notes: grid.enumerated().filter { $0.offset % 2 == 0 }.map { ($0.element + 0.27, 246.9) },
+                                                 seconds: seconds, wander: 0.15), rmsDecibels: -20)
+                for ratio in [-12.0, -20] {
+                    line("kit \(Int(ratio)) dB under pad+vocal, limited, \(Int(bpm)), \(Int(seconds)) s",
+                         try agreement(S.limited(S.mix([kit, pad, voice], gains: [ratio, 0, -3]))))
+                }
+            }
+        }
+        print("\n== Grid agreement: decoys ==")
+        for seconds in [10.0, 60.0] {
+            for seed in [1, 2, 3] as [UInt64] {
+                for poisson in [false, true] {
+                    let timing = poisson ? "Poisson" : "uniform"
+                    line("random kicks, \(timing), \(Int(seconds)) s, seed \(seed)", try agreement(Self.randomHits(S.kick(), seconds: seconds, poisson: poisson, seed: seed)))
+                    line("random snares, \(timing), \(Int(seconds)) s, seed \(seed)", try agreement(Self.randomHits(S.snare(), seconds: seconds, poisson: poisson, seed: seed)))
+                }
+                line("rumble, \(Int(seconds)) s, seed \(seed)", try agreement(S.rumble(seconds: seconds, seed: 40 + seed)))
+            }
+            for vibrato in [4.0, 6] {
+                line("held note, \(Int(vibrato)) Hz sine vibrato, \(Int(seconds)) s",
+                     try agreement(S.normalized(S.vocal(notes: [(0.3, 246.9)], seconds: seconds, vibrato: vibrato), rmsDecibels: -20)))
+            }
+        }
+    }
+
     @Test func transientEdges() throws {
         print("\n== Lead by kind of hit: refined peak minus hit start, each curve's lead applied ==")
         for (name, sound) in [("burst", S.burst(level: 1)), ("kick", S.kick()), ("808", S.eightOhEight()), ("snare", S.snare()), ("hat", S.hat(level: 0.9))] {

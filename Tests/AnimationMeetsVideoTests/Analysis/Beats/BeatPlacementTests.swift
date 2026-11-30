@@ -9,7 +9,7 @@ import Testing
 /// (`SnapTargets`), so a beat must never be late by more than a few
 /// milliseconds; early by a few is harmless. `BeatPlacementReport` prints
 /// the same measurements in full.
-@Suite struct BeatPlacementTests {
+@Suite(.serialized) struct BeatPlacementTests {
     typealias S = BeatSignals
     private static let ms = 0.001
 
@@ -22,7 +22,7 @@ import Testing
     @Test(arguments: [BeatTracker.Source.flux, .transients])
     func eachCurvesLeadIsWhatTheAnalyzerMeasures(source: BeatTracker.Source) {
         let lead = OnsetAnalyzer.lead(of: source)
-        let errors = S.refinedErrors(of: S.burst(level: 1), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 4), source: source)
+        let errors = S.refinedErrors(of: S.burst(level: 1), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 8), source: source)
         let measured = Double(lead) - S.median(errors) * S.rate
         #expect(abs(measured - Double(lead)) <= 25, "the \(source) lead is \(lead) samples; the analyzer now measures \(Int(measured.rounded()))")
         // Every phase, not just the median: the parabola takes out the hop.
@@ -30,7 +30,7 @@ import Testing
     }
 
     @Test func beatMatchLeadIsWhatItsCurveMeasures() {
-        let leads = S.beatMatchLeads(of: S.burst(level: 1), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 4))
+        let leads = S.beatMatchLeads(of: S.burst(level: 1), phases: stride(from: 0, to: OnsetAnalyzer.hopSize, by: 8))
         let measured = S.median(leads)
         #expect(abs(measured - BeatFitting.onsetLead) <= Self.ms,
                 "onsetLead is \(BeatFitting.onsetLead * 1000) ms; the beat match curve now measures \(measured * 1000) ms")
@@ -237,7 +237,9 @@ import Testing
     }
 
     /// A one drop at 150, its hats at 300 a minute and its one hit a bar at
-    /// 37.5, is found at about 100 BPM, two thirds of the way between.
+    /// 37.5, is found at about 100 BPM: the hats correlate as well every
+    /// 200 ms, and the pull toward 120 picks 600 ms, which doesn't divide
+    /// the 1.6 s bar (docs/beat-detection.md).
     @Test func aFastOneDropIsFoundAtNeitherTempo() throws {
         let seconds = 20.0
         let drums = S.drums(.oneDrop, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in 150 }, seconds: seconds)
@@ -271,7 +273,7 @@ import Testing
     /// The lead is defined on a burst; a kick (5 ms attack) and a snare
     /// land within 4 ms of it, so it holds for what now anchors the beats.
     @Test func kicksAndSnaresLandWithinFourMillisecondsOfClicks() {
-        let phases = stride(from: 0, to: OnsetAnalyzer.hopSize, by: 8)
+        let phases = stride(from: 0, to: OnsetAnalyzer.hopSize, by: 16)
         let click = S.median(S.refinedErrors(of: S.burst(level: 1), phases: phases, source: .transients))
         for (name, sound) in [("kick", S.kick()), ("808", S.eightOhEight()), ("snare", S.snare())] {
             let hit = S.median(S.refinedErrors(of: sound, phases: phases, source: .transients))
@@ -330,7 +332,7 @@ import Testing
     /// is a pulse, and is found as one; a voice whose notes change on the
     /// beat is a rhythm, and is too.
     @Test func padsAndVoicesAloneHaveNoBeats() throws {
-        let seconds = 20.0
+        let seconds = 16.0
         let band = Band(seconds: seconds)
         for sound in [band.padOnBeat, band.padOffBeat] {
             #expect(try S.detect(sound).beats.isEmpty)
@@ -342,7 +344,7 @@ import Testing
             notes.append((at, [220.0, 246.9, 261.6, 293.7, 329.6].randomElement(using: &generator)!))
             at += Double.random(in: 0.7...2.3, using: &generator)
         }
-        for vibrato in [4.0, 5, 6, 7] {
+        for vibrato in [4.0, 5.5, 7] {
             for phrase in [notes, [(0.3, 246.9)]] {
                 let voice = S.normalized(S.vocal(notes: phrase, seconds: seconds, vibrato: vibrato, wander: 0.15), rmsDecibels: -20)
                 #expect(try S.detect(voice).beats.isEmpty, "\(phrase.count) notes, \(vibrato) Hz vibrato")

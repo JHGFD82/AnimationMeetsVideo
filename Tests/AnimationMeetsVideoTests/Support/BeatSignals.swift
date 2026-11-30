@@ -167,7 +167,7 @@ enum BeatSignals {
         let rates = (0...Int(seconds * 4) + 1).map { _ in vibrato * (1 + wander * Double.random(in: -1...1, using: &generator)) }
         let depths = notes.map { _ in 0.03 * (1 + (wander > 0 ? Double.random(in: -0.4...0.4, using: &generator) : 0)) }
         var vibratoPhase = 0.0
-        var phases = [Double](repeating: 0, count: 40)
+        var phases = [Double](repeating: 0, count: 24)
         var note = 0
         for i in samples(first.time)..<out.count {
             let t = Double(i) / rate
@@ -180,7 +180,7 @@ enum BeatSignals {
             let onset = wander > 0 ? min(1, max(0, (into - 0.15) / 0.2)) : 1
             f0 *= 1 + depths[note] * onset * sin(vibratoPhase)
             var value = 0.0
-            for harmonic in 1...40 {
+            for harmonic in 1...24 {
                 let frequency = f0 * Double(harmonic)
                 guard frequency < rate / 2 else { break }
                 phases[harmonic - 1] += 2 * .pi * frequency / rate

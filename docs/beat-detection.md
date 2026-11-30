@@ -190,20 +190,35 @@ Known to go wrong, or not settled:
   vocal stems the thresholds were set on scored at most 0.26). A voice
   whose notes change on the beat is a rhythm, and gets beats too.
   Flagging a "weak pulse" by how far periodicity clears its threshold
-  wouldn't catch it: machine vibrato clears it by 0.6 or more.
+  wouldn't catch it: machine vibrato clears it by 0.6 or more. It passes
+  every statistic tried, grid agreement included.
 - **Two gates against vibrato** were tried and not used: how far a
   curve's peaks stand above its median (limited mixes with quiet drums
   score as low as voices, on either curve), and the width of its peaks
   at half height (on the transient curve a limited quiet-drum mix's are
   26 ms wide, 6 Hz vibrato's 28 and 8 Hz's 20; on the flux, 51 against
   42 to 94).
-- **Rumble**: brown-noise bursts at random times, alone, pass the flux's
-  pulse check, as they did before the transient curve. Under a kit, 6 dB
-  down, they move its beats under a millisecond (F 0.97). Capping the
-  lowest bands' weight against it gave the hats the beat back at 120
-  BPM and didn't help.
+- **Rumble, and hits at random times**: some pass the flux's pulse
+  check, as they did before the transient curve, when their gaps are
+  drawn evenly from a range (0.3 to 1.5 s), which bunches them about a
+  mean, as a slow, sloppy player would; with Poisson gaps none of twelve
+  passed. Under a kit, 6 dB down, rumble moves its beats under a
+  millisecond (F 0.97). Capping the lowest bands' weight against it gave
+  the hats the beat back at 120 BPM and didn't help. Grid agreement (the
+  share of the curve's peaks within 20 ms of a beat or half beat),
+  proposed as a confidence to show in the beat match panel, can't tell
+  them apart: a chain that passes is laid over those hits, so they score
+  0.63 to 0.75, while correct kits at half tempo or swung score 0.62 to
+  0.76 (`gridAgreementPopulations` in the report).
 - **A one drop at 150 BPM** (hats at 300 a minute, one hit a bar at
-  37.5) is found at about 100, neither.
+  37.5) is found at about 100, neither. Hats every 200 ms correlate as
+  well at 400, 600 and 800 ms, and the pull toward 120 BPM picks 600
+  (100 BPM); only the bar, 1.6 s, says the beat is 400 ms, since 600
+  doesn't divide it. The flux curve does the same, so hearing the tempo
+  on both curves (tried: each stretch's period scores summed over the
+  two) didn't fix it, and took a kit with loud offbeat hats at 120 BPM to
+  half tempo. Scoring periods by whether they divide the bar would; it
+  changes how every tempo is chosen, so it waits for annotated music.
 - **The lead differs by hit**: on the transient curve a kick lands
   2.1 ms after a burst would, a snare 2.5, an 808 3.4, within the 4 ms
   that would call for defining it on the kick instead.
