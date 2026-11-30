@@ -309,7 +309,11 @@ or a fast drag can.
   pin that changes the notices therefore fails the build until
   `scripts/fetch-python.sh --update-notices` rewrites the lock, whose
   diff is read and committed with the pin. Tcl/Tk, stripped, needs none.
-  **Planned:** an About window or Help menu item that shows them.
+  **As built**, App > About Animation Meets Video (`AboutView`, in place
+  of the standard panel) lists them under Acknowledgements, each with
+  the Python modules that use it, and shows the picked one's text, read
+  from the bundle by `PythonNotices`. A build with no built-in Python
+  says it has none to show; one whose Python lacks them says so.
 - **Chosen.** Settings can point at another interpreter. The helper's
   own code uses only the standard library, so anything 3.11 or later
   runs it. The built-in one has no third-party packages; this is the way

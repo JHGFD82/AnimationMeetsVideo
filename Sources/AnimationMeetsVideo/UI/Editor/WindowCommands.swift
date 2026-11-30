@@ -25,12 +25,17 @@ extension FocusedValues {
     }
 }
 
-/// The app's own items in the Window and Help menus.
+/// The app's own items in the app, Window and Help menus.
 struct WindowCommands: Commands {
     @FocusedValue(\.showTapeScrubber) private var showTapeScrubber
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // The app's own About window in place of the standard panel, for
+        // the built-in Python's license notices (`AboutView`).
+        CommandGroup(replacing: .appInfo) {
+            Button("About \(AboutView.appName)") { openWindow(id: AboutView.windowID) }
+        }
         CommandGroup(after: .help) {
             Button("Keyboard Shortcuts") { openWindow(id: KeyboardShortcutsView.windowID) }
                 .keyboardShortcut("/", modifiers: .command)
