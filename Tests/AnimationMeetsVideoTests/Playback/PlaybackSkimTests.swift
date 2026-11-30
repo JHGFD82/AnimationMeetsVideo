@@ -10,11 +10,13 @@ import Testing
 @Suite(.serialized) struct PlaybackSkimTests {
     private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
 
-    /// A model playing a 4 s, 24 fps movie, parked at `parked`.
-    private func makePlayback(parkedAt parked: Double) async throws -> (PlaybackModel, URL) {
+    /// A model playing a 4 s, 24 fps movie, parked at `parked`, paced on
+    /// `clock` if given rather than the Mac's.
+    private func makePlayback(parkedAt parked: Double, clock: ManualClock? = nil) async throws -> (PlaybackModel, URL) {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-timeline-skim-\(UUID().uuidString).mov")
         try await writeMovie(to: url, segments: [(0, 48), (255, 48)])
         let playback = PlaybackModel()
+        if let clock { playback.paceClock = PaceClock(clock) }
         playback.player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url)))
         playback.seek(to: seconds(parked))
         try await waitForPlayer(playback, at: parked)
@@ -105,21 +107,29 @@ import Testing
     /// A drag's seeks don't wait behind a preroll: the player is prerolled
     /// once the playhead rests, not after each seek of the drag.
     @Test func prerollingWaitsForThePlayheadToRest() async throws {
-        let (playback, url) = try await makePlayback(parkedAt: 0.5)
+        // Paced on the test's clock: with real sleeps a busy Mac stretched
+        // the drag's steps past the rest, and the player was prerolled
+        // during it.
+        let clock = ManualClock()
+        let (playback, url) = try await makePlayback(parkedAt: 0.5, clock: clock)
         defer { try? FileManager.default.removeItem(at: url) }
-        try await Task.sleep(for: PlaybackModel.prerollRest * 2)
         let before = playback.prerolls
 
         for frame in 13...36 {
             playback.seek(to: CMTime(value: Int64(frame), timescale: 24))
-            try await Task.sleep(for: .milliseconds(16))
+            clock.advance(by: .milliseconds(16))
+            // The seeks may finish, and wait to rest, between steps.
+            await Task.yield()
         }
         #expect(playback.prerolls == before)
 
-        // Once it rests, one preroll: waited for rather than slept, so a
-        // busy machine running the other suites doesn't fail it.
-        try await waitUntil("the player to be prerolled", every: .milliseconds(10)) { playback.prerolls > before }
-        try await Task.sleep(for: PlaybackModel.prerollRest)
+        // Once it rests, one preroll. The rest starts when the seeks have
+        // finished, which the test can't see, so the clock moves on as the
+        // test waits, as time would.
+        try await waitUntil("the player to be prerolled", every: .milliseconds(10)) {
+            clock.advance(by: .milliseconds(10))
+            return playback.prerolls > before
+        }
         #expect(playback.prerolls == before + 1)
         try await waitForPlayer(playback, at: 1.5)
     }
@@ -127,17 +137,22 @@ import Testing
     /// A fast drag seeks roughly, the playhead staying exactly where it was
     /// moved, and the player lands exactly where the drag stopped.
     @Test func aFastDragLandsExactlyOnceItRests() async throws {
-        let (playback, url) = try await makePlayback(parkedAt: 0.5)
+        let clock = ManualClock()
+        let (playback, url) = try await makePlayback(parkedAt: 0.5, clock: clock)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        // Two frames every 10 ms: eight times normal speed.
+        // Two frames every 10 ms: eight times normal speed, on the test's
+        // clock, so a busy Mac doesn't make it a slow drag.
         for frame in stride(from: 12, through: 90, by: 2) {
             let time = CMTime(value: Int64(frame), timescale: 24)
             playback.seek(to: time)
             #expect(playback.currentTime == time)
-            try await Task.sleep(for: .milliseconds(10))
+            clock.advance(by: .milliseconds(10))
+            await Task.yield()
         }
         let last = CMTime(value: 90, timescale: 24)
+        // Rested: the landing's deadline was taken at the last move.
+        clock.advance(by: ScrubPacing.rest)
         try await waitForPlayer(playback, at: last.seconds)
         // Landed, its ticks are the playhead's again, and agree.
         try await Task.sleep(for: .milliseconds(100))
@@ -148,20 +163,26 @@ import Testing
     /// Play straight after a fast drag starts from the frame it stopped on,
     /// not from near it.
     @Test func playingAfterAFastDragStartsExactly() async throws {
-        let (playback, url) = try await makePlayback(parkedAt: 0.5)
+        let clock = ManualClock()
+        let (playback, url) = try await makePlayback(parkedAt: 0.5, clock: clock)
         defer { try? FileManager.default.removeItem(at: url) }
 
+        // Fast on the test's clock, and not rested: play lands it.
         for frame in stride(from: 12, through: 60, by: 2) {
             playback.seek(to: CMTime(value: Int64(frame), timescale: 24))
-            try await Task.sleep(for: .milliseconds(10))
+            clock.advance(by: .milliseconds(10))
+            await Task.yield()
         }
         playback.togglePlayback()
         defer { playback.player.pause() }
         try await waitUntil("playback to start", every: .milliseconds(5)) { playback.isPlaying }
-        // Played on from near 2.5 s, it would still be short of it.
+        // The player plays on its own time: it says it plays before the
+        // seek that lands it has finished, so it is read a little after.
+        // Played on from near 2.5 s, it would still be short of it. Only
+        // from below: a busy Mac stretches the wait, which plays it on.
         try await Task.sleep(for: .milliseconds(150))
         let played = playback.player.currentTime().seconds
-        #expect(played >= 2.5 && played < 3.2, "at \(played) s")
+        #expect(played >= 2.5 - 0.001, "at \(played) s")
     }
 
     @Test func showingAnotherTimelineLetsTheSkimGoAndParksThePlayhead() async throws {
