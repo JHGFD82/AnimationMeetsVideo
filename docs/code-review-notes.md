@@ -157,7 +157,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
 | F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
 | F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | open | | blocking |
-| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (part fixed) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c` tests · reproduced at load 14; `TapeScrubTests` left | nonblocking |
+| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (part fixed) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
 | F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
 | F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
 | F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
@@ -416,11 +416,14 @@ every time without one (`52ed9847`); the framing tests wait for the
 picture to be drawn zoomed, then moved 40 points, rather than 0.3 s (5
 of 5, `2839f613`; likely cause, a reading taken mid-zoom, not
 confirmed); the Escape tests count listeners from where each began
-(`7815ea1e`). Left: `TapeScrubTests`' speed, which divides the tape's
-`position`, refreshed by a 30 ms timer, by wall time; the review's fix
-reads the engine's own render time (`lastRenderTime`) or renders
-offline, a change inside `TapeScrub`. And a lint against `Task.sleep`
-in tests, which still has many legitimate users to sort first; the
+(`7815ea1e`). The tape's speed (`38781804`): its position is the render
+thread's, read with the clock, so a late reading didn't skew it, but a
+500 ms sleep from 3 s stretched past 1.5 s ran the tape into the start,
+where it stops, and read slow (likely, the message wasn't kept); it
+now runs from 5.5 s for a second of the timeline, not a time (6 of 6
+under load), with no need for the engine's render time the review
+suggested. A lint against every `Task.sleep` in tests still has many
+legitimate users to sort first; the
 commit hook now refuses new ones instead (`bea594d0`) and runs the
 suite through `scripts/run-tests.sh`, keeping its log. The second
 review asked whether counting Escape's listeners from a test's start
