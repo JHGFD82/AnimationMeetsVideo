@@ -18,5 +18,6 @@ __pycache__/
 # and what it unpacks (build/ covers those it makes itself). Its pin,
 # scripts/python-pin, is committed, so every checkout bundles the same one.
 cpython-*.tar.gz
+cpython-*.tar.zst
 /Python/
 *.app/
