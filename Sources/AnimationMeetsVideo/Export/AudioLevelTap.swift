@@ -184,6 +184,7 @@ enum AudioLevelTap {
             }
             let context = TapContext(
                 stages: entry.stages, effects: effects, latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
+                soundEnd: drainedSoundEnd(of: entry.track),
                 faults: faults, reach: faults.map { faults in
                     let sound = soundRange(of: entry.track)
                     return faults.reach(start: sound.start, end: sound.end, retimed: entry.pitch != nil || sound.scaled)
@@ -207,6 +208,21 @@ enum AudioLevelTap {
         guard let first = segments.first, let last = segments.last else { return (0, 0, false) }
         let scaled = segments.contains { CMTimeCompare($0.timeMapping.source.duration, $0.timeMapping.target.duration) != 0 }
         return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, scaled)
+    }
+
+    /// Where `track`'s sound ends, in the composition's time, when silence
+    /// follows it to drain its time-pitch stage (`RetimedSoundFlush`);
+    /// nothing otherwise.
+    ///
+    /// The stage rings on into that silence, by an amount that depends on
+    /// how the read happened to slice the sound: on a busy Mac a clip at
+    /// twice its speed rang on 18 or 32 ms (F142). Its length is known, so
+    /// the tap ends it there and the export says the same thing every time.
+    private static func drainedSoundEnd(of track: AVAssetTrack) -> CMTime? {
+        guard let segments = (track as? AVCompositionTrack)?.segments, segments.contains(where: RetimedSoundFlush.isFlush),
+              let last = segments.last(where: { !$0.isEmpty && !RetimedSoundFlush.isFlush($0) })
+        else { return nil }
+        return CMTimeRangeGetEnd(last.timeMapping.target)
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
@@ -343,6 +359,10 @@ enum AudioLevelTap {
         let curves: MixCurves
         let meter: MixLevelMeter?
         let meterIndex: Int
+        /// Where the track's sound ends, when what follows is only there to
+        /// drain its time-pitch stage: nothing from there is let through
+        /// to the track's effects (`drainedSoundEnd`).
+        let soundEnd: CMTime?
         /// How far off a buffer's start may be and still carry straight on.
         /// A player stamps its buffers loosely, a few milliseconds either way
         /// of where the last one ended, though the sound runs on unbroken;
@@ -353,9 +373,11 @@ enum AudioLevelTap {
 
         init(
             stages: [MixStage], effects: [(stage: Int, id: UUID, kind: EffectKind)], latency: Double,
-            curves: MixCurves, meter: MixLevelMeter?, meterIndex: Int, faults: AudioMixFaults?, reach: AudioMixFaults.Reach?
+            curves: MixCurves, meter: MixLevelMeter?, meterIndex: Int, soundEnd: CMTime?,
+            faults: AudioMixFaults?, reach: AudioMixFaults.Reach?
         ) {
             lifecycle = AudioTapLifecycle(faults: faults)
+            self.soundEnd = soundEnd
             self.reach = reach
             self.stages = stages
             self.effects = effects
@@ -470,6 +492,17 @@ enum AudioLevelTap {
                 }
             }
             guard !channels.isEmpty else { return }
+            // Past the end of the sound, only the time-pitch stage ringing
+            // into its drain: silenced from the first frame at or after it.
+            if let soundEnd {
+                let into = CMTimeSubtract(soundEnd, start).seconds * rate
+                let from = max(0, Int((into - 1e-6).rounded(.up)))
+                if from < frames {
+                    for (data, stride) in channels {
+                        for frame in from..<frames { data[frame * stride] = 0 }
+                    }
+                }
+            }
 
             if units.isEmpty {
                 applyGains(
