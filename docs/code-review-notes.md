@@ -381,6 +381,21 @@ fast drag timed out waiting for the player to land twice
 `c23427a8`, so its landing still waits on real time somewhere; and,
 once each, an `ExportReachTests` movie at twice speed (F142) and a
 `BackwardsPieceTests` case (F138), both recorded at their findings.
+*Lead (read, not yet tried, 2026-11-30):* not real time but a race with
+the test's clock. Each move's `PlaybackModel.show` makes a landing
+`Task` that sleeps `ScrubPacing.rest` on the pace clock, and the
+`ManualClock`'s `sleep(for:)` sets its deadline when that task body
+first runs, not when the move is made. The test advances the clock by
+`rest` after its last move with one `Task.yield()` between, so a
+landing task the main actor reaches only after that advance sleeps
+until 100 ms past a clock that never moves again: the wait runs to its
+120 s limit, as both failures did (125 s), rather than landing late.
+`restingPreroll` sleeps the same way. *Next:* a clock that holds back a
+sleeper's registration, to make the failure happen every time; then
+take the deadline at the move (`sleep(until:)` from `show`), which
+would also keep a slow task start out of a real landing, or have the
+test wait for a registered sleeper before advancing, or both. Put to an
+outside model with the code in the remedies brief's F5 page.
 *Not load, three of them (2026-11-29):* 28 whole-suite `UI_EVENTS`
 runs at `c98b3d93` (an hour, load not recorded; none hung, F4) failed
 four times: `aClickSelectsWithTheArrowAndCutsWithTheBlade` twice (99
