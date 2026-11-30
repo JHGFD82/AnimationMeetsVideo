@@ -35,12 +35,19 @@ final class KeyframeDesignerFocus {
 /// the control its keyframes can't be changed by hand, here or anywhere
 /// else (`ProjectState.Refusal.drivenKeyframes`). Settings are set at the
 /// playhead, as in the effects panel, so a keyframed one gets a keyframe
-/// there.
+/// there. Under the methods, as in the motion designer, Undo and Redo, and
+/// Cancel, which puts the clip back as it was when the designer opened,
+/// and Done, which keeps it.
 struct KeyframeDesigner: View {
     let hud: KeyframeGraphHUDs
     let key: KeyframeDesignerKey
     let focus: KeyframeDesignerFocus
     let input: GraphInput
+    /// The run's own undo, which the footer's Undo and Redo use; nil in a
+    /// picture of the designer.
+    var session: KeyframeDesignSession?
+    var onDone: () -> Void = {}
+    var onCancel: () -> Void = {}
 
     static let sidebarWidth: CGFloat = 290
 
@@ -54,11 +61,15 @@ struct KeyframeDesigner: View {
                     KeyframeDesignerTransport(hud: hud, frameRate: timeline.frameRate)
                     toolbar(target, targets: targets, driver: driver, clip: clip)
                     HStack(spacing: 0) {
-                        ScrollView {
-                            KeyframeDesignerSidebar(
-                                hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
-                            )
-                            .padding(Design.Space.group)
+                        VStack(spacing: 0) {
+                            ScrollView {
+                                KeyframeDesignerSidebar(
+                                    hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
+                                )
+                                .padding(Design.Space.group)
+                            }
+                            Groove()
+                            KeyframeDesignerFooter(session: session, onDone: onDone, onCancel: onCancel)
                         }
                         .frame(width: Self.sidebarWidth)
                         .background(Design.Surface.base.color)
@@ -156,6 +167,44 @@ struct KeyframeDesigner: View {
                 effect.changeControl(kind, change)
             }
         }
+    }
+}
+
+/// Undo and Redo, and the ways out, as in the motion designer's sidebar
+/// and Beat Match's footer. Undo and Redo are the run's own
+/// (`KeyframeDesignSession`), as the motion designer's are.
+private struct KeyframeDesignerFooter: View {
+    let session: KeyframeDesignSession?
+    let onDone: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: Design.Space.close) {
+            HStack(spacing: 0) {
+                Button { session?.undo() } label: { Image(systemName: Design.Symbol.undo) }
+                    .buttonStyle(.icon)
+                    .disabled(session?.canUndo != true)
+                    .help("\(session?.undoTitle ?? "Undo") (⌘Z)")
+                    .accessibilityLabel(session?.undoTitle ?? "Undo")
+                Button { session?.redo() } label: { Image(systemName: Design.Symbol.redo) }
+                    .buttonStyle(.icon)
+                    .disabled(session?.canRedo != true)
+                    .help("\(session?.redoTitle ?? "Redo") (⇧⌘Z)")
+                    .accessibilityLabel(session?.redoTitle ?? "Redo")
+            }
+            Spacer(minLength: 0)
+            // ⌘. rather than Escape, which lets go of the loop or the
+            // graph's keyframes, as in the other designers.
+            Button("Cancel", action: onCancel)
+                .keyboardShortcut(".", modifiers: .command)
+                .help("Put the clip's keyframes and effects back as they were and close (⌘.)")
+            Button("Done", action: onDone)
+                .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .tint(Design.accentFill)
+                .help("Keep the changes and close (⌘Return)")
+        }
+        .padding(Design.Space.rail)
     }
 }
 

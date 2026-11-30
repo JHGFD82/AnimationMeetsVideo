@@ -67,15 +67,25 @@ final class BeatMatchController {
     }
 
     /// Before the app quits: closes, asking first when the draft differs
-    /// from the project; false to stay open.
+    /// from the project whether to confirm it (when it can be) or discard
+    /// it; false to stay open.
     private func closeForQuitting() -> Bool {
         guard let session, let card else { return true }
-        if session.isChanged, !card.askToDiscardNow(
-            "Quit and discard your changes to this song's beats?",
-            detail: "Nothing you did in Beat Match reaches the timeline until you confirm it."
-        ) { return false }
-        tearDown()
-        return true
+        guard session.isChanged else {
+            tearDown()
+            return true
+        }
+        switch card.askBeforeQuitting(canKeep: session.canConfirm || session.removesBeats) {
+        case .keep:
+            confirm()
+            // Confirm may stop to ask about beats changed meanwhile.
+            return self.session == nil
+        case .discard:
+            tearDown()
+            return true
+        case .stay:
+            return false
+        }
     }
 
     /// Closes the panel if the song is gone from the project.
@@ -155,10 +165,7 @@ final class BeatMatchController {
     func requestClose() {
         guard let session, let card else { return }
         guard session.isChanged else { return tearDown() }
-        card.askToDiscard(
-            "Discard your changes to this song's beats?",
-            detail: "Nothing you did in Beat Match reaches the timeline until you confirm it."
-        ) { [weak self] in self?.tearDown() }
+        card.askToDiscard { [weak self] in self?.tearDown() }
     }
 
     /// Closes without asking: the project has moved on without the song.

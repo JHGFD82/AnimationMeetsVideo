@@ -91,6 +91,18 @@ struct KeyframeDesignerInteractionTests {
         #expect(!f.history.isInGesture)
         #expect(f.state.held == nil)
         #expect(f.state.value != before)
+        let after = f.state.value
+        // One step of the designer's own, which the editor holds back.
+        let session = try #require(f.hud.designerSession)
+        #expect(!f.undo.canUndo)
+        #expect(session.canUndo)
+        session.undo()
+        #expect(f.state.value == before)
+        #expect(!session.canUndo)
+        session.redo()
+        #expect(f.state.value == after)
+        // Done makes the run one step of the editor's.
+        f.hud.closeDesigner()
         #expect(f.undo.canUndo)
         f.undo.undo()
         #expect(f.state.value == before)
