@@ -2169,7 +2169,10 @@ next turn of the run loop, in an event group of its own, or end the
 event's group before it and open another (`groupingLevel`, at the risk
 of an unbalanced group if the run loop closes it too); either with an
 event test that edits a second clip while a designer is open, presses
-Done and checks one ⌘Z keeps that edit.
+Done and checks one ⌘Z keeps that edit. Put to an outside model with
+the code in the remedies brief's F144 page (2026-11-30), with a third
+way beside these two: record edits elsewhere when they happen, holding
+back only the designer's own clips.
 
 ## Fixed findings: detail
 
