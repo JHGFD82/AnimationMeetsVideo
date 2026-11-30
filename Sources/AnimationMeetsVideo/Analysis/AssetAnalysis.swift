@@ -236,6 +236,9 @@ final class AssetAnalysis {
     }
 
     @ObservationIgnored var backend = Backend.live
+    /// What the waits before a failed read is tried again are timed on: a
+    /// test's clock moves only when the test says.
+    @ObservationIgnored var readRetryClock = PaceClock(ContinuousClock())
 
     /// A media file as seen on disk, as opposed to as the project accepted it.
     struct FileObservation: Sendable {
@@ -569,7 +572,8 @@ final class AssetAnalysis {
                 nextToken += 1
                 let retry = nextToken
                 readRetries[id] = retry
-                try? await Task.sleep(for: .seconds(1 << (attempt - 1)))
+                let clock = readRetryClock
+                try? await clock.sleep(clock.deadline(after: .seconds(1 << (attempt - 1))))
                 guard generation == expectedGeneration, readRetries[id] == retry else { return }
                 retryRead(of: id)
                 return

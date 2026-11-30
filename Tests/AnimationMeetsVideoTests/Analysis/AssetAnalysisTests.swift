@@ -977,6 +977,9 @@ import Testing
         let video = stamped(project(ids: [id]), stampA)
         try ProjectStore.writeChangeScores(track(1), for: id, in: package, source: stampA)
         let analysis = AssetAnalysis()
+        // Not tried again of itself: on a busy Mac the automatic retry's
+        // real second could pass before the problem is looked for.
+        analysis.readRetryClock = PaceClock(ManualClock())
         let scored = Mutex(0)
         scoring(analysis) { ChangeScoreTrack(timescale: 600, times: [0, 1], scores: [0, UInt8(9 + scored.increment())]) }
         observing(analysis) { self.stampA }
@@ -988,8 +991,6 @@ import Testing
         analysis.reset(packageURL: package)
         analysis.update(with: video)
         try await settle { reads.value == 1 && !analysis.isLoadingSaved }
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(scored.value == 0)
         // Shown in the library, with a way to try again.
         #expect(analysis.persistenceProblem(for: id)?.kind == .unreadableProject)
 
