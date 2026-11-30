@@ -99,7 +99,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
-| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122, F144 |
+| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
@@ -296,7 +296,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
-| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | open | | nonblocking |
+| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (not yet tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -2150,7 +2150,8 @@ a stems export failing with F141's error) before AudioToolbox crashed
 (F131); the rest never finished, and it printed no race report before
 then.
 
-**F144 — A designer's Done undoes an edit made elsewhere with its own.**
+**F144 — *(fixed in `82004e19`; not yet tried by hand in the app)* A
+designer's Done undoes an edit made elsewhere with its own.**
 *Expected:* an edit made elsewhere while the motion designer or the
 Keyframe Designer is open (in a Timeline window, by a script, an import
 finishing) is a step of its own under the designer's, so undoing the
@@ -2169,7 +2170,32 @@ next turn of the run loop, in an event group of its own, or end the
 event's group before it and open another (`groupingLevel`, at the risk
 of an unbalanced group if the run loop closes it too); either with an
 event test that edits a second clip while a designer is open, presses
-Done and checks one ⌘Z keeps that edit.
+Done and checks one ⌘Z keeps that edit. *Fixed (2026-11-30):*
+`ProjectHistory.endDesigner` ends the hold and records both steps, and
+between them ends the event's group and begins another, which the
+event's end closes in its place; neither step merges with an edit just
+before or after. Leaving the next registration to open a group of its
+own, as a proposed fix had it, raises on this macOS ("must begin a
+group before registering undo"): Foundation prepares event grouping
+once an event. Probes outside the app, in a plain run loop and in a
+real `NSApplication.run` loop, closed the begun group at the event's
+end with no exception, and undo and redo took one step at a time,
+also when ⌘Z came in Done's own event. Under event grouping a group
+begun at level 0 opens the event's around it, so a caller's group
+shows as level 2 or more: Done pressed inside one is refused before
+anything changes (a beep, the designer left open), since ending one
+group there makes only siblings inside theirs. During an undo or redo
+(the Keyframe Designer closing because its clip went) both are
+registered in that group, as before. *Verification:*
+`DesignerDoneHistoryTests` (an event-grouping manager, real run loop
+turns: two steps, either alone, Cancel, no merging, a caller's group,
+repeats), `KeyframeDesignerCardTests` and, under `UI_EVENTS`,
+`KeyframeDesignerInteractionTests.doneByItsKeyIsUndoneApartFromAnEditElsewhere`
+(⌘Return as a real event, the event's own group closing) all fail with
+the boundary taken out. The motion designer's Done goes through the
+same call, tested at the history; no event test drives its panel. Left:
+pressing Done in the running app after an edit in a Timeline window and
+checking one ⌘Z keeps it.
 
 ## Fixed findings: detail
 
