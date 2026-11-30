@@ -65,8 +65,17 @@ import Testing
         // Read once the zoom has been drawn, so the scroll alone moves it.
         let before = try #require(shown.picture()).convert(CGPoint.zero, to: nil).x
         framing.apply(try #require(framing.current).scrolled(by: CGVector(dx: 40, dy: 0)))
-        try await settle(until: "the picture to move 40 points") {
-            abs((shown.picture()?.convert(CGPoint.zero, to: nil).x ?? before) - before - 40) < 1
+        // How far it had moved when last looked at, for a timeout to say:
+        // between 0 and 40 is a move not yet drawn, anything else another.
+        var moved = 0.0
+        do {
+            try await settle(until: "the picture to move 40 points") {
+                moved = (shown.picture()?.convert(CGPoint.zero, to: nil).x ?? before) - before
+                return abs(moved - 40) < 1
+            }
+        } catch {
+            Issue.record("The picture moved \(moved) points from \(before)")
+            throw error
         }
     }
 }
