@@ -73,10 +73,15 @@ else around it, by dragging frames along a time graph.
   timeline window, or an import finishing) stays, whether the run is
   kept or cancelled. The history holds it back with the panel's changes;
   when the panel closes it is recorded as a step of its own, under the
-  retiming's. Both are recorded in Done's event, though, so the editor's
-  undo, which groups by event, takes them back together; keeping them
-  apart would mean closing AppKit's event group by hand. The Keyframe
-  Designer's Done does the same.
+  retiming's, so undoing the retiming keeps it
+  (`ProjectHistory.endDesigner`). Both are recorded in Done's event,
+  and the editor's undo manager groups what one event registers, so the
+  history ends the event's group between them and begins another, which
+  the event's end closes in its place; neither step merges with an edit
+  just before or after. Done pressed inside an undo group someone else
+  began is refused with a beep, the panel left open, since a group
+  within theirs would still be undone with it. The Keyframe Designer's
+  Done does the same.
 - **The panel** is a card along the bottom of the editor window, like
   Beat Match's (`DraftCard`; see [beat-matching.md](beat-matching.md)
   for its grip, height and why it is drawn in the window): the rest of

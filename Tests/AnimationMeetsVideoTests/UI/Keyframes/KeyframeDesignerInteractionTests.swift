@@ -109,6 +109,50 @@ struct KeyframeDesignerInteractionTests {
         #expect(!f.undo.canUndo)
     }
 
+    /// Done pressed by its key, a real event, after an edit to another
+    /// clip: both steps are recorded in that event, which the editor's
+    /// undo manager groups, so the event's group is ended between them
+    /// and one undo takes back the designer's change alone (F144). No
+    /// group is opened around the press: the event's own closes.
+    @Test func doneByItsKeyIsUndoneApartFromAnEditElsewhere() async throws {
+        let f = try Fixture()
+        defer { f.hud.closeAll() }
+        var added: UUID?
+        f.hud.onEdit { added = $0.addShapeLayer(.ellipse, to: $0.rootTimelineID)?.clipID }
+        let other = try #require(added)
+        try await waitUntil("the added clip's event group closed") { f.undo.groupingLevel == 0 }
+        f.undo.removeAllActions()
+        let opened = f.state.value
+        let harness = try f.open()
+        try await harness.settle(250)
+
+        let key = f.key, target = f.target
+        f.hud.onEdit { $0.setKeyframing(.wiggler, driving: target, onClip: key.clipID, in: key.timelineID) }
+        f.hud.onEdit { $0.editClip(other, in: key.timelineID) { $0.volume = AnimatedValue(-6.0) } }
+        let edited = f.state.value
+        var editedElsewhere = edited
+        editedElsewhere.editClip(key.clipID, in: key.timelineID) { $0 = opened.clipAndLayer(key.clipID, in: key.timelineID)!.clip }
+        #expect(!f.undo.canUndo)
+        try await harness.settle()
+
+        // ⌘Return.
+        harness.key(code: 36, characters: "\r", flags: .command)
+        try await waitUntil("Done's event group closed") { f.hud.designerCard == nil && f.undo.groupingLevel == 0 }
+        #expect(!f.history.isInSession)
+        #expect(f.state.value == edited)
+
+        f.undo.undo()
+        #expect(f.state.value == editedElsewhere)
+        #expect(f.undo.canUndo)
+        f.undo.undo()
+        #expect(f.state.value == opened)
+        #expect(!f.undo.canUndo)
+        f.undo.redo()
+        #expect(f.state.value == editedElsewhere)
+        f.undo.redo()
+        #expect(f.state.value == edited)
+    }
+
     @Test func emptyAndSingleKeyframeGraphsKeepAddingAndSeeking() async throws {
         let f = try Fixture()
         defer { f.hud.closeAll() }

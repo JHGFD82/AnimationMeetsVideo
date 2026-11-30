@@ -147,7 +147,7 @@ final class KeyframeGraphHUDs {
             designerCard.focus()
             return
         }
-        closeDesigner()
+        guard closeDesigner() else { return }
         guard let opened = project.clipAndLayer(key.clipID, in: key.timelineID).map({ KeyframeDesignSession.Parts(of: $0.clip) }) else { return }
         let session = KeyframeDesignSession(
             key: key, opened: opened,
@@ -191,60 +191,71 @@ final class KeyframeGraphHUDs {
     }
 
     /// Done: keeps the changes, already in the project, as one step of the
-    /// editor's, and closes the designer's card, if it is open.
-    func closeDesigner() {
-        guard let designerCard else { return }
-        if let designerSession { endSession(of: designerSession) }
+    /// editor's, and closes the designer's card, if it is open. False, with
+    /// a beep and the designer left open, if the history can't record them
+    /// apart from the edits made elsewhere (`ProjectHistory.endDesigner`).
+    @discardableResult
+    func closeDesigner() -> Bool {
+        guard let designerCard else { return true }
+        if let designerSession, !endSession(of: designerSession) { return false }
         designerCard.end()
         self.designerCard = nil
         if let designerKey { forget(.designer(designerKey)) }
         designerKey = nil
         designerSession = nil
+        return true
     }
 
     /// Records what was changed while the designer was open: first what
     /// was edited elsewhere, as a step of its own, then the designer's
     /// changes on top, so undoing them keeps the other edits, as the
-    /// motion designer does.
-    private func endSession(of session: KeyframeDesignSession) {
-        guard let history else { return }
-        guard let current = history.current?() else { return history.endSession() }
+    /// motion designer does. False if refused, with nothing changed.
+    private func endSession(of session: KeyframeDesignSession) -> Bool {
+        guard let history else { return true }
+        guard let current = history.current?() else {
+            history.endSession()
+            return true
+        }
         var elsewhere = current
         elsewhere.editClip(session.key.clipID, in: session.key.timelineID) { session.opened.write(into: &$0) }
-        history.endSession(elsewhere)
-        if current != elsewhere { history.nameNextStep(Design.ToolTone.keyframeDesigner.name) }
-        history.projectDidChange(current)
+        do {
+            try history.endDesigner(.session, elsewhere: elsewhere, designed: current, name: Design.ToolTone.keyframeDesigner.name)
+            return true
+        } catch {
+            history.onRefused?()
+            return false
+        }
     }
 
     /// Cancel, the close button and ⌘W: closes, asking first when the clip
     /// has changed (`DraftCard.askToDiscard`), and putting it back.
     func cancelDesigner() {
         guard let designerCard else { return }
-        guard isDesignerChanged else { return closeDesigner() }
+        guard isDesignerChanged else {
+            closeDesigner()
+            return
+        }
         designerCard.askToDiscard { [weak self] in self?.discardDesignerChanges() }
     }
 
     /// Puts the clip's effects, sound effects and volume back as they were
     /// when the designer opened, and closes, leaving no step.
-    func discardDesignerChanges() {
+    @discardableResult
+    func discardDesignerChanges() -> Bool {
         designerSession?.revert()
-        closeDesigner()
+        return closeDesigner()
     }
 
     /// Before the app quits: closes, asking first when the clip changed
     /// whether to keep or discard the changes; false to stay open.
     private func closeDesignerForQuitting() -> Bool {
         guard let designerCard else { return true }
-        guard isDesignerChanged else {
-            closeDesigner()
-            return true
-        }
+        guard isDesignerChanged else { return closeDesigner() }
         switch designerCard.askBeforeQuitting(canKeep: true) {
-        case .keep: closeDesigner()
-        case .discard: discardDesignerChanges()
+        case .keep: return closeDesigner()
+        case .discard: return discardDesignerChanges()
         case .stay: return false
         }
-        return true
     }
 
     private func openGraphs(_ link: KeyframeGraphLink) {
