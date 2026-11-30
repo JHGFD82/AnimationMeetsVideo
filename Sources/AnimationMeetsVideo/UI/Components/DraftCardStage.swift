@@ -1,0 +1,172 @@
+import AppKit
+import SwiftUI
+
+/// Where a draft card stands over the editor (see `DraftCard`): the editor
+/// dimmed, and the card along the bottom of the window, as wide as it,
+/// standing as tall as the person dragged its grip, always leaving the top
+/// of the editor, with the viewer, in sight. It slides up when it opens
+/// and down when it closes, unless motion is reduced. Nothing is drawn
+/// without a card.
+struct DraftCardStage: View {
+    let card: DraftCard?
+
+    /// What the card always leaves above it: the editor's header and some
+    /// of the viewer.
+    static let roomAbove: CGFloat = 160
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                if let card {
+                    dim(card)
+                        .transition(.opacity)
+                    let maximum = max(card.minimumHeight, proxy.size.height - Self.roomAbove)
+                    DraftCardChrome(card: card)
+                        .environment(\.isInDraftCard, true)
+                        .frame(height: min(card.displayedHeight, maximum))
+                        .background {
+                            UnevenRoundedRectangle(topLeadingRadius: Design.Radius.sheet, topTrailingRadius: Design.Radius.sheet, style: .continuous)
+                                .fill(Design.Surface.base.color)
+                                .shadow(color: .black.opacity(0.5), radius: 24, y: -4)
+                                .decorative()
+                        }
+                        // Where it is, for the block to leave its input be.
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in card.frame = frame }
+                        .background(WindowReader { window in card.attach(to: window) })
+                        .padding(.horizontal, Design.Space.step)
+                        .id(ObjectIdentifier(card))
+                        .transition(.move(edge: .bottom))
+                        .onChange(of: maximum, initial: true) { _, maximum in card.maximumHeight = maximum }
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+        }
+        .animation(Design.Motion.respecting(Design.Motion.panel), value: card.map(ObjectIdentifier.init))
+    }
+
+    /// The editor behind the card, which takes no input meanwhile. Its
+    /// clicks never reach it (`WindowInputBlock` takes them, and gives the
+    /// card the keyboard); this is for VoiceOver, and keeps SwiftUI's
+    /// hovering off the editor.
+    private func dim(_ card: DraftCard) -> some View {
+        Color.black.opacity(0.32)
+            .contentShape(Rectangle())
+            .onTapGesture { card.focus() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(card.name) is open")
+            .accessibilityHint("Editing waits until it closes. Scroll and zoom the timeline to look along it.")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { card.focus() }
+    }
+}
+
+/// The card's grip and title over the draft editor itself.
+struct DraftCardChrome: View {
+    let card: DraftCard
+
+    var body: some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: Design.Radius.sheet, topTrailingRadius: Design.Radius.sheet, style: .continuous)
+        VStack(spacing: 0) {
+            DraftCardGrip(card: card)
+            Design.hairline.frame(height: 1)
+            card.content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Design.Surface.base.color)
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(Design.bevelEdge, lineWidth: 1)
+                .decorative()
+        }
+        .preferredColorScheme(.dark)
+        .tint(Design.accent)
+    }
+}
+
+/// The strip along the card's top: its title, the grip to drag it taller
+/// or shorter (↑ and ↓ too, with the grip focused, and VoiceOver's adjust),
+/// and its close button.
+private struct DraftCardGrip: View {
+    let card: DraftCard
+
+    /// The height the drag began at, and where the pointer was then, on
+    /// the screen: the card moves under the pointer as it resizes, so the
+    /// card's own coordinates would move with it.
+    @State private var dragStart: (height: CGFloat, y: CGFloat)?
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    /// How far a key press or VoiceOver's adjust moves the card's top.
+    private static let step: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing: Design.Space.step) {
+            Text(card.title)
+                .font(Design.Typeface.panelTitle)
+                .foregroundStyle(Design.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            grip
+            Button(action: card.onClose) {
+                Image(systemName: Design.Symbol.close)
+            }
+            .buttonStyle(.icon)
+            .help("Close (⌘W)")
+            .accessibilityLabel("Close \(card.name)")
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal, Design.Space.rail)
+        .frame(height: DraftCard.gripHeight)
+        .background(Design.Surface.raised.color)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .pointerStyle(.rowResize)
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { _ in
+                    // Up the screen is taller.
+                    let y = NSEvent.mouseLocation.y
+                    let start = dragStart ?? (card.displayedHeight, y)
+                    dragStart = start
+                    card.resize(to: start.height + y - start.y)
+                }
+                .onEnded { _ in
+                    dragStart = nil
+                    card.keepHeight()
+                }
+        )
+        .help("Drag to make the card taller or shorter")
+    }
+
+    private var grip: some View {
+        Capsule()
+            .fill(isHovering || isFocused || dragStart != nil ? Design.textSecondary : Design.textTertiary.opacity(0.5))
+            .frame(width: 36, height: 4)
+            .padding(.vertical, Design.Space.close)
+            .padding(.horizontal, Design.Space.step)
+            .contentShape(Rectangle())
+            .focusable()
+            .focused($isFocused)
+            .onKeyPress(.upArrow) { resize(by: Self.step) }
+            .onKeyPress(.downArrow) { resize(by: -Self.step) }
+            .claimsKeys([.upArrow, .downArrow], while: $isFocused)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(card.name) height")
+            .accessibilityValue("\(Int(card.displayedHeight)) points")
+            .accessibilityHint("Adjust to make the card taller or shorter")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: _ = resize(by: Self.step)
+                case .decrement: _ = resize(by: -Self.step)
+                @unknown default: break
+                }
+            }
+    }
+
+    private func resize(by delta: CGFloat) -> KeyPress.Result {
+        card.resize(to: card.displayedHeight + delta)
+        card.keepHeight()
+        return .handled
+    }
+}

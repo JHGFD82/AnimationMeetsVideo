@@ -78,7 +78,7 @@ struct ScrollWheelMonitor: NSViewRepresentable {
         }
 
         private func handle(_ event: NSEvent) -> Bool {
-            guard let window, event.window === window, !isHiddenOrHasHiddenAncestor, !WindowInputBlock.isBlocked(window) else { return false }
+            guard let window, event.window === window, !isHiddenOrHasHiddenAncestor, !WindowInputBlock.isBlocked(self) else { return false }
             let point = convert(event.locationInWindow, from: nil)
             // A mouse wheel reports lines, not points.
             let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12

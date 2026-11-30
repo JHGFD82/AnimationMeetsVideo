@@ -173,6 +173,32 @@ struct UISnapshots {
         try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-5-remove", size: size)
     }
 
+    /// Beat Match in its card along the bottom of the editor, which is
+    /// dimmed behind it with the viewer still in sight.
+    @Test func beatMatchCard() async throws {
+        let song = try SnapshotSupport.clickSong(named: "beat-match-card-song")
+        var project = EditingProject.empty
+        project.clips = [song]
+        project.putOnMusicLayer([song.id])
+        let session = BeatMatchSession(asset: song, url: try #require(song.url))
+        defer { session.end() }
+        try await waitUntil("the song's sound to load", every: .milliseconds(50)) { session.audio != nil }
+        let card = DraftCard(
+            title: "Beat Match: \(song.name)", name: "Beat Match", defaultHeight: 420, minimumHeight: 340,
+            heightKey: "beatMatchCardSnapshotHeight",
+            undo: DraftUndo(manager: session.undoManager, canUndo: { false }, canRedo: { false }, undo: {}, redo: {}),
+            content: BeatMatchView(session: session, onConfirm: {}, onCancel: {}),
+            onClose: {}
+        )
+        defer { card.end() }
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        .overlay { DraftCardStage(card: card) }
+        try SnapshotSupport.render(editor, "beat-match-card", size: CGSize(width: 1500, height: 900))
+    }
+
     /// The scene splitter on the last three shots of a four-shot movie,
     /// the second of them split by hand: two scenes picked, the marker in
     /// the second and the pointer skimming the next; then with the

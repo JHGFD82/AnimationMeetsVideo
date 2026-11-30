@@ -217,7 +217,7 @@ final class ProjectWindows {
         let takes = TakesUnderWay.anywhere
         guard TakesUnderWay.confirmStopping(takes, because: "Quitting") else { return .terminateCancel }
         // Beat Match and the motion designer ask about their drafts first.
-        guard DraftPanelPresentation.confirmQuitting() else { return .terminateCancel }
+        guard DraftCard.confirmQuitting() else { return .terminateCancel }
         // Windows aren't sure to close on the way out.
         for session in sessions { session.viewMemory.save(for: session.project) }
         if !takes.isEmpty {

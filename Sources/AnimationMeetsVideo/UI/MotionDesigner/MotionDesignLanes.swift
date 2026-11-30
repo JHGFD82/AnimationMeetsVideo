@@ -104,7 +104,7 @@ struct MotionDesignLanes: View {
         )
         // A sheet over the panel (Cancel's question, or a conflict to
         // agree to) takes the drag's release: it lets go now.
-        .onDraftPanelSheet { abandonDrag() }
+        .onDraftCardSheet { abandonDrag() }
     }
 
     // MARK: Notice

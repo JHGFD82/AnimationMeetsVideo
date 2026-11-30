@@ -16,10 +16,16 @@ and the beats they confirm are what the timeline uses.
 - Until the person beat matches a song, the timeline shows the detected
   beats in a dimmer, dashed style, marked "not confirmed".
 - **Beat match** (the music clip's context menu, or the inspector) opens a
-  floating panel for the clip's asset. While it is open the main window is
-  dimmed, with a note saying which panel is open, and takes no clicks,
-  hovering or skimming (`WindowInputBlock`); a click on it brings the
-  panel back. Scrolling and pinching still reach the timeline, to look
+  card for the clip's asset along the bottom of the editor window
+  (`DraftCard`, drawn by `DraftCardStage`), as wide as the window and
+  over the timeline, leaving the viewer above it in sight. It is drawn in
+  the window itself, not a window of its own, so sharing the window's
+  screen shows it. Its grip along the top drags it taller or shorter
+  (↑ and ↓ with the grip focused, or VoiceOver's adjust), its bottom
+  edge staying on the window's; the height is kept between launches.
+  While it is open the rest of the window is dimmed and takes no clicks,
+  hovering or skimming (`WindowInputBlock`); a click on it gives the card
+  the keyboard. Scrolling and pinching still reach the timeline, to look
   along it, since they change nothing. The panel plays the song on its own: only its audio, so a
   video's picture is never decoded.
 - The person marks one tempo for the whole song, or switches to
@@ -31,11 +37,12 @@ and the beats they confirm are what the timeline uses.
   filled, puts it on the
   timeline as one undo step there, and turns on that song's beat markers
   (the view options' picker chooses its Music layer). **Cancel**, or the
-  close button, leaves the timeline as it was, asking first if anything
+  card's close button (or ⌘W, or File ▸ Close), leaves the timeline as
+  it was, asking first if anything
   changed, so a fill gone wrong never touches the project. Quitting
   with a changed draft open asks too
-  (`DraftPanelPresentation.confirmQuitting`). The panel hides when the
-  app goes to the background, and the song pauses with it.
+  (`DraftCard.confirmQuitting`). The Edit menu's Undo and Redo undo the
+  draft while the card is open (`DraftCardResponder`).
 - The person can come back at any time to move, add or delete beats,
   reanalyze a section, or start over. Starting over on a song that had
   beats turns Confirm into **Remove Beats**, which takes them off the
@@ -418,7 +425,7 @@ Settled, with the reasons, so they aren't proposed again:
    though a pinned beat keeps a small handle. While it is open the editor is
    dimmed and takes no clicks or hovering, only the timeline's scrolling
    and pinching, the Timeline menu rests (and the Edit menu's commands for the timeline and effects),
-   and a click on the editor brings the panel back. Edits change the draft in place, so a
+   and a click on the editor gives the card the keyboard. Edits change the draft in place, so a
    nudge or drop never shows the old beat for a frame. While the song
    plays nothing in the panel is rebuilt: the playhead (Core Animation
    layers, as on the timeline) and the timecode read the player on each

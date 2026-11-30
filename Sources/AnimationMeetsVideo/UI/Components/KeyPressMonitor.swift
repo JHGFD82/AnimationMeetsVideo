@@ -5,6 +5,9 @@ import SwiftUI
 /// being edited there, so single-letter shortcuts don't swallow typing. The
 /// handler returns true when it used the key.
 ///
+/// Behind a draft card (`WindowInputBlock`) it hears nothing: the keys are
+/// the card's, whose own monitors are in the same window.
+///
 /// It also stands aside for the keys a focused view has claimed
 /// (`claimsKeys`): a graph that takes the arrows and Delete with
 /// `onKeyPress` only hears them if no panel's monitor took them first.
@@ -13,20 +16,22 @@ struct KeyPressMonitor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> MonitorView {
         let view = MonitorView()
-        view.handler = handler
+        updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.handler = handler
+        view.isInDraftCard = context.environment.isInDraftCard
     }
 
     static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
         view.stopMonitoring()
     }
 
-    final class MonitorView: NSView {
+    final class MonitorView: NSView, DraftCardMember {
         var handler: ((NSEvent) -> Bool)?
+        var isInDraftCard = false
         private var monitor: Any?
 
         /// Only listens for keys; clicks go to the views around it.
@@ -42,6 +47,7 @@ struct KeyPressMonitor: NSViewRepresentable {
                 let handled = MainActor.assumeIsolated {
                     guard let self, let window = self.window, event.window === window,
                           !(window.firstResponder is NSText),
+                          !WindowInputBlock.isBlocked(self),
                           !KeyClaim.isClaimed(event, in: window)
                     else {
                         return false
@@ -77,12 +83,13 @@ struct KeyClaim: NSViewRepresentable {
 
     func makeNSView(context: Context) -> ClaimView {
         let view = ClaimView()
-        update(view)
+        updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ view: ClaimView, context: Context) {
         update(view)
+        view.isInDraftCard = context.environment.isInDraftCard
     }
 
     private func update(_ view: ClaimView) {
@@ -96,10 +103,10 @@ struct KeyClaim: NSViewRepresentable {
     }
 
     /// Whether a view in `window` with the keyboard has claimed `event`'s
-    /// key.
+    /// key. One behind a draft card has the keyboard no longer.
     @MainActor
     static func isClaimed(_ event: NSEvent, in window: NSWindow) -> Bool {
-        ClaimView.all.allObjects.contains { $0.window === window && $0.claims(event) }
+        ClaimView.all.allObjects.contains { $0.window === window && $0.claims(event) && !WindowInputBlock.isBlocked($0) }
     }
 
     /// The key `event` is, as `onKeyPress` names it: the named keys by
@@ -132,7 +139,8 @@ struct KeyClaim: NSViewRepresentable {
         return keys.contains(key)
     }
 
-    final class ClaimView: NSView {
+    final class ClaimView: NSView, DraftCardMember {
+        var isInDraftCard = false
         /// Every claim on screen, for the monitors to ask.
         static let all = NSHashTable<ClaimView>.weakObjects()
 

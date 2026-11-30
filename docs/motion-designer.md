@@ -70,9 +70,11 @@ else around it, by dragging frames along a time graph.
   kept or cancelled. The history holds it back with the panel's changes;
   when the panel closes it is recorded as a step of its own, under the
   retiming's, so undoing the retiming keeps it.
-- **The panel** floats over the editor like the beat match panel: the
-  editor is dimmed, with a note saying the designer is open, and takes no
-  clicks, hovering or skimming while it is open (`WindowInputBlock`),
+- **The panel** is a card along the bottom of the editor window, like
+  Beat Match's (`DraftCard`; see [beat-matching.md](beat-matching.md)
+  for its grip, height and why it is drawn in the window): the rest of
+  the editor is dimmed and takes no clicks, hovering or skimming while it
+  is open (`WindowInputBlock`),
   though the timeline can still be scrolled and zoomed to look along it; the Timeline menu and the
   Edit menu's commands for the timeline and effects rest
   (`focusedSceneValueUnlessDrafting`), and the panel
@@ -478,7 +480,7 @@ are announced, and the shared motion helpers honour reduced motion.
    **Built.**
 4. The time map: solving, reading keyframes, writing them, unit tested.
    **Built** (`Model/MotionDesigner/`).
-5. The panel (`UI/MotionDesigner/`), on the shared `DraftPanel` Beat
+5. The panel (`UI/MotionDesigner/`), on the shared `DraftCard` Beat
    Match now uses too. **Built** (`MotionRun` for the rules across clips,
    unit tested; `MotionDesignSession` for the run, its undo and the
    player; the views).
