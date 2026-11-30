@@ -54,6 +54,11 @@ Follow Google's change-description conventions for every commit.
   having run, rather than on the exit status, which once said 0 for a
   run that ended early; a run with no test finishing for
   `STALL_SECONDS` is sampled and stopped. Logs go to `build/test-logs`.
+  The pre-commit hook runs the suite through it, and refuses new
+  `Task.sleep` lines in tests (wait on a condition with `waitUntil`, or
+  mark a wait that is meant to be real time `// real time: <why>`) and
+  any test posting to the app's event queue, which ends the test
+  process with status 0 (F2).
 - Which source frame each timeline frame shows is checked by
   `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
   (about 45 s): beside the whole suite its composition reads have
