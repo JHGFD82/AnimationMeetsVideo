@@ -293,7 +293,23 @@ or a fast drag can.
   without one, for development only, which asks for one in Settings >
   Scripting. The pin changes in a commit of its own, made with
   `scripts/fetch-python.sh --pin` once the helper's suites and its
-  Python tests pass on the new Python and its license is in the bundle.
+  Python tests pass on the new Python and its notices are locked.
+- **Its notices.** The `install_only` archive carries only CPython's own
+  license. The notices of the libraries the build links in (OpenSSL,
+  SQLite, libffi, zstd and the rest) come from the `pgo+lto-full`
+  archive of the same release, pinned beside it by its own SHA-256
+  (`sha256_full`); only its `python/PYTHON.json` and `python/licenses/`
+  are unpacked. `scripts/python-notices.py`, run by the trimmed Python
+  itself, takes each extension still in it (built into the interpreter,
+  as most are on macOS, or in `lib-dynload`), copies the license files
+  PYTHON.json names for it to `Contents/Resources/Licenses/Python/` with
+  an `INDEX.txt`, and fails on a copyleft license, a statically linked
+  library with no license, a stripped module still present, or a result
+  that differs from the committed `scripts/python-notices.lock`. A new
+  pin that changes the notices therefore fails the build until
+  `scripts/fetch-python.sh --update-notices` rewrites the lock, whose
+  diff is read and committed with the pin. Tcl/Tk, stripped, needs none.
+  **Planned:** an About window or Help menu item that shows them.
 - **Chosen.** Settings can point at another interpreter. The helper's
   own code uses only the standard library, so anything 3.11 or later
   runs it. The built-in one has no third-party packages; this is the way

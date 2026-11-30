@@ -9,7 +9,8 @@
 # Usage: scripts/build-app.sh [output directory, default: build]
 # CONFIGURATION=debug builds faster, for trying a change (scripts/run.sh).
 # The app always bundles the Python scripts/python-pin names, with its
-# license, and the build fails without it; ALLOW_NO_PYTHON=1 builds one
+# license and the notices of what it links in (Contents/Resources/
+# Licenses/Python), and the build fails without them; ALLOW_NO_PYTHON=1 builds one
 # without, for development only (code-review-notes.md, decision D3).
 set -eu
 
@@ -47,12 +48,13 @@ status=0
 AMV_APP_BUNDLE="$app" scripts/fetch-python.sh || status=$?
 python="$app/Contents/Resources/Python"
 minor="$(sed -n 's/^version=\([0-9]*\.[0-9]*\).*/\1/p' scripts/python-pin 2>/dev/null | head -n 1)"
-if [ "$status" -eq 0 ] && [ -x "$python/bin/python3" ] && [ -f "$python/lib/python$minor/LICENSE.txt" ]; then
+if [ "$status" -eq 0 ] && [ -x "$python/bin/python3" ] && [ -f "$python/lib/python$minor/LICENSE.txt" ] \
+    && [ -f "$app/Contents/Resources/Licenses/Python/INDEX.txt" ]; then
     :
 elif [ "${ALLOW_NO_PYTHON:-}" = 1 ]; then
     echo "warning: built without a Python of its own (ALLOW_NO_PYTHON=1), for development only." >&2
 else
-    echo "error: the app has no bundled Python with its license (fetch-python.sh exit status $status)." >&2
+    echo "error: the app has no bundled Python with its licenses (fetch-python.sh exit status $status)." >&2
     echo "  Check scripts/python-pin, or set ALLOW_NO_PYTHON=1 for a development build without one." >&2
     exit 1
 fi
