@@ -294,7 +294,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
-| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests` | nonblocking |
+| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | open | | nonblocking |
 
@@ -1816,6 +1816,19 @@ kept, not widened, so it keeps showing. `ExportTailRepeatTests`
 it passes alone and fails under load. *Next:* find what sets the
 slices (the tap's `maxFrames`, the reader's output slice, the mix
 reader's request size), make them fixed, and run that test under load.
+*Fixed (2026-11-30, `d9b92506`), by the length rather than the slices,
+as a review suggested:* the 18.4 ms tail alone and the 32.5 ms one
+under load are the same thing, the stage ringing into its drain, so
+each retimed track's tap silences every frame from the end of its last
+segment before the drain, ahead of the track's effects. The slicing,
+which the export can't fix from outside, no longer decides anything.
+`ExportReachTests` now allows 8 frames past each clip's end instead of
+30 ms: the old tap fails it every run alone (each keep-pitch retimed
+case, movie and mix); with the cut every case ends within 5 frames (5
+from the 44.1 kHz file, likely conversion after the tap, the rest 0 to
+4), and 16 exports beside 14 busy processes ended on one frame. The
+opt-in repeat test was dropped for it. Playback composes the same drain
+and so cuts the same way.
 
 **F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
 pitch can stall for good.** *Expected:* an export finishes or fails.
