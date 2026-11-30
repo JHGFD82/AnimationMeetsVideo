@@ -8,7 +8,9 @@ import Testing
 /// is trimmed, retimed or ends in silence pass the check that every tap
 /// was handed its track to the end (F141, code-review-notes.md), and hold
 /// their sound where the timeline has it and silence where it hasn't: as
-/// a movie, through `AVAssetExportSession`, and as the mix alone.
+/// a movie, through `AVAssetExportSession`, and as the mix alone. Retimed
+/// sound is heard to within `endTolerance` of its clip's end, and sped up
+/// with Change Pitch, which stalled the read, is read through (F142).
 @Suite(.serialized)
 struct ExportReachTests {
     /// One sound clip: its file's tone and silence, where it goes, what of
@@ -20,6 +22,36 @@ struct ExportReachTests {
         var from: Double = 0
         var to: Double?
         var speed: Double = 100
+        var changesPitch = false
+        var file = FileFormat.float
+    }
+
+    /// How a sound's file is written. A retimed clip's track is followed
+    /// by silence in its file's own format (`RetimedSoundFlush`).
+    enum FileFormat: Sendable {
+        /// 32-bit float, 48 kHz stereo.
+        case float
+        /// 16-bit, 44.1 kHz mono.
+        case int16Mono44k
+        /// AAC, 48 kHz stereo.
+        case aac
+
+        var rate: Double { self == .int16Mono44k ? 44_100 : 48_000 }
+        var channels: Int { self == .int16Mono44k ? 1 : 2 }
+        var pathExtension: String { self == .aac ? "m4a" : "caf" }
+
+        var settings: [String: Any] {
+            switch self {
+            case .float:
+                [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels,
+                 AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false]
+            case .int16Mono44k:
+                [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels,
+                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
+            case .aac:
+                [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
+            }
+        }
     }
 
     struct Case: Sendable, CustomTestStringConvertible {
@@ -43,22 +75,35 @@ struct ExportReachTests {
         Case(name: "ending in a second of its own silence", sounds: [Sound(tone: 1, silence: 1)], heard: [0...1]),
         Case(name: "of a length no buffer ends on", sounds: [Sound(tone: 1.037)], heard: [0...1.037]),
         Case(name: "two clips with a gap between", sounds: [Sound(tone: 0.5), Sound(tone: 0.5, at: 1.5)], heard: [0...0.5, 1.5...2]),
+        Case(name: "at an eighth of its speed", sounds: [Sound(tone: 0.25, speed: 12.5)], heard: [0...2]),
+        Case(name: "at half its speed, changing pitch", sounds: [Sound(tone: 1, speed: 50, changesPitch: true)], heard: [0...2]),
+        Case(name: "at twice its speed, changing pitch", sounds: [Sound(tone: 2, speed: 200, changesPitch: true)], heard: [0...1]),
+        Case(name: "at four times its speed, changing pitch", sounds: [Sound(tone: 1, speed: 400, changesPitch: true)], heard: [0...0.25]),
+        Case(name: "at twice its speed changing pitch, a second in", sounds: [Sound(tone: 2, at: 1, speed: 200, changesPitch: true)], heard: [1...2]),
+        // Too near the end for the silence that drains it, sound is cut to
+        // make room (`RetimedSoundFlush.drain`): slowed, keeping its pitch,
+        // a tenth of a second before the end; changing it, 40 ms.
+        Case(name: "slowed, ending a frame before the timeline, cut to make room", sounds: [Sound(tone: 1, at: 23.0 / 24, speed: 50)], heard: [(23.0 / 24)...2.9]),
+        Case(name: "slowed, ending with the timeline, cut to make room", sounds: [Sound(tone: 1, at: 1, speed: 50)], heard: [1...2.9]),
+        Case(name: "sped up changing pitch, ending with the timeline, cut to make room", sounds: [Sound(tone: 2, at: 2, speed: 200, changesPitch: true)], heard: [2...2.96]),
+        Case(name: "at half its speed, from 16-bit mono at 44.1 kHz", sounds: [Sound(tone: 1, speed: 50, file: .int16Mono44k)], heard: [0...2]),
+        Case(name: "at half its speed, from AAC", sounds: [Sound(tone: 1, speed: 50, file: .aac)], heard: [0...2]),
+        Case(name: "at twice its speed changing pitch, from AAC", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .aac)], heard: [0...1]),
     ]
 
     private static func soundFile(_ sound: Sound, in directory: URL, index: Int) throws -> URL {
-        let rate = 48_000.0
-        let url = directory.appending(path: "sound-\(index).caf")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2))
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let rate = sound.file.rate, channels = sound.file.channels
+        let url = directory.appending(path: "sound-\(index).\(sound.file.pathExtension)")
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
         let toneFrames = Int(sound.tone * rate), frames = toneFrames + Int(sound.silence * rate)
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
         buffer.frameLength = AVAudioFrameCount(frames)
         for frame in 0..<frames {
             let sample = frame < toneFrames ? Float(0.25 * sin(2 * Double.pi * 440 * Double(frame) / rate)) : 0
-            buffer.floatChannelData![0][frame] = sample
-            buffer.floatChannelData![1][frame] = sample
+            for channel in 0..<channels { buffer.floatChannelData![channel][frame] = sample }
         }
-        try file.write(from: buffer)
+        // Closed, and so finished, before it is read.
+        try AVAudioFile(forWriting: url, settings: sound.file.settings, commonFormat: .pcmFormatFloat32, interleaved: false).write(from: buffer)
         return url
     }
 
@@ -78,7 +123,8 @@ struct ExportReachTests {
             let seconds = sound.tone + sound.silence
             var media = MediaClip(
                 name: "Sound \(index)", kind: .audio, url: try soundFile(sound, in: directory, index: index),
-                duration: CMTime(value: CMTimeValue(seconds * 48_000), timescale: 48_000), frameRate: 0, colorSpace: .rec709, codecName: "PCM"
+                duration: CMTime(value: CMTimeValue(seconds * 48_000), timescale: 48_000), frameRate: 0, colorSpace: .rec709,
+                codecName: sound.file == .aac ? "AAC" : "PCM"
             )
             media.hasAudio = true
             project.addMedia(media)
@@ -88,6 +134,7 @@ struct ExportReachTests {
                 trimEnd: CMTime(seconds: sound.to ?? seconds, preferredTimescale: 48_000)
             )
             if sound.speed != 100 { clip.time.speed = AnimatedValue(sound.speed) }
+            if sound.changesPitch { clip.time.sound = .changePitch }
             clips.append(clip)
         }
         project.timelines[0].layers = [
@@ -99,8 +146,23 @@ struct ExportReachTests {
         return project
     }
 
-    /// The loudest sample of each 100 ms of `url`'s mixed sound.
-    static func windows(of url: URL) async throws -> [Float] {
+    /// The loudest sample of each 100 ms of a file's mixed sound, and the
+    /// times of its samples above -60 dB of the tone.
+    struct Heard {
+        var windows: [Float]
+        var loud: [Double]
+        /// The times of its samples above -20 dB of the tone: where sound
+        /// starts, past the time-pitch stage's faint pre-echo, which at
+        /// -60 dB reaches some 45 ms ahead slowed.
+        var strong: [Double]
+
+        /// The last time sound is heard after `start` and by `end`.
+        func last(after start: Double, by end: Double) -> Double? {
+            loud.last { $0 > start && $0 <= end }
+        }
+    }
+
+    static func windows(of url: URL) async throws -> Heard {
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         try #require(!tracks.isEmpty)
@@ -115,6 +177,7 @@ struct ExportReachTests {
             let (reader, output) = reading.value
             #expect(reader.startReading())
             var windows = [Float](repeating: 0, count: Int(pictureSeconds * 10))
+            var loud: [Double] = [], strong: [Double] = []
             while let buffer = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(buffer) {
                 let start = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
                 var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
@@ -122,10 +185,12 @@ struct ExportReachTests {
                 for frame in 0..<samples.count / 2 {
                     let window = Int((start + Double(frame) / 48_000) * 10)
                     if windows.indices.contains(window) { windows[window] = max(windows[window], abs(samples[2 * frame])) }
+                    if abs(samples[2 * frame]) > 0.25 / 1000 { loud.append(start + Double(frame) / 48_000) }
+                    if abs(samples[2 * frame]) > 0.25 / 10 { strong.append(start + Double(frame) / 48_000) }
                 }
             }
             #expect(reader.status == .completed)
-            return windows
+            return Heard(windows: windows, loud: loud, strong: strong)
         }
     }
 
@@ -141,13 +206,15 @@ struct ExportReachTests {
     }
 
     /// The windows that don't hold what the timeline has, leaving out those
-    /// a boundary falls in, and the one after each end, where sound may run
-    /// on by up to half a frame (F140's trade-off).
+    /// a boundary falls in, the one after each end, where sound may run
+    /// on by up to half a frame (F140's trade-off), and the one ending where
+    /// sound starts, which `.varispeed` starts a millisecond or two early.
+    /// `expectHolds` times both ends closer.
     private static func mismatches(_ windows: [Float], heard: [ClosedRange<Double>]) -> [Mismatch] {
         windows.indices.compactMap { index in
             let window = (Double(index) / 10)...(Double(index + 1) / 10)
             let inside = heard.first { $0.lowerBound <= window.lowerBound && window.upperBound <= $0.upperBound }
-            let outside = heard.allSatisfy { window.upperBound <= $0.lowerBound || $0.upperBound + 0.1 <= window.lowerBound }
+            let outside = heard.allSatisfy { window.upperBound + 1e-9 < $0.lowerBound || $0.upperBound + 0.1 <= window.lowerBound }
             if let inside, windows[index] < 0.1 {
                 return Mismatch(at: window.lowerBound, level: windows[index], silent: true, tail: inside.upperBound - window.upperBound < 0.3)
             }
@@ -156,15 +223,27 @@ struct ExportReachTests {
         }
     }
 
-    /// No mismatch, but for a slowed clip's silent tail, which is F142's,
-    /// known and intermittent (code-review-notes.md).
-    private static func expectHolds(_ mismatches: [Mismatch], for test: Case) {
-        let slowed = test.sounds.contains { $0.speed < 100 }
-        let known = mismatches.filter { slowed && $0.silent && $0.tail }
-        let rest = mismatches.filter { !(slowed && $0.silent && $0.tail) }
-        #expect(rest.isEmpty, "\(rest)")
-        withKnownIssue("F142: a slowed clip's last tenths of a second export silent", isIntermittent: true) {
-            #expect(known.isEmpty, "\(known)")
+    /// How close to the end of where it should be heard sound must last be
+    /// heard. A tenth of a second at half speed was lost before (F142); the
+    /// time-pitch stage's last window rings down over a few ms.
+    static let endTolerance = 0.03
+
+    /// No mismatch, and over each range it should be heard over, sound
+    /// heard from within `endTolerance` of its start to within it of its
+    /// end, and not after that for the next tenth of a second, where the
+    /// windows don't look (a cut to make room ends it early).
+    private static func expectHolds(_ heard: Heard, for test: Case) {
+        let mismatches = mismatches(heard.windows, heard: test.heard)
+        #expect(mismatches.isEmpty, "\(mismatches)")
+        for range in test.heard {
+            let first = heard.strong.first { $0 > range.lowerBound - 0.1 } ?? range.upperBound
+            #expect(abs(first - range.lowerBound) <= Self.endTolerance, "heard from \(first) s of \(range)")
+            let last = heard.last(after: range.lowerBound, by: range.upperBound + endTolerance) ?? range.lowerBound
+            #expect(range.upperBound - last <= Self.endTolerance, "heard to \(last) s of \(range)")
+            let next = test.heard.map(\.lowerBound).filter { $0 > range.upperBound }.min() ?? .infinity
+            let after = range.upperBound + endTolerance, until = min(range.upperBound + 0.1, next)
+            let runOn = heard.loud.first { $0 > after && $0 < until }
+            #expect(runOn == nil, "heard at \(runOn ?? 0) s, after \(range)")
         }
     }
 
@@ -176,7 +255,7 @@ struct ExportReachTests {
         let project = try await Self.project(test, in: directory)
         let movie = directory.appending(path: "export.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: project.rootTimelineID, preset: .proRes422, to: movie)
-        Self.expectHolds(Self.mismatches(try await Self.windows(of: movie), heard: test.heard), for: test)
+        Self.expectHolds(try await Self.windows(of: movie), for: test)
     }
 
     @Test(arguments: cases)
@@ -187,6 +266,6 @@ struct ExportReachTests {
         let project = try await Self.project(test, in: directory)
         let mix = directory.appending(path: "export.wav")
         try await AudioExport.exportMix(project: project, timelineID: project.rootTimelineID, loudness: .asMixed, to: mix)
-        Self.expectHolds(Self.mismatches(try await Self.windows(of: mix), heard: test.heard), for: test)
+        Self.expectHolds(try await Self.windows(of: mix), for: test)
     }
 }
