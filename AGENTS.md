@@ -69,7 +69,9 @@ Follow Google's change-description conventions for every commit.
   without the app (with `TAP_OVERRUN_AT=after`, `TAP_OVERRUN_TRACKS`,
   `TAP_OVERRUN_READERS`). `AudioTapFaults` holds the taps process-wide,
   and a hold with two tapped tracks crashes the test process, so never
-  run these beside other suites.
+  run these beside other suites. A whole run prints "AudioTapCounts at
+  exit" (`TapCountsAtExit`): with the gated suites skipped, its leaked,
+  rejected and silenced counts should all be 0.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.
