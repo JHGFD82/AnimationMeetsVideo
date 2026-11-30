@@ -178,8 +178,9 @@ final class ViewerPipeline {
     @ObservationIgnored private let coalescing: Duration
     @ObservationIgnored private let planDelay: Duration
     /// What `coalescing` and `planDelay` are waited on: a test's clock
-    /// moves only when the test says.
-    @ObservationIgnored private let clock: any Clock<Duration>
+    /// moves only when the test says. Each wait's deadline is taken when
+    /// it is scheduled (`PaceClock`).
+    @ObservationIgnored private let clock: PaceClock
     @ObservationIgnored private let continuation: AsyncStream<Event>.Continuation
     @ObservationIgnored private var loop: Task<Void, Never>?
 
@@ -229,7 +230,7 @@ final class ViewerPipeline {
         self.renderer = renderer
         self.coalescing = coalescing
         self.planDelay = planDelay
-        self.clock = clock
+        self.clock = PaceClock(clock)
         self.build = build
         isPlaying = player.isPlaying
         let (stream, continuation) = AsyncStream<Event>.makeStream()
@@ -569,8 +570,9 @@ final class ViewerPipeline {
             advance()
             return
         }
+        let deadline = clock.deadline(after: delay)
         debounce = Task { [weak self, clock] in
-            try? await clock.sleep(for: delay)
+            try? await clock.sleep(deadline)
             guard !Task.isCancelled, let self else { return }
             self.debounce = nil
             self.advance()
