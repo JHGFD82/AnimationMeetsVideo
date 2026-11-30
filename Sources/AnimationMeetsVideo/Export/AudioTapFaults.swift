@@ -4,8 +4,10 @@ import Synchronization
 /// Holds the app's audio taps' `process` callbacks on purpose, for the
 /// tests that reproduce F131 (code-review-notes.md): a callback held long
 /// enough leaves an offline read silent, then has MediaToolbox unprepare
-/// the tap under it, then crashes AudioToolbox. Never armed in the app,
-/// where it costs one relaxed atomic load a buffer at each place.
+/// the tap under it, then crashes AudioToolbox. It can also take a
+/// buffer's prepared state away, as a `process` overlapping another gets
+/// none, to show what the tap does then. Never armed in the app, where it
+/// costs one relaxed atomic load a buffer at each place.
 ///
 /// Process-wide, so only suites run alone arm it.
 enum AudioTapFaults {
@@ -21,6 +23,9 @@ enum AudioTapFaults {
     private static let passing = Atomic<Int>(0)
     private static let holds = Atomic<Int>(0)
     private static let microseconds = Atomic<Int>(0)
+    private static let dropping = Atomic<Bool>(false)
+    private static let dropPassing = Atomic<Int>(0)
+    private static let drops = Atomic<Int>(0)
 
     /// Holds `count` `process` calls, the first after `passing` calls have
     /// gone through, for `milliseconds` each, at `place`.
@@ -31,8 +36,24 @@ enum AudioTapFaults {
         self.place.store(place.rawValue, ordering: .sequentiallyConsistent)
     }
 
+    /// Has `count` `process` calls, the first after `passing` have gone
+    /// through, go without their epoch.
+    static func arm(droppingEpochsOf count: Int, after passing: Int = 2) {
+        dropPassing.store(passing, ordering: .relaxed)
+        drops.store(count, ordering: .relaxed)
+        dropping.store(true, ordering: .sequentiallyConsistent)
+    }
+
     static func disarm() {
         place.store(0, ordering: .sequentiallyConsistent)
+        dropping.store(false, ordering: .sequentiallyConsistent)
+    }
+
+    /// Whether this `process` goes without its epoch.
+    static func dropsEpoch() -> Bool {
+        guard dropping.load(ordering: .relaxed) else { return false }
+        if dropPassing.subtract(1, ordering: .relaxed).oldValue > 0 { return false }
+        return drops.subtract(1, ordering: .relaxed).oldValue > 0
     }
 
     /// Called by the taps' `process` at `here`.

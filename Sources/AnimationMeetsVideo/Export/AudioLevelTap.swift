@@ -184,7 +184,10 @@ enum AudioLevelTap {
             }
             let context = TapContext(
                 stages: entry.stages, effects: effects, latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
-                faults: faults, reach: faults?.reach(end: soundEnd(of: entry.track))
+                faults: faults, reach: faults.map { faults in
+                    let sound = soundRange(of: entry.track)
+                    return faults.reach(start: sound.start, end: sound.end, retimed: entry.pitch != nil || sound.scaled)
+                }
             )
             guard let tap = makeTap(context) else { return nil }
             parameters.audioTapProcessor = tap
@@ -193,10 +196,15 @@ enum AudioLevelTap {
         return mix
     }
 
-    /// Where `track`'s last segment ends, in the composition's seconds.
-    private static func soundEnd(of track: AVAssetTrack) -> Double {
-        guard let segments = (track as? AVCompositionTrack)?.segments, let last = segments.last else { return 0 }
-        return CMTimeRangeGetEnd(last.timeMapping.target).seconds
+    /// Where `track`'s sound starts and ends, in the composition's
+    /// seconds: from its first segment that isn't empty to the end of its
+    /// last, and whether any of them plays at another speed. Nothing if it
+    /// has none.
+    private static func soundRange(of track: AVAssetTrack) -> (start: Double, end: Double, scaled: Bool) {
+        let segments = (track as? AVCompositionTrack)?.segments.filter { !$0.isEmpty } ?? []
+        guard let first = segments.first, let last = segments.last else { return (0, 0, false) }
+        let scaled = segments.contains { CMTimeCompare($0.timeMapping.source.duration, $0.timeMapping.target.duration) != 0 }
+        return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, scaled)
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
@@ -206,7 +214,16 @@ enum AudioLevelTap {
             init: { _, clientInfo, storage in storage.pointee = clientInfo },
             // The context is retained once above for the tap's life,
             // borrowed by each callback, and released here alone, unless
-            // a callback is still under way, when it is leaked.
+            // a callback is still under way, when it is leaked. That covers
+            // a callback that has registered with the lifecycle, not one
+            // between reading the tap's storage and registering: the
+            // context's own count can't guard its own entry. What does is
+            // MediaToolbox's: every callback reaches the context through
+            // the tap object it is passed (`MTAudioProcessingTapGetStorage`),
+            // so a `finalize` racing a callback's start would be the
+            // framework destroying a tap it is still calling. Assumed, not
+            // proven; every `finalize` seen has come with no callback under
+            // way, held runs included (F131, code-review-notes.md).
             finalize: { tap in
                 let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
                 if context._withUnsafeGuaranteedRef({ $0.lifecycle.finalize() }) { context.release() }
@@ -239,8 +256,9 @@ enum AudioLevelTap {
                             return
                         }
                         context.reach?.reach(CMTimeRangeGetEnd(timeRange).seconds)
+                        if let epoch { context.reach?.handed(Int(frameCountOut.pointee), at: epoch.format.mSampleRate) }
                         AudioTapFaults.hold(at: .afterSourceAudio)
-                        guard let epoch else {
+                        guard let epoch = AudioTapFaults.dropsEpoch() ? nil : epoch else {
                             context.lifecycle.silenced()
                             AudioLevelTap.silence(bufferList)
                             return

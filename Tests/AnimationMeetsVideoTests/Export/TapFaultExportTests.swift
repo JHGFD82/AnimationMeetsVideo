@@ -76,6 +76,98 @@ struct TapFaultExportTests {
         #expect(outcome.isSafe, "\(outcome)")
         if milliseconds == 0 { #expect(outcome == .keptAllTheSound) }
     }
+
+    /// The defensive branches a run took: none, without faults.
+    private struct Defenses: Equatable, CustomStringConvertible {
+        var leakedEpochs = 0, rejectedProcesses = 0, contextsKept = 0, changesOverlapping = 0, silencedBuffers = 0
+        init() {}
+        init(_ after: AudioTapCounts.Snapshot, since before: AudioTapCounts.Snapshot) {
+            leakedEpochs = after.leakedEpochs - before.leakedEpochs
+            rejectedProcesses = after.processesOverlap - before.processesOverlap
+            contextsKept = after.finalizeWhileActive - before.finalizeWhileActive
+            changesOverlapping = after.changesOverlap - before.changesOverlap
+            silencedBuffers = after.silencedBuffers - before.silencedBuffers
+        }
+        var description: String {
+            "leaked \(leakedEpochs), rejected \(rejectedProcesses), kept \(contextsKept), "
+                + "changes overlapping \(changesOverlapping), silenced \(silencedBuffers)"
+        }
+    }
+
+    /// The movie export, through `AVAssetExportSession`: held, it fails and
+    /// publishes nothing, and leaves no partial file; unheld, it keeps all
+    /// of its sound and takes no defensive branch.
+    @Test(arguments: [0, 200, 300], [AudioTapFaults.Place.beforeSourceAudio, .afterSourceAudio])
+    func aMovieExportKeepsItsSoundOrFails(milliseconds: Int, place: AudioTapFaults.Place) async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-fault-movie-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let test = ExportReachTests.Case(name: "two seconds of tone", sounds: [.init(tone: 2)], heard: [0...2])
+        let project = try await ExportReachTests.project(test, in: directory)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        try #require(composed.audioTracks.count == 1, "one tapped track, or the hold crashes AudioToolbox")
+        let movie = directory.appending(path: "export.mov")
+        let before = AudioTapCounts.shared.snapshot
+
+        if milliseconds > 0 { AudioTapFaults.arm(for: milliseconds, at: place) }
+        defer { AudioTapFaults.disarm() }
+        do {
+            _ = try await CompositionExporter.export(project: project, timelineID: project.rootTimelineID, preset: .proRes422, to: movie)
+        } catch {
+            print("TapFaultExportTests: movie, held \(milliseconds) ms \(place): failed, \(error.localizedDescription)")
+            #expect(milliseconds > 0, "an unheld movie export failed: \(error)")
+            #expect(!FileManager.default.fileExists(atPath: movie.path), "a failed export published its file")
+            #expect(!FileManager.default.fileExists(atPath: ExportFile.partial(for: movie).path), "a failed export left its partial file")
+            return
+        }
+        let windows = try await ExportReachTests.windows(of: movie)
+        let silent = windows.prefix(20).enumerated().filter { $0.element < 0.1 }.map(\.offset)
+        print("TapFaultExportTests: movie, held \(milliseconds) ms \(place): saved, silent windows \(silent)")
+        #expect(silent.isEmpty, "a movie export saved silence: windows \(silent)")
+        if milliseconds == 0 {
+            #expect(Defenses(AudioTapCounts.shared.snapshot, since: before) == Defenses())
+        }
+    }
+
+    /// A clip whose volume is down to silence stays silent when its taps go
+    /// without their epoch for a stretch, as a `process` overlapping another
+    /// does: those buffers are silenced, not passed through unmixed, and
+    /// each is counted. Read offline as playback hears it, then exported,
+    /// which fails rather than save.
+    @Test func aSilencedClipStaysSilentWhenItsTapsLoseTheirEpoch() async throws {
+        let tone = try AudioMixSupport.tone(frequency: 440, amplitude: 0.25, seconds: 2)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        var (project, clipID, _) = try AudioMixSupport.project(playing: tone, seconds: 2)
+        project.editClip(clipID, in: project.rootTimelineID) { $0.volume.set(AudioLevel.silence, at: .zero) }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        try #require(composed.audioTracks.count == 1, "the clip must still be mixed, not left out as a muted one is")
+
+        // Unfaulted, silent, and no defensive branch taken.
+        var before = AudioTapCounts.shared.snapshot
+        #expect(try await AudioMixSupport.loudest(of: project).x < 0.001)
+        #expect(Defenses(AudioTapCounts.shared.snapshot, since: before) == Defenses())
+
+        let dropped = 30
+        before = AudioTapCounts.shared.snapshot
+        AudioTapFaults.arm(droppingEpochsOf: dropped)
+        let loudest = try await AudioMixSupport.loudest(of: project)
+        AudioTapFaults.disarm()
+        let defenses = Defenses(AudioTapCounts.shared.snapshot, since: before)
+        print("TapFaultExportTests: silenced clip, \(dropped) epochs dropped: loudest \(loudest), \(defenses)")
+        #expect(loudest.x < 0.001, "a silenced clip was heard at \(loudest.x) without its epoch")
+        var expected = Defenses()
+        expected.silencedBuffers = dropped
+        #expect(defenses == expected)
+
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-fault-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        AudioTapFaults.arm(droppingEpochsOf: dropped)
+        defer { AudioTapFaults.disarm() }
+        await #expect(throws: CompositionError.self) {
+            try await AudioExport.exportMix(project: project, timelineID: project.rootTimelineID, loudness: .asMixed, to: url)
+        }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
 }
 
 extension TapFaultExportTests.Outcome {

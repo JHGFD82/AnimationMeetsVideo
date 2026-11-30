@@ -519,7 +519,11 @@ enum CompositionExporter {
             try await exportSession.export(to: partial, as: .mov)
             // A tap that ran late can leave the rest of the sound silent
             // with the export saying it finished: not a movie to keep.
-            if !premixed { try faults.check(through: CMTimeRangeGetEnd(exportSession.timeRange).seconds) }
+            if !premixed {
+                // Not numeric: the default, to the end, or invalid.
+                let range = exportSession.timeRange, end = CMTimeRangeGetEnd(range)
+                try faults.check(from: range.start.isNumeric ? range.start.seconds : 0, through: end.isNumeric ? end.seconds : .infinity)
+            }
             try ExportFile.finish(partial, at: url)
         } catch {
             try? FileManager.default.removeItem(at: partial)
