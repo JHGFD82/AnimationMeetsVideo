@@ -77,6 +77,10 @@ Follow Google's change-description conventions for every commit.
   run these beside other suites. A whole run prints "AudioTapCounts at
   exit" (`TapCountsAtExit`): with the gated suites skipped, its leaked,
   rejected and silenced counts should all be 0.
+- `EXPORT_TAIL_RUNS=<n> swift test --filter ExportTailRepeatTests`
+  exports a clip at twice its speed `n` times as a movie and as the mix
+  and expects its sound to end on the same frame each time; with load
+  beside it, it fails until F142's timing-dependent tail is found.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.
