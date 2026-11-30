@@ -157,30 +157,34 @@ struct TapeScrubEngineTests {
         defer { tape.close() }
         tape.setComposition(composed, curves: MixCurves(MixCurves.of(project)))
         tape.open(deviceUID: nil)
-        tape.cue(3)
+        // Near the end, so going back it has 5 s of timeline before it
+        // stops at the start, however long a busy Mac keeps the test away.
+        tape.cue(5.5)
         try await Task.sleep(for: .milliseconds(300))
-        #expect(tape.position == 3)
+        #expect(tape.position == 5.5)
 
         // Its speed, from its own movement once it is going: how long the
         // engine takes to get going on a busy machine (a CI runner) says
-        // nothing about the speed. Timed by the clock rather than by the
-        // sleep, which a busy machine stretches while the tape keeps going.
+        // nothing about the speed. The position is the render thread's,
+        // kept as it plays, and read with the clock, so the speed is had
+        // over however long the test took to look again. Until a second
+        // of the timeline has gone by, not for a fixed time: a 500 ms
+        // sleep from 3 s, stretched past 1.5 s, would run it into the
+        // start, where it stops, and make it look slow.
         let clock = ContinuousClock()
-        func seconds(_ duration: Duration) -> Double {
-            Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
-        }
         tape.setRate(-2)
-        try await waitUntil("the tape to get going", every: .milliseconds(10)) { tape.position <= 2.95 }
+        try await waitUntil("the tape to get going", every: .milliseconds(10)) { tape.position <= 5.45 }
         let from = tape.position, started = clock.now
-        try await Task.sleep(for: .milliseconds(500))
-        let speed = (tape.position - from) / seconds(clock.now - started)
+        try await waitUntil("a second of the timeline to go by", every: .milliseconds(10)) { tape.position <= from - 1 }
+        let to = tape.position, took = (clock.now - started).seconds
+        let speed = (to - from) / took
+        #expect(to > 0, "ran into the start, so its speed says nothing")
         // Backwards at twice the speed, give or take a hiccup of the render
-        // thread over the half second.
-        #expect(abs(speed + 2) < 0.3, "Ran at \(speed)")
+        // thread over the half second or so.
+        #expect(abs(speed + 2) < 0.3, "Ran at \(speed), \(from) → \(to) s in \(took) s")
 
         tape.setRate(0)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(tape.isStopped)
+        try await waitUntil("the tape to come to rest", every: .milliseconds(10)) { tape.isStopped }
         let rest = tape.position
         try await Task.sleep(for: .milliseconds(100))
         #expect(tape.position == rest)
