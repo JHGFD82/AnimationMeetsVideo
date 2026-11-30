@@ -15,7 +15,8 @@ import AppKit
 final class DragEscape {
     /// Whether a drag is listening for Escape, which is then its own.
     static var isActive: Bool { listening > 0 }
-    private static var listening = 0
+    /// How many drags are listening for Escape, in the whole process.
+    private(set) static var listening = 0
 
     private var monitor: Any?
     /// Still taking Escape: not pressed yet, and the button still down.

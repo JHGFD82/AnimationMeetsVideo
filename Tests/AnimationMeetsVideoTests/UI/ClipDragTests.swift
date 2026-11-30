@@ -37,16 +37,19 @@ struct ClipDragTests {
     }
 
     @Test func aCancelledDragIgnoresTheRestUntilTheButtonComesUp() {
+        // Counted from what else listens for Escape, which is the whole
+        // process's (see `EscapableDragTests`).
+        let others = DragEscape.listening
         let book = ClipDragBook()
         var escaped = 0
         book.begin(.move) { escaped += 1 }
         #expect(book.kind == .move)
-        #expect(DragEscape.isActive)
+        #expect(DragEscape.listening == others + 1)
 
         book.cancel()
         #expect(book.isCancelledDrag)
         #expect(book.kind == .move)
-        #expect(!DragEscape.isActive)
+        #expect(DragEscape.listening == others)
 
         // The flag outlives the drag's end, so nothing it still reports
         // is taken for a new drag; a click, which never begins one, isn't
@@ -61,7 +64,7 @@ struct ClipDragTests {
         #expect(book.kind == .trim)
         #expect(!book.isCancelled)
         book.finish()
-        #expect(!DragEscape.isActive)
+        #expect(DragEscape.listening == others)
         #expect(escaped == 0)
     }
 
