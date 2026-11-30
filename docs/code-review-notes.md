@@ -420,8 +420,14 @@ confirmed); the Escape tests count listeners from where each began
 `position`, refreshed by a 30 ms timer, by wall time; the review's fix
 reads the engine's own render time (`lastRenderTime`) or renders
 offline, a change inside `TapeScrub`. And a lint against `Task.sleep`
-in tests, which still has many legitimate users to sort first. The
-rules the review proposed, followed above: a deadline is taken by the
+in tests, which still has many legitimate users to sort first; the
+commit hook now refuses new ones instead (`bea594d0`) and runs the
+suite through `scripts/run-tests.sh`, keeping its log. The second
+review asked whether counting Escape's listeners from a test's start
+closes the race; it does for these tests: each is synchronous on the
+main actor and sends no events, and every change to the count is the
+main actor's, so a drag in flight at a check was in flight at the
+start. The rules the review proposed, followed above: a deadline is taken by the
 caller, in the isolation that owns the pacing; `Task.yield()` never
 orders work across an executor hop; tests wait on conditions, not time;
 a negative is checked after the positive event that bounds it; a test
@@ -462,7 +468,9 @@ nor the app's current event, which the harness's events, sent straight
 to the app, never become. A Shift-click let go before its tap is heard
 fails with the old reading and passes. A key queued to the app before a
 plain click, to make the stale current event happen, ended the test
-process early with status 0 and wasn't kept. The blade's miss: the test
+process early with status 0 and wasn't kept (any posted event does, F2);
+`SelectClick` no longer reads the current event, so it would guard
+nothing. The blade's miss: the test
 switched the same block to the blade and clicked 60 ms later; it now
 waits for the block to be drawn with the blade, then for the cut
 (`3d0f869c`). A late draw is a guess, not seen; if it misses again its
@@ -1782,6 +1790,16 @@ read whether the tail was cut (this fix) or the read ran late (F141).
 twice its speed", the same `runOn == nil` at `ExportReachTests.swift:246`,
 this time the mix; the next whole-suite run passed. The hook keeps no
 log, so none was kept: a run through `scripts/run-tests.sh` would.
+*And with a log (2026-11-30, the hook's first run through the runner,
+`build/test-logs/run-20261130-141755`, kept from the
+`worktree-f5-deadline-at-move` checkout):* the movie "at twice its
+speed", heard at 1.03002 s after its range ending at 1.0, against a
+tolerance ending at 1.03: 0.02 ms past it. Not a read running late
+(F141) nor a tail cut: the ring-down ends right at the tolerance's
+edge, and a little load or a different render slice puts the last loud
+window just past it. *Next:* measure the ring-down at 2× over a few
+dozen exports to see how far past 30 ms it goes, then either widen the
+tolerance by that or find why 2× rings longer than other speeds.
 
 **F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
 pitch can stall for good.** *Expected:* an export finishes or fails.
@@ -2131,6 +2149,16 @@ that, landing on the main run loop Swift Testing runs on, made the
 process `exit(0)` without a summary, so later tests never ran and
 printed failures still exited 0. Traced in `lldb` on `CFRunLoopStop` and
 `exit`. The button's cell now counts the click instead of flashing.
+*The same way, any posted event (2026-11-30):* a test posting an event
+to the app's queue (`NSApp.postEvent`) ended the process with status
+0: a `keyDown`, a `flagsChanged` and an `applicationDefined` event
+alike, so not a key equivalent or a key handler. An `atexit` stack
+showed `exit` called from `swift_task_asyncMainDrainQueue`: with no
+`NSApp.run`, nothing is inside AppKit's event fetch, and the queue's
+wake-up stops the main run loop Swift Testing runs on. The app runs
+`NSApp.run`, which takes it, so nothing the user meets. The commit hook
+refuses a test that posts (`bea594d0`); the harness sends its events
+with `NSApp.sendEvent`.
 
 **F3 — Convert to Path's refusal said "nil".**
 `EffectsPanelEffects.swift:329` interpolated the optional `Effect.name`;
