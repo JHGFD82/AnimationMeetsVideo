@@ -98,16 +98,12 @@ final class MotionDesignController {
     /// false to stay open.
     private func closeForQuitting() -> Bool {
         guard let session, let card else { return true }
-        guard session.isChanged else {
-            tearDown()
-            return true
-        }
+        guard session.isChanged else { return tearDown() }
         switch card.askBeforeQuitting(canKeep: true) {
-        case .keep: done()
-        case .discard: revertAndClose()
+        case .keep: return tearDown()
+        case .discard: return revertAndClose()
         case .stay: return false
         }
-        return true
     }
 
     /// Why a selection can't open, on the editor window; a selection across
@@ -166,14 +162,18 @@ final class MotionDesignController {
     /// differs from the project.
     func requestClose() {
         guard let session, let card else { return }
-        guard session.isChanged else { return tearDown() }
+        guard session.isChanged else {
+            tearDown()
+            return
+        }
         card.askToDiscard { [weak self] in self?.revertAndClose() }
     }
 
     /// Puts the clips back as they were when the panel opened, and closes.
-    private func revertAndClose() {
+    @discardableResult
+    private func revertAndClose() -> Bool {
         if let session { writeRun(session.writeOpened) }
-        tearDown()
+        return tearDown()
     }
 
     /// Closes without asking: the project has moved on without the clips.
@@ -183,15 +183,30 @@ final class MotionDesignController {
 
     /// Closes, recording what was changed while it was open: first what
     /// was edited elsewhere, as a step of its own, then the panel's
-    /// retiming on top, so undoing the retiming keeps the other edits.
-    private func tearDown() {
+    /// retiming on top, so undoing the retiming keeps the other edits
+    /// (`ProjectHistory.endDesigner`). False, with a beep and the panel
+    /// left as it was, if the history can't keep them apart.
+    @discardableResult
+    private func tearDown() -> Bool {
+        if let history {
+            do { try history.checkCanEndDesigner() } catch {
+                history.onRefused?()
+                return false
+            }
+        }
         if let lockKey { projectState?.unlock(lockKey) }
         lockKey = nil
         if let history, let session, let current = history.current?() {
             var elsewhere = current
             session.writeOpened(into: &elsewhere)
-            history.endGesture(elsewhere)
-            history.projectDidChange(current)
+            do {
+                try history.endDesigner(.gesture, elsewhere: elsewhere, designed: current)
+            } catch {
+                // Checked above, and unlocking doesn't change it.
+                assertionFailure("\(error)")
+                history.endGesture(elsewhere)
+                history.projectDidChange(current)
+            }
         } else {
             history?.endGesture()
         }
@@ -199,6 +214,7 @@ final class MotionDesignController {
         session = nil
         card?.end()
         card = nil
+        return true
     }
 
     /// Writes the run's clips, as the owner of their lock.

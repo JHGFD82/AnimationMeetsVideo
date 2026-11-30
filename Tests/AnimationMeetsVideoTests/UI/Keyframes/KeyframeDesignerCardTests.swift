@@ -127,9 +127,9 @@ struct KeyframeDesignerCardTests {
     }
 
     /// An edit made elsewhere meanwhile is kept, whether the designer's
-    /// changes are kept or cancelled, and Done records it before them, as
-    /// the motion designer does. (Both land in Done's event, so the
-    /// editor's undo takes them back together.)
+    /// changes are kept or cancelled, and Done records it as a step of its
+    /// own under them, as the motion designer does, though both land in
+    /// Done's event: undoing the designer's keeps it (F144).
     @Test func anEditElsewhereIsKeptWhetherDoneOrCancelled() throws {
         for cancels in [false, true] {
             let f = try Fixture()
@@ -139,13 +139,22 @@ struct KeyframeDesignerCardTests {
             let other = f.otherClipID, timelineID = f.key.timelineID
             f.edit { $0.editClip(other, in: timelineID) { $0.volume = AnimatedValue(-6.0) } }
             let elsewhere = f.project.clipAndLayer(other, in: timelineID)?.clip
+            let designed = f.project.clipAndLayer(f.key.clipID, in: timelineID)?.clip
 
             f.press { cancels ? f.hud.discardDesignerChanges() : f.hud.closeDesigner() }
             #expect(f.project.clipAndLayer(other, in: timelineID)?.clip == elsewhere)
             #expect(f.hud.isDesignerChanged == false)
+            if !cancels {
+                #expect(f.undo.undoActionName == Design.ToolTone.keyframeDesigner.name)
+                #expect(f.project.clipAndLayer(f.key.clipID, in: timelineID)?.clip == designed)
+                f.undoEditor()
+                #expect(f.project.clipAndLayer(other, in: timelineID)?.clip == elsewhere)
+                #expect(f.project.clipAndLayer(f.key.clipID, in: timelineID)?.clip == opened.clipAndLayer(f.key.clipID, in: timelineID)?.clip)
+            }
             #expect(f.undo.canUndo)
             f.undoEditor()
             #expect(f.project == opened)
+            #expect(!f.undo.canUndo)
         }
     }
 

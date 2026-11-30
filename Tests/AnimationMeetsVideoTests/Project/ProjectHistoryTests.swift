@@ -26,11 +26,24 @@ private final class Harness {
     }
 
     /// The undo manager groups registrations per run loop event, so let the
-    /// loop turn the way it would between two user actions.
+    /// loop turn the way it would between two user actions, until the
+    /// event's group has closed: one turn doesn't always close it.
     func closeEventGroup() {
-        let turn = Timer(timeInterval: 0, repeats: false) { _ in }
-        RunLoop.current.add(turn, forMode: .default)
-        RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+        var turns = 0
+        repeat {
+            let turn = Timer(timeInterval: 0, repeats: false) { _ in }
+            RunLoop.current.add(turn, forMode: .default)
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+            turns += 1
+        } while undoManager.groupingLevel > 0 && turns < 40
+    }
+
+    /// A designer's Done `gap` seconds after the last edit: the hold ends
+    /// and both steps are recorded in the one event, which then ends.
+    func endDesigner(_ hold: ProjectHistory.DesignerHold, elsewhere: EditingProject, name: String? = nil, after gap: TimeInterval = 0.1) throws {
+        clock = clock.addingTimeInterval(gap)
+        try history.endDesigner(hold, elsewhere: elsewhere, designed: project, name: name, at: clock)
+        closeEventGroup()
     }
 
     func undo() {
@@ -258,5 +271,190 @@ private final class Harness {
         h.redo()
         #expect(h.project.timelines[0].layers.count == 1)
         #expect(h.project.clips.count == 1)
+    }
+}
+
+/// A designer's Done records what was edited elsewhere while it was open
+/// and its own changes as two steps, undone one at a time, though the
+/// window's undo manager groups what one event registers
+/// (code-review-notes.md, F144). These use an undo manager grouping by
+/// event, as the window's does, and let the run loop end each event.
+@MainActor
+@Suite struct DesignerDoneHistoryTests {
+    /// A project of two shapes, the designer's clip and another.
+    private struct Clips {
+        let timelineID: UUID
+        let designed: UUID
+        let other: UUID
+    }
+
+    private func fixture() throws -> (Harness, Clips) {
+        let h = Harness()
+        var designed: UUID?, other: UUID?
+        h.edit {
+            designed = $0.addShapeLayer(.rectangle, to: $0.rootTimelineID)?.clipID
+            other = $0.addShapeLayer(.ellipse, to: $0.rootTimelineID)?.clipID
+        }
+        return (h, Clips(timelineID: h.project.rootTimelineID, designed: try #require(designed), other: try #require(other)))
+    }
+
+    private func begin(_ hold: ProjectHistory.DesignerHold, in h: Harness) {
+        switch hold {
+        case .gesture: h.history.beginGesture(quietly: true)
+        case .session: h.history.beginSession { _, _ in }
+        }
+    }
+
+    /// `project` with the designer's clip as it was in `opened`.
+    private func elsewhere(_ project: EditingProject, opened: EditingProject, clips: Clips) throws -> EditingProject {
+        let clip = try #require(opened.clipAndLayer(clips.designed, in: clips.timelineID)?.clip)
+        var project = project
+        project.editClip(clips.designed, in: clips.timelineID) { $0 = clip }
+        return project
+    }
+
+    @Test(arguments: [ProjectHistory.DesignerHold.gesture, .session])
+    func doneIsUndoneApartFromAnEditElsewhere(hold: ProjectHistory.DesignerHold) throws {
+        let (h, clips) = try fixture()
+        let opened = h.project
+        begin(hold, in: h)
+        h.edit(after: 0.1) { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(-6.0) } }
+        h.edit(after: 0.1) { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(-12.0) } }
+        let edited = h.project
+        let editedElsewhere = try elsewhere(edited, opened: opened, clips: clips)
+
+        try h.endDesigner(hold, elsewhere: editedElsewhere, name: "Designer")
+        #expect(h.undoManager.groupingLevel == 0)
+        #expect(!h.history.isInGesture && !h.history.isInSession)
+        #expect(h.undoManager.undoActionName == "Designer")
+
+        h.undo()
+        #expect(h.project == editedElsewhere)
+        #expect(h.undoManager.canUndo)
+        h.undo()
+        #expect(h.project == opened)
+        h.redo()
+        #expect(h.project == editedElsewhere)
+        h.redo()
+        #expect(h.project == edited)
+    }
+
+    /// With the designer's change alone, or the edit elsewhere alone,
+    /// Done records one step; with neither, none.
+    @Test(arguments: [ProjectHistory.DesignerHold.gesture, .session])
+    func doneRecordsOnlyWhatChanged(hold: ProjectHistory.DesignerHold) throws {
+        for (designs, editsElsewhere) in [(true, false), (false, true), (false, false)] {
+            let (h, clips) = try fixture()
+            h.undoManager.removeAllActions()
+            let opened = h.project
+            begin(hold, in: h)
+            if designs { h.edit { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(-6.0) } } }
+            if editsElsewhere { h.edit { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(-12.0) } } }
+            try h.endDesigner(hold, elsewhere: try elsewhere(h.project, opened: opened, clips: clips))
+            #expect(h.undoManager.canUndo == (designs || editsElsewhere))
+            h.undo()
+            #expect(h.project == opened)
+            #expect(!h.undoManager.canUndo)
+        }
+    }
+
+    /// Cancel puts the designer's clip back first and passes the project
+    /// as both: the edit elsewhere is one step, and redo brings back no
+    /// designer change.
+    @Test(arguments: [ProjectHistory.DesignerHold.gesture, .session])
+    func cancelRecordsTheEditElsewhereAlone(hold: ProjectHistory.DesignerHold) throws {
+        let (h, clips) = try fixture()
+        h.undoManager.removeAllActions()
+        let opened = h.project
+        begin(hold, in: h)
+        h.edit { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(-6.0) } }
+        h.edit { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(-12.0) } }
+        h.project = try elsewhere(h.project, opened: opened, clips: clips)
+        let cancelled = h.project
+        try h.endDesigner(hold, elsewhere: cancelled)
+        h.undo()
+        #expect(h.project == opened)
+        #expect(!h.undoManager.canUndo)
+        h.redo()
+        #expect(h.project == cancelled)
+    }
+
+    /// The steps Done records merge with none around them, however soon:
+    /// not the edit before the designer opened, nor the same edit made
+    /// again just after it closed.
+    @Test(arguments: [ProjectHistory.DesignerHold.gesture, .session])
+    func doneMergesWithNothingAroundIt(hold: ProjectHistory.DesignerHold) throws {
+        let (h, clips) = try fixture()
+        h.edit { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(-3.0) } }
+        let beforeOpening = h.project
+        begin(hold, in: h)
+        h.edit(after: 0.1) { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(-6.0) } }
+        h.edit(after: 0.1) { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(-12.0) } }
+        let designed = h.project
+        try h.endDesigner(hold, elsewhere: try elsewhere(designed, opened: beforeOpening, clips: clips))
+        h.edit(after: 0.1) { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(-9.0) } }
+
+        h.undo()
+        #expect(h.project == designed)
+        h.undo()
+        #expect(h.project == (try elsewhere(designed, opened: beforeOpening, clips: clips)))
+        h.undo()
+        #expect(h.project == beforeOpening)
+    }
+
+    /// Done inside an undo group someone else opened in the event can't
+    /// make steps of its own: it throws, and nothing has changed, so the
+    /// designer stays open.
+    @Test(arguments: [ProjectHistory.DesignerHold.gesture, .session])
+    func doneInsideAnotherGroupIsRefusedWithNothingChanged(hold: ProjectHistory.DesignerHold) throws {
+        let (h, clips) = try fixture()
+        h.undoManager.removeAllActions()
+        let opened = h.project
+        begin(hold, in: h)
+        h.edit { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(-6.0) } }
+        h.edit { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(-12.0) } }
+        // Grouping by event, a group begun opens the event's around it.
+        h.undoManager.beginUndoGrouping()
+        let level = h.undoManager.groupingLevel
+        #expect(level > 1)
+        let edited = h.project
+        let editedElsewhere = try elsewhere(edited, opened: opened, clips: clips)
+        #expect(throws: ProjectHistory.DesignerEndError.insideUndoGroup(level: level)) {
+            try h.history.endDesigner(hold, elsewhere: editedElsewhere, designed: edited)
+        }
+        #expect(h.history.isInGesture == (hold == .gesture))
+        #expect(h.history.isInSession == (hold == .session))
+        #expect(h.history.baseline == opened)
+        h.undoManager.endUndoGrouping()
+        h.closeEventGroup()
+
+        // Pressed again outside it, Done records its two steps.
+        h.undoManager.removeAllActions()
+        try h.endDesigner(hold, elsewhere: editedElsewhere)
+        h.undo()
+        #expect(h.project == editedElsewhere)
+        h.undo()
+        #expect(h.project == opened)
+    }
+
+    /// Done and the rest again and again, each event's group closing.
+    @Test func repeatedDesignersLeaveNoGroupOpen() throws {
+        let (h, clips) = try fixture()
+        h.undoManager.removeAllActions()
+        for round in 1...4 {
+            let opened = h.project
+            let hold: ProjectHistory.DesignerHold = round.isMultiple(of: 2) ? .gesture : .session
+            begin(hold, in: h)
+            h.edit { $0.editClip(clips.designed, in: clips.timelineID) { $0.volume = AnimatedValue(Double(-round)) } }
+            h.edit { $0.editClip(clips.other, in: clips.timelineID) { $0.volume = AnimatedValue(Double(-10 * round)) } }
+            try h.endDesigner(hold, elsewhere: try elsewhere(h.project, opened: opened, clips: clips))
+            #expect(h.undoManager.groupingLevel == 0)
+        }
+        var undos = 0
+        while h.undoManager.canUndo {
+            h.undo()
+            undos += 1
+        }
+        #expect(undos == 8)
     }
 }

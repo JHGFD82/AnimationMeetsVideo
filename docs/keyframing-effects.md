@@ -387,7 +387,9 @@ as the editor's would be (`ProjectChange`). A drag in the designer holds
 its own gesture inside the session, and is one step when it ends.
 **Done** (⌘Return) keeps them and closes, recording them as one step of
 the editor's, "Keyframe Designer"; an edit made elsewhere meanwhile is
-recorded first. **Cancel** (⌘.), the close button, ⌘W and File ▸ Close
+recorded first, as a step of its own that undoing the designer's keeps,
+as the motion designer's Done does (see
+[motion-designer.md](motion-designer.md)). **Cancel** (⌘.), the close button, ⌘W and File ▸ Close
 put the clip's effects, sound effects and volume back as they were when
 the designer opened and leave no step, asking first if anything changed
 with the question every designer asks (`DraftCard.discardQuestion`);
