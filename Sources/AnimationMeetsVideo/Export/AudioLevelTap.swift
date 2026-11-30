@@ -161,11 +161,13 @@ final class MixCurves: @unchecked Sendable {
 /// as it plays or exports, and reports what it lets through to a
 /// `MixLevelMeter`.
 enum AudioLevelTap {
-    /// An audio mix with a tap on each of `tracks`.
+    /// An audio mix with a tap on each of `tracks`, each telling `faults`,
+    /// when given, of a buffer it couldn't mix.
     static func audioMix(
         for tracks: [ComposedAudioTrack],
         curves: MixCurves,
-        meter: MixLevelMeter?
+        meter: MixLevelMeter?,
+        faults: AudioMixFaults? = nil
     ) -> AVAudioMix {
         let mix = AVMutableAudioMix()
         mix.inputParameters = tracks.enumerated().compactMap { index, entry in
@@ -181,7 +183,8 @@ enum AudioLevelTap {
                 entry.fade != nil ? [] : (current.effects[entry.id] ?? []).map { (stage: stage, id: $0.id, kind: $0.kind) }
             }
             let context = TapContext(
-                stages: entry.stages, effects: effects, latency: entry.latency, curves: curves, meter: meter, meterIndex: index
+                stages: entry.stages, effects: effects, latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
+                faults: faults, reach: faults?.reach(end: soundEnd(of: entry.track))
             )
             guard let tap = makeTap(context) else { return nil }
             parameters.audioTapProcessor = tap
@@ -190,36 +193,63 @@ enum AudioLevelTap {
         return mix
     }
 
+    /// Where `track`'s last segment ends, in the composition's seconds.
+    private static func soundEnd(of track: AVAssetTrack) -> Double {
+        guard let segments = (track as? AVCompositionTrack)?.segments, let last = segments.last else { return 0 }
+        return CMTimeRangeGetEnd(last.timeMapping.target).seconds
+    }
+
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: UnsafeMutableRawPointer(Unmanaged.passRetained(context).toOpaque()),
             init: { _, clientInfo, storage in storage.pointee = clientInfo },
             // The context is retained once above for the tap's life,
-            // borrowed by each callback, and released here alone.
+            // borrowed by each callback, and released here alone, unless
+            // a callback is still under way, when it is leaked.
             finalize: { tap in
                 let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
-                context.takeUnretainedValue().lifecycle.finalize()
-                context.release()
+                if context._withUnsafeGuaranteedRef({ $0.lifecycle.finalize() }) { context.release() }
             },
             prepare: { tap, maxFrames, format in
-                let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                context.lifecycle.prepare { context.epoch(format: format.pointee, maxFrames: Int(maxFrames)) }
+                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))._withUnsafeGuaranteedRef { context in
+                    context.lifecycle.prepare { context.epoch(format: format.pointee, maxFrames: Int(maxFrames)) }
+                }
             },
             unprepare: { tap in
-                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().lifecycle.unprepare()
+                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))._withUnsafeGuaranteedRef { $0.lifecycle.unprepare() }
             },
+            // Borrowed, not retained, so no release of the context runs on
+            // the audio thread.
             process: { tap, frameCount, _, bufferList, frameCountOut, flagsOut in
-                let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                context.lifecycle.process { epoch in
-                    var timeRange = CMTimeRange()
-                    guard MTAudioProcessingTapGetSourceAudio(tap, frameCount, bufferList, flagsOut, &timeRange, frameCountOut) == noErr else {
-                        context.lifecycle.sourceAudioFailed()
-                        return
+                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))._withUnsafeGuaranteedRef { context in
+                    context.lifecycle.process { epoch in
+                        let entered = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                        AudioTapFaults.hold(at: .beforeSourceAudio)
+                        var timeRange = CMTimeRange()
+                        let asked = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                        let status = MTAudioProcessingTapGetSourceAudio(tap, frameCount, bufferList, flagsOut, &timeRange, frameCountOut)
+                        context.lifecycle.timedSourceAudio(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- asked)
+                        // Without the source audio, or an epoch to mix it
+                        // with, the buffer is silenced: passed through, a
+                        // muted clip would be heard at full level.
+                        guard status == noErr else {
+                            context.lifecycle.sourceAudioFailed()
+                            AudioLevelTap.silence(bufferList)
+                            return
+                        }
+                        context.reach?.reach(CMTimeRangeGetEnd(timeRange).seconds)
+                        AudioTapFaults.hold(at: .afterSourceAudio)
+                        guard let epoch else {
+                            context.lifecycle.silenced()
+                            AudioLevelTap.silence(bufferList)
+                            return
+                        }
+                        context.process(bufferList, frames: Int(frameCountOut.pointee), start: timeRange.start, in: epoch)
+                        context.lifecycle.budgeted(
+                            clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- entered, frames: Int(frameCount), sampleRate: epoch.format.mSampleRate
+                        )
                     }
-                    // Unprepared, the source audio passes through as it is.
-                    guard let epoch else { return }
-                    context.process(bufferList, frames: Int(frameCountOut.pointee), start: timeRange.start, in: epoch)
                 }
             }
         )
@@ -231,6 +261,13 @@ enum AudioLevelTap {
         }
         context.lifecycle.didCreate()
         return tap
+    }
+
+    /// Zeroes every buffer of `bufferList`, as far as each says it holds.
+    private static func silence(_ bufferList: UnsafeMutablePointer<AudioBufferList>) {
+        for buffer in UnsafeMutableAudioBufferListPointer(bufferList) {
+            if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+        }
     }
 
     /// What one prepared stretch of a tap made, from its `prepare` to its
@@ -273,7 +310,9 @@ enum AudioLevelTap {
     /// exists and only read after, and its prepared epoch, which
     /// `lifecycle` hands from `prepare` to `process`.
     private final class TapContext: @unchecked Sendable {
-        let lifecycle = AudioTapLifecycle<Epoch>()
+        let lifecycle: AudioTapLifecycle<Epoch>
+        /// How far the track was read, for an export to check.
+        let reach: AudioMixFaults.Reach?
         let stages: [MixStage]
         /// The sound effects the track plays through, innermost stage
         /// first, each with the index of the stage it belongs to.
@@ -294,8 +333,10 @@ enum AudioLevelTap {
 
         init(
             stages: [MixStage], effects: [(stage: Int, id: UUID, kind: EffectKind)], latency: Double,
-            curves: MixCurves, meter: MixLevelMeter?, meterIndex: Int
+            curves: MixCurves, meter: MixLevelMeter?, meterIndex: Int, faults: AudioMixFaults?, reach: AudioMixFaults.Reach?
         ) {
+            lifecycle = AudioTapLifecycle(faults: faults)
+            self.reach = reach
             self.stages = stages
             self.effects = effects
             self.latency = latency
@@ -421,13 +462,17 @@ enum AudioLevelTap {
                 // layer's volume and pan, and so on outward. Gains between
                 // effects are gathered and applied together.
                 let current = curves.current
+                var effectsTook: UInt64 = 0
+                defer { lifecycle.timedEffects(effectsTook) }
                 var first = SIMD2<Float>(1, 1), last = SIMD2<Float>(1, 1)
                 for index in stages.indices {
                     if units.contains(where: { $0.stage == index }) {
                         applyGains(first, last, to: channels, frames: frames)
                         first = SIMD2(1, 1)
                         last = SIMD2(1, 1)
+                        let began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
                         applyEffects(ofStage: index, bufferList, frames: frames, heard: heard, current: current, in: epoch)
+                        effectsTook &+= clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- began
                     }
                     first *= curves.gains(through: [stages[index]], at: startSeconds)
                     last *= curves.gains(through: [stages[index]], at: endSeconds)

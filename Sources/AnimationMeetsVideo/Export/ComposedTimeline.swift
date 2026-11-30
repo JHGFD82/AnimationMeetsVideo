@@ -19,9 +19,10 @@ struct ComposedTimeline: @unchecked Sendable {
     var unrenderedVideoComposition: AVMutableVideoComposition?
 
     /// A mix that plays each audio track at its layers' volumes, read from
-    /// `curves` as it plays, and measures the result into `meter`.
-    func audioMix(curves: MixCurves, meter: MixLevelMeter? = nil) -> AVAudioMix? {
-        audioTracks.isEmpty ? nil : AudioLevelTap.audioMix(for: audioTracks, curves: curves, meter: meter)
+    /// `curves` as it plays, measures the result into `meter`, and tells
+    /// `faults` of any buffer it couldn't mix.
+    func audioMix(curves: MixCurves, meter: MixLevelMeter? = nil, faults: AudioMixFaults? = nil) -> AVAudioMix? {
+        audioTracks.isEmpty ? nil : AudioLevelTap.audioMix(for: audioTracks, curves: curves, meter: meter, faults: faults)
     }
 
     /// Whether the composition has a video track to draw. A timeline of

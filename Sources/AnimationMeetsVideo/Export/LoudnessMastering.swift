@@ -134,7 +134,8 @@ enum LoudnessMastering {
     static func measure(
         _ composed: ComposedTimeline, curves: MixCurves, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> LoudnessMeasurement {
-        let reading = try mixReader(composed, curves: curves, interleaved: true)
+        let faults = AudioMixFaults()
+        let reading = try mixReader(composed, curves: curves, faults: faults, interleaved: true)
         let duration = composed.composition.duration.seconds
         return try await SampleReading.run { isCancelled in
             let (reader, output) = reading.value
@@ -154,6 +155,9 @@ enum LoudnessMastering {
                 if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(buffer).seconds / duration)) }
             }
             if reader.status == .failed { throw reader.error ?? CompositionError.exportFailed("The sound couldn't be read.") }
+            // A reader whose tap ran late says it completed, with the rest
+            // silent; measured, that would master the mix too loud.
+            try faults.check()
             return measurement
         }
     }
@@ -171,7 +175,8 @@ enum LoudnessMastering {
         fileSettings: [String: Any]? = nil, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> Rendered {
         let fileSettings = HandedOver(value: fileSettings)
-        let reading = try mixReader(composed, curves: curves, interleaved: false)
+        let faults = AudioMixFaults()
+        let reading = try mixReader(composed, curves: curves, faults: faults, interleaved: false)
         let duration = composed.composition.duration.seconds
         return try await SampleReading.run { isCancelled in
             let (reader, output) = reading.value
@@ -256,6 +261,9 @@ enum LoudnessMastering {
                 if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(sample).seconds / duration)) }
             }
             if reader.status == .failed { throw reader.error ?? CompositionError.exportFailed("The sound couldn't be read.") }
+            // A reader whose tap ran late says it completed, with the rest
+            // silent: not a file to keep.
+            try faults.check()
             // What the limiter still holds.
             var flushed = latencyFrames
             while flushed > 0 {
@@ -295,9 +303,10 @@ enum LoudnessMastering {
         }
     }
 
-    /// A reader of the whole mix, in stereo float at `sampleRate`.
+    /// A reader of the whole mix, in stereo float at `sampleRate`, its taps
+    /// telling `faults` of any buffer they couldn't mix.
     private static func mixReader(
-        _ composed: ComposedTimeline, curves: MixCurves, interleaved: Bool
+        _ composed: ComposedTimeline, curves: MixCurves, faults: AudioMixFaults, interleaved: Bool
     ) throws -> HandedOver<(AVAssetReader, AVAssetReaderAudioMixOutput)> {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderAudioMixOutput(audioTracks: composed.composition.tracks(withMediaType: .audio), audioSettings: [
@@ -309,7 +318,7 @@ enum LoudnessMastering {
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: 2,
         ])
-        output.audioMix = composed.audioMix(curves: curves)
+        output.audioMix = composed.audioMix(curves: curves, faults: faults)
         reader.add(output)
         return HandedOver(value: (reader, output))
     }

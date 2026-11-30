@@ -496,7 +496,8 @@ enum CompositionExporter {
             exportSession.timeRange = range
         }
         // Mastered or rendered sound is already mixed, in tracks of its own.
-        exportSession.audioMix = premixed ? nil : composed.audioMix(curves: curves)
+        let faults = AudioMixFaults()
+        exportSession.audioMix = premixed ? nil : composed.audioMix(curves: curves, faults: faults)
 
         // The save panel confirmed replacing a file already there, and the
         // Export window refuses a place another export under way or queued
@@ -516,6 +517,9 @@ enum CompositionExporter {
 
         do {
             try await exportSession.export(to: partial, as: .mov)
+            // A tap that ran late can leave the rest of the sound silent
+            // with the export saying it finished: not a movie to keep.
+            if !premixed { try faults.check(through: CMTimeRangeGetEnd(exportSession.timeRange).seconds) }
             try ExportFile.finish(partial, at: url)
         } catch {
             try? FileManager.default.removeItem(at: partial)
