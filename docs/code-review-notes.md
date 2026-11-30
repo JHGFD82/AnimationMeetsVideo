@@ -1797,12 +1797,25 @@ log, so none was kept: a run through `scripts/run-tests.sh` would.
 `build/test-logs/run-20261130-141755`, kept from the
 `worktree-f5-deadline-at-move` checkout):* the movie "at twice its
 speed", heard at 1.03002 s after its range ending at 1.0, against a
-tolerance ending at 1.03: 0.02 ms past it. Not a read running late
-(F141) nor a tail cut: the ring-down ends right at the tolerance's
-edge, and a little load or a different render slice puts the last loud
-window just past it. *Next:* measure the ring-down at 2× over a few
-dozen exports to see how far past 30 ms it goes, then either widen the
-tolerance by that or find why 2× rings longer than other speeds.
+tolerance ending at 1.03: 0.02 ms, one sample, past it.
+*Not at the edge, but timing-dependent (2026-11-30, a review's
+question):* exported ten times alone, the movie and the mix of that
+case each end their sound (above -60 dB) on frame 48,883, 1.0184 s,
+every time, well inside the tolerance. Beside 14 busy processes there
+are two outcomes: the mix ends on frame 49,559 (1.0325 s, 676 frames
+on, past the tolerance) in 21 of 23 exports, the movie in 3 of 23; the
+extra is faint (7 more samples above -20 dB). The same timeline, read
+offline, shouldn't depend on how busy the Mac is, so something in the
+export's sound path depends on timing: likely how retimed sound is cut
+into slices as it is pulled, which the time-pitch stage's output
+depends on (F141's taps saw retimed tracks handed 85 to 97% of their
+frames). Severity stays low for what is heard, but an export that
+differs run to run is a product fault, and the test's tolerance is
+kept, not widened, so it keeps showing. `ExportTailRepeatTests`
+(`EXPORT_TAIL_RUNS=<n>`) repeats the export and expects one end frame:
+it passes alone and fails under load. *Next:* find what sets the
+slices (the tap's `maxFrames`, the reader's output slice, the mix
+reader's request size), make them fixed, and run that test under load.
 
 **F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
 pitch can stall for good.** *Expected:* an export finishes or fails.

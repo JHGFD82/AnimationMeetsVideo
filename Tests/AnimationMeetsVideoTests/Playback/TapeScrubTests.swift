@@ -180,7 +180,10 @@ struct TapeScrubEngineTests {
         let speed = (to - from) / took
         #expect(to > 0, "ran into the start, so its speed says nothing")
         // Backwards at twice the speed, give or take a hiccup of the render
-        // thread over the half second or so.
+        // thread over the half second or so. 0.3 is 15%: the position is
+        // read with the clock in one go, and is at most a render buffer
+        // (about 10 ms) old at either end, 2% of half a second each, so a
+        // late look by the test doesn't come near it.
         #expect(abs(speed + 2) < 0.3, "Ran at \(speed), \(from) → \(to) s in \(took) s")
 
         tape.setRate(0)
