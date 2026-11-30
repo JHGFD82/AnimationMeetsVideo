@@ -1785,7 +1785,20 @@ warning. *Left:* the cause is the signing, phase 12's gate under D6; a
 stable development identity in `build-app.sh` would spare each rebuild
 the reset. F59 (another app's sound with permission refused) is
 untouched: a process tap gives silent buffers, which count, so this
-warning doesn't catch it.
+warning doesn't catch it. *Since (2026-11-30):* on the owner's Mac,
+Cortex XDR stops any app signed with the Apple Development certificate
+at launch ("Launchd job spawn failed", error 163) and removes it, while
+the same app signed ad hoc opens; shown with a minimal app signed both
+ways, the certificate itself valid. There `build-app.sh` signs ad hoc
+unless `SIGN_IDENTITY` is set, which brings this finding's cause back,
+so it also turns recording from inputs off in that build
+(`AMVMicrophoneOff`, `MicrophoneAvailability`): the popover says why
+and Record stays off for an input, and the recorder refuses one before
+asking for the permission. Apps' sound isn't turned off, though its
+permission may go the same way after a rebuild (not tried). Tested:
+the key read, an input refused and an app recorded with a stand-in
+capture, a snapshot, and two builds on that Mac (ad hoc with the key;
+with `SIGN_IDENTITY`, the certificate and no key).
 
 **F138 — Composition reads stall for good beside the whole suite.**
 *Observed (reproduced three times of three, 2026-11-29):* with

@@ -103,6 +103,8 @@ enum RecordingError: LocalizedError {
     case cantWrite(OSStatus)
     case noInput
     case microphoneDenied
+    /// This build records from no input (`MicrophoneAvailability`).
+    case inputsOff(String)
     case cantTap(OSStatus)
     case nothingRecorded
     /// Copying the take into the project failed; it was kept at `keptAt`.
@@ -118,6 +120,7 @@ enum RecordingError: LocalizedError {
         case .noInput: "There is no input device to record from."
         case .microphoneDenied:
             "Animation Meets Video isn't allowed to record from the microphone. Allow it in System Settings › Privacy & Security › Microphone."
+        case .inputsOff(let reason): reason
         case .cantTap(let status): "That app's sound couldn't be recorded (error \(status))."
         case .nothingRecorded: "Nothing was recorded: no sound came in. \(Self.permissionAdvice)"
         case .notCopiedIntoProject(let kept, let reason):

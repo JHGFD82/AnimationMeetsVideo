@@ -28,10 +28,14 @@ struct RecordPopover: View {
         PopoverFrame {
             SheetSection("Record from") {
                 Picker("Record from", selection: $sourceKey) {
+                    // Shown but not picked in a build that can't record
+                    // from them (`MicrophoneAvailability`).
                     Section("Inputs") {
                         Text("Default Input").tag("input:")
+                            .selectionDisabled(recorder.inputsOff != nil)
                         ForEach(devices.inputs) { device in
                             Text(device.name).tag("input:\(device.uid)")
+                                .selectionDisabled(recorder.inputsOff != nil)
                         }
                     }
                     Section("Apps") {
@@ -48,6 +52,8 @@ struct RecordPopover: View {
                     .help("On, the timeline plays from the playhead and the take lands where you heard it; off, it lands at the playhead")
                 if sourceKey.hasPrefix("app:") {
                     SheetNote("The first time, macOS asks whether Animation Meets Video may record other apps' sound.")
+                } else if let inputsOff = recorder.inputsOff {
+                    SheetCallout(.info, inputsOff)
                 }
             }
 
@@ -94,9 +100,11 @@ struct RecordPopover: View {
         .onAppear { apps = AudioApps.list() }
     }
 
-    /// The chosen source, if it is still there.
+    /// The chosen source, if it is still there and this build can record
+    /// from it.
     private var source: RecordingSource? {
         if sourceKey.hasPrefix("input:") {
+            guard recorder.inputsOff == nil else { return nil }
             let uid = String(sourceKey.dropFirst("input:".count))
             return .input(uid: uid.isEmpty ? nil : uid)
         }
