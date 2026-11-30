@@ -40,7 +40,15 @@ import Testing
         // real sleeps a busy Mac stretched them past the rest, and the
         // drag was taken for slow moves that seeked.
         let clock = ManualClock()
-        playback.paceClock = PaceClock(clock)
+        let paced = PaceClock(clock)
+        // Every wait for the rest is held until the rest has passed, as a
+        // busy Mac may start one: the landing must still come, which it
+        // does only if its deadline was taken at the move (F5).
+        let late = Gate()
+        playback.paceClock = PaceClock(elapsed: paced.elapsed) { deadline in
+            await late.wait()
+            try await paced.sleep(deadline)
+        }
         // Two frames every 10 ms: eight times normal speed.
         for frame in stride(from: 26, through: 70, by: 2) {
             playback.seek(to: CMTime(value: Int64(frame), timescale: 24))
@@ -56,6 +64,7 @@ import Testing
         #expect(playback.currentTime == last)
         // Rested, it lands exactly.
         clock.advance(by: ScrubPacing.rest)
+        late.open()
         try await waitUntil("the player to land", every: .milliseconds(10)) {
             abs(playback.player.currentTime().seconds - last.seconds) < 0.001
         }
