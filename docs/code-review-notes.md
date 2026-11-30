@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141, F145 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -297,6 +297,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
+| F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | open | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -1858,7 +1859,8 @@ the clip drains it (20 ms was enough in every read), and at the
 composition's end its last 40 ms are cut to make room. *Tested:*
 `ExportReachTests`' clips changing pitch at 200% and 400% and ending
 with the timeline, as a movie and as the mix, finish and hold their
-sound.
+sound. *Since (2026-11-30):* the same stall where a read's range ends
+inside the stretch, which the silence after it can't reach: F145.
 
 **F132 — *(fixed in `7075fa0a`)* A closed project's analysis and
 renders run on, unlocked.** *Expected (plan, "Cancellation"):* closing
@@ -2196,6 +2198,53 @@ the boundary taken out. The motion designer's Done goes through the
 same call, tested at the history; no event test drives its panel. The
 owner pressed Done in the running app after an edit elsewhere and one
 ⌘Z kept that edit (2026-11-30).
+
+**F145 — A read of the mix ending inside sped-up sound can stall for
+good.** *Expected:* a read of the mix ends, whatever its range.
+*Observed (reproduced without the app, 2026-11-30, while measuring
+F141's reads):* an `AVAssetReaderAudioMixOutput` read whose
+`timeRange` ends inside a scaled stretch played faster than its source
+is handed sound to a frame or so short of the range's end (0.999 s of
+0.5–1.5, its last stamp 1.4990) and `copyNextSampleBuffer` never
+returns, the process idle. The same with the app's taps, with the
+time-pitch algorithm alone, and in a composition of AVFoundation's
+alone; the same every time for a given case, alone or eight at once.
+Which ranges stall is irregular: in a 2 s clip at 200% `.varispeed`
+(Change Pitch), every range from its start ending at 0.1 s to 1.1 s
+stalls and those ending at 1.15 s or later don't; 0.5–1.5, 1.0–1.9 and
+1.5–1.6 stall, 0–1.5 and 0.3–1.77 don't; in a 12 s clip 0–0.5 stalls
+and 0–0.3 doesn't. `.varispeed` at 200% to 400% stalls most, `.spectral`
+(Keep Pitch) at 300% and 400% at some lengths (0.15, 0.25 and 0.8 s
+from the start); none slowed, at 125% or 150%, or at the clip's own
+speed. Of 96 ranges of 2 and 4 s ending at random inside an 8 s clip,
+at 200% and 400% with both algorithms, none stalled. It is F143's
+stall, which needed nothing after the stretch on its track, met at the
+read's end instead: F142's silence after the clip is past where such a
+read stops, so doesn't help. Cancelling a stalled reader from another
+thread (`cancelReading`) crashed the test process in
+`FigSemaphoreWaitRelative` (`EXC_BAD_ACCESS`), so a timeout can't free
+it. *Where the app reads like this:* exports read from the
+composition's start to its end, or to its last whole frame (F140), so
+don't. The scrubbers do, through `MixReading.read`, which stalls on the
+ranges above (0.5–1.5 and 1.9–2.0 of a 2 s clip at 200% changing
+pitch): `ScrubAudio` reads 4 s from a second before the playhead,
+`TapeScrub` 2.25 s pieces ending on 2 s boundaries. At their sizes,
+across clips 1 to 11 s long sped up 200% and 400% with both
+algorithms, none stalled (`ScrubAudio`'s windows 0 of 60, `TapeScrub`'s
+pieces 0 of 72); not tried in the app. One that did would block its
+scrubber's serial queue for good: no scrub sound until the project
+reopened, and a caller awaiting a grain never resumed. Severity 2, a
+hang, not reproduced in the app. *Tested:* `RetimedRangeStallProbe`
+(`STALL_PROBE=1`, one case a process, set by `STALL_SPEED`,
+`STALL_PITCH`, `STALL_FROM`, `STALL_TO`, `STALL_TARGET` and
+`STALL_READ`: `tap`, `pitch`, `scrub` or `bare`, the last without the
+app) leaves a stalled read blocked and ends its process. *Next:* keep
+the scrubbers' reads from ending inside a stretch played faster than
+its source: end the read at the stretch's end or its drain silence and
+keep only the samples wanted, or read such a track in pieces ending at
+its stretches' ends; then a test that reads the stalling ranges above
+through `MixReading.read` and ends. Report the bare reproduction to
+Apple with F131's.
 
 ## Fixed findings: detail
 
