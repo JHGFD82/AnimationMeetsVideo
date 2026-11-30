@@ -47,5 +47,7 @@ struct TappedItemSwapStress {
         let counts = AudioTapCounts.shared.snapshot
         print("TappedItemSwapStress: \(swaps) swaps; \(counts)")
         #expect(counts.violations == 0, "\(counts)")
+        // Nor took a defensive branch: an epoch leaked, a buffer silenced.
+        #expect(counts.leakedEpochs == 0 && counts.silencedBuffers == 0, "\(counts)")
     }
 }

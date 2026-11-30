@@ -258,6 +258,25 @@ struct AudioTapLifecycleTests {
         #expect(counts.snapshot.processesOverlap == 1)
     }
 
+    /// The rejected `process` finishing leaves the first one registered: a
+    /// change made after it, inside the first, still retires the epoch the
+    /// first holds rather than freeing it.
+    @Test func aRejectedProcessFinishingLeavesTheFirstRegistered() {
+        let tally = Tally()
+        let (tap, _, _) = watched()
+        tap.prepare { Probe("held", in: tally) }
+        let alive = tap.process { outer -> Bool in
+            #expect(Self.read(tap, tally).name == nil)
+            tap.unprepare()
+            #expect(tap.retiredCount == 1)
+            return outer.map(tally.isLive) ?? false
+        }
+        #expect(alive)
+        #expect(tally.freed == 0)
+        tap.prepare { Probe("next", in: tally) }
+        #expect(tally.freed == 1)
+    }
+
     @Test func finalizeDuringACallbackKeepsTheContext() {
         let (tap, counts, _) = watched()
         tap.prepare { Probe("one", in: Tally()) }
