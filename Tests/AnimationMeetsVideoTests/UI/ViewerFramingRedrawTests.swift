@@ -30,39 +30,43 @@ import Testing
         return (window, { find(view) })
     }
 
-    private func settle(seconds: Double = 0.3) async {
-        let end = Date().addingTimeInterval(seconds)
-        repeat {
-            try? await Task.sleep(for: .milliseconds(10))
+    /// Lets the window draw until `condition` holds: waited for, not a
+    /// fixed time, which a busy Mac may not have drawn the change in.
+    private func settle(until what: String, _ condition: () -> Bool) async throws {
+        try await waitUntil(what, every: .milliseconds(10)) {
             autoreleasepool { RunLoop.main.run(until: Date()) }
-        } while Date() < end
+            return condition()
+        }
+    }
+
+    /// Shown, framed, and twice as close: the picture's width fitted.
+    private func zoomedIn(_ framing: ViewerFraming, _ shown: (window: NSWindow, picture: () -> NSView?)) async throws -> CGFloat {
+        try await settle(until: "the picture to be framed") { shown.picture() != nil && framing.current != nil }
+        let fitted = try #require(shown.picture()).frame.width
+        let current = try #require(framing.current)
+        framing.apply(current.zoomed(to: current.effectiveZoom * 2, about: CGPoint(x: Self.well.width / 2, y: Self.well.height / 2)))
+        try await settle(until: "the picture to be zoomed in") { abs((shown.picture()?.frame.width ?? 0) - fitted * 2) < 2 }
+        return fitted
     }
 
     @Test func thePictureFollowsAZoomAtOnce() async throws {
         let framing = ViewerFraming()
         let shown = show(framing)
         defer { shown.window.close() }
-        await settle()
-        let fitted = try #require(shown.picture()).frame.width
-        let current = try #require(framing.current)
-        framing.apply(current.zoomed(to: current.effectiveZoom * 2, about: CGPoint(x: Self.well.width / 2, y: Self.well.height / 2)))
-        await settle()
-        let zoomed = try #require(shown.picture()).frame.width
-        #expect(abs(zoomed - fitted * 2) < 2, "\(fitted) → \(zoomed)")
+        // Waits for twice the fitted width, which is what this checks.
+        _ = try await zoomedIn(framing, shown)
     }
 
     @Test func thePictureFollowsAScrollAtOnce() async throws {
         let framing = ViewerFraming()
         let shown = show(framing)
         defer { shown.window.close() }
-        await settle()
-        let current = try #require(framing.current)
-        framing.apply(current.zoomed(to: current.effectiveZoom * 2, about: CGPoint(x: Self.well.width / 2, y: Self.well.height / 2)))
-        await settle()
+        _ = try await zoomedIn(framing, shown)
+        // Read once the zoom has been drawn, so the scroll alone moves it.
         let before = try #require(shown.picture()).convert(CGPoint.zero, to: nil).x
         framing.apply(try #require(framing.current).scrolled(by: CGVector(dx: 40, dy: 0)))
-        await settle()
-        let after = try #require(shown.picture()).convert(CGPoint.zero, to: nil).x
-        #expect(abs(after - before - 40) < 1, "\(before) → \(after)")
+        try await settle(until: "the picture to move 40 points") {
+            abs((shown.picture()?.convert(CGPoint.zero, to: nil).x ?? before) - before - 40) < 1
+        }
     }
 }
