@@ -201,7 +201,9 @@ enum AudioLevelTap {
     /// last, and whether any of them plays at another speed. Nothing if it
     /// has none.
     private static func soundRange(of track: AVAssetTrack) -> (start: Double, end: Double, scaled: Bool) {
-        let segments = (track as? AVCompositionTrack)?.segments.filter { !$0.isEmpty } ?? []
+        // The silence after retimed sound that drains its time-pitch stage
+        // isn't its sound (`RetimedSoundFlush`).
+        let segments = (track as? AVCompositionTrack)?.segments.filter { !$0.isEmpty && !RetimedSoundFlush.isFlush($0) } ?? []
         guard let first = segments.first, let last = segments.last else { return (0, 0, false) }
         let scaled = segments.contains { CMTimeCompare($0.timeMapping.source.duration, $0.timeMapping.target.duration) != 0 }
         return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, scaled)

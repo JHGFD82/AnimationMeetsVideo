@@ -123,6 +123,9 @@ enum CompositionExporter {
 
         let composition = AVMutableComposition()
         var audioTracks: [ComposedAudioTrack] = []
+        /// Each retimed sound's track, the source track it plays from and
+        /// how it is retimed.
+        var retimedSound: [RetimedSoundFlush.Sound] = []
         /// A stretch of some source's picture, to fill time after the last clip.
         var filler: (track: AVAssetTrack, range: CMTimeRange)?
         let mix = MixCurves.of(project)
@@ -136,6 +139,8 @@ enum CompositionExporter {
             try Task.checkCancellation()
             var videoTrack: AVMutableCompositionTrack?
             var audioTrack: AVMutableCompositionTrack?
+            /// The source track its sound last came from.
+            var lastSource: AVAssetTrack?
             let pans = host.volume.contains { $0.fade == nil && panned.contains($0.id) }
             // The sound effects it plays through hold it back; it starts
             // that much earlier, so it is heard where it was placed.
@@ -244,6 +249,7 @@ enum CompositionExporter {
                             audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
                         }
                         try audioTrack?.insertTimeRange(file, of: sourceAudio, at: at)
+                        lastSource = sourceAudio
                         if length != file.duration {
                             audioTrack?.scaleTimeRange(CMTimeRange(start: at, duration: file.duration), toDuration: length)
                         }
@@ -253,6 +259,9 @@ enum CompositionExporter {
 
             if let audioTrack {
                 audioTracks.append(ComposedAudioTrack(track: audioTrack, stages: host.volume, pitch: host.pitch, latency: latency))
+                if let pitch = host.pitch, let lastSource {
+                    retimedSound.append(RetimedSoundFlush.Sound(track: audioTrack, source: lastSource, pitch: pitch))
+                }
             }
         }
 
@@ -302,6 +311,8 @@ enum CompositionExporter {
         guard composition.duration > .zero else {
             throw CompositionError.emptyTimeline
         }
+        // Once the length is settled, which this doesn't change.
+        try await RetimedSoundFlush.flush(retimedSound, in: composition)
 
         try Task.checkCancellation()
         var plan = planRanges(

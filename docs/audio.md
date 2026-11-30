@@ -255,6 +255,20 @@ through a near-stop goes quiet over it and plays on either side, and a
 timeline whose only sound is out of that range has nothing to export,
 as one whose only clip is muted.
 
+In an export (any read of the composition), the time-pitch stage holds
+back the last 40 to 60 ms of the clip's source unless something follows
+on its track, and a sped-up clip changing its pitch stalls the read for
+good (F142, F143 in `code-review-notes.md`). So each retimed clip's track
+goes on with up to a quarter of a second of silence, written in its
+file's own format (a track that changes format partway breaks its read),
+never past the end of the composition (`RetimedSoundFlush`). Too near
+that end for the silence that drains the stage, a clip's sound is cut
+short to make room: 40 ms changing pitch; keeping it, a tenth of a
+second, and only slowed to about half speed or less, where the stage
+would lose more. A codec silence can't be written in (one AVFoundation
+can't encode) gets none, and loses its tail as before. Playback loses
+nothing either way.
+
 ## Meter
 
 The bar-chart button in the timeline's header shows a **meter** to the

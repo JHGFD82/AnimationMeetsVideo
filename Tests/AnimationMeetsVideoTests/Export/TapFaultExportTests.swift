@@ -120,7 +120,7 @@ struct TapFaultExportTests {
             #expect(!FileManager.default.fileExists(atPath: ExportFile.partial(for: movie).path), "a failed export left its partial file")
             return
         }
-        let windows = try await ExportReachTests.windows(of: movie)
+        let windows = try await ExportReachTests.windows(of: movie).windows
         let silent = windows.prefix(20).enumerated().filter { $0.element < 0.1 }.map(\.offset)
         print("TapFaultExportTests: movie, held \(milliseconds) ms \(place): saved, silent windows \(silent)")
         #expect(silent.isEmpty, "a movie export saved silence: windows \(silent)")

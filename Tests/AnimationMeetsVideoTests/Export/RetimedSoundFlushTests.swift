@@ -1,0 +1,178 @@
+import AVFoundation
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+/// The silence that follows retimed sound on its track (F142,
+/// code-review-notes.md): in its source's own format, since a track that
+/// changes format partway stalls or silences its read, after the sound and
+/// never past the composition's end. `ExportReachTests` hears what it does.
+@Suite(.serialized)
+struct RetimedSoundFlushTests {
+    static var formats: [(name: String, settings: [String: Any], pathExtension: String)] { [
+        ("float 48 kHz stereo", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                                 AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false], "caf"),
+        ("16-bit 44.1 kHz mono", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
+                                  AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false], "caf"),
+        ("24-bit 48 kHz stereo WAV", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                                      AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false], "wav"),
+        ("AAC 44.1 kHz stereo", [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2], "m4a"),
+    ] }
+
+    private static func file(_ settings: [String: Any], pathExtension: String, seconds: Double, in directory: URL) throws -> URL {
+        let url = directory.appending(path: "\(UUID().uuidString).\(pathExtension)")
+        let rate = try #require(settings[AVSampleRateKey] as? NSNumber).doubleValue
+        let channels = try #require(settings[AVNumberOfChannelsKey] as? NSNumber).intValue
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
+        let frames = AVAudioFrameCount(seconds * rate)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        for channel in 0..<channels {
+            for frame in 0..<Int(frames) { buffer.floatChannelData![channel][frame] = Float(0.25 * sin(Double(frame) / 10)) }
+        }
+        try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false).write(from: buffer)
+        return url
+    }
+
+    private static func directory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-flush-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    @Test(arguments: formats.indices)
+    func theSilenceIsInItsSourcesFormat(_ index: Int) async throws {
+        let (_, settings, pathExtension) = Self.formats[index]
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let asset = AVURLAsset(url: try Self.file(settings, pathExtension: pathExtension, seconds: 0.5, in: directory))
+        let source = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let format = try #require(try await RetimedSoundFlush.format(of: source))
+        let silence = try #require(try await RetimedSoundFlush.silence(like: format))
+        let written = try #require(try await RetimedSoundFlush.format(of: silence.track))
+        #expect(written.matches(format))
+        #expect(silence.range.duration.seconds > RetimedSoundFlush.length.seconds)
+    }
+
+    @Test func aFormatOfAnotherSampleLayoutDoesNotMatch() {
+        var float = AudioStreamBasicDescription()
+        float.mFormatID = kAudioFormatLinearPCM
+        float.mSampleRate = 48_000
+        float.mChannelsPerFrame = 2
+        float.mBitsPerChannel = 32
+        float.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked
+        var int16 = float
+        int16.mBitsPerChannel = 16
+        int16.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked
+        var otherRate = float
+        otherRate.mSampleRate = 44_100
+        let a = RetimedSoundFlush.Format(description: float)
+        #expect(a.matches(RetimedSoundFlush.Format(description: float)))
+        #expect(!a.matches(RetimedSoundFlush.Format(description: int16)))
+        #expect(!a.matches(RetimedSoundFlush.Format(description: otherRate)))
+    }
+
+    /// A composition `length` seconds long whose one retimed sound, at
+    /// `rate` times its speed, starts at `at` and lasts `seconds` on the
+    /// timeline.
+    private static func composition(
+        soundAt at: Double, lasting seconds: Double, rate: Double = 0.5, length: Double, in directory: URL
+    ) async throws -> (AVMutableComposition, AVMutableCompositionTrack, AVAssetTrack, [AVURLAsset]) {
+        let (_, settings, pathExtension) = formats[0]
+        let sound = AVURLAsset(url: try file(settings, pathExtension: pathExtension, seconds: seconds * rate, in: directory))
+        let filler = AVURLAsset(url: try file(settings, pathExtension: pathExtension, seconds: length, in: directory))
+        let source = try #require(try await sound.loadTracks(withMediaType: .audio).first)
+        let fillerTrack = try #require(try await filler.loadTracks(withMediaType: .audio).first)
+        let composition = AVMutableComposition()
+        let track = try #require(composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
+        let start = CMTime(seconds: at, preferredTimescale: 48_000)
+        let range = try await source.load(.timeRange)
+        try track.insertTimeRange(range, of: source, at: start)
+        track.scaleTimeRange(CMTimeRange(start: start, duration: range.duration), toDuration: CMTime(seconds: seconds, preferredTimescale: 48_000))
+        let other = try #require(composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
+        try other.insertTimeRange(try await fillerTrack.load(.timeRange), of: fillerTrack, at: .zero)
+        return (composition, track, source, [sound, filler])
+    }
+
+    private static func soundEnd(of track: AVCompositionTrack) -> Double {
+        track.segments.last { !$0.isEmpty }.map { CMTimeRangeGetEnd($0.timeMapping.target).seconds } ?? 0
+    }
+
+    /// The scaled segment's end and its speed, and where the track's
+    /// silence ends.
+    private static func layout(of track: AVCompositionTrack) throws -> (soundEnd: Double, rate: Double, silenceEnd: Double) {
+        let segments = track.segments.filter { !$0.isEmpty }
+        let scaled = try #require(segments.first)
+        let mapping = scaled.timeMapping
+        return (CMTimeRangeGetEnd(mapping.target).seconds, mapping.source.duration.seconds / mapping.target.duration.seconds, soundEnd(of: track))
+    }
+
+    @Test func silenceFollowsTheSoundWithoutLengtheningTheComposition() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (composition, track, source, assets) = try await Self.composition(soundAt: 0.5, lasting: 1, length: 3, in: directory)
+        try await RetimedSoundFlush.flush([.init(track: track, source: source, pitch: .spectral)], in: composition)
+        #expect(abs(composition.duration.seconds - 3) < 1e-4)
+        let last = try #require(track.segments.last)
+        #expect(abs(last.timeMapping.target.start.seconds - 1.5) < 1e-4)
+        #expect(abs(Self.soundEnd(of: track) - 1.75) < 1e-4)
+        // At its own speed.
+        #expect(last.timeMapping.source.duration == last.timeMapping.target.duration)
+        withExtendedLifetime(assets) {}
+    }
+
+    @Test func silenceNearTheEndStopsThere() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (composition, track, source, assets) = try await Self.composition(soundAt: 1.9, lasting: 1, length: 3, in: directory)
+        try await RetimedSoundFlush.flush([.init(track: track, source: source, pitch: .spectral)], in: composition)
+        #expect(abs(composition.duration.seconds - 3) < 1e-4)
+        let layout = try Self.layout(of: track)
+        #expect(abs(layout.soundEnd - 2.9) < 1e-4)
+        #expect(abs(layout.silenceEnd - 3) < 1e-4)
+        withExtendedLifetime(assets) {}
+    }
+
+    /// Slowed, keeping its pitch, sound too near the end is cut to make the
+    /// tenth of a second that drains it, at the speed it played.
+    @Test func slowedSoundEndingWithTheCompositionIsCutToMakeRoom() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (composition, track, source, assets) = try await Self.composition(soundAt: 2, lasting: 1, length: 3, in: directory)
+        try await RetimedSoundFlush.flush([.init(track: track, source: source, pitch: .spectral)], in: composition)
+        #expect(abs(composition.duration.seconds - 3) < 1e-4)
+        let layout = try Self.layout(of: track)
+        #expect(abs(layout.soundEnd - 2.9) < 1e-4)
+        #expect(abs(layout.rate - 0.5) < 1e-3)
+        #expect(abs(layout.silenceEnd - 3) < 1e-4)
+        withExtendedLifetime(assets) {}
+    }
+
+    /// Changing pitch, it is cut always, by 40 ms, or the read would stall
+    /// (F143).
+    @Test func spedUpSoundChangingPitchEndingWithTheCompositionIsCutToMakeRoom() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (composition, track, source, assets) = try await Self.composition(soundAt: 2, lasting: 1, rate: 2, length: 3, in: directory)
+        try await RetimedSoundFlush.flush([.init(track: track, source: source, pitch: .varispeed)], in: composition)
+        let layout = try Self.layout(of: track)
+        #expect(abs(layout.soundEnd - 2.96) < 1e-4)
+        #expect(abs(layout.rate - 2) < 1e-3)
+        #expect(abs(layout.silenceEnd - 3) < 1e-4)
+        withExtendedLifetime(assets) {}
+    }
+
+    /// Sped up, keeping its pitch, it would lose less undrained than the
+    /// cut, so it is left as it was.
+    @Test func spedUpSoundKeepingPitchEndingWithTheCompositionIsLeft() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (composition, track, source, assets) = try await Self.composition(soundAt: 2, lasting: 1, rate: 2, length: 3, in: directory)
+        let segments = track.segments.count
+        try await RetimedSoundFlush.flush([.init(track: track, source: source, pitch: .spectral)], in: composition)
+        #expect(track.segments.count == segments)
+        #expect(abs(Self.soundEnd(of: track) - 3) < 1e-4)
+        withExtendedLifetime(assets) {}
+    }
+}

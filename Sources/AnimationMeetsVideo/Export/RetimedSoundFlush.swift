@@ -1,0 +1,173 @@
+import AVFoundation
+import CoreMedia
+
+/// Silence after each retimed clip's sound on its track, so the stage that
+/// retimes it is heard to the end of the clip when the composition is read
+/// (code-review-notes.md, F142).
+///
+/// Reading a composition (an export, or any `AVAssetReader`), the
+/// time-pitch stage looks ahead in its source, and where a scaled stretch
+/// is followed by nothing on its track it is never drained: the last 40 to
+/// 60 ms of the clip's source are lost (`.spectral`, in most reads; a few
+/// lose only 2 ms), which slowed down is a tenth of a second at half speed
+/// and four tenths at a tenth. Sped up, `.varispeed` stalls the read for
+/// good. Media after the stretch drains it, in step with the timeline; an
+/// empty stretch doesn't, nor does media past the end of the range read,
+/// since a read stops feeding the stage where its range ends. Playback
+/// (`AVPlayer`) loses nothing either way.
+///
+/// The silence must be in the format of the clip's own source: a track
+/// whose segments change format partway has its tap prepared again, and
+/// its read stalls or goes silent from there. So it is written once for
+/// each format, and none is put where it couldn't be written in it (a
+/// codec that can't be encoded), which leaves that clip's tail as it was.
+///
+/// Each retimed clip's sound has a track of its own, so the silence moves
+/// nothing after it. It never runs past the composition's end, so the
+/// composition is no longer for it. The stage rings on 0 to 26 ms into
+/// the silence, the last of its window.
+///
+/// Drained, `.spectral` needs 100 ms of silence and `.varispeed` 20 ms
+/// (measured, 2026-11-30). Where a clip's sound ends closer than that to
+/// the composition's end, its last stretch is cut to make room: always
+/// for `.varispeed`, whose read would stall (F143), and for `.spectral`
+/// only where the cut is shorter than what the stage would lose, which is
+/// slowed to about half speed or less. Otherwise it is left as it was.
+enum RetimedSoundFlush {
+    /// How much silence follows retimed sound, at most.
+    static let length = CMTime(value: 1, timescale: 4)
+
+    /// Silence that drains `pitch`'s stage in every read measured, with
+    /// twice what `.varispeed` was seen to need.
+    static func drain(for pitch: AVAudioTimePitchAlgorithm) -> CMTime {
+        pitch == .varispeed ? CMTime(value: 1, timescale: 25) : CMTime(value: 1, timescale: 10)
+    }
+
+    /// What `.spectral` loses at the end of sound nothing drains, in seconds
+    /// of the composition, played at `rate` times: 40 to 60 ms of its
+    /// source, slowed, and about 60 ms sped up.
+    static func undrainedLoss(atRate rate: Double) -> Double {
+        max(0.06, 0.05 / rate)
+    }
+
+    /// A retimed track, the source track its sound plays from and how it
+    /// is retimed.
+    struct Sound {
+        var track: AVMutableCompositionTrack
+        var source: AVAssetTrack
+        var pitch: AVAudioTimePitchAlgorithm
+    }
+
+    /// Follows each of `sounds` with silence in its source's format, up to
+    /// `length` and never past `composition`'s end, first cutting its end
+    /// to make room for `drain` where that is short and the cut is worth
+    /// it.
+    static func flush(_ sounds: [Sound], in composition: AVMutableComposition) async throws {
+        let end = composition.duration
+        var silences: [String: (asset: AVURLAsset, track: AVAssetTrack, range: CMTimeRange)?] = [:]
+        for sound in sounds {
+            let track = sound.track
+            guard let first = track.segments.first(where: { !$0.isEmpty }),
+                  let last = track.segments.last(where: { !$0.isEmpty }) else { continue }
+            var at = CMTimeRangeGetEnd(last.timeMapping.target)
+            guard at <= end, let format = try await format(of: sound.source) else { continue }
+            if silences[format.key] == nil { silences[format.key] = .some(try await silence(like: format)) }
+            guard let silence = silences[format.key] ?? nil else { continue }
+            // An empty stretch the track ends with comes after the sound;
+            // the silence replaces it rather than pushing it on.
+            let trackEnd = CMTimeRangeGetEnd(track.timeRange)
+            if trackEnd > at { track.removeTimeRange(CMTimeRange(start: at, end: trackEnd)) }
+            let cut = CMTimeSubtract(drain(for: sound.pitch), CMTimeSubtract(end, at))
+            if cut > .zero {
+                let rate = last.timeMapping.source.duration.seconds / max(last.timeMapping.target.duration.seconds, 1e-9)
+                let heard = CMTimeSubtract(at, first.timeMapping.target.start)
+                // Never the most of a sound; for `.spectral`, only a cut
+                // shorter than its loss undrained.
+                guard CMTimeMultiply(cut, multiplier: 2) < heard,
+                      sound.pitch == .varispeed || cut.seconds <= undrainedLoss(atRate: rate) + 1e-9
+                else { continue }
+                at = CMTimeSubtract(at, cut)
+                track.removeTimeRange(CMTimeRange(start: at, duration: cut))
+            }
+            let length = CMTimeMinimum(CMTimeMinimum(Self.length, CMTimeSubtract(end, at)), silence.range.duration)
+            guard length > .zero else { continue }
+            // Kept while its track is inserted from: a track whose asset is
+            // gone can't be.
+            try withExtendedLifetime(silence.asset) {
+                try track.insertTimeRange(CMTimeRange(start: silence.range.start, duration: length), of: silence.track, at: at)
+            }
+        }
+    }
+
+    /// Whether `segment` is silence put in by `flush`, which isn't the
+    /// track's sound: a track's reach ends with its sound (`AudioMixFaults`).
+    static func isFlush(_ segment: AVCompositionTrackSegment) -> Bool {
+        guard let url = segment.sourceURL else { return false }
+        return url.lastPathComponent.hasPrefix("silence-")
+            && url.deletingLastPathComponent().standardizedFileURL.path == StereoProxies.folder.standardizedFileURL.path
+    }
+
+    /// An audio track's format, and a name for it to file its silence by.
+    struct Format {
+        var description: AudioStreamBasicDescription
+        var layout: AVAudioChannelLayout?
+
+        var key: String {
+            [
+                description.mFormatID, UInt32(description.mSampleRate.rounded()), description.mChannelsPerFrame,
+                description.mBitsPerChannel, description.mFormatFlags, description.mFramesPerPacket, layout?.layoutTag ?? 0,
+            ].map(String.init).joined(separator: "-")
+        }
+
+        /// Whether a track in `other` plays on from one in this without
+        /// its tap being prepared again: the same codec, rate, channels and
+        /// sample layout.
+        func matches(_ other: Format) -> Bool {
+            let a = description, b = other.description
+            return a.mFormatID == b.mFormatID && a.mSampleRate == b.mSampleRate && a.mChannelsPerFrame == b.mChannelsPerFrame
+                && a.mBitsPerChannel == b.mBitsPerChannel && a.mFormatFlags == b.mFormatFlags && a.mFramesPerPacket == b.mFramesPerPacket
+        }
+    }
+
+    static func format(of track: AVAssetTrack) async throws -> Format? {
+        guard let description = try await track.load(.formatDescriptions).first,
+              let stream = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee
+        else { return nil }
+        var size = 0
+        let layout = CMAudioFormatDescriptionGetChannelLayout(description, sizeOut: &size).map { AVAudioChannelLayout(layout: $0) }
+        return Format(description: stream, layout: layout)
+    }
+
+    /// A second of silence in `format`, written once, its asset, track and
+    /// the track's range; nil when it can't be written in that format.
+    static func silence(like format: Format) async throws -> (asset: AVURLAsset, track: AVAssetTrack, range: CMTimeRange)? {
+        let url = StereoProxies.folder.appending(path: "silence-\(format.key).caf")
+        if !FileManager.default.fileExists(atPath: url.path) {
+            var stream = format.description
+            let fileFormat = format.layout.map { AVAudioFormat(streamDescription: &stream, channelLayout: $0) } ?? AVAudioFormat(streamDescription: &stream)
+            guard let fileFormat, fileFormat.sampleRate > 0 else { return nil }
+            try FileManager.default.createDirectory(at: StereoProxies.folder, withIntermediateDirectories: true)
+            let partial = StereoProxies.folder.appending(path: "silence-\(UUID().uuidString).caf")
+            defer { try? FileManager.default.removeItem(at: partial) }
+            do {
+                let file = try AVAudioFile(forWriting: partial, settings: fileFormat.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+                let frames = AVAudioFrameCount(fileFormat.sampleRate.rounded())
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames) else { return nil }
+                buffer.frameLength = frames
+                for channel in 0..<Int(file.processingFormat.channelCount) {
+                    buffer.floatChannelData![channel].update(repeating: 0, count: Int(frames))
+                }
+                try file.write(from: buffer)
+            } catch {
+                // A codec it can't be encoded in.
+                return nil
+            }
+            try? FileManager.default.moveItem(at: partial, to: url)
+        }
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first,
+              let written = try await self.format(of: track), written.matches(format)
+        else { return nil }
+        return (asset, track, try await track.load(.timeRange))
+    }
+}
