@@ -91,4 +91,18 @@ import Testing
         await #expect(throws: CancellationError.self) { try await waiting.value }
         #expect(clock.sleeping == 0)
     }
+
+    /// A wait whose task was cancelled before it began never joins the
+    /// clock: a landing superseded before its task ran leaves nothing.
+    @Test func aWaitCancelledBeforeItBeginsNeverJoinsTheClock() async throws {
+        let clock = ManualClock()
+        let paced = PaceClock(clock)
+        let deadline = paced.deadline(after: .milliseconds(100))
+        let waiting = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await paced.sleep(deadline)
+        }
+        await #expect(throws: CancellationError.self) { try await waiting.value }
+        #expect(clock.sleeping == 0)
+    }
 }
