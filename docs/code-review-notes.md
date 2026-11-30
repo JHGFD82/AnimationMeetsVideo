@@ -96,7 +96,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | --- | --- | --- | --- |
 | 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F138, F139 |
 | 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
-| 3. Security, privacy and dependencies | Complete | | F54, F59, F61, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed) |
+| 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
@@ -213,7 +213,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F58 | A script's rational time has no bound | 3 | crash | 3 | code-verified | fixed | `958abd9b` · test | nonblocking |
 | F59 | Recording an app with permission refused | 3 | usability | 3 | suspected | open | | nonblocking |
 | F60 | Confined code can stat any path | 3 | security | 5 | reproduced | fixed (D11) | `ab33f3e3` (writes), `d6e4a026` (reads) · fails without (`AMV_PYTHON`) | nonblocking |
-| F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | open (part fixed) | `96409e50` · CPython's own license required; `fd234411` · library notices bundled and locked, each failure made to happen; About window left | blocking |
+| F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | fixed | `96409e50` · CPython's own license required; `fd234411` · library notices bundled and locked, each failure made to happen; `687c23cb` · shown in the About window, test and snapshots | blocking |
 | F62 | `--pin` trusts the first download | 3 | security | 5 | code-verified | open | | nonblocking |
 | F63 | A save wrote over an outside edit not yet seen | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
 | F64 | Saves and reloads not kept in order | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
@@ -651,8 +651,8 @@ contents) of the person's files is visible to approved expression code,
 as it is to every app they run. Until the owner does, it is a
 decision (D11), not an accepted risk. *Fixed (D11, `d6e4a026`):* metadata only for `/` and each folder above what may be read; a file in a new temporary folder and `~/Library` can no longer be looked up (the test failed before), and Python starts and imports as before on 3.13 and the bundled 3.14.
 
-**F61 — Python's licenses aren't shipped:** *(part fixed in
-`96409e50` and `fd234411`)* the CPython license
+**F61 — Python's licenses aren't shipped:** *(fixed in `96409e50`,
+`fd234411` and `687c23cb`)* the CPython license
 (`lib/python3.14/LICENSE.txt`) is required in the bundle, and since
 `fd234411` so are the notices of what the build links in (OpenSSL,
 SQLite, libffi, zstd and the rest), which the `install_only` archive
@@ -666,10 +666,9 @@ on `in_core` and `lib-dynload` alone would have shipped none and
 passed. The build fails on a copyleft license, a static link with no
 license, Tk left in, or notices that differ from the committed
 `scripts/python-notices.lock`; each of those was made to happen and
-failed the check. *Next:* show them in an About window or Help menu
-item. The licenses (PSF, BSD, MIT, Apache-2.0, zlib) ask only that the
-texts go out with the app, which the bundle now does, so whether that
-window still blocks is the owner's call.
+failed the check. Since `687c23cb` App > About lists them, with each
+license's text (`AboutView`, reading them with `PythonNotices`); read
+from the built app's folder, all fourteen came out named and whole.
 
 **F62 — `--pin` trusts the first download:** it takes the hash from the
 same release it fetches. Since D3 a new pin lands only in a reviewed
@@ -2129,8 +2128,8 @@ review, not claims that the code meets them; each says what is done.
   option; the helper's suites (23) and Python tests (53) pass on the
   bundled 3.14.10. The notices of the libraries built into CPython
   are bundled since `fd234411`, and a pin that changes them fails the
-  build until their lock is rewritten in its commit; showing them in
-  the app is still F61.
+  build until their lock is rewritten in its commit, and App > About
+  shows them since `687c23cb` (F61, fixed).
 - **D4. CI's actions pinned by commit.** Decided: yes, every external
   action by full SHA with its release in a comment, updates proposed by
   Dependabot. *Done* (`7b323e77`). A pinned commit fixes which revision

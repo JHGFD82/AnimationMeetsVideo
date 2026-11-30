@@ -89,6 +89,13 @@ struct AnimationMeetsVideoApp: App {
         }
         .windowResizability(.contentMinSize)
 
+        // App > About Animation Meets Video, with the built-in Python's
+        // license notices (`AboutView`).
+        Window("About \(AboutView.appName)", id: AboutView.windowID) {
+            AboutView()
+        }
+        .windowResizability(.contentMinSize)
+
         // App > Settings… (⌘,): how the editor behaves for every project.
         Settings {
             SettingsView()

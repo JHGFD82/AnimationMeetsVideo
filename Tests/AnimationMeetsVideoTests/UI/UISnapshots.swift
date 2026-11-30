@@ -597,6 +597,26 @@ struct UISnapshots {
         try SnapshotSupport.render(KeyboardShortcutsView(), "keyboard-shortcuts", size: CGSize(width: 720, height: 620))
     }
 
+    /// App > About: the app's version and the built-in Python's notices,
+    /// the first one's license shown.
+    @Test func aboutWithNotices() throws {
+        let folder = try PythonNoticesTests.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notices = try PythonNotices.load(from: folder)
+        try SnapshotSupport.render(
+            AboutView(bundled: .notices(notices), version: "Version 0.1 (1)"),
+            "about-notices", size: CGSize(width: 680, height: 560)
+        )
+    }
+
+    /// App > About in a build with no built-in Python.
+    @Test func aboutWithoutPython() throws {
+        try SnapshotSupport.render(
+            AboutView(bundled: .noBuiltInPython, version: nil),
+            "about-no-python", size: CGSize(width: 680, height: 560)
+        )
+    }
+
     /// The editor with an adjustment layer over three shape layers: its
     /// first clip reaches every layer below, its second only the one under
     /// it, each drawn as a box down over the layers it reaches.
