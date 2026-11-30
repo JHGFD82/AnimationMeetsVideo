@@ -294,7 +294,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
-| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced | open | `ExportReachTests` marks it as a known issue | nonblocking |
+| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests` | nonblocking |
+| F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 
 ## Open findings: detail and next action
 
@@ -1633,12 +1634,13 @@ cover the check's rules, and `ExportReachTests`, in the ordinary suite,
 export as a movie and as the mix a clip a second in, trimmed at both
 ends, at 25%, 50%, 200%, 400% and 1,000%, ending in its own silence,
 of a length no buffer ends on, and two clips with a gap, and find the
-sound where the timeline has it and silence where it hasn't, but for
-F142's tails, known. *Left:* a reader the app makes for the scrubbers
+sound where the timeline has it and silence where it hasn't (F142's
+tails, known then, fixed since). *Left:* a reader the app makes for the scrubbers
 keeps no record, by design; why AVFoundation stops silent rather than
 failing is Apple's, reported with F131.
 
-**F142 — A slowed clip's last tenths of a second export silent.**
+**F142 — *(fixed in `1007d207`, trade-off at the composition's end)* A
+slowed clip's last tenths of a second export silent.**
 *Expected:* a clip's sound is heard to its end at any speed it plays.
 *Observed (reproduced, 2026-11-29, `ExportReachTests`):* a 1 s tone at
 50% (2 s on the timeline) exports silent (0.0) over its last 0.1 to
@@ -1648,10 +1650,67 @@ a 0.5 s tone at 25% over its last 0.3 s in about half (3 of 5 here, 1
 of 3 there); at 200% and above the sound is heard to its end. Retimed tracks are also handed 85% to
 97% of their length's frames through their taps (F141's measurement),
 which may be the same thing: the time-pitch algorithm's tail not
-flushed. Severity 3: the end of slowed sound is lost, sometimes. Not
-investigated. *Next:* find where the tail goes (the algorithm, the
-composition's scaled segment, the reader), and whether playback loses
-it too.
+flushed. Severity 3: the end of slowed sound is lost, sometimes.
+*Diagnosed (2026-11-30, with programs of AVFoundation alone, no app
+code and no tap):* a composition read (`AVAssetReader`, and so
+`AVAssetExportSession`) feeds a scaled stretch's time-pitch stage only
+to the stretch's end, and where nothing follows on the track the stage
+is never drained. A 200–4000 Hz chirp and 10 ms bursts show the sound
+in place (burst centroids within 0.2 ms) but its source's last 40 to
+60 ms never heard with `.spectral` (end frequency 3775 Hz, last bursts
+at 1% of their energy): 0.12 s of the timeline at 50%, 0.20 s at 25%,
+0.42 s at 10%, the same with the clip mid-file. Most reads lose that
+much and some 2 ms, by the same rates (the intermittence), and not in
+pieces: a speed ramp's contiguous pieces lose nothing between them.
+`.timeDomain` loses about the same and plays 15–25 ms of source early;
+`.varispeed` loses 1 to 2 ms. Following the stretch with an empty one
+doesn't help, nor does media past the end of the range read; any media
+after it on the track, silence included, does, in step, the stage
+ringing on 0 to 26 ms into it. Playback (`AVPlayer` through a tap like
+the app's) loses nothing, with or without. Not the taps: the bare read
+loses the same. The silence must be in the format of the track's own
+file: with a tap, a track whose segments change format (bit depth,
+rate, channels or codec) has its tap prepared again and its read stalls
+or goes silent from there, which is why `padSound`'s 16-bit silence,
+tried first, stopped the app's reads of retimed tracks at about half a
+second, caught by F141's check. Silence written in the source's own
+settings works from float, 16-bit, 44.1 kHz mono and AAC files alike.
+Drained in every read measured, `.spectral` needs 100 ms of it and
+`.varispeed` 20 ms. *Fixed:* each retimed clip's track (its own) goes on
+with up to 0.25 s of silence in its file's format, never past the
+composition's end (`RetimedSoundFlush`), and its tap's reach ends with
+its sound, not the silence. *Trade-off:* where the room before the end
+is shorter than that, the sound is cut to make it: 40 ms changing pitch
+(else F143), and keeping it a tenth of a second, only where the stage
+would lose more (slowed to about half speed or less); sped up keeping
+its pitch it is left, losing its last 60 ms or so. A codec AVFoundation
+can't encode gets no silence and its tail as before. *Tested:*
+`ExportReachTests`, as a movie and as the mix, now hear sound from and
+to within 30 ms of where it should be and none 30 to 100 ms after, at
+12.5% to 1,000%, changing pitch at 50% to 400%, from 16-bit mono
+44.1 kHz and AAC files, and cut at the end (5 runs of 5); without the
+silence its slowed cases fail. `RetimedSoundFlushTests` cover the
+format, the length kept and the cuts.
+
+**F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
+pitch can stall for good.** *Expected:* an export finishes or fails.
+*Observed (reproduced, 2026-11-30):* reading a composition whose scaled
+stretch plays faster than its source through `.varispeed` (Change
+Pitch), with nothing after it on its track, stalls in
+`copyNextSampleBuffer` and never returns: 15 of 18 bare reads at 2×, 4×
+and 10×, none slowed. In the app, a 2 s clip at 200% changing pitch and
+ending with the timeline stalled its movie export: the export session's
+offline mixer waiting and nothing running, for over ten minutes, three
+times. No test had a clip changing pitch, so it went unseen; every such
+clip sped up had nothing after it on its track. It stalls every time,
+unlike F138's composition reads, which stall only beside the whole
+suite; whether they share a cause in AVFoundation isn't known. Severity
+2: the export never ends and says nothing. *Fixed:* F142's silence after
+the clip drains it (20 ms was enough in every read), and at the
+composition's end its last 40 ms are cut to make room. *Tested:*
+`ExportReachTests`' clips changing pitch at 200% and 400% and ending
+with the timeline, as a movie and as the mix, finish and hold their
+sound.
 
 **F132 — *(fixed in `7075fa0a`)* A closed project's analysis and
 renders run on, unlocked.** *Expected (plan, "Cancellation"):* closing
