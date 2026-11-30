@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122, F144 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -157,7 +157,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
 | F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
 | F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | open | | blocking |
-| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (part fixed) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
+| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
 | F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
 | F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
 | F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
@@ -294,7 +294,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
-| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
+| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | open | | nonblocking |
 
@@ -436,6 +436,16 @@ orders work across an executor hop; tests wait on conditions, not time;
 a negative is checked after the positive event that bounds it; a test
 reading process-wide state counts from where it began or runs alone
 with what writes it.
+*Merged (2026-11-30, PR #56), after three rounds of outside review:*
+every test in F5's list is fixed (the tape scrub's too, `38781804`),
+with a click bug users could hit (keys read after the click,
+`4652436b`), and F142's export tail, which varied with load, cut at the
+clip's end (`d9b92506`). The commit hook now runs the suite through the
+runner and keeps its log. *Next:* whole-suite runs through the hook and
+`UI_EVENTS` batches as they come; F5 closes when ten whole-suite runs
+under ordinary load show none of these, and any new one gets the same
+treatment (a condition, a manual clock with the deadline at the call,
+or a count from the test's start).
 *Not load, three of them (2026-11-29):* 28 whole-suite `UI_EVENTS`
 runs at `c98b3d93` (an hour, load not recorded; none hung, F4) failed
 four times: `aClickSelectsWithTheArrowAndCutsWithTheBlade` twice (99
