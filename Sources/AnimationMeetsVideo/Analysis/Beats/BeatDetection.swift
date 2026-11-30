@@ -70,10 +70,15 @@ enum BeatDetector {
     /// only with a result. A track with no steady beat
     /// gives an empty result rather than an error. Cancelling the calling task
     /// at any stage, from loading the track to tracking the beats, stops the
-    /// work and throws `CancellationError`, never a result.
-    static func detect(url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> BeatTrack {
+    /// work and throws `CancellationError`, never a result. `diagnostics`,
+    /// when given, receives what the tempo was chosen from
+    /// (`BeatDiagnostics`), once, before the result; the app passes none.
+    static func detect(
+        url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in },
+        diagnostics: (@Sendable (BeatDiagnostics) -> Void)? = nil
+    ) async throws -> BeatTrack {
         let work = Task.detached(priority: .utility) {
-            try await detectBeats(url: url, progress: progress)
+            try await detectBeats(url: url, progress: progress, diagnostics: diagnostics)
         }
         return try await withTaskCancellationHandler {
             try await work.value
@@ -82,7 +87,9 @@ enum BeatDetector {
         }
     }
 
-    private static func detectBeats(url: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> BeatTrack {
+    private static func detectBeats(
+        url: URL, progress: @escaping @Sendable (Double) -> Void, diagnostics: (@Sendable (BeatDiagnostics) -> Void)?
+    ) async throws -> BeatTrack {
         try Task.checkCancellation()
         let asset = MediaFile.asset(at: url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
@@ -112,7 +119,7 @@ enum BeatDetector {
                 throw DetectionError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
             }
             var source = ReaderSource(reader: reader, output: output)
-            return try analyze(&source, duration: duration, isCancelled: isCancelled, progress: progress)
+            return try analyze(&source, duration: duration, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics)
         }
     }
 
@@ -131,12 +138,12 @@ enum BeatDetector {
     /// Whatever goes wrong, the source is cancelled before this throws.
     static func analyze(
         _ source: inout some DecodedAudioSource, duration: Double,
-        isCancelled: () -> Bool, progress: (Double) -> Void
+        isCancelled: () -> Bool, progress: (Double) -> Void, diagnostics: ((BeatDiagnostics) -> Void)? = nil
     ) throws -> BeatTrack {
         do {
             // Only for the duration of the call, by the samples' feed.
             return try withoutActuallyEscaping(isCancelled) { isCancelled in
-                try analyzeOrThrow(&source, duration: duration, isCancelled: isCancelled, progress: progress)
+                try analyzeOrThrow(&source, duration: duration, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics)
             }
         } catch {
             source.cancel()
@@ -146,7 +153,7 @@ enum BeatDetector {
 
     private static func analyzeOrThrow(
         _ source: inout some DecodedAudioSource, duration: Double,
-        isCancelled: @escaping () -> Bool, progress: (Double) -> Void
+        isCancelled: @escaping () -> Bool, progress: (Double) -> Void, diagnostics: ((BeatDiagnostics) -> Void)?
     ) throws -> BeatTrack {
         func checkCancellation() throws {
             if isCancelled() { throw CancellationError() }
@@ -196,6 +203,20 @@ enum BeatDetector {
             report(readingShare + (1 - readingShare) * done.clamped(between: 0, and: 0.99))
         }
         try checkCancellation()
+        if let diagnostics {
+            let tempos = BeatTracker.tempoCandidates(of: analyzer.transients, framesPerSecond: OnsetAnalyzer.framesPerSecond)
+            // Again, ungated, for its confidence when the check rejected it.
+            let gate = try BeatTracker.candidate(envelope: analyzer.envelope, framesPerSecond: OnsetAnalyzer.framesPerSecond) { _ in
+                try checkCancellation()
+            }
+            diagnostics(BeatDiagnostics(
+                source: beats?.source, beatsPerMinute: beats?.beatsPerMinute, pulse: gate?.confidence,
+                tempoCandidates: tempos.candidates, barSeconds: tempos.barSeconds,
+                gridAgreement: beats.flatMap {
+                    BeatTracker.gridAgreement(of: $0.frames, on: analyzer.transients, framesPerSecond: OnsetAnalyzer.framesPerSecond)
+                }
+            ))
+        }
         guard let beats else {
             report(1)
             return .none(timescale: Int32(sampleRate))

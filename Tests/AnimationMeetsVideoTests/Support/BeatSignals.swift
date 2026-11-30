@@ -214,6 +214,21 @@ enum BeatSignals {
         return normalized(out, rmsDecibels: decibels)
     }
 
+    /// Hits of `sound` at random times: gaps drawn uniformly from 0.3 to
+    /// 1.5 s, which bunches them about a mean as a sloppy player would, or
+    /// exponentially (Poisson, no period at all), a mean of 0.6 s and at
+    /// least 80 ms.
+    static func randomHits(_ sound: [Float], seconds: Double, poisson: Bool, seed: UInt64) -> [Float] {
+        var generator = SeededGenerator(state: seed)
+        var out = [Float](repeating: 0, count: samples(seconds))
+        var at = 0.3
+        while at < seconds {
+            add(sound, at: at, into: &out)
+            at += poisson ? max(0.08, -0.6 * log(Double.random(in: 1e-9..<1, using: &generator))) : Double.random(in: 0.3...1.5, using: &generator)
+        }
+        return out
+    }
+
     // MARK: Putting sounds together
 
     /// `sound` added into `track` from `start` seconds.
@@ -450,6 +465,12 @@ enum BeatSignals {
             }
         }
         return leads
+    }
+
+    /// The median gap between consecutive `times`, nil with fewer than two.
+    static func medianGap(_ times: [Double]) -> Double? {
+        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }
+        return gaps.isEmpty ? nil : median(gaps)
     }
 
     static func median(_ values: [Double]) -> Double {

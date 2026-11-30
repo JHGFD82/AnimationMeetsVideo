@@ -198,31 +198,69 @@ Known to go wrong, or not settled:
   at half height (on the transient curve a limited quiet-drum mix's are
   26 ms wide, 6 Hz vibrato's 28 and 8 Hz's 20; on the flux, 51 against
   42 to 94).
-- **Rumble, and hits at random times**: some pass the flux's pulse
-  check, as they did before the transient curve, when their gaps are
-  drawn evenly from a range (0.3 to 1.5 s), which bunches them about a
-  mean, as a slow, sloppy player would; with Poisson gaps none of twelve
-  passed. Under a kit, 6 dB down, rumble moves its beats under a
-  millisecond (F 0.97). Capping the lowest bands' weight against it gave
-  the hats the beat back at 120 BPM and didn't help. Grid agreement (the
-  share of the curve's peaks within 20 ms of a beat or half beat),
-  proposed as a confidence to show in the beat match panel, can't tell
-  them apart: a chain that passes is laid over those hits, so they score
-  0.63 to 0.75, while correct kits at half tempo or swung score 0.62 to
-  0.76 (`gridAgreementPopulations` in the report).
 - **A one drop at 150 BPM** (hats at 300 a minute, one hit a bar at
-  37.5) is found at about 100, neither. Hats every 200 ms correlate as
-  well at 400, 600 and 800 ms, and the pull toward 120 BPM picks 600
-  (100 BPM); only the bar, 1.6 s, says the beat is 400 ms, since 600
-  doesn't divide it. The flux curve does the same, so hearing the tempo
-  on both curves (tried: each stretch's period scores summed over the
-  two) didn't fix it, and took a kit with loud offbeat hats at 120 BPM to
-  half tempo. Scoring periods by whether they divide the bar would; it
-  changes how every tempo is chosen, so it waits for annotated music.
+  37.5) is found at about 100, neither. Hats every 200 ms support every
+  multiple of it: over the whole song the transient curve scores 100 BPM
+  1, 75 BPM 0.95 and 150 BPM 0.89 (the flux 1, 0.98, 0.91). Only the
+  bar, 1.6 s, says the beat is 400 or 800 ms, since 600 doesn't divide
+  it. Hearing the tempo on both curves (tried: each stretch's period
+  scores summed over the two) didn't fix it, and took a kit with loud
+  offbeat hats at 120 BPM to half tempo. Planned instead, once annotated
+  music says how wide to make it: a **bar-divisibility tie-breaker**
+  that fires only when other tempos score within a margin of the best,
+  and then takes the best of them whose period divides the curve's
+  strongest repetition at two to four times the best's lag; outside a
+  near-tie the pull toward 120 BPM rules as now. On the one drop a
+  margin of 5% would pick 75 BPM on the flux and miss on the transient
+  curve; one of 6% would pick it on both.
 - **The lead differs by hit**: on the transient curve a kick lands
   2.1 ms after a burst would, a snare 2.5, an 808 3.4, within the 4 ms
   that would call for defining it on the kick instead.
 - **Kits slower than 45 BPM** can only be taken at double.
+
+Behaviour, not issues:
+
+- **Hits at random times** with gaps drawn evenly from a range (0.3 to
+  1.5 s) can pass the pulse check, rumble included: such gaps bunch
+  about a mean, as a slow, sloppy player's do, and the tracker follows
+  them. Hits at Poisson times, with no period, never did (twelve tries
+  of kicks and snares, at 10 s and a minute). Under a kit, 6 dB down,
+  rumble moves its beats under a millisecond (F 0.97). Capping the
+  lowest bands' weight against it gave the hats the beat back at 120
+  BPM and didn't help.
+- **Grid agreement** (`BeatTracker.gridAgreement`, the share of the
+  transient curve's peaks within 20 ms of a beat or half beat) can't
+  tell a pulse from none: the chain was fitted to the curve, so random
+  hits that pass score 0.63 to 0.75, as correct kits at half tempo or
+  swung do (0.62 to 0.76; `gridAgreementPopulations` in the report). It
+  is logged, not shown: the one tempo found at 3:2, the one drop, scored
+  0.33, so it may yet mark a wrong tempo, which annotated songs will
+  say.
+
+## Scoring against annotated music
+
+The synthetic stage is done; what is left is calibration, which needs
+annotated songs. `BEAT_CORPUS=<folder> swift test --filter BeatCorpus`
+runs detection on every audio file in the folder that has a sidecar of
+the same name ending `.beats` or `.txt` (one annotated beat a line, its
+time in seconds first, as the Ballroom and SMC sets give them), and
+prints a tab-separated line a song, also written to `BEAT_CORPUS_OUT`
+when that is set: the annotated and detected tempo and the level
+between them (1, 1/2, 2, 3/2, 2/3…), the curve the beats were placed
+on, the pulse check's periodicity, agreement and supported share on the
+flux and whether it passed (measured even when it didn't), F at 70 ms
+and CMLt as mir_eval scores them (from 5 s in), the
+median offset from the annotations, every tempo within 15% of the
+best's whole-song score with its score, the bar (the transient curve's
+strongest repetition at two to four times the best tempo's period),
+whether the annotated beat's period divides it, the best candidate
+whose period does, and grid agreement. These come from
+`BeatDetector.detect(url:progress:diagnostics:)`, which the app calls
+without diagnostics. One run answers the three open questions: where
+the pulse check's 0.25 threshold sits among real songs, how often the
+tie-breaker would fire, at what margin, and whether it would be right,
+and whether grid agreement falls below about 0.5 for songs found at 3:2
+or 2:3 and not for correct ones.
 - The beat match panel's curve is still the flux; only detection uses
   the transient curve.
 

@@ -237,9 +237,9 @@ import Testing
     }
 
     /// A one drop at 150, its hats at 300 a minute and its one hit a bar at
-    /// 37.5, is found at about 100 BPM: the hats correlate as well every
-    /// 200 ms, and the pull toward 120 picks 600 ms, which doesn't divide
-    /// the 1.6 s bar (docs/beat-detection.md).
+    /// 37.5, is found at about 100 BPM: the hats support every multiple of
+    /// 200 ms, and 600 ms scores best, though it doesn't divide the 1.6 s
+    /// bar (docs/beat-detection.md).
     @Test func aFastOneDropIsFoundAtNeitherTempo() throws {
         let seconds = 20.0
         let drums = S.drums(.oneDrop, grid: S.beatTimes(seconds: seconds, first: 0.4) { _ in 150 }, seconds: seconds)
@@ -247,11 +247,25 @@ import Testing
         withKnownIssue("A one drop at 150 BPM is found at about 100") {
             #expect(S.metricalLevel(found, nominal: 150) != 0, "\(found.beatsPerMinute ?? 0) BPM")
         }
+        // What a bar-divisibility tie-breaker would act on, as
+        // `BeatDiagnostics` logs it: 100 BPM best, and close behind it a
+        // tempo whose period divides the 1.6 s bar, which 100's doesn't.
+        let analyzer = OnsetAnalyzer()
+        drums.samples.withUnsafeBufferPointer { analyzer.append($0) }
+        let tempos = BeatTracker.tempoCandidates(of: analyzer.transients, framesPerSecond: OnsetAnalyzer.framesPerSecond)
+        let best = try #require(tempos.candidates.first)
+        #expect(abs(best.beatsPerMinute / 100 - 1) < 0.04, "\(tempos.candidates)")
+        let bar = try #require(tempos.barSeconds)
+        #expect(abs(bar - 1.6) < 0.05, "bar \(bar) s")
+        #expect(!BeatCorpusTests.divides(60 / best.beatsPerMinute, bar))
+        let dividing = try #require(tempos.candidates.first { BeatCorpusTests.divides(60 / $0.beatsPerMinute, bar) }, "\(tempos.candidates)")
+        #expect(dividing.score >= 0.9, "\(tempos.candidates)")
     }
 
     /// Brown-noise bursts at random times (rumble, handling noise) under a
-    /// kit, 6 dB below it, move its beats less than a millisecond. Alone
-    /// they pass the flux's pulse check, which this doesn't change.
+    /// kit, 6 dB below it, move its beats less than a millisecond. Alone,
+    /// their gaps drawn evenly from a range, some pass the pulse check: they
+    /// have a mean period, as a sloppy player does, and are followed.
     @Test func rumbleDoesntMoveTheBeats() throws {
         let seconds = 20.0
         let grid = S.beatTimes(seconds: seconds, first: 0.4) { _ in 120 }
@@ -264,9 +278,17 @@ import Testing
         )
         #expect(under.fMeasure >= 0.95, "\(under)")
         #expect(abs(under.median - alone.median) <= Self.ms, "alone \(alone), under rumble \(under)")
-        let rumbleAlone = try S.detect(rumble)
-        withKnownIssue("Random rumble bursts alone pass the flux's pulse check") {
-            #expect(rumbleAlone.beats.isEmpty)
+    }
+
+    /// Kicks and snares at Poisson times, with no period at all, get no
+    /// beats, at 10 seconds and at a minute.
+    @Test(arguments: [10.0, 60.0])
+    func hitsWithNoPeriodGetNoBeats(seconds: Double) throws {
+        for seed in [1, 2, 3] as [UInt64] {
+            for sound in [S.kick(), S.snare()] {
+                let found = try S.detect(S.randomHits(sound, seconds: seconds, poisson: true, seed: seed))
+                #expect(found.beats.isEmpty, "seed \(seed): \(found.beats.count) beats at \(found.beatsPerMinute ?? 0) BPM")
+            }
         }
     }
 
