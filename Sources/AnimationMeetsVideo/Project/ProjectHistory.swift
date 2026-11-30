@@ -96,6 +96,40 @@ final class ProjectHistory {
         if !quietly { NotificationCenter.default.post(name: .valueGestureDidBegin, object: self) }
     }
 
+    /// Whether a session holds the steps back (see `beginSession`).
+    private(set) var isInSession = false
+    /// The project as the session last told `sessionStep` of it.
+    private var sessionLast: EditingProject?
+    /// Told, while a session is open, of each change that would have been
+    /// a step, with the step it would have been.
+    private var sessionStep: ((EditingProject, ProjectChange.Step?) -> Void)?
+
+    /// Starts a session of edits that are one step when it ends, however
+    /// many it holds, as a designer's are (the Keyframe Designer's): none
+    /// is recorded until `endSession`. Unlike a gesture, a session holds
+    /// gestures of its own (a drag in the designer), and each change that
+    /// would have been a step, at the end of one or alone, goes to
+    /// `onStep` instead, with its name and identity, for the session's
+    /// own undo.
+    func beginSession(onStep: @escaping (EditingProject, ProjectChange.Step?) -> Void) {
+        isInSession = true
+        sessionLast = current?() ?? baseline
+        sessionStep = onStep
+    }
+
+    /// Ends the session, recording its changes, if any, as one step.
+    /// `project` is the project as it is now, by default read from
+    /// `current`.
+    func endSession(_ project: EditingProject? = nil) {
+        guard isInSession else { return }
+        isInSession = false
+        sessionLast = nil
+        sessionStep = nil
+        lastRecordedAt = nil
+        lastRecordedIdentity = nil
+        if let project = project ?? current?() { projectDidChange(project) }
+    }
+
     /// Records the gesture's changes, if there were any, as one step.
     /// `project` is the project as it is now, by default read from `current`.
     func endGesture(_ project: EditingProject? = nil) {
@@ -137,6 +171,12 @@ final class ProjectHistory {
     /// Call whenever the project value changes.
     func projectDidChange(_ project: EditingProject, now: Date = Date()) {
         guard !isInGesture else { return }
+        if isInSession {
+            guard let last = sessionLast, project != last else { return }
+            sessionLast = project
+            sessionStep?(project, ProjectChange.step(from: last, to: project, scenes: scenes))
+            return
+        }
         guard project != baseline else { return }
         let before = baseline
         baseline = project

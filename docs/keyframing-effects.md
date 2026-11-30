@@ -379,13 +379,20 @@ only the timeline's scrolling and pinching, and the menus that act on
 the project rest. One clip's designer is open at a time; opening
 another's turns the card to it, keeping the first one's changes, and it
 closes with its clip. Its changes reach the project as they are made, as
-the motion designer's do, each an undo step of the editor's, so the Edit
-menu's Undo and the footer's are the editor's. **Done** (⌘Return) keeps
-them and closes. **Cancel** (⌘.), the close button, ⌘W and File ▸ Close
+the motion designer's do, so the viewer and timeline follow, while the
+editor's history holds them back (`ProjectHistory.beginSession`), and
+they are steps of the designer's own undo instead (`KeyframeDesignSession`,
+the footer's Undo and Redo, ⌘Z and the Edit menu's), named and merged
+as the editor's would be (`ProjectChange`). A drag in the designer holds
+its own gesture inside the session, and is one step when it ends.
+**Done** (⌘Return) keeps them and closes, recording them as one step of
+the editor's, "Keyframe Designer"; an edit made elsewhere meanwhile is
+recorded first. **Cancel** (⌘.), the close button, ⌘W and File ▸ Close
 put the clip's effects, sound effects and volume back as they were when
-the designer opened, as one edit, asking first if anything changed with
-the question every designer asks (`DraftCard.discardQuestion`); quitting
-with changes asks the shared quitting question (`DraftCard.quitQuestion`).
+the designer opened and leave no step, asking first if anything changed
+with the question every designer asks (`DraftCard.discardQuestion`);
+quitting with changes asks the shared quitting question
+(`DraftCard.quitQuestion`).
 
 - **Along the top**: Play/Pause, the playhead's timecode, skimming and
   the loop button, as in the other designers; the graph has the loop

@@ -43,6 +43,9 @@ struct KeyframeDesigner: View {
     let key: KeyframeDesignerKey
     let focus: KeyframeDesignerFocus
     let input: GraphInput
+    /// The run's own undo, which the footer's Undo and Redo use; nil in a
+    /// picture of the designer.
+    var session: KeyframeDesignSession?
     var onDone: () -> Void = {}
     var onCancel: () -> Void = {}
 
@@ -66,7 +69,7 @@ struct KeyframeDesigner: View {
                                 .padding(Design.Space.group)
                             }
                             Groove()
-                            KeyframeDesignerFooter(hud: hud, onDone: onDone, onCancel: onCancel)
+                            KeyframeDesignerFooter(session: session, onDone: onDone, onCancel: onCancel)
                         }
                         .frame(width: Self.sidebarWidth)
                         .background(Design.Surface.base.color)
@@ -168,30 +171,26 @@ struct KeyframeDesigner: View {
 }
 
 /// Undo and Redo, and the ways out, as in the motion designer's sidebar
-/// and Beat Match's footer. Its changes are the project's as they are
-/// made, so Undo and Redo are the editor's.
+/// and Beat Match's footer. Undo and Redo are the run's own
+/// (`KeyframeDesignSession`), as the motion designer's are.
 private struct KeyframeDesignerFooter: View {
-    let hud: KeyframeGraphHUDs
+    let session: KeyframeDesignSession?
     let onDone: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        // Read so the buttons follow each edit, which the undo manager
-        // doesn't announce.
-        _ = hud.project
-        let undo = hud.undoManager
-        return HStack(spacing: Design.Space.close) {
+        HStack(spacing: Design.Space.close) {
             HStack(spacing: 0) {
-                Button { undo?.undo() } label: { Image(systemName: Design.Symbol.undo) }
+                Button { session?.undo() } label: { Image(systemName: Design.Symbol.undo) }
                     .buttonStyle(.icon)
-                    .disabled(undo?.canUndo != true)
-                    .help("\(undo?.undoMenuItemTitle ?? "Undo") (⌘Z)")
-                    .accessibilityLabel(undo?.undoMenuItemTitle ?? "Undo")
-                Button { undo?.redo() } label: { Image(systemName: Design.Symbol.redo) }
+                    .disabled(session?.canUndo != true)
+                    .help("\(session?.undoTitle ?? "Undo") (⌘Z)")
+                    .accessibilityLabel(session?.undoTitle ?? "Undo")
+                Button { session?.redo() } label: { Image(systemName: Design.Symbol.redo) }
                     .buttonStyle(.icon)
-                    .disabled(undo?.canRedo != true)
-                    .help("\(undo?.redoMenuItemTitle ?? "Redo") (⇧⌘Z)")
-                    .accessibilityLabel(undo?.redoMenuItemTitle ?? "Redo")
+                    .disabled(session?.canRedo != true)
+                    .help("\(session?.redoTitle ?? "Redo") (⇧⌘Z)")
+                    .accessibilityLabel(session?.redoTitle ?? "Redo")
             }
             Spacer(minLength: 0)
             // ⌘. rather than Escape, which lets go of the loop or the

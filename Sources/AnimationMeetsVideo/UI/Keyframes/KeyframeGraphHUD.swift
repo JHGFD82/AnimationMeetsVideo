@@ -110,30 +110,8 @@ final class KeyframeGraphHUDs {
     /// draws, and the clip it shows.
     private(set) var designerCard: DraftCard?
     @ObservationIgnored private var designerKey: KeyframeDesignerKey?
-    /// What the designer can change of its clip, as it was when it opened,
-    /// which Cancel puts back.
-    @ObservationIgnored private var designerOpened: DesignedParts?
-
-    /// The parts of a clip the Keyframe Designer changes: its effects, its
-    /// sound's effects and its volume, which hold the controls it drives
-    /// and the Keyframing effects driving them.
-    struct DesignedParts: Equatable {
-        var effects: [Effect]
-        var audioEffects: [Effect]
-        var volume: AnimatedValue<Double>
-
-        init(of clip: TimelineClip) {
-            effects = clip.effects
-            audioEffects = clip.audioEffects
-            volume = clip.volume
-        }
-
-        func write(into clip: inout TimelineClip) {
-            clip.effects = effects
-            clip.audioEffects = audioEffects
-            clip.volume = volume
-        }
-    }
+    /// The designer's run, with its own undo, while it is open.
+    private(set) var designerSession: KeyframeDesignSession?
 
     /// What a panel shows.
     private enum Subject: Hashable {
@@ -157,10 +135,12 @@ final class KeyframeGraphHUDs {
     /// Opens a clip's Keyframe Designer on `target` in its card, or gives
     /// the card the keyboard, turned to `target` when one is given. Another
     /// clip's designer open in the card gives way to this one, keeping its
-    /// changes. Its changes reach the project as they are made, as the
-    /// motion designer's do; Done keeps them, and Cancel (or closing the
-    /// card) puts the clip back as it was when the designer opened, asking
-    /// first if anything changed.
+    /// changes. Its changes reach the project as they are made, while the
+    /// editor's history holds them back, with an undo of its own
+    /// (`KeyframeDesignSession`), as the motion designer's do: Done keeps
+    /// them as one step, and Cancel (or closing the card) puts the clip
+    /// back as it was when the designer opened, asking first if anything
+    /// changed, and leaves no step.
     func showDesigner(_ key: KeyframeDesignerKey, target: KeyframingTarget?) {
         if designerKey == key, let focus = designerFocus[key], let designerCard {
             if let target { focus.target = target }
@@ -168,24 +148,29 @@ final class KeyframeGraphHUDs {
             return
         }
         closeDesigner()
-        designerOpened = project.clipAndLayer(key.clipID, in: key.timelineID).map { DesignedParts(of: $0.clip) }
+        guard let opened = project.clipAndLayer(key.clipID, in: key.timelineID).map({ KeyframeDesignSession.Parts(of: $0.clip) }) else { return }
+        let session = KeyframeDesignSession(
+            key: key, opened: opened,
+            write: { [weak self] parts in
+                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
+            },
+            isInGesture: { [weak history] in history?.isInGesture ?? false }
+        )
+        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
         let focus = KeyframeDesignerFocus(target: target)
         designerFocus[key] = focus
-        let manager = undoManager ?? UndoManager()
-        // Its edits are the project's, as the graphs' are: Undo in the card
-        // is the editor's.
         let card = DraftCard(
             title: title(of: .designer(key)), name: Design.ToolTone.keyframeDesigner.name,
             defaultHeight: 480, minimumHeight: 400, heightKey: Preferences.keyframeDesignerCardHeight,
             undo: DraftUndo(
-                manager: manager,
-                canUndo: { [weak self] in self?.undoManager?.canUndo ?? false },
-                canRedo: { [weak self] in self?.undoManager?.canRedo ?? false },
-                undo: { [weak self] in self?.undoManager?.undo() },
-                redo: { [weak self] in self?.undoManager?.redo() }
+                manager: session.undoManager,
+                canUndo: { [weak session] in session?.canUndo ?? false },
+                canRedo: { [weak session] in session?.canRedo ?? false },
+                undo: { [weak session] in session?.undo() },
+                redo: { [weak session] in session?.redo() }
             ),
             content: KeyframeDesigner(
-                hud: self, key: key, focus: focus, input: GraphInput(),
+                hud: self, key: key, focus: focus, input: GraphInput(), session: session,
                 onDone: { [weak self] in self?.closeDesigner() },
                 onCancel: { [weak self] in self?.cancelDesigner() }
             )
@@ -195,27 +180,40 @@ final class KeyframeGraphHUDs {
         )
         card.onQuit = { [weak self] in self?.closeDesignerForQuitting() ?? true }
         designerKey = key
+        designerSession = session
         designerCard = card
         watchSpace()
     }
 
     /// Whether the designer's clip differs from how it was when it opened.
     var isDesignerChanged: Bool {
-        guard let designerKey, let designerOpened,
-              let clip = project.clipAndLayer(designerKey.clipID, in: designerKey.timelineID)?.clip
-        else { return false }
-        return DesignedParts(of: clip) != designerOpened
+        designerSession?.isChanged(in: projectState?.value ?? project) ?? false
     }
 
-    /// Done: keeps the changes, already in the project, and closes the
-    /// designer's card, if it is open.
+    /// Done: keeps the changes, already in the project, as one step of the
+    /// editor's, and closes the designer's card, if it is open.
     func closeDesigner() {
         guard let designerCard else { return }
+        if let designerSession { endSession(of: designerSession) }
         designerCard.end()
         self.designerCard = nil
         if let designerKey { forget(.designer(designerKey)) }
         designerKey = nil
-        designerOpened = nil
+        designerSession = nil
+    }
+
+    /// Records what was changed while the designer was open: first what
+    /// was edited elsewhere, as a step of its own, then the designer's
+    /// changes on top, so undoing them keeps the other edits, as the
+    /// motion designer does.
+    private func endSession(of session: KeyframeDesignSession) {
+        guard let history else { return }
+        guard let current = history.current?() else { return history.endSession() }
+        var elsewhere = current
+        elsewhere.editClip(session.key.clipID, in: session.key.timelineID) { session.opened.write(into: &$0) }
+        history.endSession(elsewhere)
+        if current != elsewhere { history.nameNextStep(Design.ToolTone.keyframeDesigner.name) }
+        history.projectDidChange(current)
     }
 
     /// Cancel, the close button and ⌘W: closes, asking first when the clip
@@ -227,13 +225,9 @@ final class KeyframeGraphHUDs {
     }
 
     /// Puts the clip's effects, sound effects and volume back as they were
-    /// when the designer opened, as one edit, and closes.
+    /// when the designer opened, and closes, leaving no step.
     func discardDesignerChanges() {
-        if let designerKey, let designerOpened {
-            onEdit { project in
-                project.editClip(designerKey.clipID, in: designerKey.timelineID) { designerOpened.write(into: &$0) }
-            }
-        }
+        designerSession?.revert()
         closeDesigner()
     }
 
