@@ -99,7 +99,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
-| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
+| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122, F144 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
@@ -296,6 +296,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests` | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
+| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | open | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -373,6 +374,13 @@ passing on the rerun: `AssetAnalysisTests.aReadThatFailsIsTriedAgainRatherThanAn
 (a 50 ms sleep) and `TapeScrubTests.theTapeRunsAtTheSpeedAskedAndComesToRest`
 (a real audio engine against sleeps). *Next:* the same clock for
 skimming's preroll waits, and for these two.
+*Seen again (2026-11-30, the pre-commit hook's whole-suite runs, load
+average 5 to 8, each passing alone at once after):* `ScrubCacheTests`'
+fast drag timed out waiting for the player to land twice
+(`ScrubCacheTests.swift:35`), though paced on its own clock since
+`c23427a8`, so its landing still waits on real time somewhere; and,
+once each, an `ExportReachTests` movie at twice speed (F142) and a
+`BackwardsPieceTests` case (F138), both recorded at their findings.
 *Not load, three of them (2026-11-29):* 28 whole-suite `UI_EVENTS`
 runs at `c98b3d93` (an hour, load not recorded; none hung, F4) failed
 four times: `aClickSelectsWithTheArrowAndCutsWithTheBlade` twice (99
@@ -1431,7 +1439,9 @@ monitor when its first panel opened and never removed it, so every
 editor that had shown a graph left one that ran on each key press for
 the session; `BeatClickPlayer` added three block observers, one for
 every player item's time jumps, and never removed them. *Fixed:* the
-monitor goes with the last panel and comes back with the next; the
+monitor goes with the last panel and comes back with the next (since
+2026-11-30 the Keyframe Designer's card, which replaced its panel, keeps
+it too, `theDesignersCardIsOneAtATimeAndGoesWithItsClip`); the
 observers are removed in an isolated deinit, and its timer
 invalidated. *Tested:* the monitor's test fails with the removal off;
 the observers' removal isn't testable from outside. The other monitors
@@ -1703,6 +1713,12 @@ to within 30 ms of where it should be and none 30 to 100 ms after, at
 44.1 kHz and AAC files, and cut at the end (5 runs of 5); without the
 silence its slowed cases fail. `RetimedSoundFlushTests` cover the
 format, the length kept and the cuts.
+*Seen since (2026-11-30, once, a whole-suite run at load 5 to 8):*
+`aMovieExportPassesAndHoldsItsSound` "at twice its speed" failed
+`runOn == nil` (`ExportReachTests.swift:246`), sound heard on past
+where it should stop; it passed alone at once, and in the next two
+whole-suite runs. Not reproduced; if it recurs, keep the run's log and
+read whether the tail was cut (this fix) or the read ran late (F141).
 
 **F143 — *(fixed in `1007d207`)* An export of a sped-up clip changing its
 pitch can stall for good.** *Expected:* an export finishes or fails.
@@ -1753,7 +1769,8 @@ state (`TimelineView.swift:40`) writing to `Recording-<UUID>.caf` in
 the temporary folder (`AudioRecorder.swift:38`) until Stop moves it
 into the project (`AudioRecorder.keep`). Nothing on the close or quit
 paths looks at it: `ProjectWindows.shouldTerminate` asks about
-exports, draft panels and unsaved edits only, and the timeline's
+exports, draft panels (now draft cards, `DraftCard.confirmQuitting`) and
+unsaved edits only, and the timeline's
 `onDisappear` doesn't stop it. So a take under way when the window
 closes or the app quits stays in the temporary folder, unplaced and
 unmentioned. Severity 1, as F80. *Next:* try it in the running app;
@@ -1880,6 +1897,13 @@ stalled read crashes the
 process (above), which matters if another cause stalls one; and the
 check still runs alone (`FRAME_IDENTITY`), to be put back in the suite
 once more whole-suite runs show no stall.
+*Seen since (2026-11-30, once, a whole-suite run at load 5 to 8):*
+`aBackwardsClipsPiecesMeetWithNothingEmptyBetween` "24 on 24.000 at
+-100.0%" failed `stamps.count == presented.count`
+(`FrameIdentityTests.swift:291`): a count off, not a stall. It passed
+alone at once and in the next whole-suite run. Not reproduced; with
+the check still run alone, a recurrence would argue for gating
+`BackwardsPieceTests` with it.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
@@ -2005,6 +2029,27 @@ a pass: of 104 tests started, 44 passed and two failed (a read silent,
 a stems export failing with F141's error) before AudioToolbox crashed
 (F131); the rest never finished, and it printed no race report before
 then.
+
+**F144 — A designer's Done undoes an edit made elsewhere with its own.**
+*Expected:* an edit made elsewhere while the motion designer or the
+Keyframe Designer is open (in a Timeline window, by a script, an import
+finishing) is a step of its own under the designer's, so undoing the
+designer's keeps it, as `docs/motion-designer.md` said. *Observed
+(2026-11-30, while building the Keyframe Designer's undo, `c7738a07`):*
+the history holds both back and Done records them as two steps, the
+edit elsewhere first (`MotionDesignController.tearDown`,
+`KeyframeGraphHUDs.endSession`), but both are registered in Done's
+event, and the editor window's `UndoManager` groups by event, so one ⌘Z
+takes both back, and one redo brings both. Nothing is lost: undo and
+redo move them together. `KeyframeDesignerCardTests.anEditElsewhereIsKeptWhetherDoneOrCancelled`
+holds the grouped behaviour (one group for Done's press, as the event
+makes); the designers' docs now say so. It has been so since the motion
+designer's Done was built. *Next:* record the designer's step on the
+next turn of the run loop, in an event group of its own, or end the
+event's group before it and open another (`groupingLevel`, at the risk
+of an unbalanced group if the run loop closes it too); either with an
+event test that edits a second clip while a designer is open, presses
+Done and checks one ⌘Z keeps that edit.
 
 ## Fixed findings: detail
 
