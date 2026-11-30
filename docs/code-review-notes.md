@@ -213,7 +213,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F58 | A script's rational time has no bound | 3 | crash | 3 | code-verified | fixed | `958abd9b` · test | nonblocking |
 | F59 | Recording an app with permission refused | 3 | usability | 3 | suspected | open | | nonblocking |
 | F60 | Confined code can stat any path | 3 | security | 5 | reproduced | fixed (D11) | `ab33f3e3` (writes), `d6e4a026` (reads) · fails without (`AMV_PYTHON`) | nonblocking |
-| F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | open (part fixed) | `96409e50` · CPython's own license required | blocking |
+| F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | open (part fixed) | `96409e50` · CPython's own license required; `fd234411` · library notices bundled and locked, each failure made to happen; About window left | blocking |
 | F62 | `--pin` trusts the first download | 3 | security | 5 | code-verified | open | | nonblocking |
 | F63 | A save wrote over an outside edit not yet seen | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
 | F64 | Saves and reloads not kept in order | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
@@ -652,11 +652,24 @@ as it is to every app they run. Until the owner does, it is a
 decision (D11), not an accepted risk. *Fixed (D11, `d6e4a026`):* metadata only for `/` and each folder above what may be read; a file in a new temporary folder and `~/Library` can no longer be looked up (the test failed before), and Python starts and imports as before on 3.13 and the bundled 3.14.
 
 **F61 — Python's licenses aren't shipped:** *(part fixed in
-`96409e50`)* the CPython license (`lib/python3.14/LICENSE.txt`) is now
-required in the bundle, but the notices of what the build links in
-(OpenSSL, SQLite, libffi, zlib, and others python-build-standalone
-documents) aren't in its archive. *Next:* gather them into a notices
-file in the bundle and list it in an About window.
+`96409e50` and `fd234411`)* the CPython license
+(`lib/python3.14/LICENSE.txt`) is required in the bundle, and since
+`fd234411` so are the notices of what the build links in (OpenSSL,
+SQLite, libffi, zstd and the rest), which the `install_only` archive
+lacks: they come byte for byte from the `pgo+lto-full` archive of the
+same release, pinned by its own SHA-256, into
+`Contents/Resources/Licenses/Python/` with an `INDEX.txt`
+(`docs/python-scripting.md`, "Its notices"). Which extensions ship is
+read from the trimmed interpreter, since this build has most of them
+built into libpython while PYTHON.json says `in_core: false`; a check
+on `in_core` and `lib-dynload` alone would have shipped none and
+passed. The build fails on a copyleft license, a static link with no
+license, Tk left in, or notices that differ from the committed
+`scripts/python-notices.lock`; each of those was made to happen and
+failed the check. *Next:* show them in an About window or Help menu
+item. The licenses (PSF, BSD, MIT, Apache-2.0, zlib) ask only that the
+texts go out with the app, which the bundle now does, so whether that
+window still blocks is the owner's call.
 
 **F62 — `--pin` trusts the first download:** it takes the hash from the
 same release it fetches. Since D3 a new pin lands only in a reviewed
@@ -2114,8 +2127,10 @@ review, not claims that the code meets them; each says what is done.
   of its own, with the helper's tests on the new Python and its license
   notices checked. *Done* (`96409e50`): `ALLOW_NO_PYTHON=1` is the
   option; the helper's suites (23) and Python tests (53) pass on the
-  bundled 3.14.10. The notices of the libraries built into CPython are
-  still F61.
+  bundled 3.14.10. The notices of the libraries built into CPython
+  are bundled since `fd234411`, and a pin that changes them fails the
+  build until their lock is rewritten in its commit; showing them in
+  the app is still F61.
 - **D4. CI's actions pinned by commit.** Decided: yes, every external
   action by full SHA with its release in a comment, updates proposed by
   Dependabot. *Done* (`7b323e77`). A pinned commit fixes which revision
