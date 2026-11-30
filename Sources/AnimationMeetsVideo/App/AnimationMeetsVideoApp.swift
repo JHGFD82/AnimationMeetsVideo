@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FieldTextSelection.install()
             // A click anywhere else ends the text being edited.
             TextEditEnding.install()
+            // A click picks by the keys held at its press.
+            ClickKeys.install()
         }
     }
 

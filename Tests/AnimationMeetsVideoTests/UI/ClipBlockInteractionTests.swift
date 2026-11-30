@@ -21,13 +21,16 @@ struct ClipBlockInteractionTests {
         /// What the next move's edit answers: made, or refused.
         var movesAreMade = true
 
-        /// Every count, and the keys held now, for a failed expectation:
-        /// a click heard with Shift or Command held is a range or a toggle,
-        /// not a select (`SelectClick.current`), which tells a click that
-        /// was lost from one read with keys someone else held.
+        /// Clicks heard, whatever they did.
+        var clicksHeard: Int { selects + toggles + ranges + blades.count }
+
+        /// Every count, and the keys of the last press, for a failed
+        /// expectation: a click whose press carried Shift or Command is a
+        /// range or a toggle, not a select (`SelectClick.current`), which
+        /// tells a click that was lost from one read with other keys.
         var heard: String {
             "selects \(selects), toggles \(toggles), ranges \(ranges), blades \(blades.count), moves \(moves.count)"
-                + ", keys held \(NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)"
+                + ", keys at the press \(ClickKeys.current.rawValue)"
         }
     }
 
@@ -114,6 +117,19 @@ struct ClipBlockInteractionTests {
         try await harness.click(at: middle)
         #expect(calls.blades.count == 1, "\(calls.heard)")
         #expect(calls.selects == 1, "\(calls.heard)")
+    }
+
+    /// A Shift-click picks the run by the keys its press carried, though
+    /// Shift was let go before the tap is heard.
+    @Test func aShiftClickExtendsThoughShiftIsUpWhenItIsHeard() async throws {
+        let calls = Calls()
+        let harness = harness(Tool(.arrow), calls)
+        harness.mouse(.leftMouseDown, at: middle, flags: .shift)
+        try await harness.settle()
+        harness.mouse(.leftMouseUp, at: middle)
+        try await waitUntil("the click to be heard") { calls.clicksHeard > 0 }
+        #expect(calls.ranges == 1, "\(calls.heard)")
+        #expect(calls.selects == 0, "\(calls.heard)")
     }
 
     /// A clip picked with others moves them all by as much, not alone.

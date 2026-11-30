@@ -1107,7 +1107,9 @@ clip.
 
 Picking several things works the same in every editor that has them: the
 timeline, the graph editor, the motion designer and the effects panel
-(`SelectClick`, `SelectionSet`).
+(`SelectClick`, `SelectionSet`). A click counts the keys held when the
+button went down, not when the click is handled, so Shift let go just
+after a Shift-click still extends (`ClickKeys`).
 
 Drag in empty space in the tracks (between a layer's clips, or under the
 last layer) to draw a **lasso**: every clip it touches is picked, and they

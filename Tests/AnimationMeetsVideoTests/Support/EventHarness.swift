@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+@testable import AnimationMeetsVideo
 
 /// A view in a real, key window, driven by mouse and key events sent
 /// through the app as the system would, so gestures, event monitors and
@@ -17,6 +18,7 @@ final class EventHarness {
     init(window: NSWindow) {
         self.window = window
         _ = NSApplication.shared
+        ClickKeys.install()
         NSApp.setActivationPolicy(.accessory)
         window.makeKeyAndOrderFront(nil)
         window.contentView?.layoutSubtreeIfNeeded()
@@ -28,6 +30,8 @@ final class EventHarness {
         window = KeyableWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         _ = NSApplication.shared
+        // Clicks pick by the keys at their press, as in the app.
+        ClickKeys.install()
         NSApp.setActivationPolicy(.accessory)
         window.setFrameOrigin(CGPoint(x: 200, y: 200))
         window.makeKeyAndOrderFront(nil)

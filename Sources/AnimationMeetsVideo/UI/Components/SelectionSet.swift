@@ -18,10 +18,10 @@ enum SelectClick: Equatable {
         }
     }
 
-    /// The click being handled now. A tap gesture is heard after the
-    /// event that ended it has gone, so the keys held down count too.
+    /// The click being handled now, by the keys its press carried
+    /// (`ClickKeys`), not those held when it is heard.
     @MainActor static var current: SelectClick {
-        SelectClick(NSEvent.modifierFlags.union(NSApp.currentEvent?.modifierFlags ?? []))
+        SelectClick(ClickKeys.current)
     }
 
     /// Whether a lasso begun with `flags` adds to what is picked rather
