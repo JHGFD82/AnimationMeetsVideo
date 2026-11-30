@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash, now AudioToolbox's part alone | F129, F131 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F5's load-sensitive audio tests, and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -292,7 +292,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed (trade-off: sound past an out-point by under half a frame) | `96044fc9`, `71a86ba4` · fail without (`RetimedLengthTests`), ffprobe; guards `ee3c054b`, `e2a326fc` | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
-| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced | open (part fixed) | `bb5f912a` for the taps' own memory · test; the crash itself is AudioToolbox's | nonblocking |
+| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is in AudioToolbox, to report | nonblocking |
+| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e` · fails without (`TapFaultExportTests`) | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -1450,47 +1451,124 @@ allocator in a later run. *Gate proposed nonblocking:* seen once, under
 instrumentation, inside Apple's code. Kept open, with the stress test
 to run again in phase 9's profiling and on the signed app (phase 12).
 
-*Found (reproduced, without the sanitizer):* what sets it off is a
-slow `process`, not a swap. With a temporary patch holding one
-`process` call of each tap for a set time, the offline reads through
-the taps (`AudioMixSupport.loudest`, in the sound suites) read silent
-at 200 ms and crashed at 300 ms and more, every run (five of five
-from 500 ms to 2 s): a null read on AudioQueue's
-`AQProcessingTapManager` thread, in AudioToolbox's own code, none of
-the app's on the stack. Counters in the callbacks showed MediaToolbox
-calling `unprepare` while that `process` was still under way, which
-the taps took never to happen, and which left `unprepare` freeing the
-meter's buffer and the units under it. Holding `prepare` instead, for
-up to 3 s, did nothing; holding a playing `AVPlayer`'s `process` for
-1 to 3 s lost a buffer (its source audio failed) and left the sound
-quiet, without an overlap or a crash. Under the sanitizer, printing a
-race report from inside `process` is such a hold: the one race found
-this time was reported from the tap's thread, and AudioToolbox crashed
-on that thread straight after. A later sanitizer run crashed as the
-first had, inside `AudioQueueProcessingTapGetSourceAudio`, with no
-report before it; the sanitizer's slowdown is the likely hold there,
-not shown. *Fixed in `bb5f912a`, the app's part:* what `prepare` makes
-(the units, the meter's buffer and filters) is one epoch, handed to
-`process` by `AudioTapLifecycle` through an atomic pointer;
-`unprepare`, or a `prepare` replacing it, frees it only when no
-`process` is under way, and otherwise keeps it until a change that
-finds none or the tap goes, with no wait or lock on the audio thread.
-The lifecycle counts overlaps and callbacks out of order, and times
-each `process`. *Tested:* `AudioTapLifecycleTests` drive the overlaps
-by hand (an `unprepare` or `prepare` made inside a `process` leaves
-the epoch alive until the next quiet change, and the tap's going frees
-it); with the hold patch the overlap came again and AddressSanitizer
-reported nothing before AudioToolbox's crash; `TappedItemSwapStress`
-now fails on any count, and passed 600 and 400 swaps, and 200 under
-each sanitizer, every tap finalized, the longest `process` 6 ms
-(voice isolation's, in playback: 7 to 8 ms). *Left, Apple's part:*
-AudioToolbox's crash after a `process` overrun of 300 ms or more on
-the offline path, which no change to the taps can stop. The taps'
-callbacks run about 40 times faster than that, so the app gets there
-only if its audio thread is held: a debugger, a machine out of memory.
-*Next:* report it to Apple with a minimal project that holds
-`process`, and ask whether `unprepare` may overlap an outstanding
-`process`, which MTAudioProcessingTap.h doesn't settle.
+*Status (2026-11-29): open, partly mitigated.* Holding a tap's
+`process` on purpose reproduces silence or an AudioToolbox crash on
+this configuration (macOS 26.7.3, 25G342, Mac16,8); the callbacks
+then showed `unprepare` while a `process` was under way, which the taps
+had taken never to happen. The taps' state is now freed by a protocol
+reviewed and tested at its boundaries. How this relates to the first
+crash, inside `AudioQueueProcessingTapGetSourceAudio` under the
+sanitizer, is plausible, not shown. 300 ms and 200 ms below are
+thresholds seen on this machine when holding on purpose, not a timeout
+of the API nor a safe limit; and the swap probe's clean runs don't rule
+swaps out as another way there.
+
+*Reproduced with the app's taps (`AudioTapFaults`):* holding one
+`process` of each tap in the sound suites' offline reads
+(`AudioMixSupport.loudest`) left them silent at 200 ms and crashed at
+300 ms and more, five runs of five from 500 ms to 2 s: a null read on
+AudioQueue's `AQProcessingTapManager` thread, in AudioToolbox's own
+code. Holding `prepare` for up to 3 s did nothing; holding a playing
+`AVPlayer`'s `process` for 1 to 3 s lost a buffer and left the sound
+quiet, without an overlap or a crash, in the runs made.
+
+*Reproduced without the app (`TapOverrunRepro`):* one generated tone
+read by `AVAssetReader` through an audio mix whose taps only pass the
+sound on, and hold their third `process`; no Audio Units, metering,
+curves or epochs. The crash reports are kept with the runs' logs.
+
+| Tapped tracks | Hold | Result |
+|---|---|---|
+| 1 | up to 100 ms, before or after the source audio | read whole, 12 of 12 |
+| 1 | 200 ms to 1 s, before or after | `unprepare` during the held `process`; its source audio then fails (-12780); the reader stops, says it completed with no error, and the rest is silent: 24 of 24, and 24 of 24 with 4 or 8 readers at once |
+| 2 | 100 ms | read whole, 3 of 3 |
+| 2 | 200 or 500 ms, before or after | `unprepare` during it, then the `AQProcessingTapManager` crash: 12 of 12 |
+| 3 | 500 ms | the same crash: 5 of 5 with one reader, 3 of 4 with 4 or 8 readers at once |
+
+So the crash needs no app state, and two tapped tracks; the app's held
+runs that crashed were whole suites, of projects with several. With
+one, the read ends silent and says it completed: F141. *Next:* report
+both to Apple with `TapOverrunRepro` (its file is the project), its
+trace and crash reports, and ask DTS whether `unprepare` may overlap an
+outstanding `process`, including when the reader gives up on a late
+one, and what lifetime and recovery are promised then.
+
+*Fixed, the taps' part (`bb5f912a`, then `905eed2e`):* what `prepare`
+makes is one epoch, handed to `process` by `AudioTapLifecycle`. A
+reader registers, then loads the epoch; a change withdraws it, then
+reads whether a reader is registered, and frees only if none is,
+retiring it otherwise; every step sequentially consistent, so a reader
+still registered when a change reads none registered after that read,
+and loads the new epoch. Readers borrow the epoch and the context
+without retaining them, so no release runs on the audio thread. The
+review of the first version found three gaps, closed in the second: a
+`prepare` or `unprepare` overlapping another raced on the retired list
+(now only the change that finds none under way owns it; one that
+overlaps leaks the epoch it withdraws, counted); `finalize` during a
+callback freed the context (now leaked, counted); and a second
+`process` overlapping the first shared its epoch's filters and units
+(now it gets none). A buffer with no epoch to mix with, or whose source
+audio failed, is silenced, not passed through, where a muted clip would
+be heard at full level. Retired epochs wait for the next change that
+finds no reader, or the tap's going; the most at once is counted.
+
+*Tested:* `AudioTapLifecycleTests` run the whole other side at each
+boundary of one (8 cases), and step a reader and a change on two
+threads through all 20 orders of their three steps each, for both
+kinds of change (40 cases), among them a change reading no reader, then
+a reader registering and loading, then the change freeing, then the
+reader using what it loaded. With the change's two steps swapped
+(reading, then withdrawing), 11 checks failed and the two-thread run
+crashed in `swift_retain` on a freed epoch; with the protocol as
+written, every case passes, under the Thread Sanitizer too (no report,
+two runs). `TappedItemSwapStress` fails on any counted overlap and
+passed 300 swaps under each sanitizer, every tap finalized.
+AddressSanitizer reported nothing across those and `TapFaultExportTests`'
+holds, in which `unprepare` does come during the app's `process`.
+Neither sanitizer proves every lifetime path safe.
+
+*Measured, not bounded (`TapTimingProbe`, this machine):* the
+longest share of its own buffer's length one `process` took, optimized
+and idle, was 14.4% offline (voice isolation, 512 frames, 10.7 ms of
+sound) and 12.0% playing (4,096 frames; the longest call 10.2 ms, 9.9
+of them voice isolation); eight layers with every sound effect, 6.6%
+and 5.5%. Beside 14 busy processes (load average up to 35), 15.4% and
+3.6%; debug builds, up to 15.0%. Getting the source audio took at most
+0.2 ms. Memory pressure, other machines and other macOS versions
+untried; F129's allocations on the audio thread are still there.
+
+**F141 — An offline read whose tap runs late completes silent, and the
+export saved it.** *Expected:* an export holds all of the mix, or
+fails and says so. *Observed (reproduced, F131's holds):*
+when a tap's `process` is held for 200 ms or more, `AVAssetReader`
+unprepares the tap, stops calling it, and reports `completed` with no
+error, the rest of its output silence; in the app, `exportMix` then
+saved a file silent after its first 100 ms and returned as finished
+(as mixed, 200 and 300 ms, before and after the source audio). Held
+after the tap has its audio, nothing in the tap fails: the next source
+audio it is handed is stamped hundreds of seconds past its track's end
+(628 s and 750 s, for a 2 s track). Mastered, the mix is measured
+first, so a silent measurement would set its level. Severity 2: a file
+the person takes for their export, without its sound. *Fixed in
+`905eed2e`:* an export reads through a mix that keeps an
+`AudioMixFaults`, which its taps tell of any buffer they couldn't mix
+(source audio failed, no epoch, callbacks overlapping) and of how far
+each was handed its track's sound, a stamp past the track's end
+counting as a fault; measuring, mastering, the mix, stems and the movie
+export check it once read, and fail with "Some of the sound couldn't be
+mixed" rather than save, the partial file removed. *Tested:*
+`TapFaultExportTests` (run alone, `TAP_FAULTS=1`; holds are
+process-wide, and with two tapped tracks they crash AudioToolbox):
+held 200 and 300 ms, before and after, the as-mixed export fails and
+leaves no file, and held 300 ms the mastered one fails at measuring;
+unheld or held 100 ms, all the tone is kept. With the check off, the
+four held as-mixed exports saved silence: fails without. The whole
+suite's exports pass through the same check. Under the Thread
+Sanitizer, whose slowdown holds taps unasked, a stems export failed
+with this error instead of saving. *Left:* the movie export's check is
+read, not tested (the probe's project has no picture); a reader the
+app makes for the scrubbers keeps no record, by design; why AVFoundation
+stops silent rather than failing is Apple's, to report with F131.
 
 **F132 — *(fixed in `7075fa0a`)* A closed project's analysis and
 renders run on, unlocked.** *Expected (plan, "Cancellation"):* closing
@@ -1739,13 +1817,25 @@ isn't told apart here, so it isn't evidence for F5 either way.
 call `unprepare` under a slow `process` (F131). The taps' shared state
 now goes through `AudioTapLifecycle`'s atomics, which the sanitizer
 sees, and both rules are gone. Run without any, the sound suites and
-200 tapped swaps reported one race: the context's initializer against
-the first `process`, handed over through MediaToolbox. It is the one
-rule left, `race_top:` on `TapContext.init`, which hides nothing real,
-since the initializer returns before the tap exists. With it, three
-runs: two with no report and every test passing, none of the sound
-tests reading silent (why not, this time, isn't established); the
-third crashed inside `GetSourceAudio` (F131) with no report.
+200 tapped swaps reported one race: the context's initializer, on the
+thread that made the mix, against the first `process` reading the
+`lifecycle` it set, on the tap's thread. It is the one rule left,
+`race_top:` on `TapContext.init`. The reasoning, which is a judgment
+and not a proof: the initializer returns before the tap is made, and
+the tap's callbacks reach the context only through the pointer handed
+to `MTAudioProcessingTapCreate`, which MediaToolbox carries to them;
+that publication, not the order in time alone, is what must make the
+initializer's writes visible, and the sanitizer can't see it. So the
+rule narrows what's hidden to races with the initializer as one side,
+but would hide one if MediaToolbox ever published the pointer without
+that ordering. With it, three runs: two with no report and every test
+passing, none of the sound tests reading silent (why not, this time,
+isn't established); the third crashed inside `GetSourceAudio` (F131)
+with no report. After the protocol's second version, again no report
+over `AudioTapLifecycleTests` (the two-thread schedules among them)
+and 300 swaps, twice; over the sound suites, none either, before
+AudioToolbox crashed (F131) after the sanitizer's slowdown had left a
+read silent and a stems export failing with F141's error.
 
 ## Fixed findings: detail
 

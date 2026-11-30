@@ -60,6 +60,16 @@ Follow Google's change-description conventions for every commit.
   stalled (`docs/code-review-notes.md`, F138). CI runs it alone after
   the suite; run it yourself after a change to how clips are placed,
   retimed or read, since the pre-commit hook's whole-suite run skips it.
+- The audio taps' probes run alone, each gated (F131 and F141 in
+  `docs/code-review-notes.md`): `PLAYER_SWAP_STRESS=<swaps>` for
+  `TappedItemSwapStress`, `TAP_FAULTS=1` for `TapFaultExportTests`,
+  `TAP_TIMING=1` for `TapTimingProbe` (build it with `-c release
+  -Xswiftc -enable-testing` to measure as shipped), and
+  `TAP_OVERRUN_MS=<ms>` for `TapOverrunRepro`, the reproduction
+  without the app (with `TAP_OVERRUN_AT=after`, `TAP_OVERRUN_TRACKS`,
+  `TAP_OVERRUN_READERS`). `AudioTapFaults` holds the taps process-wide,
+  and a hold with two tapped tracks crashes the test process, so never
+  run these beside other suites.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

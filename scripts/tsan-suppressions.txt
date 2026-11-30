@@ -1,19 +1,26 @@
 # Thread Sanitizer suppressions for `swift test --sanitize=thread`, run as
 #   TSAN_OPTIONS="halt_on_error=0 suppressions=$PWD/scripts/tsan-suppressions.txt" \
 #     swift test --sanitize=thread --filter <suites>
-# Each entry says why the report is not a race. See docs/code-review-notes.md,
+# Each entry says why the report is judged not a race. See docs/code-review-notes.md,
 # phase 6 and F131.
 
 # An audio tap's context is made on one thread and handed to the tap's
 # callbacks, on others, through MediaToolbox, which isn't instrumented, so
 # the sanitizer sees no ordering between the context's initializer and the
-# first callback to read what it set. The initializer has returned before
-# the tap exists, so no callback can run beside it: a report with it as one
-# side is never a race. Matched on the top frame of an access, so only its
-# own writes are hidden. Everything the callbacks share after that goes
-# through AudioTapLifecycle's atomics, which the sanitizer does see; the
-# prepare and unprepare entries once here are gone with them.
+# first callback to read what it set. The initializer returns before the
+# tap is made, and the callbacks reach the context only through the
+# pointer given to MTAudioProcessingTapCreate; MediaToolbox's publishing
+# of that pointer is what has to make the initializer's writes visible,
+# and the sanitizer can't see it. A judgment, not a proof: this would also
+# hide a real race if MediaToolbox ever published the pointer without that
+# ordering. Matched on the top frame of an access, so only races with the
+# initializer as one side are hidden. Everything the callbacks share
+# after that goes through AudioTapLifecycle's atomics, which the sanitizer
+# does see; the prepare and unprepare entries once here are gone with
+# them.
 #
-# Leaving a report through matters beyond the noise: printing it stalls the
-# tap's callback for long enough that AudioToolbox crashes (F131).
+# Leaving a report through matters beyond the noise: printing it from the
+# tap's callback holds the callback, and a hold of a few hundred
+# milliseconds has crashed AudioToolbox with two or more tapped tracks
+# (F131).
 race_top:AudioLevelTap.TapContext.init
