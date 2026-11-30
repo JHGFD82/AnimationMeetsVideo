@@ -2,16 +2,18 @@
 #   TSAN_OPTIONS="halt_on_error=0 suppressions=$PWD/scripts/tsan-suppressions.txt" \
 #     swift test --sanitize=thread --filter <suites>
 # Each entry says why the report is not a race. See docs/code-review-notes.md,
-# phase 6.
+# phase 6 and F131.
 
-# An audio tap's context is written in its prepare callback and read in its
-# process callback, on different threads. MTAudioProcessingTap calls prepare
-# before any process and never at the same time; the hand-off is inside
-# MediaToolbox, which isn't instrumented, so the sanitizer sees no ordering.
-# Its unprepare callback, which frees what prepare made, is reported the same
-# way against an earlier process, for the same reason. Matched on the top
-# frame of an access, and only prepare's and unprepare's: a race between
-# process and anything else in the tap is still reported. Left hidden: a
-# real race whose one side is prepare or unprepare itself.
-race_top:AudioLevelTap.TapContext.prepare
-race_top:AudioLevelTap.TapContext.unprepare
+# An audio tap's context is made on one thread and handed to the tap's
+# callbacks, on others, through MediaToolbox, which isn't instrumented, so
+# the sanitizer sees no ordering between the context's initializer and the
+# first callback to read what it set. The initializer has returned before
+# the tap exists, so no callback can run beside it: a report with it as one
+# side is never a race. Matched on the top frame of an access, so only its
+# own writes are hidden. Everything the callbacks share after that goes
+# through AudioTapLifecycle's atomics, which the sanitizer does see; the
+# prepare and unprepare entries once here are gone with them.
+#
+# Leaving a report through matters beyond the noise: printing it stalls the
+# tap's callback for long enough that AudioToolbox crashes (F131).
+race_top:AudioLevelTap.TapContext.init

@@ -195,23 +195,32 @@ enum AudioLevelTap {
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: UnsafeMutableRawPointer(Unmanaged.passRetained(context).toOpaque()),
             init: { _, clientInfo, storage in storage.pointee = clientInfo },
+            // The context is retained once above for the tap's life,
+            // borrowed by each callback, and released here alone.
             finalize: { tap in
-                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
+                let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                context.takeUnretainedValue().lifecycle.finalize()
+                context.release()
             },
             prepare: { tap, maxFrames, format in
-                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                    .prepare(format: format.pointee, maxFrames: Int(maxFrames))
+                let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+                context.lifecycle.prepare { context.epoch(format: format.pointee, maxFrames: Int(maxFrames)) }
             },
             unprepare: { tap in
-                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().unprepare()
+                Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue().lifecycle.unprepare()
             },
             process: { tap, frameCount, _, bufferList, frameCountOut, flagsOut in
-                var timeRange = CMTimeRange()
-                guard MTAudioProcessingTapGetSourceAudio(tap, frameCount, bufferList, flagsOut, &timeRange, frameCountOut) == noErr else {
-                    return
-                }
                 let context = Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
-                context.process(bufferList, frames: Int(frameCountOut.pointee), start: timeRange.start)
+                context.lifecycle.process { epoch in
+                    var timeRange = CMTimeRange()
+                    guard MTAudioProcessingTapGetSourceAudio(tap, frameCount, bufferList, flagsOut, &timeRange, frameCountOut) == noErr else {
+                        context.lifecycle.sourceAudioFailed()
+                        return
+                    }
+                    // Unprepared, the source audio passes through as it is.
+                    guard let epoch else { return }
+                    context.process(bufferList, frames: Int(frameCountOut.pointee), start: timeRange.start, in: epoch)
+                }
             }
         )
         var tap: MTAudioProcessingTap?
@@ -220,12 +229,51 @@ enum AudioLevelTap {
             Unmanaged<TapContext>.fromOpaque(callbacks.clientInfo!).release()
             return nil
         }
+        context.lifecycle.didCreate()
         return tap
     }
 
-    /// What one tap knows. Only its tap's own thread touches it after
-    /// `prepare`.
+    /// What one prepared stretch of a tap made, from its `prepare` to its
+    /// `unprepare`, once the format is known. Only `process` changes it,
+    /// one buffer at a time; `AudioTapLifecycle` frees it only once no
+    /// `process` can still be using it.
+    private final class Epoch {
+        let format: AudioStreamBasicDescription
+        /// The effects as filters or Audio Units.
+        let units: [(stage: Int, unit: SoundEffectProcessor)]
+        /// Where the next buffer starts if playing carries straight on, in
+        /// seconds; anything further off is a jump, which resets the units.
+        var expectedStart: Double?
+        /// The left and right K-weighting filters for the meter's loudness,
+        /// and room for each frame's weighted squares, when metered.
+        var weighting: [KWeighting]
+        let weighted: UnsafeMutablePointer<Float>?
+        let weightedCapacity: Int
+
+        init(format: AudioStreamBasicDescription, units: [(stage: Int, unit: SoundEffectProcessor)], meteredFrames: Int) {
+            self.format = format
+            self.units = units
+            if meteredFrames > 0 {
+                weighting = Array(repeating: KWeighting(sampleRate: format.mSampleRate), count: 2)
+                weighted = .allocate(capacity: meteredFrames)
+                weightedCapacity = meteredFrames
+            } else {
+                weighting = []
+                weighted = nil
+                weightedCapacity = 0
+            }
+        }
+
+        deinit {
+            weighted?.deallocate()
+        }
+    }
+
+    /// What one tap knows: what it was made with, set before the tap
+    /// exists and only read after, and its prepared epoch, which
+    /// `lifecycle` hands from `prepare` to `process`.
     private final class TapContext: @unchecked Sendable {
+        let lifecycle = AudioTapLifecycle<Epoch>()
         let stages: [MixStage]
         /// The sound effects the track plays through, innermost stage
         /// first, each with the index of the stage it belongs to.
@@ -236,13 +284,6 @@ enum AudioLevelTap {
         let curves: MixCurves
         let meter: MixLevelMeter?
         let meterIndex: Int
-        var format = AudioStreamBasicDescription()
-        /// The effects as filters or Audio Units, made once the format is
-        /// known.
-        private var units: [(stage: Int, unit: SoundEffectProcessor)] = []
-        /// Where the next buffer starts if playing carries straight on, in
-        /// seconds; anything further off is a jump, which resets the units.
-        private var expectedStart: Double?
         /// How far off a buffer's start may be and still carry straight on.
         /// A player stamps its buffers loosely, a few milliseconds either way
         /// of where the last one ended, though the sound runs on unbroken;
@@ -250,11 +291,6 @@ enum AudioLevelTap {
         /// sound before it says anything. A seek, even by one frame, is
         /// further.
         static let jumpTolerance = 0.02
-        /// The left and right K-weighting filters for the meter's loudness,
-        /// and each frame's weighted squares, made once the format is known.
-        private var weighting: [KWeighting] = []
-        private var weighted: UnsafeMutablePointer<Float>?
-        private var weightedCapacity = 0
 
         init(
             stages: [MixStage], effects: [(stage: Int, id: UUID, kind: EffectKind)], latency: Double,
@@ -268,43 +304,26 @@ enum AudioLevelTap {
             self.meterIndex = meterIndex
         }
 
-        func prepare(format: AudioStreamBasicDescription, maxFrames: Int) {
-            self.format = format
+        /// What `prepare` makes for `format`.
+        func epoch(format: AudioStreamBasicDescription, maxFrames: Int) -> Epoch {
             // An effect whose unit can't be made, or a format the units
             // can't take, plays the sound without it.
-            units = effects.compactMap { effect in
+            let units = effects.compactMap { effect in
                 SoundEffects.processor(effectID: effect.id, kind: effect.kind, format: format, maxFrames: maxFrames).map { (effect.stage, $0) }
             }
-            expectedStart = nil
-            if meter != nil, maxFrames > 0 {
-                weighting = Array(repeating: KWeighting(sampleRate: format.mSampleRate), count: 2)
-                weighted?.deallocate()
-                weighted = .allocate(capacity: maxFrames)
-                weightedCapacity = maxFrames
-            }
-        }
-
-        func unprepare() {
-            units = []
-            weighted?.deallocate()
-            weighted = nil
-            weightedCapacity = 0
-        }
-
-        deinit {
-            weighted?.deallocate()
+            return Epoch(format: format, units: units, meteredFrames: meter != nil ? max(0, maxFrames) : 0)
         }
 
         /// Each frame's K-weighted squares summed over left and right, for
         /// the meter's loudness. A single channel plays on both sides, so
         /// it counts twice.
-        private func weigh(_ channels: [(UnsafeMutablePointer<Float>, Int)], frames: Int) -> UnsafePointer<Float>? {
-            guard let weighted, frames <= weightedCapacity, weighting.count == 2 else { return nil }
+        private func weigh(_ channels: [(UnsafeMutablePointer<Float>, Int)], frames: Int, in epoch: Epoch) -> UnsafePointer<Float>? {
+            guard let weighted = epoch.weighted, frames <= epoch.weightedCapacity, epoch.weighting.count == 2 else { return nil }
             let stereo = channels.count > 1
             for frame in 0..<frames {
-                let left = weighting[0](channels[0].0[frame * channels[0].1])
+                let left = epoch.weighting[0](channels[0].0[frame * channels[0].1])
                 if stereo {
-                    let right = weighting[1](channels[1].0[frame * channels[1].1])
+                    let right = epoch.weighting[1](channels[1].0[frame * channels[1].1])
                     weighted[frame] = left * left + right * right
                 } else {
                     weighted[frame] = 2 * left * left
@@ -317,11 +336,11 @@ enum AudioLevelTap {
         /// set as its controls are over the buffer.
         private func applyEffects(
             ofStage stage: Int, _ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int,
-            heard: CMTime, current: MixCurves.Curves
+            heard: CMTime, current: MixCurves.Curves, in epoch: Epoch
         ) {
             let owner = stages[stage]
-            let end = CMTimeAdd(heard, CMTime(seconds: Double(frames) / format.mSampleRate, preferredTimescale: 96_000))
-            for (index, unit) in units where index == stage {
+            let end = CMTimeAdd(heard, CMTime(seconds: Double(frames) / epoch.format.mSampleRate, preferredTimescale: 96_000))
+            for (index, unit) in epoch.units where index == stage {
                 // An effect switched off or deleted since the mix was made
                 // is left out until the player is rebuilt.
                 guard let effect = current.effects[owner.id]?.first(id: unit.effectID) else { continue }
@@ -354,7 +373,8 @@ enum AudioLevelTap {
             }
         }
 
-        func process(_ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int, start: CMTime) {
+        func process(_ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int, start: CMTime, in epoch: Epoch) {
+            let format = epoch.format, units = epoch.units
             // Only float samples, which is what players and export sessions
             // hand taps; anything else passes through untouched.
             guard frames > 0, start.isNumeric, format.mFormatID == kAudioFormatLinearPCM,
@@ -363,13 +383,13 @@ enum AudioLevelTap {
             else { return }
             // A jump in time (a seek, a loop) starts the effects and the
             // loudness filters afresh.
-            if let expected = expectedStart, abs(start.seconds - expected) > Self.jumpTolerance {
-                for index in weighting.indices { weighting[index].reset() }
+            if let expected = epoch.expectedStart, abs(start.seconds - expected) > Self.jumpTolerance {
+                for index in epoch.weighting.indices { epoch.weighting[index].reset() }
                 for (_, unit) in units { unit.reset() }
             }
             // When the sound is heard, once its effects' delay puts it back.
             let heard = CMTimeAdd(start, CMTime(seconds: latency, preferredTimescale: 96_000))
-            expectedStart = start.seconds + Double(frames) / format.mSampleRate
+            epoch.expectedStart = start.seconds + Double(frames) / format.mSampleRate
             let rate = format.mSampleRate
             let startSeconds = heard.seconds
             let endSeconds = startSeconds + Double(frames) / rate
@@ -407,7 +427,7 @@ enum AudioLevelTap {
                         applyGains(first, last, to: channels, frames: frames)
                         first = SIMD2(1, 1)
                         last = SIMD2(1, 1)
-                        applyEffects(ofStage: index, bufferList, frames: frames, heard: heard, current: current)
+                        applyEffects(ofStage: index, bufferList, frames: frames, heard: heard, current: current, in: epoch)
                     }
                     first *= curves.gains(through: [stages[index]], at: startSeconds)
                     last *= curves.gains(through: [stages[index]], at: endSeconds)
@@ -416,7 +436,7 @@ enum AudioLevelTap {
             }
             meter?.record(
                 left: channels[0], right: channels.count > 1 ? channels[1] : channels[0],
-                weighted: weigh(channels, frames: frames),
+                weighted: weigh(channels, frames: frames, in: epoch),
                 frames: frames, sampleRate: rate, start: startSeconds, track: meterIndex
             )
         }

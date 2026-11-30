@@ -10,7 +10,8 @@ import Testing
 /// crash inside AudioToolbox outside the Thread Sanitizer
 /// (code-review-notes.md). Runs only with `PLAYER_SWAP_STRESS` set, to
 /// how many swaps to make (200 by default), and only with somewhere to
-/// play; it plays silently and asserts only that it gets through.
+/// play; it plays silently and asserts that it gets through and that no
+/// tap's callbacks overlapped or ran out of order.
 ///
 ///     PLAYER_SWAP_STRESS=500 swift test --filter TappedItemSwapStress
 @MainActor
@@ -40,5 +41,11 @@ struct TappedItemSwapStress {
         player.pause()
         player.replaceCurrentItem(with: nil)
         try await Task.sleep(for: .milliseconds(200))
+        // No tap of any item, old or new, ran a callback over another or
+        // outside its prepared epoch (`AudioTapLifecycle`): what the
+        // Thread Sanitizer's suppressions take on trust.
+        let counts = AudioTapCounts.shared.snapshot
+        print("TappedItemSwapStress: \(swaps) swaps; \(counts)")
+        #expect(counts.violations == 0, "\(counts)")
     }
 }
