@@ -37,20 +37,66 @@ import Testing
         Range(speed: 200, changesPitch: true, from: 0, to: 0.5, length: 12),
         Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .aac),
         Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .int16Mono44k),
+        Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .aac16k),
+        Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .opus),
+        Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .opusMPEG4),
+        Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .opusOgg),
+        Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5, file: .opusMatroska),
+        // Its file holds a second of the tone.
+        Range(speed: 200, changesPitch: true, from: 0.1, to: 0.4, file: .ac3, length: 0.5),
     ]
+
+    /// `MixReading.read` on a queue of its own, as the scrubbers call it:
+    /// it blocks while it reads, and twenty cases blocking the cooperative
+    /// pool at once left none of its threads for what the reads wait on,
+    /// so every read stalled.
+    private static func read(
+        _ composed: ComposedTimeline, curves: MixCurves, from start: Double, duration: Double
+    ) async -> (start: Double, left: [Float], right: [Float])? {
+        let handed = HandedOver(value: (composed, curves))
+        return await withCheckedContinuation { continuation in
+            DispatchQueue(label: "MixReadingTests.read").async {
+                let (composed, curves) = handed.value
+                let read = MixReading.read(composed, curves: curves, from: start, duration: duration, sampleRate: 48_000)
+                continuation.resume(returning: read)
+            }
+        }
+    }
+
+    private static func composed(_ range: Range, in directory: URL) async throws -> (ComposedTimeline, MixCurves) {
+        let sound = ExportReachTests.Sound(tone: range.length * range.speed / 100, speed: range.speed, changesPitch: range.changesPitch, file: range.file)
+        let project = try await ExportReachTests.project(ExportReachTests.Case(name: range.testDescription, sounds: [sound], heard: []), in: directory)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        return (composed, MixCurves(MixCurves.of(project)))
+    }
+
+    /// Where the clip's own source can't be found to cut with, the read
+    /// goes on past the sound and the drain after it, and still gives what
+    /// was asked for.
+    @Test(arguments: [ranges[2], ranges[5], ranges[8]])
+    func withoutItsSourceAReadGoesOnPastTheSoundAndEnds(_ range: Range) async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-mixreading-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var (composed, curves) = try await Self.composed(range, in: directory)
+        for index in composed.audioTracks.indices { composed.audioTracks[index].sources = [] }
+        let end = CMTime(seconds: range.to, preferredTimescale: 48_000)
+        #expect(MixReading.drained(composed, endingAt: end).how == .readOn)
+        let read = try #require(await Self.read(composed, curves: curves, from: range.from, duration: range.to - range.from))
+        #expect(abs(Double(read.left.count) - (range.to - range.from) * 48_000) <= 1, "\(read.left.count) samples")
+    }
 
     @Test(arguments: ranges)
     func aReadEndingInsideSpedUpSoundReturnsWhatItAskedFor(_ range: Range) async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "amv-mixreading-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let sound = ExportReachTests.Sound(tone: range.length * range.speed / 100, speed: range.speed, changesPitch: range.changesPitch, file: range.file)
-        let project = try await ExportReachTests.project(ExportReachTests.Case(name: range.testDescription, sounds: [sound], heard: []), in: directory)
-        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
-        let curves = MixCurves(MixCurves.of(project))
+        let (composed, curves) = try await Self.composed(range, in: directory)
         let rate = 48_000.0
 
-        let read = try #require(MixReading.read(composed, curves: curves, from: range.from, duration: range.to - range.from, sampleRate: rate))
+        // Cut and drained with its own source, whatever the file.
+        #expect(MixReading.drained(composed, endingAt: CMTime(seconds: range.to, preferredTimescale: 48_000)).how == .cut)
+        let read = try #require(await Self.read(composed, curves: curves, from: range.from, duration: range.to - range.from))
         #expect(abs(read.start - range.from) < 1 / rate, "starts at \(read.start)")
         #expect(abs(Double(read.left.count) - (range.to - range.from) * rate) <= 1, "\(read.left.count) samples")
 
@@ -61,7 +107,7 @@ import Testing
         // difference measured 35 to 40 ms from the end), and there is the
         // same loudness in another phase.
         let end = composed.composition.duration.seconds
-        let whole = try #require(MixReading.read(composed, curves: curves, from: range.from, duration: end - range.from, sampleRate: rate))
+        let whole = try #require(await Self.read(composed, curves: curves, from: range.from, duration: end - range.from))
         let count = min(read.left.count, whole.left.count)
         let tail = Int((range.changesPitch ? 0.01 : 0.05) * rate)
         var worst = 0.0
