@@ -32,6 +32,26 @@ import Testing
         #expect(CompositionKey(project: after) != CompositionKey(project: before))
     }
 
+    /// A file replaced and its change accepted builds the item again, which
+    /// is what lets go of the viewer's kept pictures (`ClipPictureCache`):
+    /// they are found by the file's path and time, not its contents.
+    @Test func anAcceptedChangeToAFileChangesTheKey() throws {
+        let (before, _, _) = project()
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-stamp-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(count: 10).write(to: url)
+        let first = try #require(FileStamp(url: url))
+        try Data(count: 20).write(to: url)
+        let second = try #require(FileStamp(url: url))
+        #expect(first != second)
+
+        var accepted = before, replaced = before
+        accepted.clips[0].acceptedStamp = first
+        replaced.clips[0].acceptedStamp = second
+        #expect(StructureKey(project: replaced) != StructureKey(project: accepted))
+        #expect(StructureKey(project: accepted) == StructureKey(project: accepted))
+    }
+
     @Test func movingRetimingOrRemovingAnEffectChangesIt() throws {
         let (before, tl, clip) = project()
         var moved = before
