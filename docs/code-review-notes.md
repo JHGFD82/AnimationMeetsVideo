@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153). Next: viewer against export, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154). Next: precision and preview quality, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153, F154 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -206,6 +206,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | | blocking |
+| F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | open | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -964,6 +965,23 @@ through, came back as stored, the export tagged as the timeline); across
 two it isn't: F153 (`ColorConversionProbe`, `COLOR_PROBE=1`). HLG and
 full-range sources not tried.
 
+*Viewer against export (2026-12-01), measured (`ViewerAgainstExportProbe`,
+`VIEWER_EXPORT=1`):* compared are the compositors' own output buffers,
+Rec. 709 RGB as stored, opaque, as 8-bit values (the SDR viewer draws in
+8-bit BGRA, export in half floats, rounded), the reference being the
+export's build drawn by its compositor; the outlines movie at half opacity
+over the gradient one (`ReviewFixtures`, H.264, 24 frames at 320×180). The
+viewer at Full quality holds within its documented 8-bit decode: largest
+difference 22, mean 1.0, 1.3% of values over 8, PSNR 42 dB, all at sharp
+color edges, the same from ProRes 422 viewer copies; most of it is the
+decoder's, the source alone decoded to 8-bit BGRA and to half floats
+differing by up to 18 there (0.85% of values over 8), 4:2:0 color upsampled
+differently for each. Not a frame early or late (a frame's shift makes
+either far worse). But the export file doesn't always hold to its own
+compositor: F154. HDR on an EDR display against the intent is the owner's
+to look at.
+
+
 
 **F152 — A ProRes 422 export of a rendered stretch is encoded twice.**
 *Expected (plan, "Background renders in export"):* a reduced-quality
@@ -1025,6 +1043,29 @@ timeline's own space, and the video composition names the timeline's
 colors so the export is tagged as the timeline; with a test that fails
 without it (the probe's cases as expectations). HLG, full-range sources and
 Display P3 stills against video not tried.
+
+**F154 — With some package effects, an export differs from what its own
+compositor draws and the viewer shows.** *Expected (plan, "Viewer against
+export"):* an export holds the picture its compositor draws, within what
+its codec loses. *Observed (measured, `ViewerAgainstExportProbe`,
+`VIEWER_EXPORT=1`, `VIEWER_EXPORT_EFFECT=<kind>`):* the same project, the
+outlines movie at half opacity with one effect over the gradient one,
+exported as ProRes 4444 and read back, against the export's build drawn by
+its compositor and read directly: with no effect, or Displace at its
+defaults, largest difference 9 and none over 8 (the codec); with Twirl,
+largest 22, 0.26% of values over 8; Posterize 33, 2.9%; Gradient Map 48,
+6.5%; Chromatic Aberration 104, 13.6%, PSNR 27.6 dB, from the top rows
+down. The viewer agrees with the direct read (largest 22, as without an
+effect), so it is the export pass that draws them differently. It does so
+the same way every time (two exports identical), and it isn't a frame early
+or late. Not the cause, as far as measured: values outside 0 to 1, which
+the compositor's half floats hold in every case, the one without an effect
+too, and transparency (none). Severity 3: an export differs from the viewer,
+on effects the person sees as they build. *Next:* find what the export
+pass hands these looks that a direct read doesn't (the render context's
+size and scale, the source frames' format, the kernels' arguments, how
+many frames are drawn at once), logged in both; then a test that holds the
+export to its compositor with an effect, failing without the fix.
 
 ## Decisions for the owner
 
