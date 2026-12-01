@@ -157,7 +157,7 @@ From the plan's checkpoint, with the findings each part covers.
 
 | ID | Finding | Ph | Category | Sev | Confidence | Resolution | Fix · verification | Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
+| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; `87e6c04f` (a test click's press and release back to back) · fails without; 6 clean whole-suite `UI_EVENTS` runs since; open until whole-suite runs show none | nonblocking |
 | F24 | macOS 26 deprecations; sync asset loads | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F31 | The Waveform builds its own mix | 2 | sound | 3 | reported | open | | nonblocking |
 | F32 | Typed value edit leaves rendered stretches stale | 2 | rendering | 3 | reported | open | | nonblocking |
@@ -352,7 +352,37 @@ it says nothing of whether the first click can land. The event test
 before it differed each time. Once each, beside them:
 `FieldTextSelectionTests.renamingALayerWithItsDefaultNameSelectsThatName`
 (255, `editor(harness)`) and `thePictureFollowsAScrollAtOnce` (36, 60).
-*Next:* find what takes or drops the first click on a fresh window.
+*Cause found and fixed (2026-12-01, `87e6c04f`):* SwiftUI doesn't
+take a press held about a second for a tap, and the harness held its
+clicks for as long as the main actor was busy. On fresh clip blocks
+ten clicks of ten were heard with the release at once or 60 ms after
+the press, none of ten at a second (`clickHeldProbe`,
+`CLICK_HOLD_PROBE`); the hold is timed by the clock, since stamping
+the release 60 ms after the press changed nothing. `EventHarness.click`
+sent the press, waited 60 ms on the main actor, then the release, so
+in a whole-suite run other tests' main-actor work in that wait counted
+as holding the button, while a real click on a busy app has both
+events queued and is taken in one go. Run alone it was never lost, nor
+beside fourteen CPU burners (40 of 40), which load the Mac but not the
+test process's main actor. Both events reached the window every time,
+the window never key (the test process is never active), which made
+no difference. `click` and `doubleClick`'s second click now send press
+and release back to back, and so do the two clicks made by hand (the
+clip block's Shift-click and the motion lanes' Command-click, whose
+check that nothing was picked a lost tap passed).
+`aClickIsHeardThoughTheMainActorIsBusyAroundIt` queues 1.2 s of
+main-actor work before a click: on the old harness the release came
+1,210 ms after the press and it timed out (fails without); it passes
+with the fix, as does every event suite by filter (88 tests). Six
+whole-suite `UI_EVENTS` runs at the fix (load 2 to 5.5) passed with
+none of F5's failures. Why the first click rather than the blade's
+wasn't shown: it is the first thing the test does after making its
+window, early in the run. The first click's wait now names what
+reached the window and how long after the press the release came.
+*Left:* `MainActorWatch` reports silences from 3 s, so the second-long
+stalls that did this went unreported; the other held-button waits in
+the event suites (drags pressed with `press`, then released after a
+wait) aren't taps and weren't seen to fail.
 
 **F24 — Deprecations.** Nine `AVMutableVideoComposition` warnings since
 the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
