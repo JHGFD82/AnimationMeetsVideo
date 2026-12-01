@@ -157,23 +157,23 @@ enum CompositionExporter {
                     // viewer, which goes on playing; an export would be
                     // written without the pan asked for, and said nothing
                     // (code-review-notes.md, F33), so it stops with why.
-                    func panLost(_ reason: String) -> Error {
-                        CompositionError.exportFailed(
-                            "The sound of \u{201C}\(info.url.lastPathComponent)\u{201D} is mono, and the stereo copy its pan needs couldn\u{2019}t be made (\(reason)). Export again, or center its pan."
-                        )
+                    // The copy is linear PCM, so it also serves sound sped
+                    // up below.
+                    audioInfo = try await Self.soundCopy(of: info, forPreview: forPreview) {
+                        try await StereoProxies.stereo(for: info)
+                    } lost: { reason in
+                        "is mono, and the stereo copy its pan needs couldn\u{2019}t be made (\(reason)). Export again, or center its pan."
                     }
-                    do {
-                        if let stereo = try await StereoProxies.stereo(for: info) {
-                            audioInfo = stereo
-                        } else if !forPreview, info.audio != nil {
-                            throw panLost("its file can\u{2019}t be looked at")
-                        }
-                    } catch is CancellationError {
-                        throw CancellationError()
-                    } catch let error as CompositionError {
-                        throw error
-                    } catch {
-                        if !forPreview { throw panLost(error.localizedDescription) }
+                } else if host.pitch != nil, placement.includesAudio, info.audio != nil, !info.audioIsLinearPCM,
+                          DecodedSoundCopies.playsFaster(placement, within: info.audioRange) {
+                    // Compressed sound sped up stalls a read of the mix
+                    // for good (F147); decoded, it doesn't. Without the copy
+                    // the viewer plays the file, as it did before; an export
+                    // would stall, so it stops with why.
+                    audioInfo = try await Self.soundCopy(of: info, forPreview: forPreview) {
+                        try await DecodedSoundCopies.decoded(for: info)
+                    } lost: { reason in
+                        "plays sped up, and the decoded copy that needs couldn\u{2019}t be made (\(reason)). Export again, or play it at its own speed."
                     }
                 }
                 if var sourceVideo = info.video, placement.includesVideo {
@@ -368,6 +368,30 @@ enum CompositionExporter {
             segments: plan.map(\.segment), cachedKeys: cachedKeys, audioTracks: audioTracks,
             unrenderedVideoComposition: unrendered
         )
+    }
+
+    /// The track info of a copy of `info`'s sound that `make` makes, which
+    /// its sound plays from: `info` itself when there is none, in the
+    /// viewer, which goes on playing the file; an export stops instead,
+    /// saying the sound of the file `lost` the copy for its reason.
+    private static func soundCopy(
+        of info: MediaTrackInfo, forPreview: Bool, make: () async throws -> MediaTrackInfo?, lost: (String) -> String
+    ) async throws -> MediaTrackInfo {
+        func failure(_ reason: String) -> Error {
+            CompositionError.exportFailed("The sound of \u{201C}\(info.url.lastPathComponent)\u{201D} \(lost(reason))")
+        }
+        let copy: MediaTrackInfo?
+        do {
+            copy = try await make()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if forPreview { return info }
+            throw failure(error.localizedDescription)
+        }
+        if let copy { return copy }
+        if !forPreview, info.audio != nil { throw failure("its file can\u{2019}t be looked at") }
+        return info
     }
 
     /// Fills a composition's sound out to `end` with silence on a track of

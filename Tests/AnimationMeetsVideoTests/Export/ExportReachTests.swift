@@ -35,6 +35,9 @@ struct ExportReachTests {
         case int16Mono44k
         /// AAC, 48 kHz stereo.
         case aac
+        /// AAC, 16 kHz stereo, as speech is often kept: sped up, it
+        /// stalled a movie export from about 11 times (F147).
+        case aac16k
         /// AC-3, 48 kHz stereo, which AVFoundation can't encode, so its
         /// silence can't be written: copied from `TestFixtures.ac3Tone`, a
         /// second of the tone, so `tone` is at most 1 and `silence` 0.
@@ -50,11 +53,17 @@ struct ExportReachTests {
         /// reference movie (`OpusFixture`).
         case opusMatroska
 
-        var rate: Double { self == .int16Mono44k ? 44_100 : 48_000 }
+        var rate: Double {
+            switch self {
+            case .int16Mono44k: 44_100
+            case .aac16k: 16_000
+            default: 48_000
+            }
+        }
         var channels: Int { self == .int16Mono44k ? 1 : 2 }
         var pathExtension: String {
             switch self {
-            case .aac, .ac3: "m4a"
+            case .aac, .aac16k, .ac3: "m4a"
             case .opusMPEG4: "mp4"
             case .opusOgg: "opus"
             case .opusMatroska: "webm"
@@ -64,7 +73,7 @@ struct ExportReachTests {
 
         var codecName: String {
             switch self {
-            case .aac: "AAC"
+            case .aac, .aac16k: "AAC"
             case .ac3: "AC-3"
             case .opus, .opusMPEG4, .opusOgg, .opusMatroska: "Opus"
             default: "PCM"
@@ -79,7 +88,7 @@ struct ExportReachTests {
             case .int16Mono44k:
                 [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels,
                  AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
-            case .aac:
+            case .aac, .aac16k:
                 [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
             case .ac3:
                 [:]
@@ -124,6 +133,11 @@ struct ExportReachTests {
         Case(name: "at half its speed, from 16-bit mono at 44.1 kHz", sounds: [Sound(tone: 1, speed: 50, file: .int16Mono44k)], heard: [0...2]),
         Case(name: "at half its speed, from AAC", sounds: [Sound(tone: 1, speed: 50, file: .aac)], heard: [0...2]),
         Case(name: "at twice its speed changing pitch, from AAC", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .aac)], heard: [0...1]),
+        // Compressed sound sped up stalled the export for good, from a
+        // speed falling with its rate (F147): these play from a decoded
+        // copy (`DecodedSoundCopies`).
+        Case(name: "at thirty-two times its speed from the start, from AAC", sounds: [Sound(tone: 64, speed: 3200, file: .aac)], heard: [0...2]),
+        Case(name: "at twelve times its speed changing pitch, from AAC at 16 kHz", sounds: [Sound(tone: 24, speed: 1200, changesPitch: true, file: .aac16k)], heard: [0...2]),
         Case(name: "at half its speed, from Opus", sounds: [Sound(tone: 1, speed: 50, file: .opus)], heard: [0...2]),
         Case(name: "at twice its speed changing pitch, from Opus", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .opus)], heard: [0...1]),
         Case(name: "at half its speed, from Opus in MPEG-4", sounds: [Sound(tone: 1, speed: 50, file: .opusMPEG4)], heard: [0...2]),
@@ -299,9 +313,15 @@ struct ExportReachTests {
     /// The frame at 48 kHz a time falls on.
     static func frame(_ seconds: Double) -> Int { Int((seconds * 48_000).rounded()) }
 
-    /// How many frames past where sound should end it may still be heard:
-    /// the boundary, not a ring-down (see `expectHolds`).
+    /// How many of its file's frames past where sound should end it may
+    /// still be heard: the boundary, not a ring-down (see `expectHolds`).
     static let boundaryFrames = 8
+
+    /// `boundaryFrames` of a file at `rate`, in frames at 48 kHz: converted
+    /// up from a slower file, the boundary spreads over more of them.
+    static func boundary(fromRate rate: Double) -> Int {
+        max(boundaryFrames, Int((Double(boundaryFrames) * 48_000 / rate).rounded(.up)))
+    }
 
     /// No mismatch, and over each range it should be heard over, sound
     /// heard from within `endTolerance` of its start to within it of its
@@ -319,11 +339,12 @@ struct ExportReachTests {
             // Nothing past the range's end but a few frames, in frames: the
             // time-pitch stage's ring-down into the silence that drains it
             // is cut there (F142), where it ran on 18 ms, or 32 ms on a
-            // busy Mac. What is left is 1 to 5 frames at the boundary
-            // (5 from a 44.1 kHz file), likely from converting after the
-            // cut, the same every export.
+            // busy Mac. What is left is 1 to 7 frames at the boundary
+            // (5 from a 44.1 kHz file, 23 from 16 kHz), likely from
+            // converting after the cut, the same every export.
             let next = test.heard.map(\.lowerBound).filter { $0 > range.upperBound }.min() ?? .infinity
-            let endFrame = Self.frame(range.upperBound) + Self.boundaryFrames, until = min(range.upperBound + 0.1, next)
+            let slowest = test.sounds.map(\.file.rate).min() ?? 48_000
+            let endFrame = Self.frame(range.upperBound) + Self.boundary(fromRate: slowest), until = min(range.upperBound + 0.1, next)
             let runOn = heard.loud.first { Self.frame($0) >= endFrame && $0 < until }
             #expect(runOn == nil, "heard at frame \(runOn.map(Self.frame) ?? 0) (\(runOn ?? 0) s), after \(range), ending at frame \(endFrame)")
         }

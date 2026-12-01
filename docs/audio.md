@@ -279,6 +279,24 @@ read could end anywhere in its last stretch, all but 60 ms of a clip at
 3.125% (F146). Playback loses nothing either way. MP3 isn't imported
 at all ([browser.md](browser.md#from-the-finder)).
 
+Sound played faster than its source from a file that isn't linear PCM
+(AAC, ALAC, Opus, AC-3, AMR...) plays from a **decoded copy** of the
+file instead (`DecodedSoundCopies`): read from the file itself, an
+export stalled for good, from a speed that falls with the file's sample
+rate, about 5.5 times at 8 kHz and 25 times at 48 kHz, changing pitch
+or keeping it (F147 in `code-review-notes.md`). Linear PCM never
+stalled, at any speed or rate tried, so any speed-up plays from the
+copy, not only those above a measured speed. The copy is the whole
+file's sound as 24-bit CAF at its own rate, with its channels and their
+layout, made once when a clip first plays it sped up and kept beside
+the stereo copies (see [Pan](#pan)), named for the file's path, size
+and modification date; a panned mono clip plays from its stereo copy,
+which is linear PCM already. Made in the viewer, it can hold up the
+timeline's first build after the speed is set by as long as decoding
+the file takes. Without it the viewer plays the file, and an export
+stops and says why rather than stall. Slowed sound and sound at its
+own speed play from the file.
+
 ## Meter
 
 The bar-chart button in the timeline's header shows a **meter** to the
