@@ -19,55 +19,112 @@ enum MixReading {
     /// whose sped-up sound stops where the read ends and is followed there
     /// by its own source at its own speed, read for as long as drains the
     /// stage and then dropped. So the read is never longer than asked for
-    /// however long the sped-up stretch runs on.
+    /// however long the sped-up stretch runs on. Where that can't be done,
+    /// it reads on past the sound and its drain instead, and says so in the
+    /// log (`Draining`).
     static func read(
         _ composed: ComposedTimeline?, curves: MixCurves?, from start: Double, duration: Double, sampleRate: Double
     ) -> (start: Double, left: [Float], right: [Float])? {
         guard let composed, let curves, !composed.audioTracks.isEmpty else { return nil }
         let end = CMTime(seconds: start + duration, preferredTimescale: 48_000)
-        let (composition, drain) = drained(composed, endingAt: end)
+        let (composition, drain, _) = drained(composed, endingAt: end)
         return read(
             composition, tracks: composition.tracks(withMediaType: .audio), audioMix: composed.audioMix(curves: curves),
             from: start, duration: duration + drain, sampleRate: sampleRate, keeping: duration
         )
     }
 
-    /// `composed`'s composition, or where a read ending at `end` would end
-    /// inside sped-up sound or less than its stage's drain after it, a
-    /// copy with that sound cut at `end` and followed by its own source,
-    /// with how many seconds past `end` to read to drain it.
-    static func drained(_ composed: ComposedTimeline, endingAt end: CMTime) -> (composition: AVComposition, drain: Double) {
-        var cuts: [(trackID: CMPersistentTrackID, source: SoundSource, from: CMTime, length: CMTime)] = []
-        for entry in composed.audioTracks {
-            guard let pitch = entry.pitch, let track = entry.track as? AVCompositionTrack else { continue }
+    /// How a read is kept from ending where its time-pitch stage isn't
+    /// drained.
+    enum Draining: Equatable, Sendable {
+        /// It doesn't end in or just after sped-up sound: read as asked.
+        case asAsked
+        /// From a copy with the sound cut where the read ends and followed
+        /// by its own source.
+        case cut
+        /// A source to cut with wasn't found, or the cut failed: read on to
+        /// the end of each such track, past its sound and the drain that
+        /// follows it (`RetimedSoundFlush`), which costs the rest of the
+        /// stretch.
+        case readOn
+        /// Neither could be done, a track having nothing after its sound:
+        /// read as asked, which may stall.
+        case undrained
+    }
+
+    /// A sped-up stretch a read ending at `end` ends inside, or less than
+    /// its stage's drain after: where it can stall.
+    private struct Ending {
+        var entry: ComposedAudioTrack
+        var track: AVCompositionTrack
+        var segment: AVCompositionTrackSegment
+        var drain: CMTime
+    }
+
+    private static func endings(of composed: ComposedTimeline, at end: CMTime) -> [Ending] {
+        composed.audioTracks.compactMap { entry in
+            guard let pitch = entry.pitch, let track = entry.track as? AVCompositionTrack else { return nil }
             let drain = RetimedSoundFlush.drain(for: pitch)
-            for segment in track.segments where !segment.isEmpty {
-                let target = segment.timeMapping.target, source = segment.timeMapping.source
-                guard target.duration < source.duration, target.start < end,
-                      end <= CMTimeAdd(CMTimeRangeGetEnd(target), drain),
-                      let own = entry.sources.first(where: { $0.plays(segment) })
-                else { continue }
-                cuts.append((track.trackID, own, source.start, CMTimeMinimum(drain, source.duration)))
-                break
+            let segment = track.segments.first { segment in
+                let target = segment.timeMapping.target
+                return !segment.isEmpty && target.duration < segment.timeMapping.source.duration
+                    && target.start < end && end <= CMTimeAdd(CMTimeRangeGetEnd(target), drain)
             }
+            return segment.map { Ending(entry: entry, track: track, segment: $0, drain: drain) }
         }
-        guard !cuts.isEmpty, let copy = composed.composition.mutableCopy() as? AVMutableComposition else {
-            return (composed.composition, 0)
+    }
+
+    /// `composed`'s composition as a read ending at `end` should read it,
+    /// with how many seconds past `end` to read and how it is drained.
+    static func drained(_ composed: ComposedTimeline, endingAt end: CMTime) -> (composition: AVComposition, drain: Double, how: Draining) {
+        let ends = endings(of: composed, at: end)
+        guard !ends.isEmpty else { return (composed.composition, 0, .asAsked) }
+        if let (copy, drain) = cut(composed, at: end, ends) { return (copy, drain, .cut) }        // Read on to where each such track ends, past its sound and its
+        // drain, and again from there should that end in another's.
+        var readTo = end
+        var pending = ends
+        for _ in 0..<composed.audioTracks.count + 1 {
+            guard !pending.isEmpty else {
+                NSLog("Reading the mix: no source to drain sped-up sound with at %.3f s; read on to %.3f s", end.seconds, readTo.seconds)
+                return (composed.composition, CMTimeSubtract(readTo, end).seconds, .readOn)
+            }
+            for ending in pending {
+                guard ending.entry.soundEnd != nil else {
+                    NSLog("Reading the mix: sped-up sound at %.3f s has nothing after it to drain it; reading as asked", end.seconds)
+                    return (composed.composition, 0, .undrained)
+                }
+                readTo = CMTimeMaximum(readTo, CMTimeRangeGetEnd(ending.track.timeRange))
+            }
+            readTo = CMTimeMinimum(readTo, composed.composition.duration)
+            pending = readTo < composed.composition.duration ? endings(of: composed, at: readTo) : []
         }
+        NSLog("Reading the mix: couldn't read past sped-up sound from %.3f s; reading as asked", end.seconds)
+        return (composed.composition, 0, .undrained)
+    }
+
+    /// A copy of `composed`'s composition with each of `ends`' sound cut at
+    /// `end` and followed there by its own source at its own speed, with
+    /// how many seconds of that to read; nil when a source isn't found or
+    /// can't be inserted.
+    private static func cut(_ composed: ComposedTimeline, at end: CMTime, _ ends: [Ending]) -> (AVComposition, Double)? {
+        guard let copy = composed.composition.mutableCopy() as? AVMutableComposition else { return nil }
         var drain = CMTime.zero
-        for cut in cuts {
-            guard let track = copy.tracks.first(where: { $0.trackID == cut.trackID }) else { continue }
+        for ending in ends {
+            guard let own = ending.entry.sources.first(where: { $0.plays(ending.segment) }),
+                  let track = copy.tracks.first(where: { $0.trackID == ending.track.trackID })
+            else { return nil }
+            let source = ending.segment.timeMapping.source
+            let length = CMTimeMinimum(ending.drain, source.duration)
             let trackEnd = CMTimeRangeGetEnd(track.timeRange)
             if trackEnd > end { track.removeTimeRange(CMTimeRange(start: end, end: trackEnd)) }
             do {
-                try withExtendedLifetime(cut.source.asset) {
-                    try track.insertTimeRange(CMTimeRange(start: cut.from, duration: cut.length), of: cut.source.track, at: end)
+                try withExtendedLifetime(own.asset) {
+                    try track.insertTimeRange(CMTimeRange(start: source.start, duration: length), of: own.track, at: end)
                 }
-                drain = CMTimeMaximum(drain, cut.length)
             } catch {
-                // Not drained: read as asked, as before.
-                return (composed.composition, 0)
+                return nil
             }
+            drain = CMTimeMaximum(drain, length)
         }
         return (copy, drain.seconds)
     }
