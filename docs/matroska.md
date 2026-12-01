@@ -2,9 +2,11 @@
 
 Status: **implemented**: MKV files (and other Matroska files, such as
 `.mka` sound, when their codecs are usable) import like any other media.
-WebM files are read too, but WebM allows only VP8, VP9 or AV1 video and
-Vorbis or Opus sound, none of which is usable yet, so they are refused.
-FLAC files need nothing: AVFoundation reads them already.
+WebM files are read too. WebM allows only VP8, VP9 or AV1 video, none of
+which is usable yet, and Vorbis or Opus sound, of which Opus is: a WebM
+with Opus sound imports as its sound alone, and one with only Vorbis is
+refused. FLAC files and Opus in Ogg (`.opus`, `.ogg`), CAF or MPEG-4 need
+nothing: AVFoundation reads them already.
 
 AVFoundation can't open Matroska files, and everything in the app that
 reads media (the browser, the viewer, waveforms, analysis, compositions,
@@ -38,10 +40,15 @@ QuickTime, and keeps the decoder configuration (`avcC`, `hvcC`) as the
 track's private data, so the bytes need no change. The movie refers to the
 MKV by absolute URL; a moved file needs a new movie, which is cheap.
 
-Tracks used: the first H.264 or HEVC video track and the first AAC, FLAC
-or PCM sound track. Tracks with content encodings (compression,
+Opus keeps its OpusHead as the track's private data, which is the magic
+cookie Core Audio's Opus decoder takes, so Opus packets need no change
+either.
+
+Tracks used: the first H.264 or HEVC video track and the first AAC, FLAC,
+Opus or PCM sound track. Tracks with content encodings (compression,
 encryption, header stripping) can't be referenced and are skipped; a file
-with nothing usable is refused with `MatroskaError.unsupported`.
+with nothing usable is refused with `MatroskaError.unsupported`. A file
+whose video can't be used but whose sound can imports as its sound.
 
 ### Timing
 
@@ -55,8 +62,11 @@ with nothing usable is refused with `MatroskaError.unsupported`.
   rate times 1000 so a track that starts between frames keeps its start.
   Other tracks keep the file's millisecond times (variable frame rate).
 - **Sound** is timed by counting samples from the first block (1024 per
-  AAC packet, each FLAC frame's header for FLAC), not by the blocks'
-  rounded times.
+  AAC packet, each FLAC frame's header for FLAC, each Opus packet's first
+  byte, its TOC, for Opus), not by the blocks' rounded times. Opus is
+  timed at 48 kHz, the rate it is always decoded at, whatever rate the
+  file says it was made from. A packet whose TOC says more than it holds
+  makes the file malformed.
 - **AAC priming.** Core Media drops 2112 samples from the start of AAC
   media whatever the file says, but ffmpeg's encoder primes by 1024 (and
   says so in CodecDelay), and mkvmerge keeps the priming as sound and
@@ -64,6 +74,15 @@ with nothing usable is refused with `MatroskaError.unsupported`.
   first block's time after CodecDelay is dropped, so the track is moved by
   what Core Media skipped minus the file's own priming. Without this, sound
   from ffmpeg was 22.6 ms early.
+- **Opus priming and padding.** Opus's encoders prime by 312 samples (its
+  pre-skip), which ffmpeg and mkvmerge both say in CodecDelay, with the
+  first block at 0. Core Media drops none of it, and the track can't be
+  moved earlier than the file starts, so what Core Media leaves of the
+  priming is left out of the track's media instead. ffmpeg also says how
+  much of the last packet is the encoder's padding (648 samples from
+  libopus and Core Audio alike) in that block's DiscardPadding, which is
+  cut from the media's end. With both, a one-second file reads as 48,000
+  samples, from its first.
 
 ## What the spike showed
 
@@ -76,7 +95,11 @@ from Apple's own encoders:
   export: everything the app does with media.
 - Decoded frames are identical to the source's, at the right times.
 - Sound and picture line up to within the file's millisecond times, for
-  ffmpeg's and mkvmerge's ways of handling AAC priming and for FLAC.
+  ffmpeg's and mkvmerge's ways of handling AAC priming and for FLAC and
+  Opus.
+- Opus from ffmpeg (MKV and WebM) and mkvmerge decodes from its first
+  sample to its last, as Ogg Opus read by AVFoundation does (measured
+  2026-11-30).
 - An hour of 29.97 fps video with FLAC sound (108,000 frames and 37,800 packets)
   scans in under half a second and writes a 2 MB movie in about as long;
   exact-frame seeks anywhere take under 0.1 s.
@@ -86,8 +109,10 @@ from Apple's own encoders:
 - **Import.** `MediaImporter.importClip` tells Matroska files by their
   first bytes, not their name, and reads them through their reference
   movie, made first. Import…, dragging from the Finder, replacing a file and
-  opening a project all go through it. A file with nothing usable (VP9,
-  Vorbis) is refused with the reason.
+  opening a project all go through it. A file with nothing usable (VP9
+  with Vorbis) is refused with the reason; one with only its sound usable
+  (VP9 with Opus, as most WebM is) imports as sound, without saying the
+  picture was left out.
 - **The clip keeps the MKV.** Its URL, `FileStamp`, reference data,
   replacement and copying into `Media/` are all of the MKV; only opening it
   goes elsewhere. `MediaFile` gives everything that reads footage (the
@@ -106,8 +131,22 @@ from Apple's own encoders:
 
 ## Not yet done
 
-- **More codecs.** Opus (`dOps`, with its pre-skip as CodecDelay) and AC-3
-  are decodable by Core Audio; Vorbis and VP9/AV1 aren't, and are refused.
+- **More codecs.** AC-3 is decodable by Core Audio; Vorbis and VP9/AV1
+  aren't, and are refused.
+- **Sound slowed far, through the movie, drops out.** Seen 2026-11-30,
+  not yet looked into: an audio-only MKV's sound at an eighth of its
+  speed, exported, went nearly silent for 0.2 to 0.4 s of the timeline a
+  few tenths of a second in, in some exports and not others (AAC in 3 of
+  4 mix exports; Opus in 2 of 4 movie exports), the same shape each
+  time. The same sound in Ogg or MPEG-4, read by AVFoundation, didn't.
+  One difference: the movie gives the reader a packet a buffer, where
+  AVFoundation's own readers give several.
+- **Opus beyond stereo, and its pre-roll.** Untested: surround Opus
+  (channel mapping 1) goes to Core Audio with its OpusHead's mapping but
+  no channel layout; and the movie doesn't carry the file's SeekPreRoll
+  (80 ms), which a decoder starting partway through is meant to decode
+  and throw away first. DiscardPadding is honored only on the last
+  block.
 - **Color.** Carrying the track's Colour element (primaries, transfer,
   matrix, range, HDR metadata) into the format description; until then an
   MKV's color comes from its H.264 or HEVC stream's own signaling.

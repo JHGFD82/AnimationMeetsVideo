@@ -5,8 +5,8 @@ import Foundation
 /// A QuickTime movie whose samples are the frames of a Matroska file,
 /// referenced where they sit in it rather than copied: the movie holds
 /// only the index, so AVFoundation can play, read and compose the file's
-/// H.264, HEVC, AAC, FLAC and PCM tracks for a few megabytes of disk (see
-/// docs/matroska.md).
+/// H.264, HEVC, AAC, FLAC, Opus and PCM tracks for a few megabytes of
+/// disk (see docs/matroska.md).
 ///
 /// Each frame becomes a sample buffer that carries no data, only the
 /// file's URL and the frame's byte offset; a movie track appending one
@@ -20,7 +20,7 @@ enum MatroskaReferenceMovie {
         index: MatroskaIndex, source: URL, to destination: URL, progress: (Double) -> Void = { _ in }
     ) throws {
         guard index.tracks.contains(where: isUsable) else {
-            throw MatroskaError.unsupported("it has no H.264, HEVC, AAC, FLAC or PCM track")
+            throw MatroskaError.unsupported("it has no H.264, HEVC, AAC, FLAC, Opus or PCM track")
         }
         let bytes = try Data(contentsOf: source, options: .alwaysMapped)
         let plans = try usableTracks(in: index, bytes: bytes)
@@ -56,6 +56,9 @@ enum MatroskaReferenceMovie {
         /// How much decoded sound at the start isn't part of it (the
         /// encoder's priming), in the track's timescale.
         var priming: Int64 = 0
+        /// How much decoded sound at the end isn't part of it (the
+        /// encoder's padding of its last packet), in the track's timescale.
+        var padding: Int64 = 0
 
         struct Sample {
             var offset: Int
@@ -106,6 +109,7 @@ enum MatroskaReferenceMovie {
         case "A_AAC", "A_AAC/MPEG4/LC", "A_AAC/MPEG2/LC": kAudioFormatMPEG4AAC
         case "A_FLAC": kAudioFormatFLAC
         case "A_PCM/INT/LIT": kAudioFormatLinearPCM
+        case "A_OPUS": kAudioFormatOpus
         default: nil
         }
     }
@@ -234,7 +238,10 @@ enum MatroskaReferenceMovie {
         guard let formatID = audioCodec(track), track.sampleRate > 0 else {
             throw MatroskaError.unsupported("its sound's format can't be read")
         }
-        let rate = track.sampleRate
+        // Opus is always decoded at 48 kHz, and its packets' lengths are
+        // counted at that rate, whatever rate the file says it was made
+        // from.
+        let rate = formatID == kAudioFormatOpus ? OpusPacket.sampleRate : track.sampleRate
         // The rate is the track's timescale, so it must be a whole number of
         // samples a second that one can hold (not infinite or enormous).
         guard rate.isFinite, let timescale = CMTimeScale(exactly: rate.rounded()), timescale > 0 else {
@@ -248,7 +255,7 @@ enum MatroskaReferenceMovie {
         description.mFormatID = formatID
         description.mChannelsPerFrame = channels
         var cookie: Data?
-        let packetFrames: (Data.SubSequence) -> Int64
+        let packetFrames: (Data.SubSequence) throws -> Int64
 
         switch formatID {
         case kAudioFormatMPEG4AAC:
@@ -264,6 +271,22 @@ enum MatroskaReferenceMovie {
             description.mFramesPerPacket = flac.minimumBlockSize == flac.maximumBlockSize ? UInt32(flac.maximumBlockSize) : 0
             cookie = flac.cookie
             packetFrames = { frame in Int64(FLACConfiguration.blockSize(of: frame) ?? Int(flac.maximumBlockSize)) }
+        case kAudioFormatOpus:
+            // Matroska keeps the stream's OpusHead as the private data,
+            // which is the magic cookie Core Audio's Opus decoder takes.
+            guard let head = track.codecPrivate, let channelCount = OpusPacket.channelCount(inHead: head) else {
+                throw MatroskaError.unsupported("its Opus sound has no configuration")
+            }
+            description.mChannelsPerFrame = channelCount
+            // Packets last 2.5 to 120 ms each, as each one's first byte says.
+            description.mFramesPerPacket = 0
+            cookie = head
+            packetFrames = { frame in
+                guard let samples = OpusPacket.samples(in: frame) else {
+                    throw MatroskaError.malformed("an Opus packet's length can't be read")
+                }
+                return samples
+            }
         default:
             // A frame of every channel's sample, which each packet's
             // length is divided by, so it can't be nothing or overflow.
@@ -310,7 +333,7 @@ enum MatroskaReferenceMovie {
             if isPCM, frame.size % Int(description.mBytesPerFrame) != 0 {
                 throw MatroskaError.malformed("a sound block holds part of a sample")
             }
-            let frames = max(packetFrames(bytes[frame.offset..<(frame.offset + frame.size)]), 1)
+            let frames = max(try packetFrames(bytes[frame.offset..<(frame.offset + frame.size)]), 1)
             samples.append(.init(
                 offset: frame.offset, size: isPCM ? Int(description.mBytesPerFrame) : frame.size,
                 count: isPCM ? Int(frames) : 1,
@@ -324,9 +347,13 @@ enum MatroskaReferenceMovie {
         // Core Media takes AAC without a say to be primed by 2112 samples,
         // more than many encoders' 1024, so it is always said.
         let priming = try checkedTime(Double(track.codecDelay) * rate / 1e9)
+        // Padding said on the last block, no more than its packet holds:
+        // said anywhere else, or at the start (below zero), it is ignored.
+        let lastPacket = samples.last.map { $0.duration * Int64($0.count) } ?? 0
+        let said = try checkedTime(Double(max(track.frames.last?.discardPadding ?? 0, 0)) * rate / 1e9)
         return TrackPlan(
             kind: .audio, format: format, timescale: timescale, samples: samples,
-            start: CMTime(value: start, timescale: timescale), priming: priming
+            start: CMTime(value: start, timescale: timescale), priming: priming, padding: max(min(said, lastPacket - 1), 0)
         )
     }
 
@@ -363,14 +390,22 @@ enum MatroskaReferenceMovie {
         // shows the next sample where the media was placed. A trial track of
         // the first few samples shows how much, since making the whole track
         // only to make it again takes seconds for hours of sound. When that
-        // isn't the file's own priming, the track is moved by the
-        // difference, so each sample is heard when the file has it.
+        // is more than the file's own priming, the track is moved later by
+        // the difference, so each sample is heard when the file has it.
+        // When it is less (Opus, whose pre-skip Core Media doesn't drop),
+        // the rest of the priming is left out of the track's media instead,
+        // since moving the track earlier would start it before the file.
         var trial = plan
         trial.samples = Array(plan.samples.prefix(trialSampleCount))
+        trial.padding = 0
         let (trialTrack, skipped) = try addTrack(trial, to: movie, source: source, at: trackStart)
         movie.removeTrack(trialTrack)
         let correction = CMTimeSubtract(skipped, CMTime(value: plan.priming, timescale: plan.timescale))
-        _ = try addTrack(plan, to: movie, source: source, at: CMTimeAdd(trackStart, correction), appended: appended)
+        if correction >= .zero {
+            _ = try addTrack(plan, to: movie, source: source, at: CMTimeAdd(trackStart, correction), appended: appended)
+        } else {
+            _ = try addTrack(plan, to: movie, source: source, at: trackStart, dropping: CMTimeAbsoluteValue(correction), appended: appended)
+        }
     }
 
     /// Enough samples to cover any priming Core Media skips (AAC's 2112
@@ -380,12 +415,13 @@ enum MatroskaReferenceMovie {
     /// How many samples go in between progress reports.
     private static let reportInterval = 4096
 
-    /// Adds the plan's track with its media placed from `trackStart`, and
-    /// returns it with how much of the media's start Core Media skipped.
-    /// `appended` is told how many samples went in, every few thousand.
+    /// Adds the plan's track with its media placed from `trackStart`, less
+    /// `dropping` of the media's start, and returns it with how much of the
+    /// media's start Core Media skipped. `appended` is told how many
+    /// samples went in, every few thousand.
     private static func addTrack(
         _ plan: TrackPlan, to movie: AVMutableMovie, source: URL, at trackStart: CMTime,
-        appended: (Int) -> Void = { _ in }
+        dropping: CMTime = .zero, appended: (Int) -> Void = { _ in }
     ) throws -> (AVMutableMovieTrack, skipped: CMTime) {
         let mediaType: AVMediaType = plan.kind == .video ? .video : .audio
         guard let track = movie.addMutableTrack(withMediaType: mediaType, copySettingsFrom: nil) else {
@@ -410,11 +446,14 @@ enum MatroskaReferenceMovie {
         guard let first = plan.samples.map(\.presentationTime).min(),
               let last = plan.samples.map({ $0.presentationTime + $0.duration * Int64($0.count) }).max()
         else { return (track, .zero) }
-        let mediaRange = CMTimeRange(
+        let whole = CMTimeRange(
             start: CMTime(value: first + shift, timescale: plan.timescale),
-            duration: CMTime(value: last - first, timescale: plan.timescale)
+            duration: CMTime(value: last - plan.padding - first, timescale: plan.timescale)
         )
-        guard track.insertMediaTimeRange(mediaRange, into: CMTimeRange(start: trackStart, duration: mediaRange.duration)) else {
+        let mediaRange = CMTimeRange(start: CMTimeAdd(whole.start, dropping), end: CMTimeRangeGetEnd(whole))
+        guard mediaRange.duration > .zero,
+              track.insertMediaTimeRange(mediaRange, into: CMTimeRange(start: trackStart, duration: mediaRange.duration))
+        else {
             throw MatroskaError.unsupported("a track's frames couldn't be placed")
         }
         let shown = track.segments.first { !$0.isEmpty }?.timeMapping.source.start
@@ -529,6 +568,56 @@ struct FLACConfiguration {
             return code == 6 ? Int(bytes[at]) + 1 : (Int(bytes[at]) << 8 | Int(bytes[at + 1])) + 1
         default: return nil
         }
+    }
+}
+
+/// What an Opus stream's packets and header say (RFC 6716 and RFC 7845).
+enum OpusPacket {
+    /// The rate Opus is decoded at, and its lengths counted in.
+    static let sampleRate = 48_000.0
+
+    /// How many samples at 48 kHz a packet holds, from its first byte (the
+    /// TOC: its configuration gives each frame's length, its last two bits
+    /// how many frames there are, and for an arbitrary number, the second
+    /// byte); nil when the packet can't hold what it says, or says more
+    /// than the 120 ms a packet may.
+    static func samples(in packet: Data.SubSequence) -> Int64? {
+        guard let toc = packet.first else { return nil }
+        let configuration = Int(toc >> 3)
+        let frameLength: Int64 = switch configuration {
+        // SILK: 10, 20, 40 or 60 ms.
+        case 0...11: [480, 960, 1_920, 2_880][configuration % 4]
+        // Hybrid: 10 or 20 ms.
+        case 12...15: [480, 960][configuration % 2]
+        // CELT: 2.5, 5, 10 or 20 ms.
+        default: [120, 240, 480, 960][configuration % 4]
+        }
+        let frames: Int64
+        switch toc & 0x03 {
+        case 0: frames = 1
+        case 1, 2: frames = 2
+        default:
+            guard packet.count >= 2 else { return nil }
+            frames = Int64(packet[packet.startIndex + 1] & 0x3F)
+        }
+        let samples = frames * frameLength
+        guard frames > 0, samples <= 5_760 else { return nil }
+        return samples
+    }
+
+    /// The channel count of an OpusHead ("OpusHead", then its version,
+    /// channel count, pre-skip, input rate, gain and channel mapping); nil
+    /// when it isn't one a decoder takes: a version past 0.x (1.0 would be
+    /// another format), no channels, or a mapping other than the default
+    /// without its table of every channel.
+    static func channelCount(inHead head: Data) -> UInt32? {
+        let bytes = [UInt8](head.prefix(21 + 255))
+        guard bytes.count >= 19, bytes[0..<8].elementsEqual("OpusHead".utf8), bytes[8] >> 4 == 0, bytes[9] > 0 else {
+            return nil
+        }
+        let channels = Int(bytes[9])
+        guard bytes[18] == 0 || bytes.count >= 21 + channels else { return nil }
+        return UInt32(channels)
     }
 }
 
