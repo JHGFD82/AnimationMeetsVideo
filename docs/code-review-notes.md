@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F148 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F148, F149, F150 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -301,6 +301,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
 | F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | fixed (trade-off: a decoded copy of the whole file, made on first use) | `15254e41` · fails without (`ExportReachTests`, 3,200% from AAC, movie; `SpedUpPlaybackTests`, silent in the viewer), `DecodedSoundCopiesTests` | blocking |
 | F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | open | | nonblocking |
+| F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
+| F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | open | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -2404,7 +2406,8 @@ main checkout's `build/f147-apple-report/`, the Feedback text, the
 repro with its tones, every run's log and a `sample` of a stalled read
 and export (every media thread waiting, none running). *Next (the
 owner):* take the `sudo spindump` during a stall that its README gives,
-and file it with F131's and F145's.
+and file it with F131's and F145's. Changing pitch, playback also
+starts late, from PCM as much (F149).
 
 **F148 — A test run that hangs before any test has finished is never
 stopped.** *Expected:* `scripts/run-tests.sh` samples and stops a run
@@ -2422,6 +2425,46 @@ hides a hang the script exists to catch, in the tests' tooling only.
 growth, and have the test process's output written as it comes
 (line-buffered, or a pseudo-terminal); a run of a test that waits for
 good, stopped within `STALL_SECONDS` with its sample kept.
+
+**F149 — Playing from a clip sped up changing its pitch starts late,
+about 0.1 s for each times its speed.** *Expected:* play starts as
+promptly as at the clip's own speed. *Observed (reproduced, 2026-12-01,
+while trying F147's playback):* the viewer's composition
+(`forPreview: true`, with its taps and mix) through an `AVPlayer`
+seeked to a clip's start and played: the clock first moved after
+0.35 s at the clip's own speed and 0.23 s at 32× keeping pitch, but
+changing pitch (`.varispeed`) after 0.52 s at 4×, 1.69 s at 16× and
+3.24 s at 32×, from 32-bit float or AAC alike. The
+bare repro (`scripts/retimed-stall-repro.swift`, `play algo=varispeed`)
+shows the same from 16-bit PCM and AAC, with the algorithm set on the
+mix's input parameters alone, as the app sets it: so it is Varispeed's
+and not the file's or the app's. Once moving, the sound is whole.
+Severity 4: pressing play over such a clip, the viewer seems not to
+respond for up to some 3 s. Not tried in the running app, whose own
+start (`ViewerPipeline`'s swap and preroll) may hide or add to it.
+*Next:* time play's start in the running app over a clip changing pitch
+at 4×, 16× and 32×; if it shows, try prerolling the item, or reading
+such a clip's sound from a copy already retimed.
+
+**F150 — A commit goes through untested when the commit hook's run ends
+without a verdict.** *Expected:* a commit that touches Swift is made
+only after `scripts/run-tests.sh` passes (`.claude/hooks/check-before-commit.sh`,
+whose exit 2 blocks it). *Observed (reproduced once, 2026-12-01, the
+commit of F147's playback test, `d86970fc`):* the hook's run started at
+07:43:56; its log (`build/test-logs/run-20261201-074356.log` in that
+worktree) ends mid-line with no summary at 07:55:31, the second the
+commit was made. Inside it, `MainActorWatch` jumped from 3 s straight
+to 117 s and later to 436 s with no steps between, as if the whole
+process had been held, and the player and analysis suites waiting on
+it timed out. The same tree's next run, by hand, passed whole (3,014
+tests in 125 s, `run-20261201-075624`). So a hook stopped before it
+answers, by its 300 s `timeout` in `.claude/settings.json` (shorter
+than a slow build and run) or otherwise, counts as a pass. Severity 3:
+the check meant to keep failing commits out can be skipped without a
+word, in the tooling only. *Next:* have the hook bound its own run
+under the settings' timeout (`run-tests.sh` with a deadline) and exit 2
+with the log's path when it runs out, and raise the timeout to fit a
+cold build and a run; then a commit whose run is made to hang, blocked.
 
 ## Fixed findings: detail
 
