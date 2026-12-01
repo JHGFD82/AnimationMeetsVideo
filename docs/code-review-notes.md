@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F148, F149, F150 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F149 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -300,9 +300,10 @@ From the plan's checkpoint, with the findings each part covers.
 | F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | open | | nonblocking |
 | F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
 | F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | fixed (trade-off: a decoded copy of the whole file, made on first use) | `15254e41` · fails without (`ExportReachTests`, 3,200% from AAC, movie; `SpedUpPlaybackTests`, silent in the viewer), `DecodedSoundCopiesTests` | blocking |
-| F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | open | | nonblocking |
+| F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | fixed | `bd8547a1` · fails without (`RunnerHangProbe`: the old runner still going at 90 s, no test in its log) | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
-| F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | open | | nonblocking |
+| F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | fixed (residual: a sleep past the hook's timeout, F151) | `9ad8a96b`, `576b084e`, `2748845e` · tried by hand (`RunnerHangProbe` past a 60 s deadline, TERM and KILL to the hook, a normal pass) | nonblocking |
+| F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | accepted risk (owner, 2026-12-01: no further hooks; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -2411,8 +2412,8 @@ export a long AAC clip sped past 25×, and seek playback into the
 stretch, noting how long the first build waits for the copy. Changing
 pitch, playback also starts late, from PCM as much (F149).
 
-**F148 — A test run that hangs before any test has finished is never
-stopped.** *Expected:* `scripts/run-tests.sh` samples and stops a run
+**F148 — *(fixed in `bd8547a1`)* A test run that hangs before any
+test has finished is never stopped.** *Expected:* `scripts/run-tests.sh` samples and stops a run
 with no test finishing for `STALL_SECONDS`. *Observed (reproduced,
 2026-12-01):* `STALL_SECONDS=40 scripts/run-tests.sh --filter
 ExportReachTests`, with F147's copy switched off so a movie export
@@ -2427,7 +2428,21 @@ hides a hang the script exists to catch, in the tests' tooling only.
 growth, and have the test process's output written as it comes
 (line-buffered, or a pseudo-terminal); a run of a test that waits for
 good, stopped within `STALL_SECONDS` with its sample kept. Take it with
-F150, whose hook runs the same script.
+F150, whose hook runs the same script. *Fixed:* the run goes through a
+pseudo-terminal (`script -q /dev/null`, with `NO_COLOR` and
+`TERM=dumb`), so the build's and the tests' output reaches the log line
+by line; and before the first test finishes, quiet is time since the
+log last gained a line, held to `FIRST_STALL_SECONDS` (300 s by
+default, for a long build step), the main actor's watch's lines not
+counting, since its reports would keep a hung run going. After it, the
+rule stays no test finishing for `STALL_SECONDS`. Quiet is wall-clock
+time, so a run across the Mac's sleep is likely stopped on waking.
+*Tested:* `RunnerHangProbe` (gated by `RUNNER_HANG`), a test that never
+ends: alone, with `FIRST_STALL_SECONDS=20`, the run was sampled and
+stopped in 42 s, the build included; beside a test that passes at once,
+`STALL_SECONDS=20` stopped it in 47 s with the pass in its log, where
+the previous script still ran after 90 s with only the build's output
+logged. No test process was left either time.
 
 **F149 — Playing from a clip sped up changing its pitch starts late,
 about 0.1 s for each times its speed.** *Expected:* play starts as
@@ -2449,7 +2464,8 @@ start (`ViewerPipeline`'s swap and preroll) may hide or add to it.
 at 4×, 16× and 32×; if it shows, try prerolling the item, or reading
 such a clip's sound from a copy already retimed.
 
-**F150 — A commit goes through untested when the commit hook's run ends
+**F150 — *(fixed in `9ad8a96b`, `576b084e` and `2748845e`, residual:
+F151)* A commit goes through untested when the commit hook's run ends
 without a verdict.** *Expected:* a commit that touches Swift is made
 only after `scripts/run-tests.sh` passes (`.claude/hooks/check-before-commit.sh`,
 whose exit 2 blocks it). *Observed (reproduced once, 2026-12-01, the
@@ -2468,7 +2484,56 @@ word, in the tooling only. *Next:* have the hook bound its own run
 under the settings' timeout (`run-tests.sh` with a deadline) and exit 2
 with the log's path when it runs out, and raise the timeout to fit a
 cold build and a run; then a commit whose run is made to hang, blocked.
-With F148, whose watchdog the hook's run relies on.
+With F148, whose watchdog the hook's run relies on. *Cause:* the Mac's
+sleep. Its power log (`pmset -g log`) has the run start at 07:43:56 in
+a dark wake from Deep Idle, a `caffeinate` assertion having ended at
+07:43:25, and the Mac asleep 07:44:10 to 07:44:45, 07:45:30 to 07:47:28
+(118 s: the watch's 3 s to 117 s) and 07:48:14 to 07:55:31 (437 s: its
+436 s), when a keypress woke it, the second the log ends. So the hook's
+300 s timeout, counting the time asleep, ran out during the sleep and
+fired on waking, and Claude Code let the commit go ahead. *Fixed:* the
+hook runs the build and the tests in the background and stops them
+itself at `AMV_COMMIT_DEADLINE` (540 s from its start), exit 2 with the
+log's path; it passes a commit only on `run-tests.sh`'s `PASS`, written
+into `AMV_VERDICT_FILE`, with a zero status, so a run stopped, cut short
+or ended any other way blocks; `run-tests.sh` stops its run on TERM, HUP
+or INT and when its caller has gone, so no test process outlives a
+killed hook (`9ad8a96b`). The hook holds `caffeinate -i -s` while it
+works (`576b084e`), and the settings' timeout is 1800 s, far past the
+deadline, since both fire as the Mac wakes: a sleep ending between them
+is a block, not a race (`2748845e`). *Tried:* with `RunnerHangProbe` in
+the whole suite, a 60 s deadline blocked with exit 2 at 65 s; TERM and
+KILL sent to the hook mid-run left no test process after 4 to 5 s, the
+KILL's run logging that its caller had gone; a normal run passed 3,016
+tests and exited 0 in 140 s; `caffeinate`'s assertions are held while
+the hook runs and gone after. Not tried against a real sleep, nor
+through Claude Code's own timeout. A sleep past 1800 s, with the lid
+closed on battery where `caffeinate` doesn't hold, is F151.
+
+**F151 — A commit can still go through untested when the Mac sleeps
+past the commit hook's timeout.** *Expected:* as F150's. *Observed
+(suspected, from F150's power log, 2026-12-01):* Claude Code's hook
+timer counts time asleep and fires as the Mac wakes, as the hook's own
+deadline does, so a sleep that ends past both, 1800 s after the hook
+started, is a race the hook can lose, and a hook stopped by the timeout
+lets the commit through. `caffeinate -i -s` keeps the Mac from idle
+sleep and, on AC power, from system sleep while the hook runs, but not
+a closed lid on battery. Severity 3, as F150's, made rarer. *Decided
+(the owner, 2026-12-01):* no further hooks, so not the git `pre-commit`
+hook first proposed (refusing a commit without a recorded `PASS` for
+its tree). Instead `run-tests.sh` itself holds `caffeinate -i -s` for
+every run, by hand, in CI or from the hook, and when the Mac sleeps all
+the same (`sysctl kern.sleeptime` changed during the run) a run that
+didn't pass is stopped and started again with its own log, up to
+`SLEEP_RESTARTS` (3) times, the sleep checked before the stall so a
+wake isn't taken for a hang. *Tried:* with `SLEEP_MARK_FILE` standing
+in for the sysctl and `SLEEP_RESTARTS=1`, a run whose mark changed was
+restarted, and a second change failed it saying the Mac had slept,
+nothing left running; the whole suite passed through it (3,016 tests).
+Not tried against a real sleep, nor whether a dark wake's maintenance
+sleep moves `kern.sleeptime`. What is left is accepted: the restart
+keeps a run's result honest, but a sleep ending past the hook's 1800 s
+timeout still lets Claude Code's timer fire first on waking.
 
 ## Fixed findings: detail
 

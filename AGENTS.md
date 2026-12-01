@@ -53,8 +53,17 @@ Follow Google's change-description conventions for every commit.
   `MIN_TESTS` tests at least and every suite in `REQUIRED_SUITES`
   having run, rather than on the exit status, which once said 0 for a
   run that ended early; a run with no test finishing for
-  `STALL_SECONDS` is sampled and stopped. Logs go to `build/test-logs`.
-  The pre-commit hook runs the suite through it, and refuses new
+  `STALL_SECONDS`, or, before the first has, nothing written for
+  `FIRST_STALL_SECONDS`, is sampled and stopped (`RUNNER_HANG=1` runs
+  `RunnerHangProbe`, a test that never ends, to try it). It keeps the
+  Mac awake (`caffeinate`), and a run the Mac slept through anyway
+  that didn't pass is started again, up to `SLEEP_RESTARTS` (3) times.
+  Logs go to `build/test-logs`.
+  The pre-commit hook runs the build and the suite through it within
+  its own deadline (`AMV_COMMIT_DEADLINE`, 540 s, well under the
+  hook's 1800 s `timeout`, past which a hook's silence lets the commit
+  through), keeps the Mac awake meanwhile, passes a commit only on the runner's `PASS` in
+  `AMV_VERDICT_FILE` (F150), and refuses new
   `Task.sleep` lines in tests (wait on a condition with `waitUntil`, or
   mark a wait that is meant to be real time `// real time: <why>`) and
   any test posting to the app's event queue, which ends the test

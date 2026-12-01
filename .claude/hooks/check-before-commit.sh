@@ -53,19 +53,85 @@ fi
 
 plain() { sed $'s/\x1b\\[[0-9;]*m//g'; }
 
-if ! out=$(swift build 2>&1 | plain; exit "${PIPESTATUS[0]}"); then
+# The hook's own deadline for the build and the tests together, under the
+# `timeout` in .claude/settings.json (1800 s): a hook stopped at that
+# timeout gives no answer, and the commit goes ahead untested (F150). So
+# it stops its own work first, and blocks the commit. Both clocks run on
+# while the Mac sleeps and fire as it wakes, so the timeout is kept far
+# past the deadline: a sleep ending between the two is a block, not a
+# race. Past the deadline the hook takes 30 s at most to stop its work.
+deadline=${AMV_COMMIT_DEADLINE:-540}
+# Kept awake while it works: the commit F150 let through ran while the
+# Mac slept, and the timeout, run out asleep, fired the moment it woke.
+# Ends with the hook. -s holds only on AC power, -i only against idle sleep: a
+# closed lid on battery still sleeps (F151).
+command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &
+work=$(mktemp -d "${TMPDIR:-/tmp}/amv-commit-check.XXXXXX") || exit 2
+child=
+stop_child() {
+    [ -n "$child" ] || return
+    kill -TERM "$child" 2>/dev/null
+    # run-tests.sh stops its tests on TERM, within its 5 s tick; past
+    # 30 s it is stopped regardless.
+    local waited=0
+    while kill -0 "$child" 2>/dev/null && [ "$waited" -lt 30 ]; do sleep 1; waited=$((waited + 1)); done
+    kill -KILL "$child" 2>/dev/null
+    wait "$child" 2>/dev/null
+    child=
+}
+trap 'stop_child; echo "The commit check was stopped before it answered, so the commit was blocked." >&2; rm -rf "$work"; exit 2' TERM HUP INT
+
+# Runs a command in the background, its output in $work/out, until it
+# ends or the deadline passes. Returns its status, or 124 on the deadline.
+bounded() {
+    "$@" < /dev/null > "$work/out" 2>&1 &
+    child=$!
+    while kill -0 "$child" 2>/dev/null; do
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            stop_child
+            return 124
+        fi
+        sleep 1
+    done
+    wait "$child"
+    local status=$?
+    child=
+    return "$status"
+}
+
+out_of_time() {
+    { echo "$1 gave no answer within the commit check's ${deadline} s, so the commit was blocked (it was stopped). Commit again to retry; a cold build may need it."
+      plain < "$work/out" | sed -n 1p; plain < "$work/out" | tail -n +2 | tail -15; } >&2
+    rm -rf "$work"
+    exit 2
+}
+
+bounded swift build
+status=$?
+[ "$status" -eq 124 ] && out_of_time "swift build"
+if [ "$status" -ne 0 ]; then
+    out=$(plain < "$work/out")
     errors=$(grep -E 'error:' <<<"$out" | head -20)
     { echo "swift build failed, so the commit was blocked:"; echo "${errors:-$(tail -30 <<<"$out")}"; } >&2
+    rm -rf "$work"
     exit 2
 fi
 
 # Through the runner, as CI runs it: it passes a run only on Swift
 # Testing's own summary, samples a stall, and keeps the log in
 # build/test-logs, so a failure seen once (F142) arrives with its log.
+# A pass is the runner's PASS in the verdict file and nothing else: a run
+# stopped, cut short or ended any other way blocks the commit.
 if [ "${AMV_COMMIT_SKIP_TESTS:-0}" != 1 ]; then
-    if ! out=$(scripts/run-tests.sh 2>&1 | plain; exit "${PIPESTATUS[0]}"); then
-        { echo "The tests failed, so the commit was blocked:"; tail -30 <<<"$out"; } >&2
+    verdict="$work/verdict"
+    bounded env AMV_VERDICT_FILE="$verdict" scripts/run-tests.sh
+    status=$?
+    [ "$status" -eq 124 ] && out_of_time "The tests"
+    if [ "$status" -ne 0 ] || [ "$(cat "$verdict" 2>/dev/null)" != PASS ]; then
+        { echo "The tests failed, so the commit was blocked:"; plain < "$work/out" | tail -30; } >&2
+        rm -rf "$work"
         exit 2
     fi
 fi
+rm -rf "$work"
 exit 0
