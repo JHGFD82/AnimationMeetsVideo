@@ -77,6 +77,45 @@ struct TapFaultExportTests {
         if milliseconds == 0 { #expect(outcome == .keptAllTheSound) }
     }
 
+    /// A slowed clip whose tap is held partway, after it has its audio:
+    /// the read stops there and says it completed. Its buffers are 512
+    /// frames here, so held after 120, 140 or 160 its read stops 65%, 75%
+    /// and 86% of the way (measured, `RetimedReachProbe` with
+    /// `REACH_HOLD`), where a retimed track judged against half its length
+    /// was let through (F141); it must fail or keep all its sound. Unheld,
+    /// it keeps it. Held so, the reader also unprepares the tap while its
+    /// `process` is under way, a fault the lifecycle counts, so these fail
+    /// under the old rule too: the frames are a second net, which
+    /// `AudioMixFaultsTests` covers for reads that stop unseen.
+    @Test(arguments: [0, 120, 140, 160])
+    func aSlowedClipHeldPartwayKeepsItsSoundOrFails(passing: Int) async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-fault-slowed-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let test = ExportReachTests.Case(name: "a second of tone at half speed", sounds: [.init(tone: 1, speed: 50)], heard: [0...2])
+        let project = try await ExportReachTests.project(test, in: directory)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        try #require(composed.audioTracks.count == 1, "one tapped track, or the hold crashes AudioToolbox")
+        let url = directory.appending(path: "export.wav")
+
+        if passing > 0 { AudioTapFaults.arm(for: 300, at: .afterSourceAudio, after: passing) }
+        defer { AudioTapFaults.disarm() }
+        let outcome: Outcome
+        do {
+            try await AudioExport.exportMix(project: project, timelineID: project.rootTimelineID, loudness: .asMixed, to: url)
+            // The tone is 0.25 slowed; its first and last windows straddle
+            // its ends.
+            let silent = try windows(of: url).prefix(19).enumerated().dropFirst().filter { $0.element < 0.05 }.map(\.offset)
+            outcome = silent.isEmpty ? .keptAllTheSound : .savedSilence(windows: silent)
+        } catch {
+            #expect(!FileManager.default.fileExists(atPath: url.path), "a failed export left its file")
+            outcome = .failed
+        }
+        print("TapFaultExportTests: slowed, held after \(passing) buffers: \(outcome)")
+        #expect(outcome.isSafe, "\(outcome)")
+        if passing == 0 { #expect(outcome == .keptAllTheSound) }
+    }
+
     /// The defensive branches a run took: none, without faults.
     private struct Defenses: Equatable, CustomStringConvertible {
         var leakedEpochs = 0, rejectedProcesses = 0, contextsKept = 0, changesOverlapping = 0, silencedBuffers = 0

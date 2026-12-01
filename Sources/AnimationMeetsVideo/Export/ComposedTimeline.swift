@@ -99,4 +99,8 @@ struct ComposedAudioTrack {
     /// How much earlier than it is heard its sound is placed, in seconds:
     /// the delay of the sound effects it plays through, which put it back.
     var latency: Double = 0
+    /// Where its sound ends when the track goes on past it to drain its
+    /// time-pitch stage (`RetimedSoundFlush`): what follows isn't its
+    /// sound, and is silenced. Nil when nothing was put after it.
+    var soundEnd: CMTime?
 }

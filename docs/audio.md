@@ -267,12 +267,17 @@ source does: CAF says Opus packets each hold 960 samples, where Ogg,
 MPEG-4 and Matroska say they vary, and undrained, a slowed Opus clip
 lost its last tenths of a second and at an eighth of its speed stalled
 its export. Too near
-that end for the silence that drains the stage, a clip's sound is cut
-short to make room: 40 ms changing pitch; keeping it, a tenth of a
+the composition's end for the silence that drains the stage, a clip's
+sound is cut short to make room: 40 ms changing pitch; keeping it, a tenth of a
 second, and only slowed to about half speed or less, where the stage
-would lose more. A codec silence can't be written in (one AVFoundation
-can't encode) gets none, and loses its tail as before. Playback loses
-nothing either way.
+would lose more. Where silence can't be written in the file's format
+(AC-3, E-AC-3, MP1 and MP2, AMR: codecs AVFoundation reads but can't
+encode), the clip's own file goes on instead, at its own speed; the
+track's tap silences everything after the clip's sound, so it isn't
+heard. Undrained, such a clip slowed lost far more than its tail: its
+read could end anywhere in its last stretch, all but 60 ms of a clip at
+3.125% (F146). Playback loses nothing either way. MP3 isn't imported
+at all ([browser.md](browser.md#from-the-finder)).
 
 ## Meter
 

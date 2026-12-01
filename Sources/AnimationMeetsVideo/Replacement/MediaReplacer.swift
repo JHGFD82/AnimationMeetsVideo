@@ -126,6 +126,9 @@ enum MediaReplacer {
         packageURL: URL?,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> ReplacementAnalysis {
+        // Not offered conversion here: chosen as a replacement, it is
+        // refused, saying to convert it first.
+        try await MediaImporter.refuseMP3(at: url)
         let replacement = try await MediaImporter.importClip(at: url, packageURL: packageURL)
         if asset.kind == .image || replacement.kind == .image {
             guard asset.kind == replacement.kind else {

@@ -370,6 +370,17 @@ and reports how far it has got. Other files' bars run until they're in.
 Files that can't be read are skipped, and once the rest are in, one
 Import Failed alert names each with the reason.
 
+MP3 isn't imported (`MediaImporter.refuseMP3`): its sound plays badly
+retimed (F146, F147 in `code-review-notes.md`). However MP3s come in,
+one alert names them and offers **Convert to AIFF** (`MP3ImportPrompt`),
+which writes each as a 24-bit AIFF (`MP3Conversion`) and imports that in
+its place: into the project's `Media/` folder when the project copies
+imports, otherwise beside the MP3, which is left as it is, a number
+added to the name where it is taken. **Don't Import** leaves them out
+and says nothing more. A movie whose sound is MP3 can't be converted
+so, and is named in the Import Failed alert, as is an MP3 chosen as a
+clip's replacement file.
+
 ## Used media
 
 The part of each clip that **any timeline** in the project uses, nested

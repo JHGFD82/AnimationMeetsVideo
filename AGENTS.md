@@ -77,6 +77,12 @@ Follow Google's change-description conventions for every commit.
   run these beside other suites. A whole run prints "AudioTapCounts at
   exit" (`TapCountsAtExit`): with the gated suites skipped, its leaked,
   rejected and silenced counts should all be 0.
+  What valid reads hand the taps, which the export's check is set
+  against (F141), is measured by `REACH_PROBE=1` for
+  `RetimedReachProbe`, its switches in its header; with `REACH_HOLD` it
+  holds taps through `AudioTapFaults`, so run it alone too. Where reads
+  of sped-up sound stall (F145) is mapped one case a process by
+  `STALL_PROBE=1` for `RetimedRangeStallProbe`.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

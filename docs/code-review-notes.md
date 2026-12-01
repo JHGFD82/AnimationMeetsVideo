@@ -97,11 +97,11 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F138, F139 |
 | 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
-| Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
+| Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, and F145 and F147's stalls, reproduced without the app's taps, to fix and report | F129, F131, F145, F147 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -293,10 +293,13 @@ From the plan's checkpoint, with the findings each part covers.
 | F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed (trade-off: sound past an out-point by under half a frame) | `96044fc9`, `71a86ba4` · fail without (`RetimedLengthTests`), ffprobe; guards `ee3c054b`, `e2a326fc` | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
-| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | open (part fixed) | `905eed2e`, `b41ba745` · fails without (`TapFaultExportTests`, mix and movie) | nonblocking |
+| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | fixed (residual: a read ending inside a retimed stretch is allowed what the stage holds back) | `905eed2e`, `b41ba745`, `a99378ce` · fails without (`TapFaultExportTests`, mix and movie; `AudioMixFaultsTests`, retimed) | nonblocking |
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
+| F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | open | | nonblocking |
+| F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
+| F147 | Sound sped to 3,200% keeping its pitch from the timeline's start stalls the export | 6 | sound | 2 | reproduced | open | | blocking |
 
 ## Open findings: detail and next action
 
@@ -1739,6 +1742,35 @@ sound where the timeline has it and silence where it hasn't (F142's
 tails, known then, fixed since). *Left:* a reader the app makes for the scrubbers
 keeps no record, by design; why AVFoundation stops silent rather than
 failing is Apple's, reported with F131.
+*Retimed tracks (fixed 2026-11-30, `a99378ce`):* a retimed track was
+judged only by whether it was handed half its length's frames, from a
+measurement made before F142's drain, so a read that stopped 50% to 85%
+of the way was saved, and one read from past half its end failed,
+counted against its whole length. Measured again
+(`RetimedReachProbe`, 12.5% to 3,200%, both algorithms, whole, trimmed,
+late, cut to make room and partial reads, mix and movie): every track
+is handed frames from the read's first to its sound's end and past it,
+a retimed one through its drain, the least margin over 120 whole reads
++0.000 s at its own speed and +0.012 s retimed; no buffer came flagged
+as the end of its stream. Retimed stamps run past the sound's end with
+the speed: 0.25 s slowed, 0.38 s at 4 times, 1.33 s at 10, 4.5 s at 20
+and 11.2 s at 32. A read ending inside a retimed stretch is handed
+short by what the stage holds back, up to 0.107 s of source keeping
+pitch (0.67 s of the timeline at 12.5%), about 2 ms changing it. So
+every track is now judged by frames covering its sound from the read's
+start, within 50 ms, a read ending inside a stretch allowed 0.12 s of
+its source; at its own speed also by its stamps, as before; retimed,
+a stamp more than 1 s plus half its fastest speed past its end is the
+hold's fault. Without a drain the rule fails slowed clips' exports
+that lose sound (F146, fixed first). A hold of 300 ms after 120, 140 or
+160 buffers stops a slowed clip's read 65%, 75% and 86% of the way,
+but its tap is also unprepared while held, a fault the lifecycle
+counts, so those exports failed under the old rule too
+(`TapFaultExportTests.aSlowedClipHeldPartwayKeepsItsSoundOrFails`);
+`AudioMixFaultsTests`' cases for the hole, a read starting partway, a
+read ending in a stretch and the stamps' margins fail under the old
+rule. The whole suite's exports pass under the new one. Found while
+measuring: F145, F146, F147.
 
 **F142 — *(fixed in `1007d207`, trade-off at the composition's end)* A
 slowed clip's last tenths of a second export silent.**
@@ -1785,7 +1817,8 @@ is shorter than that, the sound is cut to make it: 40 ms changing pitch
 (else F143), and keeping it a tenth of a second, only where the stage
 would lose more (slowed to about half speed or less); sped up keeping
 its pitch it is left, losing its last 60 ms or so. A codec AVFoundation
-can't encode gets no silence and its tail as before. *Tested:*
+can't encode gets no silence and its tail as before (far more than its
+tail, it turned out: F146, drained with its own file since). *Tested:*
 `ExportReachTests`, as a movie and as the mix, now hear sound from and
 to within 30 ms of where it should be and none 30 to 100 ms after, at
 12.5% to 1,000%, changing pitch at 50% to 400%, from 16-bit mono
@@ -1858,7 +1891,8 @@ the clip drains it (20 ms was enough in every read), and at the
 composition's end its last 40 ms are cut to make room. *Tested:*
 `ExportReachTests`' clips changing pitch at 200% and 400% and ending
 with the timeline, as a movie and as the mix, finish and hold their
-sound.
+sound. *Since (2026-11-30):* the same stall where a read's range ends
+inside the stretch, which the silence after it can't reach: F145.
 
 **F132 — *(fixed in `7075fa0a`)* A closed project's analysis and
 renders run on, unlocked.** *Expected (plan, "Cancellation"):* closing
@@ -2197,6 +2231,100 @@ same call, tested at the history; no event test drives its panel. The
 owner pressed Done in the running app after an edit elsewhere and one
 ⌘Z kept that edit (2026-11-30).
 
+**F145 — A read of the mix ending inside sped-up sound can stall for
+good.** *Expected:* a read of the mix ends, whatever its range.
+*Observed (reproduced without the app, 2026-11-30, while measuring
+F141's reads):* an `AVAssetReaderAudioMixOutput` read whose
+`timeRange` ends inside a scaled stretch played faster than its source
+is handed sound to a frame or so short of the range's end (0.999 s of
+0.5–1.5, its last stamp 1.4990) and `copyNextSampleBuffer` never
+returns, the process idle. The same with the app's taps, with the
+time-pitch algorithm alone, and in a composition of AVFoundation's
+alone; the same every time for a given case, alone or eight at once.
+Which ranges stall is irregular: in a 2 s clip at 200% `.varispeed`
+(Change Pitch), every range from its start ending at 0.1 s to 1.1 s
+stalls and those ending at 1.15 s or later don't; 0.5–1.5, 1.0–1.9 and
+1.5–1.6 stall, 0–1.5 and 0.3–1.77 don't; in a 12 s clip 0–0.5 stalls
+and 0–0.3 doesn't. `.varispeed` at 200% to 400% stalls most, `.spectral`
+(Keep Pitch) at 300% and 400% at some lengths (0.15, 0.25 and 0.8 s
+from the start); none slowed, at 125% or 150%, or at the clip's own
+speed. Of 96 ranges of 2 and 4 s ending at random inside an 8 s clip,
+at 200% and 400% with both algorithms, none stalled. It is F143's
+stall, which needed nothing after the stretch on its track, met at the
+read's end instead: F142's silence after the clip is past where such a
+read stops, so doesn't help. Cancelling a stalled reader from another
+thread (`cancelReading`) crashed the test process in
+`FigSemaphoreWaitRelative` (`EXC_BAD_ACCESS`), so a timeout can't free
+it. *Where the app reads like this:* exports read from the
+composition's start to its end, or to its last whole frame (F140), so
+don't. The scrubbers do, through `MixReading.read`, which stalls on the
+ranges above (0.5–1.5 and 1.9–2.0 of a 2 s clip at 200% changing
+pitch): `ScrubAudio` reads 4 s from a second before the playhead,
+`TapeScrub` 2.25 s pieces ending on 2 s boundaries. At their sizes,
+across clips 1 to 11 s long sped up 200% and 400% with both
+algorithms, none stalled (`ScrubAudio`'s windows 0 of 60, `TapeScrub`'s
+pieces 0 of 72); not tried in the app. One that did would block its
+scrubber's serial queue for good: no scrub sound until the project
+reopened, and a caller awaiting a grain never resumed. Severity 2, a
+hang, not reproduced in the app. *Tested:* `RetimedRangeStallProbe`
+(`STALL_PROBE=1`, one case a process, set by `STALL_SPEED`,
+`STALL_PITCH`, `STALL_FROM`, `STALL_TO`, `STALL_TARGET` and
+`STALL_READ`: `tap`, `pitch`, `scrub` or `bare`, the last without the
+app) leaves a stalled read blocked and ends its process. *Next:* keep
+the scrubbers' reads from ending inside a stretch played faster than
+its source: end the read at the stretch's end or its drain silence and
+keep only the samples wanted, or read such a track in pieces ending at
+its stretches' ends; then a test that reads the stalling ranges above
+through `MixReading.read` and ends. Report the bare reproduction to
+Apple with F131's.
+
+**F146 — *(fixed in `07e1d142`)* A slowed clip whose silence can't be
+written ends its read early.** *Expected:* a clip's sound is heard to
+its end at any speed it plays. *Observed (reproduced, 2026-11-30, while
+measuring F141):* F142's drain is silence written in the clip's file's
+own format, and a format AVFoundation reads but can't encode (MP3,
+AC-3, E-AC-3, MP1 and MP2, AMR) got none, which F142 took to lose the
+tail as before. Measured with MP3 and AC-3 files, a slowed clip's read
+without it ends anywhere in the clip's last stretch, the mix read and
+the movie export alike, and differently from run to run: at 50%, 0.16 s
+early; at 25%, 0.33 s; at 12.5%, 0.37 to 0.71 s; at 3.125% the read of
+a 2 s clip ended 0.06 s in, the rest of the mix not written. The same
+reads drained are handed all their sound. Severity 3: sound lost, up to
+nearly a whole slowed clip, from formats common in films' sound.
+*Fixed:* where silence can't be written, the clip's track goes on with
+up to a quarter second of its own file, unscaled, from where the clip's
+sound ends in it (or its start where too little is left), never past
+the composition's end, with F142's cut to make room; the tap silences
+it, as it does from the sound's end, and `flush` returns where each
+track's sound ends (`ComposedAudioTrack.soundEnd`), since the drain can
+no longer be told by its file. Measured on AC-3 at 3.125% to 50%, two
+runs, every whole read was handed its sound (+0.076 s at the least).
+*Tested:* `RetimedSoundFlushTests` (an AC-3 clip goes on with its own
+file, unscaled, from its sound's end, and its end is returned: fails
+without by construction); `ExportReachTests`, slowed 50%, 25% and 12.5%
+and cut at the end, from AC-3, as a movie and as the mix. Without the
+drain, the same cases from MP3 failed in one run of one (4 issues);
+since MP3 isn't imported (owner's decision, `2d0c39fa`) they read AC-3,
+not tried without.
+
+**F147 — A clip sped to 3,200% keeping its pitch from the timeline's
+start stalls the export.** *Expected:* an export finishes or fails.
+*Observed (reproduced, 2026-11-30, `RetimedReachProbe` with
+`REACH_SOURCE`):* a 2 s clip at 3,200%, Keep Pitch, from an AAC, AC-3
+or MP3 file, starting at the timeline's start, stalls the mix read and
+the movie export for good, every time, trimmed at its start or not,
+drained or not; a second into the timeline, or changing its pitch, or
+at 2,000%, it reads through; from a 32-bit float file it reads
+through. Severity 2: the export never ends and says nothing, as F143.
+Probed little: whether it is the clip's start at the composition's
+start or its offset into a compressed file's first packets, and which
+speeds above 2,000% stall, isn't known. *Next:* map it with
+`RetimedReachProbe` and `RetimedRangeStallProbe`'s bare mode (an
+AVFoundation-only reproduction for Apple), then either keep the stretch
+off the composition's first moments (as F142 keeps room at its end) or
+read such sound from a decoded proxy; a test exporting the stalling
+case that finishes.
+
 ## Fixed findings: detail
 
 **F1 — The loop region's end edge couldn't be taken.**
@@ -2491,6 +2619,16 @@ review, not claims that the code meets them; each says what is done.
   each keeps backups cheap without a backup silently becoming less
   than it says; a test on an HFS+ disk image that a second backup
   takes no space and restores whole.
+- **D13. MP3 isn't imported** (F146, F147). *Decided by the owner
+  (2026-11-30), done* (`2d0c39fa`): MP3s are refused at import, with an
+  offer to convert them to AIFF, which the app does (into the project's
+  `Media/` when it copies imports, otherwise beside the MP3); a movie
+  whose sound is MP3, and an MP3 chosen as a replacement, are refused,
+  saying to convert it. Projects already holding MP3 media still open.
+  Asked whether F146's own-file drain was then still wanted, the owner
+  kept it only if it served more than MP3: it does, AC-3, E-AC-3,
+  MP1 and MP2 and AMR being read but not encodable, and measured on
+  AC-3 it is needed, so it stays.
 
 ## Phase records
 

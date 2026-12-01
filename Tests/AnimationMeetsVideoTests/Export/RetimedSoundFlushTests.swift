@@ -6,7 +6,8 @@ import Testing
 
 /// The silence that follows retimed sound on its track (F142,
 /// code-review-notes.md): in its source's own format, since a track that
-/// changes format partway stalls or silences its read, after the sound and
+/// changes format partway stalls or silences its read, or the source
+/// itself where silence can't be written in it (F146), after the sound and
 /// never past the composition's end. `ExportReachTests` hears what it does.
 @Suite(.serialized)
 struct RetimedSoundFlushTests {
@@ -178,5 +179,36 @@ struct RetimedSoundFlushTests {
         #expect(track.segments.count == segments)
         #expect(abs(Self.soundEnd(of: track) - 3) < 1e-4)
         withExtendedLifetime(assets) {}
+    }
+
+    /// AC-3 can't be encoded, so no silence can be written in it: the
+    /// clip's own file follows its sound instead, unscaled, from where the
+    /// clip's sound ends in it, and `flush` says where its sound ends.
+    @Test func soundWhoseSilenceCantBeWrittenGoesOnWithItsOwnFile() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sound = AVURLAsset(url: TestFixtures.ac3Tone)
+        let source = try #require(try await sound.loadTracks(withMediaType: .audio).first)
+        let format = try #require(try await RetimedSoundFlush.format(of: source))
+        #expect(try await RetimedSoundFlush.silence(like: format) == nil)
+        let composition = AVMutableComposition()
+        let track = try #require(composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
+        let half = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 2))
+        try track.insertTimeRange(half, of: source, at: .zero)
+        track.scaleTimeRange(CMTimeRange(start: .zero, duration: half.duration), toDuration: CMTime(value: 1, timescale: 1))
+        let filler = AVURLAsset(url: try Self.file(Self.formats[0].settings, pathExtension: "caf", seconds: 3, in: directory))
+        let fillerTrack = try #require(try await filler.loadTracks(withMediaType: .audio).first)
+        let other = try #require(composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
+        try other.insertTimeRange(try await fillerTrack.load(.timeRange), of: fillerTrack, at: .zero)
+
+        let ends = try await RetimedSoundFlush.flush([.init(track: track, source: source, pitch: .spectral)], in: composition)
+        #expect(ends[track.trackID].map { abs($0.seconds - 1) < 1e-4 } == true)
+        let last = try #require(track.segments.last)
+        #expect(last.sourceURL == TestFixtures.ac3Tone)
+        #expect(abs(last.timeMapping.target.start.seconds - 1) < 1e-4)
+        #expect(abs(last.timeMapping.source.start.seconds - 0.5) < 1e-4)
+        #expect(abs(last.timeMapping.target.duration.seconds - 0.25) < 1e-4)
+        #expect(last.timeMapping.source.duration == last.timeMapping.target.duration)
+        withExtendedLifetime([sound, filler]) {}
     }
 }
