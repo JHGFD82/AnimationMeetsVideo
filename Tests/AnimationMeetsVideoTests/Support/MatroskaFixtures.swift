@@ -18,7 +18,43 @@ enum MatroskaFixture {
     static let sampleRate = 48_000.0
     static let flashFrame = 25
 
-    enum Sound { case aac, flac }
+    enum Sound {
+        case aac, flac, opus
+
+        /// The file Core Audio encodes it into, by its extension.
+        var pathExtension: String {
+            switch self {
+            case .aac: "m4a"
+            case .flac: "flac"
+            case .opus: "caf"
+            }
+        }
+
+        var codecID: String {
+            switch self {
+            case .aac: "A_AAC"
+            case .flac: "A_FLAC"
+            case .opus: "A_OPUS"
+            }
+        }
+
+        var settings: [String: Any] {
+            switch self {
+            case .aac: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000]
+            case .flac: [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitDepthHintKey: 16]
+            case .opus: [AVFormatIDKey: kAudioFormatOpus, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64_000]
+            }
+        }
+
+        /// How many samples a packet holds.
+        func length(of packet: Data) -> Int {
+            switch self {
+            case .aac: 1_024
+            case .flac: FLACConfiguration.blockSize(of: packet[...]) ?? 0
+            case .opus: Int(OpusPacket.samples(in: packet[...]) ?? 0)
+            }
+        }
+    }
 
     /// How the AAC encoder's priming is told. Matroska muxers do it either
     /// way: ffmpeg says it in CodecDelay; mkvmerge keeps the priming as
@@ -191,14 +227,11 @@ enum MatroskaFixture {
     /// with what Matroska keeps as its private data and the encoder's
     /// priming in samples.
     private static func encodeSound(_ sound: Sound) async throws -> ([Packet], Data, priming: Int64) {
-        let url = FileManager.default.temporaryDirectory.appending(path: "amv-mkv-\(UUID().uuidString).\(sound == .aac ? "m4a" : "flac")")
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-mkv-\(UUID().uuidString).\(sound.pathExtension)")
         defer { try? FileManager.default.removeItem(at: url) }
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1))
         do {
-            let settings: [String: Any] = sound == .aac
-                ? [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000]
-                : [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitDepthHintKey: 16]
-            let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let file = try AVAudioFile(forWriting: url, settings: sound.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
             let samples = soundSamples()
             let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
             buffer.frameLength = AVAudioFrameCount(samples.count)
@@ -209,12 +242,16 @@ enum MatroskaFixture {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         var soundPrivate = Data()
-        if sound == .aac {
+        switch sound {
+        case .aac:
             let description = try #require(try await track.load(.formatDescriptions).first)
             var size = 0
             let cookie = try #require(CMAudioFormatDescriptionGetMagicCookie(description, sizeOut: &size))
             soundPrivate = audioSpecificConfig(fromESDS: Data(bytes: cookie, count: size))
-        } else {
+        case .opus:
+            // The OpusHead, made once the priming is known.
+            break
+        case .flac:
             // The file starts with "fLaC" and its metadata blocks, which are
             // what Matroska keeps as the track's private data.
             let bytes = [UInt8](try Data(contentsOf: url))
@@ -235,24 +272,24 @@ enum MatroskaFixture {
         var time = 0.0
         var priming: Int64 = 0
         while let buffer = output.copyNextSampleBuffer() {
-            if packets.isEmpty, sound == .aac,
+            if packets.isEmpty, sound != .flac,
                let trim = CMGetAttachment(buffer, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil) as? NSDictionary {
                 priming = Int64((CMTimeMakeFromDictionary(trim as CFDictionary).seconds * sampleRate).rounded())
             }
             for var packet in try Self.packets(of: buffer) {
                 packet.time = time
                 packets.append(packet)
-                let length = sound == .aac ? 1_024 : FLACConfiguration.blockSize(of: packet.data[...]) ?? 0
-                time += Double(length) / sampleRate
+                time += Double(sound.length(of: packet.data)) / sampleRate
             }
         }
         try #require(reader.status == .completed, "\(String(describing: reader.error))")
         // Core Audio's AAC encoder primes by 2112 samples.
         if sound == .aac, priming == 0 { priming = 2_112 }
+        if sound == .opus { soundPrivate = OpusFixture.head(channels: 1, preSkip: priming) }
         return (packets, soundPrivate, priming)
     }
 
-    private static func bytes(of buffer: CMSampleBuffer) throws -> Data {
+    static func bytes(of buffer: CMSampleBuffer) throws -> Data {
         let block = try #require(CMSampleBufferGetDataBuffer(buffer))
         var data = Data(count: CMBlockBufferGetDataLength(block))
         let status = data.withUnsafeMutableBytes {
@@ -264,7 +301,7 @@ enum MatroskaFixture {
 
     /// The compressed packets in a sound buffer, untimed: the caller
     /// times them one after another.
-    private static func packets(of buffer: CMSampleBuffer) throws -> [Packet] {
+    static func packets(of buffer: CMSampleBuffer) throws -> [Packet] {
         // The reader ends with a buffer that holds no sound.
         guard CMSampleBufferGetDataBuffer(buffer) != nil else { return [] }
         let data = try bytes(of: buffer)
@@ -320,7 +357,7 @@ enum MatroskaFixture {
         ])
         var soundEntry = [
             EBMLWriter.unsigned(0xD7, 2), EBMLWriter.unsigned(0x83, 2),
-            EBMLWriter.string(0x86, options.sound == .aac ? "A_AAC" : "A_FLAC"),
+            EBMLWriter.string(0x86, options.sound.codecID),
             EBMLWriter.element(0x63A2, source.soundPrivate),
             EBMLWriter.element(0xE1, [EBMLWriter.float(0xB5, sampleRate), EBMLWriter.unsigned(0x9F, 1)]),
         ]

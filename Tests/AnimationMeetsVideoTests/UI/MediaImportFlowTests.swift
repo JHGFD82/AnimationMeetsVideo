@@ -16,6 +16,14 @@ import Testing
         #expect(MediaImportFlow.importable(urls).map(\.lastPathComponent) == ["a.mov", "b.wav", "c.png"])
     }
 
+    /// Opus comes as `.opus` or `.ogg` (Ogg), `.webm` or `.mka` (Matroska)
+    /// and `.caf`, all read (`OpusImportTests`).
+    @Test func takesOpusInEveryContainerItComesIn() {
+        let names = ["a.opus", "b.ogg", "c.webm", "d.mka", "e.caf"]
+        let urls = names.map { URL(fileURLWithPath: "/tmp/\($0)") }
+        #expect(MediaImportFlow.importable(urls).map(\.lastPathComponent) == names)
+    }
+
     @Test func everyFileThatFailsIsReportedInOneMessage() async {
         var project = EditingProject.empty
         let binding = Binding(get: { project }, set: { project = $0 })
