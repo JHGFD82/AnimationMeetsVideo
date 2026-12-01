@@ -3,10 +3,10 @@
 Status: **review notes** for the first pass of
 [code-review-plan.md](code-review-plan.md). Phases 1 to 3 have been
 reviewed (phase 1 only in part), phases 4 to 6 are being reviewed, and
-the plan's stabilization checkpoint is partial: A, B and D are done (A's
+the plan's stabilization checkpoint is done: A, B and D (A's
 last paths, F133's take at close and F73's backups off APFS, closed on
-2026-11-29, F133 not yet tried on screen), and C is done but for F4's
-hang, which hasn't recurred to be captured; the owner's decisions D3 to
+2026-11-29, F133 not yet tried on screen), and C is done, F4's hang
+captured and fixed on 2026-12-01; the owner's decisions D3 to
 D12 are recorded and built, but for release gates that wait for phase
 12; phase 6 started as a recorded exception to the plan's order, and
 phases 7 to 12 haven't. Many findings
@@ -98,14 +98,14 @@ reviewers. Nothing here has been checked by anyone outside it.
 
 | Phase | Coverage | What keeps it from complete | Open findings |
 | --- | --- | --- | --- |
-| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F139 |
+| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F5, F24, F126, F139 |
 | 2. Architecture and maintainability | Complete | | F31, F32, F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
-| Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
+| Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F149 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F149 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -136,16 +136,16 @@ From the plan's checkpoint, with the findings each part covers.
   checks stay at the operations too (F16, F17, F23). Limits that each
   hold alone but are impractical together (F125) are phase 9's to
   measure.
-- **C. Trust in the test harness. Done but for F4.**
+- **C. Trust in the test harness. Done.**
   `scripts/run-tests.sh` (`c55c39b0`, `9bd1b800`, `4bc6cf20`) passes a
   run only on Swift Testing's summary, with `MIN_TESTS` and
   `REQUIRED_SUITES`, samples and stops only its own processes when no
   test finishes for `STALL_SECONDS`, and keeps logs; CI runs it. Tried:
   a run below `MIN_TESTS`, one whose required suite was skipped, and a
   stand-in hang beside a decoy test process (only the run's own was
-  sampled and stopped). F4 didn't recur in two whole-suite `UI_EVENTS`
-  runs through it at `ccdb6ea7`; it stays open until captured, and the
-  checkpoint isn't complete while it is.
+  sampled and stopped). F4, the whole suite's hang under
+  `UI_EVENTS`, was captured through it on 2026-12-01 and fixed
+  (PR #65).
 - **D. Representative fixtures. Done** (`683801be`). `ReviewFixtures`
   makes numbered long-GOP movies at five rates and a variable one, held
   drawings, flashes, fades, a gradient and outlines, click tracks on
@@ -157,7 +157,6 @@ From the plan's checkpoint, with the findings each part covers.
 
 | ID | Finding | Ph | Category | Sev | Confidence | Resolution | Fix · verification | Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | open | | blocking |
 | F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
 | F24 | macOS 26 deprecations; sync asset loads | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F31 | The Waveform builds its own mix | 2 | sound | 3 | reported | open | | nonblocking |
@@ -210,65 +209,6 @@ From the plan's checkpoint, with the findings each part covers.
 Every next action's owner is unassigned until the owner says otherwise.
 
 ### Phase 1
-
-**F4 — The whole suite under `UI_EVENTS` can hang.** *Expected:* every
-run ends with a summary. *Observed:* one of two full runs after F2's
-fix stopped finishing tests about 31 s in and was still stuck 15 minutes
-later: five event tests waited on the event lock (one held it), and
-`WaveformTests.theSpectrogramShadesItsCellsAndIsEmptyInSilence` never
-finished; two `RenderCacheTests` timed out alongside. Event suites by
-filter, and the suite without `UI_EVENTS`, never hung. *Lead, not
-diagnosis:* the spectrogram reads sound through `WaveformAudio`, whose
-synchronous asset loads are deprecated (F24). *Read against the code
-(2026-11-29), weakening that lead:* the spectrogram test never reaches
-AVFoundation: its fixture hands `WaveformAudio` the samples (`store`)
-under a `/dev/null/…` URL of its own, so `decode` and its synchronous
-loads don't run for it, and F24's move to `load(_:)` can't be said to
-fix this test. Nor were the waiters holding threads: `EventTestLock` is
-an actor whose waiters suspend on continuations, so the five queued
-event tests cost the cooperative pool nothing. And the pool was still
-running work, since the two `RenderCacheTests` reached `waitUntil`'s
-120 s limit, which takes a free thread to notice. What did not reach a
-limit is the holder: an event test is on the main actor and its waits
-end after 120 s too, so one still holding the lock 15 minutes on points
-at the main thread, blocked or never coming back to it, which a sample
-of the main thread would show. The spectrogram test is synchronous and
-not on the main actor, and draws nothing with AppKit (`WaveformDrawing`
-builds `CGPath`s, with no context, text or hop to the main thread), so
-it can't be in a lock order with the main thread's event handling; a
-sample shows its thread wherever it is stuck. The runner now adds to
-the unfinished tests the lock's holder (`EventTestLock` logs each test
-that takes and lets go of it), whether the main actor still answered
-(`MainActorWatch`, on only under the runner, says when it hasn't for
-3 s, 6 s, 12 s and so on) and the front app. Look first at the main
-thread in the sample: a tracking loop under `mouseDown:` waiting for a
-mouse-up that went elsewhere, a modal session or a semaphore. Recurrence
-runs go under `caffeinate -d -u` with the Mac left alone, so a stolen
-focus is told from a hang of the suite's own. *Since:* two whole-suite
-`UI_EVENTS` runs through `scripts/run-tests.sh` at `ccdb6ea7` passed
-(2,749 tests, 81 s each), so the hang is intermittent or was disturbed
-by fixes since (F5's pacing among them). Nor did 28 more at
-`c98b3d93` (2026-11-29, an hour, load not recorded), run without the
-holder, watch and front app above, which weren't on `main` yet; four
-failed, on suites the event lock didn't keep out (F5). Nor did ten at
-`9c66dc51` with all three, where `MainActorWatch` never reported the
-main actor silent for 3 s. *Next:* run whole-suite event
-runs through the runner (`STALL_SECONDS=60`) until it recurs; its
-samples and unfinished list are the diagnosis to take before any change
-to `WaveformAudio`. Until then run event suites by filter, as AGENTS.md
-now says. *Not a gate on other work:* phase 6 and F24's move to `load(_:)`
-go ahead. Runs are bounded and recorded: each batch of whole-suite
-`UI_EVENTS` runs names its commit, its count of runs, the Mac's load
-during them (`uptime` before and after) and keeps `build/test-logs`.
-The ten runs at `9c66dc51` didn't keep theirs: they ran in a worktree,
-whose `build/test-logs` went when the worktree was removed. What is
-known of them is what is written here and in F5 and F126 (counts,
-failures with their lines, the beat errors); the 28 at `c98b3d93` are
-kept. A batch run in a worktree has its logs copied into the main
-checkout's `build/test-logs` before the worktree is removed.
-Before F24 changes `WaveformAudio`, a checkout of the commit before it
-is kept to try for the hang; F24's change isn't to be said to fix F4
-without a capture showing why.
 
 **F5 — Tests that fail when the Mac is busy.** *Expected:* results
 independent of load. *Observed:* `ScrubCacheTests`' fast drag failed in
@@ -400,6 +340,19 @@ ten, too few to say. Two others failed once each:
 (164: the press moved the box), which presses 200 ms after starting
 playback without checking it had started, and now checks; and
 `BeatDetectorTests`' half hop (F126).
+*Seen again (2026-12-01, F4's runs on an idle Mac, load 4 to 6):*
+`aClickSelectsWithTheArrowAndCutsWithTheBlade` lost its first click in
+one of six whole-suite `UI_EVENTS` runs at `37ca470d`, timing out at
+`ClipBlockInteractionTests.swift:115` (in another the runner stopped it
+at 60 s inside the test, at a wait not known), and in one of six at
+`66a81c0c` (116). With the misses at 99 on 2026-11-29, that makes it the arrow's
+click on a new window, not the blade's that `3d0f869c` waits to be
+drawn: `Block.body` notes `drawn` during the harness's own layout, so
+it says nothing of whether the first click can land. The event test
+before it differed each time. Once each, beside them:
+`FieldTextSelectionTests.renamingALayerWithItsDefaultNameSelectsThatName`
+(255, `editor(harness)`) and `thePictureFollowsAScrollAtOnce` (36, 60).
+*Next:* find what takes or drops the first click on a fresh window.
 
 **F24 — Deprecations.** Nine `AVMutableVideoComposition` warnings since
 the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
@@ -407,7 +360,7 @@ the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
 `formatDescriptions` in `WaveformAudio.swift:80–81`, and
 `BrowserPanel.swift:118`'s drop result now unused. *Next:* move to
 `AVVideoComposition.Configuration` and `load(_:)`, the latter without
-waiting on F4's capture, which may never come (see F4).
+waiting on F4, whose capture showed it wasn't `WaveformAudio`'s.
 
 ### Phase 2
 
@@ -1205,6 +1158,7 @@ hold.
 | F1 | Loop region's end edge couldn't be taken | 1 | usability | 5 | reproduced | fixed | `4d9e6481` · fails without | nonblocking |
 | F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
 | F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
+| F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | fixed (residual: the lost click is F5's) | `66a81c0c` · fails without (the trait's check; `EventHoldProbe` hung before, passed after); 6 whole-suite `UI_EVENTS` runs, none stalled | blocking |
 | F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
 | F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
 | F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
@@ -1308,6 +1262,112 @@ hold.
 | F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | not actionable (the owner, 2026-12-01: no longer an issue; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
 
 ### Phase 1
+**F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
+`66a81c0c`, PR #65)* *Expected:* every
+run ends with a summary. *Observed:* one of two full runs after F2's
+fix stopped finishing tests about 31 s in and was still stuck 15 minutes
+later: five event tests waited on the event lock (one held it), and
+`WaveformTests.theSpectrogramShadesItsCellsAndIsEmptyInSilence` never
+finished; two `RenderCacheTests` timed out alongside. Event suites by
+filter, and the suite without `UI_EVENTS`, never hung. *Lead, not
+diagnosis:* the spectrogram reads sound through `WaveformAudio`, whose
+synchronous asset loads are deprecated (F24). *Read against the code
+(2026-11-29), weakening that lead:* the spectrogram test never reaches
+AVFoundation: its fixture hands `WaveformAudio` the samples (`store`)
+under a `/dev/null/…` URL of its own, so `decode` and its synchronous
+loads don't run for it, and F24's move to `load(_:)` can't be said to
+fix this test. Nor were the waiters holding threads: `EventTestLock` is
+an actor whose waiters suspend on continuations, so the five queued
+event tests cost the cooperative pool nothing. And the pool was still
+running work, since the two `RenderCacheTests` reached `waitUntil`'s
+120 s limit, which takes a free thread to notice. What did not reach a
+limit is the holder: an event test is on the main actor and its waits
+end after 120 s too, so one still holding the lock 15 minutes on points
+at the main thread, blocked or never coming back to it, which a sample
+of the main thread would show. The spectrogram test is synchronous and
+not on the main actor, and draws nothing with AppKit (`WaveformDrawing`
+builds `CGPath`s, with no context, text or hop to the main thread), so
+it can't be in a lock order with the main thread's event handling; a
+sample shows its thread wherever it is stuck. The runner now adds to
+the unfinished tests the lock's holder (`EventTestLock` logs each test
+that takes and lets go of it), whether the main actor still answered
+(`MainActorWatch`, on only under the runner, says when it hasn't for
+3 s, 6 s, 12 s and so on) and the front app. Look first at the main
+thread in the sample: a tracking loop under `mouseDown:` waiting for a
+mouse-up that went elsewhere, a modal session or a semaphore. Recurrence
+runs go under `caffeinate -d -u` with the Mac left alone, so a stolen
+focus is told from a hang of the suite's own. *Since:* two whole-suite
+`UI_EVENTS` runs through `scripts/run-tests.sh` at `ccdb6ea7` passed
+(2,749 tests, 81 s each), so the hang is intermittent or was disturbed
+by fixes since (F5's pacing among them). Nor did 28 more at
+`c98b3d93` (2026-11-29, an hour, load not recorded), run without the
+holder, watch and front app above, which weren't on `main` yet; four
+failed, on suites the event lock didn't keep out (F5). Nor did ten at
+`9c66dc51` with all three, where `MainActorWatch` never reported the
+main actor silent for 3 s. *Next:* run whole-suite event
+runs through the runner (`STALL_SECONDS=60`) until it recurs; its
+samples and unfinished list are the diagnosis to take before any change
+to `WaveformAudio`. Until then run event suites by filter, as AGENTS.md
+now says. *Not a gate on other work:* phase 6 and F24's move to `load(_:)`
+go ahead. Runs are bounded and recorded: each batch of whole-suite
+`UI_EVENTS` runs names its commit, its count of runs, the Mac's load
+during them (`uptime` before and after) and keeps `build/test-logs`.
+The ten runs at `9c66dc51` didn't keep theirs: they ran in a worktree,
+whose `build/test-logs` went when the worktree was removed. What is
+known of them is what is written here and in F5 and F126 (counts,
+failures with their lines, the beat errors); the 28 at `c98b3d93` are
+kept. A batch run in a worktree has its logs copied into the main
+checkout's `build/test-logs` before the worktree is removed.
+Before F24 changes `WaveformAudio`, a checkout of the commit before it
+is kept to try for the hang; F24's change isn't to be said to fix F4
+without a capture showing why.
+*Captured and fixed (2026-12-01, `66a81c0c`, PR #65).* Recurrence
+runs went through `scripts/run-tests.sh` one at a time, each started
+only once the Mac had been idle five minutes with no other test run
+going, and each recorded with its commit, load, idle time after and
+front app (`build/test-logs/f4-batch-20261201.tsv`, every run's logs
+beside it). At `37ca470d` the third run stalled on an untouched Mac
+(load 4.1, idle 787 s after a 122 s run; `hang-20261201-113435-*`):
+`aClickSelectsWithTheArrowAndCutsWithTheBlade` held the event lock,
+twelve more event tests had started and queued behind it, and nothing
+had finished for 60 s. The main thread was idle in its run loop (2,264
+of 2,375 samples in `mach_msg`, the rest a leftover viewer's display
+timer) and `MainActorWatch` never reported it silent: no tracking
+loop, modal session or semaphore. That capture couldn't tell a hang
+from a long wait, since its `STALL_SECONDS=60`, as *Next* above asked,
+is under `Waiting.limit` (120 s). At `STALL_SECONDS=300` the third run
+(`run-20261201-114400`) showed it: the same test lost its first click
+(`ClipBlockInteractionTests.swift:115`, "the click to be heard") and
+failed at its 120 s limit, the run then finishing (246 s against
+145 s), and three event tests queued behind it failed their one-minute
+`.timeLimit` without having run. The stall, as distinct from the lost
+click: `EventsOneAtATime` waited for `EventTestLock` inside a started
+test, and a started test holds one of the run's eight parallel places,
+so with seven queued nothing else ran until the holder ended. A scratch
+Swift Testing package at width 2 showed a test waiting on such a lock
+keeping its place (20 unrelated tests waited out a 6 s holder), and a
+`.serialized` parent suite not doing so. The first capture fits: one
+holder, five waiters and two `RenderCacheTests` make eight. Every event
+suite is now declared inside `@Suite(.serialized) enum EventSuites`,
+and the trait fails an event test declared outside it (fails without:
+all six `EscapableDragTests` on the old layout). `EventHoldProbe`
+(`EVENT_HOLD_PROBE=90`, whole-suite `UI_EVENTS`, `STALL_SECONDS=60`)
+was stopped as hung on the old layout (36 tests unfinished,
+`hang-20261201-115052-*`) and passed with the fix (3,017 tests, 202 s).
+Six whole-suite `UI_EVENTS` runs at the fix (`STALL_SECONDS=180`, load
+4.6 to 5.9, input during runs 3 to 6) had no stall; in one the click
+was lost again and 251 other tests finished during its wait. Closed by
+the owner on that evidence, short of the 20 runs planned (two of the
+six runs before the fix had stalled). Not explained: the first
+capture's 15 minutes, longer than any one wait; event tests each
+losing a click and waiting out their limit in turn would do it, but
+none was seen. A hang outlasting every wait is still sampled by the
+runner. The lost first click is F5's. Left: `STALL_SECONDS` defaults
+to `Waiting.limit`, so a wait running out when nothing else is left to
+finish can be stopped as a hang rather than fail; recurrence runs want
+it above 120 s. The checkout kept from before F24's change to
+`WaveformAudio` is no longer needed for this.
+
 **F7 — A clean checkout builds with no Python.** *(fixed in
 `96409e50`)* The pin is committed (D3) and `build-app.sh` fails unless
 the app has the pinned Python and its license; tried without the pin
