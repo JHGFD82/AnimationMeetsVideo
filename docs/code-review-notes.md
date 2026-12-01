@@ -192,7 +192,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
-| F116 | Beat lead set on sharp clicks only | 5 | timing | 3 | suspected | open | | blocking |
+| F116 | Beat lead set on sharp clicks only | 5 | timing | 3 | suspected | open (generated attacks measured, none late; waits on the owner's annotated songs, D7) | `18df3698`, `e6c1461b` · `BeatPlacementTests` | blocking |
 | F120 | An export reads effect approvals frame by frame | 5 | export | 3 | code-verified | open | | nonblocking |
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
@@ -561,6 +561,19 @@ every project's saved beats were detected again with it. *Next:*
 generated attacks of 5, 20 and 50 ms rise and a bass-heavy track,
 measured as the clicks were, and the licensed songs by ear (D7), before
 cuts snapped to detected beats are trusted. Gate: blocking, as F110 was.
+*Generated material measured (2026-11-29, `18df3698`, `e6c1461b`;
+recorded here 2026-12-01):* `BeatPlacementTests` places beats on swells
+rising over 1, 5, 20, 50 and 200 ms (linear and exponential, noise and
+tone) no later than their half-energy point plus 5 ms or a tenth of the
+rise, kicks, 808s and snares within 4 ms of clicks, bass notes of 50 to
+80 Hz and 808s on their hits, and drums under a pad, a voice and a
+sustained sub 2 to 6 ms after the hit's start
+(`docs/beat-detection.md`, "Where beats land"). So no generated attack
+lands late. *Left, waiting on the owner:* real songs with beat
+annotations (D7), run through `BeatCorpus` (`BEAT_CORPUS=<folder>`),
+which is also where the pulse threshold, a bar-divisibility tempo
+tie-breaker and grid agreement are to be set; the remedies brief's F116
+page has the steps.
 
 **F120 — An export reads effect approvals frame by frame** (from F107).
 *Expected:* an export is of one fixed state, as its copy of the project
