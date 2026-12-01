@@ -284,17 +284,20 @@ Sound played faster than its source from a file that isn't linear PCM
 file instead (`DecodedSoundCopies`): read from the file itself, an
 export stalled for good, from a speed that falls with the file's sample
 rate, about 5.5 times at 8 kHz and 25 times at 48 kHz, changing pitch
-or keeping it (F147 in `code-review-notes.md`). Linear PCM never
-stalled, at any speed or rate tried, so any speed-up plays from the
-copy, not only those above a measured speed. The copy is the whole
+or keeping it (F147 in `code-review-notes.md`). Played from the file,
+the viewer doesn't stall but goes silent after a buffer's worth, from
+about 19 times at any rate, with the playhead running on. Linear PCM
+never stalled or went silent, at any speed or rate tried, so any
+speed-up plays from the copy, not only those above a measured speed. The copy is the whole
 file's sound as 24-bit CAF at its own rate, with its channels and their
 layout, made once when a clip first plays it sped up and kept beside
 the stereo copies (see [Pan](#pan)), named for the file's path, size
 and modification date; a panned mono clip plays from its stereo copy,
 which is linear PCM already. Made in the viewer, it can hold up the
 timeline's first build after the speed is set by as long as decoding
-the file takes. Without it the viewer plays the file, and an export
-stops and says why rather than stall. Slowed sound and sound at its
+the file takes. Without it the viewer plays the file, silent past
+about 19 times and saying nothing, and an export stops and says why
+rather than stall. Slowed sound and sound at its
 own speed play from the file.
 
 ## Meter

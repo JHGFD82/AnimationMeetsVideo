@@ -167,9 +167,11 @@ enum CompositionExporter {
                 } else if host.pitch != nil, placement.includesAudio, info.audio != nil, !info.audioIsLinearPCM,
                           DecodedSoundCopies.playsFaster(placement, within: info.audioRange) {
                     // Compressed sound sped up stalls a read of the mix
-                    // for good (F147); decoded, it doesn't. Without the copy
-                    // the viewer plays the file, as it did before; an export
-                    // would stall, so it stops with why.
+                    // for good (F147), and played goes silent from about
+                    // 19 times; decoded, neither. Without the copy the
+                    // viewer plays the file, silent that fast, there being
+                    // nothing better to play; an export would stall, so it
+                    // stops with why.
                     audioInfo = try await Self.soundCopy(of: info, forPreview: forPreview) {
                         try await DecodedSoundCopies.decoded(for: info)
                     } lost: { reason in
