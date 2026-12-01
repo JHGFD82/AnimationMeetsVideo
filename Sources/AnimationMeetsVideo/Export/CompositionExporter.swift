@@ -141,6 +141,8 @@ enum CompositionExporter {
             var audioTrack: AVMutableCompositionTrack?
             /// The source track its sound last came from.
             var lastSource: AVAssetTrack?
+            /// Every source its sound came from, each once.
+            var sources: [SoundSource] = []
             let pans = host.volume.contains { $0.fade == nil && panned.contains($0.id) }
             // The sound effects it plays through hold it back; it starts
             // that much earlier, so it is heard where it was placed.
@@ -252,6 +254,9 @@ enum CompositionExporter {
                         }
                         try audioTrack?.insertTimeRange(file, of: sourceAudio, at: at)
                         lastSource = sourceAudio
+                        if !sources.contains(where: { $0.track === sourceAudio }) {
+                            sources.append(SoundSource(asset: audioInfo.asset, track: sourceAudio))
+                        }
                         if length != file.duration {
                             audioTrack?.scaleTimeRange(CMTimeRange(start: at, duration: file.duration), toDuration: length)
                         }
@@ -260,7 +265,7 @@ enum CompositionExporter {
             }
 
             if let audioTrack {
-                audioTracks.append(ComposedAudioTrack(track: audioTrack, stages: host.volume, pitch: host.pitch, latency: latency))
+                audioTracks.append(ComposedAudioTrack(track: audioTrack, stages: host.volume, pitch: host.pitch, latency: latency, sources: sources))
                 if let pitch = host.pitch, let lastSource {
                     retimedSound.append(RetimedSoundFlush.Sound(track: audioTrack, source: lastSource, pitch: pitch))
                 }
