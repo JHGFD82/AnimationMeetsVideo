@@ -187,7 +187,7 @@ enum AudioLevelTap {
                 soundEnd: entry.soundEnd,
                 faults: faults, reach: faults.map { faults in
                     let sound = soundRange(of: entry.track, endingAt: entry.soundEnd)
-                    return faults.reach(start: sound.start, end: sound.end, retimed: entry.pitch != nil || sound.scaled)
+                    return faults.reach(start: sound.start, end: sound.end, retimed: entry.pitch != nil, stretches: sound.stretches)
                 }
             )
             guard let tap = makeTap(context) else { return nil }
@@ -200,18 +200,27 @@ enum AudioLevelTap {
     /// Where `track`'s sound starts and ends, in the composition's
     /// seconds: from its first segment that isn't empty to the end of its
     /// last, up to `soundEnd` where what follows drains its time-pitch
-    /// stage (`RetimedSoundFlush`) and isn't its sound, and whether any of
-    /// them plays at another speed. Nothing if it has none.
-    private static func soundRange(of track: AVAssetTrack, endingAt soundEnd: CMTime?) -> (start: Double, end: Double, scaled: Bool) {
+    /// stage (`RetimedSoundFlush`) and isn't its sound, and those of them
+    /// that play at another speed. Nothing if it has none.
+    private static func soundRange(
+        of track: AVAssetTrack, endingAt soundEnd: CMTime?
+    ) -> (start: Double, end: Double, stretches: [AudioMixFaults.Reach.Stretch]) {
         let all = (track as? AVCompositionTrack)?.segments ?? []
         let segments = all.filter { segment in
             guard !segment.isEmpty else { return false }
             guard let soundEnd else { return true }
             return CMTimeCompare(segment.timeMapping.target.start, soundEnd) < 0
         }
-        guard let first = segments.first, let last = segments.last else { return (0, 0, false) }
-        let scaled = segments.contains { CMTimeCompare($0.timeMapping.source.duration, $0.timeMapping.target.duration) != 0 }
-        return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, scaled)
+        guard let first = segments.first, let last = segments.last else { return (0, 0, []) }
+        let stretches = segments.compactMap { segment -> AudioMixFaults.Reach.Stretch? in
+            let mapping = segment.timeMapping
+            guard CMTimeCompare(mapping.source.duration, mapping.target.duration) != 0, mapping.target.duration > .zero else { return nil }
+            return .init(
+                start: mapping.target.start.seconds, end: CMTimeRangeGetEnd(mapping.target).seconds,
+                rate: mapping.source.duration.seconds / mapping.target.duration.seconds
+            )
+        }
+        return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, stretches)
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
