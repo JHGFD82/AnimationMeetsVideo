@@ -142,14 +142,30 @@ enum RetimedSoundFlush {
 
     /// A second of silence in `format`, written once, its asset, track and
     /// the track's range; nil when it can't be written in that format.
+    ///
+    /// It is written as CAF, or where that doesn't read back in `format`,
+    /// as MPEG-4. CAF says each Opus packet holds 960 samples, as Core
+    /// Audio's encoder makes them, where an Ogg, MPEG-4 or Matroska source
+    /// says its packets vary; that silence doesn't match, and a slowed
+    /// clip left undrained lost its last tenths of a second and, at an
+    /// eighth of its speed, stalled its export. MPEG-4 says they vary.
     static func silence(like format: Format) async throws -> (asset: AVURLAsset, track: AVAssetTrack, range: CMTimeRange)? {
-        let url = StereoProxies.folder.appending(path: "silence-\(format.key).caf")
+        for pathExtension in ["caf", "mp4"] {
+            if let silence = try await silence(like: format, as: pathExtension) { return silence }
+        }
+        return nil
+    }
+
+    private static func silence(
+        like format: Format, as pathExtension: String
+    ) async throws -> (asset: AVURLAsset, track: AVAssetTrack, range: CMTimeRange)? {
+        let url = StereoProxies.folder.appending(path: "silence-\(format.key).\(pathExtension)")
         if !FileManager.default.fileExists(atPath: url.path) {
             var stream = format.description
             let fileFormat = format.layout.map { AVAudioFormat(streamDescription: &stream, channelLayout: $0) } ?? AVAudioFormat(streamDescription: &stream)
             guard let fileFormat, fileFormat.sampleRate > 0 else { return nil }
             try FileManager.default.createDirectory(at: StereoProxies.folder, withIntermediateDirectories: true)
-            let partial = StereoProxies.folder.appending(path: "silence-\(UUID().uuidString).caf")
+            let partial = StereoProxies.folder.appending(path: "silence-\(UUID().uuidString).\(pathExtension)")
             defer { try? FileManager.default.removeItem(at: partial) }
             do {
                 let file = try AVAudioFile(forWriting: partial, settings: fileFormat.settings, commonFormat: .pcmFormatFloat32, interleaved: false)

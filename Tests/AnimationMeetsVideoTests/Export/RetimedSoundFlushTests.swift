@@ -18,6 +18,10 @@ struct RetimedSoundFlushTests {
         ("24-bit 48 kHz stereo WAV", [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
                                       AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false], "wav"),
         ("AAC 44.1 kHz stereo", [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2], "m4a"),
+        // CAF says each packet holds 960 samples; MPEG-4 says they vary,
+        // which silence written as CAF doesn't match.
+        ("Opus 48 kHz stereo in CAF", [AVFormatIDKey: kAudioFormatOpus, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2], "caf"),
+        ("Opus 48 kHz stereo in MPEG-4", [AVFormatIDKey: kAudioFormatOpus, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2], "mp4"),
     ] }
 
     private static func file(_ settings: [String: Any], pathExtension: String, seconds: Double, in directory: URL) throws -> URL {

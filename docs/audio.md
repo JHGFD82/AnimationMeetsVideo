@@ -261,7 +261,12 @@ on its track, and a sped-up clip changing its pitch stalls the read for
 good (F142, F143 in `code-review-notes.md`). So each retimed clip's track
 goes on with up to a quarter of a second of silence, written in its
 file's own format (a track that changes format partway breaks its read),
-never past the end of the composition (`RetimedSoundFlush`). Too near
+never past the end of the composition (`RetimedSoundFlush`). It is
+written as CAF, or as MPEG-4 where CAF doesn't say the format as the
+source does: CAF says Opus packets each hold 960 samples, where Ogg,
+MPEG-4 and Matroska say they vary, and undrained, a slowed Opus clip
+lost its last tenths of a second and at an eighth of its speed stalled
+its export. Too near
 that end for the silence that drains the stage, a clip's sound is cut
 short to make room: 40 ms changing pitch; keeping it, a tenth of a
 second, and only slowed to about half speed or less, where the stage
