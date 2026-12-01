@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152). Next: the caches' keys and invalidation, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file). Next: the rest of the plan's list, color and viewer against export first; real footage by eye waits on the licensed projects (D7) | F152 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -915,6 +915,35 @@ quality. The keys come from the viewer's build, but a viewer copy only
 changes what is read into the track: `MediaDraw` keeps the original's URL
 and source time, so the keys are export's. Only a ProRes 422 export
 reuses renders (`reusesRenders`). What a reused render costs is F152.
+
+*Caches (2026-12-01), read:* each of the plan's five is keyed by, or
+emptied on, everything that changes its pixels, and no finding came of
+it. `RenderCache`: its key, above. `ClipPictureCache` finds a picture by
+its `Recipe`: the clip, file and file time, placement, scale (so the
+preview's level), color space, playing or at export's quality, and the
+stack and transitions resolved at that moment, so every value and
+keyframe; expressions reach it as the keyframes they write
+(`ExpressionResult`, fingerprinted). It holds no file stamp nor package
+version: the compositor's own lives as long as one compositor (an item,
+an export), and the viewer's is emptied when the item's `StructureKey`
+changes (`PlaybackModel.prepare`), which a package's `renderIdentity` and
+a file's accepted stamp both change. The second wasn't tested; now it is
+(`anAcceptedChangeToAFileChangesTheKey`, fails without the stamp in
+`CompositionKey`), the first is (`aChangedPackageChangesTheCompositionsKey`).
+A file changed outside the app and not yet accepted keeps its stamp, so
+pictures kept of it can show until the change is accepted, as the app
+holds such files back anyway. `PictureCache` is a store: a
+`TimelinePreview`'s is the preview's own, made again for each
+`CompositionKey`; `FrameThumbnails` keys by file, time and height and is
+emptied when a file is found changed or a replacement is applied
+(`MediaReplacementController`). `ScrubCache` keeps frames by index and is
+reset with a new item and on every change of values; a read under way
+keeps nothing after a reset (its generation), and it reads at its own
+size whatever the preview's level. `FlowFieldCache` lives as long as one
+compositor and takes a field only when both frames' pixels match its
+fingerprint. Edits, undo, a live reload and a replacement each reach one
+of these: a value (in the recipe, the key, or a scrub reset), the
+structure (a new item, a new preview), or an accepted stamp.
 
 **F152 — A ProRes 422 export of a rendered stretch is encoded twice.**
 *Expected (plan, "Background renders in export"):* a reduced-quality
