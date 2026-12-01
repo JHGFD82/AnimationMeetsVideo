@@ -16,8 +16,13 @@
 # be diagnosed rather than only rerun. Only the processes this run started
 # are sampled and stopped. A run with a test that legitimately takes long
 # (a benchmark) wants a larger STALL_SECONDS. Everything is kept in LOG_DIR.
-# Quiet time is wall-clock time, so a run across the Mac's sleep is
-# likely stopped on waking: its timings meant nothing anyway.
+#
+# The Mac is kept awake while it runs (`caffeinate -i -s`; a closed lid
+# on battery sleeps it regardless). If it sleeps all the same, the run's
+# waits and timings meant nothing: a run that the Mac slept through and
+# that didn't pass is stopped and started again, at most SLEEP_RESTARTS
+# times (3), each with its own log (F151). SLEEP_MARK_FILE stands in for
+# `sysctl kern.sleeptime`, the time of the last sleep, to try that.
 #
 # The run also stops, unsampled, when it is sent TERM, HUP or INT, or
 # when whatever started it has gone (a commit hook stopped at its
@@ -39,28 +44,23 @@ stall="${STALL_SECONDS:-120}"
 first_stall="${FIRST_STALL_SECONDS:-300}"
 log_dir="${LOG_DIR:-build/test-logs}"
 mkdir -p "$log_dir"
-stamp="$(date +%Y%m%d-%H%M%S)"
-log="$log_dir/run-$stamp.log"
-clean="$log_dir/run-$stamp.txt"
+sleep_restarts="${SLEEP_RESTARTS:-3}"
 
 if [ "$#" -eq 0 ]; then
     set -- --experimental-maximum-parallelization-width 8
 fi
 
-echo "run-tests: swift test $* (log: $log)"
-# The main actor's watch (`MainActorWatch`) runs only when asked.
-# Under a pseudo-terminal (`script`), so the build's and the tests' output
-# is written line by line as it comes: into a plain file it was held in
-# their buffers, and a run hung after 20 tests had passed had an empty
-# log (F148). `script` needs a stdin it can read, and echoes the end of
-# it as a `^D` at the log's start; the terminal adds a `\r` to each line.
-# NO_COLOR and TERM=dumb keep colors and the build's progress redraws out.
-# Appended to, so the lines the watchdog adds aren't written over.
 parent=$PPID
-: > "$log"
-NO_COLOR=1 TERM=dumb AMV_WATCH_MAIN_ACTOR=1 \
-    script -q /dev/null swift test "$@" < /dev/null >> "$log" 2>&1 &
-runner=$!
+command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ >/dev/null 2>&1 &
+
+# When the Mac last went to sleep; a change means it slept since.
+sleep_mark() {
+    if [ -n "${SLEEP_MARK_FILE:-}" ]; then
+        cat "$SLEEP_MARK_FILE" 2>/dev/null
+    else
+        sysctl -n kern.sleeptime 2>/dev/null
+    fi
+}
 
 # Every process this run started, below its `swift test`: only these are
 # sampled and stopped, never another session's or worktree's test run,
@@ -74,8 +74,10 @@ descendants() {
 }
 
 # Deepest first, then the run itself; nothing outside this run.
+runner=
 stop_run() {
     local pid
+    [ -n "$runner" ] || return
     for pid in $(descendants "$runner" | sort -rn); do kill "$pid" 2>/dev/null; done
     kill "$runner" 2>/dev/null
 }
@@ -102,71 +104,115 @@ written() {
     count=$(grep -vc 'MainActorWatch: ' "$log" 2>/dev/null)
     echo "${count:-0}"
 }
-last_progress=-1
-last_change=$SECONDS
-hung=0
-orphaned=0
-while kill -0 "$runner" 2>/dev/null; do
-    sleep 5
-    count=$(finished)
-    if [ "$count" -gt 0 ]; then
-        progress="finished $count"
-        limit=$stall
-        what="no test finished for ${stall} s"
-    else
-        progress="written $(written)"
-        limit=$first_stall
-        what="no test finished and nothing was written for ${first_stall} s"
-    fi
-    if [ "$progress" != "$last_progress" ]; then
-        last_progress=$progress
-        last_change=$SECONDS
-    fi
-    if ! kill -0 "$parent" 2>/dev/null; then
-        orphaned=1
-        echo "run-tests: whatever started the run has gone; stopping it" >> "$log"
-        stop_run
-        break
-    fi
-    if [ $((SECONDS - last_change)) -ge "$limit" ]; then
-        hung=1
-        echo "run-tests: $what; sampling before stopping it"
-        own=$(descendants "$runner")
-        for pid in $own; do
-            ps -o pid,ppid,etime,%cpu,rss,state,command -p "$pid" >> "$log_dir/hang-$stamp-processes.txt"
-            case "$(ps -o command= -p "$pid")" in
-                *swiftpm-testing-helper*|*AnimationMeetsVideoTests*)
-                    sample "$pid" 5 -file "$log_dir/hang-$stamp-$pid.sample.txt" >/dev/null 2>&1 ;;
-            esac
-        done
-        # The tests started and never finished, for whoever reads the hang.
-        plain_log > "$clean"
-        comm -23 \
-            <(grep -oE 'Test [A-Za-z0-9_]+\(\) started' "$clean" | awk '{print $2}' | sort -u) \
-            <(grep -oE 'Test [A-Za-z0-9_]+\(\) (passed|failed|skipped)' "$clean" | awk '{print $2}' | sort -u) \
-            > "$log_dir/hang-$stamp-unfinished.txt"
-        # Event tests waiting on the event lock are unfinished too; the
-        # last test to take it, if it hasn't finished, is the one the
-        # others wait behind.
-        holder="$(grep -oE 'EventTestLock: [A-Za-z0-9_]+\(\) holds the lock' "$clean" | tail -1 | awk '{print $2}')"
-        if [ -n "$holder" ] && grep -qxF "$holder" "$log_dir/hang-$stamp-unfinished.txt"; then
-            echo "event lock holder: $holder" >> "$log_dir/hang-$stamp-unfinished.txt"
+
+restarts=0
+while :; do
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    log="$log_dir/run-$stamp.log"
+    clean="$log_dir/run-$stamp.txt"
+    echo "run-tests: swift test $* (log: $log)"
+    # The main actor's watch (`MainActorWatch`) runs only when asked.
+    # Under a pseudo-terminal (`script`), so the build's and the tests' output
+    # is written line by line as it comes: into a plain file it was held in
+    # their buffers, and a run hung after 20 tests had passed had an empty
+    # log (F148). `script` needs a stdin it can read, and echoes the end of
+    # it as a `^D` at the log's start; the terminal adds a `\r` to each line.
+    # NO_COLOR and TERM=dumb keep colors and the build's progress redraws out.
+    # Appended to, so the lines the watchdog adds aren't written over.
+    : > "$log"
+    slept_from=$(sleep_mark)
+    NO_COLOR=1 TERM=dumb AMV_WATCH_MAIN_ACTOR=1 \
+        script -q /dev/null swift test "$@" < /dev/null >> "$log" 2>&1 &
+    runner=$!
+
+    last_progress=-1
+    last_change=$SECONDS
+    hung=0
+    orphaned=0
+    slept=0
+    while kill -0 "$runner" 2>/dev/null; do
+        sleep 5
+        count=$(finished)
+        if [ "$count" -gt 0 ]; then
+            progress="finished $count"
+            limit=$stall
+            what="no test finished for ${stall} s"
+        else
+            progress="written $(written)"
+            limit=$first_stall
+            what="no test finished and nothing was written for ${first_stall} s"
         fi
-        # Whether the main actor still answered, and what had the focus:
-        # event tests stop if their window isn't the key one.
-        grep -E 'MainActorWatch: ' "$clean" | tail -1 >> "$log_dir/hang-$stamp-unfinished.txt"
-        echo "front app: $(lsappinfo info -only name "$(lsappinfo front)" 2>/dev/null)" \
-            >> "$log_dir/hang-$stamp-unfinished.txt"
-        stop_run
-        break
+        if [ "$progress" != "$last_progress" ]; then
+            last_progress=$progress
+            last_change=$SECONDS
+        fi
+        if ! kill -0 "$parent" 2>/dev/null; then
+            orphaned=1
+            echo "run-tests: whatever started the run has gone; stopping it" >> "$log"
+            stop_run
+            break
+        fi
+        # Before the stall: a wake jumps the wall clock past it.
+        if [ "$(sleep_mark)" != "$slept_from" ]; then
+            slept=1
+            echo "run-tests: the Mac slept during the run; stopping it" >> "$log"
+            stop_run
+            break
+        fi
+        if [ $((SECONDS - last_change)) -ge "$limit" ]; then
+            hung=1
+            echo "run-tests: $what; sampling before stopping it"
+            own=$(descendants "$runner")
+            for pid in $own; do
+                ps -o pid,ppid,etime,%cpu,rss,state,command -p "$pid" >> "$log_dir/hang-$stamp-processes.txt"
+                case "$(ps -o command= -p "$pid")" in
+                    *swiftpm-testing-helper*|*AnimationMeetsVideoTests*)
+                        sample "$pid" 5 -file "$log_dir/hang-$stamp-$pid.sample.txt" >/dev/null 2>&1 ;;
+                esac
+            done
+            # The tests started and never finished, for whoever reads the hang.
+            plain_log > "$clean"
+            comm -23 \
+                <(grep -oE 'Test [A-Za-z0-9_]+\(\) started' "$clean" | awk '{print $2}' | sort -u) \
+                <(grep -oE 'Test [A-Za-z0-9_]+\(\) (passed|failed|skipped)' "$clean" | awk '{print $2}' | sort -u) \
+                > "$log_dir/hang-$stamp-unfinished.txt"
+            # Event tests waiting on the event lock are unfinished too; the
+            # last test to take it, if it hasn't finished, is the one the
+            # others wait behind.
+            holder="$(grep -oE 'EventTestLock: [A-Za-z0-9_]+\(\) holds the lock' "$clean" | tail -1 | awk '{print $2}')"
+            if [ -n "$holder" ] && grep -qxF "$holder" "$log_dir/hang-$stamp-unfinished.txt"; then
+                echo "event lock holder: $holder" >> "$log_dir/hang-$stamp-unfinished.txt"
+            fi
+            # Whether the main actor still answered, and what had the focus:
+            # event tests stop if their window isn't the key one.
+            grep -E 'MainActorWatch: ' "$clean" | tail -1 >> "$log_dir/hang-$stamp-unfinished.txt"
+            echo "front app: $(lsappinfo info -only name "$(lsappinfo front)" 2>/dev/null)" \
+                >> "$log_dir/hang-$stamp-unfinished.txt"
+            stop_run
+            break
+        fi
+    done
+    wait "$runner" 2>/dev/null
+    status=$?
+    plain_log > "$clean"
+    [ "$(sleep_mark)" != "$slept_from" ] && slept=1
+    if [ "$slept" -eq 1 ] && ! grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$clean"; then
+        if [ "$restarts" -lt "$sleep_restarts" ]; then
+            restarts=$((restarts + 1))
+            echo "run-tests: the Mac slept during the run, so it starts again ($restarts of $sleep_restarts)"
+            continue
+        fi
+    else
+        slept=0
     fi
+    break
 done
-wait "$runner" 2>/dev/null
-status=$?
-plain_log > "$clean"
 
 failures=()
 summary="$(grep -E 'Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed)' "$clean" | tail -1)"
+if [ "$slept" -eq 1 ]; then
+    failures+=("the Mac slept during each of the run's $((sleep_restarts + 1)) attempts (SLEEP_RESTARTS=$sleep_restarts)")
+fi
 if [ "$orphaned" -eq 1 ]; then
     failures+=("whatever started the run went away before it ended")
 fi

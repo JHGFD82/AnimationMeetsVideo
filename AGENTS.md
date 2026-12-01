@@ -55,8 +55,10 @@ Follow Google's change-description conventions for every commit.
   run that ended early; a run with no test finishing for
   `STALL_SECONDS`, or, before the first has, nothing written for
   `FIRST_STALL_SECONDS`, is sampled and stopped (`RUNNER_HANG=1` runs
-  `RunnerHangProbe`, a test that never ends, to try it). Logs go to
-  `build/test-logs`.
+  `RunnerHangProbe`, a test that never ends, to try it). It keeps the
+  Mac awake (`caffeinate`), and a run the Mac slept through anyway
+  that didn't pass is started again, up to `SLEEP_RESTARTS` (3) times.
+  Logs go to `build/test-logs`.
   The pre-commit hook runs the build and the suite through it within
   its own deadline (`AMV_COMMIT_DEADLINE`, 540 s, well under the
   hook's 1800 s `timeout`, past which a hook's silence lets the commit
