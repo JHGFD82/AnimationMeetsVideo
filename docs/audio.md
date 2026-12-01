@@ -271,7 +271,8 @@ encode), the clip's own file goes on instead, at its own speed; the
 track's tap silences everything after the clip's sound, so it isn't
 heard. Undrained, such a clip slowed lost far more than its tail: its
 read could end anywhere in its last stretch, all but 60 ms of a clip at
-3.125% (F146). Playback loses nothing either way.
+3.125% (F146). Playback loses nothing either way. MP3 isn't imported
+at all ([browser.md](browser.md#from-the-finder)).
 
 ## Meter
 

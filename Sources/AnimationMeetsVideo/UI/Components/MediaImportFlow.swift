@@ -44,14 +44,23 @@ enum MediaImportFlow {
     /// A file imported before (and since removed, or never saved) comes
     /// back under its old ID, so its analysis is reused, and its earlier
     /// copy in `Media/` is used instead of copying again.
+    ///
+    /// MP3 isn't taken (`MediaImporter.refuseMP3`): `convertingMP3` is asked
+    /// once about all the MP3s among `urls`, and when it agrees each is
+    /// converted to AIFF (`convertMP3s`) and that imported in its place. A
+    /// movie whose sound is MP3 is refused, as a file that can't be read.
     static func importFiles(
         _ urls: [URL], copying: Set<URL>, packageURL: URL?, project: Binding<EditingProject>,
-        imports: MediaImports? = nil, onError: (String) -> Void
+        imports: MediaImports? = nil, convertingMP3: @MainActor ([URL]) -> Bool = MP3ImportPrompt.ask,
+        onError: (String) -> Void
     ) async -> [MediaClip] {
+        var failures: [String] = []
+        let (urls, copying) = await convertMP3s(
+            in: urls, copying: copying, packageURL: packageURL, asking: convertingMP3, failures: &failures
+        )
         var claimedIDs = Set(project.wrappedValue.clips.map(\.id))
         var usedPaths = Set(project.wrappedValue.clips.compactMap { $0.url?.standardizedFileURL.resolvingSymlinksInPath().path })
         var imported: [MediaClip] = []
-        var failures: [String] = []
         let importIDs = imports?.begin(urls) ?? []
         var package = packageURL
         for (position, url) in urls.enumerated() {
@@ -104,6 +113,51 @@ enum MediaImportFlow {
         }
         if let message = failureMessage(failures) { onError(message) }
         return imported
+    }
+
+    /// `urls` with each MP3 among them (`MediaImporter.refuseMP3`) replaced
+    /// by an AIFF of it, when `asking` agrees to convert them, or left out;
+    /// and `copying` with each AIFF made in the package. One copied into the
+    /// project is converted straight into its `Media/` folder, otherwise
+    /// beside the MP3. A movie whose sound is MP3, and an MP3 that couldn't
+    /// be converted, are left out and added to `failures`.
+    private static func convertMP3s(
+        in urls: [URL], copying: Set<URL>, packageURL: URL?, asking: @MainActor ([URL]) -> Bool, failures: inout [String]
+    ) async -> (urls: [URL], copying: Set<URL>) {
+        var refused: [URL: MediaImportError] = [:]
+        for url in urls {
+            do {
+                try await MediaImporter.refuseMP3(at: url)
+            } catch let error as MediaImportError {
+                refused[url] = error
+            } catch {}
+        }
+        guard !refused.isEmpty else { return (urls, copying) }
+        let mp3s = urls.filter { refused[$0] == .mp3(movie: false) }
+        var copying = copying
+        var converted: [URL: URL] = [:]
+        if !mp3s.isEmpty, asking(mp3s) {
+            for mp3 in mp3s {
+                do {
+                    if copying.contains(mp3), let package = ProjectSession.packageNow(packageURL) {
+                        let media = package.appending(path: ProjectStore.mediaFolderName, directoryHint: .isDirectory)
+                        let aiff = try await PackageCoordinator.shared.run(on: [package]) {
+                            try await MP3Conversion.aiff(from: mp3, into: media)
+                        }
+                        copying.insert(aiff)
+                        converted[mp3] = aiff
+                    } else {
+                        converted[mp3] = try await MP3Conversion.aiff(from: mp3, into: mp3.deletingLastPathComponent())
+                    }
+                } catch {
+                    failures.append("\(mp3.lastPathComponent): it couldn't be converted to AIFF. \(ErrorAdvice.sentence(for: error))")
+                }
+            }
+        }
+        for url in urls where refused[url] == .mp3(movie: true) {
+            failures.append("\(url.lastPathComponent): \(ErrorAdvice.sentence(for: MediaImportError.mp3(movie: true)))")
+        }
+        return (urls.compactMap { refused[$0] == nil ? $0 : converted[$0] }, copying)
     }
 
     /// The files that couldn't be imported, each "name: why", as one

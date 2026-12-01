@@ -4,14 +4,19 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-enum MediaImportError: LocalizedError {
+enum MediaImportError: LocalizedError, Equatable {
     case noTracks
     case unreadableImage
+    /// Its sound is MP3, which the app doesn't take (`MediaImporter.refuseMP3`);
+    /// `movie` when it has pictures too.
+    case mp3(movie: Bool)
 
     var errorDescription: String? {
         switch self {
         case .noTracks: "The file has no readable audio or video tracks."
         case .unreadableImage: "The picture in the file can't be read."
+        case .mp3(movie: false): "MP3 isn't supported. Convert the file to AIFF first."
+        case .mp3(movie: true): "Its sound is MP3, which isn't supported. Convert its sound to AAC or PCM first."
         }
     }
 }
@@ -67,6 +72,27 @@ enum MediaImporter {
             hasAudio: !audioTracks.isEmpty,
             acceptedStamp: FileStamp(url: url)
         )
+    }
+
+    /// Throws `MediaImportError.mp3` when any of the sound in the file at
+    /// `url` is MP3. The app doesn't take MP3: no silence can be written
+    /// in it to drain a retimed clip's time-pitch stage, so it is drained
+    /// with its own file, and slowed or sped far up its reads were seen to
+    /// end early or stall (F146, F147 in code-review-notes.md). Importing
+    /// one asks whether to convert it to AIFF (`MediaImportFlow`). A file
+    /// that can't be read, a picture or a Matroska file (which holds no
+    /// MP3 the app reads) isn't refused here.
+    static func refuseMP3(at url: URL) async throws {
+        guard !isImage(url), !MatroskaMedia.isMatroska(url) else { return }
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.load(.tracks) else { return }
+        var mp3 = false
+        for track in tracks where track.mediaType == .audio {
+            let descriptions = (try? await track.load(.formatDescriptions)) ?? []
+            if descriptions.contains(where: { CMFormatDescriptionGetMediaSubType($0) == kAudioFormatMPEGLayer3 }) { mp3 = true }
+        }
+        guard mp3 else { return }
+        throw MediaImportError.mp3(movie: tracks.contains { $0.mediaType == .video })
     }
 
     /// Whether the file is a picture, by its type: from its extension, or
