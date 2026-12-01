@@ -101,7 +101,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, and F145 and F147's stalls, reproduced without the app's taps, to fix and report (F147 mapped, `scripts/retimed-stall-repro.swift`) | F129, F131, F145, F147 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, to report (`scripts/retimed-stall-repro.swift`) | F129, F131, F145, F148 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -299,7 +299,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
 | F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | open | | nonblocking |
 | F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
-| F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | open | | blocking |
+| F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | fixed (trade-off: a decoded copy of the whole file, made on first use) | `15254e41` · fails without (`ExportReachTests`, 3,200% from AAC, movie), `DecodedSoundCopiesTests` | blocking |
+| F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | open | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -2307,8 +2308,9 @@ drain, the same cases from MP3 failed in one run of one (4 issues);
 since MP3 isn't imported (owner's decision, `2d0c39fa`) they read AC-3,
 not tried without.
 
-**F147 — Sped-up sound from a compressed file stalls the read and the
-export, from a speed that falls with the file's sample rate.**
+**F147 — *(fixed in `15254e41`, trade-off: a decoded copy of the
+whole file)* Sped-up sound from a compressed file stalls the read and
+the export, from a speed that falls with the file's sample rate.**
 *Expected:* an export finishes or fails.
 *Observed (reproduced, 2026-11-30, first by `RetimedReachProbe` with
 `REACH_SOURCE`):* a 2 s clip at 3,200%, Keep Pitch, from an AAC, AC-3
@@ -2356,15 +2358,50 @@ under 32× (the cliff is lower and moves with the file); keeping the
 stretch off the composition's first moments (a read or export of a
 range starting in it still stalls, as playback seeking into it might;
 playback isn't tried); Time Domain above 20× (its export stalls at
-lower rates). *Next:* read sped-up sound from a file that isn't linear
-PCM from a decoded PCM copy, made and kept as `StereoProxies` keeps
-its copies (24-bit CAF), for any speed-up rather than above a measured
-cliff, since the cliff moves with the file's rate and the algorithm;
-`ExportReachTests` cases exporting a 16 kHz AAC at 1,200% changing
-pitch and a 48 kHz AAC at 3,200% keeping it, which stall without the
-copy, run a case a process since a stall leaks its thread; and the
+lower rates). *Fixed (`15254e41`):* sound played faster than its
+source from a file that isn't linear PCM plays from a decoded copy
+(`DecodedSoundCopies`): the whole file's sound as 24-bit CAF at its own
+rate, with its channels and their layout, made once and kept beside the
+stereo copies, named for the file's stamp. Any speed-up, not only
+above a measured cliff, since the cliff moves with the file's rate and
+the algorithm. A panned mono clip already played from its stereo copy,
+which is PCM. Without the copy the viewer plays the file and an export
+stops saying why. *Trade-off:* the first build after a compressed
+clip is sped up decodes its whole file, in the viewer too (a 10 min
+48 kHz stereo file is about 170 MB and some seconds), where a copy of
+only the stretches played would be smaller but would be remade as
+trims move. *Tested:* `ExportReachTests` exports 64 s of 48 kHz AAC at
+3,200% keeping pitch from the timeline's start and 24 s of 16 kHz AAC
+at 1,200% changing it, as a movie and as the mix, held to the same
+checks as every case; without the copy the movie export of the first
+stalled for good (sampled: `AVAssetExportSession` with every media
+thread in `FigSemaphoreWaitRelative`). Its boundary check allows 8 of
+the file's own frames past a clip's end, measured 23 at 48 kHz from a
+16 kHz file, converted up after the cut. `DecodedSoundCopiesTests`: the
+copy holds the file's decoded sound sample for sample (48 kHz stereo,
+16 kHz mono, 5.1 with its layout); only sped-up compressed sound plays
+from it (not slowed, at its own speed or from PCM); a copy that can't
+be made stops the export, and the viewer plays the file. *Left:* the
 repro with its tone, and a `sudo spindump` taken during a stall, to
-Apple.
+Apple, with F131's and F145's; playback seeking into a fast stretch of
+a compressed file, never tried, now plays the copy.
+
+**F148 — A test run that hangs before any test has finished is never
+stopped.** *Expected:* `scripts/run-tests.sh` samples and stops a run
+with no test finishing for `STALL_SECONDS`. *Observed (reproduced,
+2026-12-01):* `STALL_SECONDS=40 scripts/run-tests.sh --filter
+ExportReachTests`, with F147's copy switched off so a movie export
+stalled, ran 84 minutes until stopped by hand. Its log was still
+empty: the test process's output, written to a file, hadn't reached
+it, though some 20 cases had finished, and the watchdog counts quiet
+time only once a finished test is in the log. So the commit hook's
+run, which goes through the same script, would wait for good on a
+hang that comes before its output is first written. Severity 3: it
+hides a hang the script exists to catch, in the tests' tooling only.
+*Next:* count quiet time from the run's start, or from the log's last
+growth, and have the test process's output written as it comes
+(line-buffered, or a pseudo-terminal); a run of a test that waits for
+good, stopped within `STALL_SECONDS` with its sample kept.
 
 ## Fixed findings: detail
 
