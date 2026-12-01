@@ -58,9 +58,9 @@ Follow Google's change-description conventions for every commit.
   `RunnerHangProbe`, a test that never ends, to try it). Logs go to
   `build/test-logs`.
   The pre-commit hook runs the build and the suite through it within
-  its own deadline (`AMV_COMMIT_DEADLINE`, 540 s, under the hook's
-  600 s `timeout`, past which a hook's silence lets the commit
-  through), passes a commit only on the runner's `PASS` in
+  its own deadline (`AMV_COMMIT_DEADLINE`, 540 s, well under the
+  hook's 1800 s `timeout`, past which a hook's silence lets the commit
+  through), keeps the Mac awake meanwhile, passes a commit only on the runner's `PASS` in
   `AMV_VERDICT_FILE` (F150), and refuses new
   `Task.sleep` lines in tests (wait on a condition with `waitUntil`, or
   mark a wait that is meant to be real time `// real time: <why>`) and

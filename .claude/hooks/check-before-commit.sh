@@ -54,15 +54,16 @@ fi
 plain() { sed $'s/\x1b\\[[0-9;]*m//g'; }
 
 # The hook's own deadline for the build and the tests together, under the
-# `timeout` in .claude/settings.json (600 s): a hook stopped at that
+# `timeout` in .claude/settings.json (1800 s): a hook stopped at that
 # timeout gives no answer, and the commit goes ahead untested (F150). So
-# it stops its own work first, and blocks the commit. Wall-clock time,
-# which runs on through the Mac's sleep, unlike the timeout's timer.
+# it stops its own work first, and blocks the commit. Both clocks run on
+# while the Mac sleeps and fire as it wakes, so the timeout is kept far
+# past the deadline: a sleep ending between the two is a block, not a
+# race. Past the deadline the hook takes 30 s at most to stop its work.
 deadline=${AMV_COMMIT_DEADLINE:-540}
 # Kept awake while it works: the commit F150 let through ran while the
-# Mac slept, and the timeout, run out asleep, fired the moment it woke,
-# as this deadline would, so the hook could lose that race. Ends with
-# the hook. -s holds only on AC power, -i only against idle sleep: a
+# Mac slept, and the timeout, run out asleep, fired the moment it woke.
+# Ends with the hook. -s holds only on AC power, -i only against idle sleep: a
 # closed lid on battery still sleeps (F151).
 command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &
 work=$(mktemp -d "${TMPDIR:-/tmp}/amv-commit-check.XXXXXX") || exit 2
