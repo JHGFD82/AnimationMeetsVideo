@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file). Next: the rest of the plan's list, color and viewer against export first; real footage by eye waits on the licensed projects (D7) | F152 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153). Next: viewer against export, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -205,6 +205,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
+| F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | | blocking |
 
 ## Open findings: detail and next action
 
@@ -945,6 +946,25 @@ fingerprint. Edits, undo, a live reload and a replacement each reach one
 of these: a value (in the recipe, the key, or a scrub reset), the
 structure (a new item, a new preview), or an accepted stamp.
 
+*Color (2026-12-01), read and measured:* every `CIContext` the compositor,
+its caches, the redrawer, optical flow and the thumbnails use is made with
+color management off, and pictures go in and out of them untagged. The one
+color-managed context is `StillImages`', where a still's profile is
+turned into the timeline's encoding, once per file version, color space
+and size, as its comment says. A source's matrix and range are read from
+its track: AVFoundation decodes each to RGB by its own tags (an SD clip
+tagged BT.601 came back 0.909, 0.453, 0.113 for 0.9, 0.45, 0.1 stored,
+8-bit H.264). Its primaries and transfer function aren't converted, by
+AVFoundation or the app: a clip's own color space (`MediaClip.colorSpace`,
+from its transfer function at import) is used nowhere in drawing, every
+clip's stack taking the timeline's, and the video composition says no
+colors of its own, so an export is tagged by its sources. Within one color
+space that is right (Rec. 709 or PQ in its own timeline, drawn or passed
+through, came back as stored, the export tagged as the timeline); across
+two it isn't: F153 (`ColorConversionProbe`, `COLOR_PROBE=1`). HLG and
+full-range sources not tried.
+
+
 **F152 — A ProRes 422 export of a rendered stretch is encoded twice.**
 *Expected (plan, "Background renders in export"):* a reduced-quality
 segment is never exported. *Observed (measured, `RenderReuseQualityProbe`,
@@ -966,6 +986,45 @@ encoding barely touches (ProRes 422 HQ or 4444, larger in
 `Cache/Renders/`, to be measured the same way); or reuse renders only in a
 faster draft export. Not yet tried: real footage (D7), and sizes above
 320×180.
+
+**F153 — A clip in another color space than its timeline's is drawn and
+exported wrong.** *Expected (plan, "Color"):* each source's transfer
+function and primaries converted to the timeline's exactly once, and the
+export tagged as its pixels are. *Observed (measured, `ColorConversionProbe`,
+`COLOR_PROBE=1`: a solid movie of white and an orange, written with the
+tags given, read from the compositor's output and from a ProRes 4444
+export of it):* nothing converts a clip from its color space to the
+timeline's. Drawn (at 99% opacity, so not passed through), an SDR Rec.
+709 clip in a Rec. 2020 PQ timeline is handed on as PQ with its SDR
+values, SDR white at 0.994, which as PQ is about 9,000 nits; exported, the
+file is tagged Rec. 709 (its source's), white clips to 1.0 and the orange
+(0.9, 0.45, 0.1) becomes pure red (1, 0, 0). A PQ clip in a Rec. 709
+timeline is handed on as Rec. 709 with its PQ values (white 0.574, a light
+grey); exported, the file is tagged PQ and white falls from 0.58 (203 nits)
+to 0.447 (about 40 nits). Passed through (a lone clip untouched), either
+is exported unconverted under its own tags: right as a picture, but a PQ
+timeline's export is an SDR file and the other way round. An SD clip
+tagged SMPTE-C primaries in a Rec. 709 timeline, drawn and exported, is
+tagged SMPTE-C and shifted (0.922, 0.438, 0.121 for 0.9, 0.45, 0.1). The
+cause: `MediaClip.colorSpace` is read at import but used nowhere in
+drawing (`CompositionFlattening` gives every clip's stack the timeline's
+color space), the compositor reads a clip's values as the timeline's, and
+the video composition names no colors, so `AVAssetExportSession` tags the
+file by its source and converts the compositor's output to that. Setting
+the video composition's colors to the timeline's (tried in the probe,
+`COLOR_CONFORM=1`) didn't help: AVFoundation doesn't conform the sources
+of a custom compositor, and frames passed through were then tagged the
+timeline's with their own values. Severity 3: the export differs from what
+was built, by a lot, whenever SDR and HDR footage meet, which "Conform
+Timeline to Clip" and the clips' detected color spaces suggest is
+expected. *Gate proposed:* blocking. *Next:* the compositor converts each
+clip from its own color space to the timeline's as it decodes it (its
+transfer function and primaries; SDR white placed at BT.2408's 203 nits in
+PQ and HLG, HDR tone-mapped into SDR), passthrough only for a clip in the
+timeline's own space, and the video composition names the timeline's
+colors so the export is tagged as the timeline; with a test that fails
+without it (the probe's cases as expectations). HLG, full-range sources and
+Display P3 stills against video not tried.
 
 ## Decisions for the owner
 
