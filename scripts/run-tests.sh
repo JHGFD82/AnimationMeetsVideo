@@ -19,6 +19,13 @@
 # Quiet time is wall-clock time, so a run across the Mac's sleep is
 # likely stopped on waking: its timings meant nothing anyway.
 #
+# The run also stops, unsampled, when it is sent TERM, HUP or INT, or
+# when whatever started it has gone (a commit hook stopped at its
+# timeout), so no test process outlives its caller. A passing run writes
+# PASS into AMV_VERDICT_FILE when that is set: the commit hook takes only
+# that as a pass, so a run that ends any other way blocks the commit
+# (F150).
+#
 # Usage: scripts/run-tests.sh [swift test arguments…]
 #   MIN_TESTS=2700 REQUIRED_SUITES="ProjectStoreTests,LoopBarInteractionTests" \
 #   STALL_SECONDS=90 LOG_DIR=build/test-logs UI_EVENTS=1 scripts/run-tests.sh
@@ -49,6 +56,7 @@ echo "run-tests: swift test $* (log: $log)"
 # it as a `^D` at the log's start; the terminal adds a `\r` to each line.
 # NO_COLOR and TERM=dumb keep colors and the build's progress redraws out.
 # Appended to, so the lines the watchdog adds aren't written over.
+parent=$PPID
 : > "$log"
 NO_COLOR=1 TERM=dumb AMV_WATCH_MAIN_ACTOR=1 \
     script -q /dev/null swift test "$@" < /dev/null >> "$log" 2>&1 &
@@ -71,6 +79,7 @@ stop_run() {
     for pid in $(descendants "$runner" | sort -rn); do kill "$pid" 2>/dev/null; done
     kill "$runner" 2>/dev/null
 }
+trap 'echo "run-tests: stopped by a signal; the run is stopped too" >&2; stop_run; exit 2' TERM HUP INT
 
 # The log without the terminal's carriage returns, its colors or the
 # `^D` that `script` echoes.
@@ -96,6 +105,7 @@ written() {
 last_progress=-1
 last_change=$SECONDS
 hung=0
+orphaned=0
 while kill -0 "$runner" 2>/dev/null; do
     sleep 5
     count=$(finished)
@@ -111,6 +121,12 @@ while kill -0 "$runner" 2>/dev/null; do
     if [ "$progress" != "$last_progress" ]; then
         last_progress=$progress
         last_change=$SECONDS
+    fi
+    if ! kill -0 "$parent" 2>/dev/null; then
+        orphaned=1
+        echo "run-tests: whatever started the run has gone; stopping it" >> "$log"
+        stop_run
+        break
     fi
     if [ $((SECONDS - last_change)) -ge "$limit" ]; then
         hung=1
@@ -151,6 +167,9 @@ plain_log > "$clean"
 
 failures=()
 summary="$(grep -E 'Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed)' "$clean" | tail -1)"
+if [ "$orphaned" -eq 1 ]; then
+    failures+=("whatever started the run went away before it ended")
+fi
 if [ "$hung" -eq 1 ]; then
     failures+=("the run hung; samples and unfinished tests are in $log_dir/hang-$stamp-*")
 fi
@@ -177,5 +196,8 @@ if [ "${#failures[@]}" -gt 0 ]; then
     printf 'run-tests: FAILED\n' >&2
     printf '  - %s\n' "${failures[@]}" >&2
     exit 1
+fi
+if [ -n "${AMV_VERDICT_FILE:-}" ]; then
+    echo PASS > "$AMV_VERDICT_FILE"
 fi
 echo "run-tests: passed — $summary"
