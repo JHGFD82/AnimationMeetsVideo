@@ -17,6 +17,10 @@ struct MediaTrackInfo: @unchecked Sendable {
     let audioRange: CMTimeRange
     /// How many channels its sound has; 0 without sound.
     var audioChannels = 0
+    /// Whether its sound is stored as linear PCM rather than compressed
+    /// (AAC, ALAC, Opus, AC-3...): sped up, compressed sound plays from a
+    /// decoded copy (`DecodedSoundCopies`).
+    var audioIsLinearPCM = false
     /// The track's preferredTransform shifted so the rotated frame's origin
     /// is (0, 0), and the size of the frame after rotation.
     let orientedTransform: CGAffineTransform
@@ -74,11 +78,13 @@ actor MediaTrackCache {
             )
         }
         var channels = 0
+        var linearPCM = false
         if let audio {
             audioRange = try await audio.load(.timeRange)
             if let format = try await audio.load(.formatDescriptions).first,
                let basic = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                 channels = Int(basic.pointee.mChannelsPerFrame)
+                linearPCM = basic.pointee.mFormatID == kAudioFormatLinearPCM
             }
         }
 
@@ -90,6 +96,7 @@ actor MediaTrackCache {
             videoRange: videoRange,
             audioRange: audioRange,
             audioChannels: channels,
+            audioIsLinearPCM: linearPCM,
             orientedTransform: transform,
             orientedSize: size,
             opaqueSize: opaqueSize,
