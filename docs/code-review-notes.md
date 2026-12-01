@@ -200,7 +200,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F126 | A beat timing test failed once under load | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
+| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 
 ## Open findings: detail and next action
@@ -832,6 +832,38 @@ took 100.2% of its buffer's length (the longest call 3.6 ms; small
 buffers, a busy machine): under load the share is not small. Memory
 pressure, other machines and other macOS versions untried; F129's
 allocations on the audio thread are still there.
+
+*The sanitizer's crashes told apart (2026-12-01):* `TapOverrunRepro`
+under the Thread Sanitizer, two tracks: with no hold it read whole, 3
+of 3; held 200 ms, before or after the source audio, `unprepare` came
+during the hold and the read ended silent, as one track does without
+the sanitizer, 6 of 6, with no crash and no race reported; three tracks
+held 500 ms crashed 2 of 3 on the `AQProcessingTapManager` thread at pc
+`0x0001972c6ef4`. That is the address of the crash in three of the four
+sanitizer runs over the suites (same boot, so the same AudioToolbox
+load address, `0x1971f6000`), and its offset, `+0xd0ef4`, is that of
+all 11 crash reports from holds without the sanitizer: one crash, the
+held overlap's. The sanitizer moves its threshold (two tracks at 200 ms
+crash without it, not with it), likely by not reusing freed memory at
+once, so a read of torn-down state finds stale data instead of null; a
+reading, not shown. The other, inside `AudioQueueProcessingTapGetSourceAudio`
+(`+0xb6ecc`, once), wasn't matched to a hold or to none: 0 of 12 runs.
+Logs: `build/test-logs/f131-tsan-*.log`.
+*Slow calls counted (2026-12-01, `db1ab29b`):* every `process` call is
+timed against its buffer's length, those that fail or are silenced too
+(a held call whose source audio then failed wasn't measured before),
+with the rate from `prepare` when it has no epoch. Each mix read's
+`AudioMixFaults.timing` counts calls over half and over all of their
+buffer's length and the worst share, and its `check` logs them after
+every export and mastering read ("A mix read's taps: …", the Export
+category); `AudioTapCounts` counts them process-wide. Relaxed atomics
+only; `TapTimingProbe` optimized showed no added cost offline (voice
+isolation 14.6% before, 14.7% after; eight layers with every effect
+6.7% and 6.6%; playing isn't comparable across the runs, the output's
+buffers having changed size). A 300 ms hold logs one call at 2,823% of
+its buffer; unheld reads, none over half. *Left:* the tap-free export
+mix (the brief's step 1), the owner's to decide on once prototyped, and
+the report to Apple.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
