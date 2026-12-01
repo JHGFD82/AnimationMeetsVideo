@@ -59,6 +59,12 @@ plain() { sed $'s/\x1b\\[[0-9;]*m//g'; }
 # it stops its own work first, and blocks the commit. Wall-clock time,
 # which runs on through the Mac's sleep, unlike the timeout's timer.
 deadline=${AMV_COMMIT_DEADLINE:-540}
+# Kept awake while it works: the commit F150 let through ran while the
+# Mac slept, and the timeout, run out asleep, fired the moment it woke,
+# as this deadline would, so the hook could lose that race. Ends with
+# the hook. -s holds only on AC power, -i only against idle sleep: a
+# closed lid on battery still sleeps (F151).
+command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &
 work=$(mktemp -d "${TMPDIR:-/tmp}/amv-commit-check.XXXXXX") || exit 2
 child=
 stop_child() {
