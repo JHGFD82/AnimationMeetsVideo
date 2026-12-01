@@ -53,7 +53,10 @@ Follow Google's change-description conventions for every commit.
   `MIN_TESTS` tests at least and every suite in `REQUIRED_SUITES`
   having run, rather than on the exit status, which once said 0 for a
   run that ended early; a run with no test finishing for
-  `STALL_SECONDS` is sampled and stopped. Logs go to `build/test-logs`.
+  `STALL_SECONDS`, or, before the first has, nothing written for
+  `FIRST_STALL_SECONDS`, is sampled and stopped (`RUNNER_HANG=1` runs
+  `RunnerHangProbe`, a test that never ends, to try it). Logs go to
+  `build/test-logs`.
   The pre-commit hook runs the suite through it, and refuses new
   `Task.sleep` lines in tests (wait on a condition with `waitUntil`, or
   mark a wait that is meant to be real time `// real time: <why>`) and
