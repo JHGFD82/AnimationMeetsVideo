@@ -39,13 +39,35 @@ struct ExportReachTests {
         /// silence can't be written: copied from `TestFixtures.ac3Tone`, a
         /// second of the tone, so `tone` is at most 1 and `silence` 0.
         case ac3
+        /// Opus, 48 kHz stereo, in CAF, which says each packet holds 960
+        /// samples.
+        case opus
+        /// Opus as `.opus`, but in MPEG-4, which says the packets vary.
+        case opusMPEG4
+        /// Opus in Ogg, an `.opus` file (`OpusFixture`).
+        case opusOgg
+        /// Opus in audio-only Matroska, as WebM sound is, read through its
+        /// reference movie (`OpusFixture`).
+        case opusMatroska
 
         var rate: Double { self == .int16Mono44k ? 44_100 : 48_000 }
         var channels: Int { self == .int16Mono44k ? 1 : 2 }
         var pathExtension: String {
             switch self {
             case .aac, .ac3: "m4a"
+            case .opusMPEG4: "mp4"
+            case .opusOgg: "opus"
+            case .opusMatroska: "webm"
             default: "caf"
+            }
+        }
+
+        var codecName: String {
+            switch self {
+            case .aac: "AAC"
+            case .ac3: "AC-3"
+            case .opus, .opusMPEG4, .opusOgg, .opusMatroska: "Opus"
+            default: "PCM"
             }
         }
 
@@ -61,6 +83,8 @@ struct ExportReachTests {
                 [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
             case .ac3:
                 [:]
+            case .opus, .opusMPEG4, .opusOgg, .opusMatroska:
+                [AVFormatIDKey: kAudioFormatOpus, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
             }
         }
     }
@@ -100,6 +124,19 @@ struct ExportReachTests {
         Case(name: "at half its speed, from 16-bit mono at 44.1 kHz", sounds: [Sound(tone: 1, speed: 50, file: .int16Mono44k)], heard: [0...2]),
         Case(name: "at half its speed, from AAC", sounds: [Sound(tone: 1, speed: 50, file: .aac)], heard: [0...2]),
         Case(name: "at twice its speed changing pitch, from AAC", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .aac)], heard: [0...1]),
+        Case(name: "at half its speed, from Opus", sounds: [Sound(tone: 1, speed: 50, file: .opus)], heard: [0...2]),
+        Case(name: "at twice its speed changing pitch, from Opus", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .opus)], heard: [0...1]),
+        Case(name: "at half its speed, from Opus in MPEG-4", sounds: [Sound(tone: 1, speed: 50, file: .opusMPEG4)], heard: [0...2]),
+        Case(name: "at an eighth of its speed, from Opus in MPEG-4", sounds: [Sound(tone: 0.25, speed: 12.5, file: .opusMPEG4)], heard: [0...2]),
+        Case(name: "at twice its speed changing pitch, from Opus in MPEG-4", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .opusMPEG4)], heard: [0...1]),
+        Case(name: "at half its speed, from Opus in Ogg", sounds: [Sound(tone: 1, speed: 50, file: .opusOgg)], heard: [0...2]),
+        Case(name: "at an eighth of its speed, from Opus in Ogg", sounds: [Sound(tone: 0.25, speed: 12.5, file: .opusOgg)], heard: [0...2]),
+        Case(name: "at twice its speed changing pitch, from Opus in Ogg", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .opusOgg)], heard: [0...1]),
+        // Not at an eighth of its speed: slowed that far, sound read through
+        // a reference movie, AAC as much as Opus, can drop out for a few
+        // tenths of a second (docs/matroska.md).
+        Case(name: "at half its speed, from Opus in Matroska", sounds: [Sound(tone: 1, speed: 50, file: .opusMatroska)], heard: [0...2]),
+        Case(name: "at twice its speed changing pitch, from Opus in Matroska", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .opusMatroska)], heard: [0...1]),
         // Drained by the clip's own file, its silence can't be written
         // (F146); undrained, these reads ended early in some runs.
         Case(name: "at half its speed, from AC-3", sounds: [Sound(tone: 1, speed: 50, file: .ac3)], heard: [0...2]),
@@ -108,7 +145,7 @@ struct ExportReachTests {
         Case(name: "slowed from AC-3, ending with the timeline, cut to make room", sounds: [Sound(tone: 1, at: 1, speed: 50, file: .ac3)], heard: [1...2.9]),
     ]
 
-    private static func soundFile(_ sound: Sound, in directory: URL, index: Int) throws -> URL {
+    private static func soundFile(_ sound: Sound, in directory: URL, index: Int) async throws -> URL {
         let rate = sound.file.rate, channels = sound.file.channels
         let url = directory.appending(path: "sound-\(index).\(sound.file.pathExtension)")
         if sound.file == .ac3 {
@@ -124,8 +161,17 @@ struct ExportReachTests {
             let sample = frame < toneFrames ? Float(0.25 * sin(2 * Double.pi * 440 * Double(frame) / rate)) : 0
             for channel in 0..<channels { buffer.floatChannelData![channel][frame] = sample }
         }
-        // Closed, and so finished, before it is read.
-        try AVAudioFile(forWriting: url, settings: sound.file.settings, commonFormat: .pcmFormatFloat32, interleaved: false).write(from: buffer)
+        switch sound.file {
+        case .opusOgg:
+            try OpusFixture.ogg(try await OpusFixture.encode(buffer)).write(to: url)
+        case .opusMatroska:
+            try OpusFixture.matroska(try await OpusFixture.encode(buffer)).write(to: url)
+            // Made as an import makes it, so the export reads the movie.
+            try MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: nil))
+        default:
+            // Closed, and so finished, before it is read.
+            try AVAudioFile(forWriting: url, settings: sound.file.settings, commonFormat: .pcmFormatFloat32, interleaved: false).write(from: buffer)
+        }
         return url
     }
 
@@ -144,9 +190,9 @@ struct ExportReachTests {
         for (index, sound) in test.sounds.enumerated() {
             let seconds = sound.tone + sound.silence
             var media = MediaClip(
-                name: "Sound \(index)", kind: .audio, url: try soundFile(sound, in: directory, index: index),
+                name: "Sound \(index)", kind: .audio, url: try await soundFile(sound, in: directory, index: index),
                 duration: CMTime(value: CMTimeValue(seconds * 48_000), timescale: 48_000), frameRate: 0, colorSpace: .rec709,
-                codecName: sound.file == .aac ? "AAC" : sound.file == .ac3 ? "AC-3" : "PCM"
+                codecName: sound.file.codecName
             )
             media.hasAudio = true
             project.addMedia(media)

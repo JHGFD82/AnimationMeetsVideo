@@ -60,6 +60,10 @@ struct MatroskaIndex {
         var isKey: Bool
         /// Its index within a laced block, 0 for a frame on its own.
         var laceIndex = 0
+        /// Nanoseconds of decoded sound to drop from its end, which the
+        /// file says on the last block of a sound track to cut the padding
+        /// its encoder filled the last packet with (Opus).
+        var discardPadding: Int64 = 0
     }
 
     /// Nanoseconds per timestamp unit; 1,000,000 (milliseconds) unless the
@@ -116,6 +120,7 @@ private enum ID {
     static let blockGroup: UInt32 = 0xA0
     static let block: UInt32 = 0xA1
     static let referenceBlock: UInt32 = 0xFB
+    static let discardPadding: UInt32 = 0x75A2
 
     /// The elements that sit directly in a segment, which end a cluster of
     /// unknown size.
@@ -261,8 +266,9 @@ private struct Parser {
             case ID.blockGroup:
                 let parts = try children(of: child)
                 let hasReference = parts.contains { $0.id == ID.referenceBlock }
+                let padding = try parts.first { $0.id == ID.discardPadding }.map(signed) ?? 0
                 if let block = parts.first(where: { $0.id == ID.block }) {
-                    try parseBlock(block, clusterTime: clusterTime, simple: false, hasReference: hasReference)
+                    try parseBlock(block, clusterTime: clusterTime, simple: false, hasReference: hasReference, discardPadding: padding)
                 }
             default: break
             }
@@ -271,7 +277,9 @@ private struct Parser {
         return end
     }
 
-    private mutating func parseBlock(_ block: Element, clusterTime: Int64, simple: Bool, hasReference: Bool) throws {
+    private mutating func parseBlock(
+        _ block: Element, clusterTime: Int64, simple: Bool, hasReference: Bool, discardPadding: Int64 = 0
+    ) throws {
         guard let end = block.end else { throw MatroskaError.malformed("a block has no size") }
         var position = block.start
         guard let (trackNumber, numberLength) = try vint(at: position, keepMarker: false) else {
@@ -294,8 +302,10 @@ private struct Parser {
             // A frame of nothing holds no picture or sound: kept, a few
             // bytes of fixed lacing made 256 of them.
             if size > 0 {
+                // The padding is at the end of the block's last frame.
+                let padding = laceIndex == sizes.count - 1 ? discardPadding : 0
                 index.tracks[trackIndex].frames.append(
-                    .init(offset: position, size: size, time: time, isKey: isKey, laceIndex: laceIndex)
+                    .init(offset: position, size: size, time: time, isKey: isKey, laceIndex: laceIndex, discardPadding: padding)
                 )
             }
             position += size
@@ -431,6 +441,14 @@ private struct Parser {
     private func unsigned<T: FixedWidthInteger>(_ element: Element, as type: T.Type) throws -> T {
         guard let value = T(exactly: try unsigned(element)) else { throw MatroskaError.malformed("a number is out of range") }
         return value
+    }
+
+    /// A signed value, in two's complement in as many bytes as it has.
+    private func signed(_ element: Element) throws -> Int64 {
+        guard let length = element.end.map({ $0 - element.start }), length > 0 else { return 0 }
+        let raw = try unsigned(element)
+        let unused = UInt64(64 - 8 * length)
+        return Int64(bitPattern: raw << unused) >> unused
     }
 
     private func float(_ element: Element) throws -> Double {

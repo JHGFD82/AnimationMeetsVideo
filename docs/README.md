@@ -67,7 +67,7 @@ implemented**.
   megabytes holding only the index of the MKV's frames, whose samples point
   at those frames inside the MKV, in `Cache/References/` in the package
   (see [matroska.md](matroska.md)). Its H.264 or HEVC video and its AAC,
-  FLAC or PCM sound are then decoded from the MKV itself.
+  FLAC, Opus or PCM sound are then decoded from the MKV itself.
 - **What the app does write is small or disposable.** Per asset it keeps
   reference data (`Reference/`: audio envelopes, change scores, beats,
   thumbnails), which can't be regenerated once a file is replaced. Its

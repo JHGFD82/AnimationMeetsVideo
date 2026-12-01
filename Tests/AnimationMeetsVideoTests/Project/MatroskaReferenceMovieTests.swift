@@ -154,6 +154,7 @@ private func decodedFrames(_ url: URL) async throws -> [(time: Double, hash: Str
         MatroskaFixture.Options(sound: .aac, priming: .codecDelay),
         MatroskaFixture.Options(sound: .aac, priming: .videoStartsLater),
         MatroskaFixture.Options(sound: .flac),
+        MatroskaFixture.Options(sound: .opus),
     ])
     func soundStaysInSyncWithThePicture(_ options: MatroskaFixture.Options) async throws {
         let made = try await Made.make(options)

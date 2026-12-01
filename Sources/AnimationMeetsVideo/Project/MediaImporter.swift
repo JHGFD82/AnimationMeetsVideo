@@ -166,6 +166,7 @@ enum MediaImporter {
         case kCMVideoCodecType_H264: return "H.264"
         case kAudioFormatLinearPCM: return "PCM"
         case kAudioFormatMPEG4AAC: return "AAC"
+        case kAudioFormatOpus: return "Opus"
         default: return fourCharString(subType)
         }
     }
