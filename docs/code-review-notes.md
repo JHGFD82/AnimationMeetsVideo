@@ -97,11 +97,11 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F138, F139 |
 | 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
-| Owner's decisions D3–D12 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built | F121 |
+| Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, and what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), and F131's crash, reproduced without the app and to report to Apple | F129, F131, F141, F145, F147 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, and F145 and F147's stalls, reproduced without the app's taps, to fix and report | F129, F131, F145, F147 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -1817,7 +1817,8 @@ is shorter than that, the sound is cut to make it: 40 ms changing pitch
 (else F143), and keeping it a tenth of a second, only where the stage
 would lose more (slowed to about half speed or less); sped up keeping
 its pitch it is left, losing its last 60 ms or so. A codec AVFoundation
-can't encode gets no silence and its tail as before. *Tested:*
+can't encode gets no silence and its tail as before (far more than its
+tail, it turned out: F146, drained with its own file since). *Tested:*
 `ExportReachTests`, as a movie and as the mix, now hear sound from and
 to within 30 ms of where it should be and none 30 to 100 ms after, at
 12.5% to 1,000%, changing pitch at 50% to 400%, from 16-bit mono
@@ -2618,6 +2619,16 @@ review, not claims that the code meets them; each says what is done.
   each keeps backups cheap without a backup silently becoming less
   than it says; a test on an HFS+ disk image that a second backup
   takes no space and restores whole.
+- **D13. MP3 isn't imported** (F146, F147). *Decided by the owner
+  (2026-11-30), done* (`2d0c39fa`): MP3s are refused at import, with an
+  offer to convert them to AIFF, which the app does (into the project's
+  `Media/` when it copies imports, otherwise beside the MP3); a movie
+  whose sound is MP3, and an MP3 chosen as a replacement, are refused,
+  saying to convert it. Projects already holding MP3 media still open.
+  Asked whether F146's own-file drain was then still wanted, the owner
+  kept it only if it served more than MP3: it does, AC-3, E-AC-3,
+  MP1 and MP2 and AMR being read but not encodable, and measured on
+  AC-3 it is needed, so it stays.
 
 ## Phase records
 
