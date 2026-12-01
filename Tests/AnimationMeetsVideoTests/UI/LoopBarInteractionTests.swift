@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// The loop bar drawn, moved, resized and clicked with real events (see
 /// `EventHarness`; run with `UI_EVENTS=1`). The bar maps 40 points to a
 /// second, over a 24 fps timeline twelve seconds long.
@@ -114,4 +115,5 @@ struct LoopBarInteractionTests {
         #expect(calls.drawn.isEmpty)
         #expect(calls.toggles == 0)
     }
+}
 }

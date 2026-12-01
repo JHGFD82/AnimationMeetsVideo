@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// The pen in the viewer with real events (see `EventHarness`; run with
 /// `UI_EVENTS=1`), and docs/pen-tool.md.
 @MainActor
@@ -279,4 +280,5 @@ struct PenInteractionTests {
         if rig.playback.isPlaying { rig.playback.togglePlayback() }
         #expect(rig.layerCount == 0)
     }
+}
 }

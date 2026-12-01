@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// A clip block clicked, dragged and cancelled with real events (see
 /// `EventHarness`; run with `UI_EVENTS=1`).
 @MainActor
@@ -283,4 +284,5 @@ struct ClipBlockInteractionTests {
         try await waitUntil("the move") { !calls.moves.isEmpty }
         #expect(calls.moves.count == 1)
     }
+}
 }

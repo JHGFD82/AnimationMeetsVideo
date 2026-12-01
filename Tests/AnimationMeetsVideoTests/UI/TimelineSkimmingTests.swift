@@ -6,6 +6,7 @@ import Testing
 
 @MainActor private func runLoopPass() { RunLoop.main.run(until: Date()) }
 
+extension EventSuites {
 /// Skimming the timeline in the editor as the app hosts it: the pointer
 /// moving over the tracks (a mouse-moved event, as the window sends one)
 /// shows its time in the viewer and leaves the playhead.
@@ -117,4 +118,5 @@ import Testing
             #expect(playback.skimTime == nil)
         }
     }
+}
 }

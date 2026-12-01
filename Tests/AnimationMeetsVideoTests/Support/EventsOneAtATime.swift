@@ -16,6 +16,18 @@ import Testing
 /// reads state a real drag holds (`DragEscape.isActive`), whether or not
 /// it uses `EventHarness` or waits for `UI_EVENTS`: one that doesn't wait
 /// for it still runs beside the event tests when they run.
+///
+/// Every such suite is also declared inside `EventSuites`, and a test
+/// that isn't fails here. A test waiting for the lock has already been
+/// started, so it holds one of the run's parallel places (eight, as
+/// `scripts/run-tests.sh` runs the suite) and its time limit is running.
+/// Once seven queue behind a holder, nothing else in the run moves until
+/// the holder ends: one event test losing a click stopped the whole
+/// suite for its two-minute wait, and queued tests failed their minute's
+/// time limit without having run (code-review-notes.md, F4). Inside
+/// `EventSuites` the next event test isn't started until the last has
+/// ended, so the lock is never waited on; it stays to log its holder,
+/// which the runner reports when a run hangs.
 struct EventsOneAtATime: SuiteTrait, TestTrait, TestScoping {
     /// Reaches each test in the suite, which is what the lock is taken for.
     var isRecursive: Bool { true }
@@ -26,10 +38,21 @@ struct EventsOneAtATime: SuiteTrait, TestTrait, TestScoping {
         // The suite itself, as distinct from its tests, runs nothing that
         // opens a window: only its tests wait for the lock.
         guard !test.isSuite else { return try await function() }
+        if !String(describing: test.id).contains(".EventSuites/") {
+            Issue.record("\(test.name) is an event test outside EventSuites, so waiting its turn holds up the rest of the run (F4)")
+        }
         MainActorWatch.started
         try await EventTestLock.shared.run(test.name, function)
     }
 }
+
+/// The suites that take `.eventsOneAtATime`, declared inside this one
+/// (`extension EventSuites { @Suite … struct … }`) so its `.serialized`
+/// runs them one test at a time without the tests waiting their turn
+/// holding the run's parallel places. See `EventsOneAtATime`. The
+/// extension wraps a suite as a namespace would, its lines left at their
+/// own indentation.
+@Suite(.serialized) enum EventSuites {}
 
 extension Trait where Self == EventsOneAtATime {
     /// See `EventsOneAtATime`.

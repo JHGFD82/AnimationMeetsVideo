@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// The viewer's handles dragged, cancelled and nudged with real events (see
 /// `EventHarness`; run with `UI_EVENTS=1`).
 @MainActor
@@ -224,4 +225,5 @@ struct ViewerCanvasInteractionTests {
             #expect(abs(moved.height + 30 * rig.pixelsPerPoint) <= 2)
         }
     }
+}
 }

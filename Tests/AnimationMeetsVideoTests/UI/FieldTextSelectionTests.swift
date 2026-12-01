@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// Fields clicked into, values clicked to type and names renamed, with
 /// real events (see `EventHarness`; run with `UI_EVENTS=1`): each starts
 /// with its whole value selected (`FieldTextSelection`).
@@ -342,4 +343,5 @@ struct FieldTextSelectionTests {
         #expect(!renaming.isEditing)
         #expect(renaming.committed.isEmpty)
     }
+}
 }

@@ -42,11 +42,14 @@ Follow Google's change-description conventions for every commit.
   `ClipBlockInteractionTests`). Those suites use `EventHarness` in
   `Tests/AnimationMeetsVideoTests/Support/`, which opens a key window
   and so takes the focus; they are skipped when the variable isn't set.
-  A new suite of them takes `.eventsOneAtATime` beside `.serialized`,
-  so its tests don't run alongside another suite's and fight over the
-  key window; with it, `UI_EVENTS=1 swift test` runs them all at once,
-  though a whole-suite run has hung once (`docs/code-review-notes.md`,
-  F4), so prefer the event suites by filter.
+  A new suite of them is declared inside `EventSuites`
+  (`extension EventSuites { @Suite(…) struct … }`) and takes
+  `.eventsOneAtATime` beside `.serialized`, so its tests don't run
+  alongside another suite's and fight over the key window; the trait
+  fails a test declared outside, whose turn would otherwise be waited
+  for in one of the run's parallel places and could hold up the whole
+  run (`docs/code-review-notes.md`, F4). With it, `UI_EVENTS=1 swift
+  test` runs them all at once.
 - To trust a run's result, run it through `scripts/run-tests.sh` (the
   same arguments as `swift test`; none runs the suite as CI does). It
   passes the run only on Swift Testing's own summary, with

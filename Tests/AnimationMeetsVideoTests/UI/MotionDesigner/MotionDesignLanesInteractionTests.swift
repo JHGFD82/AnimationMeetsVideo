@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// The motion designer's time graph clicked with real events (see
 /// `EventHarness`; run with `UI_EVENTS=1`).
 @MainActor
@@ -309,4 +310,5 @@ struct MotionDesignLanesInteractionTests {
         try await harness.settle()
         #expect(session.selectedPoint?.locked == false)
     }
+}
 }

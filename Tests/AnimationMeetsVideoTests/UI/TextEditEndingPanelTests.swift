@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// Typing in the inspector ended by a click anywhere else, with real
 /// events (see `EventHarness`; run with `UI_EVENTS=1`): on the panel's
 /// background, a control, another panel or the bare window, none of which
@@ -180,4 +181,5 @@ struct TextEditEndingPanelTests {
         #expect(editor.isFieldEditor)
         #expect(record.words.string == "Hello!")
     }
+}
 }
