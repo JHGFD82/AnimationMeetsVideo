@@ -2406,8 +2406,10 @@ main checkout's `build/f147-apple-report/`, the Feedback text, the
 repro with its tones, every run's log and a `sample` of a stalled read
 and export (every media thread waiting, none running). *Next (the
 owner):* take the `sudo spindump` during a stall that its README gives,
-and file it with F131's and F145's. Changing pitch, playback also
-starts late, from PCM as much (F149).
+and file it with F131's and F145's; and try it in the running app:
+export a long AAC clip sped past 25×, and seek playback into the
+stretch, noting how long the first build waits for the copy. Changing
+pitch, playback also starts late, from PCM as much (F149).
 
 **F148 — A test run that hangs before any test has finished is never
 stopped.** *Expected:* `scripts/run-tests.sh` samples and stops a run
@@ -2424,7 +2426,8 @@ hides a hang the script exists to catch, in the tests' tooling only.
 *Next:* count quiet time from the run's start, or from the log's last
 growth, and have the test process's output written as it comes
 (line-buffered, or a pseudo-terminal); a run of a test that waits for
-good, stopped within `STALL_SECONDS` with its sample kept.
+good, stopped within `STALL_SECONDS` with its sample kept. Take it with
+F150, whose hook runs the same script.
 
 **F149 — Playing from a clip sped up changing its pitch starts late,
 about 0.1 s for each times its speed.** *Expected:* play starts as
@@ -2465,6 +2468,7 @@ word, in the tooling only. *Next:* have the hook bound its own run
 under the settings' timeout (`run-tests.sh` with a deadline) and exit 2
 with the log's path when it runs out, and raise the timeout to fit a
 cold build and a run; then a commit whose run is made to hang, blocked.
+With F148, whose watchdog the hook's run relies on.
 
 ## Fixed findings: detail
 
