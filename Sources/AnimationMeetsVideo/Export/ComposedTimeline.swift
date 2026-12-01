@@ -103,4 +103,20 @@ struct ComposedAudioTrack {
     /// time-pitch stage (`RetimedSoundFlush`): what follows isn't its
     /// sound, and is silenced. Nil when nothing was put after it.
     var soundEnd: CMTime?
+    /// The sound it is inserted from, each source once: what a read that
+    /// would end inside its sped-up sound drains the stage with
+    /// (`MixReading`, F145).
+    var sources: [SoundSource] = []
+}
+
+/// A source track sound is inserted from, with its asset, held so the
+/// track can be inserted from again: a track whose asset is gone can't be.
+struct SoundSource {
+    var asset: AVURLAsset
+    var track: AVAssetTrack
+
+    /// Whether `segment` plays from this source.
+    func plays(_ segment: AVCompositionTrackSegment) -> Bool {
+        segment.sourceTrackID == track.trackID && segment.sourceURL?.standardizedFileURL == asset.url.standardizedFileURL
+    }
 }
