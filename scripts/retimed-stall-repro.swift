@@ -9,13 +9,17 @@
 //
 //     xcrun swiftc -O scripts/retimed-stall-repro.swift -o build/retimed-stall-repro
 //     build/retimed-stall-repro <file> [rate=3200] [algo=spectral|varispeed|timedomain]
-//         [at=0] [target=2] [from=<s> to=<s>] [lead=<frames>] [tap] [export|export=mov] [wait=15]
+//         [at=0] [target=2] [from=<s> to=<s>] [lead=<frames>] [tap] [export|export=mov|play] [wait=15]
 //
 // `rate` is the speed in percent; the clip plays `target` seconds from
 // `at` on the timeline, after `lead` frames of the same file at its own
 // speed when given. `from` and `to` read part of the timeline. `export`
 // writes an M4A, `export=mov` a ProRes 422 movie with LPCM sound (the
-// app's preset) instead of reading. A test tone, then compressed:
+// app's preset) instead of reading. `play` plays it in real time through
+// an AVPlayer seeked to `from`, for `wait` seconds, silently (`volume=1`
+// to hear it), and prints the clock and the frames the tap was handed,
+// all and those holding sound: played, a fast stretch of a compressed
+// file doesn't stall but goes silent. A test tone, then compressed:
 //
 //     ffmpeg -f lavfi -i "aevalsrc=0.25*sin(2*PI*440*t)|0.25*sin(2*PI*440*t):s=48000:d=70" \
 //         -c:a pcm_f32le tone.wav
@@ -49,7 +53,7 @@ let lead = Int(options["lead"] ?? "0")!
 let wait = Double(options["wait"] ?? "15")!
 
 final class Box: @unchecked Sendable {
-    var frames = 0, buffers = 0, status = "", tapCalls = 0, tapFrames = 0, prepares = 0, lastTapEnd = -1.0
+    var frames = 0, buffers = 0, status = "", tapCalls = 0, tapFrames = 0, prepares = 0, lastTapEnd = -1.0, loudFrames = 0
 }
 let box = Box()
 
@@ -76,7 +80,7 @@ let segments = track.segments.map { segment in
 
 let parameters = AVMutableAudioMixInputParameters(track: track)
 parameters.audioTimePitchAlgorithm = algorithm
-if options["tap"] != nil {
+if options["tap"] != nil || options["play"] != nil {
     var callbacks = MTAudioProcessingTapCallbacks(
         version: kMTAudioProcessingTapCallbacksVersion_0,
         clientInfo: Unmanaged.passUnretained(box).toOpaque(),
@@ -90,6 +94,13 @@ if options["tap"] != nil {
             let box = Unmanaged<Box>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
             box.tapCalls += 1
             if status == noErr { box.tapFrames += Int(frameCountOut.pointee); box.lastTapEnd = CMTimeRangeGetEnd(range).seconds }
+            // Frames of buffers holding sound (the tap's format is 32-bit
+            // float), to tell sound from silence handed on in time.
+            if status == noErr, let data = UnsafeMutableAudioBufferListPointer(bufferList).first?.mData {
+                let count = Int(frameCountOut.pointee)
+                let samples = data.assumingMemoryBound(to: Float.self)
+                if (0..<count).contains(where: { abs(samples[$0]) > 0.01 }) { box.loudFrames += count }
+            }
         }
     )
     var tap: MTAudioProcessingTap?
@@ -106,7 +117,41 @@ let range: CMTimeRange = if let from = options["from"].flatMap(Double.init), let
 
 let started = Date()
 let done = DispatchSemaphore(value: 0)
-if options["export"] != nil {
+if options["play"] != nil {
+    // Real-time playback through an AVPlayer, seeked to `from` (0 when
+    // not given) and played for `wait` seconds; the tap, which `play`
+    // turns on, counts what reaches the output, and the player's clock
+    // is sampled every 0.25 s. A stalled playback shows as a clock or a
+    // tap count that stops moving.
+    let item = AVPlayerItem(asset: composition)
+    item.audioMix = mix
+    let player = AVPlayer(playerItem: item)
+    player.volume = Float(options["volume"].flatMap(Double.init) ?? 0)
+    let seekTo = CMTime(seconds: options["from"].flatMap(Double.init) ?? 0, preferredTimescale: 48_000)
+    var seeked = false
+    player.seek(to: seekTo, toleranceBefore: .zero, toleranceAfter: .zero) { finished in seeked = finished }
+    while !seeked, Date().timeIntervalSince(started) < 5 { RunLoop.main.run(until: Date() + 0.01) }
+    player.play()
+    var clock: [String] = []
+    let playStarted = Date()
+    while Date().timeIntervalSince(playStarted) < wait {
+        RunLoop.main.run(until: Date() + 0.25)
+        clock.append(String(format: "%.2f/%d", player.currentTime().seconds, box.tapFrames))
+    }
+    let status = switch player.timeControlStatus {
+    case .playing: "playing"
+    case .paused: "paused"
+    default: "waiting (\(player.reasonForWaitingToPlay?.rawValue ?? "no reason"))"
+    }
+    print("clock/tap frames every 0.25 s: \(clock.joined(separator: " "))")
+    print(String(
+        format: "%@ | seeked %@ to %.4f, %@, item %@ | clock at %.4f, tap %d frames (%d in buffers with sound) to %.4f in %d calls | segments %@",
+        options.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "),
+        seeked ? "yes" : "NO", seekTo.seconds, status, item.status == .failed ? "failed: \(item.error?.localizedDescription ?? "")" : "ok",
+        player.currentTime().seconds, box.tapFrames, box.loudFrames, box.lastTapEnd, box.tapCalls, segments
+    ))
+    exit(0)
+} else if options["export"] != nil {
     let movie = options["export"] == "mov"
     let session = AVAssetExportSession(asset: composition, presetName: movie ? AVAssetExportPresetAppleProRes422LPCM : AVAssetExportPresetAppleM4A)!
     session.audioMix = mix

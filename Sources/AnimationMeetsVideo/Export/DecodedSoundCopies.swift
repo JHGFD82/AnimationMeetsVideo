@@ -6,8 +6,10 @@ import Foundation
 /// as it is read (AAC, ALAC, Opus, AC-3...) stalls an offline read of the
 /// composition for good, from a speed that falls with the file's sample
 /// rate: an export of 8 kHz AAC from about 5.5 times, of 48 kHz AAC
-/// keeping its pitch from about 25 times, changing it or not. Linear PCM
-/// never did, at any speed or rate tried (F147 in code-review-notes.md,
+/// keeping its pitch from about 25 times, changing it or not. Played, it
+/// doesn't stall but goes silent after a buffer, from about 19 times at
+/// any rate, with the clock running on. Linear PCM did neither, at any
+/// speed or rate tried (F147 in code-review-notes.md,
 /// `scripts/retimed-stall-repro.swift`). Since where it stalls moves with
 /// the file and the time-pitch algorithm, any speed-up plays from a copy,
 /// not only those above a measured speed.
