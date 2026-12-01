@@ -11,8 +11,9 @@ D12 are recorded and built, but for release gates that wait for phase
 12; phase 6 started as a recorded exception to the plan's order, and
 phases 7 to 12 haven't. Many findings
 are still open: being reviewed is not being resolved. Where each phase
-stands is under "Where each phase stands"; every finding is in the
-ledger.
+stands is under "Where each phase stands"; the ledger and the detail
+after it hold the open findings, and those fixed, accepted or no longer
+actionable are kept at the end, under "Closed findings: for reference".
 
 A second review of this ledger (2026-11-28, from the document, not the
 code) asked that *fixed* mean the original guarantee is met, that
@@ -64,7 +65,10 @@ The fields follow the plan's "Recording findings":
   again and confirmed before acting), *reproduced* (a test, probe or run
   showed it).
 - **Resolution**: *open*, *fixed*, *accepted risk* (with the reason and
-  who accepted it), or *decision* (waiting on the owner). A finding is
+  who accepted it), *not actionable* (with the owner's rule that makes it
+  so), or *decision* (waiting on the owner). A finding no longer open
+  moves, row and detail, to "Closed findings: for reference" at the end.
+  A finding is
   *fixed* when its expected behavior holds, not when its next action is
   done: a next action can be narrower than what was expected. When part
   of it is left to another ID, the finding says which part is closed and
@@ -94,13 +98,13 @@ reviewers. Nothing here has been checked by anyone outside it.
 
 | Phase | Coverage | What keeps it from complete | Open findings |
 | --- | --- | --- | --- |
-| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F138, F139 |
-| 2. Architecture and maintainability | Complete | | F30–F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
+| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; the whole suite under `UI_EVENTS` has hung once (F4); composition reads stalled beside the whole suite (F138) | F4, F5, F24, F126, F139 |
+| 2. Architecture and maintainability | Complete | | F31, F32, F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
 | Stabilization checkpoint | Partial | C: F4 not reproduced in two runs since, to be captured by `run-tests.sh` when it recurs. A, B and D done (A's F133 not yet tried on screen) | F4 |
-| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75–F78, F82–F88, F122 |
-| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F118, F120 |
+| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
+| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and runs event suites by filter while F4 is open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app and to report to Apple, F145's stall, reproduced without the app's taps, to fix and report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F145, F149 |
 | 7 to 12 | Not started | The plan has them wait for checkpoints A to C. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
@@ -153,41 +157,12 @@ From the plan's checkpoint, with the findings each part covers.
 
 | ID | Finding | Ph | Category | Sev | Confidence | Resolution | Fix · verification | Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F1 | Loop region's end edge couldn't be taken | 1 | usability | 5 | reproduced | fixed | `4d9e6481` · fails without | nonblocking |
-| F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
-| F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
 | F4 | Whole suite under `UI_EVENTS` can hang | 1 | test harness | 2 | reproduced | open | | blocking |
 | F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; open until whole-suite runs show none | nonblocking |
-| F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
-| F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
-| F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
-| F9 | A take that couldn't be copied in was deleted | 2 | data safety | 1 | code-verified | fixed | `f2de65a3` · test | blocking |
-| F10 | Outside edit marked seen under Motion Designer locks | 2 | data safety | 1 | code-verified | fixed | `d95d143a` · test | blocking |
-| F11 | Stale background renders of effect inputs | 2 | export | 3 | reproduced | fixed | `7452ceb5` · fails without | blocking |
-| F12 | Waveform and Audio Keys heard silenced clips | 2 | sound | 3 | code-verified | fixed | `b023f30b` · test | nonblocking |
-| F13 | Beat match played a different sound track | 2 | timing | 3 | code-verified | fixed | `b8aa816e` · no test | nonblocking |
-| F14 | Status lines behind the code | 2 | docs | 6 | code-verified | fixed | `14b20a60` | nonblocking |
-| F15 | Logged names read as format strings | 3 | crash | 2 | reproduced | fixed | `e1d78893` · probe, no test | blocking |
-| F16 | Matroska files that crash, hang or overrun | 3 | security | 2 | code-verified | fixed | `1fd07353` · tests and sweep | blocking |
-| F17 | `audio.bin` start overflowed | 3 | crash | 2 | code-verified | fixed | `ca0cd751` · test | blocking |
-| F18 | Edited viewer-copy index deleted any folder | 3 | data safety | 1 | reproduced | fixed | `221d4457` · fails without | blocking |
-| F19 | Linked cache folder emptied | 3 | data safety | 1 | code-verified | fixed | `2305c751` · test | blocking |
-| F20 | Allowed script imported code not allowed | 3 | security | 1 | code-verified | fixed (residual F124) | `d64fd738` · tests (`AMV_PYTHON` run) | blocking |
-| F21 | Expressions could read terminals and home | 3 | security | 1 | reproduced | fixed | `ea881d27` · fails without (`AMV_PYTHON`) | blocking |
-| F22 | Repeated IDs crashed the app | 3 | crash | 2 | code-verified | fixed | `17eb57a1` · test | blocking |
-| F23 | Negative component; package repeats and delays | 3 | crash | 2 | code-verified | fixed | `1aaeaf0b`, `4a8566c8` · test, no test | blocking |
 | F24 | macOS 26 deprecations; sync asset loads | 1 | structure | 6 | reproduced | open | | nonblocking |
-| F25 | Beat Match Confirm writes over a changed map | 2 | data safety | 1 | code-verified | fixed | `30bb1a18` · test | blocking |
-| F26 | Viewer handle drag puts back a stale clip | 2 | data safety | 1 | code-verified | fixed | `6361cdbd` · test (viewer event suites run) | blocking |
-| F27 | No lock where `flock` is missing, only a log | 2 | data safety | 1 | code-verified | fixed | `f683cb3d` · no test (no lockless volume here) | blocking |
-| F28 | Provenance rewritten after a failed read | 2 | data safety | 1 | code-verified | fixed | `eeb7eb61` · test | blocking |
-| F29 | Backups ordered by name across a clock change | 2 | data safety | 1 | code-verified | fixed | `27f199a6` · test (rename case) | blocking |
-| F30 | Keyframes drift on speed-ramped clips | 2 | timing | 3 | reproduced | fixed | `f42d3664` · fails without | blocking |
 | F31 | The Waveform builds its own mix | 2 | sound | 3 | reported | open | | nonblocking |
 | F32 | Typed value edit leaves rendered stretches stale | 2 | rendering | 3 | reported | open | | nonblocking |
-| F33 | Mono clip's pan dropped silently | 2 | export | 3 | reproduced | fixed | `85af3886` · fails without | blocking |
 | F34 | Stale Matroska reference movie used | 2 | export | 3 | suspected | open | | nonblocking |
-| F35 | Python console edits the wrong project | 2 | data safety | 1 | code-verified | fixed | `a1edb8c8` · fails without | blocking |
 | F36 | Render stretch may start between frames | 2 | timing | 3 | suspected | open | | nonblocking |
 | F37 | Open projects can share IDs in app-wide tables | 2 | correctness | 3 | reported | open | | nonblocking |
 | F38 | `TimelinePreviews.shared` serves every project | 2 | performance | 4 | reported | open | | nonblocking |
@@ -200,40 +175,14 @@ From the plan's checkpoint, with the findings each part covers.
 | F45 | Gesture-driven views without event tests | 2 | test harness | 5 | reported | open | | nonblocking |
 | F46 | Logic in `UI/` that belongs elsewhere | 2 | structure | 6 | reported | open | | nonblocking |
 | F47 | Files with more than one job | 2 | structure | 6 | reported | open | | nonblocking |
-| F48 | Numbers no project has crashed on opening | 3 | crash | 2 | code-verified | fixed | `d7d4be2c` · test | blocking |
-| F49 | Text runs past their words trapped | 3 | crash | 2 | code-verified | fixed | `d7d4be2c` · test | blocking |
-| F50 | A timeline holding clips of itself | 3 | crash | 2 | code-verified | fixed | `d437134f` · test | blocking |
-| F51 | Names made into paths without cleaning | 3 | data safety | 3 | code-verified | fixed | `c79dfff3` · test | blocking |
-| F52 | Clips with a missing source dropped at load | 3 | data safety | 1 | code-verified | fixed | `361b2418` · test | blocking |
-| F53 | A kernel that never ends stalls the GPU | 3 | security | 4 | code-verified | accepted risk (D8) | `4c7ab74c` · approval and recovery launch | nonblocking |
 | F54 | `audio.bin` with billions of levels | 3 | performance | 4 | reported | open | | nonblocking |
-| F55 | One expressions helper for every project | 3 | security | 3 | reproduced | fixed (D9) | `6eb772dd` (calls between runs), `14f8f554` (a process per run) · fails without (`AMV_PYTHON`) | blocking |
-| F56 | Non-finite expression samples | 3 | data safety | 3 | code-verified | fixed | `5996cf1a` · test | blocking |
-| F57 | Helper messages buffered without limit | 3 | security | 2 | code-verified | fixed | `2d03725a`, `ee6beea1` (per run, in bytes) · test (`AMV_PYTHON` run) | blocking |
-| F58 | A script's rational time has no bound | 3 | crash | 3 | code-verified | fixed | `958abd9b` · test | nonblocking |
 | F59 | Recording an app with permission refused | 3 | usability | 3 | suspected | open | | nonblocking |
-| F60 | Confined code can stat any path | 3 | security | 5 | reproduced | fixed (D11) | `ab33f3e3` (writes), `d6e4a026` (reads) · fails without (`AMV_PYTHON`) | nonblocking |
-| F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | fixed | `96409e50` · CPython's own license required; `fd234411` · library notices bundled and locked, each failure made to happen; `687c23cb` · shown in the About window, test and snapshots | blocking |
 | F62 | `--pin` trusts the first download | 3 | security | 5 | code-verified | open | | nonblocking |
-| F63 | A save wrote over an outside edit not yet seen | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
-| F64 | Saves and reloads not kept in order | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
-| F65 | Unreadable reload marked seen, then saved over | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
-| F66 | A renamed project's new backups deleted | 4 | data safety | 1 | code-verified | fixed | `27f199a6` · test | blocking |
-| F67 | Moving the open package splits the project | 4 | data safety | 3 | reproduced | fixed (residual F123) | `d2999cb8` · test; the split shown on the code before | blocking |
-| F68 | A failed Restore says nothing | 4 | data safety | 3 | code-verified | fixed | `82160372` · no test (modal alert) | blocking |
 | F69 | Forget Original deletes before saving | 4 | data safety | 5 | code-verified | open | | nonblocking |
 | F70 | Errors don't name the project | 4 | usability | 5 | code-verified | open (part fixed) | `667aaad6`, `82160372` name the reload's and the open's | nonblocking |
-| F71 | A failed import deletes a file in the package | 4 | data safety | 1 | reproduced | fixed | `76e74035` · fails without | blocking |
-| F72 | An export can replace a source media file | 4 | data safety | 1 | reproduced | fixed | `2142ee55` · test; `cb9bea9d` (stems) · fails without | blocking |
-| F73 | Backups copy all media off APFS | 4 | performance | 2 | reproduced | fixed (D12) | `9cd7129e` measured; `a748def5` · test | blocking |
-| F74 | Opening a folder marks and locks it first | 4 | data safety | 1 | code-verified | fixed | `82160372` · test | blocking |
 | F75 | A file gone while open isn't offline | 4 | export | 3 | reported | open | | nonblocking |
 | F76 | An MKV offline at open stays unreadable | 4 | export | 3 | suspected | open | | nonblocking |
-| F77 | Sound-found offsets not snapped to frames | 4 | timing | 3 | reproduced | fixed | `d049d6d2` · fails without | blocking |
 | F78 | Replacement against stale used ranges | 4 | correctness | 3 | suspected | open | | nonblocking |
-| F79 | Replacing a package deletes it first | 4 | data safety | 1 | code-verified | fixed | `f31e5d6b` · test | blocking |
-| F80 | A take moved to a name already taken | 4 | data safety | 1 | reproduced | fixed | `77cbb811` · fails without | blocking |
-| F81 | Undo past arrived analysis drops redo and loops | 4 | data safety | 1 | reproduced | fixed | `bed9243e` · fails without | blocking |
 | F82 | Copied Keyframing effects look hand-edited | 4 | correctness | 3 | reported | open | | nonblocking |
 | F83 | Duplicate Timeline keeps old layer references | 4 | correctness | 3 | reported | open | | nonblocking |
 | F84 | Matte-wipe media not counted as used | 4 | correctness | 3 | code-verified | open | | nonblocking |
@@ -241,69 +190,20 @@ From the plan's checkpoint, with the findings each part covers.
 | F86 | Damaged approval store emptied silently | 4 | usability | 5 | reported | open | | nonblocking |
 | F87 | Naming an edit costs a scene scan | 4 | performance | 4 | suspected | open | | nonblocking |
 | F88 | Fields not saved or reset on reopen | 4 | correctness | 6 | reported | open | | nonblocking |
-| F89 | Remembered script approval trusts a project's ID and path | D5 | security | 1 | code-verified | fixed (residual F124) | `5ab4864e` · test (`AMV_PYTHON` run) | blocking |
-| F90 | External effect kernels compile without the person's approval | D8 | security | 1 | code-verified | fixed (residual F121) | `4c7ab74c` · test, snapshot | blocking |
-| F91 | Rounded frame stamps show frames twice and skip others | 5 | timing | 3 | reproduced | fixed (residual F119) | `620c1ad1` · fails without | blocking |
-| F92 | Tape scrub rests a tick before its frame | 5 | timing | 3 | reproduced | fixed | `909eb1d6` · fails without | blocking |
-| F93 | Whole rates of 10 fps and under taken for NTSC | 5 | timing | 3 | reproduced | fixed | `59ba4470` · test | nonblocking |
-| F94 | Pasted keyframes can land a tick before their frame | 5 | timing | 3 | reproduced | fixed | `fac2eb3f` · fails without | nonblocking |
-| F95 | A script's split at a fraction is off the frames | 5 | timing | 3 | reproduced | fixed | `416ab9d4` · fails without | nonblocking |
-| F96 | A viewer copy can be made again and again | 5 | performance | 4 | reproduced | fixed | `6c66b2ad` · test (old form shown short) | nonblocking |
-| F97 | Fast scrub shows the next frame at a typed 23.976 | 5 | rendering | 5 | reproduced | fixed | `cc3c6a42` · fails without | nonblocking |
-| F98 | Sound-only clips never join, so crossfades dip | 5 | sound | 3 | reproduced | fixed (residual F118) | `9a23eccb` · fails without | nonblocking |
-| F99 | Detach Audio drops the fades under transitions | 5 | sound | 3 | reproduced | fixed (residual F114) | `6fc17175` · fails without | nonblocking |
-| F100 | Scene-following splits land between frames | 5 | timing | 3 | reproduced | fixed | `49fe216a` · fails without | blocking |
-| F101 | Two joints can overlap inside a short clip | 5 | rendering | 3 | reproduced | fixed | `61f0cf09` · fails without | nonblocking |
-| F102 | A joint slip can leave a transition without footage | 5 | rendering | 3 | reproduced | fixed | `8b6ab67d` · fails without | nonblocking |
-| F103 | A joint drawn beside a disabled clip | 5 | usability | 5 | reproduced | fixed | `5d8e870a` · fails without | nonblocking |
-| F104 | Ramped clips' times cut down a tick | 5 | timing | 3 | reproduced | fixed | `50e32741` · fails without | blocking |
-| F105 | Blend on slowed clips mixes in the next scene | 5 | rendering | 3 | reproduced | fixed | `769adb5e` · fails without | nonblocking |
-| F106 | Reversed clips begin on the next shot's frame | 5 | timing | 3 | reproduced | fixed (residuals F115, F119) | `f5d438cd` · fails without | blocking |
-| F107 | Export doesn't wait for running expressions | 5 | export | 3 | code-verified | fixed (residual F120) | `a7a486de` · test (the check; the alert by hand) | blocking |
-| F108 | Beat Keys rewritten flat before beats load | 5 | correctness | 3 | reproduced | fixed | `ea7b1981` · fails without | nonblocking |
-| F109 | Speeds outside the time-pitch range untried | 5 | export | 3 | reproduced | fixed | `51523f38` · fails without | blocking |
-| F110 | Detected beats about 10 ms early | 5 | timing | 3 | reproduced | fixed (residual F116) | `8d7f131a`, `10bba6bd` · fails without | blocking |
-| F111 | Beat Keys pulses late or missing between frames | 5 | timing | 3 | reproduced | fixed | `41f74dc5` · fails without | blocking |
-| F112 | Held drawings and two-frame flashes cut | 5 | correctness | 3 | reproduced | fixed (residual F117) | `73a71e57` · fails without | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
 | F116 | Beat lead set on sharp clicks only | 5 | timing | 3 | suspected | open | | blocking |
-| F117 | Rescored scenes move saved projects' scene-bounded trims | 5 | correctness | 3 | reported | open | | nonblocking |
-| F118 | Saved projects' cuts between sound clips now crossfade | 5 | sound | 3 | reported | open | | nonblocking |
-| F119 | No frame-identity check over rates, VFR, ramps and reverse | 5 | test harness | 3 | reproduced | fixed (check built; gaps listed) | `85a061fe` · found F135–F137 | blocking |
 | F120 | An export reads effect approvals frame by frame | 5 | export | 3 | code-verified | open | | nonblocking |
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
-| F123 | Writes in the moments after a move land at the old place | 4 | data safety | 3 | reproduced | fixed | `8a7cb332` · fails without | blocking |
-| F124 | Scripts and the console share one interpreter for the app's life | 3 | security | 3 | code-verified | fixed (D10) | `fbda1da3` · fails without (`AMV_PYTHON`) | blocking |
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
 | F126 | A beat timing test failed once under load | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F127 | A backup cut off leaves a hidden copy of the media | 4 | performance | 4 | reproduced | fixed | `34b7fcab` · fails without | nonblocking |
-| F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
-| F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
-| F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
-| F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | fixed | `8e6e1f1d` · test (the registry), not tried on screen | blocking |
-| F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
-| F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
-| F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
-| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: check still alone; the extra frame is F140) | `4a3055fa`, `15ee9156` · fail without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed (trade-off: sound past an out-point by under half a frame) | `96044fc9`, `71a86ba4` · fail without (`RetimedLengthTests`), ffprobe; guards `ee3c054b`, `e2a326fc` | blocking |
-| F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted | nonblocking |
-| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | fixed (residual: a read ending inside a retimed stretch is allowed what the stage holds back) | `905eed2e`, `b41ba745`, `a99378ce` · fails without (`TapFaultExportTests`, mix and movie; `AudioMixFaultsTests`, retimed) | nonblocking |
-| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
-| F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
-| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
 | F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | open | | nonblocking |
-| F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
-| F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | fixed (trade-off: a decoded copy of the whole file, made on first use) | `15254e41` · fails without (`ExportReachTests`, 3,200% from AAC, movie; `SpedUpPlaybackTests`, silent in the viewer), `DecodedSoundCopiesTests` | blocking |
-| F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | fixed | `bd8547a1` · fails without (`RunnerHangProbe`: the old runner still going at 90 s, no test in its log) | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
-| F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | fixed (residual: a sleep past the hook's timeout, F151) | `9ad8a96b`, `576b084e`, `2748845e` · tried by hand (`RunnerHangProbe` past a 60 s deadline, TERM and KILL to the hook, a normal pass) | nonblocking |
-| F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | accepted risk (owner, 2026-12-01: no further hooks; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -501,12 +401,6 @@ ten, too few to say. Two others failed once each:
 playback without checking it had started, and now checks; and
 `BeatDetectorTests`' half hop (F126).
 
-**F7 — A clean checkout builds with no Python.** *(fixed in
-`96409e50`)* The pin is committed (D3) and `build-app.sh` fails unless
-the app has the pinned Python and its license; tried without the pin
-(fails, exit 1), with `ALLOW_NO_PYTHON=1` (builds, warns) and with it
-(bundles 3.14.10).
-
 **F24 — Deprecations.** Nine `AVMutableVideoComposition` warnings since
 the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
 `PlayheadPrerenderer`), synchronous `tracks(withMediaType:)` and
@@ -517,6 +411,910 @@ waiting on F4's capture, which may never come (see F4).
 
 ### Phase 2
 
+**F31 — The Waveform builds its own mix.** Leaves out pan, fades and
+crossfades, the dynamics effects and Keep Pitch, and indexes a
+late-starting track from its first sample. Documented in
+[waveform-effect.md](waveform-effect.md). *Next:* share the mix's stages,
+or accept with the documentation as it is.
+
+**F32 — A typed value edit while paused leaves rendered stretches
+stale** (`PlaybackModel.showValues`, `:304`); export is right. *Next:*
+test `playedUsesRenders` after `showValues`.
+
+**F34 — A stale Matroska reference movie is used** when remaking it
+fails (`MatroskaMedia.swift:48`). *Next:* verify; refuse rather than
+read moved bytes.
+
+**F36 — A render stretch may start between frames**
+(`SegmentRenderer.swift:26`). *Next:* compare exported frames of an
+animated stretch off the grid with and without the cache (phase 7).
+
+**F37 — Open projects can share IDs** (Save As keeps them all) while
+`DetectedBeats`, `TimelinePreviews`, `EqualizerSpectrum` and
+`ExpressionRunner.running` are keyed by them app-wide. *Next:* key by
+session.
+
+**F38–F47.** `TimelinePreviews.shared` drops another project's previews
+(`TimelinePreview.swift:141–229`); browser skim and effect thumbnails
+draw as export does (`TimelinePreview.swift:40`,
+`EffectThumbnails.swift:103`); tape scrub restarts the sound effects
+every 2 s piece (`TapeScrub.swift:193–198`, suspected); beat-marker
+choices live in app-wide defaults (`TimelineView.swift:113`); closing
+any editor window ends the color panel and refusals show in whichever
+window is key (`EditorView.swift:238`); failures nobody hears
+(`MediaReplacer.swift:127`, `Waveform.swift:174`, `Spectrogram.swift:254`,
+Save As folder listing, `PresetStore.swift:89`, `BlankFrame.swift:33`,
+`EffectFolderWatcher.swift:44`); `ScrubCache.swift:150` and
+`RenderScheduler.swift:246–250` read Low Power Mode and heat directly;
+gesture-driven views without an `EventHarness` suite (`TimelineRuler`,
+`BeatMatchWaveform`, `ToneGraph`, `EqualizerGraph`, the lanes, the
+transition curve and gradient editors, `NumericField` scrubbing, the
+tape scrubber, the scene splitter); logic in `UI/` (the export queue,
+`MediaReplacementController`'s change detection, `MediaImportFlow`,
+`TimelineEditorSurface.handle(_:)`); and files with more than one job
+(`Keyframing`, `AssetAnalysis`, `EffectPackageStore`, `ClipTransition`,
+`BeatMatchSession`). *Next:* phases 6, 9, 10 and 11, in that order.
+
+### Phase 3
+
+**F54 — `audio.bin` with billions of levels** asks for memory in
+proportion (its count must equal its length). *Next:* cap the levels.
+
+**F59 — Recording another app with its permission refused** probably
+gives a silent take with no message (`AudioCapture.swift:79–116`).
+*Next:* try with `tccutil reset`.
+
+**F62 — `--pin` trusts the first download:** it takes the hash from the
+same release it fetches. Since D3 a new pin lands only in a reviewed
+commit of its own, which narrows it to a release compromised when the
+pin is made. *Next:* check the hash against a second source (the
+release's signed attestation), or the owner accepts the risk.
+
+### Phase 4
+
+**F69 — Forget Original deletes `Reference/<id>` before `project.json`
+is written** (`ProjectStore+Save.swift:91–94` against `:105`); a failed
+write leaves the file saying the original is kept. *Consequence, read
+again:* the data deleted is what the person asked to forget, and a
+reference that can't be read loads as none
+(`ProjectStore.readReference`); the session still holds it, so an undo
+and a save that succeeds write it back. Severity 5, not 3. *Next:* delete
+after.
+
+**F70 — *(part fixed in `667aaad6`, `82160372` name the reload's and the open's)* Errors don't name the project** (`ProjectSession.swift:259`);
+the reload's alert now does (`667aaad6`).
+
+**F75 — A file that disappears while open isn't treated as offline:**
+`MediaTrackCache` keeps the asset (`MediaReplacementController.swift:154–181`),
+so the viewer and export fail with a generic error. *Next:* drop the
+cache entry for missing files too; a test that deletes one.
+
+**F76 — An MKV offline at open stays unreadable after it returns:** its
+reference movie was removed at load and nothing remakes it until a save
+(`ProjectStore+Load.swift:187`, `MatroskaMedia.swift:44–48`). *Next:*
+make it when the file returns.
+
+**F78 — Replacement against stale used ranges:** `used` is taken before
+a slow analysis and not taken again; spare frames under dissolves aren't
+counted; effect inputs bound by file time (`MediaReplacementController.swift:410–427`,
+`EffectInputs.swift:65`). *Next:* verify.
+
+**F82 — A copied clip's Keyframing effects look hand-edited:**
+`duplicated()` doesn't recompute `writtenPrint`
+(`ClipPasting.swift:26–60`; `duplicateEffect` does). *Next:* recompute.
+
+**F83 — Duplicate Timeline doesn't remap references inside effects:**
+`beatLayer`, Audio Keys' `audioSource`, Waveform `listensTo`, expression
+`reads` (`TimelineTree.swift:99–124`). *Next:* remap as `reach` is.
+
+**F84 — Matte-wipe media isn't counted as used** by paste or removal
+(`PasteSources.swift:32–45`, `ItemUses.swift:37–100`). *Consequence,
+read again:* removing a clip used only as a matte isn't asked about
+(`ClipsTab.removeFromProject` asks only when `uses(of:)` has some); the
+transition loses its matte, which undo restores. Saving deletes no file
+from `Media/`, so the footage isn't lost. Severity 3 stands. *Next:*
+count it.
+
+**F85 — A script result refused at the end is reported as kept,** and
+its step name sticks to the next edit (`ScriptRunner.swift:153–161`).
+*Next:* report the refusal; clear the name.
+
+**F86 — A damaged approval store is emptied silently** and the next
+approval writes over it (`CodeApproval.swift:54–58,176–185`). *Next:*
+keep it aside and say so.
+
+**F87 — Naming an edit runs a scene scan** of the clip's whole file per
+keystroke (`ProjectChange.step` before the merge check,
+`EditorView.swift:410–412`). *Next:* measure on a dense fixture (D).
+
+**F88 — Fields not saved or reset on reopen:** an animated value's
+`value`, `BeatMap.usesSections` without sections, held package controls
+(intended); clip, effect and control IDs not checked for repeats at
+load. *Next:* decide which matter; a round-trip test over generated
+projects (phase 11).
+
+### From the second review of the ledger
+
+Residuals that can be acted on alone, taken out of the findings they
+were left under, and what reading the code again found. A finding
+marked *fixed (residual F1nn)* has the part of its expected behavior
+its fix covers holding; the residual carries the rest, and says what it
+expects. (As first written, this said the finding had met its own next
+action, which can be narrower than what it expected: F99 copied the
+fades but left Detach Audio sounding different, F114. See "Reading
+this ledger".)
+
+**F113 — The binaries record SDK 26.0, built with the 27.2 SDK** (from
+F6). *Expected:* `LC_BUILD_VERSION`'s `sdk` is the SDK linked against.
+*Observed:* `otool -l` on this branch's test bundle gives `minos 26.0`,
+`sdk 26.0`, with `xcrun --show-sdk-version` 27.2, so frameworks treat
+the app as linked on 26 and hold back behavior new in 27. *Next:* find
+which of SwiftPM's link flags sets `-platform_version`'s SDK, check the
+app `build-app.sh` makes as well, and either correct it or record why
+26 is wanted.
+
+**F114 — Detached sound fades at equal power, not the picture
+transition's curve** (from F99). *Expected:* Detach Audio leaves the
+sound as it was heard (`LinkedAudio.swift`'s own comment). *Observed
+(read):* at an open end the sound followed the picture transition's
+curve; the Audio transition it now gets fades at equal power over the
+same span, the same only where that curve was linear. *Next:* keep the
+gain envelope the sound had, giving Audio transitions a curve if
+needed, or the owner accepts the difference and the doc says so; a
+loudness test over an eased dissolve either way.
+
+**F115 — Backwards clips' keyframe marks and handles are unchecked on
+screen** (from F106). The mapping moved for picture and evaluation;
+the lanes' keyframe marks, the viewer's handles and the filmstrip (held
+a footage frame under the out point) weren't looked at on a reversed
+clip. *Next:* a `UISnapshots` case of a reversed, trimmed clip with
+keyframes, and an event test that a dragged keyframe lands on the frame
+it is shown on.
+
+**F116 — The beat lead was set on sharp clicks only** (from F110). The
+180-sample correction leaves click tracks within ±2 ms, but softer
+attacks (pads, bass, vocals) may peak later relative to the hit, and
+every project's saved beats were detected again with it. *Next:*
+generated attacks of 5, 20 and 50 ms rise and a bass-heavy track,
+measured as the clicks were, and the licensed songs by ear (D7), before
+cuts snapped to detected beats are trusted. Gate: blocking, as F110 was.
+
+**F120 — An export reads effect approvals frame by frame** (from F107).
+*Expected:* an export is of one fixed state, as its copy of the project
+is. *Observed (read):* `PackageLooks` asks `EffectApproval.shared` as
+each frame draws (`PackageLooks.swift:27,36`), so forgetting a package's
+approval, or approving it, during an export changes only the frames
+after. Whether a live reload of a package's kernel can reach an export
+under way wasn't followed. *Next:* take the approvals, and the kernels,
+with the job; a test that changes an approval mid-export.
+
+**F121 — No way to forget approved effect packages** (from F90):
+Forget Allowed Code covers Python only. *Next:* the same button for
+packages in Settings.
+
+**F122 — Timeline windows lose their project after Save As or a move**
+(found fixing F67). A timeline window finds its project by the package
+URL it was opened with (`TimelineWindowRef.projectURL`,
+`ProjectWindows.session(showing:)`, which matches the session's URL as
+it is now), so one open across a Save As, or across a move F67 follows,
+no longer finds it (read, not tried). *Next:* key timeline windows by
+the session, or move their refs with it; an event test across Save As.
+
+*Classifications kept, consequences read again:* F67 (a moved package's
+next save makes a second, unlocked one at the old path; since fixed),
+F72 (stems replace same-named files unasked) and F35 (the console edits
+the project behind a Timeline window) stay blocking, and with F73 are
+the persistence work before phase 6 goes far. F69 and F84 are above.
+
+### From the third review of the ledger
+
+Three gaps the third review found, read in the code before recording, and a test that failed once while recording them (F126).
+
+**F125 — Limits that hold alone aren't tried together** (from the
+second review's budgets). *Expected (checkpoint B):* budgets keep memory
+and work practical, refusing or degrading before anything is allocated.
+*Observed:* each limit is checked by itself: frame sides up to 16,384,
+256 passes of a package (F23), durations, `audio.bin`'s levels (F54), a
+script's 64 MiB header that decodes to several times its size (F57's
+*Left*), approved or not, since the app decodes it. Nothing bounds their
+product: a 16,384-pixel frame through a deep stack of 256-pass effects
+with intermediates, nested timelines each at their limits, an export
+beside background renders and viewer copies. *Suspected, not tried.*
+Severity 2: a project file could exhaust memory or hang the app.
+*Next (phase 9):* generated projects at the limits together; measure
+peak memory and time for a frame, an export and a load; then, for each
+resource, a refusal or a lower-resolution draw that happens before
+allocation and says so, with a test that it does.
+
+**F126 — A beat timing test failed once under load.**
+`BeatDetectorTests.beatsAreReportedOnTheirHitsNotBeforeThem` failed in
+the pre-commit hook's whole-suite run (2026-11-28, load average about
+11, the test taking 19.6 s against its usual second): a beat outside
+half a hop (`BeatDetectorTests.swift:122`). It passed in a whole-suite
+run through `run-tests.sh` three minutes before, on the same code,
+three times alone after, and in the next hook run. The test is
+arithmetic on a generated click track, and nothing in `Analysis/Beats/`
+reads the clock or chooses at random, so timing shouldn't change its
+result; why it did is not known, and the hook's summary kept only the
+failure's line, not the range of errors it printed. *Next:* run it
+repeatedly beside a loaded suite, keeping the message, and look for
+state shared with other suites, before calling it one of F5's
+load-sensitive tests.
+*Since (2026-11-29):* it failed once in ten whole-suite `UI_EVENTS`
+runs (one beat 6.4 ms early, the test at 3.1 s, its fastest of the
+ten) and once in 40 runs of it alone (6.0 ms late, 0.5 s), against a
+half hop of 5.8 ms: not load. The test was arithmetic on random
+material, though: `clickTrack` and `clicks` drew each click's noise
+from the system generator, so every run measured a different track.
+Its random material didn't account for it in one process: 300 runs of
+the test's tracks on the system generator in one process, and 200 on
+seeds 1 to 200, put no beat past half a hop (worst 5.3 ms and 5.6 ms),
+against two failures in about 50 separate runs; nor did 80 separate
+runs on seed 1. Neither the noise's tail nor something set once a
+process is shown. Nothing in `Analysis/Beats/` holds state between
+runs, reads the clock or chooses at random; `BeatTracker`'s
+`vDSP_dotpr` and `vDSP_meanv` sums start at offsets into the curve,
+whose rounding could follow its alignment, which is a lead, not
+tried. The click helpers now draw from `SeededGenerator`
+(`Support/`, moved from `BeatConfidenceTests`), so a failure from
+here on is on the same material every run, which tells the two
+apart: one that recurs on seed 1 is the process, not the noise.
+
+### Phase 6
+
+**F129 — The mix's render path allocates on the audio thread.**
+*Expected (plan, "Real-time audio"):* the taps, `AudioEffectUnit` and
+`EqualizerFilter` don't allocate, lock or call into Swift concurrency
+on the render thread. *Observed (read):* each buffer builds a Swift
+array of channels (`AudioLevelTap.swift:401–409`,
+`EqualizerFilter.swift:77–86`), works out the equalizer's settings
+and their sections from its controls (`Equalizer.settings(of:at:)`,
+`appendSections`), and reads Audio Unit controls through
+`values(at:)`, which returns an array; filter state is made again when
+bands change. `MixCurves` takes an `OSAllocatedUnfairLock` for a copy
+of three dictionary references, short and priority-donating, so that
+part stands. `MixTimeMap`'s comment says nothing is allocated there,
+which is true of it alone. Severity 4: under load, a dropout in
+playback, not a wrong result; export reads the mix off the real-time
+thread. *Next (phase 9):* measure allocations on the audio thread
+while a heavy equalized project plays (Allocations, filtered by
+thread), then keep the channels in fixed storage and work settings out
+when the curves change (`MixCurves.replace`), not per buffer.
+
+**F131 — AudioToolbox crashes when a tap's process callback overruns.**
+*Observed (reproduced once):* the Thread Sanitizer run over the
+playback, rendering, analysis and export suites stopped on a SEGV, a
+null read inside `AudioQueueProcessingTapGetSourceAudio`, called from
+`AudioLevelTap`'s process callback (`AudioLevelTap.swift:210`) on
+AudioQueue's tap thread, the thread a playing `AVPlayer` taps on.
+`VoiceIsolationPlaybackTests`, the only test playing a tapped item
+through a real player, ends by pausing and releasing the player
+mid-sound; it didn't crash in 12 runs alone under the sanitizer (each
+failed one check instead: the offline read through voice isolation
+measures 0 there, not without it). *Suspected for the app:* a swap
+while playing sets the rate to 0 and releases the old tapped item at
+once (`PlaybackModel.swift:389–390`), as every edit made during
+playback does. Severity 2 if the app can hit it. *Next:* a stress
+probe swapping tapped items while playing, without the sanitizer; if
+it crashes, keep the old item until its tap is unprepared. *Tried:*
+`TappedItemSwapStress` (run with `PLAYER_SWAP_STRESS=<swaps>`) plays a
+tone through the taps and a compressor and swaps in a new tapped item
+every 10 to 100 ms, stopped, replaced and played again as
+`PlaybackModel` does: 2,400 swaps in four runs, one of them beside
+twelve busy processes (load average about 8), and no crash. Not
+reproduced outside the sanitizer, which also crashed in its own
+allocator in a later run. *Gate proposed nonblocking:* seen once, under
+instrumentation, inside Apple's code. Kept open, with the stress test
+to run again in phase 9's profiling and on the signed app (phase 12).
+
+*Status (2026-11-29): open.* A framework crash, reproduced without the
+app under injected holds of a tap's `process`, on this configuration
+(macOS 26.7.3, 25G342, Mac16,8): with two or more tapped tracks,
+`unprepare` comes during the held `process` and AudioToolbox then
+crashes in its own code; with one, the read completes silent (F141).
+The taps' own state is kept alive through that overlap by a protocol
+reviewed and tested at its boundaries; that is a mitigation of the
+app's side, not a fix of the crash, which an export failing cleanly
+(F141) can't prevent either. How this relates to the first crash,
+inside `AudioQueueProcessingTapGetSourceAudio` under the sanitizer, is
+plausible, not shown. 300 ms and 200 ms below are thresholds seen on
+this machine when holding on purpose, not a documented timeout nor a
+safe limit; the one- and many-track results describe the configuration
+tested; and the swap probe's clean runs don't rule swaps out as another
+way there. Clean stress runs add confidence; they can't show the crash
+gone.
+
+*Reproduced with the app's taps (`AudioTapFaults`):* holding one
+`process` of each tap in the sound suites' offline reads
+(`AudioMixSupport.loudest`) left them silent at 200 ms and crashed at
+300 ms and more, five runs of five from 500 ms to 2 s: a null read on
+AudioQueue's `AQProcessingTapManager` thread, in AudioToolbox's own
+code. Holding `prepare` for up to 3 s did nothing; holding a playing
+`AVPlayer`'s `process` for 1 to 3 s lost a buffer and left the sound
+quiet, without an overlap or a crash, in the runs made.
+
+*Reproduced without the app (`TapOverrunRepro`):* one generated tone
+read by `AVAssetReader` through an audio mix whose taps only pass the
+sound on, and hold their third `process`; no Audio Units, metering,
+curves or epochs. The crash reports are kept with the runs' logs.
+
+| Tapped tracks | Hold | Result |
+|---|---|---|
+| 1 | up to 100 ms, before or after the source audio | read whole, 12 of 12 |
+| 1 | 200 ms to 1 s, before or after | `unprepare` during the held `process`; its source audio then fails (-12780); the reader stops, says it completed with no error, and the rest is silent: 24 of 24, and 24 of 24 with 4 or 8 readers at once |
+| 2 | 100 ms | read whole, 3 of 3 |
+| 2 | 200 or 500 ms, before or after | `unprepare` during it, then the `AQProcessingTapManager` crash: 12 of 12 |
+| 3 | 500 ms | the same crash: 5 of 5 with one reader, 3 of 4 with 4 or 8 readers at once |
+
+So the crash needs no app state, and two tapped tracks; the app's held
+runs that crashed were whole suites, of projects with several. With
+one, the read ends silent and says it completed: F141. *Report:*
+drafted, not filed, in the main checkout's `build/f131-apple-report/`
+(ignored by git, so it outlives the worktree): the Feedback text with
+the configuration, steps, expected and actual for both places of the
+hold, the one-track silence against the many-track crash, the overlap
+trace, and the sanitizer crashes as possibly related; `TapOverrunRepro`
+as the project, every run's log and the 11 crash reports. *Next (the
+owner):* file it in Feedback Assistant, and ask DTS whether `unprepare`
+may overlap an outstanding `process`, including when a reader gives up
+on a late one, and what lifetime and recovery are promised when offline
+tap processing stalls.
+
+*Fixed, the taps' part (`bb5f912a`, then `905eed2e`):* what `prepare`
+makes is one epoch, handed to `process` by `AudioTapLifecycle`. A
+reader registers, then loads the epoch; a change withdraws it, then
+reads whether a reader is registered, and frees only if none is,
+retiring it otherwise; every step sequentially consistent, so a reader
+still registered when a change reads none registered after that read,
+and loads the new epoch. Readers borrow the epoch and the context
+without retaining them, so no release runs on the audio thread. The
+review of the first version found three gaps, closed in the second: a
+`prepare` or `unprepare` overlapping another raced on the retired list
+(now only the change that finds none under way owns it; one that
+overlaps leaks the epoch it withdraws, counted); `finalize` during a
+callback freed the context (now leaked, counted); and a second
+`process` overlapping the first shared its epoch's filters and units
+(now it gets none). A buffer with no epoch to mix with, or whose source
+audio failed, is silenced, not passed through, where a muted clip would
+be heard at full level. Retired epochs wait for the next change that
+finds no reader, or the tap's going; the most at once is counted.
+
+*The fallbacks' limits.* Leaking an epoch or a context is a fail-safe
+for what shouldn't happen, not ordinary teardown, and each is counted.
+Keeping the context at `finalize` covers a callback that has registered,
+not one between reading the tap's storage and registering: the
+context's own count can't guard its own entry. What does is
+MediaToolbox's: every callback reaches the context through the tap
+object it is passed, so a `finalize` racing a callback's start would be
+the framework destroying a tap it is still calling. That is assumed,
+not shown; every `finalize` seen came with no callback under way (94 of
+94 in `TapOverrunRepro`'s runs, holds among them; none in any of the
+app's counts). A `process` rejected for overlapping another silences
+its buffer and records a fault; its count goes down by its own one, so
+the first stays registered (`aRejectedProcessFinishingLeavesTheFirstRegistered`).
+*Accounting:* the suite prints the taps' counts as its process exits
+(`TapCountsAtExit`); a whole run, with the gated suites that hold taps
+skipped, took no defensive branch: no epoch or context leaked, no
+`process` rejected, no buffer silenced (a run of `4e7638ff`).
+`TappedItemSwapStress` fails on any of those; `TapFaultExportTests`
+checks them explicitly, none unheld and exactly the buffers it drops
+silenced.
+
+*Tested:* `AudioTapLifecycleTests` run the whole other side at each
+boundary of one (8 cases), and step a reader and a change on two
+threads through all 20 orders of their three steps each, for both
+kinds of change (40 cases), among them a change reading no reader, then
+a reader registering and loading, then the change freeing, then the
+reader using what it loaded. With the change's two steps swapped
+(reading, then withdrawing), 11 checks failed and the two-thread run
+crashed in `swift_retain` on a freed epoch; with the protocol as
+written, every case passes, under the Thread Sanitizer too (no report,
+two runs). `TappedItemSwapStress` fails on any counted overlap and
+passed 300 swaps under each sanitizer, every tap finalized.
+AddressSanitizer reported nothing across those and `TapFaultExportTests`'
+holds, in which `unprepare` does come during the app's `process`.
+Neither sanitizer proves every lifetime path safe.
+
+*Corrections.* Two pushed commits say more than was shown, and are left
+as they are: `bb5f912a`'s message calls the crash AudioToolbox's alone
+and the taps' callbacks 8 ms against 300 ms that crashes, and
+`588a703c` (this ledger) said swaps never set it off, that the app gets
+there only under a debugger or out of memory, and that the taps run 40
+times faster than the threshold. At the time the crash had been seen
+only with the app's taps, the swap probe's clean runs rule nothing
+out, and timings on one machine are not a bound. This entry replaces
+them.
+
+*Measured, not bounded (`TapTimingProbe`, this machine):* the
+longest share of its own buffer's length one `process` took, optimized
+and idle, was 14.4% offline (voice isolation, 512 frames, 10.7 ms of
+sound) and 12.0% playing (4,096 frames; the longest call 10.2 ms, 9.9
+of them voice isolation); eight layers with every sound effect, 6.6%
+and 5.5%. Beside 14 busy processes (load average up to 35), 15.4% and
+3.6%; debug builds, up to 15.0%. Getting the source audio took at most
+0.2 ms. In a whole run of the suite, eight tests at a time, one call
+took 100.2% of its buffer's length (the longest call 3.6 ms; small
+buffers, a busy machine): under load the share is not small. Memory
+pressure, other machines and other macOS versions untried; F129's
+allocations on the audio thread are still there.
+
+**F139 — The runner lists no unfinished tests for a hung parameterized
+test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
+hang, though 251 tests had started and not finished: Swift Testing
+reports a parameterized test's cases as "Test case passing … started"
+and finishes them only in the test's summary, which the runner's
+matching doesn't pair. *Next:* pair a test's cases with its summary, and
+list the last case started of a test with none finished.
+
+**F145 — A read of the mix ending inside sped-up sound can stall for
+good.** *Expected:* a read of the mix ends, whatever its range.
+*Observed (reproduced without the app, 2026-11-30, while measuring
+F141's reads):* an `AVAssetReaderAudioMixOutput` read whose
+`timeRange` ends inside a scaled stretch played faster than its source
+is handed sound to a frame or so short of the range's end (0.999 s of
+0.5–1.5, its last stamp 1.4990) and `copyNextSampleBuffer` never
+returns, the process idle. The same with the app's taps, with the
+time-pitch algorithm alone, and in a composition of AVFoundation's
+alone; the same every time for a given case, alone or eight at once.
+Which ranges stall is irregular: in a 2 s clip at 200% `.varispeed`
+(Change Pitch), every range from its start ending at 0.1 s to 1.1 s
+stalls and those ending at 1.15 s or later don't; 0.5–1.5, 1.0–1.9 and
+1.5–1.6 stall, 0–1.5 and 0.3–1.77 don't; in a 12 s clip 0–0.5 stalls
+and 0–0.3 doesn't. `.varispeed` at 200% to 400% stalls most, `.spectral`
+(Keep Pitch) at 300% and 400% at some lengths (0.15, 0.25 and 0.8 s
+from the start); none slowed, at 125% or 150%, or at the clip's own
+speed. Of 96 ranges of 2 and 4 s ending at random inside an 8 s clip,
+at 200% and 400% with both algorithms, none stalled. It is F143's
+stall, which needed nothing after the stretch on its track, met at the
+read's end instead: F142's silence after the clip is past where such a
+read stops, so doesn't help. Cancelling a stalled reader from another
+thread (`cancelReading`) crashed the test process in
+`FigSemaphoreWaitRelative` (`EXC_BAD_ACCESS`), so a timeout can't free
+it. *Where the app reads like this:* exports read from the
+composition's start to its end, or to its last whole frame (F140), so
+don't. The scrubbers do, through `MixReading.read`, which stalls on the
+ranges above (0.5–1.5 and 1.9–2.0 of a 2 s clip at 200% changing
+pitch): `ScrubAudio` reads 4 s from a second before the playhead,
+`TapeScrub` 2.25 s pieces ending on 2 s boundaries. At their sizes,
+across clips 1 to 11 s long sped up 200% and 400% with both
+algorithms, none stalled (`ScrubAudio`'s windows 0 of 60, `TapeScrub`'s
+pieces 0 of 72); not tried in the app. One that did would block its
+scrubber's serial queue for good: no scrub sound until the project
+reopened, and a caller awaiting a grain never resumed. Severity 2, a
+hang, not reproduced in the app. *Tested:* `RetimedRangeStallProbe`
+(`STALL_PROBE=1`, one case a process, set by `STALL_SPEED`,
+`STALL_PITCH`, `STALL_FROM`, `STALL_TO`, `STALL_TARGET` and
+`STALL_READ`: `tap`, `pitch`, `scrub` or `bare`, the last without the
+app) leaves a stalled read blocked and ends its process. *Next:* keep
+the scrubbers' reads from ending inside a stretch played faster than
+its source: end the read at the stretch's end or its drain silence and
+keep only the samples wanted, or read such a track in pieces ending at
+its stretches' ends; then a test that reads the stalling ranges above
+through `MixReading.read` and ends. Report the bare reproduction to
+Apple with F131's.
+
+**F149 — Playing from a clip sped up changing its pitch starts late,
+about 0.1 s for each times its speed.** *Expected:* play starts as
+promptly as at the clip's own speed. *Observed (reproduced, 2026-12-01,
+while trying F147's playback):* the viewer's composition
+(`forPreview: true`, with its taps and mix) through an `AVPlayer`
+seeked to a clip's start and played: the clock first moved after
+0.35 s at the clip's own speed and 0.23 s at 32× keeping pitch, but
+changing pitch (`.varispeed`) after 0.52 s at 4×, 1.69 s at 16× and
+3.24 s at 32×, from 32-bit float or AAC alike. The
+bare repro (`scripts/retimed-stall-repro.swift`, `play algo=varispeed`)
+shows the same from 16-bit PCM and AAC, with the algorithm set on the
+mix's input parameters alone, as the app sets it: so it is Varispeed's
+and not the file's or the app's. Once moving, the sound is whole.
+Severity 4: pressing play over such a clip, the viewer seems not to
+respond for up to some 3 s. Not tried in the running app, whose own
+start (`ViewerPipeline`'s swap and preroll) may hide or add to it.
+*Next:* time play's start in the running app over a clip changing pitch
+at 4×, 16× and 32×; if it shows, try prerolling the item, or reading
+such a clip's sound from a copy already retimed.
+
+## Decisions for the owner
+
+- **D1. macOS 26 and later.** Decided by the owner; done (`193d3e4c`).
+- **D2. Apple silicon only.** Decided by the owner; `build-app.sh`
+  builds arm64 and checks it. The CPU fallback for a missing Metal
+  device stays, unsupported, rather than crash a virtual machine.
+The owner decided D3 to D8 on 2026-11-27. They are policies for the
+review, not claims that the code meets them; each says what is done.
+
+- **D3. The Python pin is committed.** Decided: yes. The release,
+  artifact and SHA-256 are in the repository; release packaging fails
+  without the pin or the bundled Python (Python-free development builds
+  only through an explicit option); the pin changes in a reviewed commit
+  of its own, with the helper's tests on the new Python and its license
+  notices checked. *Done* (`96409e50`): `ALLOW_NO_PYTHON=1` is the
+  option; the helper's suites (23) and Python tests (53) pass on the
+  bundled 3.14.10. The notices of the libraries built into CPython
+  are bundled since `fd234411`, and a pin that changes them fails the
+  build until their lock is rewritten in its commit, and App > About
+  shows them since `687c23cb` (F61, fixed).
+- **D4. CI's actions pinned by commit.** Decided: yes, every external
+  action by full SHA with its release in a comment, updates proposed by
+  Dependabot. *Done* (`7b323e77`). A pinned commit fixes which revision
+  runs; it doesn't establish that the revision is safe.
+- **D5. Remembered script approval trusts reviewed content, not future
+  changes.** Decided: a project's ID and path never authorize changed
+  code. Approval is remembered locally for an exact snapshot (the
+  executable content, its dependencies as far as they can be bounded,
+  and file names) and asked again when that content changes, inside the
+  app or outside it; opening a project never runs an unrestricted
+  script, and remembered approval only spares the prompt when the person
+  runs unchanged code; links and imports outside the snapshot are
+  refused or accounted for; the approved snapshot is what runs, not files
+  read again after approval. The option becomes "Remember approval for
+  these scripts", and the prompt says plainly that unrestricted scripts
+  can reach files and the network with the person's permissions, and,
+  where dependencies can't be bounded, that not every line run was
+  reviewed. *Done* (`5ab4864e`, F89).
+- **D6. App Sandbox deferred for the first release.** Decided: defer,
+  kept as a separate security project and not a prerequisite for this
+  review. *Release gates in its place,* before any public distribution:
+  Developer ID signing, the hardened runtime and notarization; helper
+  confinement validated on the signed app; confined expressions failing
+  closed where confinement is unavailable; the release-blocking parser,
+  file-system, approval and helper-protocol findings closed; and the
+  documentation saying approved unrestricted scripts run with the
+  person's permissions. These are not equivalent to the App Sandbox.
+  *Residual risk accepted by the owner:* media handed to system
+  frameworks (AVFoundation, VideoToolbox, ImageIO) is parsed with the
+  person's full access; package kernels are compiled and run on the GPU;
+  the app's own file operations reach anything the person can; approved
+  scripts run unconfined by design. *Revisit* before a Mac App Store
+  release or a significant growth in plugins or executable content.
+  *Gates already met:* confined expressions fail closed, as an
+  expressions helper refuses to start without `sandbox-exec`
+  (`PythonHelper.swift`, `HelperConnection.init`); the scripting doc
+  says approved scripts run with the person's permissions. *Open:*
+  Developer ID signing, hardened runtime and notarization (phase 12),
+  and confinement validated on the signed app.
+- **D7. Licensed footage before the qualitative checks.** Decided:
+  synthetic fixtures now (checkpoint D, done), never blocking the
+  persistence, timing or security review; representative footage and
+  music, with suitable permissions, acquired before phase 7's visual
+  check and phase 8's listening check, and reused for phase 9's
+  measurements and phase 10's hands-on editing. Each item's provenance
+  and permitted uses are recorded; permission to test with it isn't
+  permission to put it in fixtures, screenshots or sample projects. It
+  covers line art, held animation, flashes, gradients, subtitles,
+  long-GOP decoding and representative music. The synthetic fixtures
+  stay the correctness oracle; real footage supplements them.
+- **D8. Third-party effect packages approved before a kernel runs.**
+  Decided: yes. An external package is executable GPU code, not a
+  preset. Before its first compilation or run the app shows its name,
+  where it came from when known, and whether it is built in or
+  external, and says a faulty or malicious kernel may stall graphics or
+  destabilize the app. Approval is remembered for the package's exact
+  executable content and asked again when that changes, for packages
+  installed from Finder, embedded in projects, live-reloaded, or found
+  in the library folder alike; unapproved packages are listed without
+  being compiled for thumbnails or previews; a recovery launch turns
+  external effects off. The warning supplements validation and resource
+  limits, and no GPU time limit is promised that the code can't enforce
+  (F53). *Done* (`4c7ab74c`, F90), but for a Settings button to forget
+  approved packages (F121).
+- **D9. How far one expression's code is kept from another's.**
+  *Decided by the owner (2026-11-28): (a), a process per run.* *Done*
+  (`14f8f554`, F55): measured at 47 ms to start against 2.3 ms for a
+  run, so per run, with the next process started ahead, rather than per
+  batch; the app keeps and sends the last run for incremental reruns.
+  As proposed: F55: the confined helper serves every
+  open project and every run, keeping state between runs on purpose (the
+  last run's samples for each effect, `_last_runs`, so an edit reruns
+  only the samples it changed; compiled code, `_compiled`). Code with
+  real builtins can change any of it, or the builtins and modules, for
+  the runs after. Options: **(a)** a new helper for each run, or for one
+  approved batch of runs (an export's, one effect's reruns), reusing
+  nothing else: clean, at the cost of starting Python in its sandbox
+  each time (to be measured) and of the incremental reruns, unless the
+  app keeps the last samples and sends them; **(b)** a helper per
+  project, kept between runs: bounds it across projects, not between a
+  project's own expressions, and says so; **(c)** as now, documented:
+  approved expressions trust one another across every open project.
+  *Recommended:* (a) per batch, if the start-up cost measures small
+  against a rerun; otherwise (b), with the weaker boundary written in
+  python-scripting.md's Safety and a test that one project's run can't
+  see another's state.
+- **D10. How far one script's run is kept from another's** (F124).
+  *Decided by the owner (2026-11-29): (a), as recommended. Done*
+  (`fbda1da3`): a process for each script run, each project's console
+  a process of its own kept until the project closes, the user's
+  site-packages kept and the approval question saying start-up code
+  isn't checked. As proposed: D9 settled confined expressions; scripts and
+  console lines share one unconfined process for the app's life, so an
+  approved script or a console line can change what a later approved
+  script runs (builtins, modules, threads), and the user's site-packages
+  and `.pth` files run at start-up unreviewed. Options: **(a)** a new
+  process for each script run (about 45 ms to start, small beside a
+  script the person chose), with the console keeping a process of its
+  own for each project, so names set on one line are there on the next
+  as the console promises, and nothing of it reaches scripts; **(b)** as
+  now, written down: approved scripts and console lines trust one
+  another across open projects, and the Safety section and the prompt
+  say so. Either way, whether the user's site-packages load (`-s` would
+  stop them, and with them packages installed with `pip install
+  --user`) is part of the decision. *Recommended:* (a), with the
+  user's site-packages kept and the prompt saying start-up code outside
+  the folder isn't checked; a test that a builtin one script sets is
+  gone in the next.
+- **D11. Whether confined code may read file metadata** (F60).
+  *Decided by the owner (2026-11-29): restrict it, (b). Done*
+  (`d6e4a026`): metadata only for `/` and the folders above what may
+  be read; Python starts and runs as before on 3.13 and 3.14. As
+  proposed: Confined expressions can't write through
+  `cfprefsd` (tested), but can learn whether any path exists, with its
+  size, dates and owner, and their results become keyframes in a
+  project that may be shared. Options: **(a)** accept it, as metadata
+  every app the person runs can read, and say so in python-scripting.md;
+  **(b)** allow `file-read-metadata` only where reading is allowed (the
+  interpreter and the helper's code), if Python starts and imports
+  under it. *Recommended:* try (b) first, since an expression needs no
+  metadata; (a) if Python can't run under it.
+- **D12. What a backup promises where files can't be cloned** (F73).
+  *Decided by the owner (2026-11-29): backups beside a project only on
+  APFS, none of the options below, as the app's only user works on
+  APFS. Done* (`a748def5`): elsewhere nothing is written and the
+  header says why; the package's own autosaves go on. As proposed: Every backup beside a project is a whole copy
+  that opens on its own, media included. On APFS unchanged files are
+  clones and cost nothing; elsewhere (HFS+, ExFAT, most network
+  shares) every backup copies all of `Media/` again, up to ten kept,
+  and saves wait behind it: a save waited 1.7 s behind a backup of
+  1 GB on the best case for such a disk (`BackupCostBenchmark`), longer
+  on a real external disk. Options: **(a)** hard-link unchanged files
+  to the previous backup where the volume has links but no clones
+  (HFS+), which costs no space or time and keeps every backup whole,
+  since backups are never written into after they are made; and for
+  volumes with neither (ExFAT, FAT, many shares), (b) or (c); **(b)**
+  there, back up the edit only (`project.json`, `Reference/`,
+  `Scripts/`), marked as such in `backup.json` and in Open Backup…,
+  which restores it only while the media it names are still where they
+  were, and says so; **(c)** there, keep whole backups but fewer and
+  less often (one an hour, three kept), and say why in Settings.
+  Separately, whether a save may go ahead of a backup's copying, which
+  needs the backup to copy only files a save never writes into in
+  place. *Recommended:* (a) with (b) for volumes without links, since
+  each keeps backups cheap without a backup silently becoming less
+  than it says; a test on an HFS+ disk image that a second backup
+  takes no space and restores whole.
+- **D13. MP3 isn't imported** (F146, F147). *Decided by the owner
+  (2026-11-30), done* (`2d0c39fa`): MP3s are refused at import, with an
+  offer to convert them to AIFF, which the app does (into the project's
+  `Media/` when it copies imports, otherwise beside the MP3); a movie
+  whose sound is MP3, and an MP3 chosen as a replacement, are refused,
+  saying to convert it. Projects already holding MP3 media still open.
+  Asked whether F146's own-file drain was then still wanted, the owner
+  kept it only if it served more than MP3: it does, AC-3, E-AC-3,
+  MP1 and MP2 and AMR being read but not encodable, and measured on
+  AC-3 it is needed, so it stays.
+
+## Phase records
+
+### Phase 1 baseline (historical, at `4387fb11`)
+
+What phase 1 measured, as it was then. Since changed: the minimum is
+26.0 and builds are arm64 only (D1, D2); F1 to F3 are fixed; the Mac's
+load varied in later runs (F5).
+
+| | |
+| --- | --- |
+| Mac | MacBook Pro (Mac16,8), Apple M4 Pro, 10 performance and 4 efficiency cores, 24 GB |
+| macOS | 26.7.3 (25G342) |
+| Xcode | 27.2 (27B52), as CI pins; macOS SDK 27.2 |
+| Swift | 6.4.2 (swiftlang-6.4.2.1.9) |
+| Python | Homebrew 3.15.2 for `AMV_PYTHON`; the system's 3.9.6 is older than the helper's 3.11 minimum |
+
+At the baseline the plan's facts table held (then: macOS 15.0 minimum,
+ad hoc signing without entitlements or hardened runtime, no network
+APIs, 531 source and 295 test files), except that `Resources/Effects/`
+holds 78 folders (77 looks and the hidden `.template.amveffect`) and
+Swift has no `print` calls (the two matches are in Python strings).
+
+| Build | Result | Time (wall) |
+| --- | --- | --- |
+| `swift build`, clean | Passed | 26 s |
+| `swift build -c release`, clean | Passed | 2 min 23 s |
+| `swift build -c release -Xswiftc -enable-testing --build-tests` | Passed | 6 min 6 s |
+| `scripts/build-app.sh` (release) | Passed; 43 MB, arm64, ad hoc signature verifies | 2 min 21 s |
+
+`Packaging/Info.plist` lints, and its three exported types match the
+code's identifiers. Seven compiler warnings then (F3, F24, and two
+harmless: capture warnings at `TimelineEditorSurface.swift:445`, a
+`var` at `WaveformDrawing.swift:248`); ten unused results in
+`KeyingTests` (harmless); ten CoreMedia low-timescale warnings per run
+from `SceneReviewTests.swift:261`, on purpose.
+
+**Tests then:** 2,716 tests in 404 suites passed three times as CI runs
+them (41.5 to 43.4 s, 211 skipped in gated suites); `AMV_PYTHON` 20
+passed, the helper's Python 52 passed on 3.15; `SNAPSHOT_DIR` 100 passed
+(143 pictures, not yet looked at); `UI_EVENTS` failed (F1, F2), then
+passed by filter (89 tests) and hung once whole (F4). The suite is now
+2,724 tests and more.
+
+**Benchmarks (release), not representative** without review projects:
+
+| `RenderThroughputBenchmark` (16 s, 1080p, 24 fps) | Fastest s | fps |
+| --- | --- | --- |
+| blur, 1 at once | 2.27 | 169.0 |
+| blur, export without cache | 1.95 | 196.8 |
+| motion, 1 at once | 6.96 | 55.1 |
+| motion, export without cache | 6.43 | 59.8 |
+
+`EdgeTransitionsBenchmark`: `effect(at:)` 14.9 ns, `transitionFrame(at:)`
+110.3 ns a frame, `TransitionFrame.key` 255.9 ns.
+
+`UIResponsivenessBenchmark` (main thread, ms a step, median / max):
+value drags 0.2 to 3.1 / under 7; step-frame 4.2 / 15.3; nudge-clip
+46.7 / 57.3; zoom 15.9 / 19.4; busy-zoom 61.8 / 66.5; busy zoomed-in
+zoom 100.8 / 153.1; busy zoomed-in step-frame 5.4 / 72.0 (a stall every
+twelfth step). The zooms and nudges are phase 9's first suspects.
+
+### Phase 5 (at `49447f74`)
+
+Four read-only reviews side by side: the frame grid and seeking; edits
+and transitions; retiming, keyframes and expressions; and scenes, beats
+and sync. Probes were copies of the code's arithmetic and small
+AVFoundation programs outside the repository. What held: frame rounding
+in placement (`frameAligned`, exact at NTSC rates); Matroska timing
+(B-frames, timestamp scales, AAC priming); the rough-then-exact seek
+and viewer copies' frame times; beat maps computed from anchors, not
+summed; song time to timeline time through retiming; Keyframing's
+determinism and its refusal of hand edits; transitions' spare footage
+for picture and sound alike; and scene detection's fixed defects
+(`swift test --filter Scene`, 214 tests, and `BeatFittingGoldenTests`
+at 0 samples' error on all four goldens). The end-to-end sync export
+(`EndToEndSyncTests`, `9207e570`): numbered footage flashing white
+every twelve frames and a WAV with a click on each flash's first
+sample, placed at three whole-frame offsets on 24, 29.97 and 60 fps
+timelines, exported as ProRes 422 and read back. Every white frame is
+the numbered frame meant on the timeline frame meant, and the worst
+click is 0.0 ms from its white frame at 24 and 60 fps and 0.0125 ms at
+29.97 (the click's rounding to a sample), against a bound of half a
+frame and 2 ms. Near the end of ten minutes (598 s, `REVIEW_SYNC_LONG=1`)
+it is 0.0 ms. With the sound a frame late it fails 72 ways. Read back
+with AVFoundation only: no independent prober (ffprobe) is installed on
+the reviewing Mac. Run after F30, F91, F104, F106 and F110 were fixed.
+
+### Phases 2 to 4
+
+Phase 2 (at `ad3c3dc0`) and phase 3 (at `c23427a8`) each ran read-only
+reviews side by side, one per group of the plan's items, and the fixes
+were checked against the code before they were made. Phase 4 (at
+`deec68d0`) ran three: saving, autosave, the lock and live reload;
+identity, round trip and undo; and footage safety, with a table of every
+write, move and delete in the sources, of which F71, F72, F79 and the
+backup pruning (F66) were the unsafe ones. Privacy and dependency checks
+in phase 3 found no network use and the logs holding error text and file
+and package names, kept.
+
+## Closed findings: for reference
+
+Findings fixed, accepted or no longer actionable, moved here on
+2026-12-01 so the ledger and the detail above hold only what is still
+open. Their rows and detail are as they were when closed, grouped as
+they were found; references to them elsewhere in this document still
+hold.
+
+### Closed ledger
+
+| ID | Finding | Ph | Category | Sev | Confidence | Resolution | Fix · verification | Gate |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| F1 | Loop region's end edge couldn't be taken | 1 | usability | 5 | reproduced | fixed | `4d9e6481` · fails without | nonblocking |
+| F2 | Event runs ended early and reported success | 1 | test harness | 2 | reproduced | fixed | `85a49bec` · fails without (lldb trace) | blocking |
+| F3 | Convert to Path's refusal said "nil" | 1 | usability | 5 | code-verified | fixed | `98a9a862` · no test | nonblocking |
+| F6 | Binaries recorded SDK 15.0 | 1 | packaging | 5 | reproduced | fixed (residual F113) | `193d3e4c` (minimum 26.0) · `otool` | nonblocking |
+| F7 | A clean checkout builds with no Python | 1 | packaging | 3 | reproduced | fixed | `96409e50` · tried both ways | blocking |
+| F8 | A failed export lost the file it replaced | 2 | data safety | 1 | code-verified | fixed | `35d82288` · test | blocking |
+| F9 | A take that couldn't be copied in was deleted | 2 | data safety | 1 | code-verified | fixed | `f2de65a3` · test | blocking |
+| F10 | Outside edit marked seen under Motion Designer locks | 2 | data safety | 1 | code-verified | fixed | `d95d143a` · test | blocking |
+| F11 | Stale background renders of effect inputs | 2 | export | 3 | reproduced | fixed | `7452ceb5` · fails without | blocking |
+| F12 | Waveform and Audio Keys heard silenced clips | 2 | sound | 3 | code-verified | fixed | `b023f30b` · test | nonblocking |
+| F13 | Beat match played a different sound track | 2 | timing | 3 | code-verified | fixed | `b8aa816e` · no test | nonblocking |
+| F14 | Status lines behind the code | 2 | docs | 6 | code-verified | fixed | `14b20a60` | nonblocking |
+| F15 | Logged names read as format strings | 3 | crash | 2 | reproduced | fixed | `e1d78893` · probe, no test | blocking |
+| F16 | Matroska files that crash, hang or overrun | 3 | security | 2 | code-verified | fixed | `1fd07353` · tests and sweep | blocking |
+| F17 | `audio.bin` start overflowed | 3 | crash | 2 | code-verified | fixed | `ca0cd751` · test | blocking |
+| F18 | Edited viewer-copy index deleted any folder | 3 | data safety | 1 | reproduced | fixed | `221d4457` · fails without | blocking |
+| F19 | Linked cache folder emptied | 3 | data safety | 1 | code-verified | fixed | `2305c751` · test | blocking |
+| F20 | Allowed script imported code not allowed | 3 | security | 1 | code-verified | fixed (residual F124) | `d64fd738` · tests (`AMV_PYTHON` run) | blocking |
+| F21 | Expressions could read terminals and home | 3 | security | 1 | reproduced | fixed | `ea881d27` · fails without (`AMV_PYTHON`) | blocking |
+| F22 | Repeated IDs crashed the app | 3 | crash | 2 | code-verified | fixed | `17eb57a1` · test | blocking |
+| F23 | Negative component; package repeats and delays | 3 | crash | 2 | code-verified | fixed | `1aaeaf0b`, `4a8566c8` · test, no test | blocking |
+| F25 | Beat Match Confirm writes over a changed map | 2 | data safety | 1 | code-verified | fixed | `30bb1a18` · test | blocking |
+| F26 | Viewer handle drag puts back a stale clip | 2 | data safety | 1 | code-verified | fixed | `6361cdbd` · test (viewer event suites run) | blocking |
+| F27 | No lock where `flock` is missing, only a log | 2 | data safety | 1 | code-verified | fixed | `f683cb3d` · no test (no lockless volume here) | blocking |
+| F28 | Provenance rewritten after a failed read | 2 | data safety | 1 | code-verified | fixed | `eeb7eb61` · test | blocking |
+| F29 | Backups ordered by name across a clock change | 2 | data safety | 1 | code-verified | fixed | `27f199a6` · test (rename case) | blocking |
+| F30 | Keyframes drift on speed-ramped clips | 2 | timing | 3 | reproduced | fixed | `f42d3664` · fails without | blocking |
+| F33 | Mono clip's pan dropped silently | 2 | export | 3 | reproduced | fixed | `85af3886` · fails without | blocking |
+| F35 | Python console edits the wrong project | 2 | data safety | 1 | code-verified | fixed | `a1edb8c8` · fails without | blocking |
+| F48 | Numbers no project has crashed on opening | 3 | crash | 2 | code-verified | fixed | `d7d4be2c` · test | blocking |
+| F49 | Text runs past their words trapped | 3 | crash | 2 | code-verified | fixed | `d7d4be2c` · test | blocking |
+| F50 | A timeline holding clips of itself | 3 | crash | 2 | code-verified | fixed | `d437134f` · test | blocking |
+| F51 | Names made into paths without cleaning | 3 | data safety | 3 | code-verified | fixed | `c79dfff3` · test | blocking |
+| F52 | Clips with a missing source dropped at load | 3 | data safety | 1 | code-verified | fixed | `361b2418` · test | blocking |
+| F53 | A kernel that never ends stalls the GPU | 3 | security | 4 | code-verified | accepted risk (D8) | `4c7ab74c` · approval and recovery launch | nonblocking |
+| F55 | One expressions helper for every project | 3 | security | 3 | reproduced | fixed (D9) | `6eb772dd` (calls between runs), `14f8f554` (a process per run) · fails without (`AMV_PYTHON`) | blocking |
+| F56 | Non-finite expression samples | 3 | data safety | 3 | code-verified | fixed | `5996cf1a` · test | blocking |
+| F57 | Helper messages buffered without limit | 3 | security | 2 | code-verified | fixed | `2d03725a`, `ee6beea1` (per run, in bytes) · test (`AMV_PYTHON` run) | blocking |
+| F58 | A script's rational time has no bound | 3 | crash | 3 | code-verified | fixed | `958abd9b` · test | nonblocking |
+| F60 | Confined code can stat any path | 3 | security | 5 | reproduced | fixed (D11) | `ab33f3e3` (writes), `d6e4a026` (reads) · fails without (`AMV_PYTHON`) | nonblocking |
+| F61 | Python's licenses not shipped | 3 | release | 1 | code-verified | fixed | `96409e50` · CPython's own license required; `fd234411` · library notices bundled and locked, each failure made to happen; `687c23cb` · shown in the About window, test and snapshots | blocking |
+| F63 | A save wrote over an outside edit not yet seen | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
+| F64 | Saves and reloads not kept in order | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
+| F65 | Unreadable reload marked seen, then saved over | 4 | data safety | 1 | code-verified | fixed | `667aaad6` · test | blocking |
+| F66 | A renamed project's new backups deleted | 4 | data safety | 1 | code-verified | fixed | `27f199a6` · test | blocking |
+| F67 | Moving the open package splits the project | 4 | data safety | 3 | reproduced | fixed (residual F123) | `d2999cb8` · test; the split shown on the code before | blocking |
+| F68 | A failed Restore says nothing | 4 | data safety | 3 | code-verified | fixed | `82160372` · no test (modal alert) | blocking |
+| F71 | A failed import deletes a file in the package | 4 | data safety | 1 | reproduced | fixed | `76e74035` · fails without | blocking |
+| F72 | An export can replace a source media file | 4 | data safety | 1 | reproduced | fixed | `2142ee55` · test; `cb9bea9d` (stems) · fails without | blocking |
+| F73 | Backups copy all media off APFS | 4 | performance | 2 | reproduced | fixed (D12) | `9cd7129e` measured; `a748def5` · test | blocking |
+| F74 | Opening a folder marks and locks it first | 4 | data safety | 1 | code-verified | fixed | `82160372` · test | blocking |
+| F77 | Sound-found offsets not snapped to frames | 4 | timing | 3 | reproduced | fixed | `d049d6d2` · fails without | blocking |
+| F79 | Replacing a package deletes it first | 4 | data safety | 1 | code-verified | fixed | `f31e5d6b` · test | blocking |
+| F80 | A take moved to a name already taken | 4 | data safety | 1 | reproduced | fixed | `77cbb811` · fails without | blocking |
+| F81 | Undo past arrived analysis drops redo and loops | 4 | data safety | 1 | reproduced | fixed | `bed9243e` · fails without | blocking |
+| F89 | Remembered script approval trusts a project's ID and path | D5 | security | 1 | code-verified | fixed (residual F124) | `5ab4864e` · test (`AMV_PYTHON` run) | blocking |
+| F90 | External effect kernels compile without the person's approval | D8 | security | 1 | code-verified | fixed (residual F121) | `4c7ab74c` · test, snapshot | blocking |
+| F91 | Rounded frame stamps show frames twice and skip others | 5 | timing | 3 | reproduced | fixed (residual F119) | `620c1ad1` · fails without | blocking |
+| F92 | Tape scrub rests a tick before its frame | 5 | timing | 3 | reproduced | fixed | `909eb1d6` · fails without | blocking |
+| F93 | Whole rates of 10 fps and under taken for NTSC | 5 | timing | 3 | reproduced | fixed | `59ba4470` · test | nonblocking |
+| F94 | Pasted keyframes can land a tick before their frame | 5 | timing | 3 | reproduced | fixed | `fac2eb3f` · fails without | nonblocking |
+| F95 | A script's split at a fraction is off the frames | 5 | timing | 3 | reproduced | fixed | `416ab9d4` · fails without | nonblocking |
+| F96 | A viewer copy can be made again and again | 5 | performance | 4 | reproduced | fixed | `6c66b2ad` · test (old form shown short) | nonblocking |
+| F97 | Fast scrub shows the next frame at a typed 23.976 | 5 | rendering | 5 | reproduced | fixed | `cc3c6a42` · fails without | nonblocking |
+| F98 | Sound-only clips never join, so crossfades dip | 5 | sound | 3 | reproduced | fixed (residual F118) | `9a23eccb` · fails without | nonblocking |
+| F99 | Detach Audio drops the fades under transitions | 5 | sound | 3 | reproduced | fixed (residual F114) | `6fc17175` · fails without | nonblocking |
+| F100 | Scene-following splits land between frames | 5 | timing | 3 | reproduced | fixed | `49fe216a` · fails without | blocking |
+| F101 | Two joints can overlap inside a short clip | 5 | rendering | 3 | reproduced | fixed | `61f0cf09` · fails without | nonblocking |
+| F102 | A joint slip can leave a transition without footage | 5 | rendering | 3 | reproduced | fixed | `8b6ab67d` · fails without | nonblocking |
+| F103 | A joint drawn beside a disabled clip | 5 | usability | 5 | reproduced | fixed | `5d8e870a` · fails without | nonblocking |
+| F104 | Ramped clips' times cut down a tick | 5 | timing | 3 | reproduced | fixed | `50e32741` · fails without | blocking |
+| F105 | Blend on slowed clips mixes in the next scene | 5 | rendering | 3 | reproduced | fixed | `769adb5e` · fails without | nonblocking |
+| F106 | Reversed clips begin on the next shot's frame | 5 | timing | 3 | reproduced | fixed (residuals F115, F119) | `f5d438cd` · fails without | blocking |
+| F107 | Export doesn't wait for running expressions | 5 | export | 3 | code-verified | fixed (residual F120) | `a7a486de` · test (the check; the alert by hand) | blocking |
+| F108 | Beat Keys rewritten flat before beats load | 5 | correctness | 3 | reproduced | fixed | `ea7b1981` · fails without | nonblocking |
+| F109 | Speeds outside the time-pitch range untried | 5 | export | 3 | reproduced | fixed | `51523f38` · fails without | blocking |
+| F110 | Detected beats about 10 ms early | 5 | timing | 3 | reproduced | fixed (residual F116) | `8d7f131a`, `10bba6bd` · fails without | blocking |
+| F111 | Beat Keys pulses late or missing between frames | 5 | timing | 3 | reproduced | fixed | `41f74dc5` · fails without | blocking |
+| F112 | Held drawings and two-frame flashes cut | 5 | correctness | 3 | reproduced | fixed (residual F117) | `73a71e57` · fails without | nonblocking |
+| F117 | Rescored scenes move saved projects' scene-bounded trims | 5 | correctness | 3 | reported | not actionable (owner's standing rule, 2026-12-01: no backwards compatibility, saved projects may change) | | nonblocking |
+| F118 | Saved projects' cuts between sound clips now crossfade | 5 | sound | 3 | reported | not actionable (owner's standing rule, 2026-12-01: no backwards compatibility, saved projects may change) | | nonblocking |
+| F119 | No frame-identity check over rates, VFR, ramps and reverse | 5 | test harness | 3 | reproduced | fixed (check built; gaps listed) | `85a061fe` · found F135–F137 | blocking |
+| F123 | Writes in the moments after a move land at the old place | 4 | data safety | 3 | reproduced | fixed | `8a7cb332` · fails without | blocking |
+| F124 | Scripts and the console share one interpreter for the app's life | 3 | security | 3 | code-verified | fixed (D10) | `fbda1da3` · fails without (`AMV_PYTHON`) | blocking |
+| F127 | A backup cut off leaves a hidden copy of the media | 4 | performance | 4 | reproduced | fixed | `34b7fcab` · fails without | nonblocking |
+| F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
+| F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
+| F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
+| F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | fixed | `8e6e1f1d` · test (the registry), not tried on screen | blocking |
+| F135 | Backwards clips export frames out of order the viewer doesn't show | 5 | export | 3 | reproduced | fixed | `38fb27c1` · fails without (`FrameIdentityTests`) | blocking |
+| F136 | A speed ramp's picture strays a frame from its time map | 5 | timing | 3 | reproduced | fixed | `51016f12` · fails without (`FrameIdentityTests`) | blocking |
+| F137 | Footage stamped on whole ticks is read up to a quarter frame late | 5 | timing | 3 | reproduced | fixed | `2aa9beea` · fails without (`FrameIdentityTests`), test | blocking |
+| F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: check still alone; the extra frame is F140) | `4a3055fa`, `15ee9156` · fail without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
+| F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed (trade-off: sound past an out-point by under half a frame) | `96044fc9`, `71a86ba4` · fail without (`RetimedLengthTests`), ffprobe; guards `ee3c054b`, `e2a326fc` | blocking |
+| F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
+| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | fixed (residual: a read ending inside a retimed stretch is allowed what the stage holds back) | `905eed2e`, `b41ba745`, `a99378ce` · fails without (`TapFaultExportTests`, mix and movie; `AudioMixFaultsTests`, retimed) | nonblocking |
+| F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
+| F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
+| F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
+| F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
+| F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | fixed (trade-off: a decoded copy of the whole file, made on first use) | `15254e41` · fails without (`ExportReachTests`, 3,200% from AAC, movie; `SpedUpPlaybackTests`, silent in the viewer), `DecodedSoundCopiesTests` | blocking |
+| F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | fixed | `bd8547a1` · fails without (`RunnerHangProbe`: the old runner still going at 90 s, no test in its log) | nonblocking |
+| F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | fixed (residual: a sleep past the hook's timeout, F151) | `9ad8a96b`, `576b084e`, `2748845e` · tried by hand (`RunnerHangProbe` past a 60 s deadline, TERM and KILL to the hook, a normal pass) | nonblocking |
+| F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | not actionable (the owner, 2026-12-01: no longer an issue; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
+
+### Phase 1
+**F7 — A clean checkout builds with no Python.** *(fixed in
+`96409e50`)* The pin is committed (D3) and `build-app.sh` fails unless
+the app has the pinned Python and its license; tried without the pin
+(fails, exit 1), with `ALLOW_NO_PYTHON=1` (builds, warns) and with it
+(bundles 3.14.10).
+
+### Phase 2
 **F25 — *(fixed in `30bb1a18`)* Beat Match's Confirm writes over a beat map changed
 meanwhile.** *Expected:* Confirm asks, or merges, when the song's map
 changed since the panel opened. *Observed (reported):* it writes the
@@ -554,16 +1352,6 @@ searched without allocating on the tap thread; a volume step keyed at
 source 2 s on a 50%→200% ramp was never heard (it fell past the clip's
 end) and now is, at 2.44 s.
 
-**F31 — The Waveform builds its own mix.** Leaves out pan, fades and
-crossfades, the dynamics effects and Keep Pitch, and indexes a
-late-starting track from its first sample. Documented in
-[waveform-effect.md](waveform-effect.md). *Next:* share the mix's stages,
-or accept with the documentation as it is.
-
-**F32 — A typed value edit while paused leaves rendered stretches
-stale** (`PlaybackModel.showValues`, `:304`); export is right. *Next:*
-test `playedUsesRenders` after `showValues`.
-
 **F33 — *(fixed in `85af3886`)* A mono clip's pan is dropped silently** when its stereo copy
 can't be made (`CompositionExporter.swift:150–156`,
 `StereoProxies.swift:126`). *Next:* fail the export with the reason.
@@ -571,10 +1359,6 @@ can't be made (`CompositionExporter.swift:150–156`,
 the file, as it does when the copy can't even be named. *Tested:* a
 folder put where the copy goes makes it fail; without the change a WAV
 Mix was written centered and nothing thrown.
-
-**F34 — A stale Matroska reference movie is used** when remaking it
-fails (`MatroskaMedia.swift:48`). *Next:* verify; refuse rather than
-read moved bytes.
 
 **F35 — *(fixed in `a1edb8c8`)* The Python console edits the wrong project** with a Timeline
 window in front (`ScriptConsole.swift:67–72`). *Read again (third
@@ -604,38 +1388,7 @@ its checks fail with the old rule put back. Chosen from given windows,
 not with real windows made main (no event test): `NSApp.mainWindow` is
 read as before.
 
-**F36 — A render stretch may start between frames**
-(`SegmentRenderer.swift:26`). *Next:* compare exported frames of an
-animated stretch off the grid with and without the cache (phase 7).
-
-**F37 — Open projects can share IDs** (Save As keeps them all) while
-`DetectedBeats`, `TimelinePreviews`, `EqualizerSpectrum` and
-`ExpressionRunner.running` are keyed by them app-wide. *Next:* key by
-session.
-
-**F38–F47.** `TimelinePreviews.shared` drops another project's previews
-(`TimelinePreview.swift:141–229`); browser skim and effect thumbnails
-draw as export does (`TimelinePreview.swift:40`,
-`EffectThumbnails.swift:103`); tape scrub restarts the sound effects
-every 2 s piece (`TapeScrub.swift:193–198`, suspected); beat-marker
-choices live in app-wide defaults (`TimelineView.swift:113`); closing
-any editor window ends the color panel and refusals show in whichever
-window is key (`EditorView.swift:238`); failures nobody hears
-(`MediaReplacer.swift:127`, `Waveform.swift:174`, `Spectrogram.swift:254`,
-Save As folder listing, `PresetStore.swift:89`, `BlankFrame.swift:33`,
-`EffectFolderWatcher.swift:44`); `ScrubCache.swift:150` and
-`RenderScheduler.swift:246–250` read Low Power Mode and heat directly;
-gesture-driven views without an `EventHarness` suite (`TimelineRuler`,
-`BeatMatchWaveform`, `ToneGraph`, `EqualizerGraph`, the lanes, the
-transition curve and gradient editors, `NumericField` scrubbing, the
-tape scrubber, the scene splitter); logic in `UI/` (the export queue,
-`MediaReplacementController`'s change detection, `MediaImportFlow`,
-`TimelineEditorSurface.handle(_:)`); and files with more than one job
-(`Keyframing`, `AssetAnalysis`, `EffectPackageStore`, `ClipTransition`,
-`BeatMatchSession`). *Next:* phases 6, 9, 10 and 11, in that order.
-
 ### Phase 3
-
 **F50 — *(fixed in `d437134f`)* A timeline holding clips of itself** loads; rendering refuses
 it, but the Waveform's walk (`WaveformEffect.swift:548`) has no visited
 set and makes N^8 calls. *Next (B):* refuse cycles at load, through
@@ -659,9 +1412,6 @@ every frame; a Swift cancellation doesn't stop submitted work. *Accepted
 under D8:* no time limit is promised; an outside package runs only once
 approved for its content (F90), and a recovery launch leaves such
 packages out.
-
-**F54 — `audio.bin` with billions of levels** asks for memory in
-proportion (its count must equal its length). *Next:* cap the levels.
 
 **F55 — *(fixed in `6eb772dd`, `14f8f554`)* One expressions helper serves every project,** with real
 builtins: approved code in one can patch the helper's caches, its
@@ -727,10 +1477,6 @@ run unconfined with the person's permissions anyway.
 (`ProjectBridge.swift:506–515`), unlike one in seconds. *Next (B):* the
 same bound as `TimeEntry`.
 
-**F59 — Recording another app with its permission refused** probably
-gives a silent take with no message (`AudioCapture.swift:79–116`).
-*Next:* try with `tccutil reset`.
-
 **F60 — *(fixed in `ab33f3e3`, `d6e4a026`, D11)* Confined code can stat any path** (`file-read-metadata`), and
 whether `cfprefsd` refuses it a write was untested. Two questions, kept
 apart. *Writes, tested (`ab33f3e3`):* confined, `CFPreferencesSetAppValue`
@@ -764,14 +1510,7 @@ failed the check. Since `687c23cb` App > About lists them, with each
 license's text (`AboutView`, reading them with `PythonNotices`); read
 from the built app's folder, all fourteen came out named and whole.
 
-**F62 — `--pin` trusts the first download:** it takes the hash from the
-same release it fetches. Since D3 a new pin lands only in a reviewed
-commit of its own, which narrows it to a release compromised when the
-pin is made. *Next:* check the hash against a second source (the
-release's signed attestation), or the owner accepts the risk.
-
 ### Phase 4
-
 **F67 — *(fixed in `d2999cb8`)* Moving or renaming the open package splits the project.**
 Nothing notices the move; the next save's `preparePackage` recreates a
 package at the old path with `Media/` paths into nothing, unlocked
@@ -803,18 +1542,6 @@ package in the Trash.
 `try?`): the saved version opens, and the first save makes the autosave
 look older, so it is never offered again. *Next:* say so and keep
 offering it.
-
-**F69 — Forget Original deletes `Reference/<id>` before `project.json`
-is written** (`ProjectStore+Save.swift:91–94` against `:105`); a failed
-write leaves the file saying the original is kept. *Consequence, read
-again:* the data deleted is what the person asked to forget, and a
-reference that can't be read loads as none
-(`ProjectStore.readReference`); the session still holds it, so an undo
-and a save that succeeds write it back. Severity 5, not 3. *Next:* delete
-after.
-
-**F70 — *(part fixed in `667aaad6`, `82160372` name the reload's and the open's)* Errors don't name the project** (`ProjectSession.swift:259`);
-the reload's alert now does (`667aaad6`).
 
 **F71 — *(fixed in `76e74035`)* A failed import deletes a file already in the package.**
 *Observed (reported):* `copyIntoPackage` returns the source itself when
@@ -869,16 +1596,6 @@ writes `.lock` into it before the format is checked**
 (`ProjectSession.swift:214–217`). *Next (A):* mark and lock after the
 load succeeds.
 
-**F75 — A file that disappears while open isn't treated as offline:**
-`MediaTrackCache` keeps the asset (`MediaReplacementController.swift:154–181`),
-so the viewer and export fail with a generic error. *Next:* drop the
-cache entry for missing files too; a test that deletes one.
-
-**F76 — An MKV offline at open stays unreadable after it returns:** its
-reference movie was removed at load and nothing remakes it until a save
-(`ProjectStore+Load.swift:187`, `MatroskaMedia.swift:44–48`). *Next:*
-make it when the file returns.
-
 **F77 — *(fixed in `d049d6d2`)* Offsets found from sound aren't snapped to frames:** in
 hundredths of a second, a one-frame shift at 24 fps (41.7 ms) comes back
 as 40 ms, and every cut then shows the frame before
@@ -887,11 +1604,6 @@ in-sync check allowed a whole frame, so that file was taken for aligned
 at no offset and replaced without asking. *Fixed:* the suggestion goes
 to the new file's nearest frame, and in sync means within half a frame
 (an envelope step for sound alone).
-
-**F78 — Replacement against stale used ranges:** `used` is taken before
-a slow analysis and not taken again; spare frames under dissolves aren't
-counted; effect inputs bound by file time (`MediaReplacementController.swift:410–427`,
-`EffectInputs.swift:65`). *Next:* verify.
 
 **F79 — *(fixed in `f31e5d6b`)* Replacing an installed effect package deletes the old one before
 copying the new** (`EffectPackageStore.swift:482–484`), losing a
@@ -915,40 +1627,6 @@ regenerates keyframes from the stale snapshot, which registers as a new
 step. *Next (A):* reproduce with a session test and a real
 `UndoManager`; refresh inside the restore, or guard it as `followMusic`
 is.
-
-**F82 — A copied clip's Keyframing effects look hand-edited:**
-`duplicated()` doesn't recompute `writtenPrint`
-(`ClipPasting.swift:26–60`; `duplicateEffect` does). *Next:* recompute.
-
-**F83 — Duplicate Timeline doesn't remap references inside effects:**
-`beatLayer`, Audio Keys' `audioSource`, Waveform `listensTo`, expression
-`reads` (`TimelineTree.swift:99–124`). *Next:* remap as `reach` is.
-
-**F84 — Matte-wipe media isn't counted as used** by paste or removal
-(`PasteSources.swift:32–45`, `ItemUses.swift:37–100`). *Consequence,
-read again:* removing a clip used only as a matte isn't asked about
-(`ClipsTab.removeFromProject` asks only when `uses(of:)` has some); the
-transition loses its matte, which undo restores. Saving deletes no file
-from `Media/`, so the footage isn't lost. Severity 3 stands. *Next:*
-count it.
-
-**F85 — A script result refused at the end is reported as kept,** and
-its step name sticks to the next edit (`ScriptRunner.swift:153–161`).
-*Next:* report the refusal; clear the name.
-
-**F86 — A damaged approval store is emptied silently** and the next
-approval writes over it (`CodeApproval.swift:54–58,176–185`). *Next:*
-keep it aside and say so.
-
-**F87 — Naming an edit runs a scene scan** of the clip's whole file per
-keystroke (`ProjectChange.step` before the merge check,
-`EditorView.swift:410–412`). *Next:* measure on a dense fixture (D).
-
-**F88 — Fields not saved or reset on reopen:** an animated value's
-`value`, `BeatMap.usesSections` without sections, held package controls
-(intended); clip, effect and control IDs not checked for repeats at
-load. *Next:* decide which matter; a round-trip test over generated
-projects (phase 11).
 
 ### Phase 5
 
@@ -1196,57 +1874,13 @@ never compiled) and something after. *Left:* no Settings button yet to
 forget approved packages, as Forget Allowed Code does for Python (F121).
 
 ### From the second review of the ledger
-
-Residuals that can be acted on alone, taken out of the findings they
-were left under, and what reading the code again found. A finding
-marked *fixed (residual F1nn)* has the part of its expected behavior
-its fix covers holding; the residual carries the rest, and says what it
-expects. (As first written, this said the finding had met its own next
-action, which can be narrower than what it expected: F99 copied the
-fades but left Detach Audio sounding different, F114. See "Reading
-this ledger".)
-
-**F113 — The binaries record SDK 26.0, built with the 27.2 SDK** (from
-F6). *Expected:* `LC_BUILD_VERSION`'s `sdk` is the SDK linked against.
-*Observed:* `otool -l` on this branch's test bundle gives `minos 26.0`,
-`sdk 26.0`, with `xcrun --show-sdk-version` 27.2, so frameworks treat
-the app as linked on 26 and hold back behavior new in 27. *Next:* find
-which of SwiftPM's link flags sets `-platform_version`'s SDK, check the
-app `build-app.sh` makes as well, and either correct it or record why
-26 is wanted.
-
-**F114 — Detached sound fades at equal power, not the picture
-transition's curve** (from F99). *Expected:* Detach Audio leaves the
-sound as it was heard (`LinkedAudio.swift`'s own comment). *Observed
-(read):* at an open end the sound followed the picture transition's
-curve; the Audio transition it now gets fades at equal power over the
-same span, the same only where that curve was linear. *Next:* keep the
-gain envelope the sound had, giving Audio transitions a curve if
-needed, or the owner accepts the difference and the doc says so; a
-loudness test over an eased dissolve either way.
-
-**F115 — Backwards clips' keyframe marks and handles are unchecked on
-screen** (from F106). The mapping moved for picture and evaluation;
-the lanes' keyframe marks, the viewer's handles and the filmstrip (held
-a footage frame under the out point) weren't looked at on a reversed
-clip. *Next:* a `UISnapshots` case of a reversed, trimmed clip with
-keyframes, and an event test that a dragged keyframe lands on the frame
-it is shown on.
-
-**F116 — The beat lead was set on sharp clicks only** (from F110). The
-180-sample correction leaves click tracks within ±2 ms, but softer
-attacks (pads, bass, vocals) may peak later relative to the hit, and
-every project's saved beats were detected again with it. *Next:*
-generated attacks of 5, 20 and 50 ms rise and a bass-heavy track,
-measured as the clicks were, and the licensed songs by ear (D7), before
-cuts snapped to detected beats are trusted. Gate: blocking, as F110 was.
-
 **F117 — Rescored scenes move saved projects' scene-bounded trims**
 (from F112). Files are scored again (scores' algorithm 4), so a saved
 project's automatic scenes can change; clips don't, but trims
 bounded by a scene follow the new bounds. *Next:* say so in
 scene-cuts.md, and check whether an open project's trims change without
 the person doing anything, or only at their next trim.
+*Closed (2026-12-01):* not actionable under the owner's standing rule that the project format and its behavior may change freely, with no compatibility kept for projects saved before.
 
 **F118 — Saved projects' cuts between sound clips now crossfade**
 (from F98). A transition saved as the first clip's way out at a cut now
@@ -1254,6 +1888,7 @@ also fades the next clip in, from its spare sound: a dip becomes a
 crossfade with no saved setting changed. *Next:* a note in audio.md and
 transitions.md that projects made before sound differently there, and a
 listening test of such a project, saved before `9a23eccb`, opened after.
+*Closed (2026-12-01):* not actionable under the owner's standing rule that the project format and its behavior may change freely, with no compatibility kept for projects saved before.
 
 **F119 — No frame-identity check over every kind of mapping** (from
 F91 and F106). *Expected:* each timeline frame shows the source frame
@@ -1302,37 +1937,7 @@ without a render cache); Blend's and temporal effects' samples; "joined
 again"; holds (speed can't be zero; a hold keyframe's step is a piece
 edge, untested here). It runs alone (`FRAME_IDENTITY=1`), F138.
 
-**F120 — An export reads effect approvals frame by frame** (from F107).
-*Expected:* an export is of one fixed state, as its copy of the project
-is. *Observed (read):* `PackageLooks` asks `EffectApproval.shared` as
-each frame draws (`PackageLooks.swift:27,36`), so forgetting a package's
-approval, or approving it, during an export changes only the frames
-after. Whether a live reload of a package's kernel can reach an export
-under way wasn't followed. *Next:* take the approvals, and the kernels,
-with the job; a test that changes an approval mid-export.
-
-**F121 — No way to forget approved effect packages** (from F90):
-Forget Allowed Code covers Python only. *Next:* the same button for
-packages in Settings.
-
-**F122 — Timeline windows lose their project after Save As or a move**
-(found fixing F67). A timeline window finds its project by the package
-URL it was opened with (`TimelineWindowRef.projectURL`,
-`ProjectWindows.session(showing:)`, which matches the session's URL as
-it is now), so one open across a Save As, or across a move F67 follows,
-no longer finds it (read, not tried). *Next:* key timeline windows by
-the session, or move their refs with it; an event test across Save As.
-
-*Classifications kept, consequences read again:* F67 (a moved package's
-next save makes a second, unlocked one at the old path; since fixed),
-F72 (stems replace same-named files unasked) and F35 (the console edits
-the project behind a Timeline window) stay blocking, and with F73 are
-the persistence work before phase 6 goes far. F69 and F84 are above.
-
 ### From the third review of the ledger
-
-Three gaps the third review found, read in the code before recording, and a test that failed once while recording them (F126).
-
 **F123 — *(fixed in `8a7cb332`)* Writes in the moments after a move land at the old place**
 (from F67). *Expected:* once the package has moved, nothing is written
 where it was. *Observed (read, not tried):* only saves, autosaves,
@@ -1409,56 +2014,6 @@ describes everything that later runs. Severity 3 for that reason; the
 gate is blocking as F89's was, unless the owner accepts it. *Next:*
 the owner decides D10; python-scripting.md's Safety now says how it is. *Fixed (D10, `fbda1da3`):* each script run has a process of its own and each project's console one kept until it closes; a builtin one script sets is gone in the next, and a console's names reach neither scripts nor another project (tests with `AMV_PYTHON`; the console test fails with one shared helper put back). The user's site-packages still load, and the question says so.
 
-**F125 — Limits that hold alone aren't tried together** (from the
-second review's budgets). *Expected (checkpoint B):* budgets keep memory
-and work practical, refusing or degrading before anything is allocated.
-*Observed:* each limit is checked by itself: frame sides up to 16,384,
-256 passes of a package (F23), durations, `audio.bin`'s levels (F54), a
-script's 64 MiB header that decodes to several times its size (F57's
-*Left*), approved or not, since the app decodes it. Nothing bounds their
-product: a 16,384-pixel frame through a deep stack of 256-pass effects
-with intermediates, nested timelines each at their limits, an export
-beside background renders and viewer copies. *Suspected, not tried.*
-Severity 2: a project file could exhaust memory or hang the app.
-*Next (phase 9):* generated projects at the limits together; measure
-peak memory and time for a frame, an export and a load; then, for each
-resource, a refusal or a lower-resolution draw that happens before
-allocation and says so, with a test that it does.
-
-**F126 — A beat timing test failed once under load.**
-`BeatDetectorTests.beatsAreReportedOnTheirHitsNotBeforeThem` failed in
-the pre-commit hook's whole-suite run (2026-11-28, load average about
-11, the test taking 19.6 s against its usual second): a beat outside
-half a hop (`BeatDetectorTests.swift:122`). It passed in a whole-suite
-run through `run-tests.sh` three minutes before, on the same code,
-three times alone after, and in the next hook run. The test is
-arithmetic on a generated click track, and nothing in `Analysis/Beats/`
-reads the clock or chooses at random, so timing shouldn't change its
-result; why it did is not known, and the hook's summary kept only the
-failure's line, not the range of errors it printed. *Next:* run it
-repeatedly beside a loaded suite, keeping the message, and look for
-state shared with other suites, before calling it one of F5's
-load-sensitive tests.
-*Since (2026-11-29):* it failed once in ten whole-suite `UI_EVENTS`
-runs (one beat 6.4 ms early, the test at 3.1 s, its fastest of the
-ten) and once in 40 runs of it alone (6.0 ms late, 0.5 s), against a
-half hop of 5.8 ms: not load. The test was arithmetic on random
-material, though: `clickTrack` and `clicks` drew each click's noise
-from the system generator, so every run measured a different track.
-Its random material didn't account for it in one process: 300 runs of
-the test's tracks on the system generator in one process, and 200 on
-seeds 1 to 200, put no beat past half a hop (worst 5.3 ms and 5.6 ms),
-against two failures in about 50 separate runs; nor did 80 separate
-runs on seed 1. Neither the noise's tail nor something set once a
-process is shown. Nothing in `Analysis/Beats/` holds state between
-runs, reads the clock or chooses at random; `BeatTracker`'s
-`vDSP_dotpr` and `vDSP_meanv` sums start at offsets into the curve,
-whose rounding could follow its alignment, which is a lead, not
-tried. The click helpers now draw from `SeededGenerator`
-(`Support/`, moved from `BeatConfidenceTests`), so a failure from
-here on is on the same material every run, which tells the two
-apart: one that recurs on seed 1 is the process, not the noise.
-
 ### From checkpoint A's fixes
 
 **F127 — *(fixed in `34b7fcab`)* A backup cut off leaves a hidden copy
@@ -1480,7 +2035,6 @@ backup, which off APFS would hold the app open for the whole copy
 (D12).
 
 ### Phase 6
-
 **F128 — *(fixed in `e4806d20`, `33226c20`)* A sound read before a file
 swap is kept after it.** *Expected (plan, "Stale results"):* an
 asynchronous result is checked against what it was made for before it
@@ -1499,25 +2053,6 @@ Keys effect asks again. *Tested:* the guard, not the race: with it off,
 a result read before an invalidation is kept. Thumbnails untested (a
 static enum over `AVAssetImageGenerator`).
 
-**F129 — The mix's render path allocates on the audio thread.**
-*Expected (plan, "Real-time audio"):* the taps, `AudioEffectUnit` and
-`EqualizerFilter` don't allocate, lock or call into Swift concurrency
-on the render thread. *Observed (read):* each buffer builds a Swift
-array of channels (`AudioLevelTap.swift:401–409`,
-`EqualizerFilter.swift:77–86`), works out the equalizer's settings
-and their sections from its controls (`Equalizer.settings(of:at:)`,
-`appendSections`), and reads Audio Unit controls through
-`values(at:)`, which returns an array; filter state is made again when
-bands change. `MixCurves` takes an `OSAllocatedUnfairLock` for a copy
-of three dictionary references, short and priority-donating, so that
-part stands. `MixTimeMap`'s comment says nothing is allocated there,
-which is true of it alone. Severity 4: under load, a dropout in
-playback, not a wrong result; export reads the mix off the real-time
-thread. *Next (phase 9):* measure allocations on the audio thread
-while a heavy equalized project plays (Allocations, filtered by
-thread), then keep the channels in fixed storage and work settings out
-when the curves change (`MixCurves.replace`), not per buffer.
-
 **F130 — *(fixed in `07d1d8dc`)* The graph panels' key monitor and the
 click player's observers are never removed.** *Observed (read, then a
 test):* `KeyframeGraphHUDs`, one per timeline editor, installed a key
@@ -1534,163 +2069,6 @@ the observers' removal isn't testable from outside. The other monitors
 without a removal are app-wide and installed once on purpose
 (`TextEditEnding`, `FieldTextSelection`, `DragPress`,
 `WindowInputBlock.blockUnderSheets`).
-
-**F131 — AudioToolbox crashes when a tap's process callback overruns.**
-*Observed (reproduced once):* the Thread Sanitizer run over the
-playback, rendering, analysis and export suites stopped on a SEGV, a
-null read inside `AudioQueueProcessingTapGetSourceAudio`, called from
-`AudioLevelTap`'s process callback (`AudioLevelTap.swift:210`) on
-AudioQueue's tap thread, the thread a playing `AVPlayer` taps on.
-`VoiceIsolationPlaybackTests`, the only test playing a tapped item
-through a real player, ends by pausing and releasing the player
-mid-sound; it didn't crash in 12 runs alone under the sanitizer (each
-failed one check instead: the offline read through voice isolation
-measures 0 there, not without it). *Suspected for the app:* a swap
-while playing sets the rate to 0 and releases the old tapped item at
-once (`PlaybackModel.swift:389–390`), as every edit made during
-playback does. Severity 2 if the app can hit it. *Next:* a stress
-probe swapping tapped items while playing, without the sanitizer; if
-it crashes, keep the old item until its tap is unprepared. *Tried:*
-`TappedItemSwapStress` (run with `PLAYER_SWAP_STRESS=<swaps>`) plays a
-tone through the taps and a compressor and swaps in a new tapped item
-every 10 to 100 ms, stopped, replaced and played again as
-`PlaybackModel` does: 2,400 swaps in four runs, one of them beside
-twelve busy processes (load average about 8), and no crash. Not
-reproduced outside the sanitizer, which also crashed in its own
-allocator in a later run. *Gate proposed nonblocking:* seen once, under
-instrumentation, inside Apple's code. Kept open, with the stress test
-to run again in phase 9's profiling and on the signed app (phase 12).
-
-*Status (2026-11-29): open.* A framework crash, reproduced without the
-app under injected holds of a tap's `process`, on this configuration
-(macOS 26.7.3, 25G342, Mac16,8): with two or more tapped tracks,
-`unprepare` comes during the held `process` and AudioToolbox then
-crashes in its own code; with one, the read completes silent (F141).
-The taps' own state is kept alive through that overlap by a protocol
-reviewed and tested at its boundaries; that is a mitigation of the
-app's side, not a fix of the crash, which an export failing cleanly
-(F141) can't prevent either. How this relates to the first crash,
-inside `AudioQueueProcessingTapGetSourceAudio` under the sanitizer, is
-plausible, not shown. 300 ms and 200 ms below are thresholds seen on
-this machine when holding on purpose, not a documented timeout nor a
-safe limit; the one- and many-track results describe the configuration
-tested; and the swap probe's clean runs don't rule swaps out as another
-way there. Clean stress runs add confidence; they can't show the crash
-gone.
-
-*Reproduced with the app's taps (`AudioTapFaults`):* holding one
-`process` of each tap in the sound suites' offline reads
-(`AudioMixSupport.loudest`) left them silent at 200 ms and crashed at
-300 ms and more, five runs of five from 500 ms to 2 s: a null read on
-AudioQueue's `AQProcessingTapManager` thread, in AudioToolbox's own
-code. Holding `prepare` for up to 3 s did nothing; holding a playing
-`AVPlayer`'s `process` for 1 to 3 s lost a buffer and left the sound
-quiet, without an overlap or a crash, in the runs made.
-
-*Reproduced without the app (`TapOverrunRepro`):* one generated tone
-read by `AVAssetReader` through an audio mix whose taps only pass the
-sound on, and hold their third `process`; no Audio Units, metering,
-curves or epochs. The crash reports are kept with the runs' logs.
-
-| Tapped tracks | Hold | Result |
-|---|---|---|
-| 1 | up to 100 ms, before or after the source audio | read whole, 12 of 12 |
-| 1 | 200 ms to 1 s, before or after | `unprepare` during the held `process`; its source audio then fails (-12780); the reader stops, says it completed with no error, and the rest is silent: 24 of 24, and 24 of 24 with 4 or 8 readers at once |
-| 2 | 100 ms | read whole, 3 of 3 |
-| 2 | 200 or 500 ms, before or after | `unprepare` during it, then the `AQProcessingTapManager` crash: 12 of 12 |
-| 3 | 500 ms | the same crash: 5 of 5 with one reader, 3 of 4 with 4 or 8 readers at once |
-
-So the crash needs no app state, and two tapped tracks; the app's held
-runs that crashed were whole suites, of projects with several. With
-one, the read ends silent and says it completed: F141. *Report:*
-drafted, not filed, in the main checkout's `build/f131-apple-report/`
-(ignored by git, so it outlives the worktree): the Feedback text with
-the configuration, steps, expected and actual for both places of the
-hold, the one-track silence against the many-track crash, the overlap
-trace, and the sanitizer crashes as possibly related; `TapOverrunRepro`
-as the project, every run's log and the 11 crash reports. *Next (the
-owner):* file it in Feedback Assistant, and ask DTS whether `unprepare`
-may overlap an outstanding `process`, including when a reader gives up
-on a late one, and what lifetime and recovery are promised when offline
-tap processing stalls.
-
-*Fixed, the taps' part (`bb5f912a`, then `905eed2e`):* what `prepare`
-makes is one epoch, handed to `process` by `AudioTapLifecycle`. A
-reader registers, then loads the epoch; a change withdraws it, then
-reads whether a reader is registered, and frees only if none is,
-retiring it otherwise; every step sequentially consistent, so a reader
-still registered when a change reads none registered after that read,
-and loads the new epoch. Readers borrow the epoch and the context
-without retaining them, so no release runs on the audio thread. The
-review of the first version found three gaps, closed in the second: a
-`prepare` or `unprepare` overlapping another raced on the retired list
-(now only the change that finds none under way owns it; one that
-overlaps leaks the epoch it withdraws, counted); `finalize` during a
-callback freed the context (now leaked, counted); and a second
-`process` overlapping the first shared its epoch's filters and units
-(now it gets none). A buffer with no epoch to mix with, or whose source
-audio failed, is silenced, not passed through, where a muted clip would
-be heard at full level. Retired epochs wait for the next change that
-finds no reader, or the tap's going; the most at once is counted.
-
-*The fallbacks' limits.* Leaking an epoch or a context is a fail-safe
-for what shouldn't happen, not ordinary teardown, and each is counted.
-Keeping the context at `finalize` covers a callback that has registered,
-not one between reading the tap's storage and registering: the
-context's own count can't guard its own entry. What does is
-MediaToolbox's: every callback reaches the context through the tap
-object it is passed, so a `finalize` racing a callback's start would be
-the framework destroying a tap it is still calling. That is assumed,
-not shown; every `finalize` seen came with no callback under way (94 of
-94 in `TapOverrunRepro`'s runs, holds among them; none in any of the
-app's counts). A `process` rejected for overlapping another silences
-its buffer and records a fault; its count goes down by its own one, so
-the first stays registered (`aRejectedProcessFinishingLeavesTheFirstRegistered`).
-*Accounting:* the suite prints the taps' counts as its process exits
-(`TapCountsAtExit`); a whole run, with the gated suites that hold taps
-skipped, took no defensive branch: no epoch or context leaked, no
-`process` rejected, no buffer silenced (a run of `4e7638ff`).
-`TappedItemSwapStress` fails on any of those; `TapFaultExportTests`
-checks them explicitly, none unheld and exactly the buffers it drops
-silenced.
-
-*Tested:* `AudioTapLifecycleTests` run the whole other side at each
-boundary of one (8 cases), and step a reader and a change on two
-threads through all 20 orders of their three steps each, for both
-kinds of change (40 cases), among them a change reading no reader, then
-a reader registering and loading, then the change freeing, then the
-reader using what it loaded. With the change's two steps swapped
-(reading, then withdrawing), 11 checks failed and the two-thread run
-crashed in `swift_retain` on a freed epoch; with the protocol as
-written, every case passes, under the Thread Sanitizer too (no report,
-two runs). `TappedItemSwapStress` fails on any counted overlap and
-passed 300 swaps under each sanitizer, every tap finalized.
-AddressSanitizer reported nothing across those and `TapFaultExportTests`'
-holds, in which `unprepare` does come during the app's `process`.
-Neither sanitizer proves every lifetime path safe.
-
-*Corrections.* Two pushed commits say more than was shown, and are left
-as they are: `bb5f912a`'s message calls the crash AudioToolbox's alone
-and the taps' callbacks 8 ms against 300 ms that crashes, and
-`588a703c` (this ledger) said swaps never set it off, that the app gets
-there only under a debugger or out of memory, and that the taps run 40
-times faster than the threshold. At the time the crash had been seen
-only with the app's taps, the swap probe's clean runs rule nothing
-out, and timings on one machine are not a bound. This entry replaces
-them.
-
-*Measured, not bounded (`TapTimingProbe`, this machine):* the
-longest share of its own buffer's length one `process` took, optimized
-and idle, was 14.4% offline (voice isolation, 512 frames, 10.7 ms of
-sound) and 12.0% playing (4,096 frames; the longest call 10.2 ms, 9.9
-of them voice isolation); eight layers with every sound effect, 6.6%
-and 5.5%. Beside 14 busy processes (load average up to 35), 15.4% and
-3.6%; debug builds, up to 15.0%. Getting the source audio took at most
-0.2 ms. In a whole run of the suite, eight tests at a time, one call
-took 100.2% of its buffer's length (the longest call 3.6 ms; small
-buffers, a busy machine): under load the share is not small. Memory
-pressure, other machines and other macOS versions untried; F129's
-allocations on the audio thread are still there.
 
 **F141 — An offline read whose tap runs late completes silent, and the
 export saved it.** *Expected:* an export holds all of the mix, or
@@ -2063,14 +2441,6 @@ alone at once and in the next whole-suite run. Not reproduced; with
 the check still run alone, a recurrence would argue for gating
 `BackwardsPieceTests` with it.
 
-**F139 — The runner lists no unfinished tests for a hung parameterized
-test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
-hang, though 251 tests had started and not finished: Swift Testing
-reports a parameterized test's cases as "Test case passing … started"
-and finishes them only in the test's summary, which the runner's
-matching doesn't pair. *Next:* pair a test's cases with its summary, and
-list the last case started of a test with none finished.
-
 **F140 — An export of a retimed clip whose length ends past its last
 frame writes a frame more.** *Observed (2026-11-29):* a clip of 112
 frames at 37.5% (forwards or backwards, `FrameIdentityTests`' "24 on
@@ -2235,53 +2605,6 @@ same call, tested at the history; no event test drives its panel. The
 owner pressed Done in the running app after an edit elsewhere and one
 ⌘Z kept that edit (2026-11-30).
 
-**F145 — A read of the mix ending inside sped-up sound can stall for
-good.** *Expected:* a read of the mix ends, whatever its range.
-*Observed (reproduced without the app, 2026-11-30, while measuring
-F141's reads):* an `AVAssetReaderAudioMixOutput` read whose
-`timeRange` ends inside a scaled stretch played faster than its source
-is handed sound to a frame or so short of the range's end (0.999 s of
-0.5–1.5, its last stamp 1.4990) and `copyNextSampleBuffer` never
-returns, the process idle. The same with the app's taps, with the
-time-pitch algorithm alone, and in a composition of AVFoundation's
-alone; the same every time for a given case, alone or eight at once.
-Which ranges stall is irregular: in a 2 s clip at 200% `.varispeed`
-(Change Pitch), every range from its start ending at 0.1 s to 1.1 s
-stalls and those ending at 1.15 s or later don't; 0.5–1.5, 1.0–1.9 and
-1.5–1.6 stall, 0–1.5 and 0.3–1.77 don't; in a 12 s clip 0–0.5 stalls
-and 0–0.3 doesn't. `.varispeed` at 200% to 400% stalls most, `.spectral`
-(Keep Pitch) at 300% and 400% at some lengths (0.15, 0.25 and 0.8 s
-from the start); none slowed, at 125% or 150%, or at the clip's own
-speed. Of 96 ranges of 2 and 4 s ending at random inside an 8 s clip,
-at 200% and 400% with both algorithms, none stalled. It is F143's
-stall, which needed nothing after the stretch on its track, met at the
-read's end instead: F142's silence after the clip is past where such a
-read stops, so doesn't help. Cancelling a stalled reader from another
-thread (`cancelReading`) crashed the test process in
-`FigSemaphoreWaitRelative` (`EXC_BAD_ACCESS`), so a timeout can't free
-it. *Where the app reads like this:* exports read from the
-composition's start to its end, or to its last whole frame (F140), so
-don't. The scrubbers do, through `MixReading.read`, which stalls on the
-ranges above (0.5–1.5 and 1.9–2.0 of a 2 s clip at 200% changing
-pitch): `ScrubAudio` reads 4 s from a second before the playhead,
-`TapeScrub` 2.25 s pieces ending on 2 s boundaries. At their sizes,
-across clips 1 to 11 s long sped up 200% and 400% with both
-algorithms, none stalled (`ScrubAudio`'s windows 0 of 60, `TapeScrub`'s
-pieces 0 of 72); not tried in the app. One that did would block its
-scrubber's serial queue for good: no scrub sound until the project
-reopened, and a caller awaiting a grain never resumed. Severity 2, a
-hang, not reproduced in the app. *Tested:* `RetimedRangeStallProbe`
-(`STALL_PROBE=1`, one case a process, set by `STALL_SPEED`,
-`STALL_PITCH`, `STALL_FROM`, `STALL_TO`, `STALL_TARGET` and
-`STALL_READ`: `tap`, `pitch`, `scrub` or `bare`, the last without the
-app) leaves a stalled read blocked and ends its process. *Next:* keep
-the scrubbers' reads from ending inside a stretch played faster than
-its source: end the read at the stretch's end or its drain silence and
-keep only the samples wanted, or read such a track in pieces ending at
-its stretches' ends; then a test that reads the stalling ranges above
-through `MixReading.read` and ends. Report the bare reproduction to
-Apple with F131's.
-
 **F146 — *(fixed in `07e1d142`)* A slowed clip whose silence can't be
 written ends its read early.** *Expected:* a clip's sound is heard to
 its end at any speed it plays. *Observed (reproduced, 2026-11-30, while
@@ -2444,26 +2767,6 @@ stopped in 42 s, the build included; beside a test that passes at once,
 the previous script still ran after 90 s with only the build's output
 logged. No test process was left either time.
 
-**F149 — Playing from a clip sped up changing its pitch starts late,
-about 0.1 s for each times its speed.** *Expected:* play starts as
-promptly as at the clip's own speed. *Observed (reproduced, 2026-12-01,
-while trying F147's playback):* the viewer's composition
-(`forPreview: true`, with its taps and mix) through an `AVPlayer`
-seeked to a clip's start and played: the clock first moved after
-0.35 s at the clip's own speed and 0.23 s at 32× keeping pitch, but
-changing pitch (`.varispeed`) after 0.52 s at 4×, 1.69 s at 16× and
-3.24 s at 32×, from 32-bit float or AAC alike. The
-bare repro (`scripts/retimed-stall-repro.swift`, `play algo=varispeed`)
-shows the same from 16-bit PCM and AAC, with the algorithm set on the
-mix's input parameters alone, as the app sets it: so it is Varispeed's
-and not the file's or the app's. Once moving, the sound is whole.
-Severity 4: pressing play over such a clip, the viewer seems not to
-respond for up to some 3 s. Not tried in the running app, whose own
-start (`ViewerPipeline`'s swap and preroll) may hide or add to it.
-*Next:* time play's start in the running app over a clip changing pitch
-at 4×, 16× and 32×; if it shows, try prerolling the item, or reading
-such a clip's sound from a copy already retimed.
-
 **F150 — *(fixed in `9ad8a96b`, `576b084e` and `2748845e`, residual:
 F151)* A commit goes through untested when the commit hook's run ends
 without a verdict.** *Expected:* a commit that touches Swift is made
@@ -2534,8 +2837,9 @@ Not tried against a real sleep, nor whether a dark wake's maintenance
 sleep moves `kern.sleeptime`. What is left is accepted: the restart
 keeps a run's result honest, but a sleep ending past the hook's 1800 s
 timeout still lets Claude Code's timer fire first on waking.
+*Closed (the owner, 2026-12-01):* no longer an issue.
 
-## Fixed findings: detail
+### Fixed early in the review: detail
 
 **F1 — The loop region's end edge couldn't be taken.**
 `UI/Components/LoopBar.swift:177`. The edge handles straddle the chip's
@@ -2661,280 +2965,3 @@ save now waits for a reload and takes a change first, asking while there
 are unsaved edits; a change it can't take is never written over by an
 automatic save and Save asks; an unreadable file is read again once and
 then told, naming the project.
-
-## Decisions for the owner
-
-- **D1. macOS 26 and later.** Decided by the owner; done (`193d3e4c`).
-- **D2. Apple silicon only.** Decided by the owner; `build-app.sh`
-  builds arm64 and checks it. The CPU fallback for a missing Metal
-  device stays, unsupported, rather than crash a virtual machine.
-The owner decided D3 to D8 on 2026-11-27. They are policies for the
-review, not claims that the code meets them; each says what is done.
-
-- **D3. The Python pin is committed.** Decided: yes. The release,
-  artifact and SHA-256 are in the repository; release packaging fails
-  without the pin or the bundled Python (Python-free development builds
-  only through an explicit option); the pin changes in a reviewed commit
-  of its own, with the helper's tests on the new Python and its license
-  notices checked. *Done* (`96409e50`): `ALLOW_NO_PYTHON=1` is the
-  option; the helper's suites (23) and Python tests (53) pass on the
-  bundled 3.14.10. The notices of the libraries built into CPython
-  are bundled since `fd234411`, and a pin that changes them fails the
-  build until their lock is rewritten in its commit, and App > About
-  shows them since `687c23cb` (F61, fixed).
-- **D4. CI's actions pinned by commit.** Decided: yes, every external
-  action by full SHA with its release in a comment, updates proposed by
-  Dependabot. *Done* (`7b323e77`). A pinned commit fixes which revision
-  runs; it doesn't establish that the revision is safe.
-- **D5. Remembered script approval trusts reviewed content, not future
-  changes.** Decided: a project's ID and path never authorize changed
-  code. Approval is remembered locally for an exact snapshot (the
-  executable content, its dependencies as far as they can be bounded,
-  and file names) and asked again when that content changes, inside the
-  app or outside it; opening a project never runs an unrestricted
-  script, and remembered approval only spares the prompt when the person
-  runs unchanged code; links and imports outside the snapshot are
-  refused or accounted for; the approved snapshot is what runs, not files
-  read again after approval. The option becomes "Remember approval for
-  these scripts", and the prompt says plainly that unrestricted scripts
-  can reach files and the network with the person's permissions, and,
-  where dependencies can't be bounded, that not every line run was
-  reviewed. *Done* (`5ab4864e`, F89).
-- **D6. App Sandbox deferred for the first release.** Decided: defer,
-  kept as a separate security project and not a prerequisite for this
-  review. *Release gates in its place,* before any public distribution:
-  Developer ID signing, the hardened runtime and notarization; helper
-  confinement validated on the signed app; confined expressions failing
-  closed where confinement is unavailable; the release-blocking parser,
-  file-system, approval and helper-protocol findings closed; and the
-  documentation saying approved unrestricted scripts run with the
-  person's permissions. These are not equivalent to the App Sandbox.
-  *Residual risk accepted by the owner:* media handed to system
-  frameworks (AVFoundation, VideoToolbox, ImageIO) is parsed with the
-  person's full access; package kernels are compiled and run on the GPU;
-  the app's own file operations reach anything the person can; approved
-  scripts run unconfined by design. *Revisit* before a Mac App Store
-  release or a significant growth in plugins or executable content.
-  *Gates already met:* confined expressions fail closed, as an
-  expressions helper refuses to start without `sandbox-exec`
-  (`PythonHelper.swift`, `HelperConnection.init`); the scripting doc
-  says approved scripts run with the person's permissions. *Open:*
-  Developer ID signing, hardened runtime and notarization (phase 12),
-  and confinement validated on the signed app.
-- **D7. Licensed footage before the qualitative checks.** Decided:
-  synthetic fixtures now (checkpoint D, done), never blocking the
-  persistence, timing or security review; representative footage and
-  music, with suitable permissions, acquired before phase 7's visual
-  check and phase 8's listening check, and reused for phase 9's
-  measurements and phase 10's hands-on editing. Each item's provenance
-  and permitted uses are recorded; permission to test with it isn't
-  permission to put it in fixtures, screenshots or sample projects. It
-  covers line art, held animation, flashes, gradients, subtitles,
-  long-GOP decoding and representative music. The synthetic fixtures
-  stay the correctness oracle; real footage supplements them.
-- **D8. Third-party effect packages approved before a kernel runs.**
-  Decided: yes. An external package is executable GPU code, not a
-  preset. Before its first compilation or run the app shows its name,
-  where it came from when known, and whether it is built in or
-  external, and says a faulty or malicious kernel may stall graphics or
-  destabilize the app. Approval is remembered for the package's exact
-  executable content and asked again when that changes, for packages
-  installed from Finder, embedded in projects, live-reloaded, or found
-  in the library folder alike; unapproved packages are listed without
-  being compiled for thumbnails or previews; a recovery launch turns
-  external effects off. The warning supplements validation and resource
-  limits, and no GPU time limit is promised that the code can't enforce
-  (F53). *Done* (`4c7ab74c`, F90), but for a Settings button to forget
-  approved packages (F121).
-- **D9. How far one expression's code is kept from another's.**
-  *Decided by the owner (2026-11-28): (a), a process per run.* *Done*
-  (`14f8f554`, F55): measured at 47 ms to start against 2.3 ms for a
-  run, so per run, with the next process started ahead, rather than per
-  batch; the app keeps and sends the last run for incremental reruns.
-  As proposed: F55: the confined helper serves every
-  open project and every run, keeping state between runs on purpose (the
-  last run's samples for each effect, `_last_runs`, so an edit reruns
-  only the samples it changed; compiled code, `_compiled`). Code with
-  real builtins can change any of it, or the builtins and modules, for
-  the runs after. Options: **(a)** a new helper for each run, or for one
-  approved batch of runs (an export's, one effect's reruns), reusing
-  nothing else: clean, at the cost of starting Python in its sandbox
-  each time (to be measured) and of the incremental reruns, unless the
-  app keeps the last samples and sends them; **(b)** a helper per
-  project, kept between runs: bounds it across projects, not between a
-  project's own expressions, and says so; **(c)** as now, documented:
-  approved expressions trust one another across every open project.
-  *Recommended:* (a) per batch, if the start-up cost measures small
-  against a rerun; otherwise (b), with the weaker boundary written in
-  python-scripting.md's Safety and a test that one project's run can't
-  see another's state.
-- **D10. How far one script's run is kept from another's** (F124).
-  *Decided by the owner (2026-11-29): (a), as recommended. Done*
-  (`fbda1da3`): a process for each script run, each project's console
-  a process of its own kept until the project closes, the user's
-  site-packages kept and the approval question saying start-up code
-  isn't checked. As proposed: D9 settled confined expressions; scripts and
-  console lines share one unconfined process for the app's life, so an
-  approved script or a console line can change what a later approved
-  script runs (builtins, modules, threads), and the user's site-packages
-  and `.pth` files run at start-up unreviewed. Options: **(a)** a new
-  process for each script run (about 45 ms to start, small beside a
-  script the person chose), with the console keeping a process of its
-  own for each project, so names set on one line are there on the next
-  as the console promises, and nothing of it reaches scripts; **(b)** as
-  now, written down: approved scripts and console lines trust one
-  another across open projects, and the Safety section and the prompt
-  say so. Either way, whether the user's site-packages load (`-s` would
-  stop them, and with them packages installed with `pip install
-  --user`) is part of the decision. *Recommended:* (a), with the
-  user's site-packages kept and the prompt saying start-up code outside
-  the folder isn't checked; a test that a builtin one script sets is
-  gone in the next.
-- **D11. Whether confined code may read file metadata** (F60).
-  *Decided by the owner (2026-11-29): restrict it, (b). Done*
-  (`d6e4a026`): metadata only for `/` and the folders above what may
-  be read; Python starts and runs as before on 3.13 and 3.14. As
-  proposed: Confined expressions can't write through
-  `cfprefsd` (tested), but can learn whether any path exists, with its
-  size, dates and owner, and their results become keyframes in a
-  project that may be shared. Options: **(a)** accept it, as metadata
-  every app the person runs can read, and say so in python-scripting.md;
-  **(b)** allow `file-read-metadata` only where reading is allowed (the
-  interpreter and the helper's code), if Python starts and imports
-  under it. *Recommended:* try (b) first, since an expression needs no
-  metadata; (a) if Python can't run under it.
-- **D12. What a backup promises where files can't be cloned** (F73).
-  *Decided by the owner (2026-11-29): backups beside a project only on
-  APFS, none of the options below, as the app's only user works on
-  APFS. Done* (`a748def5`): elsewhere nothing is written and the
-  header says why; the package's own autosaves go on. As proposed: Every backup beside a project is a whole copy
-  that opens on its own, media included. On APFS unchanged files are
-  clones and cost nothing; elsewhere (HFS+, ExFAT, most network
-  shares) every backup copies all of `Media/` again, up to ten kept,
-  and saves wait behind it: a save waited 1.7 s behind a backup of
-  1 GB on the best case for such a disk (`BackupCostBenchmark`), longer
-  on a real external disk. Options: **(a)** hard-link unchanged files
-  to the previous backup where the volume has links but no clones
-  (HFS+), which costs no space or time and keeps every backup whole,
-  since backups are never written into after they are made; and for
-  volumes with neither (ExFAT, FAT, many shares), (b) or (c); **(b)**
-  there, back up the edit only (`project.json`, `Reference/`,
-  `Scripts/`), marked as such in `backup.json` and in Open Backup…,
-  which restores it only while the media it names are still where they
-  were, and says so; **(c)** there, keep whole backups but fewer and
-  less often (one an hour, three kept), and say why in Settings.
-  Separately, whether a save may go ahead of a backup's copying, which
-  needs the backup to copy only files a save never writes into in
-  place. *Recommended:* (a) with (b) for volumes without links, since
-  each keeps backups cheap without a backup silently becoming less
-  than it says; a test on an HFS+ disk image that a second backup
-  takes no space and restores whole.
-- **D13. MP3 isn't imported** (F146, F147). *Decided by the owner
-  (2026-11-30), done* (`2d0c39fa`): MP3s are refused at import, with an
-  offer to convert them to AIFF, which the app does (into the project's
-  `Media/` when it copies imports, otherwise beside the MP3); a movie
-  whose sound is MP3, and an MP3 chosen as a replacement, are refused,
-  saying to convert it. Projects already holding MP3 media still open.
-  Asked whether F146's own-file drain was then still wanted, the owner
-  kept it only if it served more than MP3: it does, AC-3, E-AC-3,
-  MP1 and MP2 and AMR being read but not encodable, and measured on
-  AC-3 it is needed, so it stays.
-
-## Phase records
-
-### Phase 1 baseline (historical, at `4387fb11`)
-
-What phase 1 measured, as it was then. Since changed: the minimum is
-26.0 and builds are arm64 only (D1, D2); F1 to F3 are fixed; the Mac's
-load varied in later runs (F5).
-
-| | |
-| --- | --- |
-| Mac | MacBook Pro (Mac16,8), Apple M4 Pro, 10 performance and 4 efficiency cores, 24 GB |
-| macOS | 26.7.3 (25G342) |
-| Xcode | 27.2 (27B52), as CI pins; macOS SDK 27.2 |
-| Swift | 6.4.2 (swiftlang-6.4.2.1.9) |
-| Python | Homebrew 3.15.2 for `AMV_PYTHON`; the system's 3.9.6 is older than the helper's 3.11 minimum |
-
-At the baseline the plan's facts table held (then: macOS 15.0 minimum,
-ad hoc signing without entitlements or hardened runtime, no network
-APIs, 531 source and 295 test files), except that `Resources/Effects/`
-holds 78 folders (77 looks and the hidden `.template.amveffect`) and
-Swift has no `print` calls (the two matches are in Python strings).
-
-| Build | Result | Time (wall) |
-| --- | --- | --- |
-| `swift build`, clean | Passed | 26 s |
-| `swift build -c release`, clean | Passed | 2 min 23 s |
-| `swift build -c release -Xswiftc -enable-testing --build-tests` | Passed | 6 min 6 s |
-| `scripts/build-app.sh` (release) | Passed; 43 MB, arm64, ad hoc signature verifies | 2 min 21 s |
-
-`Packaging/Info.plist` lints, and its three exported types match the
-code's identifiers. Seven compiler warnings then (F3, F24, and two
-harmless: capture warnings at `TimelineEditorSurface.swift:445`, a
-`var` at `WaveformDrawing.swift:248`); ten unused results in
-`KeyingTests` (harmless); ten CoreMedia low-timescale warnings per run
-from `SceneReviewTests.swift:261`, on purpose.
-
-**Tests then:** 2,716 tests in 404 suites passed three times as CI runs
-them (41.5 to 43.4 s, 211 skipped in gated suites); `AMV_PYTHON` 20
-passed, the helper's Python 52 passed on 3.15; `SNAPSHOT_DIR` 100 passed
-(143 pictures, not yet looked at); `UI_EVENTS` failed (F1, F2), then
-passed by filter (89 tests) and hung once whole (F4). The suite is now
-2,724 tests and more.
-
-**Benchmarks (release), not representative** without review projects:
-
-| `RenderThroughputBenchmark` (16 s, 1080p, 24 fps) | Fastest s | fps |
-| --- | --- | --- |
-| blur, 1 at once | 2.27 | 169.0 |
-| blur, export without cache | 1.95 | 196.8 |
-| motion, 1 at once | 6.96 | 55.1 |
-| motion, export without cache | 6.43 | 59.8 |
-
-`EdgeTransitionsBenchmark`: `effect(at:)` 14.9 ns, `transitionFrame(at:)`
-110.3 ns a frame, `TransitionFrame.key` 255.9 ns.
-
-`UIResponsivenessBenchmark` (main thread, ms a step, median / max):
-value drags 0.2 to 3.1 / under 7; step-frame 4.2 / 15.3; nudge-clip
-46.7 / 57.3; zoom 15.9 / 19.4; busy-zoom 61.8 / 66.5; busy zoomed-in
-zoom 100.8 / 153.1; busy zoomed-in step-frame 5.4 / 72.0 (a stall every
-twelfth step). The zooms and nudges are phase 9's first suspects.
-
-### Phase 5 (at `49447f74`)
-
-Four read-only reviews side by side: the frame grid and seeking; edits
-and transitions; retiming, keyframes and expressions; and scenes, beats
-and sync. Probes were copies of the code's arithmetic and small
-AVFoundation programs outside the repository. What held: frame rounding
-in placement (`frameAligned`, exact at NTSC rates); Matroska timing
-(B-frames, timestamp scales, AAC priming); the rough-then-exact seek
-and viewer copies' frame times; beat maps computed from anchors, not
-summed; song time to timeline time through retiming; Keyframing's
-determinism and its refusal of hand edits; transitions' spare footage
-for picture and sound alike; and scene detection's fixed defects
-(`swift test --filter Scene`, 214 tests, and `BeatFittingGoldenTests`
-at 0 samples' error on all four goldens). The end-to-end sync export
-(`EndToEndSyncTests`, `9207e570`): numbered footage flashing white
-every twelve frames and a WAV with a click on each flash's first
-sample, placed at three whole-frame offsets on 24, 29.97 and 60 fps
-timelines, exported as ProRes 422 and read back. Every white frame is
-the numbered frame meant on the timeline frame meant, and the worst
-click is 0.0 ms from its white frame at 24 and 60 fps and 0.0125 ms at
-29.97 (the click's rounding to a sample), against a bound of half a
-frame and 2 ms. Near the end of ten minutes (598 s, `REVIEW_SYNC_LONG=1`)
-it is 0.0 ms. With the sound a frame late it fails 72 ways. Read back
-with AVFoundation only: no independent prober (ffprobe) is installed on
-the reviewing Mac. Run after F30, F91, F104, F106 and F110 were fixed.
-
-### Phases 2 to 4
-
-Phase 2 (at `ad3c3dc0`) and phase 3 (at `c23427a8`) each ran read-only
-reviews side by side, one per group of the plan's items, and the fixes
-were checked against the code before they were made. Phase 4 (at
-`deec68d0`) ran three: saving, autosave, the lock and live reload;
-identity, round trip and undo; and footage safety, with a table of every
-write, move and delete in the sources, of which F71, F72, F79 and the
-backup pruning (F66) were the unsafe ones. Privacy and dependency checks
-in phase 3 found no network use and the logs holding error text and file
-and package names, kept.
