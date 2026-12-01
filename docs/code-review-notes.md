@@ -1250,7 +1250,7 @@ hold.
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
-| F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | fixed (residual: the Apple report and a check on screen, the owner's) | `19faf4f9` · fails without (`MixReadingTests`: hung in `copyNextSampleBuffer` on the old read); the probe ends for every mapped range | nonblocking |
+| F145 | A read of the mix ending inside sped-up sound can stall for good | 6 | sound | 2 | reproduced (without the app: `RetimedRangeStallProbe`) | fixed (residual: the Apple report and a check on screen, the owner's) | `19faf4f9` · fails without (`MixReadingTests`: hung in `copyNextSampleBuffer` on the old read); the probe ends for every mapped range; `c3c38b0d` reads on where the cut can't be made · fails without | nonblocking |
 | F146 | A slowed clip whose silence can't be written ends its read early | 6 | sound | 3 | reproduced | fixed | `07e1d142` · fails without (`RetimedSoundFlushTests`; `ExportReachTests`' slowed MP3 cases, one run) | nonblocking |
 | F147 | Sped-up sound from a compressed file stalls the read and export, from a speed falling with its sample rate (5.5× at 8 kHz) | 6 | sound | 2 | reproduced (without the app: `scripts/retimed-stall-repro.swift`) | fixed (trade-off: a decoded copy of the whole file, made on first use) | `15254e41` · fails without (`ExportReachTests`, 3,200% from AAC, movie; `SpedUpPlaybackTests`, silent in the viewer), `DecodedSoundCopiesTests` | blocking |
 | F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | fixed | `bd8547a1` · fails without (`RunnerHangProbe`: the old runner still going at 90 s, no test in its log) | nonblocking |
@@ -2738,6 +2738,21 @@ export-reach suites pass. *Left, the owner's:* scrubbing and
 tape-scrubbing across long sped-up clips in the running app, and the
 bare reproduction to Apple with F131's: `STALL_READ=bare` still stalls,
 since it is AVFoundation's.
+*Fallback (2026-12-01, `c3c38b0d`, from a review of the fix):* where
+the cut couldn't be made (no source matching the segment, or the
+insert failing), the read was made as asked, silently: the read that
+stalls. It now reads on to the end of each such track, past its sound
+and its drain (or to the composition's end, as exports read), at the
+cost of the rest of the stretch measured above; only a track with
+nothing after its sound is read as asked. Both are logged ("Reading the
+mix: …"), and `MixReading.drained` says which was done. The cut is made
+for every format the export suites use (float, 16-bit mono 44.1 kHz,
+AAC at 48 and 16 kHz, Opus in CAF, MPEG-4, Ogg and Matroska, AC-3);
+with the sources taken away, three stalling ranges read on and return
+what was asked, and with the old fallback hung (fails without). The
+tests read on a dispatch queue of their own, as the scrubbers do: 21
+cases each blocking a cooperative thread at once left none for what the
+reads wait on, and every read stalled, those that end too.
 
 **F146 — *(fixed in `07e1d142`)* A slowed clip whose silence can't be
 written ends its read early.** *Expected:* a clip's sound is heard to
