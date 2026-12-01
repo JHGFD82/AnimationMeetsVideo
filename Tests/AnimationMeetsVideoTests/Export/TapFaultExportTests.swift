@@ -61,10 +61,14 @@ struct TapFaultExportTests {
 
     @Test(arguments: [0, 100, 200, 300], [AudioTapFaults.Place.beforeSourceAudio, .afterSourceAudio])
     func anAsMixedExportKeepsItsSoundOrFails(milliseconds: Int, place: AudioTapFaults.Place) async throws {
+        let before = AudioTapCounts.shared.snapshot.overWholeBudget
         let outcome = try await export(holding: milliseconds, at: place, loudness: .asMixed)
         print("TapFaultExportTests: as mixed, held \(milliseconds) ms \(place): \(outcome)")
         #expect(outcome.isSafe, "\(outcome)")
         if milliseconds == 0 { #expect(outcome == .keptAllTheSound) }
+        // A held call is counted as longer than its buffer lasts (at most
+        // 4,096 frames, 85 ms), whether its sound is kept or not.
+        if milliseconds >= 100 { #expect(AudioTapCounts.shared.snapshot.overWholeBudget > before) }
     }
 
     /// Mastered, the mix is measured first: a measurement of silence would

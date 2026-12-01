@@ -151,6 +151,54 @@ final class AudioMixFaults: Sendable {
     /// How far short of its end a track may stop: a buffer is about 85 ms.
     static let tolerance = 0.05
 
+    /// How long its taps' `process` calls took against the length of the
+    /// buffer each was asked for. Offline, AudioToolbox unprepared a tap
+    /// under a call held a fifth of a second, and with two tapped tracks
+    /// then crashed (F131, code-review-notes.md): this says how near a read
+    /// came. Every call is counted, those that failed or were silenced too.
+    struct Timing: Equatable, Sendable, CustomStringConvertible {
+        var processes = 0
+        /// Calls that took over half their buffer's length, and over all of
+        /// it: playing, the latter puts playback behind.
+        var overHalf = 0
+        var overWhole = 0
+        /// The most of its buffer's length one call took.
+        var worst = 0.0
+
+        var description: String {
+            "\(processes) tap calls, \(overHalf) over half their buffer's length and \(overWhole) over all of it, "
+                + "the longest \(String(format: "%.1f", worst * 100))% of it"
+        }
+    }
+
+    private let processes = Atomic<Int>(0)
+    private let overHalf = Atomic<Int>(0)
+    private let overWhole = Atomic<Int>(0)
+    /// `Timing.worst` in millionths.
+    private let worstShare = Atomic<UInt64>(0)
+
+    /// Called from a tap's `process` with the share of its buffer's length
+    /// it took: an add, two compares, and a store only for a new worst.
+    func timed(share: Double) {
+        processes.add(1, ordering: .relaxed)
+        if share > 0.5 { overHalf.add(1, ordering: .relaxed) }
+        if share > 1 { overWhole.add(1, ordering: .relaxed) }
+        let millionths = UInt64(max(0, min(share, 1e6)) * 1e6)
+        var current = worstShare.load(ordering: .relaxed)
+        while millionths > current {
+            let (exchanged, now) = worstShare.compareExchange(expected: current, desired: millionths, ordering: .relaxed)
+            if exchanged { break }
+            current = now
+        }
+    }
+
+    var timing: Timing {
+        Timing(
+            processes: processes.load(ordering: .relaxed), overHalf: overHalf.load(ordering: .relaxed),
+            overWhole: overWhole.load(ordering: .relaxed), worst: Double(worstShare.load(ordering: .relaxed)) / 1e6
+        )
+    }
+
     private let faults = Atomic<Int>(0)
     private let reaches = Synchronization.Mutex<[Reach]>([])
 
@@ -186,8 +234,10 @@ final class AudioMixFaults: Sendable {
     }
 
     /// Throws if anything went wrong, or a track read from `start` to
-    /// `limit` fell short (`shortTracks`), logging why.
+    /// `limit` fell short (`shortTracks`), logging why. Logs how long the
+    /// taps' calls took either way (`timing`).
     func check(from start: Double = 0, through limit: Double = .infinity) throws {
+        exportLog.notice("A mix read's taps: \(self.timing.description, privacy: .public)")
         let short = shortTracks(from: start, through: limit)
         guard count == 0, short.isEmpty else {
             exportLog.error("A mix read fell short: \(self.count) faults; \(short.joined(separator: "; "), privacy: .public)")

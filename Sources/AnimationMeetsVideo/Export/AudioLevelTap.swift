@@ -3,6 +3,7 @@ import CoreMedia
 import Foundation
 import MediaToolbox
 import os
+import Synchronization
 
 /// One volume and pan a composition audio track plays through: a clip's
 /// own (which count in the clip's source time) or a Sound or Music layer's
@@ -246,6 +247,7 @@ enum AudioLevelTap {
             },
             prepare: { tap, maxFrames, format in
                 Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))._withUnsafeGuaranteedRef { context in
+                    context.sampleRate.store(format.pointee.mSampleRate.bitPattern, ordering: .relaxed)
                     context.lifecycle.prepare { context.epoch(format: format.pointee, maxFrames: Int(maxFrames)) }
                 }
             },
@@ -258,6 +260,12 @@ enum AudioLevelTap {
                 Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))._withUnsafeGuaranteedRef { context in
                     context.lifecycle.process { epoch in
                         let entered = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                        // Every call, those that fail or are silenced too:
+                        // a held one is what AudioToolbox gives up on (F131).
+                        defer {
+                            let rate = epoch?.format.mSampleRate ?? Double(bitPattern: context.sampleRate.load(ordering: .relaxed))
+                            context.lifecycle.budgeted(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- entered, frames: Int(frameCount), sampleRate: rate)
+                        }
                         AudioTapFaults.hold(at: .beforeSourceAudio)
                         var timeRange = CMTimeRange()
                         let asked = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
@@ -280,9 +288,6 @@ enum AudioLevelTap {
                             return
                         }
                         context.process(bufferList, frames: Int(frameCountOut.pointee), start: timeRange.start, in: epoch)
-                        context.lifecycle.budgeted(
-                            clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- entered, frames: Int(frameCount), sampleRate: epoch.format.mSampleRate
-                        )
                     }
                 }
             }
@@ -366,6 +371,9 @@ enum AudioLevelTap {
         /// clip's own file, it is heard; ended here, the export says the
         /// same thing every time.
         let soundEnd: CMTime?
+        /// The sample rate `prepare` was last given, as the bits of a
+        /// Double: what a `process` with no epoch is timed against.
+        let sampleRate = Atomic<UInt64>(0)
         /// How far off a buffer's start may be and still carry straight on.
         /// A player stamps its buffers loosely, a few milliseconds either way
         /// of where the last one ended, though the sound runs on unbroken;

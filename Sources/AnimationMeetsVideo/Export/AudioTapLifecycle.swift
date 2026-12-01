@@ -178,9 +178,13 @@ final class AudioTapLifecycle<Epoch: AnyObject>: @unchecked Sendable {
 
     /// A `process` of `frames` at `sampleRate` took `nanoseconds` in all:
     /// its share of the time the buffer lasts, against the real-time
-    /// budget playback has.
+    /// budget playback has, counted process-wide and for the mix's
+    /// `faults` (`AudioMixFaults.timing`).
     func budgeted(_ nanoseconds: UInt64, frames: Int, sampleRate: Double) {
-        counts.budgeted(nanoseconds, frames: frames, sampleRate: sampleRate)
+        guard frames > 0, sampleRate > 0 else { return }
+        let share = Double(nanoseconds) / (Double(frames) / sampleRate * 1e9)
+        counts.budgeted(share: share, frames: frames)
+        faults?.timed(share: share)
     }
 
     func didCreate() {
@@ -282,6 +286,10 @@ final class AudioTapCounts: Sendable {
         /// The most of its buffer's own length one `process` took: over 1,
         /// playing would fall behind.
         var worstBudget = 0.0
+        /// How many `process` calls took over half, and over all, of their
+        /// buffer's own length.
+        var overHalfBudget = 0
+        var overWholeBudget = 0
 
         /// How many took longer than 100 ms.
         var slowProcesses: Int { processTimes.suffix(2).reduce(0, +) }
@@ -300,6 +308,8 @@ final class AudioTapCounts: Sendable {
             snapshot.longestSourceAudio = 0
             snapshot.longestEffects = 0
             snapshot.worstBudget = 0
+            snapshot.overHalfBudget = 0
+            snapshot.overWholeBudget = 0
             return snapshot
         }
 
@@ -310,7 +320,8 @@ final class AudioTapCounts: Sendable {
                 + "process times [\(times)], longest \(String(format: "%.1f", longestProcess * 1000)) ms "
                 + "(source audio \(String(format: "%.1f", longestSourceAudio * 1000)) ms, "
                 + "effects \(String(format: "%.1f", longestEffects * 1000)) ms); most frames \(mostFrames), "
-                + "worst \(String(format: "%.1f", worstBudget * 100))% of a buffer's length; "
+                + "worst \(String(format: "%.1f", worstBudget * 100))% of a buffer's length, "
+                + "\(overHalfBudget) over half of it and \(overWholeBudget) over all of it; "
                 + "process without prepare \(processWithoutPrepare), processes overlapping \(processesOverlap), "
                 + "prepare during process \(prepareDuringProcess), unprepare during process \(unprepareDuringProcess), "
                 + "changes overlapping \(changesOverlap), finalize while active \(finalizeWhileActive); "
@@ -339,6 +350,8 @@ final class AudioTapCounts: Sendable {
     private let mostFrames = Atomic<UInt64>(0)
     /// `Snapshot.worstBudget` in millionths.
     private let worstBudget = Atomic<UInt64>(0)
+    private let overHalfBudget = Atomic<Int>(0)
+    private let overWholeBudget = Atomic<Int>(0)
     // One atomic per bucket; `Atomic` can't go in an array.
     private let bucket0 = Atomic<Int>(0), bucket1 = Atomic<Int>(0), bucket2 = Atomic<Int>(0)
     private let bucket3 = Atomic<Int>(0), bucket4 = Atomic<Int>(0), bucket5 = Atomic<Int>(0)
@@ -385,11 +398,11 @@ final class AudioTapCounts: Sendable {
         Self.raise(longestEffects, to: nanoseconds)
     }
 
-    fileprivate func budgeted(_ nanoseconds: UInt64, frames: Int, sampleRate: Double) {
-        guard frames > 0, sampleRate > 0 else { return }
+    fileprivate func budgeted(share: Double, frames: Int) {
         Self.raise(mostFrames, to: UInt64(frames))
-        let lasts = Double(frames) / sampleRate * 1e9
-        Self.raise(worstBudget, to: UInt64(Double(nanoseconds) / lasts * 1e6))
+        Self.raise(worstBudget, to: UInt64(max(0, min(share, 1e6)) * 1e6))
+        if share > 0.5 { overHalfBudget.add(1, ordering: .relaxed) }
+        if share > 1 { overWholeBudget.add(1, ordering: .relaxed) }
     }
 
     /// Back to nothing counted, for a probe run alone to measure from.
@@ -411,6 +424,8 @@ final class AudioTapCounts: Sendable {
         longestEffects.store(0, ordering: .relaxed)
         mostFrames.store(0, ordering: .relaxed)
         worstBudget.store(0, ordering: .relaxed)
+        overHalfBudget.store(0, ordering: .relaxed)
+        overWholeBudget.store(0, ordering: .relaxed)
         bucket0.store(0, ordering: .relaxed)
         bucket1.store(0, ordering: .relaxed)
         bucket2.store(0, ordering: .relaxed)
@@ -459,7 +474,9 @@ final class AudioTapCounts: Sendable {
             longestSourceAudio: Double(longestSourceAudio.load(ordering: .relaxed)) / 1e9,
             longestEffects: Double(longestEffects.load(ordering: .relaxed)) / 1e9,
             mostFrames: Int(mostFrames.load(ordering: .relaxed)),
-            worstBudget: Double(worstBudget.load(ordering: .relaxed)) / 1e6
+            worstBudget: Double(worstBudget.load(ordering: .relaxed)) / 1e6,
+            overHalfBudget: overHalfBudget.load(ordering: .relaxed),
+            overWholeBudget: overWholeBudget.load(ordering: .relaxed)
         )
     }
 }
