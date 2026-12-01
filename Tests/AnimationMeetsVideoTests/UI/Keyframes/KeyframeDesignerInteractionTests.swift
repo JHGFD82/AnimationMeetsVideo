@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 @MainActor
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
 struct KeyframeDesignerInteractionTests {
@@ -212,6 +213,7 @@ struct KeyframeDesignerInteractionTests {
         harness.key(code: 49, characters: " ")
         #expect(plays == 1)
     }
+}
 }
 
 /// A button cell that counts the clicks Space gives it instead of

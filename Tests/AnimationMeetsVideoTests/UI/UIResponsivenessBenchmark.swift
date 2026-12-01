@@ -5,6 +5,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// Times what the editor does on the main thread for each step of an
 /// interaction, hosting the whole editor in a window: dragging effect
 /// values of several kinds (each step the edit a drag on the field makes),
@@ -483,4 +484,5 @@ struct UIResponsivenessBenchmark {
         try? FileManager.default.moveItem(at: partial, to: url)
         return url
     }
+}
 }

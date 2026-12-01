@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// A press outside the text being edited ends the edit, with real windows
 /// (see `EventHarness`; run with `UI_EVENTS=1`). The presses are handed to
 /// `TextEditEnding` directly: local monitors aren't sent events that skip
@@ -101,4 +102,5 @@ struct TextEditEndingTests {
         press(.rightMouseDown, at: CGPoint(x: 150, y: 100), in: harness)
         #expect(TextEditEnding.editedView(in: harness.window) == nil)
     }
+}
 }

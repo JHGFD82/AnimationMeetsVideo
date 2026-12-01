@@ -1,6 +1,7 @@
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// How a drag that Escape cancels begins, is cancelled and ends
 /// (`EscapableDrag`), with the key and the button stood in for. Each test
 /// is synchronous, so none runs between another's steps. But the count of
@@ -71,4 +72,5 @@ import Testing
         #expect(DragEscape.listening == others)
         #expect(drag.end())
     }
+}
 }

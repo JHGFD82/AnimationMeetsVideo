@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// A draft card over an editor, with real windows and events (see
 /// `EventHarness`; run with `UI_EVENTS=1`): the card takes its clicks and
 /// keys, the editor behind it none, and the Edit menu's Undo undoes the
@@ -163,4 +164,5 @@ struct DraftCardInteractionTests {
         card.resize(to: 0)
         #expect(card.displayedHeight == card.minimumHeight)
     }
+}
 }

@@ -887,7 +887,8 @@ fast one, plugged in and on battery.
       colors; browser stages 2 to 6; stills, shapes and strokes; the
       Waveform effect; the untried parts of Python scripting.
 - [ ] Add a `UISnapshots` case for each view changed by a fix, and an
-      `EventHarness` suite (`.serialized`, `.eventsOneAtATime`) for each
+      `EventHarness` suite (inside `EventSuites`, `.serialized`,
+      `.eventsOneAtATime`) for each
       interaction fixed.
 
 ## 11. Test coverage and regression

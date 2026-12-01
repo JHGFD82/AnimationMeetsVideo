@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// A timeline, and the editor surface around it, let go of what they hold
 /// once their window closes. Closures they hand to objects in their own
 /// state hold them in turn (the timeline's auto-scroll, the surface's
@@ -96,4 +97,5 @@ import Testing
             autoreleasepool { RunLoop.main.run(until: Date()) }
         } while Date() < end
     }
+}
 }

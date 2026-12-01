@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+extension EventSuites {
 /// The Timelines tab's filmstrips skimmed and opened with real events (see
 /// `EventHarness`; run with `UI_EVENTS=1`).
 @MainActor
@@ -86,4 +87,5 @@ struct TimelineFilmstripsInteractionTests {
         try await harness.settle()
         #expect(skim.isActive)
     }
+}
 }
