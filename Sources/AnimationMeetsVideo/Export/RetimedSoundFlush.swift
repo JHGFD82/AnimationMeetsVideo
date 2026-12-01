@@ -19,8 +19,12 @@ import CoreMedia
 /// The silence must be in the format of the clip's own source: a track
 /// whose segments change format partway has its tap prepared again, and
 /// its read stalls or goes silent from there. So it is written once for
-/// each format, and none is put where it couldn't be written in it (a
-/// codec that can't be encoded), which leaves that clip's tail as it was.
+/// each format. Where it can't be (a codec AVFoundation can't encode, as
+/// AC-3), the clip's own file goes on instead, unscaled: what drains the
+/// stage needn't be silent, since the tap silences everything after the
+/// sound's end. Undrained, such a clip slowed lost far more than its tail:
+/// its read could end anywhere in the clip's last stretch, nearly all of a
+/// clip at 3.125% (F146).
 ///
 /// Each retimed clip's sound has a track of its own, so the silence moves
 /// nothing after it. It never runs past the composition's end, so the
@@ -60,13 +64,17 @@ enum RetimedSoundFlush {
         var pitch: AVAudioTimePitchAlgorithm
     }
 
-    /// Follows each of `sounds` with silence in its source's format, up to
+    /// Follows each of `sounds` with silence in its source's format, or
+    /// with its source where silence can't be written in it, up to
     /// `length` and never past `composition`'s end, first cutting its end
     /// to make room for `drain` where that is short and the cut is worth
-    /// it.
-    static func flush(_ sounds: [Sound], in composition: AVMutableComposition) async throws {
+    /// it. Returns where each track so drained has its sound end, by track
+    /// ID: what follows isn't its sound.
+    @discardableResult
+    static func flush(_ sounds: [Sound], in composition: AVMutableComposition) async throws -> [CMPersistentTrackID: CMTime] {
         let end = composition.duration
         var silences: [String: (asset: AVURLAsset, track: AVAssetTrack, range: CMTimeRange)?] = [:]
+        var soundEnds: [CMPersistentTrackID: CMTime] = [:]
         for sound in sounds {
             let track = sound.track
             guard let first = track.segments.first(where: { !$0.isEmpty }),
@@ -74,12 +82,19 @@ enum RetimedSoundFlush {
             var at = CMTimeRangeGetEnd(last.timeMapping.target)
             guard at <= end, let format = try await format(of: sound.source) else { continue }
             if silences[format.key] == nil { silences[format.key] = .some(try await silence(like: format)) }
-            guard let silence = silences[format.key] ?? nil else { continue }
+            let drain: Drain
+            if let silence = silences[format.key] ?? nil {
+                drain = Drain(track: silence.track, range: silence.range, asset: silence.asset)
+            } else if let own = try await ownSound(after: last, from: sound.source) {
+                drain = own
+            } else {
+                continue
+            }
             // An empty stretch the track ends with comes after the sound;
             // the silence replaces it rather than pushing it on.
             let trackEnd = CMTimeRangeGetEnd(track.timeRange)
             if trackEnd > at { track.removeTimeRange(CMTimeRange(start: at, end: trackEnd)) }
-            let cut = CMTimeSubtract(drain(for: sound.pitch), CMTimeSubtract(end, at))
+            let cut = CMTimeSubtract(Self.drain(for: sound.pitch), CMTimeSubtract(end, at))
             if cut > .zero {
                 let rate = last.timeMapping.source.duration.seconds / max(last.timeMapping.target.duration.seconds, 1e-9)
                 let heard = CMTimeSubtract(at, first.timeMapping.target.start)
@@ -91,22 +106,37 @@ enum RetimedSoundFlush {
                 at = CMTimeSubtract(at, cut)
                 track.removeTimeRange(CMTimeRange(start: at, duration: cut))
             }
-            let length = CMTimeMinimum(CMTimeMinimum(Self.length, CMTimeSubtract(end, at)), silence.range.duration)
+            let length = CMTimeMinimum(CMTimeMinimum(Self.length, CMTimeSubtract(end, at)), drain.range.duration)
             guard length > .zero else { continue }
             // Kept while its track is inserted from: a track whose asset is
             // gone can't be.
-            try withExtendedLifetime(silence.asset) {
-                try track.insertTimeRange(CMTimeRange(start: silence.range.start, duration: length), of: silence.track, at: at)
+            try withExtendedLifetime(drain.asset) {
+                try track.insertTimeRange(CMTimeRange(start: drain.range.start, duration: length), of: drain.track, at: at)
             }
+            soundEnds[track.trackID] = at
         }
+        return soundEnds
     }
 
-    /// Whether `segment` is silence put in by `flush`, which isn't the
-    /// track's sound: a track's reach ends with its sound (`AudioMixFaults`).
-    static func isFlush(_ segment: AVCompositionTrackSegment) -> Bool {
-        guard let url = segment.sourceURL else { return false }
-        return url.lastPathComponent.hasPrefix("silence-")
-            && url.deletingLastPathComponent().standardizedFileURL.path == StereoProxies.folder.standardizedFileURL.path
+    /// What a track goes on with to drain its stage: a stretch of `track`,
+    /// within `range`, and the asset to hold while it is inserted, if the
+    /// composition doesn't hold it already.
+    private struct Drain {
+        var track: AVAssetTrack
+        var range: CMTimeRange
+        var asset: AVAsset?
+    }
+
+    /// Where `source` goes on after `last`, the stretch of it the track
+    /// ends with, at its own speed: from the end of what `last` plays, or
+    /// from its start where too little of it is left. The composition
+    /// already holds its asset.
+    private static func ownSound(after last: AVCompositionTrackSegment, from source: AVAssetTrack) async throws -> Drain? {
+        let file = try await source.load(.timeRange)
+        guard file.duration > .zero else { return nil }
+        let after = CMTimeRangeGetEnd(last.timeMapping.source)
+        let start = CMTimeAdd(after, length) <= CMTimeRangeGetEnd(file) ? after : file.start
+        return Drain(track: source, range: CMTimeRange(start: start, end: CMTimeRangeGetEnd(file)))
     }
 
     /// An audio track's format, and a name for it to file its silence by.

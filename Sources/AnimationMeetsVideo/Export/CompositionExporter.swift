@@ -312,7 +312,10 @@ enum CompositionExporter {
             throw CompositionError.emptyTimeline
         }
         // Once the length is settled, which this doesn't change.
-        try await RetimedSoundFlush.flush(retimedSound, in: composition)
+        let soundEnds = try await RetimedSoundFlush.flush(retimedSound, in: composition)
+        for index in audioTracks.indices {
+            audioTracks[index].soundEnd = soundEnds[audioTracks[index].track.trackID]
+        }
 
         try Task.checkCancellation()
         var plan = planRanges(

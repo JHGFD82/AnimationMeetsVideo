@@ -35,10 +35,19 @@ struct ExportReachTests {
         case int16Mono44k
         /// AAC, 48 kHz stereo.
         case aac
+        /// AC-3, 48 kHz stereo, which AVFoundation can't encode, so its
+        /// silence can't be written: copied from `TestFixtures.ac3Tone`, a
+        /// second of the tone, so `tone` is at most 1 and `silence` 0.
+        case ac3
 
         var rate: Double { self == .int16Mono44k ? 44_100 : 48_000 }
         var channels: Int { self == .int16Mono44k ? 1 : 2 }
-        var pathExtension: String { self == .aac ? "m4a" : "caf" }
+        var pathExtension: String {
+            switch self {
+            case .aac, .ac3: "m4a"
+            default: "caf"
+            }
+        }
 
         var settings: [String: Any] {
             switch self {
@@ -50,6 +59,8 @@ struct ExportReachTests {
                  AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
             case .aac:
                 [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
+            case .ac3:
+                [:]
             }
         }
     }
@@ -89,11 +100,22 @@ struct ExportReachTests {
         Case(name: "at half its speed, from 16-bit mono at 44.1 kHz", sounds: [Sound(tone: 1, speed: 50, file: .int16Mono44k)], heard: [0...2]),
         Case(name: "at half its speed, from AAC", sounds: [Sound(tone: 1, speed: 50, file: .aac)], heard: [0...2]),
         Case(name: "at twice its speed changing pitch, from AAC", sounds: [Sound(tone: 2, speed: 200, changesPitch: true, file: .aac)], heard: [0...1]),
+        // Drained by the clip's own file, its silence can't be written
+        // (F146); undrained, these reads ended early in some runs.
+        Case(name: "at half its speed, from AC-3", sounds: [Sound(tone: 1, speed: 50, file: .ac3)], heard: [0...2]),
+        Case(name: "at a quarter of its speed, from AC-3", sounds: [Sound(tone: 0.5, speed: 25, file: .ac3)], heard: [0...2]),
+        Case(name: "at an eighth of its speed, from AC-3", sounds: [Sound(tone: 0.25, speed: 12.5, file: .ac3)], heard: [0...2]),
+        Case(name: "slowed from AC-3, ending with the timeline, cut to make room", sounds: [Sound(tone: 1, at: 1, speed: 50, file: .ac3)], heard: [1...2.9]),
     ]
 
     private static func soundFile(_ sound: Sound, in directory: URL, index: Int) throws -> URL {
         let rate = sound.file.rate, channels = sound.file.channels
         let url = directory.appending(path: "sound-\(index).\(sound.file.pathExtension)")
+        if sound.file == .ac3 {
+            try #require(sound.tone <= 1 && sound.silence == 0, "the AC-3 fixture holds a second of tone")
+            try FileManager.default.copyItem(at: TestFixtures.ac3Tone, to: url)
+            return url
+        }
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
         let toneFrames = Int(sound.tone * rate), frames = toneFrames + Int(sound.silence * rate)
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
@@ -124,7 +146,7 @@ struct ExportReachTests {
             var media = MediaClip(
                 name: "Sound \(index)", kind: .audio, url: try soundFile(sound, in: directory, index: index),
                 duration: CMTime(value: CMTimeValue(seconds * 48_000), timescale: 48_000), frameRate: 0, colorSpace: .rec709,
-                codecName: sound.file == .aac ? "AAC" : "PCM"
+                codecName: sound.file == .aac ? "AAC" : sound.file == .ac3 ? "AC-3" : "PCM"
             )
             media.hasAudio = true
             project.addMedia(media)

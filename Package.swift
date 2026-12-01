@@ -26,9 +26,10 @@ let package = Package(
         .testTarget(
             name: "AnimationMeetsVideoTests",
             dependencies: ["AnimationMeetsVideo"],
-            // Read by LookReferenceTests from beside its source, and the
-            // helper's own Python tests, which PythonHelperTests runs.
-            exclude: ["Rendering/LookReferences", "Scripting/Python"]
+            // Read by LookReferenceTests from beside its source, the
+            // helper's own Python tests, which PythonHelperTests runs, and
+            // sound files tests read from `TestFixtures`.
+            exclude: ["Rendering/LookReferences", "Scripting/Python", "Support/Fixtures"]
         )
     ]
 )

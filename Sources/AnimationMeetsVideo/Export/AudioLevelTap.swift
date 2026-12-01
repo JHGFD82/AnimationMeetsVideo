@@ -184,9 +184,9 @@ enum AudioLevelTap {
             }
             let context = TapContext(
                 stages: entry.stages, effects: effects, latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
-                soundEnd: drainedSoundEnd(of: entry.track),
+                soundEnd: entry.soundEnd,
                 faults: faults, reach: faults.map { faults in
-                    let sound = soundRange(of: entry.track)
+                    let sound = soundRange(of: entry.track, endingAt: entry.soundEnd)
                     return faults.reach(start: sound.start, end: sound.end, retimed: entry.pitch != nil || sound.scaled)
                 }
             )
@@ -199,30 +199,19 @@ enum AudioLevelTap {
 
     /// Where `track`'s sound starts and ends, in the composition's
     /// seconds: from its first segment that isn't empty to the end of its
-    /// last, and whether any of them plays at another speed. Nothing if it
-    /// has none.
-    private static func soundRange(of track: AVAssetTrack) -> (start: Double, end: Double, scaled: Bool) {
-        // The silence after retimed sound that drains its time-pitch stage
-        // isn't its sound (`RetimedSoundFlush`).
-        let segments = (track as? AVCompositionTrack)?.segments.filter { !$0.isEmpty && !RetimedSoundFlush.isFlush($0) } ?? []
+    /// last, up to `soundEnd` where what follows drains its time-pitch
+    /// stage (`RetimedSoundFlush`) and isn't its sound, and whether any of
+    /// them plays at another speed. Nothing if it has none.
+    private static func soundRange(of track: AVAssetTrack, endingAt soundEnd: CMTime?) -> (start: Double, end: Double, scaled: Bool) {
+        let all = (track as? AVCompositionTrack)?.segments ?? []
+        let segments = all.filter { segment in
+            guard !segment.isEmpty else { return false }
+            guard let soundEnd else { return true }
+            return CMTimeCompare(segment.timeMapping.target.start, soundEnd) < 0
+        }
         guard let first = segments.first, let last = segments.last else { return (0, 0, false) }
         let scaled = segments.contains { CMTimeCompare($0.timeMapping.source.duration, $0.timeMapping.target.duration) != 0 }
         return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, scaled)
-    }
-
-    /// Where `track`'s sound ends, in the composition's time, when silence
-    /// follows it to drain its time-pitch stage (`RetimedSoundFlush`);
-    /// nothing otherwise.
-    ///
-    /// The stage rings on into that silence, by an amount that depends on
-    /// how the read happened to slice the sound: on a busy Mac a clip at
-    /// twice its speed rang on 18 or 32 ms (F142). Its length is known, so
-    /// the tap ends it there and the export says the same thing every time.
-    private static func drainedSoundEnd(of track: AVAssetTrack) -> CMTime? {
-        guard let segments = (track as? AVCompositionTrack)?.segments, segments.contains(where: RetimedSoundFlush.isFlush),
-              let last = segments.last(where: { !$0.isEmpty && !RetimedSoundFlush.isFlush($0) })
-        else { return nil }
-        return CMTimeRangeGetEnd(last.timeMapping.target)
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
@@ -360,8 +349,13 @@ enum AudioLevelTap {
         let meter: MixLevelMeter?
         let meterIndex: Int
         /// Where the track's sound ends, when what follows is only there to
-        /// drain its time-pitch stage: nothing from there is let through
-        /// to the track's effects (`drainedSoundEnd`).
+        /// drain its time-pitch stage (`ComposedAudioTrack.soundEnd`):
+        /// nothing from there is let through to the track's effects. The
+        /// stage rings on into the drain by an amount that depends on how
+        /// the read slices the sound, so on how busy the Mac is (18 or
+        /// 32 ms at twice the speed, F142), and where the drain is the
+        /// clip's own file, it is heard; ended here, the export says the
+        /// same thing every time.
         let soundEnd: CMTime?
         /// How far off a buffer's start may be and still carry straight on.
         /// A player stamps its buffers loosely, a few milliseconds either way
@@ -493,7 +487,8 @@ enum AudioLevelTap {
             }
             guard !channels.isEmpty else { return }
             // Past the end of the sound, only the time-pitch stage ringing
-            // into its drain: silenced from the first frame at or after it.
+            // into its drain, or the drain itself: silenced from the first
+            // frame at or after it.
             if let soundEnd {
                 let into = CMTimeSubtract(soundEnd, start).seconds * rate
                 let from = max(0, Int((into - 1e-6).rounded(.up)))
