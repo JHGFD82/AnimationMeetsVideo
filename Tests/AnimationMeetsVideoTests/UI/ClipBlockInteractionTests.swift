@@ -113,7 +113,7 @@ struct ClipBlockInteractionTests {
         let tool = Tool(.arrow)
         let harness = harness(tool, calls)
         try await harness.click(at: middle)
-        try await waitUntil("the click to be heard") { calls.clicksHeard == 1 }
+        try await waitUntil("the click to be heard; \(harness.delivered)") { calls.clicksHeard == 1 }
         #expect(calls.selects == 1, "\(calls.heard)")
         #expect(calls.blades.isEmpty, "\(calls.heard)")
 
@@ -129,13 +129,54 @@ struct ClipBlockInteractionTests {
         #expect(calls.selects == 1, "\(calls.heard), drawn with \(String(describing: tool.drawn))")
     }
 
+    /// A click is heard however busy the main actor is around it. Another
+    /// test's work on the main actor, run while the button was down, made
+    /// a click held over a second, which SwiftUI doesn't take for a tap,
+    /// and the first click of a whole-suite run went unheard (F5).
+    @Test func aClickIsHeardThoughTheMainActorIsBusyAroundIt() async throws {
+        let calls = Calls()
+        let harness = harness(Tool(.arrow), calls)
+        // Queued now, it runs at the click's first wait on the main actor.
+        Task { @MainActor in Self.keepTheMainActorBusy(seconds: 1.2) }
+        try await harness.click(at: middle)
+        try await waitUntil("the click to be heard; \(harness.delivered)") { calls.clicksHeard == 1 }
+        #expect(calls.selects == 1, "\(calls.heard)")
+    }
+
+    /// Blocks the main thread, as another test's synchronous work would.
+    private static func keepTheMainActorBusy(seconds: Double) {
+        Thread.sleep(forTimeInterval: seconds)
+    }
+
+    /// How long a press SwiftUI still takes for a tap: ten clicks on fresh
+    /// blocks for each hold, reported on standard error. On 2026-12-01 every
+    /// one was heard at 0 and 60 ms, none at a second (F5). Gated:
+    ///
+    ///     UI_EVENTS=1 CLICK_HOLD_PROBE=1 swift test --filter 'ClipBlockInteractionTests/clickHeldProbe'
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CLICK_HOLD_PROBE"] != nil), arguments: [0.0, 0.06, 1.0])
+    func clickHeldProbe(seconds: Double) async throws {
+        var heard = 0
+        for _ in 0..<10 {
+            let calls = Calls()
+            let harness = harness(Tool(.arrow), calls)
+            harness.mouse(.leftMouseDown, at: middle)
+            if seconds > 0 { try await Task.sleep(for: .seconds(seconds)) } // real time: the hold is what is tried.
+            harness.mouse(.leftMouseUp, at: middle)
+            let start = ContinuousClock.now
+            while calls.clicksHeard == 0, ContinuousClock.now - start < .seconds(3) {
+                try await Task.sleep(for: .milliseconds(20)) // real time: gives up after 3 s, reporting either way.
+            }
+            heard += calls.clicksHeard
+        }
+        FileHandle.standardError.write(Data("CLICK_HOLD_PROBE held \(seconds) s: \(heard) of 10 heard\n".utf8))
+    }
+
     /// A Shift-click picks the run by the keys its press carried, though
     /// Shift was let go before the tap is heard.
     @Test func aShiftClickExtendsThoughShiftIsUpWhenItIsHeard() async throws {
         let calls = Calls()
         let harness = harness(Tool(.arrow), calls)
         harness.mouse(.leftMouseDown, at: middle, flags: .shift)
-        try await harness.settle()
         harness.mouse(.leftMouseUp, at: middle)
         try await waitUntil("the click to be heard") { calls.clicksHeard > 0 }
         #expect(calls.ranges == 1, "\(calls.heard)")

@@ -66,24 +66,37 @@ final class EventHarness {
 
     func escape() { key(code: 53, characters: "\u{1b}") }
 
+    /// What the window was sent so far, for a wait's message: a click
+    /// that wasn't heard either never reached the view or was dropped by
+    /// it (F5). Only for a harness that made its own window.
+    var delivered: String {
+        guard let window = window as? KeyableWindow else { return "a window the harness didn't make" }
+        return "\(window.presses) presses and \(window.releases) releases sent to the window; at the last press \(window.atPress); the last release \(window.atRelease)"
+    }
+
     /// Lets the main actor run: SwiftUI handles events and updates in turns.
     func settle(_ milliseconds: Int = 60) async throws {
         try await Task.sleep(for: .milliseconds(milliseconds))
     }
 
-    func click(at point: CGPoint) async throws {
-        mouse(.leftMouseDown, at: point)
-        try await settle()
-        mouse(.leftMouseUp, at: point)
+    /// A click: the press and the release one after the other, as an app
+    /// busy when they came takes them from its queue. SwiftUI times a tap
+    /// from the press by the clock, not the events' timestamps, and takes
+    /// one held about a second for no tap; a wait between the two let
+    /// other tests' work on the main actor run with the button down, and
+    /// clicks went unheard in whole-suite runs (code-review-notes.md, F5).
+    func click(at point: CGPoint, flags: NSEvent.ModifierFlags = []) async throws {
+        mouse(.leftMouseDown, at: point, flags: flags)
+        mouse(.leftMouseUp, at: point, flags: flags)
         try await settle(250)
     }
 
+    /// Two clicks, each sent as `click` sends one.
     func doubleClick(at point: CGPoint) async throws {
         mouse(.leftMouseDown, at: point)
         mouse(.leftMouseUp, at: point)
         try await settle()
         mouse(.leftMouseDown, at: point, clickCount: 2)
-        try await settle()
         mouse(.leftMouseUp, at: point, clickCount: 2)
         try await settle(250)
     }
@@ -107,6 +120,31 @@ final class EventHarness {
 /// nowhere, while its mouse events, sent to the window itself, still land.
 private final class KeyableWindow: NSWindow {
     override var canBecomeKey: Bool { true }
+
+    /// The mouse presses and releases the window was sent, and at the last
+    /// press what took it and the window's state: for a click that went
+    /// unheard, whether it reached the view at all (F5).
+    var presses = 0, releases = 0
+    var atPress = "no press"
+    var atRelease = "no release"
+    private var pressedAt: TimeInterval?
+
+    override func sendEvent(_ event: NSEvent) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch event.type {
+        case .leftMouseDown:
+            presses += 1
+            pressedAt = now
+            let hit = contentView.flatMap { $0.hitTest($0.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) }
+            atPress = "hit \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), key \(isKeyWindow), visible \(isVisible)"
+        case .leftMouseUp:
+            releases += 1
+            let held = pressedAt.map { String(format: "%.0f ms after the press", (now - $0) * 1000) } ?? "with no press"
+            atRelease = "\(held), key \(isKeyWindow)"
+        default: break
+        }
+        super.sendEvent(event)
+    }
 }
 
 /// A hosting view that takes a click on its window while the app isn't
