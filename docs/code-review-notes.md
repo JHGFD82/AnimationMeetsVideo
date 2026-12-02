@@ -99,7 +99,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 
 | Phase | Coverage | What keeps it from complete | Open findings |
 | --- | --- | --- | --- |
-| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F5, F24, F126, F139 |
+| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F5, F24, F139 |
 | 2. Architecture and maintainability | Complete | | F31, F32, F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
@@ -199,7 +199,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
-| F126 | A beat timing test failed once under load | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
@@ -623,40 +622,6 @@ Severity 2: a project file could exhaust memory or hang the app.
 peak memory and time for a frame, an export and a load; then, for each
 resource, a refusal or a lower-resolution draw that happens before
 allocation and says so, with a test that it does.
-
-**F126 — A beat timing test failed once under load.**
-`BeatDetectorTests.beatsAreReportedOnTheirHitsNotBeforeThem` failed in
-the pre-commit hook's whole-suite run (2026-11-28, load average about
-11, the test taking 19.6 s against its usual second): a beat outside
-half a hop (`BeatDetectorTests.swift:122`). It passed in a whole-suite
-run through `run-tests.sh` three minutes before, on the same code,
-three times alone after, and in the next hook run. The test is
-arithmetic on a generated click track, and nothing in `Analysis/Beats/`
-reads the clock or chooses at random, so timing shouldn't change its
-result; why it did is not known, and the hook's summary kept only the
-failure's line, not the range of errors it printed. *Next:* run it
-repeatedly beside a loaded suite, keeping the message, and look for
-state shared with other suites, before calling it one of F5's
-load-sensitive tests.
-*Since (2026-11-29):* it failed once in ten whole-suite `UI_EVENTS`
-runs (one beat 6.4 ms early, the test at 3.1 s, its fastest of the
-ten) and once in 40 runs of it alone (6.0 ms late, 0.5 s), against a
-half hop of 5.8 ms: not load. The test was arithmetic on random
-material, though: `clickTrack` and `clicks` drew each click's noise
-from the system generator, so every run measured a different track.
-Its random material didn't account for it in one process: 300 runs of
-the test's tracks on the system generator in one process, and 200 on
-seeds 1 to 200, put no beat past half a hop (worst 5.3 ms and 5.6 ms),
-against two failures in about 50 separate runs; nor did 80 separate
-runs on seed 1. Neither the noise's tail nor something set once a
-process is shown. Nothing in `Analysis/Beats/` holds state between
-runs, reads the clock or chooses at random; `BeatTracker`'s
-`vDSP_dotpr` and `vDSP_meanv` sums start at offsets into the curve,
-whose rounding could follow its alignment, which is a lead, not
-tried. The click helpers now draw from `SeededGenerator`
-(`Support/`, moved from `BeatConfidenceTests`), so a failure from
-here on is on the same material every run, which tells the two
-apart: one that recurs on seed 1 is the process, not the noise.
 
 ### Phase 6
 
@@ -1527,6 +1492,7 @@ hold.
 | F119 | No frame-identity check over rates, VFR, ramps and reverse | 5 | test harness | 3 | reproduced | fixed (check built; gaps listed) | `85a061fe` · found F135–F137 | blocking |
 | F123 | Writes in the moments after a move land at the old place | 4 | data safety | 3 | reproduced | fixed | `8a7cb332` · fails without | blocking |
 | F124 | Scripts and the console share one interpreter for the app's life | 3 | security | 3 | code-verified | fixed (D10) | `fbda1da3` · fails without (`AMV_PYTHON`) | blocking |
+| F126 | A beat timing test failed now and then | 1 | test harness | 5 | reproduced | fixed (its material made fixed) | `a6f8bae0` · 200 separate runs on seed 1 pass, 280 in all | nonblocking |
 | F127 | A backup cut off leaves a hidden copy of the media | 4 | performance | 4 | reproduced | fixed | `34b7fcab` · fails without | nonblocking |
 | F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
@@ -1669,6 +1635,54 @@ it above 120 s. The checkout kept from before F24's change to
 the app has the pinned Python and its license; tried without the pin
 (fails, exit 1), with `ALLOW_NO_PYTHON=1` (builds, warns) and with it
 (bundles 3.14.10).
+
+**F126 — *(fixed in `a6f8bae0`: its material made fixed)* A beat timing
+test failed now and then.**
+`BeatDetectorTests.beatsAreReportedOnTheirHitsNotBeforeThem` failed in
+the pre-commit hook's whole-suite run (2026-11-28, load average about
+11, the test taking 19.6 s against its usual second): a beat outside
+half a hop (`BeatDetectorTests.swift:122`). It passed in a whole-suite
+run through `run-tests.sh` three minutes before, on the same code,
+three times alone after, and in the next hook run. The test is
+arithmetic on a generated click track, and nothing in `Analysis/Beats/`
+reads the clock or chooses at random, so timing shouldn't change its
+result; why it did is not known, and the hook's summary kept only the
+failure's line, not the range of errors it printed. *Next:* run it
+repeatedly beside a loaded suite, keeping the message, and look for
+state shared with other suites, before calling it one of F5's
+load-sensitive tests.
+*Since (2026-11-29):* it failed once in ten whole-suite `UI_EVENTS`
+runs (one beat 6.4 ms early, the test at 3.1 s, its fastest of the
+ten) and once in 40 runs of it alone (6.0 ms late, 0.5 s), against a
+half hop of 5.8 ms: not load. The test was arithmetic on random
+material, though: `clickTrack` and `clicks` drew each click's noise
+from the system generator, so every run measured a different track.
+Its random material didn't account for it in one process: 300 runs of
+the test's tracks on the system generator in one process, and 200 on
+seeds 1 to 200, put no beat past half a hop (worst 5.3 ms and 5.6 ms),
+against two failures in about 50 separate runs; nor did 80 separate
+runs on seed 1. Neither the noise's tail nor something set once a
+process is shown. Nothing in `Analysis/Beats/` holds state between
+runs, reads the clock or chooses at random; `BeatTracker`'s
+`vDSP_dotpr` and `vDSP_meanv` sums start at offsets into the curve,
+whose rounding could follow its alignment, which is a lead, not
+tried. The click helpers now draw from `SeededGenerator`
+(`Support/`, moved from `BeatConfidenceTests`), so a failure from
+here on is on the same material every run, which tells the two
+apart: one that recurs on seed 1 is the process, not the noise.
+*Closed (2026-12-02):* 200 more separate runs on seed 1, one process
+each, one after another on an idle Mac, all passed (`build/f126/`): 280
+in all with the 80 before, where the earlier rate of about one in 40
+would leave 200 clean runs in a row about 0.6% of the time. On the same
+material nothing differs from one process to the next. The alignment
+lead is closed too: `vDSP_dotpr`, `vDSP_meanv`, `vDSP_measqv` and
+`vDSP_sve`, run on the same 5,000 values at 32 alignments (and three
+offsets and lengths each), gave bit-identical results. So the failures
+came with the random noise, though which tracks failed isn't known: the
+earlier sweeps of 500 random tracks in one process found none past half
+a hop (worst 5.6 ms of 5.8). The test now measures one track, the same
+in every run; whether beat detection's timing holds on other noise is
+the corpus' to say (F116), not this test's.
 
 ### Phase 2
 **F25 — *(fixed in `30bb1a18`)* Beat Match's Confirm writes over a beat map changed
