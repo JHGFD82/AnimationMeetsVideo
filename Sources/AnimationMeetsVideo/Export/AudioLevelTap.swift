@@ -201,13 +201,12 @@ final class MixCurves: @unchecked Sendable {
 /// as it plays or exports, and reports what it lets through to a
 /// `MixLevelMeter`.
 enum AudioLevelTap {
-    /// An audio mix with a tap on each of `tracks`, each telling `faults`,
-    /// when given, of a buffer it couldn't mix.
+    /// An audio mix with a tap on each of `tracks`, for playback and the
+    /// scrubbers; exports mix without taps (`TapFreeMix`).
     static func audioMix(
         for tracks: [ComposedAudioTrack],
         curves: MixCurves,
-        meter: MixLevelMeter?,
-        faults: AudioMixFaults? = nil
+        meter: MixLevelMeter?
     ) -> AVAudioMix {
         let mix = AVMutableAudioMix()
         mix.inputParameters = tracks.enumerated().compactMap { index, entry in
@@ -220,11 +219,7 @@ enum AudioLevelTap {
             // a new one); their settings are read as it plays.
             let context = TapContext(
                 stages: entry.stages, effects: effects(of: entry, in: curves), latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
-                soundEnd: entry.soundEnd,
-                faults: faults, reach: faults.map { faults in
-                    let sound = soundRange(of: entry.track, endingAt: entry.soundEnd)
-                    return faults.reach(start: sound.start, end: sound.end, retimed: entry.pitch != nil, stretches: sound.stretches)
-                }
+                soundEnd: entry.soundEnd
             )
             guard let tap = makeTap(context) else { return nil }
             parameters.audioTapProcessor = tap
@@ -255,7 +250,7 @@ enum AudioLevelTap {
         init(_ entry: ComposedAudioTrack, curves: MixCurves, maxFrames: Int) {
             context = TapContext(
                 stages: entry.stages, effects: AudioLevelTap.effects(of: entry, in: curves), latency: entry.latency,
-                curves: curves, meter: nil, meterIndex: 0, soundEnd: entry.soundEnd, faults: nil, reach: nil
+                curves: curves, meter: nil, meterIndex: 0, soundEnd: entry.soundEnd
             )
             self.maxFrames = maxFrames
         }
@@ -268,32 +263,6 @@ enum AudioLevelTap {
             guard let epoch else { return }
             context.process(bufferList, frames: frames, start: start, in: epoch)
         }
-    }
-
-    /// Where `track`'s sound starts and ends, in the composition's
-    /// seconds: from its first segment that isn't empty to the end of its
-    /// last, up to `soundEnd` where what follows drains its time-pitch
-    /// stage (`RetimedSoundFlush`) and isn't its sound, and those of them
-    /// that play at another speed. Nothing if it has none.
-    static func soundRange(
-        of track: AVAssetTrack, endingAt soundEnd: CMTime?
-    ) -> (start: Double, end: Double, stretches: [AudioMixFaults.Reach.Stretch]) {
-        let all = (track as? AVCompositionTrack)?.segments ?? []
-        let segments = all.filter { segment in
-            guard !segment.isEmpty else { return false }
-            guard let soundEnd else { return true }
-            return CMTimeCompare(segment.timeMapping.target.start, soundEnd) < 0
-        }
-        guard let first = segments.first, let last = segments.last else { return (0, 0, []) }
-        let stretches = segments.compactMap { segment -> AudioMixFaults.Reach.Stretch? in
-            let mapping = segment.timeMapping
-            guard CMTimeCompare(mapping.source.duration, mapping.target.duration) != 0, mapping.target.duration > .zero else { return nil }
-            return .init(
-                start: mapping.target.start.seconds, end: CMTimeRangeGetEnd(mapping.target).seconds,
-                rate: mapping.source.duration.seconds / mapping.target.duration.seconds
-            )
-        }
-        return (first.timeMapping.target.start.seconds, CMTimeRangeGetEnd(last.timeMapping.target).seconds, stretches)
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
@@ -355,8 +324,6 @@ enum AudioLevelTap {
                             AudioLevelTap.silence(bufferList)
                             return
                         }
-                        context.reach?.reach(CMTimeRangeGetEnd(timeRange).seconds)
-                        if let epoch { context.reach?.handed(Int(frameCountOut.pointee), at: epoch.format.mSampleRate) }
                         AudioTapFaults.hold(at: .afterSourceAudio)
                         guard let epoch = AudioTapFaults.dropsEpoch() ? nil : epoch else {
                             context.lifecycle.silenced()
@@ -437,8 +404,6 @@ enum AudioLevelTap {
     /// `lifecycle` hands from `prepare` to `process`.
     private final class TapContext: @unchecked Sendable {
         let lifecycle: AudioTapLifecycle<Epoch>
-        /// How far the track was read, for an export to check.
-        let reach: AudioMixFaults.Reach?
         let stages: [MixStage]
         /// The sound effects the track plays through, innermost stage
         /// first, each with the index of the stage it belongs to.
@@ -471,12 +436,10 @@ enum AudioLevelTap {
 
         init(
             stages: [MixStage], effects: [(stage: Int, id: UUID, kind: EffectKind)], latency: Double,
-            curves: MixCurves, meter: MixLevelMeter?, meterIndex: Int, soundEnd: CMTime?,
-            faults: AudioMixFaults?, reach: AudioMixFaults.Reach?
+            curves: MixCurves, meter: MixLevelMeter?, meterIndex: Int, soundEnd: CMTime?
         ) {
-            lifecycle = AudioTapLifecycle(faults: faults)
+            lifecycle = AudioTapLifecycle()
             self.soundEnd = soundEnd
-            self.reach = reach
             self.stages = stages
             self.effects = effects
             self.latency = latency

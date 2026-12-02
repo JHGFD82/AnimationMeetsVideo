@@ -55,10 +55,23 @@ struct TapFreeMix: @unchecked Sendable {
         for entry in composed.audioTracks {
             let formats = try await entry.track.load(.formatDescriptions)
             let channels = formats.compactMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame }.max() ?? 2
-            let sound = AudioLevelTap.soundRange(of: entry.track, endingAt: entry.soundEnd)
-            tracks.append(Track(entry: entry, channels: channels == 1 ? 1 : 2, soundEnd: sound.end))
+            tracks.append(Track(entry: entry, channels: channels == 1 ? 1 : 2, soundEnd: soundEnd(of: entry.track, endingAt: entry.soundEnd)))
         }
         return TapFreeMix(composed: composed, curves: curves, tracks: tracks, sampleRate: sampleRate)
+    }
+
+    /// Where `track`'s sound ends, in the composition's seconds: the end of
+    /// its last segment that isn't empty, up to `soundEnd` where what
+    /// follows drains its time-pitch stage (`RetimedSoundFlush`) and isn't
+    /// its sound. 0 if it has none.
+    private static func soundEnd(of track: AVAssetTrack, endingAt soundEnd: CMTime?) -> Double {
+        let segments = (track as? AVCompositionTrack)?.segments ?? []
+        let last = segments.last { segment in
+            guard !segment.isEmpty else { return false }
+            guard let soundEnd else { return true }
+            return CMTimeCompare(segment.timeMapping.target.start, soundEnd) < 0
+        }
+        return last.map { CMTimeRangeGetEnd($0.timeMapping.target).seconds } ?? 0
     }
 
     /// How many frames the mix runs: the composition's length. A track
