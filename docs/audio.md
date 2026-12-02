@@ -236,13 +236,20 @@ the volumes it plays through, innermost first, with the time shift of each
 the clips and layers they sit in. A clip with a volume or pan of its own
 has its sound on a composition track of its own.
 
-Exports read the mix through the same taps today. A prototype that reads
-each track on its own and runs the taps' code on the reading thread
-instead (`TapFreeMix`, planned, not used) would take exports out of the
-reach of AudioToolbox's crash when an offline tap runs late (F131); it
-gives the same samples on the sound suites' projects, and is compared by
-`TapFreeMixProbe`. Whether exports switch to it is the owner's decision.
-Playback keeps the taps either way, so F131 stays open for it.
+Exports don't read the mix through the taps. AudioToolbox crashes when
+an offline tap's `process` runs late with two or more tapped tracks, and
+with one ends the read early, silent, saying it completed (F131), which
+the app can't fix. So every export's sound is read by `TapFreeMix`: one
+reader with a track output for each composition audio track, at the
+track's time-pitch algorithm, each track mixed by the taps' own code run
+on the reading thread (`AudioLevelTap.Offline`), and the tracks summed,
+to the composition's length. Nothing there has a deadline, so a slow
+effect only makes an export slower; a track whose output stops short of
+its sound's end fails the export rather than leave silence in it. It
+gives the taps' samples on the sound suites' projects
+(`TapFreeMixProbe`), and every run holds playback's mix and the export's
+to the same samples on a few quick projects (`PlaybackExportMixTests`). Playback and the
+scrubbers keep the taps, so F131 stays open for them.
 
 The curves themselves live in a shared store (`MixCurves`) that the
 editor replaces whenever a volume or pan changes, compiled then for the
@@ -556,9 +563,11 @@ tracks** menu (under the loudness target) picks the movie's sound
 tracks: **Mix** (the default) or **Mix and Stems**, which gives the
 movie a stereo track of the mix first and then one per layer with sound,
 in layer order, for a mixer to rework (`CompositionExporter.addStems`).
-The mix track is mastered when a target is set; the stems never are. The
-export session keeps the tracks apart since none of them goes through an
-audio mix any more.
+The mix track is mastered when a target is set; the stems never are. A
+movie's sound is always mixed to a file first, with **Mix** too, and put
+in place of its audio tracks, so the export session never mixes it
+through the taps (see [Playback and export](#playback-and-export)), and
+keeps the tracks apart.
 
 Both read the mix out the way mastering does, through the composition's
 audio mix (`LoudnessMastering.render`, without its limiter unless a

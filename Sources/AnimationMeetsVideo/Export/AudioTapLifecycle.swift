@@ -73,8 +73,6 @@ final class AudioTapLifecycle<Epoch: AnyObject>: @unchecked Sendable {
     }
 
     private let counts: AudioTapCounts
-    /// The mix's record of what went wrong, when it keeps one.
-    private let faults: AudioMixFaults?
     /// Called at each `Point`, for tests only; nil in the app.
     private let interleave: (@Sendable (Point) -> Void)?
     /// The epoch `process` uses; nil outside `prepare` and `unprepare`.
@@ -89,9 +87,8 @@ final class AudioTapLifecycle<Epoch: AnyObject>: @unchecked Sendable {
     /// Between a `prepare` and the next `unprepare`.
     private let prepared = Atomic<Bool>(false)
 
-    init(counts: AudioTapCounts = .shared, faults: AudioMixFaults? = nil, interleave: (@Sendable (Point) -> Void)? = nil) {
+    init(counts: AudioTapCounts = .shared, interleave: (@Sendable (Point) -> Void)? = nil) {
         self.counts = counts
-        self.faults = faults
         self.interleave = interleave
     }
 
@@ -178,13 +175,11 @@ final class AudioTapLifecycle<Epoch: AnyObject>: @unchecked Sendable {
 
     /// A `process` of `frames` at `sampleRate` took `nanoseconds` in all:
     /// its share of the time the buffer lasts, against the real-time
-    /// budget playback has, counted process-wide and for the mix's
-    /// `faults` (`AudioMixFaults.timing`).
+    /// budget playback has, counted process-wide.
     func budgeted(_ nanoseconds: UInt64, frames: Int, sampleRate: Double) {
         guard frames > 0, sampleRate > 0 else { return }
         let share = Double(nanoseconds) / (Double(frames) / sampleRate * 1e9)
         counts.budgeted(share: share, frames: frames)
-        faults?.timed(share: share)
     }
 
     func didCreate() {
@@ -244,10 +239,9 @@ final class AudioTapLifecycle<Epoch: AnyObject>: @unchecked Sendable {
         }
     }
 
-    /// Counts something that went wrong, and tells the mix.
+    /// Counts something that went wrong.
     private func fault(_ count: borrowing Atomic<Int>) {
         count.add(1, ordering: .relaxed)
-        faults?.record()
     }
 }
 

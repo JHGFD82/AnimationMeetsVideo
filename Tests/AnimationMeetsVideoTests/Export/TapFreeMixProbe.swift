@@ -4,8 +4,9 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// Today's mix, read through audio taps, against the tap-free prototype
-/// (`TapFreeMix`, F131 in code-review-notes.md), on the projects the sound
+/// The mix through audio taps, as playback hears it and exports read it
+/// before F131 (code-review-notes.md), against the tap-free mix exports
+/// read now (`TapFreeMix`), on the projects the sound
 /// suites build: every `ExportReachTests` case (trims, gaps, speeds,
 /// pitch, compressed sources) and projects with every sound effect,
 /// keyframed volumes and pans, a mono clip panned, crossfades, and a
@@ -28,8 +29,8 @@ struct TapFreeMixProbe {
         var seconds = 0.0
     }
 
-    /// Today's: an audio mix output with the taps, as `LoudnessMastering`
-    /// reads it.
+    /// "Today's": an audio mix output with the taps, as mastering read it
+    /// before exports went without them.
     static func tapped(_ composed: ComposedTimeline, curves: MixCurves) async throws -> Mixed {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderAudioMixOutput(audioTracks: composed.composition.tracks(withMediaType: .audio), audioSettings: [

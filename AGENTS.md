@@ -95,16 +95,13 @@ Follow Google's change-description conventions for every commit.
   run these beside other suites. A whole run prints "AudioTapCounts at
   exit" (`TapCountsAtExit`): with the gated suites skipped, its leaked,
   rejected and silenced counts should all be 0.
-  What valid reads hand the taps, which the export's check is set
-  against (F141), is measured by `REACH_PROBE=1` for
-  `RetimedReachProbe`, its switches in its header; with `REACH_HOLD` it
-  holds taps through `AudioTapFaults`, so run it alone too. Where reads
+  Where reads
   of sped-up sound stall (F145) is mapped one case a process by
   `STALL_PROBE=1` for `RetimedRangeStallProbe`.
-  The tap-free export mix prototyped for F131 (`TapFreeMix`, not used
-  by export) is compared with today's by `TAP_FREE_MIX=1` for
-  `TapFreeMixProbe`, which writes `build/test-logs/tap-free-mix.tsv`;
-  time it with `-c release -Xswiftc -enable-testing`.
+  Exports mix without taps (`TapFreeMix`, F131); `TAP_FREE_MIX=1` for
+  `TapFreeMixProbe` compares that with the taps' mix that playback
+  hears, and writes `build/test-logs/tap-free-mix.tsv`; time it with
+  `-c release -Xswiftc -enable-testing`.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

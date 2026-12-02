@@ -200,7 +200,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test; a tap-free export mix prototyped and compared, `7ed244fa` (`TapFreeMixProbe`), switching the owner's | nonblocking |
+| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test; exports switched to a tap-free mix, `db1807aa` · fails without (`TapFaultExportTests`), playback's and the export's mixes held equal by `PlaybackExportMixTests`; open for playback | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 
@@ -863,6 +863,32 @@ the sanitizer's first crash was, inside
 Holding a playing player's `process` for 1 to 3 s didn't crash in the
 runs made, and `TappedItemSwapStress`'s swaps never have; neither shows
 playback safe. F131 stays open for playback whatever is decided.
+*Exports switched (2026-12-02, the owner's decision; `db1807aa`,
+`1fda2b4a`, `207a4a72`):* every export's sound is read by `TapFreeMix`:
+mastering's measure and render, the mix and stem files, and the movie's
+mixed and stem tracks; a movie with no target or stems has its mix
+rendered to a file first, as stems already were, rather than the export
+session mixing through taps. It reads every track from one reader (the
+comparison above unchanged by it), and a track whose output stops short
+of its sound's end fails the export. `AudioMixFaults`, F141's check of
+late taps, had nothing left to check and was removed with
+`RetimedReachProbe`. *Tested:* `TapFaultExportTests` (`TAP_FAULTS=1`,
+alone) holds the taps every way that broke a tapped export and requires
+each export to keep all of its sound and make no tap. On the code
+before, held 200 and 300 ms (before or after the source audio),
+mastered and held 300 ms, and a slowed clip held partway each failed
+the export, every export made taps, and two tracks held 500 ms ended
+the test process with SIGSEGV; after, all of them, movie exports of one
+and two tracks held up to 500 ms among them, keep their sound and make
+no tap. `PlaybackExportMixTests`, in every run, holds playback's mix
+through the taps and the export's to the same samples on six quick
+projects (under a second); breaking the export's route on purpose
+failed it (without the track's time-pitch algorithm, the Change Pitch
+case; without the mixing code, the four with volumes, pans, fades or
+effects). Whole suite through the hook each commit, AudioTapCounts at
+exit leaked 0 and silenced 0. *Left:* playback and the scrubbers still
+read through taps, the report to Apple, and the meter, which exports
+never fed.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
@@ -1566,7 +1592,7 @@ hold.
 | F138 | Composition reads stall for good beside the whole suite | 1 | export | 2 | reproduced | fixed (residual: check still alone; the extra frame is F140) | `4a3055fa`, `15ee9156` · fail without (`BackwardsPieceTests`); probe 0 of 360 reads stall, 26 before | blocking |
 | F140 | An export of a retimed clip whose length ends past its last frame writes a frame more | 5 | export | 3 | reproduced | fixed (trade-off: sound past an out-point by under half a frame) | `96044fc9`, `71a86ba4` · fail without (`RetimedLengthTests`), ffprobe; guards `ee3c054b`, `e2a326fc` | blocking |
 | F134 | A microphone take in a rebuilt app gets no sound and says only "Nothing was recorded" | 10 | usability | 3 | reproduced | fixed (residual: signing, D6) | `e4bfc9ba` · test (stand-in capture), snapshot | blocking |
-| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | fixed (residual: a read ending inside a retimed stretch is allowed what the stage holds back) | `905eed2e`, `b41ba745`, `a99378ce` · fails without (`TapFaultExportTests`, mix and movie; `AudioMixFaultsTests`, retimed) | nonblocking |
+| F141 | An offline read whose tap runs late completes silent, and the export saved it | 6 | sound | 2 | reproduced (without the app) | fixed, then superseded: exports read no taps since `db1807aa` (F131), and the check was removed (`1fda2b4a`) | `905eed2e`, `b41ba745`, `a99378ce` · fails without (`TapFaultExportTests`, mix and movie; `AudioMixFaultsTests`, retimed) | nonblocking |
 | F142 | A slowed clip's last tenths of a second export silent | 6 | sound | 3 | reproduced (without the app) | fixed (trade-off: sound cut up to 0.1 s to make room at the composition's end) | `1007d207` · fails without (`ExportReachTests`, mix and movie), `RetimedSoundFlushTests`; `d9b92506` (PR #56) ring-down cut at the clip's end, tail varied with load · fails without, alone | nonblocking |
 | F143 | An export of a sped-up clip changing its pitch can stall for good | 6 | sound | 2 | reproduced | fixed | `1007d207` · `ExportReachTests` (changing pitch, mix and movie) | blocking |
 | F144 | A designer's Done undoes an edit made elsewhere with its own | 4 | correctness | 4 | reproduced (test, Done's two steps in one undo group) | fixed (tried by hand in the app) | `82004e19` · fails without (`DesignerDoneHistoryTests`, `KeyframeDesignerCardTests`; `KeyframeDesignerInteractionTests` under `UI_EVENTS`, ⌘Return as a real event) | nonblocking |
@@ -2585,6 +2611,12 @@ counts, so those exports failed under the old rule too
 read ending in a stretch and the stamps' margins fail under the old
 rule. The whole suite's exports pass under the new one. Found while
 measuring: F145, F146, F147.
+*Superseded (2026-12-02):* exports no longer read through taps
+(`TapFreeMix`, `db1807aa`, F131), so a late tap can't touch them, and
+`AudioMixFaults` with `AudioMixFaultsTests` and `RetimedReachProbe` was
+removed (`1fda2b4a`); `TapFreeMix` checks each track reaches its sound's
+end instead, and `TapFaultExportTests` now requires held taps to leave
+exports whole.
 
 **F142 — *(fixed in `1007d207`, trade-off at the composition's end)* A
 slowed clip's last tenths of a second export silent.**
