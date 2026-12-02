@@ -32,8 +32,10 @@ extension CompositionExporter {
                     collect(group.children)
                 case .media(let media):
                     // Where its other tracks start and end, so each stretch
-                    // has them throughout or not at all.
-                    for copy in [media.nextFrame].compactMap({ $0 }) + media.echoes + media.trails {
+                    // has them throughout or not at all: a copy that started
+                    // inside a stretch would be dropped from all of it
+                    // (`MediaDraw.covering`).
+                    for copy in [media.nextFrame, media.ahead].compactMap({ $0 }) + media.echoes + media.trails + media.moments {
                         breakpoints.append(copy.range.start)
                         breakpoints.append(copy.range.end)
                     }

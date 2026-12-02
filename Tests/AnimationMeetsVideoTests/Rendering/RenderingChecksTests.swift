@@ -144,6 +144,32 @@ import Testing
         return project
     }
 
+    // MARK: Effects that read other moments
+
+    /// F156, fixed: Feedback, Slit-Scan and Flow Smear change the frame in
+    /// a real build (their copies were dropped from every stretch they
+    /// started inside), and a frame drawn alone after a seek is the frame
+    /// drawn in playback order. Measured at frame 6: means 68.9, 9.7 and 10.3
+    /// levels from the clip without them, and a seek identical.
+    @Test(arguments: ["feedback", "slitScan", "flowSmear"])
+    @MainActor func anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame(_ kind: String) async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let movie = try await MomentsProbe.movie(in: root)
+        let project = try MomentsProbe.project(kind, movie: movie)
+        let plain = try MomentsProbe.project("none", movie: movie)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        let inOrder = try MomentsProbe.drawn(composed, from: 0, count: 7)
+        let without = try MomentsProbe.drawn(
+            try await CompositionExporter.buildComposedTimeline(for: plain, timelineID: plain.rootTimelineID), from: 0, count: 7
+        )
+        let seek = try #require(try MomentsProbe.drawn(composed, from: 6, count: 1).first)
+        try #require(inOrder.count == 7 && without.count == 7)
+        let changed = MomentsProbe.difference(inOrder[6], without[6])
+        #expect(changed.mean > 0.5, "\(kind) changed frame 6 by a mean of \(changed.mean) levels")
+        #expect(MomentsProbe.difference(seek, inOrder[6]).largest == 0)
+    }
+
     // MARK: Findings, reproduced every time
 
     /// F153: an SDR clip in a PQ timeline is handed on with its SDR values,
