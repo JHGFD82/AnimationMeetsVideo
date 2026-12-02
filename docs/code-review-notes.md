@@ -200,7 +200,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
-| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
+| F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test; a tap-free export mix prototyped and compared, `7ed244fa` (`TapFreeMixProbe`), switching the owner's | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 
@@ -809,9 +809,60 @@ only; `TapTimingProbe` optimized showed no added cost offline (voice
 isolation 14.6% before, 14.7% after; eight layers with every effect
 6.7% and 6.6%; playing isn't comparable across the runs, the output's
 buffers having changed size). A 300 ms hold logs one call at 2,823% of
-its buffer; unheld reads, none over half. *Left:* the tap-free export
-mix (the brief's step 1), the owner's to decide on once prototyped, and
-the report to Apple.
+its buffer; unheld reads, none over half. *Left:* the report to Apple,
+and the owner's decision on the tap-free mix below.
+*Tap-free export mix prototyped (2026-12-02, `7ed244fa`):* `TapFreeMix`
+reads each composition audio track with an `AVAssetReaderTrackOutput`
+of its own, at the track's time-pitch algorithm, mixes it by the taps'
+own code run on the reading thread (`AudioLevelTap.Offline`: the same
+`TapContext`, volumes, pans, fades and sound effects, a slice of 512
+frames at a time as a tap is offline), and sums the tracks, to the
+composition's length. No export uses it. `TapFreeMixProbe`
+(`TAP_FREE_MIX=1`) reads today's mix (an audio mix output through the
+taps, as mastering does) twice and the prototype's twice, over 43
+projects: the 37 `ExportReachTests` cases (trims, gaps, speeds from an
+eighth to 32 times, pitch kept and changed, PCM, AAC, Opus in four
+containers, AC-3) and six of its own (every sound effect keyframed on
+two layers, volume and pan keyframed, mono, mono panned, an
+equal-power crossfade at a cut, a layer's EQ, compressor and volume);
+`build/test-logs/tap-free-mix.tsv` has the table. Both mixes pass every
+reach case's check of where sound is heard (`ExportReachTests.problems`,
+now shared). Against today's: unretimed projects are the same to the
+sample (-330 dB) but for the crossfade's rounding (largest 5e-6) and
+every effect's 1.2e-5 (-110 dB, also between two of the prototype's
+reads in another order, so not the prototype's: not traced); sound
+retimed changing pitch is the same within 1e-6 (-150 dB or lower);
+sound retimed keeping its pitch is the same away from its end (-330
+dB) and differs only in 1 to 10 frames where it is cut at its end
+(largest 0.22 from AC-3), within the reach check's boundary. Three
+sources read differently each time in either mix, so nothing can be
+compared there: 32 times from AAC (today's against itself +1 dB),
+twelve times changing pitch from AAC at 16 kHz (-68 dB), and half speed
+from Opus in Matroska (-12 dB). The hold that crashes AudioToolbox with
+two tapped tracks does nothing here, there being no tap: a second's hold
+in the middle of a read of two layers through every effect reads whole
+(`aHeldReadStaysWhole`). *Cost (release, 60 s, eight layers, each read
+three times in turn):* through every sound effect, today 11.1 to 11.3 s
+and the prototype 9.6 to 9.7 s, and in a second run, busier, 18.9 to
+23.3 s and 16.4 to 17.2 s (voice isolation takes most of it, and
+removes these tones, so that mix is near silent); through the EQ,
+compressor and limiter, 1.11 to 1.16 s and 0.39 to 0.45 s; through
+none, 0.64 s and 0.12 s; the last two the same to the sample. Not
+covered: the prototype reads N tracks with N readers at once (more
+files open, more decoding threads), the mix's meter isn't fed, its
+cancellation and progress aren't wired, and AVAssetExportSession's
+movie export would need the mix rendered first, as mastering and stems
+already do. *Next (the owner):* whether exports switch to it; if they
+do, mastering, the mix and stem files, and the movie export's sound
+read it, the taps stay for playback, and F141's checks of a late tap
+go with them from export. *A switch wouldn't close F131.* It takes
+exports out of the reproduced crash, which comes in offline reads, but
+playback still mixes through taps, on AudioQueue's tap thread: where
+the sanitizer's first crash was, inside
+`AudioQueueProcessingTapGetSourceAudio`, still unmatched to any hold.
+Holding a playing player's `process` for 1 to 3 s didn't crash in the
+runs made, and `TappedItemSwapStress`'s swaps never have; neither shows
+playback safe. F131 stays open for playback whatever is decided.
 
 **F139 — The runner lists no unfinished tests for a hung parameterized
 test.** `run-tests.sh` wrote an empty `*-unfinished.txt` for each F138
