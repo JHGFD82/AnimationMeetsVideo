@@ -237,13 +237,45 @@ import Testing
     }
 
 
-    /// F155: pixels 4:3 wide are drawn square, the block coming out 1.00
-    /// wide for each high where it is 1.33.
-    @Test @MainActor func f155NonSquarePixelsAreDrawnAtTheirShape() async throws {
-        let found = try await GeometryProbe.land(GeometryProbe.cases[2])
-        withKnownIssue("F155: footage with pixels that aren't square is drawn as if they were") {
-            #expect(abs(found.ratio - 4.0 / 3) < 0.05, "the block \(found.red), \(found.ratio) wide for each high")
+    /// F155: footage whose pixels aren't square is drawn at the shape it
+    /// is shown at. Pixels 4:3 wide were drawn square, the block coming
+    /// out 1.00 wide for each high where it is 1.33, and the picture
+    /// pillarboxed at its stored 240×180; a DVD's 720×480 at 32:27 the
+    /// same; and turned in its track, it is stretched before it is turned.
+    @Test(arguments: [(2, 4.0 / 3, CGRect(x: 0, y: 0, width: 320, height: 180)),
+                      (5, 32.0 / 27, CGRect(x: 0, y: 0, width: 640, height: 360)),
+                      (6, 3.0 / 4, CGRect(x: 0, y: 0, width: 180, height: 320))])
+    @MainActor func f155NonSquarePixelsAreDrawnAtTheirShape(_ index: Int, _ ratio: Double, _ picture: CGRect) async throws {
+        let found = try await GeometryProbe.land(GeometryProbe.cases[index])
+        #expect(abs(found.ratio - ratio) < 0.05, "the block \(found.red), \(found.ratio) wide for each high")
+        #expect(abs(found.pictureAt.minX - picture.minX) <= 1 && abs(found.pictureAt.minY - picture.minY) <= 1
+                && abs(found.pictureAt.width - picture.width) <= 2 && abs(found.pictureAt.height - picture.height) <= 2,
+                "picture \(found.picture)")
+    }
+
+    /// A viewer copy of footage with pixels that aren't square keeps their
+    /// stored size and shape, so the original's drawing reads it right;
+    /// and Conform Timeline to Clip takes the size it is shown at.
+    @Test @MainActor func nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = root.appending(path: "dvd.mov"), copy = root.appending(path: "copy.mov")
+        try await GeometryProbe.writeMovie(GeometryProbe.cases[5], to: original)
+        try await ViewerCopies.copy(original, range: CMTimeRange(start: .zero, duration: CMTime(value: 4, timescale: 24)), to: copy) { _ in }
+        func shape(_ url: URL) async throws -> PixelShape? {
+            let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
+            return try await track.load(.formatDescriptions).first.flatMap(PixelShape.init)
         }
+        let made = try #require(try await shape(original))
+        #expect(made.stored == CGSize(width: 720, height: 480))
+        #expect(try await shape(copy) == made)
+
+        let media = MediaClip(name: "dvd", kind: .video, url: original, duration: CMTime(value: 6, timescale: 24),
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 4444")
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.conformTimeline(t, to: media, frameSize: await MediaFile.pictureSize(of: media))
+        #expect(project.timeline(id: t)?.frameSize == CGSize(width: 853, height: 480))
     }
 
     /// F157: an untagged SD-sized source (read as SMPTE C, 601) in a Rec.

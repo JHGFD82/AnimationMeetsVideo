@@ -32,6 +32,9 @@ struct GeometryProbe {
         Case(name: "pixels 4:3 wide, 240×180 stored, shown 320×180", width: 240, height: 180, pixelAspect: (4, 3), timeline: CGSize(width: 320, height: 180)),
         Case(name: "an odd size, 321×181, in 320×180", width: 321, height: 181, timeline: CGSize(width: 320, height: 180)),
         Case(name: "4:3 square pixels in a 16:9 timeline", width: 240, height: 180, timeline: CGSize(width: 320, height: 180)),
+        // A DVD's 16:9: 720×480 stored, shown 853⅓×480.
+        Case(name: "pixels 32:27 wide, 720×480 stored, in 640×360", width: 720, height: 480, pixelAspect: (32, 27), timeline: CGSize(width: 640, height: 360)),
+        Case(name: "pixels 4:3 wide, turned a quarter clockwise", width: 240, height: 180, pixelAspect: (4, 3), rotated: true, timeline: CGSize(width: 180, height: 320)),
     ]
 
     static func writeMovie(_ test: Case, to url: URL) async throws {
