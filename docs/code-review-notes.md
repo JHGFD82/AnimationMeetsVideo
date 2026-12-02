@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small). Next: the effect packages, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153, F154, F155 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11). Next: effects that read other moments, then transitions, graphics and the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153, F154, F155 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -1021,6 +1021,27 @@ the black they are. Sharpen and Unsharp Mask at their defaults put a light
 edge on the orange beside each line, 7.8 and 10.4 levels high (about 4%),
 one or two pixels wide: what sharpening does, and small. `ViewerMapping`,
 handles against the compositor's pixels, not yet read.
+
+*Effect packages (2026-12-01), read and checked against the docs:* all 77
+that ship (blur 9, correction 13, keying 10, light 8, stylize 12, recolor 8,
+noise 7, distortion 10) read without a problem and their kernels compile
+(`theLooksThatShipArePackagesThatCompile`), each kernel's arguments counted
+against its signature (`everyShippedPackageReadsAndItsParametersAreCounted`);
+nothing holds the count itself, so a package's folder gone from the bundle
+would go unnoticed. Every one is named in its category's doc. Where a doc's
+table lists the controls (Blur & Sharpen, Light) they are the package's, in
+order, Light adding the Amount every look has; where it doesn't
+(Correction, Keying and Stylize name the kernel's kind there, Noise, Color
+and Distortion describe the look), every control's name is in the doc but
+Cosine Palette's Bias, Amplitude, Frequency and Phase, called a, b, c and d
+there, now said in "Building it". The 24 defaults the docs state, as
+"Width (2 px)", are the packages'. Noise, Color and Distortion's tables are
+the design, and its "Building it" says where what was built differs (Neon
+Edges a Sobel kernel, not `CIEdges`). `LookReferenceTests` holds 25 looks
+to recorded pictures, all of Noise, Color and Distortion; the other 52 have
+none, for phase 11: Blur & Sharpen (Gaussian Blur, Directional Blur, Zoom
+Blur, Spin Blur, Lens Blur, Tilt-Shift, Surface Blur, Sharpen, Unsharp
+Mask), Correction (13), Keying (10), Light (8) and Stylize (12).
 
 *Kept (2026-12-01, from a review of the checks):* the probes are gated,
 so what held, held once. `RenderingChecksTests`, in the suite, now holds
