@@ -21,13 +21,16 @@ struct MediaTrackInfo: @unchecked Sendable {
     /// (AAC, ALAC, Opus, AC-3...): sped up, compressed sound plays from a
     /// decoded copy (`DecodedSoundCopies`).
     var audioIsLinearPCM = false
-    /// The track's preferredTransform shifted so the rotated frame's origin
-    /// is (0, 0), and the size of the frame after rotation.
+    /// From a decoded frame's pixels to the picture as shown: stretched to
+    /// the shape its pixels have when they aren't square
+    /// (`PixelShape`), then the track's preferredTransform, shifted so the
+    /// rotated frame's origin is (0, 0); and the size of the picture as
+    /// shown, rotation applied.
     let orientedTransform: CGAffineTransform
     let orientedSize: CGSize
-    /// The size of the video's frames as stored, when its codec can't
-    /// carry transparency; nil when the frames may have some, or there is
-    /// no video.
+    /// The size of the video's frames as stored, in pixels, when its codec
+    /// can't carry transparency; nil when the frames may have some, or
+    /// there is no video.
     var opaqueSize: CGSize?
     /// How much later than asked its pictures are read: one tick of the
     /// video track's timescale, at most a quarter of a frame. A frame is
@@ -40,6 +43,30 @@ struct MediaTrackInfo: @unchecked Sendable {
     /// its stamp was rounded; a file on an exact grid is read inside the
     /// same frame as before.
     var videoReadNudge = CMTime.zero
+}
+
+/// The shape of a video track's pixels when they aren't square: the size
+/// its frames are stored and decoded at, and the stretch to the size they
+/// are shown at, from the pixel aspect ratio in its format description.
+/// The clean aperture is left out: the whole stored picture is shown.
+struct PixelShape: Equatable {
+    let stored: CGSize
+    let shown: CGSize
+
+    /// Nil for square pixels, or a format that gives no sizes.
+    init?(_ format: CMFormatDescription) {
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format)
+        let shown = CMVideoFormatDescriptionGetPresentationDimensions(format, usePixelAspectRatio: true, useCleanAperture: false)
+        guard dimensions.width > 0, dimensions.height > 0, shown.width > 0, shown.height > 0 else { return nil }
+        let stored = CGSize(width: Int(dimensions.width), height: Int(dimensions.height))
+        guard abs(shown.width - stored.width) > 0.01 || abs(shown.height - stored.height) > 0.01 else { return nil }
+        self.stored = stored
+        self.shown = shown
+    }
+
+    var stretch: CGAffineTransform {
+        CGAffineTransform(scaleX: shown.width / stored.width, y: shown.height / stored.height)
+    }
 }
 
 actor MediaTrackCache {
@@ -67,11 +94,20 @@ actor MediaTrackCache {
             videoRange = try await video.load(.timeRange)
             let natural = try await video.load(.naturalSize)
             let preferred = try await video.load(.preferredTransform)
-            let rect = CGRect(origin: .zero, size: natural).applying(preferred)
-            transform = preferred.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+            let format = try await video.load(.formatDescriptions).first
+            // A frame is decoded at its stored size; with pixels that
+            // aren't square that isn't the size it is shown at, which
+            // `naturalSize` already is. Drawn as if they were the same, a
+            // DVD's 720×480 at 32:27 came out squeezed to 4:3 and was
+            // passed through unstretched (code-review-notes.md, F155).
+            let shape = format.flatMap(PixelShape.init)
+            let stored = shape?.stored ?? natural
+            let toShown = (shape?.stretch ?? .identity).concatenating(preferred)
+            let rect = CGRect(origin: .zero, size: stored).applying(toShown)
+            transform = toShown.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
             size = rect.size
-            if let format = try await video.load(.formatDescriptions).first, Self.isOpaque(format) {
-                opaqueSize = natural
+            if let format, Self.isOpaque(format) {
+                opaqueSize = stored
             }
             nudge = Self.readNudge(
                 timescale: try await video.load(.naturalTimeScale), frameRate: Double(try await video.load(.nominalFrameRate))

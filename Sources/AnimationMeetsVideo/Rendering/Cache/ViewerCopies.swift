@@ -410,7 +410,13 @@ final class ViewerCopies {
         guard let track = try await asset.loadTracks(withMediaType: .video).first,
               let format = try await track.load(.formatDescriptions).first
         else { throw CancellationError() }
-        let natural = try await track.load(.naturalSize)
+        // Stored at the original's stored size, with its pixels' shape,
+        // so the copy's frames are the pixels the original's drawing is
+        // set up for (`MediaTrackInfo.orientedTransform`); written at
+        // `naturalSize`, footage with pixels that aren't square was
+        // copied stretched and then stretched again (F155).
+        let shape = PixelShape(format)
+        let natural = if let shape { shape.stored } else { try await track.load(.naturalSize) }
         let transform = try await track.load(.preferredTransform)
         let deep = isDeep(format)
         let reader = try AVAssetReader(asset: asset)
@@ -429,6 +435,14 @@ final class ViewerCopies {
             AVVideoHeightKey: Int(natural.height),
         ]
         if let colors = colorProperties(of: format) { settings[AVVideoColorPropertiesKey] = colors }
+        if let ratio = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_PixelAspectRatio) as? [String: Any],
+           shape != nil,
+           let across = ratio[kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing as String] as? Int,
+           let down = ratio[kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing as String] as? Int {
+            settings[AVVideoPixelAspectRatioKey] = [
+                AVVideoPixelAspectRatioHorizontalSpacingKey: across, AVVideoPixelAspectRatioVerticalSpacingKey: down,
+            ]
+        }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
         input.transform = transform
