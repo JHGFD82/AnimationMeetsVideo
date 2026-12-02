@@ -268,21 +268,43 @@ import Testing
         }
     }
 
-    /// F158: copies of a clip from earlier moments run past its end and
-    /// lengthen the composition, so the export of a 48-frame timeline whose
-    /// clip has Trails two frames apart, four of them, ends with 8 black
-    /// frames (Feedback at its defaults 8, Slit-Scan 12).
-    @Test @MainActor func f158AnExportWithTrailsIsAsLongAsItsTimeline() async throws {
+    /// F158: copies of a clip from earlier moments ran past its end and
+    /// lengthened the composition, so the export of a 48-frame timeline
+    /// whose clip had Trails two frames apart, four of them, ended with 8
+    /// black frames (Feedback at its defaults 8, Slit-Scan 12). Each copy
+    /// now ends with its clip: retimed, a copy cut inside a piece reads its
+    /// share of the file, and backwards, cut between frames, keeps its
+    /// moment. Flow Smear's copy reads ahead and never lengthened anything.
+    @Test(arguments: ["trails", "echo", "feedback", "slitScan", "flowSmear", "slowTrails", "reversedEcho"])
+    @MainActor func f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline(_ kind: String) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
-        let project = try MomentsProbe.project("trails", movie: try await MomentsProbe.movie(in: root))
+        let movie = try await MomentsProbe.movie(in: root)
+        var project = try MomentsProbe.project(["feedback", "slitScan", "flowSmear"].contains(kind) ? kind : "none", movie: movie)
         let t = project.rootTimelineID
+        let clipID = try #require(project.timeline(id: t)?.layers.first?.clips.first?.id)
+        project.editClip(clipID, in: t) { clip in
+            switch kind {
+            case "trails":
+                clip.shutter.trails = Trails(count: 4, delay: CMTime(value: 2, timescale: 24))
+            case "echo":
+                clip.time.echo = Echo(count: 3, delay: CMTime(value: 3, timescale: 24), decay: 0.6)
+            case "slowTrails":
+                clip.time.speed = AnimatedValue(50)
+                clip.shutter.trails = Trails(count: 4, delay: CMTime(value: 5, timescale: 48))
+            case "reversedEcho":
+                clip.time.speed = AnimatedValue(-100)
+                clip.time.echo = Echo(count: 3, delay: CMTime(value: 3, timescale: 48), decay: 0.6)
+            default:
+                break
+            }
+        }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        let timeline = try #require(project.timeline(id: t)?.duration)
+        #expect(abs(composed.composition.duration.seconds - timeline.seconds) < 0.001, "composed \(composed.composition.duration.seconds) s of a \(timeline.seconds) s timeline")
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
         let length = try await AVURLAsset(url: exported).load(.duration)
-        let timeline = try #require(project.timeline(id: t)?.duration)
-        withKnownIssue("F158: copies from earlier moments make the composition longer than its timeline") {
-            #expect(abs(length.seconds - timeline.seconds) < 0.5 / 24, "exported \(length.seconds) s of a \(timeline.seconds) s timeline")
-        }
+        #expect(abs(length.seconds - timeline.seconds) < 0.5 / 24, "exported \(length.seconds) s of a \(timeline.seconds) s timeline")
     }
 }

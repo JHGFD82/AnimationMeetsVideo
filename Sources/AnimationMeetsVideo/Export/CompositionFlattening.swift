@@ -257,7 +257,9 @@ extension CompositionExporter {
                             func copy(_ delay: CMTime, inFileBy fileShift: CMTime = .zero) -> Placement {
                                 let copy = placement.shifted(by: delay, inFileBy: fileShift)
                                 copy.includesAudio = false
-                                copyHosts.append(TrackHost(placements: [copy]))
+                                // Delayed past the clip's end, it is never
+                                // seen, and is drawn from no track.
+                                if !copy.pieces.isEmpty { copyHosts.append(TrackHost(placements: [copy])) }
                                 return copy
                             }
                             // Blend mixes the frame the footage is at with the
