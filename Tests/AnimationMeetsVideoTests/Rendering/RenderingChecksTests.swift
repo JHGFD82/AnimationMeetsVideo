@@ -209,4 +209,42 @@ import Testing
             #expect(abs(found.ratio - 4.0 / 3) < 0.05, "the block \(found.red), \(found.ratio) wide for each high")
         }
     }
+
+    /// F157: where an opaque clip is drawn over its trails, the export
+    /// shifts its colors (red −4.2, green −2.3, blue +2.7 levels on average,
+    /// a mean of 3.3) from what its compositor draws, where the same clip
+    /// without trails is within the codec's 0.7.
+    @Test @MainActor func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try MomentsProbe.project("trails", movie: try await MomentsProbe.movie(in: root))
+        let t = project.rootTimelineID
+        let reference = try MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 7)
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let frames = try await ViewerAgainstExportProbe.decoded(exported)
+        try #require(reference.count == 7 && frames.count > 6)
+        let found = MomentsProbe.difference(frames[6], reference[6])
+        withKnownIssue("F157: an export shifts the colors of a clip drawn over its trails or in a Morph") {
+            #expect(found.mean < 1.5, "mean \(found.mean), by channel \(found.signed)")
+        }
+    }
+
+    /// F158: copies of a clip from earlier moments run past its end and
+    /// lengthen the composition, so the export of a 48-frame timeline whose
+    /// clip has Trails two frames apart, four of them, ends with 8 black
+    /// frames (Feedback at its defaults 8, Slit-Scan 12).
+    @Test @MainActor func f158AnExportWithTrailsIsAsLongAsItsTimeline() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try MomentsProbe.project("trails", movie: try await MomentsProbe.movie(in: root))
+        let t = project.rootTimelineID
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let length = try await AVURLAsset(url: exported).load(.duration)
+        let timeline = try #require(project.timeline(id: t)?.duration)
+        withKnownIssue("F158: copies from earlier moments make the composition longer than its timeline") {
+            #expect(abs(length.seconds - timeline.seconds) < 0.5 / 24, "exported \(length.seconds) s of a \(timeline.seconds) s timeline")
+        }
+    }
 }
