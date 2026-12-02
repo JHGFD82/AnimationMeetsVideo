@@ -61,7 +61,7 @@ struct ColorConversionProbe {
     /// A movie whose left half is `white` and right half `color` (code
     /// values, as stored), tagged `tags`: H.264 from 8-bit BGRA for SDR,
     /// ProRes 4444 from half floats for PQ.
-    private static func writeMovie(to url: URL, tags: Tags, white: [Float], color: [Float]) async throws {
+    static func writeMovie(to url: URL, tags: Tags, white: [Float], color: [Float]) async throws {
         let hdr = tags == .rec2020PQ
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -105,7 +105,7 @@ struct ColorConversionProbe {
         #expect(writer.status == .completed, "\(String(describing: writer.error))")
     }
 
-    private static func project(_ url: URL, clipSpace: ProjectColorSpace, timelineSpace: ProjectColorSpace, opacity: Double?) throws -> EditingProject {
+    static func project(_ url: URL, clipSpace: ProjectColorSpace, timelineSpace: ProjectColorSpace, opacity: Double?) throws -> EditingProject {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.timelines[0].frameSize = CGSize(width: side, height: side)
@@ -119,7 +119,7 @@ struct ColorConversionProbe {
     }
 
     /// The white and color halves' middle pixels of a buffer, and its tags.
-    private static func read(_ buffer: CVPixelBuffer) throws -> (white: [Float], color: [Float], tags: String) {
+    static func read(_ buffer: CVPixelBuffer) throws -> (white: [Float], color: [Float], tags: String) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let base = try #require(CVPixelBufferGetBaseAddress(buffer)), row = CVPixelBufferGetBytesPerRow(buffer)
@@ -135,7 +135,7 @@ struct ColorConversionProbe {
 
     /// `url` exported as ProRes 4444 from a timeline of `timelineSpace`:
     /// the file's tags and its first frame decoded, without conversion.
-    private static func exported(_ project: EditingProject, in directory: URL) async throws -> (white: [Float], color: [Float], tags: String) {
+    static func exported(_ project: EditingProject, in directory: URL) async throws -> (white: [Float], color: [Float], tags: String) {
         let out = directory.appending(path: "export-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: out) }
         _ = try await CompositionExporter.export(project: project, timelineID: project.rootTimelineID, preset: .proRes4444, to: out)
@@ -158,7 +158,7 @@ struct ColorConversionProbe {
 
     /// The compositor's first frame of `project`: the white and color
     /// halves' middle pixels, and the frame's tags.
-    private static func composited(_ project: EditingProject) async throws -> (white: [Float], color: [Float], tags: String) {
+    static func composited(_ project: EditingProject) async throws -> (white: [Float], color: [Float], tags: String) {
         let t = project.rootTimelineID
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
         let reader = try AVAssetReader(asset: composed.composition)

@@ -22,7 +22,7 @@ struct PrecisionProbe {
     static let low = 0.40, high = 0.44
 
     /// The middle row's green values at 12-bit resolution.
-    private static func row(_ buffer: CVPixelBuffer) throws -> [Int] {
+    static func row(_ buffer: CVPixelBuffer) throws -> [Int] {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let base = try #require(CVPixelBufferGetBaseAddress(buffer)), stride = CVPixelBufferGetBytesPerRow(buffer)
@@ -39,13 +39,13 @@ struct PrecisionProbe {
         }
     }
 
-    private static func describe(_ row: [Int]) -> String {
+    static func describe(_ row: [Int]) -> String {
         let levels = Set(row).count
         let steps = zip(row, row.dropFirst()).map { abs($1 - $0) }
         return "\(levels) levels, largest step \(steps.max() ?? 0) of 4095, from \(row.first ?? 0) to \(row.last ?? 0)"
     }
 
-    private static func writeRamp(to url: URL) async throws {
+    static func writeRamp(to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.proRes4444, AVVideoWidthKey: width, AVVideoHeightKey: height,
@@ -86,7 +86,7 @@ struct PrecisionProbe {
         #expect(writer.status == .completed)
     }
 
-    private static func decodedRow(_ url: URL) async throws -> [Int] {
+    static func decodedRow(_ url: URL) async throws -> [Int] {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let reader = try AVAssetReader(asset: asset)
@@ -98,7 +98,7 @@ struct PrecisionProbe {
         return try row(try #require(CMSampleBufferGetImageBuffer(sample)))
     }
 
-    private static func drawnRow(_ composed: ComposedTimeline) throws -> [Int] {
+    static func drawnRow(_ composed: ComposedTimeline) throws -> [Int] {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
