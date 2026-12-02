@@ -34,7 +34,7 @@ struct GeometryProbe {
         Case(name: "4:3 square pixels in a 16:9 timeline", width: 240, height: 180, timeline: CGSize(width: 320, height: 180)),
     ]
 
-    private static func writeMovie(_ test: Case, to url: URL) async throws {
+    static func writeMovie(_ test: Case, to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         var settings: [String: Any] = [AVVideoCodecKey: AVVideoCodecType.proRes4444, AVVideoWidthKey: test.width, AVVideoHeightKey: test.height]
         if test.pixelAspect != (1, 1) {
@@ -78,7 +78,7 @@ struct GeometryProbe {
 
     /// The boxes of the red block and of everything not black, in the
     /// first frame of `url`, as "x y width×height".
-    private static func boxes(_ url: URL) async throws -> (red: String, picture: String, ratio: Double) {
+    static func boxes(_ url: URL) async throws -> (red: String, picture: String, ratio: Double, redAt: CGPoint, pictureAt: CGRect) {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let reader = try AVAssetReader(asset: asset)
@@ -104,16 +104,19 @@ struct GeometryProbe {
             box.maxX < 0 ? "none" : "at \(box.minX),\(box.minY) \(box.maxX - box.minX + 1)×\(box.maxY - box.minY + 1)"
         }
         let ratio = red.maxX < 0 ? 0 : Double(red.maxX - red.minX + 1) / Double(red.maxY - red.minY + 1)
-        return (text(red), text(picture), ratio)
+        return (text(red), text(picture), ratio, CGPoint(x: red.minX, y: red.minY),
+                CGRect(x: picture.minX, y: picture.minY, width: picture.maxX - picture.minX + 1, height: picture.maxY - picture.minY + 1))
     }
 
-    @Test(arguments: cases)
-    @MainActor func whereThePictureLands(_ test: Case) async throws {
+    /// `test`'s movie in its timeline, exported as ProRes 4444, and where
+    /// the red block and the picture landed.
+    @MainActor
+    static func land(_ test: Case) async throws -> (red: String, picture: String, ratio: Double, redAt: CGPoint, pictureAt: CGRect) {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-geometry-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appending(path: "source.mov")
-        try await Self.writeMovie(test, to: source)
+        try await writeMovie(test, to: source)
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.timelines[0].frameSize = test.timeline
@@ -122,7 +125,12 @@ struct GeometryProbe {
         _ = try #require(project.importClip(media, intoTimeline: t).map { $0 })
         let exported = root.appending(path: "export.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
-        let found = try await Self.boxes(exported)
+        return try await boxes(exported)
+    }
+
+    @Test(arguments: cases)
+    @MainActor func whereThePictureLands(_ test: Case) async throws {
+        let found = try await Self.land(test)
         print(String(format: "GeometryProbe: %@: in %.0f×%.0f, picture %@, red block %@ (width over height %.2f)",
                      test.name, test.timeline.width, test.timeline.height, found.picture, found.red, found.ratio))
     }

@@ -37,7 +37,7 @@ struct ViewerAgainstExportProbe {
     static let translucent = OSAllocatedUnfairLock(initialState: 0)
 
     /// Each frame as 8-bit RGB, from a buffer in either compositor's format.
-    private static func rgb(_ buffer: CVPixelBuffer) throws -> [UInt8] {
+    static func rgb(_ buffer: CVPixelBuffer) throws -> [UInt8] {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer), row = CVPixelBufferGetBytesPerRow(buffer)
@@ -66,7 +66,7 @@ struct ViewerAgainstExportProbe {
 
     /// The first `frames` frames `composed` draws, from its compositor, in
     /// the compositor's own format.
-    private static func drawn(_ composed: ComposedTimeline) throws -> [[UInt8]] {
+    static func drawn(_ composed: ComposedTimeline) throws -> [[UInt8]] {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -81,7 +81,7 @@ struct ViewerAgainstExportProbe {
         return out
     }
 
-    private static func decoded(_ url: URL, as format: OSType = kCVPixelFormatType_64RGBAHalf) async throws -> [[UInt8]] {
+    static func decoded(_ url: URL, as format: OSType = kCVPixelFormatType_64RGBAHalf) async throws -> [[UInt8]] {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let reader = try AVAssetReader(asset: asset)
@@ -94,12 +94,12 @@ struct ViewerAgainstExportProbe {
         return out
     }
 
-    private static func proRes422Copy(of url: URL, to copy: URL) async throws {
+    static func proRes422Copy(of url: URL, to copy: URL) async throws {
         let session = try #require(AVAssetExportSession(asset: AVURLAsset(url: url), presetName: AVAssetExportPresetAppleProRes422LPCM))
         try await session.export(to: copy, as: .mov)
     }
 
-    private static func compare(_ a: [[UInt8]], _ b: [[UInt8]]) -> String {
+    static func compare(_ a: [[UInt8]], _ b: [[UInt8]]) -> String {
         var largest = 0, sum = 0.0, squares = 0.0, count = 0, over2 = 0, over8 = 0
         var where8: [String] = []
         let width = ReviewFixtures.width

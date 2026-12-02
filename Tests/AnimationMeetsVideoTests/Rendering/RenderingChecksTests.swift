@@ -1,0 +1,186 @@
+import AVFoundation
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+/// Phase 7's checks (code-review-notes.md, "Phase 7"), kept: what held is
+/// held to here with room for the codec and the decoder, and each finding
+/// that reproduces the same way every time is a known issue, which fails
+/// once it is fixed so its test is turned into one that holds the fix. The
+/// gated probes beside these (`PrecisionProbe`, `PreviewScaleProbe`,
+/// `GeometryProbe`, `LineArtProbe`, `ViewerAgainstExportProbe`,
+/// `ColorConversionProbe`) print the full measurements.
+@Suite struct RenderingChecksTests {
+    private static func folder() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-rendering-checks-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    private static func largestDifference(_ a: [[UInt8]], _ b: [[UInt8]]) -> (largest: Int, mean: Double) {
+        var largest = 0, sum = 0.0, count = 0
+        for (x, y) in zip(a, b) {
+            for (p, q) in zip(x, y) {
+                let d = abs(Int(p) - Int(q))
+                largest = max(largest, d); sum += Double(d); count += 1
+            }
+        }
+        return (largest, sum / Double(max(count, 1)))
+    }
+
+    // MARK: Precision
+
+    /// A ramp about ten 8-bit levels high keeps its 12-bit levels through the
+    /// export's compositor and a ProRes 4444 export: measured 161 and 160.
+    @Test @MainActor func aShallowGradientKeepsItsLevelsThroughAnExport() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ramp = root.appending(path: "ramp.mov")
+        try await PrecisionProbe.writeRamp(to: ramp)
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.timelines[0].frameSize = CGSize(width: PrecisionProbe.width, height: PrecisionProbe.height)
+        let media = MediaClip(name: "ramp", kind: .video, url: ramp, duration: CMTime(value: CMTimeValue(PrecisionProbe.frames), timescale: 24),
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 4444")
+        let placed = project.importClip(media, intoTimeline: t)
+        let clip = try #require(placed)
+        project.setOpacity(99, ofClip: clip.clipID, in: t)
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let drawn = try PrecisionProbe.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let written = try await PrecisionProbe.decodedRow(exported)
+        for (name, row) in [("the compositor", drawn), ("the export", written)] {
+            let steps = zip(row, row.dropFirst()).map { abs($1 - $0) }
+            #expect(Set(row).count >= 150, "\(name): \(Set(row).count) levels")
+            #expect((steps.max() ?? 0) <= 3, "\(name): a step of \(steps.max() ?? 0) of 4095")
+        }
+    }
+
+    // MARK: Preview quality
+
+    /// Measured 2.1, 1.5 and 5.1 levels on average; one drawn twice as large
+    /// at Half would differ far more.
+    @Test(arguments: ["gaussianBlur", "glow", "pixelate"])
+    @MainActor func aPixelMeasuredEffectLooksTheSameAtHalf(_ kind: String) async throws {
+        let (full, half) = try await PreviewScaleProbe.fullAndHalf(kind)
+        let found = PreviewScaleProbe.difference(full: full, half: half)
+        #expect(found.mean < 8, "\(kind): mean \(found.mean) levels")
+    }
+
+    /// Halftone's dots fall elsewhere at Half, but as many cross the frame:
+    /// measured 57 at Full, 56 at Half; unscaled would be about twice.
+    @Test @MainActor func halftonesDotsAreAsManyAcrossAtHalf() async throws {
+        let (full, half) = try await PreviewScaleProbe.fullAndHalf("halftone")
+        let ratio = Double(PreviewScaleProbe.crossings(half)) / Double(max(PreviewScaleProbe.crossings(full), 1))
+        #expect(ratio > 0.8 && ratio < 1.25, "Half against Full crossings \(ratio)")
+    }
+
+    // MARK: Geometry
+
+    /// Turned a quarter clockwise in its track, the stored top left lands at
+    /// the top right.
+    @Test @MainActor func aTurnedMovieLandsTurned() async throws {
+        let found = try await GeometryProbe.land(GeometryProbe.cases[1])
+        #expect(abs(found.redAt.x - 108) <= 3 && abs(found.redAt.y - 13) <= 3, "red block \(found.red)")
+    }
+
+    /// A 4:3 movie of square pixels in a 16:9 timeline is pillarboxed in the
+    /// middle.
+    @Test @MainActor func aNarrowerMovieIsPillarboxedInTheMiddle() async throws {
+        let found = try await GeometryProbe.land(GeometryProbe.cases[4])
+        #expect(abs(found.pictureAt.minX - 40) <= 1 && abs(found.pictureAt.width - 240) <= 2 && abs(found.pictureAt.height - 180) <= 2,
+                "picture \(found.picture)")
+    }
+
+    // MARK: Line art
+
+    /// Scaled, one-pixel lines on flat color ring no light edge: measured
+    /// 3.4 to 3.6 levels below the flat color at its brightest.
+    @Test(arguments: [150.0, 67.0])
+    @MainActor func scaledLineArtDoesntRing(_ scale: Double) async throws {
+        let found = try await LineArtProbe.measure(LineArtProbe.Case(name: "scaled", scale: scale))
+        #expect(found.rise <= 1, "rises \(found.rise) levels above the flat color at \(scale)%")
+    }
+
+    // MARK: Viewer against export
+
+    /// The SDR viewer at Full draws what the export's compositor does, but
+    /// for its 8-bit decode at sharp color edges: measured mean 1.0, largest
+    /// 23 levels.
+    @Test @MainActor func theViewerAtFullDrawsWhatTheExportsCompositorDoes() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try await Self.stackedProject(in: root, effect: nil)
+        let t = project.rootTimelineID
+        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let viewer = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(
+            for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues())
+        ))
+        let found = Self.largestDifference(viewer, reference)
+        #expect(found.mean < 2 && found.largest < 32, "mean \(found.mean), largest \(found.largest) levels")
+    }
+
+    /// The outlines movie at half opacity, with `effect`, over the gradient.
+    @MainActor
+    private static func stackedProject(in root: URL, effect: EffectKind?) async throws -> EditingProject {
+        let frames = ViewerAgainstExportProbe.frames + 6
+        let gradient = root.appending(path: "gradient.mov"), outlines = root.appending(path: "outlines.mov")
+        try await ReviewFixtures.writeMovie(to: gradient, picture: .gradient, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames)
+        try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames)
+        func media(_ url: URL) -> MediaClip {
+            MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: CMTimeValue(frames), timescale: 24),
+                      frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        }
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
+        let placedBottom = project.importClip(media(gradient), intoTimeline: t)
+        let placedTop = project.importClip(media(outlines), intoTimeline: t)
+        _ = try #require(placedBottom)
+        let top = try #require(placedTop)
+        project.setOpacity(50, ofClip: top.clipID, in: t)
+        if let effect { #expect(project.addEffect(effect, toClip: top.clipID, in: t) != nil) }
+        return project
+    }
+
+    // MARK: Findings, reproduced every time
+
+    /// F153: an SDR clip in a PQ timeline is handed on with its SDR values,
+    /// white at 0.994 (about 9,000 nits) where SDR white belongs near 0.58.
+    @Test @MainActor func f153AnSDRClipInAPQTimelineIsConverted() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-color-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await ColorConversionProbe.writeMovie(to: url, tags: .rec709, white: [1, 1, 1], color: [0.9, 0.45, 0.1])
+        let drawn = try ColorConversionProbe.project(url, clipSpace: .rec709, timelineSpace: .rec2020PQ, opacity: 99)
+        let out = try await ColorConversionProbe.composited(drawn)
+        withKnownIssue("F153: a clip in another color space than its timeline's isn't converted") {
+            #expect(abs(out.white[0] - 0.58) < 0.05, "SDR white came out \(out.white[0]) in PQ")
+        }
+    }
+
+    /// F154: with Chromatic Aberration, the export differs from its own
+    /// compositor by up to 104 levels, where without an effect it is within 9.
+    @Test @MainActor func f154AnExportWithChromaticAberrationIsWhatItsCompositorDraws() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try await Self.stackedProject(in: root, effect: .chromaticAberration)
+        let t = project.rootTimelineID
+        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let found = Self.largestDifference(try await ViewerAgainstExportProbe.decoded(exported), reference)
+        withKnownIssue("F154: with some package effects, an export differs from its own compositor") {
+            #expect(found.largest <= 12, "largest \(found.largest) levels")
+        }
+    }
+
+    /// F155: pixels 4:3 wide are drawn square, the block coming out 1.00
+    /// wide for each high where it is 1.33.
+    @Test @MainActor func f155NonSquarePixelsAreDrawnAtTheirShape() async throws {
+        let found = try await GeometryProbe.land(GeometryProbe.cases[2])
+        withKnownIssue("F155: footage with pixels that aren't square is drawn as if they were") {
+            #expect(abs(found.ratio - 4.0 / 3) < 0.05, "the block \(found.red), \(found.ratio) wide for each high")
+        }
+    }
+}

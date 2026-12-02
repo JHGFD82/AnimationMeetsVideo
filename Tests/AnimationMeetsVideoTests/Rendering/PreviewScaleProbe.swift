@@ -16,7 +16,7 @@ import Testing
 ///     PREVIEW_SCALE=1 swift test --filter PreviewScaleProbe
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["PREVIEW_SCALE"] != nil))
 struct PreviewScaleProbe {
-    private static func frame(_ composed: ComposedTimeline, scale: Double) throws -> (width: Int, values: [Float]) {
+    static func frame(_ composed: ComposedTimeline, scale: Double) throws -> (width: Int, values: [Float]) {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -43,7 +43,12 @@ struct PreviewScaleProbe {
 
     /// Full shrunk to half by 2×2 averages, against Half: mean and largest
     /// difference in 8-bit levels.
-    private static func compare(full: (width: Int, values: [Float]), half: (width: Int, values: [Float])) -> String {
+    static func compare(full: (width: Int, values: [Float]), half: (width: Int, values: [Float])) -> String {
+        let found = difference(full: full, half: half)
+        return String(format: "mean %.2f, largest %.0f levels", found.mean, found.largest)
+    }
+
+    static func difference(full: (width: Int, values: [Float]), half: (width: Int, values: [Float])) -> (mean: Double, largest: Double) {
         let fullHeight = full.values.count / 3 / full.width, halfHeight = half.values.count / 3 / half.width
         var sum = 0.0, largest = 0.0, count = 0
         for y in 0..<min(halfHeight, fullHeight / 2) {
@@ -56,11 +61,23 @@ struct PreviewScaleProbe {
                 }
             }
         }
-        return String(format: "mean %.2f, largest %.0f levels", sum / Double(max(count, 1)), largest)
+        return (sum / Double(max(count, 1)), largest)
     }
 
-    @Test(arguments: ["", "gaussianBlur", "pixelate", "halftone", "glow"])
-    @MainActor func anEffectAtHalfAgainstFull(_ kind: String) async throws {
+    /// A pattern's size against the frame: as many crossings of the middle
+    /// row's mean along it at Half as at Full when it scales, twice as many
+    /// when it doesn't.
+    static func crossings(_ frame: (width: Int, values: [Float])) -> Int {
+        let height = frame.values.count / 3 / frame.width, y = height / 2
+        let row = (0..<frame.width).map { frame.values[(y * frame.width + $0) * 3 + 1] }
+        let mean = row.reduce(0, +) / Float(row.count)
+        return zip(row, row.dropFirst()).filter { ($0 < mean) != ($1 < mean) }.count
+    }
+
+    /// The outlines movie with `kind` (none for an empty name), drawn at Full
+    /// and at Half.
+    @MainActor
+    static func fullAndHalf(_ kind: String) async throws -> (full: (width: Int, values: [Float]), half: (width: Int, values: [Float])) {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-preview-scale-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -80,16 +97,12 @@ struct PreviewScaleProbe {
             project.setOpacity(99, ofClip: clip.clipID, in: t)
         }
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
-        let full = try Self.frame(composed, scale: 1), half = try Self.frame(composed, scale: 0.5)
-        // A pattern's size against the frame: as many crossings of the middle
-        // row's mean along it at Half as at Full when it scales, twice as
-        // many when it doesn't.
-        func crossings(_ frame: (width: Int, values: [Float])) -> Int {
-            let height = frame.values.count / 3 / frame.width, y = height / 2
-            let row = (0..<frame.width).map { frame.values[(y * frame.width + $0) * 3 + 1] }
-            let mean = row.reduce(0, +) / Float(row.count)
-            return zip(row, row.dropFirst()).filter { ($0 < mean) != ($1 < mean) }.count
-        }
-        print("PreviewScaleProbe: \(kind.isEmpty ? "no effect" : kind): Half against Full shrunk, \(Self.compare(full: full, half: half)); crossings along the middle row, Full \(crossings(full)), Half \(crossings(half))")
+        return (try frame(composed, scale: 1), try frame(composed, scale: 0.5))
+    }
+
+    @Test(arguments: ["", "gaussianBlur", "pixelate", "halftone", "glow"])
+    @MainActor func anEffectAtHalfAgainstFull(_ kind: String) async throws {
+        let (full, half) = try await Self.fullAndHalf(kind)
+        print("PreviewScaleProbe: \(kind.isEmpty ? "no effect" : kind): Half against Full shrunk, \(Self.compare(full: full, half: half)); crossings along the middle row, Full \(Self.crossings(full)), Half \(Self.crossings(half))")
     }
 }

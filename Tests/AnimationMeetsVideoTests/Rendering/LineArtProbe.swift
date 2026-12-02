@@ -33,8 +33,10 @@ struct LineArtProbe {
         Case(name: "Unsharp Mask at its defaults", effect: "unsharpMask"),
     ]
 
-    @Test(arguments: cases)
-    @MainActor func ringingAndHalos(_ test: Case) async throws {
+    /// How far the brightest red rises above the flat orange, the lowest
+    /// value, and the halo's pixels in the middle row, in 8-bit levels.
+    @MainActor
+    static func measure(_ test: Case) async throws -> (rise: Float, lowest: Float, halo: Int) {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-line-art-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -56,7 +58,6 @@ struct LineArtProbe {
             let kind = try #require(EffectKind(rawValue: name))
             #expect(project.addEffect(kind, toClip: clip.clipID, in: t) != nil)
         }
-
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
@@ -88,7 +89,13 @@ struct LineArtProbe {
                 if y == height / 2, r > flatRed + 2.0 / 255 { haloPixels += 1 }
             }
         }
+        return ((brightest - flatRed) * 255, lowest * 255, haloPixels)
+    }
+
+    @Test(arguments: cases)
+    @MainActor func ringingAndHalos(_ test: Case) async throws {
+        let found = try await Self.measure(test)
         print(String(format: "LineArtProbe: %@: red rises %+.1f levels above the flat orange; lowest value %.1f levels; %d pixels of the middle row brighter by over 2",
-                     test.name, (brightest - flatRed) * 255, lowest * 255, haloPixels))
+                     test.name, found.rise, found.lowest, found.halo))
     }
 }
