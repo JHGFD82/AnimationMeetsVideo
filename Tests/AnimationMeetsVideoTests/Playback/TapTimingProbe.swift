@@ -20,7 +20,7 @@ import Testing
 struct TapTimingProbe {
     static let effects: [EffectKind] = [.equalizer, .compressor, .limiter, .voiceIsolation]
 
-    private func project(seconds: Double, layers: Int, effects: [EffectKind]) throws -> (EditingProject, [URL]) {
+    static func project(seconds: Double, layers: Int, effects: [EffectKind]) throws -> (EditingProject, [URL]) {
         var tones: [URL] = []
         var project = EditingProject.empty
         for layer in 0..<layers {
@@ -44,7 +44,7 @@ struct TapTimingProbe {
     /// Offline, then played for `playing` seconds if there is somewhere to
     /// play.
     private func measure(_ label: String, layers: Int, effects: [EffectKind], playing: Double) async throws {
-        let (project, tones) = try project(seconds: 10, layers: layers, effects: effects)
+        let (project, tones) = try Self.project(seconds: 10, layers: layers, effects: effects)
         defer { for tone in tones { try? FileManager.default.removeItem(at: tone) } }
 
         AudioTapCounts.shared.reset()
