@@ -88,7 +88,7 @@ struct GeometryProbe {
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         reader.add(output)
         #expect(reader.startReading())
-        let sample = try #require(output.copyNextSampleBuffer())
+        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
         defer { reader.cancelReading() }
         let buffer = try #require(CMSampleBufferGetImageBuffer(sample))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)

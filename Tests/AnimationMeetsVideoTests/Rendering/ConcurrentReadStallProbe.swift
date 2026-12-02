@@ -191,6 +191,7 @@ struct ConcurrentReadStallProbe {
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
         var count = 0
+        // on the pool: on purpose with READ_STALL_ON=pool, the case this probe measures
         while let sample = output.copyNextSampleBuffer() {
             if let buffer = CMSampleBufferGetImageBuffer(sample) {
                 if rgb {

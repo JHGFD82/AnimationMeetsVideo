@@ -68,7 +68,7 @@ struct LineArtProbe {
         reader.add(output)
         reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 24))
         #expect(reader.startReading())
-        let sample = try #require(output.copyNextSampleBuffer())
+        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
         defer { reader.cancelReading() }
         let buffer = try #require(CMSampleBufferGetImageBuffer(sample))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)

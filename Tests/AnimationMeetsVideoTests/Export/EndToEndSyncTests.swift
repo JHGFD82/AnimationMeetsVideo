@@ -90,30 +90,34 @@ import Testing
         #expect(reader.startReading())
         var measured = Measured()
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-        while let sample = pictures.copyNextSampleBuffer() {
-            guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
-            let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-            let image = CIImage(cvPixelBuffer: pixels)
-            guard let cg = context.createCGImage(image, from: image.extent) else { continue }
-            // Below the barcode: white on a flash, the drawing otherwise.
-            guard let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { continue }
-            let offset = (cg.height * 3 / 4) * cg.bytesPerRow + (cg.width / 2) * (cg.bitsPerPixel / 8)
-            let luma = (Int(bytes[offset]) + Int(bytes[offset + 1]) + Int(bytes[offset + 2])) / 3
-            if luma > 230, let number = ReviewFixtures.frameNumber(in: cg) { measured.flashes.append((number, time)) }
+        try await OffPool.run {
+            while let sample = pictures.copyNextSampleBuffer() {
+                guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+                let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                let image = CIImage(cvPixelBuffer: pixels)
+                guard let cg = context.createCGImage(image, from: image.extent) else { continue }
+                // Below the barcode: white on a flash, the drawing otherwise.
+                guard let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { continue }
+                let offset = (cg.height * 3 / 4) * cg.bytesPerRow + (cg.width / 2) * (cg.bitsPerPixel / 8)
+                let luma = (Int(bytes[offset]) + Int(bytes[offset + 1]) + Int(bytes[offset + 2])) / 3
+                if luma > 230, let number = ReviewFixtures.frameNumber(in: cg) { measured.flashes.append((number, time)) }
+            }
         }
         // The movie starts in silence: a click on its first sample counts.
         var quiet = Int.max / 2
-        while let sample = sound.copyNextSampleBuffer() {
-            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
-            let start = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-            var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-            _ = values.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
-            for (index, value) in values.enumerated() {
-                if abs(value) > 0.5 {
-                    if quiet > 2_400 { measured.clicks.append(start + Double(index) / 48_000) }
-                    quiet = 0
-                } else {
-                    quiet += 1
+        try await OffPool.run {
+            while let sample = sound.copyNextSampleBuffer() {
+                guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+                let start = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+                _ = values.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+                for (index, value) in values.enumerated() {
+                    if abs(value) > 0.5 {
+                        if quiet > 2_400 { measured.clicks.append(start + Double(index) / 48_000) }
+                        quiet = 0
+                    } else {
+                        quiet += 1
+                    }
                 }
             }
         }

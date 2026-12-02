@@ -159,6 +159,7 @@ struct RetimedRangeStallProbe {
         )
         guard reader.startReading() else { return -1 }
         var frames = 0
+        // off the pool: its callers run it on a thread of its own, left blocked if it stalls
         while let buffer = output.copyNextSampleBuffer() { frames += CMSampleBufferGetNumSamples(buffer) }
         return reader.status == .completed ? Double(frames) / 48_000 : -2
     }

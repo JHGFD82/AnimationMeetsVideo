@@ -89,7 +89,7 @@ struct MomentsProbe {
 
     /// 8-bit RGB of each frame `composed`'s compositor draws from frame
     /// `start` for `count` frames, read in order.
-    static func drawn(_ composed: ComposedTimeline, from start: Int, count: Int) throws -> [[UInt8]] {
+    static func drawn(_ composed: ComposedTimeline, from start: Int, count: Int) async throws -> [[UInt8]] {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -100,8 +100,10 @@ struct MomentsProbe {
         reader.timeRange = CMTimeRange(start: CMTime(value: CMTimeValue(start), timescale: 24), duration: CMTime(value: CMTimeValue(count), timescale: 24))
         #expect(reader.startReading())
         var out: [[UInt8]] = []
-        while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) {
-            out.append(try ViewerAgainstExportProbe.rgb(buffer))
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) {
+                out.append(try ViewerAgainstExportProbe.rgb(buffer))
+            }
         }
         return out
     }
@@ -134,12 +136,12 @@ struct MomentsProbe {
         let t = project.rootTimelineID
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
         let count = (test.at.max() ?? 0) + 1
-        let inOrder = try Self.drawn(composed, from: 0, count: count)
+        let inOrder = try await Self.drawn(composed, from: 0, count: count)
         // The same clip without the effect, for whether it changed anything.
         var plain: [[UInt8]]?
         if ["feedback", "slitScan", "flowSmear", "trails"].contains(test.kind) {
             let without = try Self.project("none", movie: movie)
-            plain = try Self.drawn(try await CompositionExporter.buildComposedTimeline(for: without, timelineID: without.rootTimelineID), from: 0, count: count)
+            plain = try await Self.drawn(try await CompositionExporter.buildComposedTimeline(for: without, timelineID: without.rootTimelineID), from: 0, count: count)
         }
 
         let exported = root.appending(path: "4444.mov")
@@ -162,7 +164,7 @@ struct MomentsProbe {
               + "the timeline \(frames(project.timeline(id: t)?.duration.seconds ?? 0))")
         for frame in test.at {
             let reference = frame < inOrder.count ? inOrder[frame] : nil
-            let seek = try Self.drawn(composed, from: frame, count: 1).first
+            let seek = try await Self.drawn(composed, from: frame, count: 1).first
             var line = "MomentsProbe: \(test.name), frame \(frame):"
             if let plain {
                 line += " against no effect \(Self.describe(reference, frame < plain.count ? plain[frame] : nil));"

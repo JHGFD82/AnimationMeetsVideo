@@ -279,12 +279,14 @@ struct FrameIdentityTests {
             #expect(reader.startReading())
             let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
             var presented: [Int: Double] = [:]
-            while let sample = output.copyNextSampleBuffer() {
-                let time = CMSampleBufferGetPresentationTimeStamp(sample)
-                guard time.isNumeric, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
-                let image = CIImage(cvPixelBuffer: pixels)
-                if let number = context.createCGImage(image, from: image.extent).flatMap(FrameIdentityTests.numbered) {
-                    presented[number] = time.seconds
+            try await OffPool.run {
+                while let sample = output.copyNextSampleBuffer() {
+                    let time = CMSampleBufferGetPresentationTimeStamp(sample)
+                    guard time.isNumeric, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+                    let image = CIImage(cvPixelBuffer: pixels)
+                    if let number = context.createCGImage(image, from: image.extent).flatMap(FrameIdentityTests.numbered) {
+                        presented[number] = time.seconds
+                    }
                 }
             }
             let stamps = (0..<presented.count).compactMap { presented[$0] }
@@ -385,12 +387,14 @@ struct FrameIdentityTests {
         #expect(reader.startReading())
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
         var shown = [Int?](repeating: nil, count: count)
-        while let sample = output.copyNextSampleBuffer() {
-            guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
-            let k = Int((CMSampleBufferGetPresentationTimeStamp(sample).seconds / frame).rounded())
-            guard k < count else { continue }
-            let image = CIImage(cvPixelBuffer: pixels)
-            shown[k] = context.createCGImage(image, from: image.extent).flatMap(numbered)
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer() {
+                guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+                let k = Int((CMSampleBufferGetPresentationTimeStamp(sample).seconds / frame).rounded())
+                guard k < count else { continue }
+                let image = CIImage(cvPixelBuffer: pixels)
+                shown[k] = context.createCGImage(image, from: image.extent).flatMap(numbered)
+            }
         }
         return shown
     }

@@ -211,13 +211,15 @@ enum MatroskaFixture {
         reader.add(output)
         try #require(reader.startReading())
         var video: [Packet] = []
-        while let buffer = output.copyNextSampleBuffer() {
-            guard CMSampleBufferGetNumSamples(buffer) > 0, CMSampleBufferGetDataBuffer(buffer) != nil else { continue }
-            let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[CFString: Any]]
-            let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
-            video.append(Packet(
-                data: try bytes(of: buffer), time: CMSampleBufferGetPresentationTimeStamp(buffer).seconds, isKey: !notSync
-            ))
+        try await OffPool.run {
+            while let buffer = output.copyNextSampleBuffer() {
+                guard CMSampleBufferGetNumSamples(buffer) > 0, CMSampleBufferGetDataBuffer(buffer) != nil else { continue }
+                let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[CFString: Any]]
+                let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
+                video.append(Packet(
+                    data: try bytes(of: buffer), time: CMSampleBufferGetPresentationTimeStamp(buffer).seconds, isKey: !notSync
+                ))
+            }
         }
         try #require(reader.status == .completed, "\(String(describing: reader.error))")
         return (video, avcC)
@@ -271,15 +273,17 @@ enum MatroskaFixture {
         var packets: [Packet] = []
         var time = 0.0
         var priming: Int64 = 0
-        while let buffer = output.copyNextSampleBuffer() {
-            if packets.isEmpty, sound != .flac,
-               let trim = CMGetAttachment(buffer, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil) as? NSDictionary {
-                priming = Int64((CMTimeMakeFromDictionary(trim as CFDictionary).seconds * sampleRate).rounded())
-            }
-            for var packet in try Self.packets(of: buffer) {
-                packet.time = time
-                packets.append(packet)
-                time += Double(sound.length(of: packet.data)) / sampleRate
+        try await OffPool.run {
+            while let buffer = output.copyNextSampleBuffer() {
+                if packets.isEmpty, sound != .flac,
+                   let trim = CMGetAttachment(buffer, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil) as? NSDictionary {
+                    priming = Int64((CMTimeMakeFromDictionary(trim as CFDictionary).seconds * sampleRate).rounded())
+                }
+                for var packet in try Self.packets(of: buffer) {
+                    packet.time = time
+                    packets.append(packet)
+                    time += Double(sound.length(of: packet.data)) / sampleRate
+                }
             }
         }
         try #require(reader.status == .completed, "\(String(describing: reader.error))")
