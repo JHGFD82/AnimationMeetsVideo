@@ -192,17 +192,29 @@ final class Placement {
     }
 
     /// The same footage later in root time by `delay`, and later in the file
-    /// by `fileShift`.
+    /// by `fileShift`, cut where this placement ends: a copy drawn from
+    /// earlier moments is only seen while the clip is. Left to run on by
+    /// its delay, its track outlasted the clip, the composition ran to it,
+    /// and an export with Trails ended in black frames
+    /// (code-review-notes.md, F158). A copy delayed past the clip's end
+    /// has no pieces.
     func shifted(by delay: CMTime = .zero, inFileBy fileShift: CMTime = .zero) -> Placement {
-        Placement(
+        let end = self.end
+        return Placement(
             info: info,
-            pieces: pieces.map { Piece(file: CMTimeRange(start: CMTimeAdd($0.file.start, fileShift), duration: $0.file.duration), at: CMTimeAdd($0.at, delay), duration: $0.duration) },
+            pieces: pieces.compactMap {
+                Piece(file: CMTimeRange(start: CMTimeAdd($0.file.start, fileShift), duration: $0.file.duration), at: CMTimeAdd($0.at, delay), duration: $0.duration)
+                    .ending(by: end)
+            },
             includesVideo: includesVideo, includesAudio: includesAudio
         )
     }
 
     /// The first moment of root time the placement plays from.
     var start: CMTime { pieces.first?.at ?? .zero }
+
+    /// The moment of root time the placement stops playing.
+    var end: CMTime { pieces.last.map { CMTimeAdd($0.at, $0.duration) } ?? .zero }
 }
 
 /// What else is built from a clip's footage besides the clip itself: the
@@ -391,5 +403,23 @@ extension Placement.Piece {
             duration == file.duration ? CMTimeAdd(at, skipped) : CMTimeAdd(at, CMTimeMultiplyByFloat64(skipped, multiplier: ratio)),
             duration == file.duration ? kept.duration : CMTimeMultiplyByFloat64(kept.duration, multiplier: ratio)
         )
+    }
+
+    /// The piece played no later than `end` in root time: itself when it
+    /// ends by then, nil when it starts at or after it, and otherwise its
+    /// start, with the share of its file it plays in the time left. A
+    /// retimed piece reads its file at its own ratio; one so short a share
+    /// would read nothing (a backwards piece reads a moment, not a span)
+    /// keeps its read and shows it for the time left.
+    func ending(by end: CMTime) -> Placement.Piece? {
+        guard at < end else { return nil }
+        let length = CMTimeSubtract(end, at)
+        guard length < duration else { return self }
+        guard duration != file.duration else {
+            return Placement.Piece(file: CMTimeRange(start: file.start, duration: length), at: at, duration: length)
+        }
+        let share = CMTimeMultiplyByFloat64(file.duration, multiplier: length.seconds / duration.seconds)
+        let read = share > .zero ? share : file.duration
+        return Placement.Piece(file: CMTimeRange(start: file.start, duration: read), at: at, duration: length)
     }
 }

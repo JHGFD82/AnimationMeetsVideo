@@ -35,6 +35,10 @@ final class AudioRecorder {
     /// Why this build can't record from inputs, or nil when it can
     /// (`MicrophoneAvailability`); a test sets it.
     @ObservationIgnored var inputsOff: String? = MicrophoneAvailability.current
+    /// Whether macOS lets this build record from inputs, asking the first
+    /// time; a test stands in for it, so it doesn't depend on whether the
+    /// process running it may use the microphone.
+    @ObservationIgnored var microphoneAllowed: () async -> Bool = { await AudioRecorder.askForMicrophone() }
     @ObservationIgnored private var startedAt = ContinuousClock.now
 
     @ObservationIgnored private var capture: AudioCapture?
@@ -50,7 +54,7 @@ final class AudioRecorder {
         guard !isRecording else { return }
         // Before the permission is asked for, which would be in vain.
         if case .input = source, let inputsOff { throw RecordingError.inputsOff(inputsOff) }
-        if case .input = source, !(await Self.microphoneAllowed()) { throw RecordingError.microphoneDenied }
+        if case .input = source, !(await microphoneAllowed()) { throw RecordingError.microphoneDenied }
         let capture = try makeCapture(source)
         let url = FileManager.default.temporaryDirectory.appending(path: "Recording-\(UUID().uuidString).caf")
 
@@ -175,7 +179,7 @@ final class AudioRecorder {
         return destination
     }
 
-    private static func microphoneAllowed() async -> Bool {
+    static func askForMicrophone() async -> Bool {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: true
         case .notDetermined: await AVCaptureDevice.requestAccess(for: .audio)
