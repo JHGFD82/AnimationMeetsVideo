@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F157, F158, F159 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F157, F159 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -207,7 +207,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | `RenderingChecksTests.f153AnSDRClipInAPQTimelineIsConverted` holds it as a known issue | blocking |
 | F157 | Frames an export draws come out shifted when the source is tagged otherwise than the timeline | 7 | rendering | 3 | reproduced (`MomentsProbe`, `TransitionsProbe`) | open | `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
-| F158 | Copies of a clip at earlier moments make the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | open | `RenderingChecksTests.f158AnExportWithTrailsIsAsLongAsItsTimeline` holds it as a known issue | blocking |
 | F159 | Reads of video files can stall for good together in AVFoundation's shared queue | 7 | hang | ? | observed once (a test process: `TransitionsProbe` side by side) | open (question) | | to decide |
 
 ## Open findings: detail and next action
@@ -1067,7 +1066,8 @@ edges) but for a clip drawn over its trails and the Morph, whose colors
 it shifts (F157); a render reused is within the 422's own loss, the same
 in each case. Optical-flow blending at half speed and the Morph hold
 throughout. And the exports with Feedback, Slit-Scan or Trails end with
-8 or 12 black frames past the timeline (F158). Not looked at: these
+8 or 12 black frames past the timeline (F158, since fixed: each copy
+now ends with its clip). Not looked at: these
 effects by eye. Since they never drew in a real build until now, their
 defaults and the recipes built on them (Infinite Tunnel, Melting
 Rainbow, Moiré Breathing) have never been seen; Feedback at its defaults
@@ -1119,9 +1119,13 @@ issues: thirteen tests, 5.7 s.
 After the transitions check, F154's known issue is a test holding the
 export to what ProRes 4444 alone loses, and Matte Wipe, Push, Cube and
 Glitch are held in a real build (outside frames and seeks): fourteen
-tests, 24 s. With F155 fixed, its known issue is a test of three shapes
-(4:3-wide pixels, a DVD's 32:27, and 4:3-wide turned in its track),
-beside one of a viewer copy and Conform: fifteen tests, 26 s.
+tests, 24 s. With F158 fixed, its known issue is a test of seven cases
+(Trails, Echo, Feedback, Slit-Scan, Flow Smear, a half-speed and a
+backwards clip) holding the composition and the export to the
+timeline's length: fourteen tests, 26 s, three known issues. With F155 fixed
+too, its known issue is a test of three shapes (4:3-wide pixels, a
+DVD's 32:27, and 4:3-wide turned in its track), beside one of a
+viewer copy and Conform: fifteen tests, 26 s, two known issues.
 
 
 
@@ -1216,22 +1220,6 @@ Severity 3: an export's drawn frames differ in color from the rest.
 it is drawn or passed through, and tag the export as the timeline; the
 known issue `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`
 becomes the test, with a source tagged 601 beside the untagged one.
-
-**F158 — Copies of a clip at earlier moments make the export longer than
-its timeline, ending in black.** *Expected:* an export as long as its
-timeline. *Observed (measured, `MomentsProbe`):* a 48-frame timeline
-whose clip has Trails (4, two frames apart) exports 56 frames, the last
-8 black; with Feedback at its defaults 56, with Slit-Scan 60. Each copy
-(`CompositionFlattening`, `copy(_:)`) is the clip's placement shifted
-later by its delay and is never cut at the clip's end, so its track
-outlasts the clip and the composition runs to it; no clip covers the
-time after, so it is black, in the viewer past the end too. Echo builds
-its copies the same way, so it should do the same (not measured).
-Severity 3: every export with one of these ends with black frames.
-*Next:* cut each copy at the end of the clip it copies (pieces scaled for
-a retimed clip), or end the composition at the timeline's length; the
-known issue `RenderingChecksTests.f158AnExportWithTrailsIsAsLongAsItsTimeline`
-becomes the test, with Echo's case added.
 
 **F159 — Reads of video files can stall for good together in
 AVFoundation's shared queue.** *Expected:* reads of finished files end.
@@ -1657,6 +1645,7 @@ hold.
 | F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | not a defect (the codec's loss) | `RenderingChecksTests.anExportWithChromaticAberrationLosesOnlyWhatProResDoes` holds the export to ProRes alone | nonblocking |
 | F155 | Footage with pixels that aren't square was drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | fixed | `23c06be2` · fails without (`RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape`, `.nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize`) | blocking |
 | F156 | Feedback, Slit-Scan and Flow Smear drew nothing in a real build | 7 | rendering | 2 | reproduced (`MomentsProbe`) | fixed | `9dc566b2` · fails without (`RenderingChecksTests.anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame`) | blocking |
+| F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -3496,6 +3485,41 @@ about one a frame while copies start. *Verified:*
 `RenderingChecksTests.anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame`
 fails without it for all three; `FrameIdentityTests` passes, run alone;
 the whole suite passes (3,043 tests).
+
+**F158 — *(fixed in `1f1cf701`)* Copies of a clip at earlier moments
+made the export longer than its timeline, ending in black.** *Expected:*
+an export as long as its timeline. *Observed (measured, `MomentsProbe`):*
+a 48-frame timeline whose clip has Trails (4, two frames apart) exported
+56 frames, the last 8 black; with Feedback at its defaults 56, with
+Slit-Scan 60. Each copy (`CompositionFlattening`, `copy(_:)`) was the
+clip's placement shifted later by its delay (`Placement.shifted`) and
+never cut at the clip's end, so its track outlasted the clip and the
+composition ran to it; no clip covered the time after, so it was black,
+in the viewer past the end too. Echo built its copies the same way.
+Severity 3: every export with one of these ended with black frames.
+*Fixed:* `Placement.shifted` cuts each piece where the placement it
+copies ends (`Placement.Piece.ending(by:)`), and a copy delayed past the
+clip has no pieces and no track. A retimed piece cut partway reads its
+share of the file at its own ratio; a backwards piece, which reads one
+moment, keeps that read if its share would round to nothing. The cut was
+preferred to ending the composition at the timeline's length, which
+would have left dead tracks in the composition and in the planner's
+stretches; with the cut, a copy ends on a cut the planner already makes
+(the clip's end), so Trails' 48 frames are 5 stretches, not 9.
+*Verified:* `RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`,
+over Trails, Echo, Feedback, Slit-Scan, Flow Smear, Trails at half speed
+(a copy cut inside a retimed piece) and Echo on a backwards clip at a
+delay of a frame and a half (cut between frames), checks the
+composition's length and the export's; run before the change, every case
+but Flow Smear failed in both (its copy reads ahead and lengthens
+nothing). `MomentsProbe` exports every case at 48 frames, each frame
+after a seek still the frame drawn in order, and the moment effects
+still change frame 6 by the same amounts (means 68.9 and 9.7);
+`FrameIdentityTests` passes, run alone; the whole suite passes (3,049
+tests). Not done: Trails on this fixture leave the frame unchanged
+before and after the fix (the copies are drawn under a clip that fills
+the frame), so a copy's picture being right after the cut is shown by
+the moment effects, not by Trails.
 
 ### Fixed early in the review: detail
 
