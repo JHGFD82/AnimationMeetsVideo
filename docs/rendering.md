@@ -91,6 +91,47 @@ Limits:
   brief hitch. Auto changes size during playback only to step down, and
   never on play.
 
+## Source colors (implemented)
+
+The compositor works on encoded values without color management, in its
+timeline's encoding: Rec. 709, or Rec. 2020 with PQ or HLG. Every frame
+of footage is converted into that encoding first, before anything else
+is done to it (`ColorConform`, `LayeredCompositor`'s `Drawing.picture`),
+so a clip from another color space is drawn as it looks rather than
+with its values read as the timeline's.
+
+- **What a source's colors are.** Those its track is tagged with
+  (primaries: Rec. 709, Rec. 2020, P3, SMPTE C, EBU 3213; transfer:
+  Rec. 709's curve, PQ, HLG, sRGB, linear, a gamma). For an untagged
+  track, those the decoder tags its first frame with, read once per file
+  (`MediaTrackInfo.colors`): an untagged SD file is read as SMPTE C with
+  the 601 matrix. The frames' own tags can't be used: the video
+  composition names the timeline's colors, so an export is tagged as
+  them, and AVFoundation then retags the source frames it hands a custom
+  compositor as those, without converting them.
+- **How.** Each frame is decoded to linear light with its own curve,
+  scaled as the Color kernel scales it (1.0 at reference white: 100% in
+  Rec. 709, 203 nits in PQ, 75% in HLG, after BT.2408), taken to the
+  timeline's primaries by a 3×3 matrix, and encoded with the timeline's
+  curve. So SDR white lands at 203 nits in an HDR timeline. HDR into an
+  SDR timeline keeps everything below 90% of reference white as it is and
+  rolls brighter values off toward white by the largest channel, so hues
+  hold and nothing clips hard; reference white lands at 95%. Colors
+  outside the timeline's gamut are kept as they come out (negative or
+  over 1) and are clipped only where the export encodes them.
+- **Passing through.** A lone clip with nothing done to it passes
+  straight through only when its colors are its timeline's; any other is
+  drawn and converted. On a 10 s 1080p clip, drawing and converting
+  cost no measurable time over passing it through (within run-to-run
+  noise, 0.28 to 0.35 s for the export on an M-series Mac).
+- **Stills** are converted once, when decoded (see
+  [graphic-layers.md](graphic-layers.md)).
+- **The scrub stand-in** (see "Thumbnails while catching up") is matched
+  by Core Graphics, from the colors its thumbnail carries into Rec. 709,
+  when it is drawn.
+- **Not converted:** a nested timeline in another color space than the
+  one it is drawn in, which is drawn as one picture in its own encoding.
+
 ## The viewer's picture (implemented)
 
 One thing draws the viewer's picture, paused or playing: `ViewerDisplay`,

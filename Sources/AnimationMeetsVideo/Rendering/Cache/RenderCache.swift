@@ -21,8 +21,9 @@ struct RenderSegment: Equatable, @unchecked Sendable {
     /// renders stop matching. 5: footage is read a tick late (F91), ramped
     /// times round to the nearest tick (F104), and Blend mixes in nothing
     /// past the trim (F105). 6: a backwards clip shows its own frames,
-    /// from its last included one, not the next shot's (F106).
-    static let formatVersion = 6
+    /// from its last included one, not the next shot's (F106). 7: footage
+    /// is converted from its own colors to its timeline's (F153, F157).
+    static let formatVersion = 7
 }
 
 /// Rendered segments in a package's `Cache/Renders/` folder, one ProRes

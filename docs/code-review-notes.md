@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F157, F159 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F159 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -205,8 +205,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
-| F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | `RenderingChecksTests.f153AnSDRClipInAPQTimelineIsConverted` holds it as a known issue | blocking |
-| F157 | Frames an export draws come out shifted when the source is tagged otherwise than the timeline | 7 | rendering | 3 | reproduced (`MomentsProbe`, `TransitionsProbe`) | open | `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
 | F159 | Reads of video files can stall for good together in AVFoundation's shared queue | 7 | hang | ? | observed once (a test process: `TransitionsProbe` side by side) | open (question) | | to decide |
 
 ## Open findings: detail and next action
@@ -963,8 +961,8 @@ clip's stack taking the timeline's, and the video composition says no
 colors of its own, so an export is tagged by its sources. Within one color
 space that is right (Rec. 709 or PQ in its own timeline, drawn or passed
 through, came back as stored, the export tagged as the timeline); across
-two it isn't: F153 (`ColorConversionProbe`, `COLOR_PROBE=1`). HLG and
-full-range sources not tried.
+two it isn't: F153 (`ColorConversionProbe`, `COLOR_PROBE=1`), since
+fixed with F157. HLG and full-range sources not tried.
 
 *Viewer against export (2026-12-01), measured (`ViewerAgainstExportProbe`,
 `VIEWER_EXPORT=1`):* compared are the compositors' own output buffers,
@@ -1125,7 +1123,10 @@ backwards clip) holding the composition and the export to the
 timeline's length: fourteen tests, 26 s, three known issues. With F155 fixed
 too, its known issue is a test of three shapes (4:3-wide pixels, a
 DVD's 32:27, and 4:3-wide turned in its track), beside one of a
-viewer copy and Conform: fifteen tests, 26 s, two known issues.
+viewer copy and Conform: fifteen tests, 26 s, two known issues. With
+F153 and F157 fixed, theirs are tests too: F153 converted five ways,
+passed through and drawn, and F157 over an untagged and a 601 source;
+fifteen tests, 27 s, no known issues.
 
 
 
@@ -1152,74 +1153,6 @@ encoding barely touches (ProRes 422 HQ or 4444, larger in
 `Cache/Renders/`, to be measured the same way); or reuse renders only in a
 faster draft export. Not yet tried: real footage (D7), and sizes above
 320×180.
-
-**F153 — A clip in another color space than its timeline's is drawn and
-exported wrong.** *Expected (plan, "Color"):* each source's transfer
-function and primaries converted to the timeline's exactly once, and the
-export tagged as its pixels are. *Observed (measured, `ColorConversionProbe`,
-`COLOR_PROBE=1`: a solid movie of white and an orange, written with the
-tags given, read from the compositor's output and from a ProRes 4444
-export of it):* nothing converts a clip from its color space to the
-timeline's. Drawn (at 99% opacity, so not passed through), an SDR Rec.
-709 clip in a Rec. 2020 PQ timeline is handed on as PQ with its SDR
-values, SDR white at 0.994, which as PQ is about 9,000 nits; exported, the
-file is tagged Rec. 709 (its source's), white clips to 1.0 and the orange
-(0.9, 0.45, 0.1) becomes pure red (1, 0, 0). A PQ clip in a Rec. 709
-timeline is handed on as Rec. 709 with its PQ values (white 0.574, a light
-grey); exported, the file is tagged PQ and white falls from 0.58 (203 nits)
-to 0.447 (about 40 nits). Passed through (a lone clip untouched), either
-is exported unconverted under its own tags: right as a picture, but a PQ
-timeline's export is an SDR file and the other way round. An SD clip
-tagged SMPTE-C primaries in a Rec. 709 timeline, drawn and exported, is
-tagged SMPTE-C and shifted (0.922, 0.438, 0.121 for 0.9, 0.45, 0.1). The
-cause: `MediaClip.colorSpace` is read at import but used nowhere in
-drawing (`CompositionFlattening` gives every clip's stack the timeline's
-color space), the compositor reads a clip's values as the timeline's, and
-the video composition names no colors, so `AVAssetExportSession` tags the
-file by its source and converts the compositor's output to that. Setting
-the video composition's colors to the timeline's (tried in the probe,
-`COLOR_CONFORM=1`) didn't help: AVFoundation doesn't conform the sources
-of a custom compositor, and frames passed through were then tagged the
-timeline's with their own values. Severity 3: the export differs from what
-was built, by a lot, whenever SDR and HDR footage meet, which "Conform
-Timeline to Clip" and the clips' detected color spaces suggest is
-expected. *Gate proposed:* blocking. *Next:* the compositor converts each
-clip from its own color space to the timeline's as it decodes it (its
-transfer function and primaries; SDR white placed at BT.2408's 203 nits in
-PQ and HLG, HDR tone-mapped into SDR), passthrough only for a clip in the
-timeline's own space, and the video composition names the timeline's
-colors so the export is tagged as the timeline; with a test that fails
-without it (the probe's cases as expectations). HLG, full-range sources and
-Display P3 stills against video not tried.
-
-**F157 — Frames an export draws come out shifted when the source is
-tagged otherwise than the timeline.** *Expected (plan, "Effects that
-read other moments", "Color"):* an export's frames all in the timeline's
-color space. *Observed (measured, `MomentsProbe`, then
-`TransitionsProbe`'s `f157AgainstTheCodecAlone`):* the outlines movie,
-opaque and filling the frame, with Trails (4, two frames apart): at
-frame 6, where copies exist, the ProRes 4444 export is its compositor's
-frame shifted by red −4.2, green −2.3 and blue +2.7 levels on average
-(mean 3.3, 30% of values over 4), where at frame 0 (no copy yet) and
-without trails it is within the codec's 0.7; a Morph across a cut of
-the same movie shifts the same way. Not the trails nor the Morph: the
-movie (H.264, 320×180, as the fixtures write it) carries no color tags,
-so it is read as SD (SMPTE C primaries, 601 matrix), in a Rec. 709
-timeline. A stretch passed straight through keeps the source's frames
-and the export file takes their tags; the frames the compositor draws
-are tagged Rec. 709 and come out shifted in that file. The same movie
-tagged Rec. 709 exports within the codec (means 0.87 with the trails and
-0.81 with the Morph, the file and every frame Rec. 709), and the
-compositor leaves no pixel translucent. Why `TransitionsProbe`'s
-exports of the same untagged movies, where the first frame is drawn,
-don't shift is not established. F153's family (a clip in another color
-space than its timeline's isn't conformed), here in SDR: untagged files,
-and SD sources tagged 601 such as D7's DVD rips, in a Rec. 709 timeline.
-Severity 3: an export's drawn frames differ in color from the rest.
-*Next:* with F153, conform each source to the timeline's space before
-it is drawn or passed through, and tag the export as the timeline; the
-known issue `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`
-becomes the test, with a source tagged 601 beside the untagged one.
 
 **F159 — Reads of video files can stall for good together in
 AVFoundation's shared queue.** *Expected:* reads of finished files end.
@@ -1642,9 +1575,11 @@ hold.
 | F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | fixed | `bd8547a1` · fails without (`RunnerHangProbe`: the old runner still going at 90 s, no test in its log) | nonblocking |
 | F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | fixed (residual: a sleep past the hook's timeout, F151) | `9ad8a96b`, `576b084e`, `2748845e` · tried by hand (`RunnerHangProbe` past a 60 s deadline, TERM and KILL to the hook, a normal pass) | nonblocking |
 | F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | not actionable (the owner, 2026-12-01: no longer an issue; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
+| F153 | A clip in another color space than its timeline's was drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | fixed | `da021c13` · fails without (`RenderingChecksTests.f153AClipIsConvertedToItsTimelinesColors`) | blocking |
 | F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | not a defect (the codec's loss) | `RenderingChecksTests.anExportWithChromaticAberrationLosesOnlyWhatProResDoes` holds the export to ProRes alone | nonblocking |
 | F155 | Footage with pixels that aren't square was drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | fixed | `23c06be2` · fails without (`RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape`, `.nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize`) | blocking |
 | F156 | Feedback, Slit-Scan and Flow Smear drew nothing in a real build | 7 | rendering | 2 | reproduced (`MomentsProbe`) | fixed | `9dc566b2` · fails without (`RenderingChecksTests.anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame`) | blocking |
+| F157 | Frames an export drew came out shifted when the source was tagged otherwise than the timeline | 7 | rendering | 3 | reproduced (`MomentsProbe`, `TransitionsProbe`) | fixed | `da021c13`, with F153 · fails without (`RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`) | nonblocking |
 | F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
 
 ### Phase 1
@@ -3379,6 +3314,78 @@ timeout still lets Claude Code's timer fire first on waking.
 *Closed (the owner, 2026-12-01):* no longer an issue.
 
 ### Phase 7
+
+**F153 — *(fixed in `da021c13`, with F157)* A clip in another color space
+than its timeline's was drawn and exported wrong.** *Expected (plan,
+"Color"):* each source's transfer function and primaries converted to the
+timeline's exactly once, and the export tagged as its pixels are.
+*Observed (measured, `ColorConversionProbe`, `COLOR_PROBE=1`):* nothing
+converted a clip from its color space to the timeline's. Drawn, an SDR
+Rec. 709 clip in a Rec. 2020 PQ timeline was handed on with its SDR
+values, SDR white at 0.994, about 9,000 nits as PQ; exported, the file was
+tagged Rec. 709 (its source's), white clipped to 1.0 and the orange (0.9,
+0.45, 0.1) became pure red. A PQ clip in a Rec. 709 timeline came out a
+light grey (0.574). Passed through, either was exported unconverted under
+its own tags; an SD clip tagged SMPTE C in a Rec. 709 timeline, drawn and
+exported, was tagged SMPTE C and shifted. `MediaClip.colorSpace` was used
+nowhere in drawing, the compositor read a clip's values as the
+timeline's, and the video composition named no colors. Severity 3, gate
+proposed blocking. *Fixed:* every frame of footage is converted as the
+compositor reads it (`ColorConform`, `Drawing.picture`): decoded with its
+own curve to linear light in the Color kernel's scale (1.0 at reference
+white: 100% in Rec. 709, 203 nits in PQ, 75% in HLG), taken to the
+timeline's primaries by a 3×3 matrix worked out from the chromaticities,
+and encoded with the timeline's curve, so SDR white lands at 203 nits in
+PQ (BT.2408). HDR into SDR keeps values below 90% of reference white and
+rolls brighter ones off toward 1 by the largest channel, so hues hold and
+nothing clips hard; reference white lands at 95% (chosen as the simplest
+curve that keeps white near white and leaves highlights room). A source's
+colors are its track's tags, or for an untagged track the tags the
+decoder puts on its first frame, read once per file on a queue of its own
+(a read blocks its thread, F159): an untagged SD file is SMPTE C with the
+601 matrix, as the decoder takes it. The frames' own tags couldn't be
+used: with the video composition naming the timeline's colors, which it
+now does so the export is tagged as the timeline, AVFoundation retags the
+frames it hands a custom compositor as those without converting them
+(measured; this is also why `COLOR_CONFORM=1` once seemed to do nothing).
+A clip passes through only when its colors are its timeline's; on a 10 s
+1080p clip, drawing and converting it cost no measurable export time over
+passing it through (0.28 to 0.35 s either way, within run-to-run noise).
+The render cache's format version is 7, so renders made unconverted
+aren't reused. Described in `docs/rendering.md`, "Source colors".
+*Verified:* `RenderingChecksTests.f153AClipIsConvertedToItsTimelinesColors`
+over SDR in PQ, PQ in Rec. 709, SMPTE C in Rec. 709 and the two
+same-space cases, passed through and drawn, against conversions worked
+out apart from the app (SDR white 0.5807 in PQ, PQ white 0.9741 in Rec.
+709), with the export's tags and values; run before the change, every
+converted case failed in its values and its export's tags.
+`ColorConversionProbe` now gives SDR white 0.581 in PQ, PQ white 0.974 in
+Rec. 709, and passed-through and drawn frames that agree.
+`FrameIdentityTests` passes, run alone; the whole suite passes (3,050
+tests). The shared gray test movies (`writeMovie`) are now tagged Rec.
+709: untagged at 128×72 they read as SD and were no longer passed
+through, which two passthrough tests rely on. *Not covered:* HLG and
+full-range sources, Display P3 stills beside video, and a nested timeline
+in another color space than the one it is drawn in, which is drawn as one
+picture in its own encoding.
+
+**F157 — *(fixed in `da021c13`, with F153)* Frames an export drew came out
+shifted when the source was tagged otherwise than the timeline.**
+*Observed (measured, `MomentsProbe`, then `TransitionsProbe`'s
+`f157AgainstTheCodecAlone`):* the outlines movie (untagged H.264, read as
+SD: SMPTE C, 601) with Trails in a Rec. 709 timeline: at frame 6 the
+ProRes 4444 export was its compositor's frame shifted by red −4.2, green
+−2.3 and blue +2.7 levels on average, a Morph across a cut the same; the
+movie tagged Rec. 709 was within the codec. A stretch passed straight
+through kept the source's frames and the export file took their tags; the
+frames the compositor drew were tagged Rec. 709 and came out shifted in
+that file. Severity 3. *Fixed* by F153's change: the source is converted
+to the timeline's colors whether it is passed through or drawn (an
+untagged SD source is now drawn, since its colors aren't the timeline's),
+and the export is tagged as the timeline. *Verified:*
+`RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`,
+over the untagged movie and the same tagged 601, at frames 0 and 6,
+within the codec (mean under 1.5 levels); both failed before the change.
 
 **F154 — *(closed: the codec's loss, not a defect)* With some package effects, an export differs from what its own
 compositor draws and the viewer shows.** *Expected (plan, "Viewer against
