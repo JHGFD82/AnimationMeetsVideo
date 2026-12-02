@@ -202,7 +202,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
-| F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
+| F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 
 ## Open findings: detail and next action
@@ -857,9 +857,39 @@ and not the file's or the app's. Once moving, the sound is whole.
 Severity 4: pressing play over such a clip, the viewer seems not to
 respond for up to some 3 s. Not tried in the running app, whose own
 start (`ViewerPipeline`'s swap and preroll) may hide or add to it.
-*Next:* time play's start in the running app over a clip changing pitch
-at 4×, 16× and 32×; if it shows, try prerolling the item, or reading
-such a clip's sound from a copy already retimed.
+*Measured through the app's player (2026-12-02,
+`PitchPlaybackStartProbe`, `PITCH_START_PROBE=1`):* a timeline of one
+tone clip loaded into a `PlaybackModel` through `swap`, as the viewer
+loads it, and played as Space plays it (`togglePlayback`), after a 2 s
+rest (its preroll done) or at once; three runs, within 0.1 s of each
+other. The clock first moved after 0.29 s at 1× (0.38 s after a rest),
+0.43 to 0.50 s at 4×, 0.95 to 1.02 s at 16× and 1.63 to 1.71 s at 32×
+changing pitch, against 0.37 s at 32× keeping it: about half the bare
+player's delay, the app's preroll helping, but past half a second from
+about 8×. Resting first doesn't help (slightly slower), and prerolling
+at the rate about to be played is what the app does already (1). The
+player's own settings changed nothing at 32× (waiting to minimize
+stalling, a forward buffer of 0.1 s, the algorithm set on the item too:
+1.62 s each). *Cause:* the taps. Through a bare player with the viewer's
+composition at 32×, no tap started in 0.69 s and the app's taps in
+1.70 s; a tap that only passes its sound on did the same as the app's
+after the time-pitch stage (1.61 s, `PostEffects`) and the same as no
+tap before it (0.68 s, `PreEffects`). After that stage a tap costs about
+0.04 s for each times the speed (0.41 s at 4×, 0.57 s at 8×, 0.93 s at
+16×), without one 0.29 to 0.46 s up to 16×. So it is AVFoundation's,
+with a tap after Varispeed, and the app's taps must be there: they apply
+volume, effects and metering in timeline time, which before the stage
+they would not be in (an equalizer before Varispeed would be shifted
+with the pitch). The tap that measures it is
+`PitchPlaybackStartProbe.aTapAfterVarispeedHoldsPlayBack`. *Remedy, not
+built:* such a clip's sound played from a copy retimed offline (its
+pitch changed with its speed), so no Varispeed runs; but a copy depends
+on the clip's speed and range, so a speed change would write one before
+the viewer could play it (seconds on a long clip), and the export would
+use the copies too to sound the same. *Decided (the owner, 2026-12-02):*
+left as it is, under half a second up to about 4×, where changing pitch
+is mostly used; the copy is the remedy if it matters later. Not timed on
+screen in the running app (the owner's page).
 
 ### Phase 7
 
