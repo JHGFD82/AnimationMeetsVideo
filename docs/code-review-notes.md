@@ -199,7 +199,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
 | F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
-| F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | code-verified | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
@@ -625,25 +624,6 @@ allocation and says so, with a test that it does.
 
 ### Phase 6
 
-**F129 — The mix's render path allocates on the audio thread.**
-*Expected (plan, "Real-time audio"):* the taps, `AudioEffectUnit` and
-`EqualizerFilter` don't allocate, lock or call into Swift concurrency
-on the render thread. *Observed (read):* each buffer builds a Swift
-array of channels (`AudioLevelTap.swift:401–409`,
-`EqualizerFilter.swift:77–86`), works out the equalizer's settings
-and their sections from its controls (`Equalizer.settings(of:at:)`,
-`appendSections`), and reads Audio Unit controls through
-`values(at:)`, which returns an array; filter state is made again when
-bands change. `MixCurves` takes an `OSAllocatedUnfairLock` for a copy
-of three dictionary references, short and priority-donating, so that
-part stands. `MixTimeMap`'s comment says nothing is allocated there,
-which is true of it alone. Severity 4: under load, a dropout in
-playback, not a wrong result; export reads the mix off the real-time
-thread. *Next (phase 9):* measure allocations on the audio thread
-while a heavy equalized project plays (Allocations, filtered by
-thread), then keep the channels in fixed storage and work settings out
-when the curves change (`MixCurves.replace`), not per buffer.
-
 **F131 — AudioToolbox crashes when a tap's process callback overruns.**
 *Observed (reproduced once):* the Thread Sanitizer run over the
 playback, rendering, analysis and export suites stopped on a SEGV, a
@@ -799,7 +779,7 @@ and 5.5%. Beside 14 busy processes (load average up to 35), 15.4% and
 took 100.2% of its buffer's length (the longest call 3.6 ms; small
 buffers, a busy machine): under load the share is not small. Memory
 pressure, other machines and other macOS versions untried; F129's
-allocations on the audio thread are still there.
+allocations on the audio thread were still there (since fixed).
 
 *The sanitizer's crashes told apart (2026-12-01):* `TapOverrunRepro`
 under the Thread Sanitizer, two tracks: with no hold it read whole, 3
@@ -1525,6 +1505,7 @@ hold.
 | F126 | A beat timing test failed now and then | 1 | test harness | 5 | reproduced | fixed (its material made fixed) | `a6f8bae0` · 200 separate runs on seed 1 pass, 280 in all | nonblocking |
 | F127 | A backup cut off leaves a hidden copy of the media | 4 | performance | 4 | reproduced | fixed | `34b7fcab` · fails without | nonblocking |
 | F128 | Sound read before a file swap kept after it | 6 | correctness | 3 | code-verified | fixed | `e4806d20`, `33226c20` (thumbnails) · fails without (the guard) | nonblocking |
+| F129 | The mix's render path allocates on the audio thread | 6 | performance | 4 | reproduced (`AudioThreadAllocationTests`: about 34 allocations a buffer in a release build) | fixed (residual: short unfair locks for the curves and the meter) | `e603454a` · fails without (`AudioThreadAllocationTests`) | nonblocking |
 | F130 | Graph panels' key monitor and click observers never removed | 6 | performance | 5 | reproduced | fixed | `07d1d8dc` · fails without (the monitor) | nonblocking |
 | F132 | A closed project's analysis and renders run on, unlocked | 6 | data safety | 3 | reproduced | fixed | `7075fa0a` · fails without (analysis); test (renders' mechanism) | blocking |
 | F133 | A take recording when its project closes or the app quits is left in the temporary folder | 6 | data safety | 1 | code-verified | fixed | `8e6e1f1d` · test (the registry), not tried on screen | blocking |
@@ -3331,6 +3312,81 @@ sleep moves `kern.sleeptime`. What is left is accepted: the restart
 keeps a run's result honest, but a sleep ending past the hook's 1800 s
 timeout still lets Claude Code's timer fire first on waking.
 *Closed (the owner, 2026-12-01):* no longer an issue.
+
+**F129 — *(fixed in `e603454a`)* The mix's render path allocates on the audio thread.**
+*Expected (plan, "Real-time audio"):* the taps, `AudioEffectUnit` and
+`EqualizerFilter` don't allocate, lock or call into Swift concurrency
+on the render thread. *Observed (read):* each buffer builds a Swift
+array of channels (`AudioLevelTap.swift:401–409`,
+`EqualizerFilter.swift:77–86`), works out the equalizer's settings
+and their sections from its controls (`Equalizer.settings(of:at:)`,
+`appendSections`), and reads Audio Unit controls through
+`values(at:)`, which returns an array; filter state is made again when
+bands change. `MixCurves` takes an `OSAllocatedUnfairLock` for a copy
+of three dictionary references, short and priority-donating, so that
+part stands. `MixTimeMap`'s comment says nothing is allocated there,
+which is true of it alone. Severity 4: under load, a dropout in
+playback, not a wrong result; export reads the mix off the real-time
+thread. *Next (phase 9):* measure allocations on the audio thread
+while a heavy equalized project plays (Allocations, filtered by
+thread), then keep the channels in fixed storage and work settings out
+when the curves change (`MixCurves.replace`), not per buffer.
+*Measured (2026-12-02, `AudioThreadAllocationTests`):* libmalloc's
+`malloc_logger` hook, with the taps marking each thread while it runs
+the app's own mixing (`AudioTapFaults.markMixing`, leaving out
+MediaToolbox's getting of the source audio), counted what an offline
+read of two tones allocated, each clip through an EQ sweeping a bell and
+a shelf with a band switched on halfway, a compressor with its threshold
+keyframed, a limiter and voice isolation, metered as the viewer meters:
+about 360 buffers. In a release build, 12,350 allocations, about 34 a
+buffer: most in `EqualizerFilter.process` (the settings glided every 32
+frames, each a new array), then `Equalizer.settings(of:at:)` at each
+buffer's start and end (the controls' values, the bands, their sort),
+the tap's array of channels, each Audio Unit control's keyframed value
+(`AnimatedValue.value(at:)` interpolating a new `ComponentValue`), and
+`EqualizerSpectrum.shared` made the first time a buffer read it. In a
+debug build, 1,056,149: unspecialized, the standard library's iterators
+allocate, so every `for … in` over a range did, per sample in the
+filters. Lock waits weren't measured. *Fixed:* the curves are compiled
+off the audio thread whenever `MixCurves` is made or replaced
+(`MixCurves.Compiled`, `Export/SoundCurves.swift`): each volume and pan,
+and each sound effect control, as a `ScalarCurve` (one component's
+keyframes in a flat array, read by a search of its own, giving what
+`AnimatedValue.value(at:)` gives: `SoundCurvesTests` checks 200 random
+keyframed values with eases, holds and missing components), each EQ as
+an `EqualizerPlan` (which `Equalizer.settings(of:at:)` now reads too, so
+the graph and the sound agree), each Audio Unit's controls as a table of
+parameters (`AudioEffectUnit.parameters(of:)`), clamped through a
+`ControlClamp` looked up once, not the effect registry. A buffer reads
+the compiled set once, through one short lock where it took one for each
+stage's gains, and looks its effects up by ID. The epoch holds room for
+the channels and both K-weighting filters; `EqualizerFilter` holds its
+settings, sections and their state at their largest, made with it; the
+audio thread's loops are `while` loops. After a first read (the Swift
+runtime filling its caches of types and conformances the first time
+each is used), a second counted 2 allocations, debug and release alike:
+one Audio Unit's own first render inside `AudioUnitRender`, and the
+runtime's state for a new thread's first checked access (each offline
+read runs on a new thread; a player's audio thread makes it once). The
+test allows those two kinds, at most one first render a unit, and fails
+on any other; before the fix it failed with 1,055,900. Its hook checks
+itself: an allocation made on purpose as counting starts must be counted
+(a release build had optimized away the first such probe), so a macOS
+that stopped calling `malloc_logger` fails the test rather than passing
+it. *Timing (`TapTimingProbe`, release, run alone):* no worse within
+its noise. The heavy project (eight layers with every sound effect)
+playing took at most 8.6%, 8.3% and 6.0% of a buffer's length before,
+10.2%, 6.8% and 11.2% after; offline 6.8%, 6.9% and 6.9% before, 7.1%,
+6.7% and 8.6% after; voice isolation's own unit is most of it (alone,
+14% to 18% either way), and each effect alone was the same or less
+(the EQ offline 2.8% before, 0.2% after). *Left as they are:* the
+compiled curves and the meter (`MixLevelMeter.record`) are reached
+through `OSAllocatedUnfairLock`s, and the EQ's spectrum through one
+while a graph shows it: short, priority-donating, and held elsewhere only
+to copy or read a few values. A set of curves replaced while a buffer
+holds it is let go of on the audio thread, freeing it there, once per
+edit at most.
+
 
 ### Phase 7
 

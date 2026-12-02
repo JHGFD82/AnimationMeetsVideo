@@ -141,7 +141,11 @@ the layer's volume and pan, then those of the nested clips and layers it
 sits in. A clip with an enabled sound effect has its sound on a track of its
 own, as one with a volume or pan does. Settings are read from `MixCurves`
 as each buffer plays, at the buffer's start, so edits and keyframes are
-heard without a rebuild; which effects a track runs is part of
+heard without a rebuild. The store compiles them when it is made or
+replaced, off the audio thread, into what a buffer reads without
+allocating (`MixCurves.Compiled`: each curve's keyframes flat, each
+effect's controls as a plan, `Export/SoundCurves.swift`), so a buffer
+allocates nothing (F129, held by `AudioThreadAllocationTests`); which effects a track runs is part of
 `CompositionKey`, so adding, removing, reordering, switching on or off
 rebuilds the player. A jump in time (a seek or a loop) resets the units,
 so a compressor doesn't carry what it heard before. A jump is a buffer
@@ -233,7 +237,8 @@ the clips and layers they sit in. A clip with a volume or pan of its own
 has its sound on a composition track of its own.
 
 The curves themselves live in a shared store (`MixCurves`) that the
-editor replaces whenever a volume or pan changes. The taps read it as they
+editor replaces whenever a volume or pan changes, compiled then for the
+audio thread (see Sound effects). The taps read it as they
 play, so an edit is heard at once: levels are left out of `CompositionKey`
 and don't rebuild the player. Only whether a clip has a volume or pan of
 its own is kept in the key, since that gives it a track of its own. Export
