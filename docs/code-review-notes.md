@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154). Next: precision and preview quality, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153, F154 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale). Next: geometry, line art and the effect packages, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7) | F152, F153, F154 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -980,6 +980,30 @@ differently for each. Not a frame early or late (a frame's shift makes
 either far worse). But the export file doesn't always hold to its own
 compositor: F154. HDR on an EDR display against the intent is the owner's
 to look at.
+
+*Precision (2026-12-01), read and measured (`PrecisionProbe`,
+`PRECISION_PROBE=1`):* the compositor's Core Image context sets no
+working format, so works in half floats on Metal, and its buffers, kept
+pictures and stills are half floats; 8 bits is used only where it is
+displayed or deliberate (the SDR viewer, Vision's input for optical flow,
+the scrub stand-in, effect thumbnails, the blank frame, viewer copies of
+8-bit footage). A ramp from 0.40 to 0.44 across 320 pixels, ProRes 4444
+written from half floats, drawn at 99%: 163 levels along a row at 12-bit
+resolution decoded, 161 from the export's compositor, 160 in a ProRes 4444
+export and 157 in a 422 one, each step at most 2 of 4,095; the SDR viewer,
+12 levels in steps of one 8-bit level, as documented. No banding added on
+the way to an export.
+*Preview quality (2026-12-01), read and measured (`PreviewScaleProbe`,
+`PREVIEW_SCALE=1`):* each of the 38 effect packages with controls in
+pixels takes the preview's `scale` with them, in its arguments, its
+filters' parameters or its kernel (read; Cells, Fractal Noise, Grain and
+Interference divide the coordinate by it). Drawn at Full and at Half, the
+Full frame shrunk by 2×2 averages: no effect, mean 0.01 levels; Glow 1.5,
+Gaussian Blur 2.1, Pixelate 5.1, Halftone 18, the last from where its dots
+fall, not their size (57 crossings along a row at Full, 56 at Half, where
+an unscaled pattern would make about twice as many). The built-in effects
+in pixels (strokes, text, masks) not measured.
+
 
 
 
