@@ -176,6 +176,7 @@ import Testing
         for delivers in [false, true] {
             let recorder = AudioRecorder()
             recorder.makeCapture = { _ in StandInCapture(delivers: delivers) }
+            recorder.microphoneAllowed = { true }
             try await recorder.start(.input(uid: nil), player: AVPlayer(), from: .zero, playing: false)
             #expect(!recorder.hearsNothing)
             try await Task.sleep(for: AudioRecorder.silenceNotice + .milliseconds(400))
