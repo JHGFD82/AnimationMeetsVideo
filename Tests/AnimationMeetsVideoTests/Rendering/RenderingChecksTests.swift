@@ -10,7 +10,8 @@ import Testing
 /// once it is fixed so its test is turned into one that holds the fix. The
 /// gated probes beside these (`PrecisionProbe`, `PreviewScaleProbe`,
 /// `GeometryProbe`, `LineArtProbe`, `ViewerAgainstExportProbe`,
-/// `ColorConversionProbe`) print the full measurements.
+/// `ColorConversionProbe`, `MomentsProbe`, `TransitionsProbe`) print the
+/// full measurements.
 @Suite struct RenderingChecksTests {
     private static func folder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-rendering-checks-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -121,6 +122,56 @@ import Testing
         #expect(found.mean < 2 && found.largest < 32, "mean \(found.mean), largest \(found.largest) levels")
     }
 
+    /// With Chromatic Aberration's fringes, the export loses what ProRes
+    /// 4444 alone loses on its compositor's frames, no more: measured
+    /// largest 104 against the codec's own 100 (F154, closed: the
+    /// difference was the codec's, not the export pass's).
+    @Test @MainActor func anExportWithChromaticAberrationLosesOnlyWhatProResDoes() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try await Self.stackedProject(in: root, effect: .chromaticAberration)
+        let t = project.rootTimelineID
+        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let export = Self.largestDifference(try await ViewerAgainstExportProbe.decoded(exported), reference)
+        let codec = Self.largestDifference(try await TransitionsProbe.throughProRes(reference, at: root.appending(path: "codec.mov")), reference)
+        #expect(export.largest <= codec.largest + 12, "the export's largest \(export.largest) levels, ProRes alone \(codec.largest)")
+    }
+
+    // MARK: Transitions
+
+    /// Two-picture transitions of four categories in a real build, at the
+    /// timeline's start, across a joined cut and at its end
+    /// (`TransitionsProbe`): the frames outside them are the timeline's
+    /// without them, a frame drawn alone after a seek is the frame drawn in
+    /// playback order, and the timeline keeps its length. Measured for all
+    /// 25 kinds: both 0.
+    @Test(arguments: [TransitionKind.matteWipe, .push, .cube, .glitch])
+    @MainActor func aTransitionChangesOnlyItsOwnFramesAndASeekDrawsItTheSame(_ kind: TransitionKind) async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (outlines, disc) = try await TransitionsProbe.movies(in: root)
+        let project = try TransitionsProbe.project(kind, outlines: outlines, disc: disc)
+        let plainProject = try TransitionsProbe.project(nil, outlines: outlines, disc: disc)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        let length = TransitionsProbe.length
+        #expect(Int((composed.composition.duration.seconds * 24).rounded()) == length)
+        let inOrder = try MomentsProbe.drawn(composed, from: 0, count: length)
+        let plain = try MomentsProbe.drawn(
+            try await CompositionExporter.buildComposedTimeline(for: plainProject, timelineID: plainProject.rootTimelineID), from: 0, count: length
+        )
+        try #require(inOrder.count == length && plain.count == length)
+        let inside = Set(TransitionsProbe.spans.flatMap { $0.start..<$0.end })
+        for frame in 0..<length where !inside.contains(frame) {
+            #expect(MomentsProbe.difference(inOrder[frame], plain[frame]).largest == 0, "frame \(frame)")
+        }
+        for frame in [0, 4, 7, 8, 19, 20, 24, 27, 28, 40, 44, 47] {
+            let alone = try #require(try MomentsProbe.drawn(composed, from: frame, count: 1).first)
+            #expect(MomentsProbe.difference(alone, inOrder[frame]).largest == 0, "frame \(frame)")
+        }
+    }
+
     /// The outlines movie at half opacity, with `effect`, over the gradient.
     @MainActor
     private static func stackedProject(in root: URL, effect: EffectKind?) async throws -> EditingProject {
@@ -185,21 +236,6 @@ import Testing
         }
     }
 
-    /// F154: with Chromatic Aberration, the export differs from its own
-    /// compositor by up to 104 levels, where without an effect it is within 9.
-    @Test @MainActor func f154AnExportWithChromaticAberrationIsWhatItsCompositorDraws() async throws {
-        let root = try Self.folder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let project = try await Self.stackedProject(in: root, effect: .chromaticAberration)
-        let t = project.rootTimelineID
-        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
-        let exported = root.appending(path: "4444.mov")
-        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
-        let found = Self.largestDifference(try await ViewerAgainstExportProbe.decoded(exported), reference)
-        withKnownIssue("F154: with some package effects, an export differs from its own compositor") {
-            #expect(found.largest <= 12, "largest \(found.largest) levels")
-        }
-    }
 
     /// F155: pixels 4:3 wide are drawn square, the block coming out 1.00
     /// wide for each high where it is 1.33.
@@ -210,10 +246,12 @@ import Testing
         }
     }
 
-    /// F157: where an opaque clip is drawn over its trails, the export
-    /// shifts its colors (red −4.2, green −2.3, blue +2.7 levels on average,
-    /// a mean of 3.3) from what its compositor draws, where the same clip
-    /// without trails is within the codec's 0.7.
+    /// F157: an untagged SD-sized source (read as SMPTE C, 601) in a Rec.
+    /// 709 timeline: the export file takes the source's tags, which the
+    /// frames passed through keep, so the frames the compositor draws, here
+    /// those with trails, come out shifted (red −4.2, green −2.3, blue +2.7
+    /// levels on average, a mean of 3.3), where the same movie tagged Rec.
+    /// 709 is within the codec's 0.9.
     @Test @MainActor func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -225,7 +263,7 @@ import Testing
         let frames = try await ViewerAgainstExportProbe.decoded(exported)
         try #require(reference.count == 7 && frames.count > 6)
         let found = MomentsProbe.difference(frames[6], reference[6])
-        withKnownIssue("F157: an export shifts the colors of a clip drawn over its trails or in a Morph") {
+        withKnownIssue("F157: frames drawn in an export whose source is tagged otherwise than its timeline come out shifted") {
             #expect(found.mean < 1.5, "mean \(found.mean), by channel \(found.signed)")
         }
     }
