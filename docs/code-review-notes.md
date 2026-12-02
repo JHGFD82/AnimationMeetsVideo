@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F159 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' can, F160). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F160 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -205,7 +205,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
-| F159 | Reads of video files can stall for good together in AVFoundation's shared queue | 7 | hang | ? | observed once (a test process: `TransitionsProbe` side by side) | open (question) | | to decide |
+| F160 | Tests read video on the cooperative pool, so parallel tests can fill it and stall a run on a Mac with 8 cores | 7 | test infrastructure | 4 | inferred (F159's measurement, the run's width of 8) | open | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -1154,31 +1154,27 @@ encoding barely touches (ProRes 422 HQ or 4444, larger in
 faster draft export. Not yet tried: real footage (D7), and sizes above
 320×180.
 
-**F159 — Reads of video files can stall for good together in
-AVFoundation's shared queue.** *Expected:* reads of finished files end.
-*Observed (once, 2026-12-02, `TransitionsProbe` with its 25 cases run
-side by side, before it was serialized):* the test process sat at 0% CPU
-for over an hour. Its sample: 14 threads of Swift's cooperative pool,
-one for each case running, blocked in `-[AVAssetReaderTrackOutput
-copyNextSampleBuffer]` (waiting in `FigSemaphoreWaitRelative`), each
-reading back the ProRes 4444 export it had just written; and the
-process-wide serial queue `com.apple.coremedia.boss.makedataready.shared`
-stuck in `CMSampleBufferMakeDataReady` → `FigReadSchedulerExpediteRequest`
-→ `dispatch_group_wait`, which every read waits behind. Run one at a
-time, the same reads never stalled. Not established: how many reads at
-once it takes, whether it needs the cooperative pool's threads all
-blocked (14 is about its width on this Mac, and F145's mix reads hung
-when 21 cases held it, `MixReadingTests`), and whether it needs files
-just written. The app reads video in several places at once (the
-viewer's player, the scrub cache's reader, background renders, exports,
-viewer copies, analysis), some of them blocking on a thread, so it is
-open whether it can stall the same way; if it can, playback, renders and
-export would all stop with nothing on screen saying why. Severity: not
-set until it is reproduced. *Gate proposed:* none yet. *Next:* a probe
-with N readers of finished files, on the cooperative pool and on
-threads of their own, raising N to where it stalls; then whether the
-app's reads ever run that many at once, and if so read off the pool
-(as `MixReadingTests` does) or cap them.
+**F160 — Tests read video on the cooperative pool, so parallel tests can
+fill it and stall a run on a Mac with 8 cores.** *Expected:* a test run
+ends, whatever the Mac. *Inferred, from F159's measurement:* reads of
+video stall for good once every thread of Swift's cooperative pool is
+blocked, and the pool has one thread per core: 8 on the smallest Mac
+supported (D2). The runner runs up to 8 tests at once
+(`--experimental-maximum-parallelization-width 8`), and the always-on
+suites' helpers read on the pool: `TransitionsProbe.decoded`,
+`ViewerAgainstExportProbe.decoded`, `MomentsProbe`, `GeometryProbe`,
+`ColorConversionProbe`, `PrecisionProbe`, `LineArtProbe`,
+`PreviewScaleProbe`, the Matroska and Opus fixtures, `EndToEndSyncTests`
+and others (about 20 files read with `copyNextSampleBuffer` in an `async`
+context). Eight of them reading at once on an 8-core Mac (or a CI runner
+with fewer cores) would hang the run, which the runner would then sample
+and stop as a stall. Not seen: this Mac's pool is 14 wide. Severity 4:
+tests only, and the runner stops the run rather than let a commit through.
+*Next:* a shared test helper that reads through `SampleReading.run`, or a
+`DispatchQueue`, as `AudioMixSupport` and `ExportReachTests` already do,
+used by every test that reads video; with a check (the commit hook's,
+beside its `Task.sleep` check) that refuses a new `copyNextSampleBuffer`
+in a test outside it.
 
 ## Decisions for the owner
 
@@ -1581,6 +1577,7 @@ hold.
 | F156 | Feedback, Slit-Scan and Flow Smear drew nothing in a real build | 7 | rendering | 2 | reproduced (`MomentsProbe`) | fixed | `9dc566b2` · fails without (`RenderingChecksTests.anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame`) | blocking |
 | F157 | Frames an export drew came out shifted when the source was tagged otherwise than the timeline | 7 | rendering | 3 | reproduced (`MomentsProbe`, `TransitionsProbe`) | fixed | `da021c13`, with F153 · fails without (`RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`) | nonblocking |
 | F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
+| F159 | Reads of video files stalled for good together | 7 | hang | — | reproduced (`ConcurrentReadStallProbe`) | not a defect in the app (only with the cooperative pool held full, which the app's reads can't reach) | `9526e742` (the probe) | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -3386,6 +3383,49 @@ and the export is tagged as the timeline. *Verified:*
 `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`,
 over the untagged movie and the same tagged 601, at frames 0 and 6,
 within the codec (mean under 1.5 levels); both failed before the change.
+
+**F159 — *(closed: not a defect in the app)* Reads of video files
+stalled for good together.** *Observed (once, 2026-12-02, `TransitionsProbe`
+with its 25 cases run side by side):* the test process sat at 0% CPU for
+over an hour, 14 threads of the cooperative pool blocked in
+`copyNextSampleBuffer`, the shared queue
+`com.apple.coremedia.boss.makedataready.shared` in
+`FigReadSchedulerExpediteRequest` → `dispatch_group_wait`. *Reproduced
+(`ConcurrentReadStallProbe`, `READ_STALL=1`, one case a process, ten
+rounds each, Mac16,8 with 14 cores; samples in `build/test-logs/read-stall-*`):*
+
+| Reads | Where | Files | Result |
+|---|---|---|---|
+| 4 to 32 | the pool | just exported, one round | read whole |
+| 14, 25 | the pool | just exported, or written by an earlier process | stalled within a few rounds, the same stacks as the original |
+| 8, 12, 13 | the pool | just exported | read whole |
+| 14, 25, 32 | threads of their own | just exported | read whole |
+| 14 | threads of their own, loading their tracks there | earlier | read whole; with 13 pool threads held, read whole |
+| 2 | threads of their own | earlier | with 14 pool threads held by tasks waiting on a semaphore, stalled before the first frame |
+| 14, 25, 32 | the app's `SampleReading.run` | earlier or just exported | read whole |
+
+So reads stall when, and only when, every thread of the pool is blocked,
+by reads or by anything else; how many files are read doesn't matter,
+nor whether they were just written. A scratch test showed why: with the
+pool full of blocked threads, work sent to the default- and utility-QoS
+global queues, or to a private concurrent queue, didn't run within 3 s
+(a private serial queue's and the user-initiated global queue's did), and
+AVFoundation's reading waits on such work. The pool has one thread per
+core, efficiency cores included: 14 here (13 held read whole), 8 on the
+smallest Mac supported (D2: an M1, M2 or M3), so the app's margin is
+counted against 8. *The app:* reads that block a pool thread are
+`ScrubCache`'s reader (one at a time) and `ViewerCopies`' copy and its
+frame-time read (one copy at a time), at most two at once; every analysis
+and audio read goes through `SampleReading.run` (its own concurrent
+queue, 32 at once read whole), the scrubbers read on serial queues of
+their own, `WaveformAudio` on the utility global queue, the source-color
+read (F153) on a serial queue; the player, exports and renders read on
+AVFoundation's own threads. No other blocking wait (a semaphore, a
+group, a synchronous image) is in `Sources`. So the app can't fill the
+pool with reads; a new path that blocks the pool would narrow the margin,
+and `SampleReading`'s comment now says why not to. *Not a defect in the
+app*, as for F154; the tests are another matter (F160). Severity: none
+for the app.
 
 **F154 — *(closed: the codec's loss, not a defect)* With some package effects, an export differs from what its own
 compositor draws and the viewer shows.** *Expected (plan, "Viewer against
