@@ -76,11 +76,16 @@ final class MixLevelMeter: @unchecked Sendable {
             var squares = SIMD2<Float>.zero
             var peak = SIMD2<Float>.zero
             var weightedSum: Float = 0
-            for index in frame..<end {
+            // A `while`: unspecialized, as in a debug build, the standard
+            // library's iterators allocate, and this runs on the audio
+            // thread (F129, code-review-notes.md).
+            var index = frame
+            while index < end {
                 let l = left.0[index * left.1], r = right.0[index * right.1]
                 squares += SIMD2(l * l, r * r)
                 peak = pointwiseMax(peak, SIMD2(abs(l), abs(r)))
                 if let weighted { weightedSum += weighted[index] }
+                index += 1
             }
             let count = end - frame
             let measured = (squares: squares, peak: peak, weighted: weightedSum)

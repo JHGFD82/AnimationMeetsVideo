@@ -12,6 +12,13 @@ import Foundation
 /// `blockSize` frames instead of jumping once per buffer, which would
 /// click.
 ///
+/// Everything a buffer uses is made with the filter, at its largest, so
+/// a buffer allocates nothing (F129, code-review-notes.md): the settings,
+/// the sections and their state live in storage of its own, and the
+/// controls are read through an `EqualizerPlan` made off the audio thread.
+/// Its loops are `while` loops: unspecialized, as in a debug build, the
+/// standard library's iterators allocate, and the test of it runs on one.
+///
 /// Only the tap's own thread touches it after it is made.
 final class EqualizerFilter: SoundEffectProcessor {
     let effectID: UUID
@@ -19,21 +26,98 @@ final class EqualizerFilter: SoundEffectProcessor {
     private let sampleRate: Double
     private let channelCount: Int
     private let interleaved: Bool
-    private var from = Equalizer.Settings()
-    private var to = Equalizer.Settings()
-    /// The settings `sections` were made from.
-    private var madeFrom: Equalizer.Settings?
-    private var sections: [Biquad] = []
+    private let maxFrames: Int
+
+    /// Settings in storage of the filter's own, room for every band.
+    private struct Held {
+        let bands: UnsafeMutablePointer<Equalizer.BandSetting>
+        var count = 0
+        var output = 0.0
+
+        init() {
+            bands = .allocate(capacity: EqualizerPlan.maximumBands)
+        }
+
+        func free() { bands.deallocate() }
+
+        /// Whether it passes sound unchanged, as `Equalizer.Settings.isFlat`.
+        var isFlat: Bool {
+            guard output == 0 else { return false }
+            var index = 0
+            while index < count {
+                if !bands[index].band.hasGain || bands[index].gain != 0 { return false }
+                index += 1
+            }
+            return true
+        }
+
+        func same(as other: Held) -> Bool {
+            guard count == other.count, output == other.output else { return false }
+            var index = 0
+            while index < count {
+                if bands[index] != other.bands[index] { return false }
+                index += 1
+            }
+            return true
+        }
+
+        mutating func copy(_ other: Held) {
+            bands.update(from: other.bands, count: other.count)
+            count = other.count
+            output = other.output
+        }
+
+        /// `from` glided toward `to` by `fraction`, as
+        /// `Equalizer.Settings.interpolated(to:fraction:)`.
+        mutating func glide(_ from: Held, _ to: Held, fraction: Double) {
+            guard fraction > 0 else { return copy(from) }
+            guard fraction < 1, from.count == to.count else { return copy(to) }
+            var index = 0
+            while index < from.count {
+                if from.bands[index].band != to.bands[index].band || from.bands[index].slope != to.bands[index].slope { return copy(to) }
+                index += 1
+            }
+            func geometric(_ a: Double, _ b: Double) -> Double { a * pow(b / a, fraction) }
+            func linear(_ a: Double, _ b: Double) -> Double { a + (b - a) * fraction }
+            index = 0
+            while index < from.count {
+                let a = from.bands[index], b = to.bands[index]
+                bands[index] = Equalizer.BandSetting(
+                    band: a.band, frequency: geometric(a.frequency, b.frequency),
+                    gain: linear(a.gain, b.gain), q: geometric(a.q, b.q), slope: a.slope
+                )
+                index += 1
+            }
+            count = from.count
+            output = linear(from.output, to.output)
+        }
+    }
+
+    private var from = Held()
+    private var to = Held()
+    /// The settings of one block while gliding.
+    private var gliding = Held()
+    /// The settings `sections` were made from, if any.
+    private var madeFrom = Held()
+    private var made = false
+
+    /// The most sections the bands can make.
+    private static let maximumSections = EqualizerPlan.maximumBands * Equalizer.mostSectionsPerBand
+    private let sections = UnsafeMutablePointer<Biquad>.allocate(capacity: maximumSections)
+    private var sectionCount = 0
     private var outputGain = 1.0
-    /// Each section's two state values, per channel: `[channel][section * 2 + k]`.
-    private var state: [[Double]]
+    /// Each section's two state values, per channel: channel `c`'s start
+    /// at `c * maximumSections * 2`, then `section * 2 + k`.
+    private let state: UnsafeMutablePointer<Double>
+    /// The channels of the buffer being filtered, as (samples, stride).
+    private let channels: UnsafeMutablePointer<(UnsafeMutablePointer<Float>, Int)>
     /// The source time the current buffer plays from and to, in seconds,
     /// for the graph's spectrum.
     private var span = (start: 0.0, end: 0.0)
     /// The buffer summed to mono before and after the EQ, while a graph
     /// shows its spectrum.
-    private var pre: [Float]
-    private var post: [Float]
+    private let pre: UnsafeMutablePointer<Float>
+    private let post: UnsafeMutablePointer<Float>
 
     /// How often the coefficients move while settings change, in frames.
     static let blockSize = 32
@@ -48,128 +132,172 @@ final class EqualizerFilter: SoundEffectProcessor {
         sampleRate = format.mSampleRate
         channelCount = Int(format.mChannelsPerFrame)
         interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
-        state = Array(repeating: [], count: channelCount)
-        pre = Array(repeating: 0, count: max(maxFrames, 0))
-        post = Array(repeating: 0, count: max(maxFrames, 0))
-        sections.reserveCapacity(16)
+        self.maxFrames = max(maxFrames, 0)
+        let stateCount = channelCount * Self.maximumSections * 2
+        state = .allocate(capacity: stateCount)
+        state.initialize(repeating: 0, count: stateCount)
+        channels = .allocate(capacity: channelCount)
+        pre = .allocate(capacity: max(self.maxFrames, 1))
+        post = .allocate(capacity: max(self.maxFrames, 1))
+        // Made here, not on the audio thread the first time it is read.
+        _ = EqualizerSpectrum.shared
     }
 
-    func apply(_ effect: Effect, from start: CMTime, to end: CMTime) {
-        from = Equalizer.settings(of: effect, at: start)
-        to = end == start ? from : Equalizer.settings(of: effect, at: end)
+    deinit {
+        for held in [from, to, gliding, madeFrom] { held.free() }
+        sections.deallocate()
+        state.deallocate()
+        channels.deallocate()
+        pre.deallocate()
+        post.deallocate()
+    }
+
+    func apply(_ plan: SoundEffectPlan, from start: CMTime, to end: CMTime) {
+        guard case .equalizer(let plan) = plan else { return }
+        (from.count, from.output) = plan.settings(at: start, into: from.bands)
+        if end == start {
+            to.copy(from)
+        } else {
+            (to.count, to.output) = plan.settings(at: end, into: to.bands)
+        }
         span = (start.seconds, end.seconds)
     }
 
     func reset() {
-        for channel in state.indices {
-            for index in state[channel].indices { state[channel][index] = 0 }
-        }
+        state.update(repeating: 0, count: channelCount * Self.maximumSections * 2)
     }
 
     func process(_ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         guard frames > 0 else { return }
-        let recording = frames <= pre.count && EqualizerSpectrum.shared.isWatched(effectID)
+        let recording = frames <= maxFrames && EqualizerSpectrum.shared.isWatched(effectID)
         // Nothing to filter while flat throughout; the state is kept, so
         // turning a band back on picks up cleanly.
         let flat = from.isFlat && to.isFlat
         if flat, !recording { return }
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
-        var channels: [(UnsafeMutablePointer<Float>, Int)] = []
+        var count = 0
         if interleaved {
-            if let data = buffers.first?.mData?.assumingMemoryBound(to: Float.self) {
-                for channel in 0..<channelCount { channels.append((data + channel, channelCount)) }
+            if buffers.count > 0, let data = buffers[0].mData?.assumingMemoryBound(to: Float.self) {
+                while count < channelCount {
+                    channels[count] = (data + count, channelCount)
+                    count += 1
+                }
             }
         } else {
-            for buffer in buffers.prefix(channelCount) {
-                if let data = buffer.mData?.assumingMemoryBound(to: Float.self) { channels.append((data, 1)) }
+            var index = 0
+            while index < min(buffers.count, channelCount) {
+                if let data = buffers[index].mData?.assumingMemoryBound(to: Float.self) {
+                    channels[count] = (data, 1)
+                    count += 1
+                }
+                index += 1
             }
         }
-        guard !channels.isEmpty else { return }
-        if recording { mix(channels, frames: frames, into: &pre) }
+        guard count > 0 else { return }
+        if recording { mix(count, frames: frames, into: pre) }
         defer {
             if recording {
                 if flat {
-                    for frame in 0..<frames { post[frame] = pre[frame] }
+                    post.update(from: pre, count: frames)
                 } else {
-                    mix(channels, frames: frames, into: &post)
+                    mix(count, frames: frames, into: post)
                 }
-                pre.withUnsafeBufferPointer { before in
-                    post.withUnsafeBufferPointer { after in
-                        EqualizerSpectrum.shared.record(
-                            effectID, pre: before.baseAddress!, post: after.baseAddress!, frames: frames,
-                            start: span.start, end: span.end, sampleRate: sampleRate
-                        )
-                    }
-                }
+                EqualizerSpectrum.shared.record(
+                    effectID, pre: pre, post: post, frames: frames, start: span.start, end: span.end, sampleRate: sampleRate
+                )
             }
         }
         if flat { return }
 
-        let gliding = from != to
+        let glides = !from.same(as: to)
         var start = 0
         while start < frames {
-            let count = gliding ? min(Self.blockSize, frames - start) : frames - start
-            let settings = gliding ? from.interpolated(to: to, fraction: Double(start) / Double(frames)) : to
-            if settings != madeFrom { make(settings) }
-            for (index, channel) in channels.enumerated() {
-                run(channel, from: start, count: count, state: &state[index])
+            let length = glides ? min(Self.blockSize, frames - start) : frames - start
+            if glides {
+                gliding.glide(from, to, fraction: Double(start) / Double(frames))
+                if !made || !gliding.same(as: madeFrom) { make(gliding) }
+            } else if !made || !to.same(as: madeFrom) {
+                make(to)
             }
-            start += count
+            var channel = 0
+            while channel < count {
+                run(channels[channel], from: start, count: length, state: state + channel * Self.maximumSections * 2)
+                channel += 1
+            }
+            start += length
         }
         // Tiny leftovers in the state would slow the filters down once the
         // sound stops (denormals) and are inaudible.
-        for channel in state.indices {
-            for index in state[channel].indices where abs(state[channel][index]) < 1e-20 { state[channel][index] = 0 }
+        var index = 0
+        while index < channelCount * Self.maximumSections * 2 {
+            if abs(state[index]) < 1e-20 { state[index] = 0 }
+            index += 1
         }
     }
 
-    /// The channels' average, frame by frame, into `mono`.
-    private func mix(_ channels: [(UnsafeMutablePointer<Float>, Int)], frames: Int, into mono: inout [Float]) {
-        let share = 1 / Float(channels.count)
-        for frame in 0..<frames {
+    /// The first `count` channels' average, frame by frame, into `mono`.
+    private func mix(_ count: Int, frames: Int, into mono: UnsafeMutablePointer<Float>) {
+        let share = 1 / Float(count)
+        var frame = 0
+        while frame < frames {
             var sum: Float = 0
-            for (data, stride) in channels { sum += data[frame * stride] }
+            var channel = 0
+            while channel < count {
+                let (data, stride) = channels[channel]
+                sum += data[frame * stride]
+                channel += 1
+            }
             mono[frame] = sum * share
+            frame += 1
         }
     }
 
     /// Rebuilds the sections for `settings`, keeping each one's state
     /// where the same sections stay.
-    private func make(_ settings: Equalizer.Settings) {
-        sections.removeAll(keepingCapacity: true)
-        for band in settings.bands {
-            Equalizer.appendSections(for: band, sampleRate: sampleRate, to: &sections)
+    private func make(_ settings: Held) {
+        var made = 0
+        var index = 0
+        while index < settings.count {
+            Equalizer.forEachSection(for: settings.bands[index], sampleRate: sampleRate) { section in
+                guard made < Self.maximumSections else { return }
+                sections[made] = section
+                made += 1
+            }
+            index += 1
         }
         outputGain = pow(10, settings.output / 20)
-        let needed = sections.count * 2
-        for channel in state.indices where state[channel].count != needed {
+        if made != sectionCount {
             // Bands switched on or off: the sections no longer line up, so
             // they start from silence.
-            state[channel] = Array(repeating: 0, count: needed)
+            reset()
+            sectionCount = made
         }
-        madeFrom = settings
+        madeFrom.copy(settings)
+        self.made = true
     }
 
     /// Filters `count` frames of one channel in place, through every
     /// section (transposed direct form II, in doubles), then the output
-    /// gain.
-    private func run(_ channel: (UnsafeMutablePointer<Float>, Int), from start: Int, count: Int, state: inout [Double]) {
+    /// gain. `z` is the channel's state.
+    private func run(_ channel: (UnsafeMutablePointer<Float>, Int), from start: Int, count: Int, state z: UnsafeMutablePointer<Double>) {
         let (data, stride) = channel
         let gain = outputGain
-        sections.withUnsafeBufferPointer { sections in
-            state.withUnsafeMutableBufferPointer { z in
-                for frame in start..<(start + count) {
-                    var sample = Double(data[frame * stride])
-                    for (index, s) in sections.enumerated() {
-                        let k = index * 2
-                        let output = s.b0 * sample + z[k]
-                        z[k] = s.b1 * sample - s.a1 * output + z[k + 1]
-                        z[k + 1] = s.b2 * sample - s.a2 * output
-                        sample = output
-                    }
-                    data[frame * stride] = Float(sample * gain)
-                }
+        let sections = sections, sectionCount = sectionCount
+        var frame = start
+        while frame < start + count {
+            var sample = Double(data[frame * stride])
+            var index = 0
+            while index < sectionCount {
+                let s = sections[index]
+                let k = index * 2
+                let output = s.b0 * sample + z[k]
+                z[k] = s.b1 * sample - s.a1 * output + z[k + 1]
+                z[k + 1] = s.b2 * sample - s.a2 * output
+                sample = output
+                index += 1
             }
+            data[frame * stride] = Float(sample * gain)
+            frame += 1
         }
     }
 }

@@ -201,26 +201,9 @@ enum Equalizer {
     /// stays in: it passes sound unchanged, and keeping it means sweeping
     /// a gain through 0 doesn't change which filters run.
     static func settings(of effect: Effect, at time: CMTime) -> Settings {
-        var settings = Settings()
-        for control in effect.controls where control.enabled {
-            if control.kind == .eqOutput {
-                settings.output = ControlKind.eqOutput.clamped(control.values(at: time).first ?? 0)
-                continue
-            }
-            guard let band = EqualizerBand(controlKind: control.kind) else { continue }
-            let values = control.values(at: time)
-            func value(_ index: Int) -> Double {
-                band.range(ofComponent: index).clamp(values.indices.contains(index) ? values[index] : band.defaultValues[index])
-            }
-            let gain = band.gainIndex.map(value) ?? 0
-            var setting = BandSetting(band: band, frequency: value(EqualizerBand.frequencyIndex), gain: gain, q: value(band.qIndex))
-            if let slopeKind = band.slopeKind, let slope = effect.control(slopeKind), slope.enabled {
-                setting.slope = slope.choice.flatMap(EqualizerSlope.init(rawValue:)) ?? .db12
-            }
-            settings.bands.append(setting)
-        }
-        settings.bands.sort { $0.band.rawValue < $1.band.rawValue }
-        return settings
+        // Read as the audio thread reads them (`EqualizerPlan`), so what is
+        // drawn is what is heard.
+        EqualizerPlan(effect).settings(at: time)
     }
 
     // MARK: Filters
@@ -229,21 +212,34 @@ enum Equalizer {
     /// `sections`. A cut steeper than 12 dB per octave is a Butterworth
     /// cascade whose last section takes the band's Q as resonance.
     static func appendSections(for setting: BandSetting, sampleRate: Double, to sections: inout [Biquad]) {
+        forEachSection(for: setting, sampleRate: sampleRate) { sections.append($0) }
+    }
+
+    /// The most sections one band makes: a cut at 48 dB per octave.
+    static let mostSectionsPerBand = EqualizerSlope.db48.sectionCount
+
+    /// Hands `add` the sections `appendSections` would append, in order,
+    /// without allocating, for the audio thread.
+    static func forEachSection(for setting: BandSetting, sampleRate: Double, _ add: (Biquad) -> Void) {
         let f = setting.frequency, q = setting.q
         switch setting.band.shape {
-        case .lowShelf: sections.append(.lowShelf(frequency: f, gain: setting.gain, q: q, sampleRate: sampleRate))
-        case .highShelf: sections.append(.highShelf(frequency: f, gain: setting.gain, q: q, sampleRate: sampleRate))
-        case .bell: sections.append(.bell(frequency: f, gain: setting.gain, q: q, sampleRate: sampleRate))
+        case .lowShelf: add(.lowShelf(frequency: f, gain: setting.gain, q: q, sampleRate: sampleRate))
+        case .highShelf: add(.highShelf(frequency: f, gain: setting.gain, q: q, sampleRate: sampleRate))
+        case .bell: add(.bell(frequency: f, gain: setting.gain, q: q, sampleRate: sampleRate))
         case .lowCut, .highCut:
             let high = setting.band.shape == .lowCut
             if setting.slope == .db6 {
-                sections.append(.firstOrder(highPass: high, frequency: f, sampleRate: sampleRate))
+                add(.firstOrder(highPass: high, frequency: f, sampleRate: sampleRate))
                 return
             }
-            let qs = butterworthQs(sections: setting.slope.sectionCount)
-            for (index, butterworth) in qs.enumerated() {
-                let sectionQ = index == qs.count - 1 ? butterworth * q / EqualizerBand.flatQ : butterworth
-                sections.append(.pass(highPass: high, frequency: f, q: sectionQ, sampleRate: sampleRate))
+            let count = setting.slope.sectionCount
+            // A `while`: see `EqualizerFilter`.
+            var index = 0
+            while index < count {
+                let butterworth = butterworthQ(index, of: count)
+                let sectionQ = index == count - 1 ? butterworth * q / EqualizerBand.flatQ : butterworth
+                add(.pass(highPass: high, frequency: f, q: sectionQ, sampleRate: sampleRate))
+                index += 1
             }
         }
     }
@@ -251,8 +247,13 @@ enum Equalizer {
     /// The Qs of the second-order sections of a Butterworth filter made
     /// of `sections` of them, lowest first.
     static func butterworthQs(sections: Int) -> [Double] {
+        (0..<sections).map { butterworthQ($0, of: sections) }
+    }
+
+    /// The Q of section `k` of a Butterworth filter of `sections` sections.
+    static func butterworthQ(_ k: Int, of sections: Int) -> Double {
         let order = Double(sections * 2)
-        return (0..<sections).map { k in 1 / (2 * cos(Double.pi * Double(2 * k + 1) / (2 * order))) }
+        return 1 / (2 * cos(Double.pi * Double(2 * k + 1) / (2 * order)))
     }
 
     /// How much `settings` change a tone at `frequency`, in decibels.
@@ -266,10 +267,6 @@ enum Equalizer {
         appendSections(for: setting, sampleRate: sampleRate, to: &sections)
         return sections.reduce(0) { $0 + 20 * log10(max($1.magnitude(at: frequency, sampleRate: sampleRate), 1e-12)) }
     }
-}
-
-private extension ClosedRange where Bound == Double {
-    func clamp(_ value: Double) -> Double { Swift.min(Swift.max(value, lowerBound), upperBound) }
 }
 
 /// One second-order filter section, normalized so a0 is 1, with the
