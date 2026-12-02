@@ -144,6 +144,32 @@ import Testing
         return project
     }
 
+    // MARK: Effects that read other moments
+
+    /// F156, fixed: Feedback, Slit-Scan and Flow Smear change the frame in
+    /// a real build (their copies were dropped from every stretch they
+    /// started inside), and a frame drawn alone after a seek is the frame
+    /// drawn in playback order. Measured at frame 6: means 68.9, 9.7 and 10.3
+    /// levels from the clip without them, and a seek identical.
+    @Test(arguments: ["feedback", "slitScan", "flowSmear"])
+    @MainActor func anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame(_ kind: String) async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let movie = try await MomentsProbe.movie(in: root)
+        let project = try MomentsProbe.project(kind, movie: movie)
+        let plain = try MomentsProbe.project("none", movie: movie)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        let inOrder = try MomentsProbe.drawn(composed, from: 0, count: 7)
+        let without = try MomentsProbe.drawn(
+            try await CompositionExporter.buildComposedTimeline(for: plain, timelineID: plain.rootTimelineID), from: 0, count: 7
+        )
+        let seek = try #require(try MomentsProbe.drawn(composed, from: 6, count: 1).first)
+        try #require(inOrder.count == 7 && without.count == 7)
+        let changed = MomentsProbe.difference(inOrder[6], without[6])
+        #expect(changed.mean > 0.5, "\(kind) changed frame 6 by a mean of \(changed.mean) levels")
+        #expect(MomentsProbe.difference(seek, inOrder[6]).largest == 0)
+    }
+
     // MARK: Findings, reproduced every time
 
     /// F153: an SDR clip in a PQ timeline is handed on with its SDR values,
@@ -181,6 +207,44 @@ import Testing
         let found = try await GeometryProbe.land(GeometryProbe.cases[2])
         withKnownIssue("F155: footage with pixels that aren't square is drawn as if they were") {
             #expect(abs(found.ratio - 4.0 / 3) < 0.05, "the block \(found.red), \(found.ratio) wide for each high")
+        }
+    }
+
+    /// F157: where an opaque clip is drawn over its trails, the export
+    /// shifts its colors (red −4.2, green −2.3, blue +2.7 levels on average,
+    /// a mean of 3.3) from what its compositor draws, where the same clip
+    /// without trails is within the codec's 0.7.
+    @Test @MainActor func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try MomentsProbe.project("trails", movie: try await MomentsProbe.movie(in: root))
+        let t = project.rootTimelineID
+        let reference = try MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 7)
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let frames = try await ViewerAgainstExportProbe.decoded(exported)
+        try #require(reference.count == 7 && frames.count > 6)
+        let found = MomentsProbe.difference(frames[6], reference[6])
+        withKnownIssue("F157: an export shifts the colors of a clip drawn over its trails or in a Morph") {
+            #expect(found.mean < 1.5, "mean \(found.mean), by channel \(found.signed)")
+        }
+    }
+
+    /// F158: copies of a clip from earlier moments run past its end and
+    /// lengthen the composition, so the export of a 48-frame timeline whose
+    /// clip has Trails two frames apart, four of them, ends with 8 black
+    /// frames (Feedback at its defaults 8, Slit-Scan 12).
+    @Test @MainActor func f158AnExportWithTrailsIsAsLongAsItsTimeline() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try MomentsProbe.project("trails", movie: try await MomentsProbe.movie(in: root))
+        let t = project.rootTimelineID
+        let exported = root.appending(path: "4444.mov")
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let length = try await AVURLAsset(url: exported).load(.duration)
+        let timeline = try #require(project.timeline(id: t)?.duration)
+        withKnownIssue("F158: copies from earlier moments make the composition longer than its timeline") {
+            #expect(abs(length.seconds - timeline.seconds) < 0.5 / 24, "exported \(length.seconds) s of a \(timeline.seconds) s timeline")
         }
     }
 }
