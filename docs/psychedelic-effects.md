@@ -249,6 +249,11 @@ In order, each step usable on its own:
    - **Solarize** folds above Threshold: Folds sets how many times the
      tones above it fold back down per threshold's height, on the
      brightness (keeping hues) or on each channel.
+   - **Cosine Palette**'s a, b, c and d are its Bias, Amplitude, Frequency
+     and Phase controls, each a red, green and blue triple, which draw
+     only when Palette is Custom (they start at the rainbow's: 0.5, 0.5,
+     1 and 0, 0.33, 0.67); Rainbow, Acid, Infrared and Oil Slick use their
+     own. Speed (per second) turns the phase.
    - **Channel Mixer**'s rows are Red From, Green From and Blue From, with
      Offset, on the tone scale; the swap and rotate presets aren't there.
    - **Neon Edges** is a Sobel kernel over each channel's tones, `Width`
