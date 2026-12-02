@@ -242,6 +242,26 @@ struct ExportReachTests {
         func last(after start: Double, by end: Double) -> Double? {
             loud.last { $0 > start && $0 <= end }
         }
+
+        init(windows: [Float], loud: [Double], strong: [Double]) {
+            self.windows = windows
+            self.loud = loud
+            self.strong = strong
+        }
+
+        /// What a mix's left channel at 48 kHz, from the start, holds.
+        init(left: [Float]) {
+            windows = [Float](repeating: 0, count: Int(pictureSeconds * 10))
+            loud = []
+            strong = []
+            for (frame, sample) in left.enumerated() {
+                let time = Double(frame) / 48_000
+                let window = Int(time * 10)
+                if windows.indices.contains(window) { windows[window] = max(windows[window], abs(sample)) }
+                if abs(sample) > 0.25 / 1000 { loud.append(time) }
+                if abs(sample) > 0.25 / 10 { strong.append(time) }
+            }
+        }
     }
 
     static func windows(of url: URL) async throws -> Heard {
@@ -328,14 +348,20 @@ struct ExportReachTests {
     /// end, and none more than `boundaryFrames` past its end for the next
     /// tenth of a second, where the windows don't look (a cut to make
     /// room ends it early).
-    private static func expectHolds(_ heard: Heard, for test: Case) {
+    private static func expectHolds(_ heard: Heard, for test: Case, sourceLocation: SourceLocation = #_sourceLocation) {
+        for problem in problems(heard, for: test) { Issue.record(Comment(rawValue: problem), sourceLocation: sourceLocation) }
+    }
+
+    /// What `expectHolds` finds wrong, each said in a line.
+    static func problems(_ heard: Heard, for test: Case) -> [String] {
+        var problems: [String] = []
         let mismatches = mismatches(heard.windows, heard: test.heard)
-        #expect(mismatches.isEmpty, "\(mismatches)")
+        if !mismatches.isEmpty { problems.append("\(mismatches)") }
         for range in test.heard {
             let first = heard.strong.first { $0 > range.lowerBound - 0.1 } ?? range.upperBound
-            #expect(abs(first - range.lowerBound) <= Self.endTolerance, "heard from \(first) s of \(range)")
+            if abs(first - range.lowerBound) > Self.endTolerance { problems.append("heard from \(first) s of \(range)") }
             let last = heard.last(after: range.lowerBound, by: range.upperBound + endTolerance) ?? range.lowerBound
-            #expect(range.upperBound - last <= Self.endTolerance, "heard to \(last) s of \(range)")
+            if range.upperBound - last > Self.endTolerance { problems.append("heard to \(last) s of \(range)") }
             // Nothing past the range's end but a few frames, in frames: the
             // time-pitch stage's ring-down into the silence that drains it
             // is cut there (F142), where it ran on 18 ms, or 32 ms on a
@@ -345,9 +371,11 @@ struct ExportReachTests {
             let next = test.heard.map(\.lowerBound).filter { $0 > range.upperBound }.min() ?? .infinity
             let slowest = test.sounds.map(\.file.rate).min() ?? 48_000
             let endFrame = Self.frame(range.upperBound) + Self.boundary(fromRate: slowest), until = min(range.upperBound + 0.1, next)
-            let runOn = heard.loud.first { Self.frame($0) >= endFrame && $0 < until }
-            #expect(runOn == nil, "heard at frame \(runOn.map(Self.frame) ?? 0) (\(runOn ?? 0) s), after \(range), ending at frame \(endFrame)")
+            if let runOn = heard.loud.first(where: { Self.frame($0) >= endFrame && $0 < until }) {
+                problems.append("heard at frame \(Self.frame(runOn)) (\(runOn) s), after \(range), ending at frame \(endFrame)")
+            }
         }
+        return problems
     }
 
     @Test(arguments: cases)

@@ -218,12 +218,8 @@ enum AudioLevelTap {
             // Which effects the track plays through is fixed when the mix
             // is made (a change to it changes `CompositionKey`, which makes
             // a new one); their settings are read as it plays.
-            let current = curves.current
-            let effects = entry.stages.enumerated().flatMap { stage, entry in
-                entry.fade != nil ? [] : (current.effects[entry.id] ?? []).map { (stage: stage, id: $0.id, kind: $0.kind) }
-            }
             let context = TapContext(
-                stages: entry.stages, effects: effects, latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
+                stages: entry.stages, effects: effects(of: entry, in: curves), latency: entry.latency, curves: curves, meter: meter, meterIndex: index,
                 soundEnd: entry.soundEnd,
                 faults: faults, reach: faults.map { faults in
                     let sound = soundRange(of: entry.track, endingAt: entry.soundEnd)
@@ -235,6 +231,43 @@ enum AudioLevelTap {
             return parameters
         }
         return mix
+    }
+
+    /// The sound effects `entry` plays through, innermost stage first, each
+    /// with the index of the stage it belongs to.
+    private static func effects(of entry: ComposedAudioTrack, in curves: MixCurves) -> [(stage: Int, id: UUID, kind: EffectKind)] {
+        let current = curves.current
+        return entry.stages.enumerated().flatMap { stage, entry in
+            entry.fade != nil ? [] : (current.effects[entry.id] ?? []).map { (stage: stage, id: $0.id, kind: $0.kind) }
+        }
+    }
+
+    /// One composition audio track mixed by the same code its tap runs,
+    /// handed its sound by the caller rather than by MediaToolbox: for a
+    /// mix read without taps (`TapFreeMix`, F131's prototype). Not for the
+    /// audio thread: its first buffer makes the effects.
+    final class Offline {
+        private let context: TapContext
+        private var epoch: Epoch?
+        /// The most frames one call may hand it.
+        let maxFrames: Int
+
+        init(_ entry: ComposedAudioTrack, curves: MixCurves, maxFrames: Int) {
+            context = TapContext(
+                stages: entry.stages, effects: AudioLevelTap.effects(of: entry, in: curves), latency: entry.latency,
+                curves: curves, meter: nil, meterIndex: 0, soundEnd: entry.soundEnd, faults: nil, reach: nil
+            )
+            self.maxFrames = maxFrames
+        }
+
+        /// Mixes `frames` frames of `bufferList`, in `format`, in place,
+        /// as its tap would a buffer starting at `start` in the composition.
+        func process(_ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int, format: AudioStreamBasicDescription, start: CMTime) {
+            precondition(frames <= maxFrames, "\(frames) frames, past \(maxFrames)")
+            if epoch == nil { epoch = context.epoch(format: format, maxFrames: maxFrames) }
+            guard let epoch else { return }
+            context.process(bufferList, frames: frames, start: start, in: epoch)
+        }
     }
 
     /// Where `track`'s sound starts and ends, in the composition's

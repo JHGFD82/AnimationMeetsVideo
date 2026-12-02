@@ -236,6 +236,14 @@ the volumes it plays through, innermost first, with the time shift of each
 the clips and layers they sit in. A clip with a volume or pan of its own
 has its sound on a composition track of its own.
 
+Exports read the mix through the same taps today. A prototype that reads
+each track on its own and runs the taps' code on the reading thread
+instead (`TapFreeMix`, planned, not used) would take exports out of the
+reach of AudioToolbox's crash when an offline tap runs late (F131); it
+gives the same samples on the sound suites' projects, and is compared by
+`TapFreeMixProbe`. Whether exports switch to it is the owner's decision.
+Playback keeps the taps either way, so F131 stays open for it.
+
 The curves themselves live in a shared store (`MixCurves`) that the
 editor replaces whenever a volume or pan changes, compiled then for the
 audio thread (see Sound effects). The taps read it as they
