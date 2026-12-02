@@ -654,9 +654,11 @@ checks, and of work that is correct but in the wrong place.
       the project (`EditStamp` or a generation) before it is shown or
       cached. `AssetAnalysis` has race tests; check the other producers
       have the same guard.
-- [ ] Real-time audio: `AudioEffectUnit`, `EqualizerFilter` and the taps
+- [x] Real-time audio: `AudioEffectUnit`, `EqualizerFilter` and the taps
       in `AudioLevelTap` don't allocate, lock or call into Swift
-      concurrency on the render thread.
+      concurrency on the render thread. Allocations fixed and held by
+      `AudioThreadAllocationTests` (F129); short unfair locks remain for
+      the curves and the meter.
 - [ ] Lifetimes: `NSEvent` monitors (`KeyPressMonitor`,
       `ScrollWheelMonitor`), file monitors, player and audio engine
       observers, `AudioDevices` notifications and external display windows

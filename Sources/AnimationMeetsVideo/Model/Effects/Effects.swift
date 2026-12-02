@@ -318,9 +318,7 @@ struct ControlKind: RawRepresentable, Hashable, Identifiable, Sendable {
     }
 
     private static func clamped(_ component: Double, _ definition: ControlDefinition) -> Double {
-        let whole = definition.isWhole ? component.rounded() : component
-        guard let range = definition.range else { return whole }
-        return whole.clamped(between: range.lowerBound, and: range.upperBound)
+        ControlClamp(definition)(component)
     }
 
     /// A shown value with its unit.
@@ -378,6 +376,31 @@ struct ControlKind: RawRepresentable, Hashable, Identifiable, Sendable {
 
 /// One control of an effect: a single value or keyframes (in the clip's
 /// source time), or for a choice the option picked.
+/// What a control's components are limited to, looked up once from its
+/// definition, so the audio thread can clamp without reading the effect
+/// registry (F129, code-review-notes.md).
+struct ControlClamp: Sendable {
+    let range: ClosedRange<Double>?
+    /// Whether the control counts something, so it holds whole numbers.
+    let whole: Bool
+
+    init(_ kind: ControlKind) {
+        self.init(kind.definition)
+    }
+
+    init(_ definition: ControlDefinition) {
+        range = definition.range
+        whole = definition.isWhole
+    }
+
+    /// `component` limited to what the control allows; a count is whole.
+    func callAsFunction(_ component: Double) -> Double {
+        let whole = self.whole ? component.rounded() : component
+        guard let range else { return whole }
+        return whole.clamped(between: range.lowerBound, and: range.upperBound)
+    }
+}
+
 struct EffectControl: Identifiable, Equatable, Sendable {
     var id = UUID()
     var kind: ControlKind

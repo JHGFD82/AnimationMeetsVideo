@@ -10,13 +10,22 @@ import os
 /// when unprepared.
 protocol SoundEffectProcessor: AnyObject {
     var effectID: UUID { get }
-    /// Sets it from `effect`'s controls for a buffer that plays from
-    /// `start` to `end`, in the clip's source time.
-    func apply(_ effect: Effect, from start: CMTime, to end: CMTime)
+    /// Sets it from an effect's controls, as a plan made off the audio
+    /// thread (`SoundEffectPlan`), for a buffer that plays from `start` to
+    /// `end`, in the clip's source time. Allocates nothing.
+    func apply(_ plan: SoundEffectPlan, from start: CMTime, to end: CMTime)
     /// Runs `frames` frames of `buffers` through it, in place.
     func process(_ buffers: UnsafeMutablePointer<AudioBufferList>, frames: Int)
     /// Forgets the sound it has heard, after a jump in time.
     func reset()
+}
+
+extension SoundEffectProcessor {
+    /// Sets it from `effect`'s controls, making its plan first: off the
+    /// audio thread only.
+    func apply(_ effect: Effect, from start: CMTime, to end: CMTime) {
+        apply(SoundEffectPlan(effect), from: start, to: end)
+    }
 }
 
 enum SoundEffects {
@@ -157,35 +166,54 @@ final class AudioEffectUnit: SoundEffectProcessor {
         AudioUnitSetParameter(unit, parameter, kAudioUnitScope_Global, 0, value, 0)
     }
 
-    /// Sets the unit's parameters from `effect`'s controls at the buffer's
-    /// start: Audio Unit parameters hold for a whole buffer.
-    func apply(_ effect: Effect, from start: CMTime, to end: CMTime) {
-        apply(effect, at: start)
+    /// Sets the unit's parameters from the plan at the buffer's start:
+    /// Audio Unit parameters hold for a whole buffer.
+    func apply(_ plan: SoundEffectPlan, from start: CMTime, to end: CMTime) {
+        guard case .unit(let parameters) = plan else { return }
+        // A `while`: see `EqualizerFilter`.
+        parameters.withUnsafeBufferPointer { parameters in
+            var index = 0
+            while index < parameters.count {
+                set(parameters[index].id, parameters[index].value(at: start))
+                index += 1
+            }
+        }
     }
 
     /// Sets the unit's parameters from `effect`'s controls at `time`, in
-    /// the clip's source time. A control that is off or deleted counts as
-    /// at its default.
+    /// the clip's source time.
     func apply(_ effect: Effect, at time: CMTime) {
-        func value(_ kind: ControlKind) -> Float {
-            let control = effect.control(kind).flatMap { $0.enabled ? $0 : nil }
-            let shown = control?.values(at: time).first ?? kind.defaultValues[0]
-            return Float(kind.clamped(shown))
+        apply(SoundEffectPlan(effect), from: time, to: time)
+    }
+
+    /// Which unit parameter each of `effect`'s controls sets, and how, for
+    /// the units this runs; nil for any other kind. A control that is off
+    /// or deleted counts as at its default.
+    static func parameters(of effect: Effect) -> [UnitParameter]? {
+        func parameter(_ id: AudioUnitParameterID, _ kind: ControlKind, divisor: Float = 1) -> UnitParameter {
+            let fallback = kind.defaultValues[0]
+            let curve = effect.control(kind).flatMap { $0.enabled ? $0 : nil }
+                .map { ScalarCurve($0.number, component: 0, fallback: fallback) } ?? ScalarCurve(constant: fallback)
+            return UnitParameter(id: id, curve: curve, clamp: ControlClamp(kind), divisor: divisor)
         }
-        switch kind {
+        switch effect.kind {
         case .compressor:
-            set(kDynamicsProcessorParam_Threshold, value(.threshold))
-            set(kDynamicsProcessorParam_HeadRoom, value(.headroom))
-            set(kDynamicsProcessorParam_AttackTime, value(.attack) / 1000)
-            set(kDynamicsProcessorParam_ReleaseTime, value(.release) / 1000)
-            set(kDynamicsProcessorParam_OverallGain, value(.makeup))
+            return [
+                parameter(kDynamicsProcessorParam_Threshold, .threshold),
+                parameter(kDynamicsProcessorParam_HeadRoom, .headroom),
+                parameter(kDynamicsProcessorParam_AttackTime, .attack, divisor: 1000),
+                parameter(kDynamicsProcessorParam_ReleaseTime, .release, divisor: 1000),
+                parameter(kDynamicsProcessorParam_OverallGain, .makeup),
+            ]
         case .limiter:
-            set(kLimiterParam_PreGain, value(.drive))
-            set(kLimiterParam_DecayTime, value(.limiterRelease) / 1000)
+            return [
+                parameter(kLimiterParam_PreGain, .drive),
+                parameter(kLimiterParam_DecayTime, .limiterRelease, divisor: 1000),
+            ]
         case .voiceIsolation:
-            set(kAUSoundIsolationParam_WetDryMixPercent, value(.isolation))
+            return [parameter(kAUSoundIsolationParam_WetDryMixPercent, .isolation)]
         default:
-            break
+            return nil
         }
     }
 
@@ -198,16 +226,21 @@ final class AudioEffectUnit: SoundEffectProcessor {
         guard frames > 0, frames <= maxFrames, list.count == channelCount else { return }
         source = list
         defer { source = nil }
-        for index in 0..<channelCount { output[index].mDataByteSize = UInt32(frames * 4) }
+        var index = 0
+        while index < channelCount {
+            output[index].mDataByteSize = UInt32(frames * 4)
+            index += 1
+        }
         var flags = AudioUnitRenderActionFlags()
         var timeStamp = AudioTimeStamp()
         timeStamp.mSampleTime = sampleTime
         timeStamp.mFlags = .sampleTimeValid
         sampleTime += Float64(frames)
         guard AudioUnitRender(unit, &flags, &timeStamp, 0, UInt32(frames), output.unsafeMutablePointer) == noErr else { return }
-        for index in 0..<channelCount {
-            guard let from = output[index].mData, let to = list[index].mData else { continue }
-            to.copyMemory(from: from, byteCount: frames * 4)
+        index = 0
+        while index < channelCount {
+            if let from = output[index].mData, let to = list[index].mData { to.copyMemory(from: from, byteCount: frames * 4) }
+            index += 1
         }
     }
 
@@ -217,7 +250,9 @@ final class AudioEffectUnit: SoundEffectProcessor {
         guard let source = host.source, let ioData else { return kAudioUnitErr_NoConnection }
         let list = UnsafeMutableAudioBufferListPointer(ioData)
         let bytes = Int(frames) * 4
-        for index in 0..<min(list.count, source.count) {
+        var index = 0
+        while index < min(list.count, source.count) {
+            defer { index += 1 }
             guard let from = source[index].mData else { continue }
             if let to = list[index].mData {
                 to.copyMemory(from: from, byteCount: bytes)

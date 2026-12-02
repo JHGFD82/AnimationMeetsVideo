@@ -135,7 +135,12 @@ of an Audio Unit (`SoundEffects.processor`), on the same footing as the
 compressor, limiter and voice isolation (see
 [audio.md](audio.md#sound-effects)): settings are read from `MixCurves`
 as each buffer plays, so edits and keyframes are heard without rebuilding
-the player, and a jump in time clears the filters' memory.
+the player, and a jump in time clears the filters' memory. They are read
+through an `EqualizerPlan`, made from the EQ's controls whenever the
+curves change, which `Equalizer.settings(of:at:)` reads too, so the graph
+and the sound agree; the filter holds its settings, sections and their
+memory at their largest, made with it, so a buffer allocates nothing
+(F129).
 
 The filter reads the settings at the buffer's start and end. When they
 differ (a keyframed sweep, a drag) it rebuilds the coefficients every 32

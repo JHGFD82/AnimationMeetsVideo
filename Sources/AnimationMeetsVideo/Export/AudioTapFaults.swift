@@ -9,6 +9,10 @@ import Synchronization
 /// none, to show what the tap does then. Never armed in the app, where it
 /// costs one relaxed atomic load a buffer at each place.
 ///
+/// It also marks, for the test that counts what the taps allocate on the
+/// audio thread (F129), each thread while it runs the app's own mixing,
+/// leaving out MediaToolbox's getting of the source audio.
+///
 /// Process-wide, so only suites run alone arm it.
 enum AudioTapFaults {
     /// Where in `process` a hold happens.
@@ -54,6 +58,29 @@ enum AudioTapFaults {
         guard dropping.load(ordering: .relaxed) else { return false }
         if dropPassing.subtract(1, ordering: .relaxed).oldValue > 0 { return false }
         return drops.subtract(1, ordering: .relaxed).oldValue > 0
+    }
+
+    private static let marking = Atomic<Bool>(false)
+
+    /// The thread-specific value that says a thread is in the app's own
+    /// mixing, while `markMixing(_:)` is on: any value but nil.
+    static let mixingKey: pthread_key_t = {
+        var key = pthread_key_t()
+        pthread_key_create(&key, nil)
+        return key
+    }()
+
+    /// Has the taps mark the threads mixing (`mixingKey`), or stop.
+    static func markMixing(_ on: Bool) {
+        _ = mixingKey
+        marking.store(on, ordering: .sequentiallyConsistent)
+    }
+
+    /// Called by the taps' `process` as this thread starts or stops the
+    /// app's own mixing.
+    static func mixing(_ on: Bool) {
+        guard marking.load(ordering: .relaxed) else { return }
+        pthread_setspecific(mixingKey, on ? UnsafeRawPointer(bitPattern: 1) : nil)
     }
 
     /// Called by the taps' `process` at `here`.

@@ -87,17 +87,59 @@ final class MixCurves: @unchecked Sendable {
         var effects: [UUID: [Effect]] = [:]
     }
 
-    private let curves = OSAllocatedUnfairLock(initialState: Curves())
+    /// The curves read as the audio thread reads them, made with each set
+    /// of curves, off the audio thread: each volume and pan as a
+    /// `ScalarCurve`, each sound effect as its plan (F129,
+    /// code-review-notes.md). Read through one lock a buffer.
+    final class Compiled: Sendable {
+        let volume: [UUID: ScalarCurve]
+        let pan: [UUID: ScalarCurve]
+        /// By effect ID.
+        let effects: [UUID: SoundEffectPlan]
+
+        init(_ curves: Curves) {
+            volume = curves.volume.mapValues(ScalarCurve.init)
+            pan = curves.pan.mapValues(ScalarCurve.init)
+            var effects: [UUID: SoundEffectPlan] = [:]
+            for list in curves.effects.values {
+                for effect in list { effects[effect.id] = SoundEffectPlan(effect) }
+            }
+            self.effects = effects
+        }
+
+        /// The left and right gains of `stage` at root time `seconds`: its
+        /// volume, and its pan if `panned`.
+        func gains(of stage: MixStage, at seconds: Double, panned: Bool = true) -> SIMD2<Float> {
+            if let fade = stage.fade { return SIMD2(repeating: fade.gain(at: seconds)) }
+            let volume = self.volume[stage.id], pan = panned ? self.pan[stage.id] : nil
+            guard volume != nil || pan != nil else { return SIMD2(1, 1) }
+            let local = stage.local(CMTime(seconds: seconds, preferredTimescale: 96_000))
+            var gains = SIMD2<Float>(1, 1)
+            if let volume { gains *= AudioLevel.gain(decibels: volume.value(at: local)) }
+            if let pan { gains *= AudioPan.gains(pan.value(at: local)) }
+            return gains
+        }
+    }
+
+    private struct State: Sendable {
+        var curves: Curves
+        var compiled: Compiled
+    }
+
+    private let state: OSAllocatedUnfairLock<State>
 
     init(_ curves: Curves = Curves()) {
-        self.curves.withLock { $0 = curves }
+        state = OSAllocatedUnfairLock(initialState: State(curves: curves, compiled: Compiled(curves)))
     }
 
     convenience init(volume: [UUID: AnimatedValue<Double>], pan: [UUID: AnimatedValue<Double>] = [:]) {
         self.init(Curves(volume: volume, pan: pan))
     }
 
-    var current: Curves { curves.withLock { $0 } }
+    var current: Curves { state.withLock { $0.curves } }
+
+    /// The current curves as the audio thread reads them.
+    var compiled: Compiled { state.withLock { $0.compiled } }
 
     /// The curves of every clip and Sound or Music layer of `project`.
     static func of(_ project: EditingProject) -> Curves {
@@ -123,7 +165,15 @@ final class MixCurves: @unchecked Sendable {
     }
 
     func replace(with new: Curves) {
-        curves.withLock { $0 = new }
+        // Made before the lock, on the editor's thread.
+        let compiled = Compiled(new)
+        let old = state.withLock { state in
+            let old = state
+            state = State(curves: new, compiled: compiled)
+            return old
+        }
+        // Let go of outside the lock.
+        _ = old
     }
 
     /// The gain of a track playing through `stages` at root time `seconds`,
@@ -140,20 +190,9 @@ final class MixCurves: @unchecked Sendable {
 
     private func gains(through stages: [MixStage], at seconds: Double, panned: Bool) -> SIMD2<Float> {
         guard !stages.isEmpty else { return SIMD2(1, 1) }
-        let current = curves.withLock { $0 }
-        let time = CMTime(seconds: seconds, preferredTimescale: 96_000)
+        let compiled = compiled
         var gains = SIMD2<Float>(1, 1)
-        for stage in stages {
-            if let fade = stage.fade {
-                gains *= fade.gain(at: seconds)
-                continue
-            }
-            let volume = current.volume[stage.id], pan = panned ? current.pan[stage.id] : nil
-            guard volume != nil || pan != nil else { continue }
-            let local = stage.local(time)
-            if let volume { gains *= AudioLevel.gain(decibels: volume.value(at: local)) }
-            if let pan { gains *= AudioPan.gains(pan.value(at: local)) }
-        }
+        for stage in stages { gains *= compiled.gains(of: stage, at: seconds, panned: panned) }
         return gains
     }
 }
@@ -259,6 +298,8 @@ enum AudioLevelTap {
             process: { tap, frameCount, _, bufferList, frameCountOut, flagsOut in
                 Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap))._withUnsafeGuaranteedRef { context in
                     context.lifecycle.process { epoch in
+                        AudioTapFaults.mixing(true)
+                        defer { AudioTapFaults.mixing(false) }
                         let entered = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
                         // Every call, those that fail or are silenced too:
                         // a held one is what AudioToolbox gives up on (F131).
@@ -269,7 +310,9 @@ enum AudioLevelTap {
                         AudioTapFaults.hold(at: .beforeSourceAudio)
                         var timeRange = CMTimeRange()
                         let asked = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                        AudioTapFaults.mixing(false)
                         let status = MTAudioProcessingTapGetSourceAudio(tap, frameCount, bufferList, flagsOut, &timeRange, frameCountOut)
+                        AudioTapFaults.mixing(true)
                         context.lifecycle.timedSourceAudio(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- asked)
                         // Without the source audio, or an epoch to mix it
                         // with, the buffer is silenced: passed through, a
@@ -304,8 +347,11 @@ enum AudioLevelTap {
 
     /// Zeroes every buffer of `bufferList`, as far as each says it holds.
     private static func silence(_ bufferList: UnsafeMutablePointer<AudioBufferList>) {
-        for buffer in UnsafeMutableAudioBufferListPointer(bufferList) {
-            if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+        let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
+        var index = 0
+        while index < buffers.count {
+            if let data = buffers[index].mData { memset(data, 0, Int(buffers[index].mDataByteSize)) }
+            index += 1
         }
     }
 
@@ -322,26 +368,34 @@ enum AudioLevelTap {
         var expectedStart: Double?
         /// The left and right K-weighting filters for the meter's loudness,
         /// and room for each frame's weighted squares, when metered.
-        var weighting: [KWeighting]
+        var leftWeighting: KWeighting
+        var rightWeighting: KWeighting
         let weighted: UnsafeMutablePointer<Float>?
         let weightedCapacity: Int
+        /// Room for a buffer's channels, as (samples, stride): as many as
+        /// the format has, so a buffer needn't allocate any (F129).
+        let channels: UnsafeMutablePointer<(UnsafeMutablePointer<Float>, Int)>
+        let channelCapacity: Int
 
         init(format: AudioStreamBasicDescription, units: [(stage: Int, unit: SoundEffectProcessor)], meteredFrames: Int) {
             self.format = format
             self.units = units
+            leftWeighting = KWeighting(sampleRate: format.mSampleRate)
+            rightWeighting = leftWeighting
             if meteredFrames > 0 {
-                weighting = Array(repeating: KWeighting(sampleRate: format.mSampleRate), count: 2)
                 weighted = .allocate(capacity: meteredFrames)
                 weightedCapacity = meteredFrames
             } else {
-                weighting = []
                 weighted = nil
                 weightedCapacity = 0
             }
+            channelCapacity = Int(max(1, format.mChannelsPerFrame))
+            channels = .allocate(capacity: channelCapacity)
         }
 
         deinit {
             weighted?.deallocate()
+            channels.deallocate()
         }
     }
 
@@ -411,13 +465,15 @@ enum AudioLevelTap {
         /// Each frame's K-weighted squares summed over left and right, for
         /// the meter's loudness. A single channel plays on both sides, so
         /// it counts twice.
-        private func weigh(_ channels: [(UnsafeMutablePointer<Float>, Int)], frames: Int, in epoch: Epoch) -> UnsafePointer<Float>? {
-            guard let weighted = epoch.weighted, frames <= epoch.weightedCapacity, epoch.weighting.count == 2 else { return nil }
+        private func weigh(_ channels: UnsafeBufferPointer<(UnsafeMutablePointer<Float>, Int)>, frames: Int, in epoch: Epoch) -> UnsafePointer<Float>? {
+            guard let weighted = epoch.weighted, frames <= epoch.weightedCapacity else { return nil }
             let stereo = channels.count > 1
-            for frame in 0..<frames {
-                let left = epoch.weighting[0](channels[0].0[frame * channels[0].1])
+            var frame = 0
+            while frame < frames {
+                defer { frame += 1 }
+                let left = epoch.leftWeighting(channels[0].0[frame * channels[0].1])
                 if stereo {
-                    let right = epoch.weighting[1](channels[1].0[frame * channels[1].1])
+                    let right = epoch.rightWeighting(channels[1].0[frame * channels[1].1])
                     weighted[frame] = left * left + right * right
                 } else {
                     weighted[frame] = 2 * left * left
@@ -430,16 +486,21 @@ enum AudioLevelTap {
         /// set as its controls are over the buffer.
         private func applyEffects(
             ofStage stage: Int, _ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int,
-            heard: CMTime, current: MixCurves.Curves, in epoch: Epoch
+            heard: CMTime, compiled: MixCurves.Compiled, in epoch: Epoch
         ) {
             let owner = stages[stage]
             let end = CMTimeAdd(heard, CMTime(seconds: Double(frames) / epoch.format.mSampleRate, preferredTimescale: 96_000))
-            for (index, unit) in epoch.units where index == stage {
-                // An effect switched off or deleted since the mix was made
-                // is left out until the player is rebuilt.
-                guard let effect = current.effects[owner.id]?.first(id: unit.effectID) else { continue }
-                unit.apply(effect, from: owner.local(heard), to: owner.local(end))
-                unit.process(bufferList, frames: frames)
+            epoch.units.withUnsafeBufferPointer { units in
+                var index = 0
+                while index < units.count {
+                    defer { index += 1 }
+                    let (unitStage, unit) = units[index]
+                    // An effect switched off or deleted since the mix was
+                    // made is left out until the player is rebuilt.
+                    guard unitStage == stage, let plan = compiled.effects[unit.effectID] else { continue }
+                    unit.apply(plan, from: owner.local(heard), to: owner.local(end))
+                    unit.process(bufferList, frames: frames)
+                }
             }
         }
 
@@ -449,10 +510,15 @@ enum AudioLevelTap {
         /// gains is the volume (less any pans that pull opposite ways): what
         /// a single channel, which can't be panned, and any channels past
         /// the second get.
-        private func applyGains(_ first: SIMD2<Float>, _ last: SIMD2<Float>, to channels: [(UnsafeMutablePointer<Float>, Int)], frames: Int) {
+        private func applyGains(
+            _ first: SIMD2<Float>, _ last: SIMD2<Float>, to channels: UnsafeBufferPointer<(UnsafeMutablePointer<Float>, Int)>, frames: Int
+        ) {
             guard first != SIMD2(1, 1) || last != SIMD2(1, 1) else { return }
             let stereo = channels.count > 1
-            for (index, (data, stride)) in channels.enumerated() {
+            var index = 0
+            while index < channels.count {
+                defer { index += 1 }
+                let (data, stride) = channels[index]
                 let (from, to): (Float, Float) = switch index {
                 case 0 where stereo: (first.x, last.x)
                 case 1: (first.y, last.y)
@@ -460,13 +526,32 @@ enum AudioLevelTap {
                 }
                 var gain = from
                 let step = frames > 1 ? (to - from) / Float(frames - 1) : 0
-                for frame in 0..<frames {
+                var frame = 0
+                while frame < frames {
                     data[frame * stride] *= gain
                     gain += step
+                    frame += 1
                 }
             }
         }
 
+        private func hasUnits(ofStage stage: Int, _ units: [(stage: Int, unit: SoundEffectProcessor)]) -> Bool {
+            units.withUnsafeBufferPointer { units in
+                var index = 0
+                while index < units.count {
+                    if units[index].stage == stage { return true }
+                    index += 1
+                }
+                return false
+            }
+        }
+
+        /// Mixes one buffer. Allocates nothing (F129, code-review-notes.md):
+        /// what it needs is in `epoch`, made at `prepare`, and in the
+        /// curves' compiled form, made off the audio thread. Its loops are
+        /// `while` loops: unspecialized, as in a debug build, the standard
+        /// library's iterators allocate, and the test of it
+        /// (`AudioThreadAllocationTests`) runs on one.
         func process(_ bufferList: UnsafeMutablePointer<AudioBufferList>, frames: Int, start: CMTime, in epoch: Epoch) {
             let format = epoch.format, units = epoch.units
             // Only float samples, which is what players and export sessions
@@ -478,8 +563,15 @@ enum AudioLevelTap {
             // A jump in time (a seek, a loop) starts the effects and the
             // loudness filters afresh.
             if let expected = epoch.expectedStart, abs(start.seconds - expected) > Self.jumpTolerance {
-                for index in epoch.weighting.indices { epoch.weighting[index].reset() }
-                for (_, unit) in units { unit.reset() }
+                epoch.leftWeighting.reset()
+                epoch.rightWeighting.reset()
+                units.withUnsafeBufferPointer { units in
+                    var index = 0
+                    while index < units.count {
+                        units[index].unit.reset()
+                        index += 1
+                    }
+                }
             }
             // When the sound is heard, once its effects' delay puts it back.
             let heard = CMTimeAdd(start, CMTime(seconds: latency, preferredTimescale: 96_000))
@@ -490,57 +582,78 @@ enum AudioLevelTap {
 
             let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
             let interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
-            // Up to two channels, as (samples, stride).
-            var channels: [(UnsafeMutablePointer<Float>, Int)] = []
+            // The channels, as (samples, stride), in the epoch's room.
+            var count = 0
             if interleaved {
-                let count = Int(max(1, format.mChannelsPerFrame))
-                if let data = buffers.first?.mData?.assumingMemoryBound(to: Float.self) {
-                    for channel in 0..<count { channels.append((data + channel, count)) }
+                let stride = Int(max(1, format.mChannelsPerFrame))
+                if buffers.count > 0, let data = buffers[0].mData?.assumingMemoryBound(to: Float.self) {
+                    while count < min(stride, epoch.channelCapacity) {
+                        epoch.channels[count] = (data + count, stride)
+                        count += 1
+                    }
                 }
             } else {
-                for buffer in buffers {
-                    if let data = buffer.mData?.assumingMemoryBound(to: Float.self) { channels.append((data, 1)) }
+                var index = 0
+                while index < buffers.count, count < epoch.channelCapacity {
+                    if let data = buffers[index].mData?.assumingMemoryBound(to: Float.self) {
+                        epoch.channels[count] = (data, 1)
+                        count += 1
+                    }
+                    index += 1
                 }
             }
-            guard !channels.isEmpty else { return }
+            guard count > 0 else { return }
+            let channels = UnsafeBufferPointer(start: epoch.channels, count: count)
             // Past the end of the sound, only the time-pitch stage ringing
             // into its drain, or the drain itself: silenced from the first
             // frame at or after it.
             if let soundEnd {
                 let into = CMTimeSubtract(soundEnd, start).seconds * rate
                 let from = max(0, Int((into - 1e-6).rounded(.up)))
-                if from < frames {
-                    for (data, stride) in channels {
-                        for frame in from..<frames { data[frame * stride] = 0 }
+                var channel = 0
+                while from < frames, channel < channels.count {
+                    let (data, stride) = channels[channel]
+                    var frame = from
+                    while frame < frames {
+                        data[frame * stride] = 0
+                        frame += 1
                     }
+                    channel += 1
                 }
             }
 
+            // One read of the curves, and one lock, for the whole buffer.
+            let compiled = curves.compiled
             if units.isEmpty {
-                applyGains(
-                    curves.gains(through: stages, at: startSeconds), curves.gains(through: stages, at: endSeconds),
-                    to: channels, frames: frames
-                )
+                var first = SIMD2<Float>(1, 1), last = SIMD2<Float>(1, 1)
+                var index = 0
+                while index < stages.count {
+                    first *= compiled.gains(of: stages[index], at: startSeconds)
+                    last *= compiled.gains(of: stages[index], at: endSeconds)
+                    index += 1
+                }
+                applyGains(first, last, to: channels, frames: frames)
             } else {
                 // Stage by stage, as a channel strip: a clip's effects, then
                 // its volume and pan, then its layer's effects, then the
                 // layer's volume and pan, and so on outward. Gains between
                 // effects are gathered and applied together.
-                let current = curves.current
                 var effectsTook: UInt64 = 0
                 defer { lifecycle.timedEffects(effectsTook) }
                 var first = SIMD2<Float>(1, 1), last = SIMD2<Float>(1, 1)
-                for index in stages.indices {
-                    if units.contains(where: { $0.stage == index }) {
+                var index = 0
+                while index < stages.count {
+                    defer { index += 1 }
+                    if hasUnits(ofStage: index, units) {
                         applyGains(first, last, to: channels, frames: frames)
                         first = SIMD2(1, 1)
                         last = SIMD2(1, 1)
                         let began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-                        applyEffects(ofStage: index, bufferList, frames: frames, heard: heard, current: current, in: epoch)
+                        applyEffects(ofStage: index, bufferList, frames: frames, heard: heard, compiled: compiled, in: epoch)
                         effectsTook &+= clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- began
                     }
-                    first *= curves.gains(through: [stages[index]], at: startSeconds)
-                    last *= curves.gains(through: [stages[index]], at: endSeconds)
+                    first *= compiled.gains(of: stages[index], at: startSeconds)
+                    last *= compiled.gains(of: stages[index], at: endSeconds)
                 }
                 applyGains(first, last, to: channels, frames: frames)
             }
