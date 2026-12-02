@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail). Next: transitions, then graphics and the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F154, F155, F157, F158 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F155, F157, F158, F159 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -206,10 +206,10 @@ From the plan's checkpoint, with the findings each part covers.
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | `RenderingChecksTests.f153AnSDRClipInAPQTimelineIsConverted` holds it as a known issue | blocking |
-| F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | open | `RenderingChecksTests.f154AnExportWithChromaticAberrationIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
 | F155 | Footage with pixels that aren't square is drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | open | `RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape` holds it as a known issue | blocking |
-| F157 | An export shifts the colors of a clip drawn over its trails, or in a Morph | 7 | rendering | 3 | reproduced (`MomentsProbe`) | open | `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
+| F157 | Frames an export draws come out shifted when the source is tagged otherwise than the timeline | 7 | rendering | 3 | reproduced (`MomentsProbe`, `TransitionsProbe`) | open | `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
 | F158 | Copies of a clip at earlier moments make the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | open | `RenderingChecksTests.f158AnExportWithTrailsIsAsLongAsItsTimeline` holds it as a known issue | blocking |
+| F159 | Reads of video files can stall for good together in AVFoundation's shared queue | 7 | hang | ? | observed once (a test process: `TransitionsProbe` side by side) | open (question) | | to decide |
 
 ## Open findings: detail and next action
 
@@ -981,7 +981,7 @@ decoder's, the source alone decoded to 8-bit BGRA and to half floats
 differing by up to 18 there (0.85% of values over 8), 4:2:0 color upsampled
 differently for each. Not a frame early or late (a frame's shift makes
 either far worse). But the export file doesn't always hold to its own
-compositor: F154. HDR on an EDR display against the intent is the owner's
+compositor: F154, since closed as the codec's own loss. HDR on an EDR display against the intent is the owner's
 to look at.
 
 *Precision (2026-12-01), read and measured (`PrecisionProbe`,
@@ -1076,6 +1076,34 @@ took the outlines movie's mean level from about 148 to 220, which may be
 nearer white than "glows without burning out" means. For the owner, by
 eye, with D7's footage.
 
+*Transitions (2026-12-02, `TransitionsProbe`, `TRANSITIONS_PROBE=1`):*
+each of the 25 picture kinds at its defaults in a real build, three
+times on a 48-frame timeline of the outlines movie cut to the moving
+disc: in from nothing at the start (frames 0–8), across a joined cut
+(20–28) and out to nothing at the end (40–48). For every kind the frames
+outside the transitions are the timeline's without them, to the level;
+every frame in or beside a transition drawn alone after a seek is the
+frame drawn in order; a second build draws the same; the SDR viewer at
+Full is the direct read within its 8-bit decode (worst mean 1.3, the
+kinds measured); and the export is the timeline's 48 frames. No kind
+jumps where it starts or ends: the step from the frame beside a
+transition to its first or last is at most 1.3 times the largest step
+inside it. The 4444 export and a reused render are within the codec
+but for Matte Wipe (worst mean 14.2), Glitch (5.4), Blinds (2.2) and
+Channel Dissolve (2.1), and none of that is the export pass: it asks
+for the same times (no time a quarter-frame either side draws closer),
+is handed the same size, scale, formats, source frames and color tags
+(logged in the compositor, temporarily), draws the same one frame at a
+time as two, and the compositor's own frames written through ProRes 4444
+alone lose as much at the same frames (15.3, 7.3, 4.4 and 6.7):
+two-pixel noise, thin color fringes and narrow stripes are hard for the
+codec at this size. Measured the same way, F154 is the codec's loss too
+(closed), and F157's shift is the source's color tags (restated). Run
+side by side, the kinds' reads of their exported files stalled for good
+in AVFoundation (F159), so the probe runs them one at a time; whether the
+app can stall the same way is open. Not looked at: the kinds by eye,
+nor any setting but the defaults.
+
 *Kept (2026-12-01, from a review of the checks):* the probes are gated,
 so what held, held once. `RenderingChecksTests`, in the suite, now holds
 it with room for the codec and the decoder: a shallow gradient's levels
@@ -1089,6 +1117,10 @@ holds the fix. Ten tests, 3.6 s. F152 is a decision, so it has none.
 Since then it holds F156's fix (each moment effect changes the frame,
 and a seek draws it as playback does) and F157 and F158 as known
 issues: thirteen tests, 5.7 s.
+After the transitions check, F154's known issue is a test holding the
+export to what ProRes 4444 alone loses, and Matte Wipe, Push, Cube and
+Glitch are held in a real build (outside frames and seeks): fourteen
+tests, 24 s.
 
 
 
@@ -1155,29 +1187,6 @@ colors so the export is tagged as the timeline; with a test that fails
 without it (the probe's cases as expectations). HLG, full-range sources and
 Display P3 stills against video not tried.
 
-**F154 — With some package effects, an export differs from what its own
-compositor draws and the viewer shows.** *Expected (plan, "Viewer against
-export"):* an export holds the picture its compositor draws, within what
-its codec loses. *Observed (measured, `ViewerAgainstExportProbe`,
-`VIEWER_EXPORT=1`, `VIEWER_EXPORT_EFFECT=<kind>`):* the same project, the
-outlines movie at half opacity with one effect over the gradient one,
-exported as ProRes 4444 and read back, against the export's build drawn by
-its compositor and read directly: with no effect, or Displace at its
-defaults, largest difference 9 and none over 8 (the codec); with Twirl,
-largest 22, 0.26% of values over 8; Posterize 33, 2.9%; Gradient Map 48,
-6.5%; Chromatic Aberration 104, 13.6%, PSNR 27.6 dB, from the top rows
-down. The viewer agrees with the direct read (largest 22, as without an
-effect), so it is the export pass that draws them differently. It does so
-the same way every time (two exports identical), and it isn't a frame early
-or late. Not the cause, as far as measured: values outside 0 to 1, which
-the compositor's half floats hold in every case, the one without an effect
-too, and transparency (none). Severity 3: an export differs from the viewer,
-on effects the person sees as they build. *Next:* find what the export
-pass hands these looks that a direct read doesn't (the render context's
-size and scale, the source frames' format, the kernels' arguments, how
-many frames are drawn at once), logged in both; then a test that holds the
-export to its compositor with an effect, failing without the fix.
-
 **F155 — Footage with pixels that aren't square is drawn as if they were.**
 *Expected (plan, "Geometry"):* non-square pixels drawn at the shape they
 are shown at. *Observed (measured, `GeometryProbe`, `GEOMETRY_PROBE=1`):* a
@@ -1200,27 +1209,34 @@ the picture at its shown shape, and let Conform Timeline to Clip take the
 shown size; with a test from the probe's case, failing without it. Real DVD
 rips and DV files are D7's to try.
 
-**F157 — An export shifts the colors of a clip drawn over its trails, or
-in a Morph.** *Expected (plan, "Effects that read other moments"):* the
-export holds the picture its compositor draws, within the codec.
-*Observed (measured, `MomentsProbe`):* the outlines movie, opaque and
-filling the frame, with Trails (4, two frames apart): at frame 6, where
-copies exist, the ProRes 4444 export is its compositor's frame shifted
-by red −4.2, green −2.3 and blue +2.7 levels on average (mean 3.3, 30%
-of values over 4), where at frame 0 (no copy yet) and without trails it
-is within the codec's 0.7 with no shift. A Morph across a cut, mid-way,
-shifts the same way (−4.4, −2.5, +2.4); a reused render too. The trails
-lie under an opaque picture, so the compositor's frame is the clip
-alone, as it should be; it is the export pass that draws the clip, or
-what it is laid over, differently. It isn't a frame early or late, nor
-flipped. Perhaps F154's cause (the export pass drawing some looks
-differently), here without a package effect: both are drawn over
-another picture of the same clip. Severity 3: an export's colors differ
-from the viewer's. *Next:* with F154, log what the export pass hands the
-compositor that a direct read doesn't, starting with the working color
-space of the composite over the trails and of `TransitionRenderer`; the
+**F157 — Frames an export draws come out shifted when the source is
+tagged otherwise than the timeline.** *Expected (plan, "Effects that
+read other moments", "Color"):* an export's frames all in the timeline's
+color space. *Observed (measured, `MomentsProbe`, then
+`TransitionsProbe`'s `f157AgainstTheCodecAlone`):* the outlines movie,
+opaque and filling the frame, with Trails (4, two frames apart): at
+frame 6, where copies exist, the ProRes 4444 export is its compositor's
+frame shifted by red −4.2, green −2.3 and blue +2.7 levels on average
+(mean 3.3, 30% of values over 4), where at frame 0 (no copy yet) and
+without trails it is within the codec's 0.7; a Morph across a cut of
+the same movie shifts the same way. Not the trails nor the Morph: the
+movie (H.264, 320×180, as the fixtures write it) carries no color tags,
+so it is read as SD (SMPTE C primaries, 601 matrix), in a Rec. 709
+timeline. A stretch passed straight through keeps the source's frames
+and the export file takes their tags; the frames the compositor draws
+are tagged Rec. 709 and come out shifted in that file. The same movie
+tagged Rec. 709 exports within the codec (means 0.87 with the trails and
+0.81 with the Morph, the file and every frame Rec. 709), and the
+compositor leaves no pixel translucent. Why `TransitionsProbe`'s
+exports of the same untagged movies, where the first frame is drawn,
+don't shift is not established. F153's family (a clip in another color
+space than its timeline's isn't conformed), here in SDR: untagged files,
+and SD sources tagged 601 such as D7's DVD rips, in a Rec. 709 timeline.
+Severity 3: an export's drawn frames differ in color from the rest.
+*Next:* with F153, conform each source to the timeline's space before
+it is drawn or passed through, and tag the export as the timeline; the
 known issue `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws`
-becomes the test.
+becomes the test, with a source tagged 601 beside the untagged one.
 
 **F158 — Copies of a clip at earlier moments make the export longer than
 its timeline, ending in black.** *Expected:* an export as long as its
@@ -1237,6 +1253,32 @@ Severity 3: every export with one of these ends with black frames.
 a retimed clip), or end the composition at the timeline's length; the
 known issue `RenderingChecksTests.f158AnExportWithTrailsIsAsLongAsItsTimeline`
 becomes the test, with Echo's case added.
+
+**F159 — Reads of video files can stall for good together in
+AVFoundation's shared queue.** *Expected:* reads of finished files end.
+*Observed (once, 2026-12-02, `TransitionsProbe` with its 25 cases run
+side by side, before it was serialized):* the test process sat at 0% CPU
+for over an hour. Its sample: 14 threads of Swift's cooperative pool,
+one for each case running, blocked in `-[AVAssetReaderTrackOutput
+copyNextSampleBuffer]` (waiting in `FigSemaphoreWaitRelative`), each
+reading back the ProRes 4444 export it had just written; and the
+process-wide serial queue `com.apple.coremedia.boss.makedataready.shared`
+stuck in `CMSampleBufferMakeDataReady` → `FigReadSchedulerExpediteRequest`
+→ `dispatch_group_wait`, which every read waits behind. Run one at a
+time, the same reads never stalled. Not established: how many reads at
+once it takes, whether it needs the cooperative pool's threads all
+blocked (14 is about its width on this Mac, and F145's mix reads hung
+when 21 cases held it, `MixReadingTests`), and whether it needs files
+just written. The app reads video in several places at once (the
+viewer's player, the scrub cache's reader, background renders, exports,
+viewer copies, analysis), some of them blocking on a thread, so it is
+open whether it can stall the same way; if it can, playback, renders and
+export would all stop with nothing on screen saying why. Severity: not
+set until it is reproduced. *Gate proposed:* none yet. *Next:* a probe
+with N readers of finished files, on the cooperative pool and on
+threads of their own, raising N to where it stalls; then whether the
+app's reads ever run that many at once, and if so read off the pool
+(as `MixReadingTests` does) or cap them.
 
 ## Decisions for the owner
 
@@ -1633,6 +1675,7 @@ hold.
 | F148 | A test run that hangs before any test has finished is never stopped | 6 | test harness | 3 | reproduced | fixed | `bd8547a1` · fails without (`RunnerHangProbe`: the old runner still going at 90 s, no test in its log) | nonblocking |
 | F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | fixed (residual: a sleep past the hook's timeout, F151) | `9ad8a96b`, `576b084e`, `2748845e` · tried by hand (`RunnerHangProbe` past a 60 s deadline, TERM and KILL to the hook, a normal pass) | nonblocking |
 | F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | not actionable (the owner, 2026-12-01: no longer an issue; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
+| F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | not a defect (the codec's loss) | `RenderingChecksTests.anExportWithChromaticAberrationLosesOnlyWhatProResDoes` holds the export to ProRes alone | nonblocking |
 | F156 | Feedback, Slit-Scan and Flow Smear drew nothing in a real build | 7 | rendering | 2 | reproduced (`MomentsProbe`) | fixed | `9dc566b2` · fails without (`RenderingChecksTests.anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame`) | blocking |
 
 ### Phase 1
@@ -3367,6 +3410,39 @@ timeout still lets Claude Code's timer fire first on waking.
 *Closed (the owner, 2026-12-01):* no longer an issue.
 
 ### Phase 7
+
+**F154 — *(closed: the codec's loss, not a defect)* With some package effects, an export differs from what its own
+compositor draws and the viewer shows.** *Expected (plan, "Viewer against
+export"):* an export holds the picture its compositor draws, within what
+its codec loses. *Observed (measured, `ViewerAgainstExportProbe`,
+`VIEWER_EXPORT=1`, `VIEWER_EXPORT_EFFECT=<kind>`):* the same project, the
+outlines movie at half opacity with one effect over the gradient one,
+exported as ProRes 4444 and read back, against the export's build drawn by
+its compositor and read directly: with no effect, or Displace at its
+defaults, largest difference 9 and none over 8 (the codec); with Twirl,
+largest 22, 0.26% of values over 8; Posterize 33, 2.9%; Gradient Map 48,
+6.5%; Chromatic Aberration 104, 13.6%, PSNR 27.6 dB, from the top rows
+down. The viewer agrees with the direct read (largest 22, as without an
+effect), so it is the export pass that draws them differently. It does so
+the same way every time (two exports identical), and it isn't a frame early
+or late. Not the cause, as far as measured: values outside 0 to 1, which
+the compositor's half floats hold in every case, the one without an effect
+too, and transparency (none). Severity 3: an export differs from the viewer,
+on effects the person sees as they build. *Next:* find what the export
+pass hands these looks that a direct read doesn't (the render context's
+size and scale, the source frames' format, the kernels' arguments, how
+many frames are drawn at once), logged in both; then a test that holds the
+export to its compositor with an effect, failing without the fix. *Closed (2026-12-02, the transitions check,
+`TransitionsProbe`'s `f154AgainstTheCodecAlone`):* not a defect. The
+compositor's own frames written through ProRes 4444 and read back lose
+as much: largest 100 against the export's 104 with Chromatic Aberration,
+48 and 48 with Gradient Map, 34 and 33 with Posterize, 22 and 22 with
+Twirl. The export pass is handed what a direct read is (size, scale,
+formats, source frames, color tags) and draws what its compositor does;
+the codec can't hold thin color fringes and hard steps exactly at this
+size, and the viewer agreed with the direct read because neither goes
+through a codec. `RenderingChecksTests.anExportWithChromaticAberrationLosesOnlyWhatProResDoes`
+now holds the export to the codec alone, within 12 levels.
 
 **F156 — *(fixed in `9dc566b2`)* Feedback, Slit-Scan and Flow Smear drew
 nothing in a real build.** *Expected (psychedelic-effects.md):* each
