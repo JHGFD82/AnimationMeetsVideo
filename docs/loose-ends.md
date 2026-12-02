@@ -27,9 +27,10 @@ documents they belong to; delete this file when it is empty.
   time it passed, no slower. CI now runs with that cap
   (`--experimental-maximum-parallelization-width 8` in
   `.github/workflows/build.yml`). Still open: whether an export on a
-  Mac that busy can get gaps too. If so, the fix is to mix offline
-  reads without taps (track readers through each track's effects and
-  curves).
+  Mac that busy could get gaps too: exports now mix without taps
+  (`TapFreeMix`, F131), track readers through each track's effects and
+  curves, so the question is left only for the tests' and scrubbers'
+  offline reads through the taps.
 
 - **The export queue lives in UI/.** `ExportWindow`
   (`UI/Export/ExportWindow.swift`) holds the queue's logic (starting,

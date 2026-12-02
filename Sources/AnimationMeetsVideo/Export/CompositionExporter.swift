@@ -486,9 +486,10 @@ enum CompositionExporter {
     /// stretches already rendered into `cache` from there instead of
     /// compositing them again; renders are ProRes 422 themselves, so a 4444
     /// export always composites from the sources to keep its extra detail.
-    /// With a loudness target other than as mixed, the sound is mastered
-    /// to it first (`LoudnessMastering`), which takes the first tenth of
-    /// the progress. Returns how many rendered segments were reused.
+    /// The sound is mixed to a file first, without audio taps
+    /// (`TapFreeMix`), and mastered to the loudness target unless that is
+    /// as mixed (`LoudnessMastering`), which takes the first tenth of the
+    /// progress. Returns how many rendered segments were reused.
     @discardableResult
     static func export(
         project: EditingProject,
@@ -521,8 +522,18 @@ enum CompositionExporter {
                 progress(0.1 + 0.1 * $0)
             }
             : []
-        let premixed = mastered != nil || !rendered.isEmpty
-        let exportShare = rendered.isEmpty ? (mastered == nil ? 1.0 : 0.9) : 0.8
+        // The sound is always mixed before the movie is written, never by
+        // the export session through the audio taps: AudioToolbox crashes
+        // when an offline tap runs late with two or more of them, and with
+        // one leaves the rest silent (F131, code-review-notes.md).
+        // Mastered or with stems, it already is.
+        if mastered == nil, rendered.isEmpty, !composed.audioTracks.isEmpty {
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+            let mix = scratch.appending(path: "mix.caf")
+            try await LoudnessMastering.render(composed, curves: curves, limiting: false, to: mix) { progress(0.1 * $0) }
+            try await LoudnessMastering.replaceAudio(of: composed.composition, with: mix)
+        }
+        let exportShare = rendered.isEmpty ? 0.9 : 0.8
 
         let isCompatible = await AVAssetExportSession.compatibility(
             ofExportPreset: preset.avPresetName,
@@ -540,9 +551,6 @@ enum CompositionExporter {
         if let frame = composed.videoComposition?.frameDuration, let range = wholeFrameRange(of: composed.composition, frame: frame) {
             exportSession.timeRange = range
         }
-        // Mastered or rendered sound is already mixed, in tracks of its own.
-        let faults = AudioMixFaults()
-        exportSession.audioMix = premixed ? nil : composed.audioMix(curves: curves, faults: faults)
 
         // The save panel confirmed replacing a file already there, and the
         // Export window refuses a place another export under way or queued
@@ -562,13 +570,6 @@ enum CompositionExporter {
 
         do {
             try await exportSession.export(to: partial, as: .mov)
-            // A tap that ran late can leave the rest of the sound silent
-            // with the export saying it finished: not a movie to keep.
-            if !premixed {
-                // Not numeric: the default, to the end, or invalid.
-                let range = exportSession.timeRange, end = CMTimeRangeGetEnd(range)
-                try faults.check(from: range.start.isNumeric ? range.start.seconds : 0, through: end.isNumeric ? end.seconds : .infinity)
-            }
             try ExportFile.finish(partial, at: url)
         } catch {
             try? FileManager.default.removeItem(at: partial)

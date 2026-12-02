@@ -275,7 +275,7 @@ enum AudioLevelTap {
     /// last, up to `soundEnd` where what follows drains its time-pitch
     /// stage (`RetimedSoundFlush`) and isn't its sound, and those of them
     /// that play at another speed. Nothing if it has none.
-    private static func soundRange(
+    static func soundRange(
         of track: AVAssetTrack, endingAt soundEnd: CMTime?
     ) -> (start: Double, end: Double, stretches: [AudioMixFaults.Reach.Stretch]) {
         let all = (track as? AVCompositionTrack)?.segments ?? []

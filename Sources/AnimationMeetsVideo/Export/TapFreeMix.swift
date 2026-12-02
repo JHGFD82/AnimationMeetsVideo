@@ -2,23 +2,29 @@ import AVFoundation
 import CoreMedia
 import Foundation
 
-/// A prototype of reading a composition's mix without audio taps (F131,
+/// The mix as exports read it, without audio taps (F131,
 /// code-review-notes.md): AudioToolbox crashes when an offline tap's
-/// `process` is held long enough, with two or more tapped tracks, and the
-/// app can't fix that. Here each audio track is read with an
+/// `process` is held long enough with two or more tapped tracks, and with
+/// one ends the read early, silent, saying it completed; the app can't fix
+/// either. Here each composition audio track is read by an
 /// `AVAssetReaderTrackOutput` of its own, at the track's time-pitch
-/// algorithm, mixed by the same code its tap runs (`AudioLevelTap.Offline`:
-/// volumes, pans, fades, sound effects), on the reading thread, and the
-/// tracks summed here, a mono track on both sides.
+/// algorithm, all from one reader, mixed by the same code its tap runs in
+/// playback (`AudioLevelTap.Offline`: volumes, pans, fades, sound
+/// effects) on the reading thread, and the tracks summed here, a mono track
+/// on both sides, to the composition's length. Nothing here has a
+/// deadline, so a slow effect makes the read slower, never wrong.
 ///
-/// Not used by export: what it gives against today's tapped mix, and what
-/// it costs, is measured by `TapFreeMixProbe`, for the owner to decide
-/// whether exports switch to it.
+/// A track whose output stops short of its sound's end fails the read,
+/// rather than leave the rest of it silent in a file.
+///
+/// `TapFreeMixProbe` compares it with the taps' mix.
 struct TapFreeMix: @unchecked Sendable {
     struct Track {
         let entry: ComposedAudioTrack
-        /// How many channels it is read in: its own, one or two.
+        /// How many channels it is read in: one for a mono source, else two.
         let channels: Int
+        /// Where its sound ends, in the composition's seconds.
+        let soundEnd: Double
     }
 
     let composed: ComposedTimeline
@@ -30,7 +36,11 @@ struct TapFreeMix: @unchecked Sendable {
     /// offline.
     static let slice = 512
 
-    /// What a read did besides mixing, for the comparison.
+    /// How far short of its sound's end a track may stop, in seconds: less
+    /// than a buffer.
+    static let tolerance = 0.05
+
+    /// What a read did besides mixing.
     struct Report: Sendable {
         var frames = 0
         /// Buffers that started later than the last one ended, the gap
@@ -45,7 +55,8 @@ struct TapFreeMix: @unchecked Sendable {
         for entry in composed.audioTracks {
             let formats = try await entry.track.load(.formatDescriptions)
             let channels = formats.compactMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame }.max() ?? 2
-            tracks.append(Track(entry: entry, channels: channels == 1 ? 1 : 2))
+            let sound = AudioLevelTap.soundRange(of: entry.track, endingAt: entry.soundEnd)
+            tracks.append(Track(entry: entry, channels: channels == 1 ? 1 : 2, soundEnd: sound.end))
         }
         return TapFreeMix(composed: composed, curves: curves, tracks: tracks, sampleRate: sampleRate)
     }
@@ -58,15 +69,18 @@ struct TapFreeMix: @unchecked Sendable {
     /// Reads the whole mix, handing `deliver` each stretch of up to `chunk`
     /// frames as its left and right channels, its length and its first
     /// frame. Blocks while it reads: call it off Swift's cooperative pool
-    /// (`SampleReading.run`).
+    /// (`SampleReading.run`). Throws `CancellationError` once `isCancelled`
+    /// says so.
     @discardableResult
     func read(
         chunk: Int = 8192, isCancelled: () -> Bool = { false },
         deliver: (UnsafePointer<Float>, UnsafePointer<Float>, Int, Int) throws -> Void
     ) throws -> Report {
         var report = Report()
-        let readers = try tracks.map { try TrackReader($0, composition: composed.composition, curves: curves, sampleRate: sampleRate) }
-        defer { for reader in readers { reader.cancel() } }
+        let reader = try AVAssetReader(asset: composed.composition)
+        let tracks = tracks.map { TrackReader($0, reader: reader, curves: curves, sampleRate: sampleRate) }
+        guard reader.startReading() else { throw Self.failure(reader.error) }
+        defer { if reader.status == .reading { reader.cancelReading() } }
         let left = UnsafeMutablePointer<Float>.allocate(capacity: chunk)
         let right = UnsafeMutablePointer<Float>.allocate(capacity: chunk)
         defer {
@@ -74,42 +88,61 @@ struct TapFreeMix: @unchecked Sendable {
             right.deallocate()
         }
         var start = 0
-        let total = self.length
+        let total = length
         while start < total {
             if isCancelled() { throw CancellationError() }
-            let length = min(chunk, total - start)
-            for reader in readers { try reader.fill(through: start + length, report: &report) }
-            left.update(repeating: 0, count: length)
-            right.update(repeating: 0, count: length)
-            for reader in readers { reader.add(from: start, count: length, left: left, right: right) }
-            try deliver(left, right, length, start)
-            report.frames += length
-            start += length
+            let count = min(chunk, total - start)
+            // Each output read up to the same frame in turn, so the reader
+            // never holds much of one while another is waited on.
+            for track in tracks { track.fill(through: start + count, report: &report) }
+            if reader.status == .failed { throw Self.failure(reader.error) }
+            left.update(repeating: 0, count: count)
+            right.update(repeating: 0, count: count)
+            for track in tracks { track.add(from: start, count: count, left: left, right: right) }
+            try deliver(left, right, count, start)
+            report.frames += count
+            start += count
         }
-        for reader in readers where reader.failed { throw reader.error ?? CompositionError.exportFailed("A sound track couldn't be read.") }
+        if reader.status == .failed { throw Self.failure(reader.error) }
+        // Each track that ran out must have reached its sound's end, or the
+        // mix's if that is sooner.
+        let end = Double(total) / sampleRate
+        for track in tracks where track.finished {
+            let reached = Double(track.reached) / sampleRate
+            if reached < min(track.soundEnd, end) - Self.tolerance {
+                exportLog.error("A track of the mix stopped at \(reached) s of its sound's \(track.soundEnd) s")
+                throw CompositionError.exportFailed(
+                    "Some of the sound couldn't be read, so the export stopped rather than save it with silence in it. Try exporting again."
+                )
+            }
+        }
         return report
+    }
+
+    static func failure(_ error: Error?) -> Error {
+        error ?? CompositionError.exportFailed("The sound couldn't be read.")
     }
 }
 
 /// One track read and mixed, its mixed sound held until the mix takes it.
 private final class TrackReader {
-    let reader: AVAssetReader
     let output: AVAssetReaderTrackOutput
     let mix: AudioLevelTap.Offline
     let channels: Int
     let sampleRate: Double
-    /// The mixed sound not yet taken, each channel from frame `first`.
+    let soundEnd: Double
+    /// The mixed sound not yet taken, each channel's frame `first` at index
+    /// `taken`, those before it already gone.
     private var held: [[Float]]
+    private var taken = 0
     private var first = 0
-    private var finished = false
-    private(set) var failed = false
-    var error: Error? { reader.error }
+    /// The output has nothing more.
+    private(set) var finished = false
 
-    /// Where the held sound ends.
-    var end: Int { first + held[0].count }
+    /// The furthest frame read: where the held sound ends.
+    var reached: Int { first + held[0].count - taken }
 
-    init(_ track: TapFreeMix.Track, composition: AVComposition, curves: MixCurves, sampleRate: Double) throws {
-        reader = try AVAssetReader(asset: composition)
+    init(_ track: TapFreeMix.Track, reader: AVAssetReader, curves: MixCurves, sampleRate: Double) {
         output = AVAssetReaderTrackOutput(track: track.entry.track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMBitDepthKey: 32,
@@ -125,20 +158,15 @@ private final class TrackReader {
         mix = AudioLevelTap.Offline(track.entry, curves: curves, maxFrames: TapFreeMix.slice)
         channels = track.channels
         self.sampleRate = sampleRate
+        soundEnd = track.soundEnd
         held = Array(repeating: [], count: track.channels)
-        guard reader.startReading() else { throw reader.error ?? CompositionError.exportFailed("A sound track couldn't be read.") }
-    }
-
-    func cancel() {
-        if reader.status == .reading { reader.cancelReading() }
     }
 
     /// Reads and mixes until its sound reaches `frame`, or it ends.
-    func fill(through frame: Int, report: inout TapFreeMix.Report) throws {
-        while !finished, end < frame {
+    func fill(through frame: Int, report: inout TapFreeMix.Report) {
+        while !finished, reached < frame {
             guard let buffer = output.copyNextSampleBuffer() else {
                 finished = true
-                failed = reader.status == .failed
                 return
             }
             append(buffer, report: &report)
@@ -151,14 +179,12 @@ private final class TrackReader {
               let format = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee
         else { return }
         let start = CMSampleBufferGetPresentationTimeStamp(buffer)
-        // Its samples, copied: the taps' code works in place.
-        var samples = Array(repeating: [Float](repeating: 0, count: frames), count: channels)
         var size = 0
         CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             buffer, bufferListSizeNeededOut: &size, bufferListOut: nil, bufferListSize: 0,
             blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, blockBufferOut: nil
         )
-        let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: max(size, MemoryLayout<AudioBufferList>.size), alignment: 16)
         defer { raw.deallocate() }
         let list = raw.assumingMemoryBound(to: AudioBufferList.self)
         var block: CMBlockBuffer?
@@ -167,6 +193,8 @@ private final class TrackReader {
             blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
             flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, blockBufferOut: &block
         ) == noErr else { return }
+        // Its samples, copied: the taps' code works in place.
+        var samples = Array(repeating: [Float](repeating: 0, count: frames), count: channels)
         let source = UnsafeMutableAudioBufferListPointer(list)
         for channel in 0..<min(channels, source.count) {
             guard let data = source[channel].mData?.assumingMemoryBound(to: Float.self) else { continue }
@@ -192,6 +220,7 @@ private final class TrackReader {
         // Where it goes: a buffer after a gap is put after silence; one
         // that overlaps what is held loses what overlaps.
         let placed = Int((start.seconds * sampleRate).rounded())
+        let end = reached
         var skip = 0
         if placed > end {
             report.gaps += 1
@@ -203,22 +232,30 @@ private final class TrackReader {
         for channel in 0..<channels { held[channel].append(contentsOf: samples[channel][skip...]) }
     }
 
-    /// Adds its sound from `from` for `count` frames into `left` and
+    /// Adds its sound from `start` for `count` frames into `left` and
     /// `right`, a single channel into both, and lets go of what is before.
     func add(from start: Int, count: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) {
-        let from = max(start, first), to = min(start + count, end)
+        let from = max(start, first), to = min(start + count, reached)
         if from < to {
-            let l = held[0], r = channels > 1 ? held[1] : held[0]
-            for frame in from..<to {
-                left[frame - start] += l[frame - first]
-                right[frame - start] += r[frame - first]
+            let base = taken - first
+            held[0].withUnsafeBufferPointer { l in
+                held[channels > 1 ? 1 : 0].withUnsafeBufferPointer { r in
+                    for frame in from..<to {
+                        left[frame - start] += l[base + frame]
+                        right[frame - start] += r[base + frame]
+                    }
+                }
             }
         }
-        // Let go of what is taken.
-        let taken = min(max(0, start + count - first), held[0].count)
-        if taken > 0 {
+        // Let go of what is taken, moving what is left down once that is
+        // more than what is still held.
+        let gone = min(max(0, start + count - first), held[0].count - taken)
+        guard gone > 0 else { return }
+        taken += gone
+        first += gone
+        if taken > 65536, taken * 2 > held[0].count {
             for channel in 0..<channels { held[channel].removeFirst(taken) }
-            first += taken
+            taken = 0
         }
     }
 }
