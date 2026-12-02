@@ -5,8 +5,13 @@ import Foundation
 /// `AVAssetReaderOutput.copyNextSampleBuffer()` blocks its thread until
 /// the next sample is decoded. The cooperative pool has only as many
 /// threads as there are cores, so a few such reads at once can occupy all
-/// of them and stall every other task in the process, sometimes for good.
-/// The reads run on a dispatch queue of their own instead.
+/// of them and stall every other task in the process. With every thread
+/// of the pool blocked, GCD starts no more threads for default-QoS and
+/// lower work, which AVFoundation's own reading needs, so the reads stall
+/// for good, and any other read in the process with them (measured,
+/// `ConcurrentReadStallProbe`, code-review-notes.md F159). The reads run
+/// on a dispatch queue of their own instead: 32 at once through it read
+/// whole.
 enum SampleReading {
     private static let queue = DispatchQueue(
         label: "AnimationMeetsVideo.sample-reading", qos: .utility, attributes: .concurrent
