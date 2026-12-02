@@ -205,9 +205,9 @@ From the plan's checkpoint, with the findings each part covers.
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
-| F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | | blocking |
-| F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | open | | nonblocking |
-| F155 | Footage with pixels that aren't square is drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | open | | blocking |
+| F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | `RenderingChecksTests.f153AnSDRClipInAPQTimelineIsConverted` holds it as a known issue | blocking |
+| F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | open | `RenderingChecksTests.f154AnExportWithChromaticAberrationIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
+| F155 | Footage with pixels that aren't square is drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | open | `RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape` holds it as a known issue | blocking |
 
 ## Open findings: detail and next action
 
@@ -1021,6 +1021,17 @@ the black they are. Sharpen and Unsharp Mask at their defaults put a light
 edge on the orange beside each line, 7.8 and 10.4 levels high (about 4%),
 one or two pixels wide: what sharpening does, and small. `ViewerMapping`,
 handles against the compositor's pixels, not yet read.
+
+*Kept (2026-12-01, from a review of the checks):* the probes are gated,
+so what held, held once. `RenderingChecksTests`, in the suite, now holds
+it with room for the codec and the decoder: a shallow gradient's levels
+through the compositor and a ProRes 4444 export; Gaussian Blur, Glow and
+Pixelate at Half against Full, and Halftone's dots across the frame; a
+turned movie and a pillarboxed one where they belong; no ring around
+scaled line art; the SDR viewer against the export's compositor. F153,
+F154 and F155 are known issues there, each expecting the right result, so
+the test fails once the finding is fixed and is then turned into one that
+holds the fix. Ten tests, 3.6 s. F152 is a decision, so it has none.
 
 
 
