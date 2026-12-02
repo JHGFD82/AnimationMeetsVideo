@@ -3468,9 +3468,10 @@ timeline, exported before (passed through) and after (drawn) the same
 to the level (orange 232, 121, 30; grey 201), each export tagged Rec.
 709; a source tagged 601, and passed-through and drawn frames in one
 export, are F157's to measure. *Not done:* the clean aperture. The
-probe's movies carry none, so honoring it changes nothing there; real
-DV declares one about 704 wide of 720, which would crop about 8 stored
-pixels a side and change the shown width by about 2%. Whether to honor
+probe's movies carry none, so honoring it changes nothing there; SD sources
+commonly declare one about 704 wide of 720 (not checked on a real
+file), which would crop about 8 stored pixels a side and change the
+shown width by about 2%. Whether to honor
 it is the owner's. Real DVD rips and DV files are D7's to try, with the
 thumbnails, which AVAssetImageGenerator makes and this fix doesn't
 touch.
