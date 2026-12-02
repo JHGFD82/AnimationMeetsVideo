@@ -16,7 +16,7 @@ import Testing
 ///     PREVIEW_SCALE=1 swift test --filter PreviewScaleProbe
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["PREVIEW_SCALE"] != nil))
 struct PreviewScaleProbe {
-    static func frame(_ composed: ComposedTimeline, scale: Double) throws -> (width: Int, values: [Float]) {
+    static func frame(_ composed: ComposedTimeline, scale: Double) async throws -> (width: Int, values: [Float]) {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -26,7 +26,7 @@ struct PreviewScaleProbe {
         reader.add(output)
         reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 24))
         #expect(reader.startReading())
-        let sample = try #require(output.copyNextSampleBuffer())
+        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
         defer { reader.cancelReading() }
         let buffer = try #require(CMSampleBufferGetImageBuffer(sample))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -97,7 +97,7 @@ struct PreviewScaleProbe {
             project.setOpacity(99, ofClip: clip.clipID, in: t)
         }
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
-        return (try frame(composed, scale: 1), try frame(composed, scale: 0.5))
+        return (try await frame(composed, scale: 1), try await frame(composed, scale: 0.5))
     }
 
     @Test(arguments: ["", "gaussianBlur", "pixelate", "halftone", "glow"])

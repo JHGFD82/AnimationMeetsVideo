@@ -66,7 +66,7 @@ struct ViewerAgainstExportProbe {
 
     /// The first `frames` frames `composed` draws, from its compositor, in
     /// the compositor's own format.
-    static func drawn(_ composed: ComposedTimeline) throws -> [[UInt8]] {
+    static func drawn(_ composed: ComposedTimeline) async throws -> [[UInt8]] {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -77,7 +77,9 @@ struct ViewerAgainstExportProbe {
         reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: CMTimeValue(frames), timescale: 24))
         #expect(reader.startReading())
         var out: [[UInt8]] = []
-        while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) { out.append(try rgb(buffer)) }
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) { out.append(try rgb(buffer)) }
+        }
         return out
     }
 
@@ -90,7 +92,9 @@ struct ViewerAgainstExportProbe {
         reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: CMTimeValue(frames), timescale: 24))
         #expect(reader.startReading())
         var out: [[UInt8]] = []
-        while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) { out.append(try rgb(buffer)) }
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) { out.append(try rgb(buffer)) }
+        }
         return out
     }
 
@@ -142,9 +146,9 @@ struct ViewerAgainstExportProbe {
         project.setOpacity(50, ofClip: top.clipID, in: t)
         if ProcessInfo.processInfo.environment["VIEWER_EXPORT_PLAIN"] == nil { _ = project.addEffect((EffectKind(rawValue: ProcessInfo.processInfo.environment["VIEWER_EXPORT_EFFECT"] ?? "") ?? .chromaticAberration), toClip: top.clipID, in: t) }
 
-        let reference = try Self.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let reference = try await Self.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
         print("ViewerAgainstExportProbe: the export's compositor drew \(Self.outOfRange.withLock { $0 }) values outside 0 to 1, \(Self.translucent.withLock { $0 }) pixels not opaque")
-        let viewer = try Self.drawn(try await CompositionExporter.buildComposedTimeline(
+        let viewer = try await Self.drawn(try await CompositionExporter.buildComposedTimeline(
             for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues())
         ))
         let gradientCopy = root.appending(path: "gradient-copy.mov"), outlinesCopy = root.appending(path: "outlines-copy.mov")
@@ -155,7 +159,7 @@ struct ViewerAgainstExportProbe {
             gradient.standardizedFileURL: [ViewerCopyIndex.Copy(range: range, url: gradientCopy, offset: .zero)],
             outlines.standardizedFileURL: [ViewerCopyIndex.Copy(range: range, url: outlinesCopy, offset: .zero)],
         ])
-        let viewerFromCopies = try Self.drawn(try await CompositionExporter.buildComposedTimeline(
+        let viewerFromCopies = try await Self.drawn(try await CompositionExporter.buildComposedTimeline(
             for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues()), viewerCopies: copies
         ))
         let exportURL = root.appending(path: "4444.mov")

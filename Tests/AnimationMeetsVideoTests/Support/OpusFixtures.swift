@@ -42,13 +42,15 @@ enum OpusFixture {
         try #require(reader.startReading())
         var packets: [Data] = []
         var preSkip: Int64 = 0
-        while let sampleBuffer = output.copyNextSampleBuffer() {
-            if packets.isEmpty, let trim = CMGetAttachment(
-                sampleBuffer, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil
-            ) as? NSDictionary {
-                preSkip = Int64((CMTimeMakeFromDictionary(trim as CFDictionary).seconds * sampleRate).rounded())
+        try await OffPool.run {
+            while let sampleBuffer = output.copyNextSampleBuffer() {
+                if packets.isEmpty, let trim = CMGetAttachment(
+                    sampleBuffer, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart, attachmentModeOut: nil
+                ) as? NSDictionary {
+                    preSkip = Int64((CMTimeMakeFromDictionary(trim as CFDictionary).seconds * sampleRate).rounded())
+                }
+                packets += try MatroskaFixture.packets(of: sampleBuffer).map(\.data)
             }
-            packets += try MatroskaFixture.packets(of: sampleBuffer).map(\.data)
         }
         try #require(reader.status == .completed, "\(String(describing: reader.error))")
         return Stream(packets: packets, channels: channels, preSkip: preSkip, length: Int64(buffer.frameLength))

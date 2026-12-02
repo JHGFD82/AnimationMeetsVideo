@@ -70,7 +70,13 @@ Follow Google's change-description conventions for every commit.
   `Task.sleep` lines in tests (wait on a condition with `waitUntil`, or
   mark a wait that is meant to be real time `// real time: <why>`) and
   any test posting to the app's event queue, which ends the test
-  process with status 0 (F2).
+  process with status 0 (F2), and any new test read of samples
+  (`copyNextSampleBuffer`) on Swift's cooperative pool: read inside
+  `try await OffPool.run { … }` (`Support/OffPool.swift`), since reads
+  filling the pool stall every read in the process for good (F159,
+  F160), or mark one meant to be there `// on the pool: <why>`.
+  `POOL_HOLD=1 swift test --filter OffPoolTests`, run alone, checks
+  the helper with all but one of the pool's threads held.
 - Which source frame each timeline frame shows is checked by
   `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
   (about 45 s): beside the whole suite its composition reads have

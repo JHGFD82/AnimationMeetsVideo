@@ -93,12 +93,12 @@ struct PrecisionProbe {
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf])
         reader.add(output)
         #expect(reader.startReading())
-        let sample = try #require(output.copyNextSampleBuffer())
+        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
         defer { reader.cancelReading() }
         return try row(try #require(CMSampleBufferGetImageBuffer(sample)))
     }
 
-    static func drawnRow(_ composed: ComposedTimeline) throws -> [Int] {
+    static func drawnRow(_ composed: ComposedTimeline) async throws -> [Int] {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -108,7 +108,7 @@ struct PrecisionProbe {
         reader.add(output)
         reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 24))
         #expect(reader.startReading())
-        let sample = try #require(output.copyNextSampleBuffer())
+        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
         defer { reader.cancelReading() }
         return try row(try #require(CMSampleBufferGetImageBuffer(sample)))
     }
@@ -134,9 +134,9 @@ struct PrecisionProbe {
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes422, to: exported422)
 
         print("PrecisionProbe: source decoded:            \(Self.describe(try await Self.decodedRow(ramp)))")
-        print("PrecisionProbe: export's compositor:       \(Self.describe(try Self.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))))")
+        print("PrecisionProbe: export's compositor:       \(Self.describe(try await Self.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))))")
         print("PrecisionProbe: ProRes 4444 export:        \(Self.describe(try await Self.decodedRow(exported4444)))")
         print("PrecisionProbe: ProRes 422 export:         \(Self.describe(try await Self.decodedRow(exported422)))")
-        print("PrecisionProbe: SDR viewer (8 bits):       \(Self.describe(try Self.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues())))))")
+        print("PrecisionProbe: SDR viewer (8 bits):       \(Self.describe(try await Self.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues())))))")
     }
 }

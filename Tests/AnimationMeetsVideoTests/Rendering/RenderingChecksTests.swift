@@ -49,7 +49,7 @@ import Testing
         project.setOpacity(99, ofClip: clip.clipID, in: t)
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
-        let drawn = try PrecisionProbe.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let drawn = try await PrecisionProbe.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
         let written = try await PrecisionProbe.decodedRow(exported)
         for (name, row) in [("the compositor", drawn), ("the export", written)] {
             let steps = zip(row, row.dropFirst()).map { abs($1 - $0) }
@@ -114,8 +114,8 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let project = try await Self.stackedProject(in: root, effect: nil)
         let t = project.rootTimelineID
-        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
-        let viewer = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(
+        let reference = try await ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let viewer = try await ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(
             for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues())
         ))
         let found = Self.largestDifference(viewer, reference)
@@ -131,7 +131,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let project = try await Self.stackedProject(in: root, effect: .chromaticAberration)
         let t = project.rootTimelineID
-        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let reference = try await ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
         let export = Self.largestDifference(try await ViewerAgainstExportProbe.decoded(exported), reference)
@@ -157,8 +157,8 @@ import Testing
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
         let length = TransitionsProbe.length
         #expect(Int((composed.composition.duration.seconds * 24).rounded()) == length)
-        let inOrder = try MomentsProbe.drawn(composed, from: 0, count: length)
-        let plain = try MomentsProbe.drawn(
+        let inOrder = try await MomentsProbe.drawn(composed, from: 0, count: length)
+        let plain = try await MomentsProbe.drawn(
             try await CompositionExporter.buildComposedTimeline(for: plainProject, timelineID: plainProject.rootTimelineID), from: 0, count: length
         )
         try #require(inOrder.count == length && plain.count == length)
@@ -167,7 +167,7 @@ import Testing
             #expect(MomentsProbe.difference(inOrder[frame], plain[frame]).largest == 0, "frame \(frame)")
         }
         for frame in [0, 4, 7, 8, 19, 20, 24, 27, 28, 40, 44, 47] {
-            let alone = try #require(try MomentsProbe.drawn(composed, from: frame, count: 1).first)
+            let alone = try #require(try await MomentsProbe.drawn(composed, from: frame, count: 1).first)
             #expect(MomentsProbe.difference(alone, inOrder[frame]).largest == 0, "frame \(frame)")
         }
     }
@@ -210,11 +210,11 @@ import Testing
         let project = try MomentsProbe.project(kind, movie: movie)
         let plain = try MomentsProbe.project("none", movie: movie)
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
-        let inOrder = try MomentsProbe.drawn(composed, from: 0, count: 7)
-        let without = try MomentsProbe.drawn(
+        let inOrder = try await MomentsProbe.drawn(composed, from: 0, count: 7)
+        let without = try await MomentsProbe.drawn(
             try await CompositionExporter.buildComposedTimeline(for: plain, timelineID: plain.rootTimelineID), from: 0, count: 7
         )
-        let seek = try #require(try MomentsProbe.drawn(composed, from: 6, count: 1).first)
+        let seek = try #require(try await MomentsProbe.drawn(composed, from: 6, count: 1).first)
         try #require(inOrder.count == 7 && without.count == 7)
         let changed = MomentsProbe.difference(inOrder[6], without[6])
         #expect(changed.mean > 0.5, "\(kind) changed frame 6 by a mean of \(changed.mean) levels")
@@ -330,7 +330,7 @@ import Testing
         }
         let project = try MomentsProbe.project("trails", movie: movie)
         let t = project.rootTimelineID
-        let reference = try MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 7)
+        let reference = try await MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 7)
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
         let frames = try await ViewerAgainstExportProbe.decoded(exported)

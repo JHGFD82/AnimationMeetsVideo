@@ -43,22 +43,25 @@ struct RenderReuseQualityProbe {
         reader.add(output)
         #expect(reader.startReading())
         var frames: [[UInt8]] = []
-        while let sample = output.copyNextSampleBuffer() {
-            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-            CVPixelBufferLockBaseAddress(buffer, .readOnly)
-            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-            let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-            let row = CVPixelBufferGetBytesPerRow(buffer)
-            let base = try #require(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
-            var frame: [UInt8] = []
-            frame.reserveCapacity(width * height * 3)
-            for y in 0..<height {
-                for x in 0..<width {
-                    let pixel = base + y * row + x * 4
-                    frame.append(pixel[0]); frame.append(pixel[1]); frame.append(pixel[2])
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer() {
+                guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                CVPixelBufferLockBaseAddress(buffer, .readOnly)
+                defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+                let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+                let row = CVPixelBufferGetBytesPerRow(buffer)
+                guard let address = CVPixelBufferGetBaseAddress(buffer) else { throw CocoaError(.fileReadCorruptFile) }
+                let base = address.assumingMemoryBound(to: UInt8.self)
+                var frame: [UInt8] = []
+                frame.reserveCapacity(width * height * 3)
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let pixel = base + y * row + x * 4
+                        frame.append(pixel[0]); frame.append(pixel[1]); frame.append(pixel[2])
+                    }
                 }
+                frames.append(frame)
             }
-            frames.append(frame)
         }
         return frames
     }

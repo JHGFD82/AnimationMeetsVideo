@@ -46,23 +46,27 @@ private func flashAndBeep(_ url: URL) async throws -> (flash: Double, beep: Doub
     reader.add(sound)
     try #require(reader.startReading())
     var flash: Double?
-    while let buffer = video.copyNextSampleBuffer() {
-        guard flash == nil, let pixels = CMSampleBufferGetImageBuffer(buffer) else { continue }
-        CVPixelBufferLockBaseAddress(pixels, .readOnly)
-        let center = CVPixelBufferGetBaseAddress(pixels)!.load(
-            fromByteOffset: CVPixelBufferGetBytesPerRow(pixels) * MatroskaFixture.height / 2 + MatroskaFixture.width * 2,
-            as: UInt8.self
-        )
-        CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
-        if center > 200 { flash = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
+    try await OffPool.run {
+        while let buffer = video.copyNextSampleBuffer() {
+            guard flash == nil, let pixels = CMSampleBufferGetImageBuffer(buffer) else { continue }
+            CVPixelBufferLockBaseAddress(pixels, .readOnly)
+            let center = CVPixelBufferGetBaseAddress(pixels)!.load(
+                fromByteOffset: CVPixelBufferGetBytesPerRow(pixels) * MatroskaFixture.height / 2 + MatroskaFixture.width * 2,
+                as: UInt8.self
+            )
+            CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
+            if center > 200 { flash = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
+        }
     }
     var beep: Double?
-    while let buffer = sound.copyNextSampleBuffer() {
-        guard beep == nil, let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-        var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-        _ = samples.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
-        if let first = samples.firstIndex(where: { abs($0) > 0.05 }) {
-            beep = CMSampleBufferGetPresentationTimeStamp(buffer).seconds + Double(first) / MatroskaFixture.sampleRate
+    try await OffPool.run {
+        while let buffer = sound.copyNextSampleBuffer() {
+            guard beep == nil, let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+            var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+            _ = samples.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+            if let first = samples.firstIndex(where: { abs($0) > 0.05 }) {
+                beep = CMSampleBufferGetPresentationTimeStamp(buffer).seconds + Double(first) / MatroskaFixture.sampleRate
+            }
         }
     }
     return (try #require(flash), try #require(beep))
@@ -79,11 +83,13 @@ private func decodedFrames(_ url: URL) async throws -> [(time: Double, hash: Str
     reader.add(output)
     try #require(reader.startReading())
     var frames: [(Double, String)] = []
-    while let buffer = output.copyNextSampleBuffer(), let pixels = CMSampleBufferGetImageBuffer(buffer) {
-        CVPixelBufferLockBaseAddress(pixels, .readOnly)
-        let data = Data(bytes: CVPixelBufferGetBaseAddress(pixels)!, count: CVPixelBufferGetDataSize(pixels))
-        CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
-        frames.append((CMSampleBufferGetPresentationTimeStamp(buffer).seconds, SHA256.hash(data: data).description))
+    try await OffPool.run {
+        while let buffer = output.copyNextSampleBuffer(), let pixels = CMSampleBufferGetImageBuffer(buffer) {
+            CVPixelBufferLockBaseAddress(pixels, .readOnly)
+            let data = Data(bytes: CVPixelBufferGetBaseAddress(pixels)!, count: CVPixelBufferGetDataSize(pixels))
+            CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
+            frames.append((CMSampleBufferGetPresentationTimeStamp(buffer).seconds, SHA256.hash(data: data).description))
+        }
     }
     try #require(reader.status == .completed)
     return frames

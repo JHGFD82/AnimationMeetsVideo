@@ -30,10 +30,19 @@ added=$( { git diff HEAD -U0 -- Tests ':!Tests/AnimationMeetsVideoTests/Support/
            git ls-files --others --exclude-standard -- Tests | grep -v 'Support/EventHarness.swift' | xargs -I{} sed 's/^/+/' {}; } 2>/dev/null)
 sleeps=$(grep -E 'Task\.sleep\(' <<<"$added" | grep -v '// real time:')
 posts=$(grep -E 'postEvent\(' <<<"$added")
-if [ -n "$sleeps$posts" ]; then
+# Tests read media off Swift's cooperative pool (F159, F160): with every
+# thread of the pool blocked in a read, AVFoundation's reading gets no
+# thread and every read in the process stalls for good. An added
+# `copyNextSampleBuffer()` line outside `OffPool.run` (or another block
+# of its own thread), and not marked `// on the pool: …`, is refused.
+reads=$( { git diff HEAD --name-only -- Tests; git ls-files --others --exclude-standard -- Tests; } 2>/dev/null \
+    | grep -E '\.swift$' | while IFS= read -r file; do [ -f "$file" ] && awk -f .claude/hooks/on-pool-reads.awk "$file"; done \
+    | while IFS= read -r hit; do text=${hit#*:*:}; grep -qxF -- "+$text" <<<"$added" && echo "$hit"; done )
+if [ -n "$sleeps$posts$reads" ]; then
     {
         [ -n "$sleeps" ] && { echo "New Task.sleep in tests, so the commit was blocked: wait for a condition (waitUntil), or say why real time is meant with '// real time: …' on the line."; echo "$sleeps"; }
         [ -n "$posts" ] && { echo "A test posts to the app's event queue, which ends the test process with status 0 (F2): send it with NSApp.sendEvent."; echo "$posts"; }
+        [ -n "$reads" ] && { echo "A test reads samples on Swift's cooperative pool, which can stall every read in the process for good (F159, F160): read inside 'try await OffPool.run { … }', or say why with '// on the pool: …'."; echo "$reads"; }
     } >&2
     exit 2
 fi

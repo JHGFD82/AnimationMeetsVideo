@@ -106,8 +106,10 @@ struct TransitionsProbe {
         reader.add(output)
         #expect(reader.startReading())
         var out: [[UInt8]] = []
-        while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) {
-            out.append(try ViewerAgainstExportProbe.rgb(buffer))
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer(), let buffer = CMSampleBufferGetImageBuffer(sample) {
+                out.append(try ViewerAgainstExportProbe.rgb(buffer))
+            }
         }
         return out
     }
@@ -203,7 +205,7 @@ struct TransitionsProbe {
         let top = try #require(placedTop)
         project.setOpacity(50, ofClip: top.clipID, in: t)
         if let kind = EffectKind(rawValue: effect) { #expect(project.addEffect(kind, toClip: top.clipID, in: t) != nil) }
-        let reference = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let reference = try await ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
         let exportedFrames = Array(try await Self.decoded(exported).prefix(reference.count))
@@ -234,7 +236,7 @@ struct TransitionsProbe {
         let project = try MomentsProbe.project(kind, movie: movie)
         let t = project.rootTimelineID
         ViewerAgainstExportProbe.translucent.withLock { $0 = 0 }
-        let reference = try MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 24)
+        let reference = try await MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 24)
         let translucent = ViewerAgainstExportProbe.translucent.withLock { $0 }
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
@@ -258,11 +260,14 @@ struct TransitionsProbe {
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
             reader.add(output)
             #expect(reader.startReading())
-            var perFrame: [String] = []
-            while let sample = output.copyNextSampleBuffer() {
-                guard CMSampleBufferGetNumSamples(sample) > 0, let description = CMSampleBufferGetFormatDescription(sample) else { continue }
-                perFrame.append(tags(description))
+            var descriptions: [CMFormatDescription] = []
+            try await OffPool.run {
+                while let sample = output.copyNextSampleBuffer() {
+                    guard CMSampleBufferGetNumSamples(sample) > 0, let description = CMSampleBufferGetFormatDescription(sample) else { continue }
+                    descriptions.append(description)
+                }
             }
+            let perFrame = descriptions.map(tags)
             let source = try #require(try await AVURLAsset(url: movie).loadTracks(withMediaType: .video).first)
             let sourceTags = try await source.load(.formatDescriptions).map(tags)
             print("TransitionsProbe: F157 \(name): source movie \(sourceTags); export file \(file); its frames' \(Set(perFrame))")
@@ -286,8 +291,8 @@ struct TransitionsProbe {
         }
 
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
-        let inOrder = try MomentsProbe.drawn(composed, from: 0, count: Self.length)
-        let plain = try MomentsProbe.drawn(
+        let inOrder = try await MomentsProbe.drawn(composed, from: 0, count: Self.length)
+        let plain = try await MomentsProbe.drawn(
             try await CompositionExporter.buildComposedTimeline(for: plainProject, timelineID: plainProject.rootTimelineID), from: 0, count: Self.length
         )
         try #require(inOrder.count == Self.length && plain.count == Self.length, "drew \(inOrder.count) and \(plain.count)")
@@ -297,16 +302,16 @@ struct TransitionsProbe {
 
         var seekLargest = 0
         for frame in Self.spans.flatMap({ max($0.start - 1, 0)...min($0.end, Self.length - 1) }) {
-            let alone = try #require(try MomentsProbe.drawn(composed, from: frame, count: 1).first)
+            let alone = try #require(try await MomentsProbe.drawn(composed, from: frame, count: 1).first)
             seekLargest = max(seekLargest, MomentsProbe.difference(alone, inOrder[frame]).largest)
         }
         // A second build of the same project, drawn the same way: whether a
         // build draws what another does, apart from any export.
-        let rebuilt = try MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: Self.length)
+        let rebuilt = try await MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: Self.length)
         let rebuiltWorst = zip(rebuilt, inOrder).map { MomentsProbe.difference($0, $1).mean }.max() ?? -1
         // The viewer's build (for preview, at Full), as `RenderingChecksTests`
         // does for the SDR viewer.
-        let viewer = try ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(
+        let viewer = try await ViewerAgainstExportProbe.drawn(try await CompositionExporter.buildComposedTimeline(
             for: project, timelineID: t, forPreview: true, options: DrawingOptions(liveValues: LiveValues())
         ))
         let viewerWorst = zip(viewer, inOrder).enumerated().filter { inside.contains($0.offset) }.map { MomentsProbe.difference($0.element.0, $0.element.1).mean }.max() ?? -1

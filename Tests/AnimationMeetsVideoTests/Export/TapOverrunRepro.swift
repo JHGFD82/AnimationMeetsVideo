@@ -169,16 +169,18 @@ struct TapOverrunRepro {
         // The loudest sample of each 100 ms, by where it is in the file.
         var windows = [Float](repeating: 0, count: 30)
         var result = Read()
-        while let buffer = output.copyNextSampleBuffer() {
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            let start = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
-            var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-            _ = samples.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
-            for frame in 0..<samples.count / 2 {
-                let window = Int((start + Double(frame) / 48_000) * 10)
-                if windows.indices.contains(window) { windows[window] = max(windows[window], abs(samples[2 * frame])) }
+        try await OffPool.run {
+            while let buffer = output.copyNextSampleBuffer() {
+                guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+                let start = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+                var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+                _ = samples.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+                for frame in 0..<samples.count / 2 {
+                    let window = Int((start + Double(frame) / 48_000) * 10)
+                    if windows.indices.contains(window) { windows[window] = max(windows[window], abs(samples[2 * frame])) }
+                }
+                result.frames += samples.count / 2
             }
-            result.frames += samples.count / 2
         }
         result.completed = reader.status == .completed
         result.error = reader.error.map { "\($0)" }

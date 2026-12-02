@@ -52,15 +52,17 @@ struct DecodedSoundCopiesTests {
         reader.add(output)
         #expect(reader.startReading())
         var samples: [Float] = [], rate = 0.0, channels = 0
-        while let sample = output.copyNextSampleBuffer() {
-            guard let block = CMSampleBufferGetDataBuffer(sample),
-                  let description = CMSampleBufferGetFormatDescription(sample),
-                  let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description) else { continue }
-            rate = basic.pointee.mSampleRate
-            channels = Int(basic.pointee.mChannelsPerFrame)
-            var chunk = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-            _ = chunk.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
-            samples += chunk
+        try await OffPool.run {
+            while let sample = output.copyNextSampleBuffer() {
+                guard let block = CMSampleBufferGetDataBuffer(sample),
+                      let description = CMSampleBufferGetFormatDescription(sample),
+                      let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description) else { continue }
+                rate = basic.pointee.mSampleRate
+                channels = Int(basic.pointee.mChannelsPerFrame)
+                var chunk = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+                _ = chunk.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+                samples += chunk
+            }
         }
         #expect(reader.status == .completed)
         return (samples, rate, channels)
