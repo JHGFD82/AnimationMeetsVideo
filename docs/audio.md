@@ -247,7 +247,8 @@ to the composition's length. Nothing there has a deadline, so a slow
 effect only makes an export slower; a track whose output stops short of
 its sound's end fails the export rather than leave silence in it. It
 gives the taps' samples on the sound suites' projects
-(`TapFreeMixProbe`), and the export suites hold it. Playback and the
+(`TapFreeMixProbe`), and every run holds playback's mix and the export's
+to the same samples on a few quick projects (`PlaybackExportMixTests`). Playback and the
 scrubbers keep the taps, so F131 stays open for them.
 
 The curves themselves live in a shared store (`MixCurves`) that the
