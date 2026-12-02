@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F155, F157, F158, F159 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152, F153, F157, F158, F159 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -206,7 +206,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F149 | Playing from a clip sped up changing its pitch starts late, about 0.1 s for each times its speed (3.2 s at 32×) | 6 | sound | 4 | reproduced (the viewer's composition through a bare player, not the running app) | open | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F153 | A clip in another color space than its timeline's is drawn and exported wrong | 7 | rendering | 3 | reproduced (`ColorConversionProbe`) | open | `RenderingChecksTests.f153AnSDRClipInAPQTimelineIsConverted` holds it as a known issue | blocking |
-| F155 | Footage with pixels that aren't square is drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | open | `RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape` holds it as a known issue | blocking |
 | F157 | Frames an export draws come out shifted when the source is tagged otherwise than the timeline | 7 | rendering | 3 | reproduced (`MomentsProbe`, `TransitionsProbe`) | open | `RenderingChecksTests.f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws` holds it as a known issue | nonblocking |
 | F158 | Copies of a clip at earlier moments make the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | open | `RenderingChecksTests.f158AnExportWithTrailsIsAsLongAsItsTimeline` holds it as a known issue | blocking |
 | F159 | Reads of video files can stall for good together in AVFoundation's shared queue | 7 | hang | ? | observed once (a test process: `TransitionsProbe` side by side) | open (question) | | to decide |
@@ -1014,7 +1013,7 @@ quarter clockwise in its track, in a 180×320 timeline, the block lands at
 the top right (108, 13), as the turn puts it; a 4:3 movie of square pixels
 in a 16:9 timeline is pillarboxed and centred (40, 0, 240×180); an odd size
 (321×181) in 320×180 fills it with nothing cut or shifted. Pixels that
-aren't square aren't read at all: F155. Line art, the outlines movie (black
+aren't square aren't read at all: F155, since fixed. Line art, the outlines movie (black
 lines one pixel wide on a flat orange) in the compositor's half floats:
 scaled to 150% or 67%, nothing rises above the flat color, so resampling
 doesn't ring; below black, values reach −13 to −40 levels, as unscaled,
@@ -1120,7 +1119,9 @@ issues: thirteen tests, 5.7 s.
 After the transitions check, F154's known issue is a test holding the
 export to what ProRes 4444 alone loses, and Matte Wipe, Push, Cube and
 Glitch are held in a real build (outside frames and seeks): fourteen
-tests, 24 s.
+tests, 24 s. With F155 fixed, its known issue is a test of three shapes
+(4:3-wide pixels, a DVD's 32:27, and 4:3-wide turned in its track),
+beside one of a viewer copy and Conform: fifteen tests, 26 s.
 
 
 
@@ -1186,28 +1187,6 @@ timeline's own space, and the video composition names the timeline's
 colors so the export is tagged as the timeline; with a test that fails
 without it (the probe's cases as expectations). HLG, full-range sources and
 Display P3 stills against video not tried.
-
-**F155 — Footage with pixels that aren't square is drawn as if they were.**
-*Expected (plan, "Geometry"):* non-square pixels drawn at the shape they
-are shown at. *Observed (measured, `GeometryProbe`, `GEOMETRY_PROBE=1`):* a
-movie stored 240×180 with pixels 4:3 wide (shown 320×180), in a 320×180
-timeline, exports exactly as one of 240×180 square pixels: pillarboxed at
-240×180, its 60-pixel square block still square (1.00), where it should
-fill the frame with the block 4:3 wide. Nothing reads the pixel aspect
-ratio or clean aperture (`MediaTrackCache.info` takes `naturalSize`, the
-stored grid, and the track's transform), so the viewer and every export
-squeeze or stretch such footage, and "Conform Timeline to Clip" gives the
-timeline the stored size. This is how DVD and DV sources store SD anime:
-720×480 or 720×576 with pixels 32:27 or 8:9 wide, among the sources the
-plan names. Severity 3: the export doesn't look as the footage does.
-*Gate proposed:* blocking, for SD sources. *Next:* read the shown size from
-the track's format description
-(`CMVideoFormatDescriptionGetPresentationDimensions` with the pixel aspect
-ratio; the clean aperture to be decided) in `MediaTrackCache` and the
-importer, scale the oriented transform by the ratio so the compositor draws
-the picture at its shown shape, and let Conform Timeline to Clip take the
-shown size; with a test from the probe's case, failing without it. Real DVD
-rips and DV files are D7's to try.
 
 **F157 — Frames an export draws come out shifted when the source is
 tagged otherwise than the timeline.** *Expected (plan, "Effects that
@@ -1676,6 +1655,7 @@ hold.
 | F150 | A commit goes through untested when the commit hook's run ends without a verdict | 6 | test harness | 3 | reproduced (once) | fixed (residual: a sleep past the hook's timeout, F151) | `9ad8a96b`, `576b084e`, `2748845e` · tried by hand (`RunnerHangProbe` past a 60 s deadline, TERM and KILL to the hook, a normal pass) | nonblocking |
 | F151 | A commit can still go through untested when the Mac sleeps past the commit hook's timeout | 6 | test harness | 3 | suspected (from F150's power log) | not actionable (the owner, 2026-12-01: no longer an issue; the runner keeps the Mac awake and restarts a run it slept through) | runner's `caffeinate` and restart · tried with a stand-in sleep mark | nonblocking |
 | F154 | With some package effects, an export differs from what its own compositor draws and the viewer shows | 7 | rendering | 3 | reproduced (`ViewerAgainstExportProbe`) | not a defect (the codec's loss) | `RenderingChecksTests.anExportWithChromaticAberrationLosesOnlyWhatProResDoes` holds the export to ProRes alone | nonblocking |
+| F155 | Footage with pixels that aren't square was drawn as if they were | 7 | rendering | 3 | reproduced (`GeometryProbe`) | fixed | `23c06be2` · fails without (`RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape`, `.nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize`) | blocking |
 | F156 | Feedback, Slit-Scan and Flow Smear drew nothing in a real build | 7 | rendering | 2 | reproduced (`MomentsProbe`) | fixed | `9dc566b2` · fails without (`RenderingChecksTests.anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame`) | blocking |
 
 ### Phase 1
@@ -3443,6 +3423,57 @@ the codec can't hold thin color fringes and hard steps exactly at this
 size, and the viewer agreed with the direct read because neither goes
 through a codec. `RenderingChecksTests.anExportWithChromaticAberrationLosesOnlyWhatProResDoes`
 now holds the export to the codec alone, within 12 levels.
+
+**F155 — *(fixed in `23c06be2`)* Footage with pixels that aren't square
+was drawn as if they were.** *Expected (plan, "Geometry"):* non-square
+pixels drawn at the shape they are shown at. *Observed (measured,
+`GeometryProbe`, `GEOMETRY_PROBE=1`):* a movie stored 240×180 with
+pixels 4:3 wide (shown 320×180), in a 320×180 timeline, exported exactly
+as one of 240×180 square pixels: pillarboxed at 240×180, its 60-pixel
+square block still square (1.00), where it should fill the frame with
+the block 4:3 wide. This is how DVD and DV sources store SD anime:
+720×480 or 720×576 with pixels 32:27 or 8:9 wide. Severity 3, gate
+proposed blocking for SD sources. *Cause, corrected:* the entry first
+read `naturalSize` as the stored grid; it is the shown size (320×180
+here, 853⅓×480 for a DVD's 32:27), which is why Conform Timeline to
+Clip already took the shown size. Frames are decoded at the stored size
+(240×180), and `MediaTrackCache` built the drawing transform as if the
+decoded buffer were `naturalSize`: the compositor drew the stored pixels
+square, and a lone clip filling its timeline had an identity transform
+and was passed straight through, which AVFoundation centred at its
+stored size. *Fixed:* `MediaTrackCache` reads the stored size and the
+pixel aspect ratio from the format description (`PixelShape`:
+`CMVideoFormatDescriptionGetDimensions` and
+`CMVideoFormatDescriptionGetPresentationDimensions` with the ratio, not
+the clean aperture) and stretches the decoded frame to its shown shape
+before the track's rotation; square-pixel files take the same path as
+before. The transform is no longer identity for such footage, so it is
+drawn, not passed through. The opaque size, which hidden-layer culling
+and scrub stand-ins map through the same transform, is now the stored
+size. Viewer copies (`ViewerCopies.copy`) were written at `naturalSize`
+with no ratio, so their frames were stretched once in the copy and would
+have been again in the drawing; they now keep the stored size and the
+ratio. *Verified:* `RenderingChecksTests.f155NonSquarePixelsAreDrawnAtTheirShape`
+over 4:3-wide pixels (block 1.34, picture 320×180), a DVD's 720×480 at
+32:27 in 640×360 and 4:3-wide pixels turned a quarter in their track
+(block 0.75), and `.nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize`
+(a copy's `PixelShape` is the original's; Conform gives 853×480);
+run before the change, the three shapes and the copy failed (Conform
+passed: it already held). `GeometryProbe`'s other cases are unchanged;
+`FrameIdentityTests` passes, run alone; the whole suite passes (3,050
+tests). *Color, now that such footage is drawn* (F157 shifts drawn
+frames whose source is tagged otherwise than the timeline): an untagged
+and a Rec. 709-tagged 720×480 H.264 at 8:9, alone in a 640×480 Rec. 709
+timeline, exported before (passed through) and after (drawn) the same
+to the level (orange 232, 121, 30; grey 201), each export tagged Rec.
+709; a source tagged 601, and passed-through and drawn frames in one
+export, are F157's to measure. *Not done:* the clean aperture. The
+probe's movies carry none, so honoring it changes nothing there; real
+DV declares one about 704 wide of 720, which would crop about 8 stored
+pixels a side and change the shown width by about 2%. Whether to honor
+it is the owner's. Real DVD rips and DV files are D7's to try, with the
+thumbnails, which AVAssetImageGenerator makes and this fix doesn't
+touch.
 
 **F156 — *(fixed in `9dc566b2`)* Feedback, Slit-Scan and Flow Smear drew
 nothing in a real build.** *Expected (psychedelic-effects.md):* each
