@@ -132,17 +132,18 @@ struct TransitionsProbe {
     }
 
     /// `frames` (8-bit RGB) written through ProRes 4444 at 24 fps and
-    /// read back: the codec's own loss on those pictures.
-    static func throughProRes(_ frames: [[UInt8]], at url: URL, tagged709: Bool = false) async throws -> [[UInt8]] {
+    /// read back: the codec's own loss on those pictures. Tagged with
+    /// `colors` (`AVVideoColorPropertiesKey`'s), or Rec. 709 with
+    /// `tagged709`, or not at all.
+    static func throughProRes(
+        _ frames: [[UInt8]], at url: URL, tagged709: Bool = false, colors: [String: String]? = nil
+    ) async throws -> [[UInt8]] {
         let width = ReviewFixtures.width, height = (frames.first?.count ?? 0) / 3 / width
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let tags = tagged709 ? ColorConversionProbe.Tags.rec709.properties : colors
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.proRes4444, AVVideoWidthKey: width, AVVideoHeightKey: height,
-        ].merging(tagged709 ? [AVVideoColorPropertiesKey: [
-            AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-            AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-            AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-        ]] : [:]) { $1 })
+        ].merging(tags.map { [AVVideoColorPropertiesKey: $0] } ?? [:]) { $1 })
         input.mediaTimeScale = 24
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,

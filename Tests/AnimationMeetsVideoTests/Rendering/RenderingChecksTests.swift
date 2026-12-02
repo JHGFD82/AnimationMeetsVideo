@@ -223,19 +223,50 @@ import Testing
 
     // MARK: Findings, reproduced every time
 
-    /// F153: an SDR clip in a PQ timeline is handed on with its SDR values,
-    /// white at 0.994 (about 9,000 nits) where SDR white belongs near 0.58.
-    @Test @MainActor func f153AnSDRClipInAPQTimelineIsConverted() async throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "amv-color-\(UUID().uuidString).mov")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try await ColorConversionProbe.writeMovie(to: url, tags: .rec709, white: [1, 1, 1], color: [0.9, 0.45, 0.1])
-        let drawn = try ColorConversionProbe.project(url, clipSpace: .rec709, timelineSpace: .rec2020PQ, opacity: 99)
-        let out = try await ColorConversionProbe.composited(drawn)
-        withKnownIssue("F153: a clip in another color space than its timeline's isn't converted") {
-            #expect(abs(out.white[0] - 0.58) < 0.05, "SDR white came out \(out.white[0]) in PQ")
+    /// F153: a clip is converted from its own colors to its timeline's,
+    /// passed through or drawn, and the export is tagged as the timeline.
+    /// Before, nothing converted: SDR white stayed 1.0 in a PQ timeline
+    /// (about 9,000 nits read as PQ), a PQ clip in a Rec. 709 one came out a
+    /// light grey (0.58), and a clip passed through kept its own tags in the
+    /// export file. Expected values are the standard conversions worked out
+    /// apart from the app: SDR white at 203 nits in PQ, PQ's 203-nit white
+    /// rolled off to 95% of white in Rec. 709, SMPTE C primaries into Rec.
+    /// 709's. H.264's 8-bit 4:2:0 alone is off by up to 0.014 on the
+    /// orange, so its sources get 0.02.
+    @Test(arguments: [
+        (ColorConversionProbe.Tags.rec709, ProjectColorSpace.rec709, [Float(1), 1, 1], [Float(0.9), 0.45, 0.1], Float(0.02)),
+        (.rec601, .rec709, [1, 1, 1], [0.8786, 0.4585, 0.0913], 0.02),
+        (.rec709, .rec2020PQ, [0.5807, 0.5807, 0.5807], [0.5244, 0.4428, 0.3042], 0.01),
+        (.rec2020PQ, .rec709, [0.9741, 0.9741, 0.9741], [0.9816, 0.4265, 0.0582], 0.01),
+        (.rec2020PQ, .rec2020PQ, [0.58, 0.58, 0.58], [0.55, 0.45, 0.3], 0.01),
+    ])
+    @MainActor func f153AClipIsConvertedToItsTimelinesColors(
+        _ tags: ColorConversionProbe.Tags, _ timeline: ProjectColorSpace, _ white: [Float], _ color: [Float], _ tolerance: Float
+    ) async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "source.mov")
+        let hdr = tags == .rec2020PQ
+        try await ColorConversionProbe.writeMovie(
+            to: url, tags: tags, white: hdr ? [0.58, 0.58, 0.58] : [1, 1, 1], color: hdr ? [0.55, 0.45, 0.3] : [0.9, 0.45, 0.1]
+        )
+        func near(_ found: [Float], _ wanted: [Float], scale: Float = 1) -> Bool {
+            zip(found, wanted).allSatisfy { abs($0 - $1 * scale) < tolerance }
+        }
+        for opacity in [nil, 99.0] {
+            let project = try ColorConversionProbe.project(url, clipSpace: tags.clipColorSpace, timelineSpace: timeline, opacity: opacity)
+            // Drawn at 99%, over black, its encoded values are 99% as large.
+            let scale: Float = opacity == nil ? 1 : 0.99
+            let out = try await ColorConversionProbe.composited(project)
+            #expect(near(out.white, white, scale: scale) && near(out.color, color, scale: scale),
+                    "opacity \(opacity ?? 100): white \(out.white), color \(out.color)")
+            let exported = try await ColorConversionProbe.exported(project, in: root)
+            let wanted = "file " + [timeline.tags.primaries, timeline.tags.transfer].map { $0 as String }.joined(separator: ", ")
+            #expect(exported.tags == wanted, "opacity \(opacity ?? 100): the file is tagged \(exported.tags)")
+            #expect(near(exported.white, white, scale: scale) && near(exported.color, color, scale: scale),
+                    "opacity \(opacity ?? 100): exported white \(exported.white), color \(exported.color)")
         }
     }
-
 
     /// F155: footage whose pixels aren't square is drawn at the shape it
     /// is shown at. Pixels 4:3 wide were drawn square, the block coming
@@ -278,25 +309,35 @@ import Testing
         #expect(project.timeline(id: t)?.frameSize == CGSize(width: 853, height: 480))
     }
 
-    /// F157: an untagged SD-sized source (read as SMPTE C, 601) in a Rec.
-    /// 709 timeline: the export file takes the source's tags, which the
-    /// frames passed through keep, so the frames the compositor draws, here
-    /// those with trails, come out shifted (red −4.2, green −2.3, blue +2.7
-    /// levels on average, a mean of 3.3), where the same movie tagged Rec.
-    /// 709 is within the codec's 0.9.
-    @Test @MainActor func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws() async throws {
+    /// F157: an SD source, untagged (read as SMPTE C, 601) or tagged 601,
+    /// in a Rec. 709 timeline, exports what its compositor draws. Before,
+    /// the export file took the source's tags, which the frames passed
+    /// through kept, so the frames the compositor drew (here those with
+    /// trails) came out shifted: red −4.2, green −2.3, blue +2.7 levels on
+    /// average, a mean of 3.3, where the same movie tagged Rec. 709 was
+    /// within the codec's 0.9.
+    @Test(arguments: ["untagged", "601"])
+    @MainActor func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws(_ source: String) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
-        let project = try MomentsProbe.project("trails", movie: try await MomentsProbe.movie(in: root))
+        var movie = try await MomentsProbe.movie(in: root)
+        if source == "601" {
+            let tagged = root.appending(path: "outlines-601.mov")
+            _ = try await TransitionsProbe.throughProRes(
+                try await TransitionsProbe.decoded(movie), at: tagged, colors: ColorConversionProbe.Tags.rec601.properties
+            )
+            movie = tagged
+        }
+        let project = try MomentsProbe.project("trails", movie: movie)
         let t = project.rootTimelineID
         let reference = try MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 7)
         let exported = root.appending(path: "4444.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
         let frames = try await ViewerAgainstExportProbe.decoded(exported)
         try #require(reference.count == 7 && frames.count > 6)
-        let found = MomentsProbe.difference(frames[6], reference[6])
-        withKnownIssue("F157: frames drawn in an export whose source is tagged otherwise than its timeline come out shifted") {
-            #expect(found.mean < 1.5, "mean \(found.mean), by channel \(found.signed)")
+        for frame in [0, 6] {
+            let found = MomentsProbe.difference(frames[frame], reference[frame])
+            #expect(found.mean < 1.5, "frame \(frame): mean \(found.mean), by channel \(found.signed)")
         }
     }
 

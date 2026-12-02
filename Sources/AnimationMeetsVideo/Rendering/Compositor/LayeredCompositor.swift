@@ -746,13 +746,22 @@ struct Drawing {
         return picture
     }
 
+    /// A decoded frame as the compositor reads it, its values unmanaged, in
+    /// the colors of the timeline it is drawn in (`space`): converted from
+    /// its source's (`MediaTrackInfo.colors`), not from the frame's own
+    /// tags, which the video composition has made its timeline's (F153,
+    /// F157).
+    static func picture(of buffer: CVPixelBuffer, from colors: SourceColors?, in space: ProjectColorSpace) -> CIImage {
+        ColorConform.conform(CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()]), from: colors, to: space)
+    }
+
     /// A media clip's picture at root time `time`, before anything is done
     /// to it: the frame it is at, mixed with the next by how far between
     /// the two the moment falls (Blend), with earlier frames layered under
     /// it (Echo). With `trail`, that copy's footage as it is.
     private func sourcePicture(of media: MediaDraw, clip: DrawClip, at time: CMTime, trail: TrackCopy?) -> CIImage? {
         func frame(_ trackID: CMPersistentTrackID) -> CIImage? {
-            source(trackID).map { CIImage(cvPixelBuffer: $0, options: [.colorSpace: NSNull()]) }
+            source(trackID).map { Self.picture(of: $0, from: media.colors, in: clip.stack.colorSpace) }
         }
         /// The two frames' pixels, which a kept flow field must have been
         /// measured from.
@@ -1012,7 +1021,7 @@ struct Drawing {
                             flags["hasInput"] = 0
                             continue
                         }
-                        guard let image = matteImage(input, frame: frameSize, start: start) else { unavailable = true; break }
+                        guard let image = matteImage(input, frame: frameSize, start: start, space: clip.stack.colorSpace) else { unavailable = true; break }
                         pictures[wanted.id] = image
                         flags["hasInput"] = 1
                     case .against:
@@ -1059,7 +1068,7 @@ struct Drawing {
                 settleOpacity()
                 drawShapes()
                 edges = []
-                guard let input = clip.inputs[effectID], let matte = matteImage(input, frame: frameSize, start: start) else { continue }
+                guard let input = clip.inputs[effectID], let matte = matteImage(input, frame: frameSize, start: start, space: clip.stack.colorSpace) else { continue }
                 picture = cut(picture, by: matte, mode: mode, amount: amount, frame: frameSize)
             case .pathMask(let mask):
                 // Needs pixels: shapes above it are drawn first, then cut.
@@ -1094,12 +1103,12 @@ struct Drawing {
 
     /// An effect's input as a picture in the clip's frame, in output pixels:
     /// fitted into the frame and left there, whatever later steps do.
-    private func matteImage(_ input: InputDraw, frame frameSize: CGSize, start: CGAffineTransform) -> CIImage? {
+    private func matteImage(_ input: InputDraw, frame frameSize: CGSize, start: CGAffineTransform, space: ProjectColorSpace) -> CIImage? {
         let toOutput = Self.flip(height: frameSize.height).concatenating(CGAffineTransform(scaleX: scale.width, y: scale.height))
         switch input {
         case .track(let copy, let base):
             guard let buffer = source(copy.trackID) else { return nil }
-            let image = CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()])
+            let image = Self.picture(of: buffer, from: copy.colors, in: space)
             return image.transformed(
                 by: Self.flip(height: image.extent.height).concatenating(base).concatenating(start).concatenating(toOutput)
             )
@@ -1198,24 +1207,22 @@ final class SDRLayeredCompositor: LayeredCompositor, @unchecked Sendable {
 }
 
 extension ProjectColorSpace {
+    /// The color tags of a frame in this space.
+    var tags: (primaries: CFString, transfer: CFString, matrix: CFString) {
+        switch self {
+        case .rec709:
+            (kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_709_2)
+        case .rec2020PQ:
+            (kCVImageBufferColorPrimaries_ITU_R_2020, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, kCVImageBufferYCbCrMatrix_ITU_R_2020)
+        case .rec2020HLG:
+            (kCVImageBufferColorPrimaries_ITU_R_2020, kCVImageBufferTransferFunction_ITU_R_2100_HLG, kCVImageBufferYCbCrMatrix_ITU_R_2020)
+        }
+    }
+
     /// Tags a rendered frame so the player and the exporter read its colors
     /// as the timeline's.
     func attach(to buffer: CVPixelBuffer) {
-        let primaries: CFString, transfer: CFString, matrix: CFString
-        switch self {
-        case .rec709:
-            primaries = kCVImageBufferColorPrimaries_ITU_R_709_2
-            transfer = kCVImageBufferTransferFunction_ITU_R_709_2
-            matrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2
-        case .rec2020PQ:
-            primaries = kCVImageBufferColorPrimaries_ITU_R_2020
-            transfer = kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
-            matrix = kCVImageBufferYCbCrMatrix_ITU_R_2020
-        case .rec2020HLG:
-            primaries = kCVImageBufferColorPrimaries_ITU_R_2020
-            transfer = kCVImageBufferTransferFunction_ITU_R_2100_HLG
-            matrix = kCVImageBufferYCbCrMatrix_ITU_R_2020
-        }
+        let (primaries, transfer, matrix) = tags
         CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, primaries, .shouldPropagate)
         CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, transfer, .shouldPropagate)
         CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, matrix, .shouldPropagate)

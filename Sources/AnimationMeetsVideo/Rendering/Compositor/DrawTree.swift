@@ -77,6 +77,9 @@ struct TrackCopy: Equatable, Sendable {
     /// which the render key reads (a copy of the clip's own footage is
     /// keyed by the clip).
     var source: InputSource?
+    /// For an effect's input, the colors its file's frames are in (a copy
+    /// of the clip's own footage is in the clip's, `MediaDraw.colors`).
+    var colors: SourceColors?
 }
 
 /// The footage an effect's input shows: a file, and the stretches of it
@@ -138,6 +141,11 @@ struct MediaDraw: @unchecked Sendable {
     /// The size of the track's frames before `base`, when they have no
     /// transparency; nil when they may, and for stills.
     var opaqueSize: CGSize?
+    /// The colors the track's frames are in (`MediaTrackInfo.colors`),
+    /// which each is converted from to its timeline's; nil when they
+    /// aren't known, when frames are drawn as they are. A picture passes
+    /// straight through only when they are its timeline's.
+    var colors: SourceColors?
 
     /// Every track the picture may be read from.
     var trackIDs: [CMPersistentTrackID] {

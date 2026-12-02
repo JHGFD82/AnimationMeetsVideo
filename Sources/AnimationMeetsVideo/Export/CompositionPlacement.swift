@@ -32,6 +32,10 @@ struct MediaTrackInfo: @unchecked Sendable {
     /// can't carry transparency; nil when the frames may have some, or
     /// there is no video.
     var opaqueSize: CGSize?
+    /// The colors its pictures are decoded in: those its track is tagged
+    /// with, or for an untagged track those the decoder takes them to be;
+    /// nil without video, or with colors the compositor doesn't know.
+    var colors: SourceColors?
     /// How much later than asked its pictures are read: one tick of the
     /// video track's timescale, at most a quarter of a frame. A frame is
     /// shown from its time stamp on, and files whose stamps are rounded to
@@ -89,6 +93,7 @@ actor MediaTrackCache {
         var transform = CGAffineTransform.identity
         var size = CGSize.zero
         var opaqueSize: CGSize?
+        var colors: SourceColors?
         var nudge = CMTime.zero
         if let video {
             videoRange = try await video.load(.timeRange)
@@ -108,6 +113,11 @@ actor MediaTrackCache {
             size = rect.size
             if let format, Self.isOpaque(format) {
                 opaqueSize = stored
+            }
+            colors = if let format, let tagged = SourceColors(format: format) {
+                tagged
+            } else {
+                await Self.decodedColors(at: url)
             }
             nudge = Self.readNudge(
                 timescale: try await video.load(.naturalTimeScale), frameRate: Double(try await video.load(.nominalFrameRate))
@@ -136,10 +146,45 @@ actor MediaTrackCache {
             orientedTransform: transform,
             orientedSize: size,
             opaqueSize: opaqueSize,
+            colors: colors,
             videoReadNudge: nudge
         )
         entries[url] = info
         return info
+    }
+
+    /// The colors the decoder tags the first frame of `url`'s picture with, for a track
+    /// that names none: frames reach the compositor tagged so, but the
+    /// video composition, which names its timeline's colors so an export
+    /// is tagged as them, retags them as those before the compositor sees
+    /// them, without converting the values (F153). Read on a queue of its
+    /// own, since a read blocks its thread (F159).
+    static func decodedColors(at url: URL) async -> SourceColors? {
+        let asset = MediaFile.asset(at: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
+        // The caller waits, and nothing else touches the two meanwhile.
+        let held = Held((track, asset))
+        return await withCheckedContinuation { continuation in
+            decodeQueue.async {
+                let (track, asset) = held.value
+                guard let reader = try? AVAssetReader(asset: asset) else { return continuation.resume(returning: nil) }
+                let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf,
+                ])
+                reader.add(output)
+                guard reader.startReading() else { return continuation.resume(returning: nil) }
+                defer { reader.cancelReading() }
+                let buffer = output.copyNextSampleBuffer().flatMap(CMSampleBufferGetImageBuffer)
+                continuation.resume(returning: buffer.flatMap { SourceColors(buffer: $0) })
+            }
+        }
+    }
+
+    private static let decodeQueue = DispatchQueue(label: "MediaTrackCache.decodedColors", qos: .userInitiated)
+
+    private struct Held<Value>: @unchecked Sendable {
+        let value: Value
+        init(_ value: Value) { self.value = value }
     }
 
     /// One tick of `timescale`, at most a quarter of a frame at
@@ -336,7 +381,9 @@ final class BuildNode {
             case .track(let placement, let base):
                 guard let range = placement.drawRange else { return nil }
                 let source = InputSource(url: placement.info.url, pieces: placement.pieces.map { .init(file: $0.file, at: $0.at) })
-                return InputDraw.track(TrackCopy(trackID: placement.trackID, range: range, strength: 1, source: source), base: base)
+                return InputDraw.track(
+                    TrackCopy(trackID: placement.trackID, range: range, strength: 1, source: source, colors: placement.info.colors), base: base
+                )
             case .group(let frameSize, let toOuter, let children):
                 let drawn = children.compactMap { $0.frozen() }
                 guard !drawn.isEmpty else { return nil }
@@ -368,7 +415,8 @@ final class BuildNode {
                     trails: extras.trails.compactMap { copy($0.placement, $0.strength) },
                     moments: extras.moments.compactMap { copy($0, 1) },
                     ahead: extras.ahead.flatMap { copy($0, 1) },
-                    opaqueSize: placement.info.opaqueSize
+                    opaqueSize: placement.info.opaqueSize,
+                    colors: placement.info.colors
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )

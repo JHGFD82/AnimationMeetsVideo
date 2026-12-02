@@ -37,10 +37,18 @@ func writeMovie(to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32 
 private func writeMovieOnce(to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32) async throws -> String? {
     let width = 128, height = 72
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    // Tagged Rec. 709, a default timeline's colors: untagged at this
+    // size it is read as SD, SMPTE C, and converted rather than passed
+    // through (code-review-notes.md, F153). Gray is the same either way.
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
         AVVideoCodecKey: AVVideoCodecType.h264,
         AVVideoWidthKey: width,
         AVVideoHeightKey: height,
+        AVVideoColorPropertiesKey: [
+            AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+            AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+            AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+        ],
     ])
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,

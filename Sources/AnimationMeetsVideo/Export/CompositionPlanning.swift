@@ -106,11 +106,15 @@ extension CompositionExporter {
             }
             let needsRender = whole.duration >= frame && (leaves.count > 1 || animated || changesPixels || drawsTwice)
 
-            // A single picture with nothing done to it and no fitting is the
-            // stretch's frames as they are.
+            // A single picture with nothing done to it, no fitting, and
+            // tagged as its timeline's colors is the stretch's frames as
+            // they are. Any other is converted as it is drawn: passed
+            // through, a clip in other colors kept them, and an untagged one
+            // the colors the decoder takes it to be (F153, F157).
             var straight: CMPersistentTrackID?
             if allowsPassthrough, !needsRender, clips.count == 1, case .media(let media) = clips[0].content,
-               media.still == nil, media.base == .identity, clips[0].stack.isNoOp(over: whole, frame: frame) {
+               media.still == nil, media.base == .identity, media.colors == SourceColors(clips[0].stack.colorSpace),
+               clips[0].stack.isNoOp(over: whole, frame: frame) {
                 straight = media.trackID
             }
             guard needsRender else {
@@ -411,6 +415,12 @@ extension CompositionExporter {
         // The viewer draws SDR timelines in 8 bits, which decodes cheaper.
         videoComposition.customVideoCompositorClass = forPreview && colorSpace == .rec709
             ? SDRLayeredCompositor.self : LayeredCompositor.self
+        // Every frame is in the timeline's colors, so the export is tagged
+        // as them, not as its first source (F153).
+        let tags = colorSpace.tags
+        videoComposition.colorPrimaries = tags.primaries as String
+        videoComposition.colorTransferFunction = tags.transfer as String
+        videoComposition.colorYCbCrMatrix = tags.matrix as String
         videoComposition.instructions = plan.map { planned in
             LayeredInstruction(
                 timeRange: planned.range, clips: planned.clips, passthrough: planned.passthrough ?? kCMPersistentTrackID_Invalid,
