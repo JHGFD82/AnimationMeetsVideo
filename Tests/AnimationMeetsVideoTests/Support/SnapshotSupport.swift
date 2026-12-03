@@ -41,7 +41,7 @@ enum SnapshotSupport {
     static func render<V: View>(_ view: V, _ name: String, size: CGSize, settle: Duration) async throws {
         guard directory != nil else { return }
         let (window, host) = hosting(view, size: size)
-        try await Task.sleep(for: settle)
+        try await Task.sleep(for: settle) // real time: lets the view draw before it is captured
         try capture(host, name)
         _ = window
     }

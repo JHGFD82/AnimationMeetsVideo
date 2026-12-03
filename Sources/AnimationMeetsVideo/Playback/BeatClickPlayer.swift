@@ -63,7 +63,7 @@ final class BeatClickPlayer {
 
     /// While the engine moves to another device on `engineQueue`, nothing
     /// on the main thread touches it.
-    private var isSwitching = false
+    private(set) var isSwitching = false
     /// Counts switches, so only the newest one's ending is taken up.
     private var switchCount = 0
     private let engineQueue = DispatchQueue(label: "AnimationMeetsVideo.beat-clicks", qos: .userInitiated)

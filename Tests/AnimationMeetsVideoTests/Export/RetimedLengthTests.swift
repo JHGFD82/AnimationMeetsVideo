@@ -169,7 +169,7 @@ import Testing
         let item = AVPlayerItem(asset: composition.value)
         let player = AVPlayer(playerItem: item)
         for _ in 0..<100 where item.status == .unknown {
-            try await Task.sleep(for: .milliseconds(50))
+            try await Task.sleep(for: .milliseconds(50)) // real time: polls the item's status
         }
         withExtendedLifetime(player) {}
         return (item.status, item.duration)

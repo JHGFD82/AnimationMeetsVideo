@@ -76,7 +76,7 @@ final class EventHarness {
 
     /// Lets the main actor run: SwiftUI handles events and updates in turns.
     func settle(_ milliseconds: Int = 60) async throws {
-        try await Task.sleep(for: .milliseconds(milliseconds))
+        try await Task.sleep(for: .milliseconds(milliseconds)) // real time: SwiftUI handles events and updates in turns, with nothing to wait on
     }
 
     /// A click: the press and the release one after the other, as an app

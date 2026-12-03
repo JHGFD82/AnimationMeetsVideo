@@ -43,7 +43,7 @@ func waitUntil(
             Issue.record("Timed out waiting: \(what)", sourceLocation: sourceLocation)
             throw Waiting.TimedOut(what: what)
         }
-        try await Task.sleep(for: interval)
+        try await Task.sleep(for: interval) // real time: the poll's interval
     }
 }
 
@@ -66,6 +66,6 @@ func waitFor<Value>(
             Issue.record("Timed out waiting: \(what)", sourceLocation: sourceLocation)
             throw Waiting.TimedOut(what: what)
         }
-        try await Task.sleep(for: interval)
+        try await Task.sleep(for: interval) // real time: the poll's interval
     }
 }

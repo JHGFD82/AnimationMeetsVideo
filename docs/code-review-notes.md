@@ -405,6 +405,29 @@ Seen once, with the screen locked; if it comes again unlocked it is a
 finding of its own (sample `hang-20261202-190301-14698.sample.txt`).
 *Proposed:* close F5. Left, as step 3 of its brief: 83 `Task.sleep`
 lines in tests not marked real time.
+*Step 3 (2026-12-02):* 82 of the 83 are done. 32 now wait on a
+condition; each suite changed was run five times, and mutants check
+the waits:
+- 20 of `AssetAnalysisTests`' 21 wait for `AssetAnalysis.tasksRunning`, its
+  count of the tasks it started, to reach 0 (`quiet`), as does
+  `ClosingStopsWorkTests`. `aJobIsCountedRunningUntilItEnds` holds
+  the count to each task's whole run.
+- `PackageCoordinatorTests` waits for `PackageCoordinator.queued(on:)`
+  to count its operation as held. Five of its six tests fail when
+  operations don't wait for earlier ones.
+- `ExportWindowTests` waits for a stand-in export's poll that began
+  after the stop, or, for a late progress hop, for a main-actor task
+  queued after it.
+- `PythonHelperTests` waits for the loop's own print;
+  `AudioDevicesTests` waits for the click player's `isSwitching`.
+
+The other 50 are marked `// real time:` with the reason: polls, the
+waits' own intervals, probes and benchmarks, fixture retries, stand-in
+renders, timers on the wall clock, AVPlayer's ticks, checks that
+something stays still over time, and SwiftUI's turns.
+*Left:* `ViewerPipelineTests.settle`, whose 40 ms after the events are
+handled serves 26 callers waiting for different things (a build
+started, a swap, the observer's hop).
 
 **F24 — Deprecations.** Nine `AVMutableVideoComposition` warnings since
 the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
@@ -1632,6 +1655,7 @@ hold.
 | F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
 | F159 | Reads of video files stalled for good together | 7 | hang | — | reproduced (`ConcurrentReadStallProbe`) | not a defect in the app (only with the cooperative pool held full, which the app's reads can't reach) | `9526e742` (the probe) | nonblocking |
 | F160 | Tests read video on the cooperative pool, so parallel tests could fill it and stall a run on a Mac with 8 cores | 7 | test infrastructure | 4 | inferred (F159's measurement, the run's width of 8) | fixed | `1581677e` · fails without (`OffPoolTests`, `POOL_HOLD=1`, run alone) | nonblocking |
+| F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -3650,6 +3674,24 @@ helper (`MomentsProbe`, `GeometryProbe`, `LineArtProbe`,
 the whole suite passes through the commit hook (3,052 tests, 148 s, against 3,050 in about 158 s before). Not run: `TapOverrunRepro`,
 which holds the taps and runs alone (its loop calls nothing of its
 caller's).
+
+**F161 — *(open)* `AudioThreadAllocationTests` counted 4 allocations in
+the taps' timing in one whole-suite run.** *Expected:* the taps' mixing
+allocates nothing on the audio thread (F129). *Observed:* in the commit
+hook's run for `69c87f90`'s change, a tests-only one
+(`run-20261202-195918.log`), `theTapsMixingAllocatesNothing` counted 4
+allocations and 4 frees, all at `AudioTapCounts.timed`+168, from the
+`defer` in `AudioTapLifecycle.process`; the next whole-suite run and
+three runs of the test alone passed, alone with only a unit's first
+render and a thread's first checked access. +168 is the return from
+`bounds.firstIndex(where:)`, which a debug build calls unspecialized,
+through `Array<UInt64>`'s lazily made `Collection` witness table.
+*Inferred, not shown:* making that witness table, once a process, is
+what allocated, and since exports stopped running taps (F131) which
+thread first gets there depends on the order the suite runs in. Once
+a process, and specialized away in a release build, so severity 2.
+*Left:* a reproduction (the stacks the log keeps are addresses), then
+counting without generic calls (a loop over the bounds).
 
 **F154 — *(closed: the codec's loss, not a defect)* With some package effects, an export differs from what its own
 compositor draws and the viewer shows.** *Expected (plan, "Viewer against

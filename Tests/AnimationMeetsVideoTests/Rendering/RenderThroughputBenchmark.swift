@@ -224,7 +224,7 @@ struct RenderThroughputBenchmark {
         for frame in 0..<frames {
             while !input.isReadyForMoreMediaData {
                 try #require(writer.status != .failed, "\(writer.error?.localizedDescription ?? "writing failed")")
-                try await Task.sleep(for: .milliseconds(2))
+                try await Task.sleep(for: .milliseconds(2)) // real time: polls the writer's input, ready again within milliseconds
             }
             let pool = try #require(adaptor.pixelBufferPool)
             var made: CVPixelBuffer?

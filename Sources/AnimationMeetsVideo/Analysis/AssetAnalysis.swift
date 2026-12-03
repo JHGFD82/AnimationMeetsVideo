@@ -382,6 +382,11 @@ final class AssetAnalysis {
     @ObservationIgnored var projectSource: (@MainActor () -> EditingProject?)?
     @ObservationIgnored private var waiting: [Job] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
+    /// How many of the tasks it started are still going: saved-result
+    /// reads, retirements, writes of original scores and the worker, each
+    /// counted until it ends, even once cancelled. Tests wait for 0 before
+    /// they check that nothing more happens (F5).
+    @ObservationIgnored private(set) var tasksRunning = 0
     /// Bumped by `reset` so a result that arrives after the project was
     /// replaced is dropped.
     @ObservationIgnored private var generation = 0
@@ -412,7 +417,7 @@ final class AssetAnalysis {
         let samePackage = previousPackage?.standardizedFileURL == packageURL?.standardizedFileURL
         if let previousPackage, !samePackage {
             for key in retiring.keys {
-                Task { _ = await attemptReporting(on: previousPackage) { try ProjectStore.invalidate(key.kind, for: key.id, in: $0) } }
+                start { [self] in _ = await attemptReporting(on: previousPackage) { try ProjectStore.invalidate(key.kind, for: key.id, in: $0) } }
             }
         }
         worker?.cancel()
@@ -552,7 +557,7 @@ final class AssetAnalysis {
         let identity = clip.acceptedStamp, includingReference = !clip.referenceForgotten
         let url = clip.url
         let earlier = invalidationTasks.filter { $0.key.id == id }.map(\.value.task)
-        Task {
+        start { [self] in
             for task in earlier { await task.value }
             guard generation == expectedGeneration, loading[id] == token else { return }
             var saved: SavedAnalysis
@@ -731,7 +736,7 @@ final class AssetAnalysis {
         let epoch = packageEpoch
         nextToken += 1
         let token = nextToken
-        let task = Task {
+        let task = start { [self] in
             let failure = await attemptReporting(on: package) { package in
                 try ProjectStore.invalidate(key.kind, for: key.id, in: package)
             }
@@ -802,7 +807,7 @@ final class AssetAnalysis {
         if Self.canCaptureReference(from: clip), let track = tracks[id], let file = Self.analyzedFile(of: clip),
            scoreSources[id]?.matches(file) == true {
             let revision = keepAsOriginal(track, of: id, source: file.stamp)
-            Task { await persistOriginalScores(track, of: id, revision: revision, source: file.stamp) }
+            start { [self] in await persistOriginalScores(track, of: id, revision: revision, source: file.stamp) }
             return .success(track)
         }
         // Saved but unusable is not the same as never saved.
@@ -1056,10 +1061,20 @@ final class AssetAnalysis {
 
     // MARK: Running
 
+    /// Starts `body`, counted in `tasksRunning` until it ends.
+    @discardableResult
+    private func start(_ body: sending @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        tasksRunning += 1
+        return Task { [weak self] in
+            await body()
+            self?.tasksRunning -= 1
+        }
+    }
+
     private func startWorkerIfNeeded() {
         guard worker == nil, !waiting.isEmpty else { return }
         let expected = generation
-        worker = Task { [weak self] in
+        worker = start { [weak self] in
             while let self, self.generation == expected, !self.waiting.isEmpty {
                 let next = self.waiting.removeFirst()
                 guard self.isCurrent(next.lease) else { continue }

@@ -42,7 +42,7 @@ import Testing
         clicks.outputDeviceUID = "no-such-device"
         clicks.outputDeviceUID = nil
         #expect(Date().timeIntervalSince(start) < 0.5)
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitUntil("the clicks to move to the device") { !clicks.isSwitching }
         clicks.isEnabled = false
     }
 }

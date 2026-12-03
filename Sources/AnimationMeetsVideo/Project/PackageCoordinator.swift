@@ -15,6 +15,13 @@ actor PackageCoordinator {
     static let shared = PackageCoordinator()
 
     private var tails: [String: Task<Void, Never>] = [:]
+    /// Operations asked for and not yet started, by package.
+    private var waiting: [String: Int] = [:]
+
+    /// How many operations on `package` are queued behind earlier ones,
+    /// not yet started: what a test waits on to know that one it asked for
+    /// is held, rather than for a time it might take to get there.
+    func queued(on package: URL) -> Int { waiting[Self.key(package)] ?? 0 }
 
     func run<T: Sendable>(
         on packages: [URL],
@@ -22,8 +29,10 @@ actor PackageCoordinator {
     ) async throws -> T {
         let keys = Set(packages.map(Self.key)).sorted()
         let before = keys.compactMap { tails[$0] }
+        for key in keys { waiting[key, default: 0] += 1 }
         let work = Task<Result<T, Error>, Never> {
             for earlier in before { await earlier.value }
+            for key in keys { waiting[key] = (waiting[key] ?? 1) > 1 ? waiting[key]! - 1 : nil }
             do { return .success(try await operation()) } catch { return .failure(error) }
         }
         let marker = Task<Void, Never> { _ = await work.value }

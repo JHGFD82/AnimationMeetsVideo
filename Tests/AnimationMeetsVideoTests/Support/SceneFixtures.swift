@@ -78,7 +78,7 @@ enum SceneFixture {
                 await MovieWriterGate.shared.leave()
                 throw error
             }
-            try? await Task.sleep(for: .milliseconds(100 * attempt))
+            try? await Task.sleep(for: .milliseconds(100 * attempt)) // real time: a backoff before writing the fixture again
         }
         await MovieWriterGate.shared.leave()
         Issue.record("Couldn't write a fixture movie: \(failure)")
@@ -101,7 +101,7 @@ enum SceneFixture {
         for frame in frames {
             while !input.isReadyForMoreMediaData {
                 if writer.status == .failed { return writer.error?.localizedDescription ?? "failed while writing" }
-                try await Task.sleep(for: .milliseconds(2))
+                try await Task.sleep(for: .milliseconds(2)) // real time: polls the writer's input, ready again within milliseconds
             }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)

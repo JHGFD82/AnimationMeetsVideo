@@ -29,7 +29,7 @@ import Testing
         for frame in 0..<40 {
             let time = CMTime(value: Int64(frame), timescale: 24)
             model.show(.file(url), first: time, last: time, labelFirst: time, labelLast: time, frames: .first)
-            try await Task.sleep(for: .milliseconds(8))
+            try await Task.sleep(for: .milliseconds(8)) // real time: a drag's pace: a frame asked for every 8 ms
             if let image = model.firstFrame, image !== lastShown {
                 shownDuringDrag += 1
                 lastShown = image

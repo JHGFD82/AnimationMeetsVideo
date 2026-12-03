@@ -53,6 +53,14 @@ import Testing
         try await waitUntil("the condition", every: .milliseconds(2), sourceLocation: sourceLocation, condition)
     }
 
+    /// Waits until `count` operations on `package` are held behind earlier
+    /// ones: one asked for has got as far as it can.
+    private func queued(_ count: Int, on package: URL, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        _ = try await waitFor("\(count) held on the package", every: .milliseconds(2), sourceLocation: sourceLocation) {
+            await PackageCoordinator.shared.queued(on: package) == count ? true : nil
+        }
+    }
+
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
     @Test func aSaveWaitsForAnAnalysisWriteAlreadyStarted() async throws {
@@ -67,7 +75,7 @@ import Testing
         try await settle { gate.arrived == 1 }
 
         let save = Task { try await ProjectStore.save(video, to: package) }
-        try await Task.sleep(for: .milliseconds(100))
+        try await queued(1, on: package)
         #expect(!exists(package.appending(path: ProjectStore.projectFileName)))
 
         gate.open()
@@ -131,7 +139,7 @@ import Testing
         // Let the deletion reach the queue before Save As is asked for, as it
         // does when a person saves some time after an edit.
         try await settle { calls.value >= 2 }
-        try await Task.sleep(for: .milliseconds(30))
+        try await queued(1, on: source)
         let unsaved = analysis.unsavedResults()
         let saveAs = Task {
             try await ProjectStore.save(
@@ -139,7 +147,7 @@ import Testing
                 previousPackageURL: source
             )
         }
-        try await Task.sleep(for: .milliseconds(100))
+        try await queued(1, on: destination)
         #expect(!exists(destination.appending(path: ProjectStore.projectFileName)))
 
         gate.open()
@@ -170,7 +178,7 @@ import Testing
         let held = Task { try await PackageCoordinator.shared.run(on: [package]) { await gate.wait() } }
         try await settle { gate.arrived == 1 }
         let marking = Task { await ProjectStore.markBackupsSeenQueued(in: package) }
-        try await Task.sleep(for: .milliseconds(100))
+        try await queued(1, on: package)
         #expect(ProjectStore.unsavedBackup(in: package) != nil)
 
         gate.open()
@@ -187,7 +195,7 @@ import Testing
         try await settle { gate.arrived == 1 }
 
         let trashing = Task { try await ProjectStore.trashPackage(at: package, checkingLock: false) }
-        try await Task.sleep(for: .milliseconds(100))
+        try await queued(1, on: package)
         #expect(exists(package))
 
         gate.open()

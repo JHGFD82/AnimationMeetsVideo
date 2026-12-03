@@ -133,7 +133,7 @@ enum MatroskaFixture {
             try? FileManager.default.removeItem(at: movie)
             failure = try await encode(to: movie)
             if failure == nil { return nil }
-            try? await Task.sleep(for: .milliseconds(100 * attempt))
+            try? await Task.sleep(for: .milliseconds(100 * attempt)) // real time: a backoff before encoding the fixture again
         }
         return failure
     }
@@ -175,7 +175,7 @@ enum MatroskaFixture {
         for index in 0..<frames {
             while !video.isReadyForMoreMediaData {
                 if writer.status == .failed { return writer.error?.localizedDescription ?? "failed while writing" }
-                try await Task.sleep(for: .milliseconds(2))
+                try await Task.sleep(for: .milliseconds(2)) // real time: polls the writer's input, ready again within milliseconds
             }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)

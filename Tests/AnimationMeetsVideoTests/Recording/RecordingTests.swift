@@ -179,7 +179,7 @@ import Testing
             recorder.microphoneAllowed = { true }
             try await recorder.start(.input(uid: nil), player: AVPlayer(), from: .zero, playing: false)
             #expect(!recorder.hearsNothing)
-            try await Task.sleep(for: AudioRecorder.silenceNotice + .milliseconds(400))
+            try await Task.sleep(for: AudioRecorder.silenceNotice + .milliseconds(400)) // real time: the notice comes after a wall-clock time since the recording's start
             #expect(recorder.hearsNothing == !delivers)
             if delivers {
                 let take = try recorder.stop()

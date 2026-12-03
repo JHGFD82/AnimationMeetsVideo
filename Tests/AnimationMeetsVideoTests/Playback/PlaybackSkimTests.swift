@@ -58,7 +58,7 @@ import Testing
         #expect(playback.skimTime == seconds(2.5))
         try await waitForPlayer(playback, at: 2.5)
         // The player's jump to the skim isn't taken for the playhead's.
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: the player's tick for its jump comes in its own time, and nothing marks that it has
         #expect(playback.currentTime == seconds(1))
 
         playback.endSkim()
@@ -155,7 +155,7 @@ import Testing
         clock.advance(by: ScrubPacing.rest)
         try await waitForPlayer(playback, at: last.seconds)
         // Landed, its ticks are the playhead's again, and agree.
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: the player's ticks for its landing come in their own time, and nothing marks that they have
         #expect(playback.currentTime == last)
         #expect(playback.shownFrame() == nil || abs((playback.shownFrame()?.time.seconds ?? 0) - last.seconds) < 0.001)
     }
@@ -180,7 +180,7 @@ import Testing
         // seek that lands it has finished, so it is read a little after.
         // Played on from near 2.5 s, it would still be short of it. Only
         // from below: a busy Mac stretches the wait, which plays it on.
-        try await Task.sleep(for: .milliseconds(150))
+        try await Task.sleep(for: .milliseconds(150)) // real time: the player plays on its own time, so it is read a little after
         let played = playback.player.currentTime().seconds
         #expect(played >= 2.5 - 0.001, "at \(played) s")
     }
@@ -199,7 +199,7 @@ import Testing
         playback.player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url)))
         await playback.player.seek(to: seconds(2), toleranceBefore: .zero, toleranceAfter: .zero)
         playback.endSkim()
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: checks that the player isn't sent elsewhere, which would come in its own time
         #expect(abs(playback.player.currentTime().seconds - 2) < 0.001)
         #expect(playback.currentTime == seconds(2))
     }
