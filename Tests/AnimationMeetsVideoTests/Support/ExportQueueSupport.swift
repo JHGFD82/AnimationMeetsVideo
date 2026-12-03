@@ -25,6 +25,11 @@ final class StandInExports {
     private(set) var started: [ExportWindow.Job] = []
     private var endings: [ExportWindow.Job.ID: Ending] = [:]
     private var progress: [ExportWindow.Job.ID: @Sendable (Double) -> Void] = [:]
+    /// How many of its polls each export has waited out: a poll begun
+    /// after it was stopped throws instead.
+    private(set) var polls: [ExportWindow.Job.ID: Int] = [:]
+    /// The exports whose stand-in has returned or thrown.
+    private(set) var ended: Set<ExportWindow.Job.ID> = []
 
     func hasStarted(_ id: ExportWindow.Job.ID) -> Bool { started.contains { $0.id == id } }
     func finish(_ id: ExportWindow.Job.ID, report: String? = nil) { endings[id] = .finish(report) }
@@ -36,12 +41,15 @@ final class StandInExports {
     func run(_ job: ExportWindow.Job, progress: @escaping @Sendable (Double) -> Void) async throws -> String? {
         started.append(job)
         self.progress[job.id] = progress
+        defer { ended.insert(job.id) }
         while true {
             switch endings[job.id] {
             case .finish(let report): return report
             case .fail(let message): throw Failure(errorDescription: message)
             // Throws CancellationError once the export is stopped.
-            case nil: try await Task.sleep(for: .milliseconds(2)) // real time: polls the export's state, as waitUntil does
+            case nil:
+                try await Task.sleep(for: .milliseconds(2)) // real time: polls the export's state, as waitUntil does
+                polls[job.id, default: 0] += 1
             }
         }
     }
@@ -109,6 +117,16 @@ final class ExportQueueHarness {
         _ condition: () -> Bool
     ) async throws {
         try await waitUntil(what, every: .milliseconds(2), sourceLocation: sourceLocation, condition)
+    }
+
+    /// Waits until export `id` has waited out a whole poll begun after
+    /// now, or has ended: had it been stopped by now, it ends. What follows
+    /// checks which.
+    func pollOnce(_ id: ExportWindow.Job.ID, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let from = exports.polls[id, default: 0]
+        try await settle("the export to poll again or end", sourceLocation: sourceLocation) {
+            exports.polls[id, default: 0] >= from + 2 || exports.ended.contains(id)
+        }
     }
 
     /// Stops whatever runs and waits for it to end. Every test ends with

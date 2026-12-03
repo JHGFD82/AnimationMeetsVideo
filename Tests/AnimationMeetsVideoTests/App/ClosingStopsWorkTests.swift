@@ -47,7 +47,7 @@ import Testing
 
         session.close()
         gate.open()
-        try await Task.sleep(for: .milliseconds(300))
+        try await quiet(analysis)
 
         #expect(started.value == 1)
         #expect(written.value == writesBefore)

@@ -122,7 +122,7 @@ import Testing
         try await h.settle { h.exports.hasStarted(b.id) }
         #expect(!h.export.stop(a.id))
 
-        try await Task.sleep(for: .milliseconds(30))
+        try await h.pollOnce(b.id)
         #expect(h.export.current?.id == b.id)
         #expect(h.exports.started.count == 2)
         try await h.stopAll()
@@ -286,7 +286,9 @@ import Testing
         try await h.settle { h.export.progress == 0.25 }
 
         h.exports.report(0.97, from: a.id)
-        try await Task.sleep(for: .milliseconds(30))
+        // Its hop to the main actor was queued before this, and the main
+        // queue runs in order.
+        await Task { @MainActor in }.value
         #expect(h.export.progress == 0.25)
         try await h.stopAll()
     }
@@ -459,7 +461,7 @@ import Testing
         try await h.settle { h.exports.hasStarted(a.id) }
         #expect(ExportWindow.confirmStopping([h.export], because: "Quitting") { _, _ in true })
 
-        try await Task.sleep(for: .milliseconds(30))
+        try await h.pollOnce(a.id)
         #expect(h.export.current?.id == a.id)
         #expect(h.export.queue.map(\.id) == [b.id])
 
