@@ -17,8 +17,11 @@
 # are sampled and stopped. A run with a test that legitimately takes long
 # (a benchmark) wants a larger STALL_SECONDS. Everything is kept in LOG_DIR.
 #
-# The Mac is kept awake while it runs (`caffeinate -i -s`; a closed lid
-# on battery sleeps it regardless). If it sleeps all the same, the run's
+# The Mac is kept awake while it runs, its display too (`caffeinate -d
+# -i -s`; a closed lid on battery sleeps it regardless): a display left
+# to sleep locks the screen, where the event tests can't take the key
+# window and the suites that play through a real output time out, so the
+# run hangs (F5, 2026-12-02). If it sleeps all the same, the run's
 # waits and timings meant nothing: a run that the Mac slept through and
 # that didn't pass is stopped and started again, at most SLEEP_RESTARTS
 # times (3), each with its own log (F151). SLEEP_MARK_FILE stands in for
@@ -51,7 +54,7 @@ if [ "$#" -eq 0 ]; then
 fi
 
 parent=$PPID
-command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ >/dev/null 2>&1 &
+command -v caffeinate >/dev/null 2>&1 && caffeinate -d -i -s -w $$ >/dev/null 2>&1 &
 
 # When the Mac last went to sleep; a change means it slept since.
 sleep_mark() {

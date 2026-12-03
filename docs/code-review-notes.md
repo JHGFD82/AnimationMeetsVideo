@@ -159,7 +159,7 @@ From the plan's checkpoint, with the findings each part covers.
 
 | ID | Finding | Ph | Category | Sev | Confidence | Resolution | Fix · verification | Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; closes after ten clean whole-suite runs) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; `87e6c04f` (a test click's press and release back to back) · fails without; 6 clean whole-suite `UI_EVENTS` runs since; open until whole-suite runs show none | nonblocking |
+| F5 | Tests that fail when the Mac is busy | 1 | test harness | 5 | reproduced | open (every known case fixed, PR #56; ten clean whole-suite event runs, 2026-12-02: proposed closed) | `c23427a8`, `4bbc48cf` (deadline at the move) for `ScrubCacheTests` · fails without (gate); `4652436b` (click keys) · fails without; `9c25c4a3`, `52ed9847`, `7815ea1e`, `2839f613`, `3d0f869c`, `38781804` tests · each run under load 14; `bea594d0` hook refuses new sleeps; `87e6c04f` (a test click's press and release back to back) · fails without; 6 clean whole-suite `UI_EVENTS` runs since; open until whole-suite runs show none | nonblocking |
 | F24 | macOS 26 deprecations; sync asset loads | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F31 | The Waveform builds its own mix | 2 | sound | 3 | reported | open | | nonblocking |
 | F32 | Typed value edit leaves rendered stretches stale | 2 | rendering | 3 | reported | open | | nonblocking |
@@ -383,6 +383,28 @@ reached the window and how long after the press the release came.
 stalls that did this went unreported; the other held-button waits in
 the event suites (drags pressed with `press`, then released after a
 wait) aren't taps and weren't seen to fail.
+*Ten clean runs (2026-12-02):* four more whole-suite `UI_EVENTS=1
+STALL_SECONDS=180` runs at `8b21ddc5` (3,048 tests; load 5.3 to 5.6)
+passed with none of F5's failures (`run-20261202-185357.log`,
+`-185728`, `-190030`, `-192624`), with the six at `87e6c04f`, ten in
+all (`build/test-logs/f4-batch-20261201.tsv`, label `f5`). A fifth,
+`run-20261202-190301.log`, hung: the Mac, left alone as asked, went
+idle a minute in, its display slept and the screen locked
+(`loginwindow` in front), and the event test holding the event lock
+(`clickingInTheTracksMovesThePlayheadThere`) waited for a window it
+couldn't have. The runner held `caffeinate -i -s`, which keeps the
+system awake but not the display; it and the commit hook now hold
+`-d` too (`PreventUserIdleDisplaySleep`, seen held during the tenth
+run, which passed). Also unfinished in that run, and not explained:
+`DecodedAudioTests.anAACSongHasTheSameBeatsAsItsPCM`, whose decoded
+copy's read (`DecodedSoundCopies.write`, off the cooperative pool,
+which held two threads) waited in `copyNextSampleBuffer` behind the
+shared `makedataready` queue, itself in `FigReadSchedulerExpediteRequest`'s
+group wait, with no thread reading: F159's shape without its full pool.
+Seen once, with the screen locked; if it comes again unlocked it is a
+finding of its own (sample `hang-20261202-190301-14698.sample.txt`).
+*Proposed:* close F5. Left, as step 3 of its brief: 83 `Task.sleep`
+lines in tests not marked real time.
 
 **F24 — Deprecations.** Nine `AVMutableVideoComposition` warnings since
 the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
