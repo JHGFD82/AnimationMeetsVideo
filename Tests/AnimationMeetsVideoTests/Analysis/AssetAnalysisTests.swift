@@ -104,7 +104,7 @@ import Testing
         again.update(with: video)
         #expect(again.isLoadingSaved)
         try await waitUntil("saved results to load") { !again.isLoadingSaved && again.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(again)
 
         #expect(again.progress.isEmpty)
         #expect(analyzed.value == 0)
@@ -271,7 +271,7 @@ import Testing
 
         analysis.update(with: project)
         analysis.reset()
-        try await Task.sleep(for: .milliseconds(300))
+        try await quiet(analysis)
 
         #expect(analysis.tracks.isEmpty)
         #expect(analysis.progress.isEmpty)
@@ -339,11 +339,27 @@ import Testing
 
         analysis.reset()
         gate.open()
-        try await Task.sleep(for: .milliseconds(100))
+        try await quiet(analysis)
 
         #expect(analysis.tracks.isEmpty)
         #expect(analysis.progress.isEmpty)
         #expect(analysis.unsavedTracks.isEmpty)
+    }
+
+    /// `quiet`, which the checks that nothing more happens wait on, ends
+    /// only once a job has, even a cancelled one.
+    @Test func aJobIsCountedRunningUntilItEnds() async throws {
+        let gate = Gate()
+        let analysis = AssetAnalysis()
+        let id = UUID()
+        scoring(analysis) { await gate.wait(); return ChangeScoreTrack(timescale: 600, times: [0, 1], scores: [0, 1]) }
+        analysis.update(with: project(ids: [id]))
+        try await settle { gate.arrived == 1 }
+        #expect(analysis.tasksRunning > 0)
+        analysis.reset()
+        #expect(analysis.tasksRunning > 0, "a cancelled job is counted until it ends")
+        gate.open()
+        try await quiet(analysis)
     }
 
     @Test func aWriteFinishingAfterResetChangesNothingInTheNewProject() async throws {
@@ -368,7 +384,7 @@ import Testing
         let stages = analysis.stages
 
         writeGate.open()
-        try await Task.sleep(for: .milliseconds(100))
+        try await quiet(analysis)
 
         #expect(analysis.unsavedTracks == before)
         #expect(analysis.tracks[id]?.scores == [0, 2])
@@ -398,7 +414,7 @@ import Testing
         #expect(analysis.unsavedTracks.isEmpty)
         writeGate.open()
         try await settle { analysis.tracks[id]?.scores == [0, 2] && analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(100))
+        try await quiet(analysis)
 
         // The older write's acknowledgement did not disturb the newer result.
         #expect(analysis.tracks[id]?.scores == [0, 2])
@@ -440,7 +456,7 @@ import Testing
         analysis.reanalyze(video.clips[0], in: video)
         gate.open()
         try await settle { analysis.progress.isEmpty && analysis.tracks[id] != nil }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.tracks[id]?.scores == [0, 2])
         #expect(counter.value == 2)
@@ -467,7 +483,7 @@ import Testing
         analysis.update(with: video)
         gate.open()
         try await settle { analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
         #expect(analysis.tracks[id] == nil)
         #expect(counter.value == 1)
 
@@ -505,7 +521,7 @@ import Testing
 
         analysis.reanalyze(video.clips[0], in: video)
         try await settle { analysis.failures[id] != nil && analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.tracks[id] == nil)
         #expect(ProjectStore.readChangeScores(for: id, in: package) == nil)
@@ -529,7 +545,7 @@ import Testing
         analysis.update(with: video)
         gate.open()
         try await settle { analysis.progress.isEmpty && analysis.tracks[id] != nil }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.tracks[id]?.scores == [0, 2])
     }
@@ -546,7 +562,7 @@ import Testing
         video.clips = []
         analysis.update(with: video)
         gate.open()
-        try await Task.sleep(for: .milliseconds(100))
+        try await quiet(analysis)
 
         #expect(analysis.tracks.isEmpty)
         #expect(analysis.progress.isEmpty)
@@ -567,7 +583,7 @@ import Testing
         analysis.update(with: video)
         gate.open()
         try await settle { analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.references[id] == nil)
         #expect(analysis.unsavedReferences.isEmpty)
@@ -768,7 +784,7 @@ import Testing
         gate.open()
         try await settle { analysis.tracks[id] == track(9) && analysis.progress.isEmpty }
         await analysis.writeHeldResults()
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.invalidationFailures.isEmpty)
         #expect(ProjectStore.readVerifiedChangeScores(for: id, in: package, identity: stampA).value == track(9))
@@ -799,10 +815,10 @@ import Testing
         }
         analysis.reanalyze(video.clips[0], in: video)
         try await settle { gate.arrived == 1 && scored.value == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(50)) // real time: lets the job reach its write while the retirement is held; nothing marks that it waits there
         gate.open()
         try await settle { analysis.tracks[id]?.scores == [0, 9] && analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.unsavedTracks.isEmpty)
         #expect(ProjectStore.readVerifiedChangeScores(for: id, in: package, identity: stampA).value?.scores == [0, 9])
@@ -915,7 +931,7 @@ import Testing
         box.project.clips[0].hasAudio = false
         gate.open()
         try await settle { analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.beats[id] == nil)
         #expect(!log.everHeldBeats)
@@ -936,7 +952,7 @@ import Testing
         box.project.markReferenceForgotten(forAsset: id)
         gate.open()
         try await settle { analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(analysis.references[id] == nil)
         #expect(analysis.unsavedReferences.isEmpty)
@@ -964,7 +980,7 @@ import Testing
 
         analysis.reset()
         gate.open()
-        try await Task.sleep(for: .milliseconds(100))
+        try await quiet(analysis)
 
         #expect(analysis.tracks.isEmpty)
         #expect(!analysis.isLoadingSaved)
@@ -1162,7 +1178,7 @@ import Testing
         let counter = Mutex(0)
         scoring(analysis) { ChangeScoreTrack(timescale: 600, times: [0, 1], scores: [0, UInt8(counter.increment())]) }
         analysis.update(with: video)
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
         #expect(counter.value == 0)
         analysis.update(with: stamped(video, stampB))
         try await settle { analysis.tracks[id] != nil && analysis.progress.isEmpty }
@@ -1248,7 +1264,7 @@ import Testing
         #expect(!analysis.retry(.reference, for: id, in: video))
         #expect(!analysis.retry(.pictures, for: id, in: video))
         try await settle { analysis.progress.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        try await quiet(analysis)
 
         #expect(captures.value == 1)
         #expect(analysis.references[id] == nil)
@@ -1338,8 +1354,7 @@ import Testing
         forgotten.clips[0].referenceForgotten = true
         analysis.dropForgottenReferences(in: forgotten)
         gate.open()
-        try await Task.sleep(for: .milliseconds(50))
-        try await settle { analysis.progress.isEmpty }
+        try await quiet(analysis)
 
         #expect(!analysis.thumbnailed.contains(id))
         #expect(analysis.unsavedThumbnails.isEmpty)
@@ -1456,12 +1471,20 @@ import Testing
         analysis.backend.capturePictures = { _, _, _ in ReferenceThumbnails(frames: []) }
         analysis.update(with: project(ids: [id]))
         try await settle { gate.arrived == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        // The last report, 7, reaches the main actor clamped; the others never do.
+        try await settle { analysis.progress[id] == 1 }
 
         let value = try #require(analysis.progress[id])
         #expect(value >= 0 && value <= 1)
         gate.open()
     }
+}
+
+/// Waits until every task the analysis started has ended, so a check that
+/// nothing more happens comes after anything that could.
+@MainActor
+func quiet(_ analysis: AssetAnalysis, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    try await waitUntil("the analysis's tasks to end", every: .milliseconds(2), sourceLocation: sourceLocation) { analysis.tasksRunning == 0 }
 }
 
 /// When each read happened, for checking the waits between them.
