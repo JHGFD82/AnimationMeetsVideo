@@ -73,8 +73,9 @@ deadline=${AMV_COMMIT_DEADLINE:-540}
 # Kept awake while it works: the commit F150 let through ran while the
 # Mac slept, and the timeout, run out asleep, fired the moment it woke.
 # Ends with the hook. -s holds only on AC power, -i only against idle sleep: a
-# closed lid on battery still sleeps (F151).
-command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &
+# closed lid on battery still sleeps (F151). -d keeps the display on, so
+# the screen doesn't lock under the suite's audio-output tests (F5).
+command -v caffeinate >/dev/null 2>&1 && caffeinate -d -i -s -w $$ &
 work=$(mktemp -d "${TMPDIR:-/tmp}/amv-commit-check.XXXXXX") || exit 2
 child=
 stop_child() {
