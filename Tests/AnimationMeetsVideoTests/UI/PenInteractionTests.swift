@@ -77,7 +77,7 @@ struct PenInteractionTests {
 
         func undo() async throws {
             undoManager.undo()
-            try await Task.sleep(for: .milliseconds(150))
+            try await Task.sleep(for: .milliseconds(150)) // real time: lets SwiftUI take the undone project in, as EventHarness.settle does
         }
     }
 

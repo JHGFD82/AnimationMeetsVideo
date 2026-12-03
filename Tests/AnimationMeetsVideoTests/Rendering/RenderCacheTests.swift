@@ -473,7 +473,7 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
 
         scheduler.packageURL = nil
         try await waitUntil("the render to stop", every: .milliseconds(10)) { scheduler.active == nil }
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(300)) // real time: checks that nothing starts again over six times the scheduler's wall-clock quiet
         #expect(started.value == 1)
         #expect(scheduler.finishedCount == 0)
         #expect(scheduler.pending.isEmpty)

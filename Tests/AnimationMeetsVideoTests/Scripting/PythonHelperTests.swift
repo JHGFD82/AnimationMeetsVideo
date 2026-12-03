@@ -52,8 +52,9 @@ struct PythonHelperTests {
 
     @Test func stopRaisesKeyboardInterrupt() async throws {
         let helper = helper()
-        async let end = helper.run(HelperRequest(kind: .line, code: "while True:\n    pass"), output: { _ in }, answer: noCalls)
-        try await Task.sleep(for: .milliseconds(500))
+        let printed = Printed()
+        async let end = helper.run(HelperRequest(kind: .line, code: "print('looping')\nwhile True:\n    pass"), output: printed.add, answer: noCalls)
+        try await waitUntil("the loop to start") { printed.text.contains("looping") }
         await helper.stop()
         guard case .failed(let failure) = try await end else { Issue.record("Expected it stopped"); return }
         #expect(failure.wasStopped)
@@ -64,9 +65,10 @@ struct PythonHelperTests {
 
     @Test func codeThatIgnoresStopIsEndedASecondLater() async throws {
         let helper = helper()
-        let code = "while True:\n    try:\n        while True: pass\n    except KeyboardInterrupt:\n        pass"
-        async let end = helper.run(HelperRequest(kind: .line, code: code), output: { _ in }, answer: noCalls)
-        try await Task.sleep(for: .milliseconds(500))
+        let code = "print('looping')\nwhile True:\n    try:\n        while True: pass\n    except KeyboardInterrupt:\n        pass"
+        let printed = Printed()
+        async let end = helper.run(HelperRequest(kind: .line, code: code), output: printed.add, answer: noCalls)
+        try await waitUntil("the loop to start") { printed.text.contains("looping") }
         await helper.stop()
         guard case .failed(let failure) = try await end else { Issue.record("Expected it stopped"); return }
         #expect(failure.wasStopped)
@@ -113,7 +115,7 @@ struct PythonHelperTests {
         1
         """
         #expect(try await helper.run(HelperRequest(kind: .line, code: leave), output: { _ in }, answer: noCalls) == .finished(display: "1"))
-        try await Task.sleep(for: .milliseconds(800))
+        try await Task.sleep(for: .milliseconds(800)) // real time: the left thread's call must come between runs, and nothing marks that it was sent
 
         let answered = Printed()
         var next = HelperRequest(kind: .line, code: "amv.project.name")

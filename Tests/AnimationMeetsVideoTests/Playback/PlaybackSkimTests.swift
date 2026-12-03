@@ -58,7 +58,7 @@ import Testing
         #expect(playback.skimTime == seconds(2.5))
         try await waitForPlayer(playback, at: 2.5)
         // The player's jump to the skim isn't taken for the playhead's.
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: the player's tick for its jump comes in its own time, and nothing marks that it has
         #expect(playback.currentTime == seconds(1))
 
         playback.endSkim()
@@ -155,7 +155,7 @@ import Testing
         clock.advance(by: ScrubPacing.rest)
         try await waitForPlayer(playback, at: last.seconds)
         // Landed, its ticks are the playhead's again, and agree.
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: the player's ticks for its landing come in their own time, and nothing marks that they have
         #expect(playback.currentTime == last)
         #expect(playback.shownFrame() == nil || abs((playback.shownFrame()?.time.seconds ?? 0) - last.seconds) < 0.001)
     }
@@ -199,7 +199,7 @@ import Testing
         playback.player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url)))
         await playback.player.seek(to: seconds(2), toleranceBefore: .zero, toleranceAfter: .zero)
         playback.endSkim()
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: checks that the player isn't sent elsewhere, which would come in its own time
         #expect(abs(playback.player.currentTime().seconds - 2) < 0.001)
         #expect(playback.currentTime == seconds(2))
     }
