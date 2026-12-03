@@ -204,7 +204,7 @@ struct ExportStallReproTests {
         let began = ContinuousClock.now
         func seconds() -> Double { Double((ContinuousClock.now - began).components.seconds) }
         while true {
-            try await Task.sleep(for: .milliseconds(200))
+            try await Task.sleep(for: .milliseconds(200)) // real time: a gated repro: reports progress every 200 ms
             let state = progress.state
             if state.done {
                 return Outcome(number: number, frames: state.frames, seconds: seconds())
@@ -220,7 +220,7 @@ struct ExportStallReproTests {
             }
             reader.cancelReading()
             for _ in 0..<25 where !progress.state.done {
-                try await Task.sleep(for: .milliseconds(200))
+                try await Task.sleep(for: .milliseconds(200)) // real time: a gated repro: gives the cancelled read 5 s to end
             }
             let freed = progress.state.done
             log("read \(number) \(freed ? "let go" : "still blocked") 5 s after cancelling; status \(reader.status.rawValue)")

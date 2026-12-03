@@ -193,7 +193,7 @@ private func writeMovie(_ segments: [(start: Double, samples: [Float])]) async t
             let values = Array(segment.samples[offset..<min(offset + chunk, segment.samples.count)])
             let time = CMTimeAdd(CMTime(seconds: segment.start, preferredTimescale: 44_100), CMTime(value: CMTimeValue(offset), timescale: 44_100))
             let buffer = try pcmBuffer(values, at: time, sampleRate: rate)
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) } // real time: polls the writer's input, ready again within milliseconds
             #expect(input.append(buffer))
         }
     }

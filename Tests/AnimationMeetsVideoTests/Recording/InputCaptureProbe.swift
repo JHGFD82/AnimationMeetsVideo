@@ -33,7 +33,7 @@ struct InputCaptureProbe {
         }
         engine.prepare()
         try engine.start()
-        try await Task.sleep(for: .seconds(1.5))
+        try await Task.sleep(for: .seconds(1.5)) // real time: a probe: records for the time it reports on
         input.removeTap(onBus: 0)
         engine.stop()
         return (counted.value * 512, calls.value)
@@ -61,7 +61,7 @@ struct InputCaptureProbe {
         for playing in [false, true] {
             let recorder = AudioRecorder()
             try await recorder.start(.input(uid: nil), player: AVPlayer(), from: .zero, playing: playing)
-            try await Task.sleep(for: .seconds(1.5))
+            try await Task.sleep(for: .seconds(1.5)) // real time: a probe: records for the time it reports on
             print("InputCaptureProbe: recorder, playing \(playing): \(recorder.seconds) s after 1.5 s")
             do {
                 let take = try recorder.stop()

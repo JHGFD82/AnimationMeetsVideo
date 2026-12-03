@@ -60,10 +60,10 @@ struct TapTimingProbe {
         let player = AVPlayer(playerItem: item)
         player.volume = 0
         player.play()
-        try await Task.sleep(for: .seconds(playing))
+        try await Task.sleep(for: .seconds(playing)) // real time: a probe: plays for the time it measures
         player.pause()
         player.replaceCurrentItem(with: nil)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(200)) // real time: a gated probe: lets the last taps' callbacks end before the report
         report("\(label), playing")
         #expect(AudioTapCounts.shared.snapshot.violations == 0)
     }

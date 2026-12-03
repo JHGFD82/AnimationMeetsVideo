@@ -73,7 +73,7 @@ struct BackupCostBenchmark {
                 try ProjectBackups.write(snapshot, packageURL: package, now: Date(timeIntervalSinceNow: 120), clones: { _ in true })
             }
         }
-        try await Task.sleep(for: .milliseconds(20))
+        try await Task.sleep(for: .milliseconds(20)) // real time: a benchmark: lets the backup start, so the save is asked for while it runs
         let asked = ContinuousClock.now
         try await ProjectStore.save(snapshot, to: package, previousPackageURL: package)
         let saveWaited = Self.seconds(since: asked)

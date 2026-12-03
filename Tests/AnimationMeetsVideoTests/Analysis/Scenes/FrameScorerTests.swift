@@ -26,7 +26,7 @@ func writeMovie(to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32 
             await MovieWriterGate.shared.leave()
             throw error
         }
-        try? await Task.sleep(for: .milliseconds(100 * attempt))
+        try? await Task.sleep(for: .milliseconds(100 * attempt)) // real time: a backoff before writing the fixture again
     }
     await MovieWriterGate.shared.leave()
     Issue.record("Couldn't write a test movie after four tries: \(failure)")
@@ -64,7 +64,7 @@ private func writeMovieOnce(to url: URL, segments: [(luma: UInt8, frames: Int)],
         for _ in 0..<segment.frames {
             while !input.isReadyForMoreMediaData {
                 if writer.status == .failed { return writer.error?.localizedDescription ?? "failed while writing" }
-                try await Task.sleep(for: .milliseconds(2))
+                try await Task.sleep(for: .milliseconds(2)) // real time: polls the writer's input, ready again within milliseconds
             }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)

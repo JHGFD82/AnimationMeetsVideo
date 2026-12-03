@@ -85,7 +85,7 @@ struct UISnapshots {
         // The first pass asks for the thumbnails and the waveform.
         try SnapshotSupport.render(view, "motion-designer", size: size)
         _ = WaveformCache.shared.waveform(for: try #require(song.url))
-        try await Task.sleep(for: .milliseconds(1500))
+        try await Task.sleep(for: .milliseconds(1500)) // real time: lets the thumbnails and waveform asked for arrive before the picture, which is for looking, not a check
         // Two songs: a second Music layer above with a song from 3 s to 6 s,
         // which leads there, its lane full and the first's dimmed beneath.
         var twoSongs = project
@@ -2753,7 +2753,7 @@ struct UISnapshots {
         let skim = BrowserSkim()
         defer { skim.end() }
         skim.skim(BrowserSkim.Target(item: "clip", clip: clip, start: .zero, duration: clip.duration), at: 1.5)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(300)) // real time: lets the skim's frame arrive before the picture, which is for looking, not a check
         let viewer = ViewerPanel(
             playback: PlaybackModel(), hasContent: false, frameSize: CGSize(width: 1920, height: 1080),
             frameRate: 24, buildError: nil, trimPreview: TrimPreviewModel()

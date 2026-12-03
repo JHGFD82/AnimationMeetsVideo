@@ -389,7 +389,7 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         scheduler.update(project: project, timelineID: t, segments: composed.segments)
         #expect(scheduler.progress(forClip: top.clipID) == 0)
         #expect(cell.value == 0)
-        try await Task.sleep(for: .milliseconds(600))
+        try await Task.sleep(for: .milliseconds(600)) // real time: checks that nothing starts over three times the scheduler's wall-clock quiet
         #expect(scheduler.finishedCount == 0)
 
         scheduler.setPlaying(false)
@@ -416,7 +416,7 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         scheduler.setInteracting(true)
         scheduler.update(project: project, timelineID: t, segments: composed.segments)
         // Three times the quiet it takes to start, with the pointer still.
-        try await Task.sleep(for: .milliseconds(600))
+        try await Task.sleep(for: .milliseconds(600)) // real time: checks that nothing starts over three times the scheduler's wall-clock quiet
         #expect(scheduler.finishedCount == 0)
         #expect(!scheduler.pending.isEmpty)
 
@@ -436,7 +436,7 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         scheduler.packageURL = sandbox.packageURL
         // A render that runs until it is stopped: a real one can finish
         // before the drag begins when the machine is busy.
-        scheduler.render = { _, _, _, _ in try await Task.sleep(for: .seconds(60)) }
+        scheduler.render = { _, _, _, _ in try await Task.sleep(for: .seconds(60)) } // real time: a stand-in render that runs until it is stopped
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
 
         scheduler.update(project: project, timelineID: t, segments: composed.segments)
@@ -465,7 +465,7 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         let started = Counter()
         scheduler.render = { _, _, _, _ in
             started.add()
-            try await Task.sleep(for: .seconds(60))
+            try await Task.sleep(for: .seconds(60)) // real time: a stand-in render that runs until it is stopped
         }
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
         scheduler.update(project: project, timelineID: t, segments: composed.segments)

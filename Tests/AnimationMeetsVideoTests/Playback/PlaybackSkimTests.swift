@@ -180,7 +180,7 @@ import Testing
         // seek that lands it has finished, so it is read a little after.
         // Played on from near 2.5 s, it would still be short of it. Only
         // from below: a busy Mac stretches the wait, which plays it on.
-        try await Task.sleep(for: .milliseconds(150))
+        try await Task.sleep(for: .milliseconds(150)) // real time: the player plays on its own time, so it is read a little after
         let played = playback.player.currentTime().seconds
         #expect(played >= 2.5 - 0.001, "at \(played) s")
     }

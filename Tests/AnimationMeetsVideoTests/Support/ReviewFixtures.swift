@@ -152,7 +152,7 @@ enum ReviewFixtures {
         for (index, time) in times(timing, count: count).enumerated() {
             while !input.isReadyForMoreMediaData {
                 if writer.status == .failed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-                try await Task.sleep(for: .milliseconds(2))
+                try await Task.sleep(for: .milliseconds(2)) // real time: polls the writer's input, ready again within milliseconds
             }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)

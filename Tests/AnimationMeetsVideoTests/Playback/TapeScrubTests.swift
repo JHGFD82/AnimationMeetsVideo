@@ -160,7 +160,7 @@ struct TapeScrubEngineTests {
         // Near the end, so going back it has 5 s of timeline before it
         // stops at the start, however long a busy Mac keeps the test away.
         tape.cue(5.5)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(300)) // real time: checks that the cued tape doesn't move over time
         #expect(tape.position == 5.5)
 
         // Its speed, from its own movement once it is going: how long the
@@ -189,7 +189,7 @@ struct TapeScrubEngineTests {
         tape.setRate(0)
         try await waitUntil("the tape to come to rest", every: .milliseconds(10)) { tape.isStopped }
         let rest = tape.position
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100)) // real time: checks that the tape at rest doesn't move over time
         #expect(tape.position == rest)
     }
 

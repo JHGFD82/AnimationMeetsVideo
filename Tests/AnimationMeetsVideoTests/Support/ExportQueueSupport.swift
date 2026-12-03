@@ -41,7 +41,7 @@ final class StandInExports {
             case .finish(let report): return report
             case .fail(let message): throw Failure(errorDescription: message)
             // Throws CancellationError once the export is stopped.
-            case nil: try await Task.sleep(for: .milliseconds(2))
+            case nil: try await Task.sleep(for: .milliseconds(2)) // real time: polls the export's state, as waitUntil does
             }
         }
     }

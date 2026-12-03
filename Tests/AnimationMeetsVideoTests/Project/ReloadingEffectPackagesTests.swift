@@ -250,11 +250,11 @@ import Testing
         let url = try write()
         let heard = AsyncStream<[URL]>.makeStream()
         let watcher = EffectFolderWatcher(folder: folder, latency: 0.05) { heard.continuation.yield($0) }
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(200)) // real time: FSEvents says nothing once the watch has started
         try kernel("return s * strength;").write(to: url.appending(path: "kernel.metal"), atomically: true, encoding: .utf8)
         let first = await withTaskGroup(of: [URL]?.self) { group in
             group.addTask { await heard.stream.first { _ in true } }
-            group.addTask { try? await Task.sleep(for: .seconds(5)); return nil }
+            group.addTask { try? await Task.sleep(for: .seconds(5)); return nil } // real time: the time limit on hearing the change
             let first = await group.next() ?? nil
             group.cancelAll()
             return first

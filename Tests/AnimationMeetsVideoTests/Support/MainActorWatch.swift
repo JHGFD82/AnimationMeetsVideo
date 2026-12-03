@@ -17,13 +17,13 @@ enum MainActorWatch {
             while true {
                 await MainActor.run {}
                 lastAnswer.withLock { $0 = .now }
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(1)) // real time: a watchdog: answers once a second
             }
         }
         Task.detached {
             var reported = 0
             while true {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(1)) // real time: a watchdog: looks once a second
                 let silent = Int((ContinuousClock.now - lastAnswer.withLock { $0 }) / .seconds(1))
                 if silent >= 3, silent >= reported * 2 {
                     say("the main actor hasn't answered for \(silent) s")

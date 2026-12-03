@@ -44,7 +44,7 @@ import Testing
     @Test func stoppingWaitsForEachTakeToBeKept() async {
         var kept: [Int] = []
         let first = TakesUnderWay.began(window: nil, packageURL: nil) {
-            try? await Task.sleep(for: .milliseconds(50))
+            try? await Task.sleep(for: .milliseconds(50)) // real time: a take that takes a while to be kept
             kept.append(1)
         }
         let second = TakesUnderWay.began(window: nil, packageURL: nil) { kept.append(2) }

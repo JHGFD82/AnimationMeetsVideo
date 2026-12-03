@@ -93,7 +93,7 @@ extension EventSuites {
     private func settle(seconds: Double) async {
         let end = Date().addingTimeInterval(seconds)
         repeat {
-            try? await Task.sleep(for: .milliseconds(10))
+            try? await Task.sleep(for: .milliseconds(10)) // real time: spins the run loop for the time asked, so what it released can go
             autoreleasepool { RunLoop.main.run(until: Date()) }
         } while Date() < end
     }

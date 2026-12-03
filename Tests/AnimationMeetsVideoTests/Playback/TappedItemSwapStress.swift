@@ -36,11 +36,11 @@ struct TappedItemSwapStress {
             player.rate = 0
             player.replaceCurrentItem(with: item)
             player.play()
-            try await Task.sleep(for: .milliseconds(10 + (swap * 37) % 90))
+            try await Task.sleep(for: .milliseconds(10 + (swap * 37) % 90)) // real time: a stress probe: plays each item for a varying while
         }
         player.pause()
         player.replaceCurrentItem(with: nil)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(200)) // real time: a gated probe: lets the last taps' callbacks end before the counts are read
         // No tap of any item, old or new, ran a callback over another or
         // outside its prepared epoch (`AudioTapLifecycle`): what the
         // Thread Sanitizer's suppressions take on trust.

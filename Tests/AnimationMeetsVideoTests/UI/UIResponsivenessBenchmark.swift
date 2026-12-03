@@ -256,7 +256,7 @@ struct UIResponsivenessBenchmark {
         func settle(_ seconds: Double) async {
             let end = Date().addingTimeInterval(seconds)
             repeat {
-                try? await Task.sleep(for: .milliseconds(10))
+                try? await Task.sleep(for: .milliseconds(10)) // real time: a benchmark: runs the main loop for the time asked
                 pass()
             } while Date() < end
         }
@@ -462,7 +462,7 @@ struct UIResponsivenessBenchmark {
             return 0xFF00_0000 | r << 16 | g << 8 | b
         }
         for frame in 0..<240 {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) } // real time: polls the writer's input, ready again within milliseconds
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
             let pixels = try #require(buffer)
