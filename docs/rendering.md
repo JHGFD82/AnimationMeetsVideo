@@ -372,9 +372,11 @@ after that works on the copy.
 - **Not copied for.** The browser plays a clip from its original file.
   Analysis (scene detection, thumbnails, audio envelopes, beats) reads
   the original too.
-- **Transition spare footage.** Footage a transition plays from past a
-  clip's trim is read from that scene's copy when the scene is copied,
-  because a clip uses it, and from the original otherwise.
+- **Transition footage.** Footage a transition plays from past a
+  clip's trim stays inside the clip's scene, since a trim or a
+  transition can't reach into a neighbouring one (scenes are joined in
+  the browser, which makes the joined clip one copy), so it is always
+  read from the clip's copy.
 - **Exact timing**: the writer starts a copy's movie at its first
   frame, so a frame's time in the copy is its time in the original less
   the first frame's, which the copy records exactly. A copy is only
