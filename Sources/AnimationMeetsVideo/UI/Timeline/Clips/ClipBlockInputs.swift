@@ -181,6 +181,12 @@ struct ClipBlockHandlers {
     var resolveRetime: (ClipEdge, CMTime) -> TimelineClip? = { _, _ in nil }
     /// Retimes the clip by moving an edge to a timeline time.
     var onRetime: (ClipEdge, CMTime) -> Bool = { _, _ in false }
+    /// The clip beside this one whose facing edge shares the trim handle
+    /// at an edge (`EdgeDragRelay.adjoining`); nil for none.
+    var adjoiningClip: (ClipEdge) -> UUID? = { _ in nil }
+    /// Where the block hands an edge drag to the clip beside it, and takes
+    /// one handed to it; nil where blocks aren't on a row together.
+    var edgeRelay: EdgeDragRelay?
 
     /// Which of the optional actions are there. They change what the block
     /// draws and offers (its menu, its music point, its VoiceOver actions),

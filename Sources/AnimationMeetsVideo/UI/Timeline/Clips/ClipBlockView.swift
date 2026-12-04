@@ -448,11 +448,19 @@ struct ClipBlockView: View {
         .accessibilityActions { accessibilityEditActions }
         .onChange(of: model.clip.music) { _, _ in musicPointDraft = nil }
         .onChange(of: model.tool) { _, _ in setBladeX(nil) }
+        .onAppear { registerForHandedDrags() }
+        .onChange(of: model) { _, _ in registerForHandedDrags() }
         // A block taken away mid-drag (its clip deleted or undone) never
         // hears its gesture end: the drag is dropped as Escape drops it,
         // taking down every preview it sent up, which would otherwise
-        // stay on screen.
+        // stay on screen. One it handed on is dropped by the clip it went to.
         .onDisappear {
+            handlers.edgeRelay?.unregister(model.clip.id)
+            if let handed = drag.edgeHandedTo {
+                drag.edgeHandedTo = nil
+                drag.edgeDirection = nil
+                handlers.edgeRelay?.send(.abandoned, edge: handed.edge, from: model.clip.id, to: handed.clipID)
+            }
             guard drag.kind != nil else { return }
             if !drag.isCancelledDrag { cancelDrag() }
             drag.finish()
@@ -987,6 +995,72 @@ struct ClipBlockView: View {
         }
     }
 
+    /// A drag of `edge` moved `translation` sideways, the pointer at
+    /// `pointer`: begins a trim, or a retime with that tool, then follows it.
+    private func edgeDragChanged(_ edge: Edge, translation: CGFloat, pointer: CGPoint) {
+        if drag.kind == nil {
+            drag.begin(model.tool == .retime ? .retime : .trim) { cancelDrag() }
+            autoScroll?.begin()
+        }
+        guard !drag.isCancelledDrag else { return }
+        trimChanged(edge, translation: translation, pointer: pointer)
+        autoScroll?.track(pointerX: pointer.x) {
+            if !drag.isCancelledDrag { trimChanged(edge, translation: translation, pointer: pointer) }
+        }
+    }
+
+    /// The button came up on a drag of `edge`, or a click on it.
+    private func edgeDragEnded(_ edge: Edge) {
+        defer { drag.finish() }
+        guard !drag.isCancelledDrag else { return }
+        autoScroll?.end()
+        trimEnded(edge)
+    }
+
+    /// Where this clip meets the one beside it at `edge`, both clips'
+    /// handles lie there, and this block, on top, gets every press. The
+    /// press's first sideways move says which was meant: toward the clip
+    /// beside, this hands it the drag (`EdgeDragRelay`), to drag its own
+    /// facing edge. Whether it took it.
+    private func handEdgeDrag(_ edge: Edge, translation: CGFloat, location: CGPoint) -> Bool {
+        let toward: CGFloat = edge == .leading ? -1 : 1
+        guard drag.edgeDirection == toward, let relay = handlers.edgeRelay,
+              let neighbour = handlers.adjoiningClip(edge)
+        else { return false }
+        let facing: Edge = edge == .leading ? .trailing : .leading
+        guard relay.send(.changed(translation: translation, location: location), edge: facing, from: model.clip.id, to: neighbour)
+        else { return false }
+        drag.edgeHandedTo = (neighbour, facing)
+        return true
+    }
+
+    /// Takes a drag of `edge` pressed on the clip beside this one
+    /// (`handEdgeDrag` there), as if this block's own handle had been
+    /// pressed. Refuses one it couldn't have begun itself: a locked clip,
+    /// or a tool without edge drags.
+    private func takeHandedEdgeDrag(_ edge: Edge, _ event: EdgeDragRelay.Event) -> Bool {
+        switch event {
+        case .changed(let translation, let location):
+            if drag.kind == nil {
+                guard model.tool == .arrow || model.tool == .retime, !model.isLocked else { return false }
+            }
+            edgeDragChanged(edge, translation: translation, pointer: location)
+        case .ended:
+            if drag.kind != nil { edgeDragEnded(edge) }
+        case .abandoned:
+            guard drag.kind != nil else { break }
+            if !drag.isCancelledDrag { cancelDrag() }
+            drag.finish()
+        }
+        return true
+    }
+
+    /// Lets the clips beside this one hand it drags of its edges, with
+    /// the block as it is now drawn.
+    private func registerForHandedDrags() {
+        handlers.edgeRelay?.register(model.clip.id) { edge, event in takeHandedEdgeDrag(edge, event) }
+    }
+
     private func trimHandle(edge: Edge, liveX: CGFloat, liveWidth: CGFloat) -> some View {
         let width = Self.trimHandleWidth(forClipWidth: liveWidth)
         let handleX = edge == .leading ? liveX - width / 2 : liveX + liveWidth - width / 2
@@ -999,22 +1073,28 @@ struct ClipBlockView: View {
                 // the clip (`trimEnded`); a trim begins past three points.
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onChanged { value in
+                        let dx = value.translation.width
+                        if drag.edgeDirection == nil, dx != 0 { drag.edgeDirection = dx < 0 ? -1 : 1 }
                         guard hypot(value.translation.width, value.translation.height) >= 3 else { return }
-                        if drag.kind == nil {
-                            drag.begin(model.tool == .retime ? .retime : .trim) { cancelDrag() }
-                            autoScroll?.begin()
-                        }
-                        guard !drag.isCancelledDrag else { return }
-                        trimChanged(edge, translation: value.translation.width, pointer: value.location)
-                        autoScroll?.track(pointerX: value.location.x) {
-                            if !drag.isCancelledDrag { trimChanged(edge, translation: value.translation.width, pointer: value.location) }
+                        if let handed = drag.edgeHandedTo {
+                            handlers.edgeRelay?.send(
+                                .changed(translation: dx, location: value.location),
+                                edge: handed.edge, from: model.clip.id, to: handed.clipID
+                            )
+                        } else if drag.kind == nil, handEdgeDrag(edge, translation: dx, location: value.location) {
+                            // The clip beside this one took the drag.
+                        } else {
+                            edgeDragChanged(edge, translation: dx, pointer: value.location)
                         }
                     }
                     .onEnded { _ in
-                        defer { drag.finish() }
-                        guard !drag.isCancelledDrag else { return }
-                        autoScroll?.end()
-                        trimEnded(edge)
+                        drag.edgeDirection = nil
+                        if let handed = drag.edgeHandedTo {
+                            drag.edgeHandedTo = nil
+                            handlers.edgeRelay?.send(.ended, edge: handed.edge, from: model.clip.id, to: handed.clipID)
+                        } else {
+                            edgeDragEnded(edge)
+                        }
                     }
             )
             .pointerStyle(.columnResize)
