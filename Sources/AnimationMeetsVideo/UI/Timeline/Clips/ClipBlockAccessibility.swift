@@ -89,6 +89,11 @@ extension ClipBlockView {
         Button("Trim start one frame later") { _ = handlers.onTrimStart(CMTimeAdd(model.clip.trimStart, frame)) }
         Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(CMTimeSubtract(model.clip.trimEnd, frame)) }
         Button("Trim end one frame later") { _ = handlers.onTrimEnd(CMTimeAdd(model.clip.trimEnd, frame)) }
+        // The Retime tool's drags: an edge moves and the speed follows.
+        Button("Retime start one frame earlier") { _ = handlers.onRetime(.leading, CMTimeSubtract(model.clip.startOffset, frame)) }
+        Button("Retime start one frame later") { _ = handlers.onRetime(.leading, CMTimeAdd(model.clip.startOffset, frame)) }
+        Button("Retime end one frame earlier") { _ = handlers.onRetime(.trailing, CMTimeSubtract(model.clip.endOffset, frame)) }
+        Button("Retime end one frame later") { _ = handlers.onRetime(.trailing, CMTimeAdd(model.clip.endOffset, frame)) }
         if let transition = model.clip.transitionIn, model.joinedLead == nil {
             Button("Remove \(transition.kind.name) at start") { handlers.onRemoveTransition(.leading) }
         }

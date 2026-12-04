@@ -81,6 +81,8 @@ struct LayerClipRow: View {
     let onEditJoint: (UUID) -> Void
     let onTrimClipStart: (UUID, CMTime) -> Bool
     let onTrimClipEnd: (UUID, CMTime) -> Bool
+    /// Retimes a clip by moving an edge to a timeline time (the Retime tool).
+    let onRetimeClip: (UUID, ClipEdge, CMTime) -> Bool
     /// The assets' scene scores, read as a trim is dragged (not compared
     /// in `==`), so its edge stops at a cut.
     let sceneTracks: () -> [UUID: ChangeScoreTrack]
@@ -375,7 +377,9 @@ struct LayerClipRow: View {
             onSetMusicPoint: layer.kind == .music ? nil : { time in onAttachToMusic(clip.id, time) },
             onMotionDesign: layer.kind == .music || clip.isReversed ? nil : { onMotionDesign(clip.id) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
-            onPickColor: { onPickColor(clip.id) }
+            onPickColor: { onPickColor(clip.id) },
+            resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
+            onRetime: { edge, time in onRetimeClip(clip.id, edge, time) }
         )
     }
 

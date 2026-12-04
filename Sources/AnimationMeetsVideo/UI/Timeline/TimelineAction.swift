@@ -19,6 +19,9 @@ enum TimelineAction {
     case applyJointEdit(layer: UUID, clip: UUID, JointEdit)
     case trimClipStart(layer: UUID, clip: UUID, CMTime)
     case trimClipEnd(layer: UUID, clip: UUID, CMTime)
+    /// Moves a clip's edge to a timeline time by changing its speed (the
+    /// Retime tool); see `EditingProject.resolvedRetime`.
+    case retimeClip(layer: UUID, clip: UUID, ClipEdge, to: CMTime)
     case editVolume(layer: UUID, (inout AnimatedValue<Double>) -> Void)
     case setTransition(layer: UUID, clip: UUID, TransitionKind, TransitionEdge)
     case removeTransition(layer: UUID, clip: UUID, TransitionEdge)

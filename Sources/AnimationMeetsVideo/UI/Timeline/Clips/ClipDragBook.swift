@@ -8,15 +8,17 @@ import SwiftUI
 final class ClipDragBook {
     /// What a drag of the block does.
     enum Kind: Equatable {
-        case move, slip, trim
+        /// `trim` and `retime` are drags of an edge, by the tool.
+        case move, slip, trim, retime
 
         /// What dragging the block's middle does with `tool`; nil for the
-        /// blade, which only clicks.
+        /// blade, which only clicks, and the retime tool, which drags only
+        /// the edges.
         init?(tool: TimelineTool) {
             switch tool {
             case .arrow: self = .move
             case .slip: self = .slip
-            case .blade: return nil
+            case .blade, .retime: return nil
             }
         }
     }
