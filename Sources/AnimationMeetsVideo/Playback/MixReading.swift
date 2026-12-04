@@ -11,21 +11,32 @@ enum MixReading {
     /// Nil when there is no sound there. Blocks while it reads, so it is
     /// only called on a scrubber's own queue.
     ///
-    /// A read whose range ends inside sound played faster than its source,
-    /// or just after it, before the time-pitch stage is drained, can be
-    /// handed all but its last frame and then never return, and can't be
-    /// cancelled (F145, code-review-notes.md): AVFoundation's, measured
-    /// without the app. Such a read is made from a copy of the composition
-    /// whose sped-up sound stops where the read ends and is followed there
-    /// by its own source at its own speed, read for as long as drains the
-    /// stage and then dropped. So the read is never longer than asked for
-    /// however long the sped-up stretch runs on. Where that can't be done,
-    /// it reads on past the sound and its drain instead, and says so in the
-    /// log (`Draining`).
+    /// Reads through AVFoundation's time-pitch stage, which plays retimed
+    /// sound, can be handed all but their last frame and then never
+    /// return, and can't be cancelled (F145, F166, code-review-notes.md).
+    /// So retimed sound the read reaches is rendered for it
+    /// (`RetimedScrubSound`) and the read has no time-pitch stage. Where
+    /// that can't be done, which is logged, the read goes through the
+    /// stage as playback does, kept from ending inside sped-up sound: from
+    /// a copy of the composition whose sound stops where the read ends,
+    /// sped-up sound followed there by its own source at its own speed and
+    /// read for as long as drains the stage, then dropped, or, failing
+    /// that, read on past the sound and its drain (`Draining`).
     static func read(
         _ composed: ComposedTimeline?, curves: MixCurves?, from start: Double, duration: Double, sampleRate: Double
     ) -> (start: Double, left: [Float], right: [Float])? {
         guard let composed, let curves, !composed.audioTracks.isEmpty else { return nil }
+        if let rendered = RetimedScrubSound.rendered(composed, from: start, to: start + duration, in: scratch) {
+            defer { rendered.discard() }
+            var plain = composed
+            plain.audioTracks = rendered.tracks
+            return withExtendedLifetime(rendered.assets) {
+                read(
+                    rendered.composition, tracks: rendered.composition.tracks(withMediaType: .audio), audioMix: plain.audioMix(curves: curves),
+                    from: start, duration: duration, sampleRate: sampleRate
+                )
+            }
+        }
         let end = CMTime(seconds: start + duration, preferredTimescale: 48_000)
         let (composition, drain, _) = drained(composed, endingAt: end)
         return read(
@@ -183,4 +194,11 @@ enum MixReading {
         guard !left.isEmpty else { return nil }
         return (first, left, right)
     }
+
+    /// Where rendered retimed sound is written while it is read.
+    private static let scratch: URL = {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-scrub-sound")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }()
 }
