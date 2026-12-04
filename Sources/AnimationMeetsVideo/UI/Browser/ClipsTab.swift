@@ -94,9 +94,10 @@ struct ClipsTab: View {
     /// Videos whose scenes are hidden under their heading's triangle,
     /// remembered with the window's view state.
     @State private var collapsed: Set<UUID> = []
-    /// The line Show in Clips Browser scrolls to once the list has drawn
-    /// what it picked; nil once there.
-    @State private var pendingScroll: LineID?
+    /// The clip Show in Clips Browser scrolls to once the list has drawn
+    /// what it picked; nil once there. The line is found then, since its
+    /// title is a line of its own or in a row of clips side by side.
+    @State private var pendingScroll: BrowserItemID?
     @FocusState private var focused: Bool
     /// Shows the clip under the pointer in the viewer; absent where there
     /// is no viewer to show it (previews, tests).
@@ -170,7 +171,12 @@ struct ClipsTab: View {
             width: width, interval: interval, thumbnailSize: thumbnailSize, collapsed: collapsed
         )
         return memos.lines.value(for: key) {
-            ClipsTabModel.lines(snapshot: snapshot, used: used, collapsed: key.collapsed, layoutProvider: layout(of:))
+            ClipsTabModel.lines(
+                snapshot: snapshot, used: used, collapsed: key.collapsed,
+                // One thumbnail a clip: the clips sit side by side.
+                gridWidth: key.interval == .all ? key.width - Self.padding * 2 : nil,
+                layoutProvider: layout(of:)
+            )
         }
     }
 
@@ -204,6 +210,10 @@ struct ClipsTab: View {
                         case .strip(let entry, let layout, let row, let used):
                             stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
                                 .padding(.bottom, FilmstripLayout.rowSpacing)
+                        case .grid(let cells):
+                            gridRow(cells, picked: picked, snapshot: snapshot)
+                                .padding(.top, Design.Space.step)
+                                .padding(.bottom, ClipsTabModel.gridSpacing - Design.Space.step)
                         case .note(_, let note):
                             Text(note)
                                 .font(Design.Typeface.label)
@@ -218,7 +228,9 @@ struct ClipsTab: View {
                 // Show in Clips Browser scrolls once the list has drawn
                 // what it picked, which on switching to the tab is only now.
                 .task(id: pendingScroll) {
-                    guard let target = pendingScroll else { return }
+                    guard let item = pendingScroll,
+                          let target = ClipsTabModel.lineID(of: item, in: memos.lines.latest ?? [])
+                    else { return }
                     withAnimation(Design.Motion.respecting(Design.Motion.glide)) {
                         scroller.scrollTo(target, anchor: .top)
                     }
@@ -320,7 +332,7 @@ struct ClipsTab: View {
         // Scenes hidden under their heading are shown to be picked.
         collapsed.remove(piece.assetID)
         guard let first = interaction.revealSelection(for: piece, snapshot: makeSnapshot()) else { return }
-        pendingScroll = Line.titleID(of: first)
+        pendingScroll = first
     }
 
     // MARK: - Rows
@@ -476,6 +488,22 @@ struct ClipsTab: View {
     }
 
     // MARK: - Strips
+
+    /// Clips side by side, each its title over its one thumbnail, the
+    /// title cut short to the thumbnail's width.
+    private func gridRow(_ cells: [ClipsTabModel.GridCell], picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
+        HStack(alignment: .top, spacing: ClipsTabModel.gridSpacing) {
+            ForEach(cells, id: \.entry.id) { cell in
+                VStack(alignment: .leading, spacing: Design.Space.tight) {
+                    title(cell.entry, isUsed: cell.isUsed, picked: picked, snapshot: snapshot)
+                        .lineLimit(1)
+                        .frame(width: cell.layout.cellSize.width, alignment: .leading)
+                    stripRow(cell.entry, layout: cell.layout, row: 0, used: cell.used, picked: picked, snapshot: snapshot)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     private func stripRow(
         _ entry: BrowserEntry, layout: FilmstripLayout, row: Int, used: [SecondsSpan], picked: BrowserSelection<BrowserItemID>,

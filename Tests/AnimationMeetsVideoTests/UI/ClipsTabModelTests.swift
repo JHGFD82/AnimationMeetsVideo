@@ -81,6 +81,7 @@ enum ClipsTabFixtures {
             case .heading: "heading"
             case .title: "title"
             case .strip: "strip"
+            case .grid: "grid"
             case .note: "note"
             }
         }
@@ -108,6 +109,7 @@ enum ClipsTabFixtures {
             case .heading: "heading"
             case .title: "title"
             case .strip: "strip"
+            case .grid: "grid"
             case .note: "note"
             }
         }
@@ -115,6 +117,40 @@ enum ClipsTabFixtures {
         let shown = ClipsTabModel.shownOrder(snapshot, collapsed: [video.id, whole.id])
         #expect(shown == [.asset(whole.id), .asset(song.id)])
         #expect(ClipsTabModel.shownOrder(snapshot, collapsed: []) == snapshot.order)
+    }
+
+    /// With one thumbnail a clip, clips sit side by side, as many to a row
+    /// as fit with a gap between them: a video's scenes under its heading,
+    /// then the clips listed whole after it in rows of their own. Show in
+    /// Clips Browser scrolls to the row a clip is in.
+    @Test func clipsOfOneThumbnailSitSideBySide() throws {
+        let video = F.clip("Video", seconds: 20)
+        let whole = F.clip("Whole", seconds: 20)
+        let song = F.clip("Song", .audio, seconds: 20, frameRate: 0)
+        let snapshot = F.snapshot([video, whole, song], found: [video.id: F.coverage(cuts: [0, 4, 8, 12, 16], end: 20)])
+        let cell = CGSize(width: 96, height: 54)
+        // 330 points hold three 96-point clips 12 apart, not four.
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:], gridWidth: 330) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: cell, width: 330)
+        }
+        let rows = lines.map { line -> String in
+            switch line {
+            case .heading: "heading"
+            case .grid(let cells): "\(cells.count)"
+            default: "other"
+            }
+        }
+        #expect(rows == ["heading", "3", "2", "2"])
+        #expect(Set(lines.map(\.id)).count == lines.count)
+        let fourth = snapshot.order[3]
+        #expect(ClipsTabModel.lineID(of: fourth, in: lines) == lines[2].id)
+        #expect(ClipsTabModel.lineID(of: .asset(song.id), in: lines) == lines[3].id)
+
+        // Narrower than two clips: one a row.
+        let narrow = ClipsTabModel.lines(snapshot: snapshot, used: [:], gridWidth: 150) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: cell, width: 150)
+        }
+        #expect(narrow.filter { if case .grid = $0 { true } else { false } }.count == 7)
     }
 
     @Test func aNoteFollowsOnlyScenesWithFootageMissing() {
