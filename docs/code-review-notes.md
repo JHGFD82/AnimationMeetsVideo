@@ -105,7 +105,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Owner's decisions D3–D14 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided and built on 2026-12-04 | F121 |
 | Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
-| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163, F165 (F117 and F118 closed: saved projects may change; F164 fixed) |
+| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
@@ -204,7 +204,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
-| F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | open (design change asked for by the owner) | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -1098,14 +1097,6 @@ by the scene and Done (tried with `2A7D8B01`'s values: it stays on 463)
 does it. Their trims in nanoseconds point to the motion designer of
 the time. *Next:* if it comes back, the autosaves either side of it.
 
-**F165 — *(open)* A transition can't join a retimed clip.**
-`isJoinable` (`Model/Transitions/ClipTransition.swift`) leaves retimed
-clips out: "their spare footage isn't a length of timeline time". The
-owner wants transitions on retimed clips. *Next:* map a joint's spare
-footage through the clip's speed at its edge (the speed integral for a
-ramp), and hold that a dissolve into and out of a clip at 50 %, 200 %
-and a ramp draws and exports the frames playback shows.
-
 ## Decisions for the owner
 
 - **D1. macOS 26 and later.** Decided by the owner; done (`193d3e4c`).
@@ -1530,6 +1521,7 @@ hold.
 | F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV; `MatroskaReferenceMovieTests.aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore`) | fixed | `0c795944` (PR #96) · fails without (that test) | blocking |
 | F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report) | `b52372d1`, `82410f7a`, `c5a81684` (PR #95) · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
 | F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (residual: a neighbour placed from an end a hair past a frame still goes to the next) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
+| F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed (residual: a retimed nested timeline still doesn't join) | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -4029,6 +4021,32 @@ taken only when the end it gives is exact too (found with F163).
 end a hair past a frame up to the next one, which nothing saved now
 leaves; `05E3C23A` and `E87F62F7` start off the grid (F163), which this
 doesn't touch.
+
+**F165 — *(fixed in `7a0036ac`)* A transition can't join a retimed
+clip.** *Expected:* a transition dropped between two clips joins them
+when either or both are retimed, and a dissolve into and out of a clip
+at 50 %, 200 % and a ramp draws and exports the frames playback shows.
+*Observed:* `isJoinable` left retimed clips out, since their spare
+footage was a length of source time and the composition placed a
+neighbour's spare footage one-to-one; the transition stayed inside one
+clip. *Fixed:* `spareFootage` measures each clip's footage past its
+ends in timeline time through its time map, at its speed at that end
+(the speed integral holds the edge keyframe's speed past it), and for a
+backwards clip on the other side of its trim. The composition places a
+retimed clip's spare pictures, its frames before its in point under its
+own lead and its crossfade sound with `retimedPlacement` over a range
+past its ends, so they play at its speed; a ramp's `mixTimeMap` covers
+that range. `rollCut` moves each edge through its clip's time map
+(`setTrailingEdge`, `setLeadingEdge`), and `jointSlipLimits` turns the
+joint's timeline lengths into source at the clip's speed
+(`sourceSpan`). `RetimedJointTests` hold joining at 50 %, 200 %,
+backwards and a ramp, rolling and slipping;
+`RetimedJointCompositionTests` checks a dissolve out of a 200 % clip by
+its pixels and fails with the spare footage placed one-to-one.
+`FrameIdentityTests` passes, run alone. *Left:* a retimed nested
+timeline still doesn't join, since its frames past its ends are drawn
+by flattening it (`jointUnderlay`), not at its speed; the joint's
+sound past a retimed clip's ends was built, not listened to.
 
 ### Fixed early in the review: detail
 
