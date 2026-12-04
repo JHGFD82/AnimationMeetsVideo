@@ -35,6 +35,20 @@ bytes where they already sit in the MKV.
    track, which adds references instead of copying. `writeHeader` then
    writes a movie of only the header.
 
+A Matroska keyframe isn't always where decoding can start. In an open
+GOP (x264's `--open-gop`, common in anime encodes; HEVC's CRA pictures)
+the keyframe is followed, in decode order, by frames shown before it that
+refer to the pictures before it. Marked a full sync sample, a read
+starting after it began decoding there and failed outright on those
+leading frames (F162 in `code-review-notes.md`). So a keyframe that a
+frame shown earlier follows, before the next keyframe, is written as a
+partial sync sample (`MatroskaReferenceMovie.openKeyframes`), as MP4
+marks an open GOP's, and a read starts at a closed keyframe before it.
+That can be further back: in one 11-minute 10-bit encode, 12 of 112
+keyframes are open and the closed ones are at most 29.7 s apart. The
+movie's name carries `MatroskaMedia.movieVersion`, bumped when what a
+movie says changes, so movies made before are made again.
+
 Matroska stores H.264 and HEVC frames in the same length-prefixed form as
 QuickTime, and keeps the decoder configuration (`avcC`, `hvcC`) as the
 track's private data, so the bytes need no change. The movie refers to the

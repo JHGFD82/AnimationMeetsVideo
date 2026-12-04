@@ -90,10 +90,17 @@ enum MatroskaMedia {
     /// for a 16.6 GB, 82-minute film).
     private static let readShare = 0.75
 
+    /// Bumped when what a movie says about its file changes, so movies
+    /// made before are made again (and the old ones removed with the
+    /// package's unused movies). 2: an open GOP's keyframes are partial
+    /// sync samples (F162).
+    static let movieVersion = 2
+
     /// The movie's file name: a hash of the Matroska file's path, size and
-    /// modification date, so a moved or changed file gets a new movie.
+    /// modification date, so a moved or changed file gets a new movie, and
+    /// `movieVersion`.
     static func movieName(for url: URL) -> String? {
-        FileStamp.cacheDigest(for: url).map { "\($0).mov" }
+        FileStamp.cacheDigest(for: url).map { "\($0)-\(movieVersion).mov" }
     }
 
     /// Deletes the package's reference movies other than those named in

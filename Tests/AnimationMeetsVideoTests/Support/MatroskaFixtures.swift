@@ -72,6 +72,11 @@ enum MatroskaFixture {
         /// Video frames in BlockGroups, with a ReferenceBlock on those that
         /// aren't keyframes, instead of SimpleBlocks.
         var blockGroups = false
+        /// Marks as a keyframe the first predicted frame stored from this
+        /// time on that frames shown before it follow: an open GOP's
+        /// keyframe, as x264 writes them, whose leading frames need the
+        /// pictures before it.
+        var openKeyframeFrom: Double?
     }
 
     /// What the Matroska file was made from: the frames and packets in the
@@ -97,7 +102,14 @@ enum MatroskaFixture {
     /// the caller deletes `source.movie` and `url`.
     @discardableResult
     static func write(to url: URL, options: Options = Options()) async throws -> Source {
-        let source = try await makeSource(sound: options.sound)
+        var source = try await makeSource(sound: options.sound)
+        if let from = options.openKeyframeFrom {
+            let video = source.video
+            let open = try #require(video.indices.dropLast().first { index in
+                video[index].time >= from && !video[index].isKey && video[index + 1].time < video[index].time
+            }, "The encoder reordered no frame after \(from) s")
+            source.video[open].isKey = true
+        }
         try matroska(from: source, options: options).write(to: url)
         return source
     }

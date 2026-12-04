@@ -197,6 +197,66 @@ private func decodedFrames(_ url: URL) async throws -> [(time: Double, hash: Str
         #expect(try await exported.loadTracks(withMediaType: .audio).count == 1)
     }
 
+    /// An open GOP's keyframe (F162): frames shown before it follow it,
+    /// and need the pictures before it. Marked a full sync sample, a read
+    /// starting after it began decoding there and failed outright
+    /// (-11821, Cannot Decode), so renders of that stretch failed and the
+    /// viewer went black or stalled after a seek into it. It is a partial
+    /// sync sample, so a read starts at the keyframe before.
+    @Test func aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore() async throws {
+        let made = try await Made.make(MatroskaFixture.Options(openKeyframeFrom: 1.2))
+        defer { made.remove() }
+        // The keyframe the fixture marked: the first from 1.2 s that a
+        // frame shown before it follows. A later one can be the encoder's
+        // own, closed, and rightly a full sync sample.
+        let video = made.source.video
+        let position = try #require(video.indices.dropLast().first { video[$0].isKey && video[$0].time >= 1.2 && video[$0 + 1].time < video[$0].time })
+        let open = made.source.video[position].time
+        let asset = AVURLAsset(url: made.movie)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+
+        // Found by its place in decode order, which the movie keeps: the
+        // cursor's times are the media's, before the track's edit.
+        let sync = try await OffPool.run { () -> (full: Bool, partial: Bool)? in
+            guard let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
+                  cursor.stepInDecodeOrder(byCount: Int64(position)) == Int64(position)
+            else { return nil }
+            let info = cursor.currentSampleSyncInfo
+            return (info.sampleIsFullSync.boolValue, info.sampleIsPartialSync.boolValue)
+        }
+        #expect(sync?.full == false && sync?.partial == true, "open keyframe at \(open) s: \(String(describing: sync))")
+
+        // A read from just after it, against the original movie's frames.
+        let range = CMTimeRange(start: CMTime(seconds: open + 0.02, preferredTimescale: 1_000), duration: CMTime(value: 1, timescale: 4))
+        func frames(_ url: URL) async throws -> (status: AVAssetReader.Status, error: String, hashes: [String]) {
+            let asset = AVURLAsset(url: url)
+            let reader = try AVAssetReader(asset: asset)
+            reader.timeRange = range
+            let output = AVAssetReaderTrackOutput(
+                track: try #require(try await asset.loadTracks(withMediaType: .video).first),
+                outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            )
+            reader.add(output)
+            try #require(reader.startReading())
+            var hashes: [String] = []
+            try await OffPool.run {
+                while let buffer = output.copyNextSampleBuffer() {
+                    guard let pixels = CMSampleBufferGetImageBuffer(buffer) else { continue }
+                    CVPixelBufferLockBaseAddress(pixels, .readOnly)
+                    let data = Data(bytes: CVPixelBufferGetBaseAddress(pixels)!, count: CVPixelBufferGetDataSize(pixels))
+                    CVPixelBufferUnlockBaseAddress(pixels, .readOnly)
+                    hashes.append(SHA256.hash(data: data).description)
+                }
+            }
+            return (reader.status, reader.error.map { "\($0)" } ?? "", hashes)
+        }
+        let original = try await frames(made.source.movie)
+        let referenced = try await frames(made.movie)
+        #expect(referenced.status == .completed, "\(referenced.error)")
+        #expect(!referenced.hashes.isEmpty)
+        #expect(referenced.hashes == original.hashes)
+    }
+
     @Test func refusesFilesItCantUse() throws {
         #expect(throws: MatroskaError.self) { try MatroskaIndex.read(Data("not a matroska file".utf8)) }
 
