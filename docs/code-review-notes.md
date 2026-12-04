@@ -1455,6 +1455,7 @@ hold.
 | F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
 | F159 | Reads of video files stalled for good together | 7 | hang | — | reproduced (`ConcurrentReadStallProbe`) | not a defect in the app (only with the cooperative pool held full, which the app's reads can't reach) | `9526e742` (the probe) | nonblocking |
 | F160 | Tests read video on the cooperative pool, so parallel tests could fill it and stall a run on a Mac with 8 cores | 7 | test infrastructure | 4 | inferred (F159's measurement, the run's width of 8) | fixed | `1581677e` · fails without (`OffPoolTests`, `POOL_HOLD=1`, run alone) | nonblocking |
+| F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report, a check on screen) | branch `f166-scrub-retimed-sound` · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -3833,6 +3834,64 @@ tests). Not done: Trails on this fixture leave the frame unchanged
 before and after the fix (the copies are drawn under a clip that fills
 the frame), so a copy's picture being right after the cut is shown by
 the moment effects, not by Trails.
+
+**F166 — *(fixed on `f166-scrub-retimed-sound`)* Scrub reads of retimed
+sound stalled for good again.** *Expected:* a scrub read of the mix
+ends, whatever its range, as F145's fix made it. *Observed
+(2026-12-02 from about 21:45, after commits that passed the whole suite
+at 20:14; through 2026-12-03):* every run with `MixReadingTests`, whole
+or alone, hung in `copyNextSampleBuffer`, on `HEAD` with nothing else
+changed and on `19faf4f9`, F145's fix itself, which stalled the probe's
+scrub read of 0.5–1.5 at 200% changing pitch 4 times in 4 where on
+2026-12-01 it ended. No macOS update since 2026-11-16, no audio driver
+changed since November, and a restart, with fresh audio daemons, didn't
+help; quitting Brave, which was playing video, didn't either. Rogue
+Amoeba's capture driver (`ARK.driver`) runs in the audio server and
+can't be quit, nor should the app need it to be. Two things had
+changed. *The cut's drain:* a stalled cut read stopped 2 ms short of
+where its copy's track ended (1.538 of 1.540 s), wherever its range
+ended: the 40 ms of source after the cut no longer drained the stage
+(60 ms stalled 4 in 4, 80 ms 3 in 4, 100 ms none of 4, for that range),
+and a longer tail moved the stall to the read's end. 250 ms of source
+after the cut, read on 250 ms past it, stalled none of 108 reads one at
+a time (50 ms past: 1 in 108). *Reads beside other work:* with the 18
+ranges read at once, the same ranges stalled every time, a different
+set for each way of cutting, and reads running on to the composition's
+end, which never stalled alone, stalled too (3 of 18; now and then with
+two at once). With every read in the process made one at a time, the
+suite still hung: one read, alone, while other cases built their
+projects. *Fixed:* a scrub read no longer goes through the time-pitch
+stage. Retimed sound it reaches, to 0.25 s past its end, is rendered
+for it from the clip's source decoded at its own speed (Change Pitch
+by resampling with `AVAudioConverter`, Keep Pitch through
+`AVAudioUnitTimePitch` in an offline `AVAudioEngine`, its latency
+dropped) and put on a track of its own beside the clip's, emptied
+there, mixed through the same taps with no time-pitch algorithm
+(`RetimedScrubSound`). Put on the clip's own track, a float rendering
+stalled the tapped read of every source not 32-bit float, 8 ranges of
+18 every time, as F145 found a track changing format partway does.
+Rendered, the 18 ranges read at once stalled none, with taps or
+without, and `MixReadingTests` passes in about 2 s, 3 runs in 3. Where
+rendering can't be done, which is logged, the read goes through the
+stage as before, cut with the 250 ms tail (`MixReading.cutTail`,
+`pastTail`). And any read through `MixReading` that hasn't ended by 5 s
+past its length is left behind on its own thread and returns nil,
+counted (`MixReading.abandonedReads`): a stalled read can't be
+cancelled (F145), so it holds that thread rather than the scrubber's
+queue and every grain after it. *Held:* `RetimedScrubSoundTests`
+renders ten cases (200% to 1200% and 50% changing pitch, 300%, 400% and
+50% keeping it, AAC, 16-bit mono 44.1 kHz and Opus in Matroska sources):
+the tone's pitch within 2% of what the speed makes it, its level
+within 1.5 dB of the clip at its own speed, heard in every 10 ms from
+the clip's start to its end and silent after; `MixReadingTests`, that
+a read through the stage that stalls is given up by its deadline (1 s
+there). The
+scrubbers', tape scrubber's and browser skim's suites pass. *Left, the
+owner's:* scrubbing sped-up clips in the running app, to hear the
+rendering, which differs from playback's algorithm; what changed on this
+Mac; and the bare reproduction to Apple with F131's and F145's.
+Playback and exports still read through the stage; exports read to the
+composition's end, which hasn't stalled in the suite.
 
 ### Fixed early in the review: detail
 
