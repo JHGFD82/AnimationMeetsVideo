@@ -564,7 +564,15 @@ transitions and keyframes don't snap.
 ## Moving and trimming clips
 
 Dragging the middle of a clip moves it; dragging within a few points of
-either edge trims that edge without destroying anything. While an edge of
+either edge trims that edge without destroying anything. Where two clips
+meet, or leave a gap narrower than a handle, both clips' handles lie on
+the cut, so the press can't say which was meant: the first sideways move
+does. Even one point left drags the left clip's end; right, the right
+clip's start. The later clip's block takes the press and hands the drag
+to its neighbour (`EdgeDragRelay`), which trims it, or retimes it with
+the Retime tool, as if pressed itself; a locked neighbour refuses, and
+the pressed clip keeps it. Tested with real events by `CutEdgeDragTests`.
+While an edge of
 a video or nested timeline clip is dragged, the viewer shows the frame at
 that edge (its first frame for the left edge, its last for the right)
 with its source timecode, read straight from the file, or made from the

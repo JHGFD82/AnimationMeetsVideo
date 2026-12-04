@@ -47,6 +47,14 @@ final class ClipDragBook {
     private var escape: DragEscape?
     /// How far a slip in progress moves the footage.
     var slipDelta: CMTime?
+    /// Which way a press on an edge first moved sideways, -1 or 1; nil
+    /// until it does. It says which of two clips meeting there was meant
+    /// (`EdgeDragRelay`), from the very first point, before the drag
+    /// itself begins.
+    var edgeDirection: CGFloat?
+    /// The clip a press on an edge handed its drag to, and that clip's
+    /// edge; nil while the block drags its own edge, or isn't dragging.
+    var edgeHandedTo: (clipID: UUID, edge: ClipEdge)?
 
     /// What was last sent up to the timeline. Each of these sets state
     /// that every row reads, so sending the same again would redraw them

@@ -162,6 +162,9 @@ struct LayerClipRow: View {
     @State private var liftedClipID: UUID?
     /// Each clip's handlers, which its block reads as it acts.
     @State private var handlerStore = LiveClipHandlerStore()
+    /// Passes a drag pressed on one clip's edge to the clip beside it
+    /// when it moves that way (`EdgeDragRelay`).
+    @State private var edgeRelay = EdgeDragRelay()
 
     /// Clips moving aside for media dragged from the browser over this
     /// layer. Only the layer under the drag reads where the pointer is, so
@@ -222,15 +225,17 @@ struct LayerClipRow: View {
     }
 
     /// The clips drawn: those in view, and wherever they are, those being
-    /// moved (dragged, pushed aside, following a slip), the open joint's
-    /// and the selected one, which the keyboard and VoiceOver may be on.
+    /// moved (dragged, pushed aside, following a slip), the one pressed
+    /// for a drag handed to its neighbour, whose gesture still feeds it,
+    /// the open joint's and the selected one, which the keyboard and
+    /// VoiceOver may be on.
     /// A long timeline zoomed in has far more clips than show, and each is
     /// a large view.
     private var shownClips: [TimelineClip] {
         let browser = browserPushed
         let selected = selection?.layerID == layer.id ? selection?.timelineClipID : nil
         return layer.clips.filter { clip in
-            Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX) || clip.id == liftedClipID || clip.id == expandedJoint || clip.id == selected
+            Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX) || clip.id == liftedClipID || clip.id == edgeRelay.pressedClipID || clip.id == expandedJoint || clip.id == selected
                 || pushed[clip.id] != nil || browser[clip.id] != nil
                 || (groupMove != nil && groupSelected.contains(clip.id))
                 || followerShift.map { clip.startOffset >= $0.after } == true
@@ -382,7 +387,11 @@ struct LayerClipRow: View {
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
-            onRetime: { edge, time in onRetimeClip(clip.id, edge, time) }
+            onRetime: { edge, time in onRetimeClip(clip.id, edge, time) },
+            adjoiningClip: { edge in
+                EdgeDragRelay.adjoining(clip, at: edge, among: layer.clips, pixelsPerSecond: pixelsPerSecond)
+            },
+            edgeRelay: edgeRelay
         )
     }
 
