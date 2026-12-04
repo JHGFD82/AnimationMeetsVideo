@@ -176,9 +176,18 @@ extension ProjectStore {
                 "The timeline \u{201C}\(looped.name)\u{201D} contains itself, through a nested timeline or an effect\u{2019}s input."
             )
         }
-        // Clips saved off their timeline's frames, as retimed ones were
-        // before their lengths were exact (F140), go onto them; each change
-        // is logged with how far it moved the clip's end.
+        // Clips saved off their timeline's frames go onto them: starts a
+        // ripple left between frames (F163) first, then lengths, as retimed
+        // ones were before they were exact (F140). Each change is logged
+        // with how far it moved the clip.
+        for aligned in project.alignClipStartsToFrames() {
+            let delta = CMTimeSubtract(aligned.after, aligned.before).seconds
+            projectLog.notice("""
+                Opening moved clip \(aligned.clipID.uuidString, privacy: .public)'s start onto a frame: \
+                \(aligned.before.seconds, format: .fixed(precision: 9)) s to \(aligned.after.seconds, format: .fixed(precision: 9)) s \
+                (\(delta * 1e3, format: .fixed(precision: 6)) ms)
+                """)
+        }
         for aligned in project.alignClipLengthsToFrames() {
             let delta = CMTimeSubtract(aligned.after, aligned.before).seconds
             projectLog.notice("""

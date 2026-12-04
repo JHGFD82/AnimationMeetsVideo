@@ -203,7 +203,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
-| F163 | Trimming a retimed clip's head moved it a whole frame but its footage only a sliver, moving its tail off the frame grid and rippling the clips after it | 5 | timing | 3 | reproduced in a real project's history (autosaves either side of the edit), the edit not yet reproduced | open | | nonblocking |
+| F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | fixed (residual: the head edit not identified) | fails without (`RippleFrameGridTests`) | nonblocking |
 | F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (residual: a neighbour placed from an end a hair past a frame still goes to the next) | fails without (`NanosecondTrimLengthTests`) | nonblocking |
 | F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | open (design change asked for by the owner) | | nonblocking |
 
@@ -1060,25 +1060,42 @@ The project loads cleanly: no overlaps on a layer, every music
 attachment in place. What it shows is frames with no picture amid
 continuous cutting on Main, at 609, 1181, 1218, 1238, 1243 and 1288.
 
-**F163 — *(open)* Trimming a retimed clip's head moved it a whole frame
-but its footage only a sliver.** *Expected:* a head trim moves only the
-clip's head; its tail stays put, on the frame grid. *Observed* (between
-the autosave of 23:20 and the backup of 23:29 on 2026-11-28): clip
-`2A7D8B01` (Daicon, 146.43 %) went from frame 463 to 462 while its
-`trimStart` moved only 0.00195 s (184.43574 → 184.43379, about the
-shot's first frame), 64/48000 s of timeline. Its tail so moved 0.968
-frame earlier, and every clip after it on the layer was moved by
-exactly −323/8000 s, onto times between frames; their music times
-switched from `/48000` to `/1000000000` values. Most were later put back
-on the grid; `05E3C23A` (609.032) and `E87F62F7` (1288.032) still sit
-off it, and each leaves its first frame black. When the Kare Kano run
-was put back (2026-11-30, 19:48–19:59) each clip was rounded up on its
-own, leaving one-frame gaps at 1181, 1218 and 1238. *Not established:*
-which edit did it. `resolvedTrimStart` alone can't (it sets the trim
-from the frame it rounds to); `MotionRun.write` rounds edited pieces
-only. *Next:* reproduce a head trim of a retimed clip held by its
-footage's start or a cut, with a ripple, and hold that a head trim
-never moves the tail and nothing lands between frames.
+**F163 — *(fixed, but for its first edit)* Clips after a rippled edit
+went between frames.** *Expected:* a head trim moves only the
+clip's head; its tail stays put, on the frame grid, and so do the clips
+after it. *Observed* (between the autosave of 23:20 and the backup of
+23:29 on 2026-11-28): clip `2A7D8B01` (Daicon, 146.43 %) went from
+frame 463 to 462 while its `trimStart` moved only 0.00195 s (184.43574
+→ 184.43379, about the shot's first frame), 64/48000 s of timeline. Its
+tail so moved 0.968 frame earlier, and every clip after it on the layer
+was moved by exactly −323/8000 s, onto times between frames. A second
+edit between 00:29 and 00:44 did the same to `CB3AE290` (start 1080.03
+→ 1076, footage 0.071 s at 170 %). `05E3C23A` (609.032) and `E87F62F7`
+(1288.032) were still off the grid on 2026-12-04, each leaving its
+first frame to what is under it, and three more starts were frames in
+nanoseconds. *Cause of the clips moving off the grid:* `applyRipple`
+moved a clip that didn't meet the edited one by exactly as much as the
+edited clip's end moved. Before F140, a retimed clip's end could be
+most of a frame off its frame (`2A7D8B01` ended at 477.972, its
+neighbour at 478, 1.17 ms on, past `abutmentTolerance`), so any edit
+that rippled it (a speed, frame blending, a slip) moved every clip
+after it by part of a frame. *Fixed:* a clip with pictures that sat on
+the first frame at or after the old end still meets the new one, and
+the rest move onto the nearest frame to where the shift takes them,
+never back over the edited clip. Opening a project puts every start of
+a clip with pictures that is between frames on the nearest one, never
+back over the clip before it (`alignClipStartsToFrames`, before
+`alignClipLengthsToFrames`), and logs it. A copy of that project,
+opened, has all 70 of its clips with pictures on frames at both ends,
+none overlapping. `RippleFrameGridTests` holds the ripple with
+`2A7D8B01`'s saved values and the reopening with the two clips' starts.
+`FrameIdentityTests` passes. *Not established:* the edit that moved
+`2A7D8B01`'s and `CB3AE290`'s heads by whole frames and their footage
+by a sliver. On today's code neither `resolvedTrimStart` (which sets the
+trim from the frame it rounds to) nor a motion designer head trim held
+by the scene and Done (tried with `2A7D8B01`'s values: it stays on 463)
+does it. Their trims in nanoseconds point to the motion designer of
+the time. *Next:* if it comes back, the autosaves either side of it.
 
 **F164 — *(fixed)* Retimed clips with trims in nanoseconds ended off a
 frame.** *Expected:* a clip retimed to fill whole frames ends on a
@@ -1107,7 +1124,7 @@ repairs every such clip (all 8 in that one, the largest move 2 µs).
 reopening, and the drop landing at 432 with nothing pushed. A length can also be
 exact in nanoseconds (625625000/1e9 is 15 frames at 23.976) and the end
 still be rounded, adding it to a start in 1/24000 s, so a length is
-taken only when the end it gives is exact too.
+taken only when the end it gives is exact too (found with F163).
 `FrameIdentityTests` passes. *Left:* the drop still rounds a neighbour's
 end a hair past a frame up to the next one, which nothing saved now
 leaves; `05E3C23A` and `E87F62F7` start off the grid (F163), which this

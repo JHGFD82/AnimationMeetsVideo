@@ -191,6 +191,46 @@ extension EditingProject {
         return changed
     }
 
+    /// A clip `alignClipStartsToFrames` moved: where it started before and after.
+    struct StartAlignment: Equatable, Sendable {
+        var clipID: UUID
+        var before: CMTime
+        var after: CMTime
+    }
+
+    /// Puts every clip with pictures that starts between two frames on the
+    /// nearest one, for projects saved with clips moved off them (F163: a
+    /// ripple moved clips by part of a frame, and each one's first frame
+    /// showed what was under it), and writes starts kept in nanoseconds
+    /// exactly on their frames. A clip never moves back over the end of
+    /// the one before it on its layer; it goes to the next frame instead.
+    /// Sound is left where it is. Run before `alignClipLengthsToFrames`,
+    /// which keeps a clip's start. Returns the clips it moved.
+    @discardableResult
+    mutating func alignClipStartsToFrames() -> [StartAlignment] {
+        var moved: [StartAlignment] = []
+        for t in timelines.indices {
+            let timeline = timelines[t]
+            for l in timeline.layers.indices {
+                let clips = timeline.layers[l].clips
+                var previousEnd: CMTime?
+                for c in clips.indices.sorted(by: { clips[$0].startOffset < clips[$1].startOffset }) {
+                    let clip = clips[c]
+                    defer { previousEnd = CMTimeMaximum(previousEnd ?? clip.endOffset, timelines[t].layers[l].clips[c].endOffset) }
+                    guard isFrameLocked(clip) else { continue }
+                    var start = CMTimeMaximum(.zero, timeline.frameAligned(clip.startOffset, .nearest))
+                    if let previousEnd, start < previousEnd, clip.startOffset >= previousEnd {
+                        start = timeline.frameAligned(previousEnd, .up)
+                    }
+                    guard CMTimeCompare(start, clip.startOffset) != 0 else { continue }
+                    timelines[t].layers[l].clips[c].startOffset = start
+                    moved.append(StartAlignment(clipID: clip.id, before: clip.startOffset, after: start))
+                }
+            }
+        }
+        return moved
+    }
+
     /// Puts what is on a timeline back on its frames, after its frame rate
     /// changed: the edges of clips with pictures (only the start of a
     /// retimed one), transition lengths, layer volume keyframes and sections
