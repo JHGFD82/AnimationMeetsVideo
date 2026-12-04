@@ -126,4 +126,37 @@ import Testing
         }
         #expect(abs(level(read.left) - level(whole.left)) <= 1, "its last 100 ms at \(level(read.left)) dB against \(level(whole.left)) dB")
     }
+
+    /// A read AVFoundation doesn't end is given up by its deadline, not
+    /// waited on: the read through the stage that F145 found stalling,
+    /// 0.5–1.5 s of a clip at 200% changing pitch. Whether it stalls on a
+    /// given Mac varies (F166); the call returns by its deadline either
+    /// way, and, when it didn't end, as nil, counted as left behind. No
+    /// taps are in the mix, so none is left running.
+    @Test func aReadThatDoesntEndIsLeftBehindByItsDeadline() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-mixreading-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (composed, _) = try await Self.composed(Range(speed: 200, changesPitch: true, from: 0.5, to: 1.5), in: directory)
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = composed.audioTracks.map { entry in
+            let parameters = AVMutableAudioMixInputParameters(track: entry.track)
+            parameters.audioTimePitchAlgorithm = .varispeed
+            return parameters
+        }
+        let deadline = 1.0
+        let before = MixReading.abandonedReads
+        let started = Date()
+        let read = try await OffPool.run {
+            MixReading.read(
+                composed.composition, tracks: composed.composition.tracks(withMediaType: .audio), audioMix: mix,
+                from: 0.5, duration: 1, sampleRate: 48_000, deadline: deadline
+            ) != nil
+        }
+        let elapsed = Date().timeIntervalSince(started)
+        #expect(elapsed < deadline + 2, "returned after \(elapsed) s")
+        if !read {
+            #expect(MixReading.abandonedReads > before)
+        }
+    }
 }

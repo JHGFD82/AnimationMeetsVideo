@@ -470,6 +470,19 @@ edit forgets what was read, since it may change the sound. All of it
 (reading, the engine, scheduling) runs on one queue of its own, and
 playing lets go of its engine.
 
+Retimed sound the scrubbers read, and the Tape Scrubber's, is rendered
+for the read rather than read through AVFoundation's time-pitch stage,
+whose reads could block for good (F145, F166 in `code-review-notes.md`):
+the clip's source is decoded at its own speed and played at the clip's,
+Change Pitch by resampling, Keep Pitch through a time-pitch audio unit
+in an offline engine, and put on a track of its own beside the clip's,
+mixed through the same taps (`RetimedScrubSound`). So scrubbing hears
+the speed and pitch playback does, by another algorithm. Where it can't
+be rendered, which is logged, it is read through the stage as before.
+A read that doesn't end within five seconds and its length is left
+behind on a thread of its own, and its grain is silent, rather than
+holding the scrubber's queue and every scrub after it (`MixReading`).
+
 ## Tape scrubbing
 
 The **Tape Scrubber** is one of the viewer's tools, beside Arrow and Pen
