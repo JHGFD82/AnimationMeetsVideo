@@ -984,8 +984,8 @@ fill its new length.
   retiming the start moves the frame onto a new moment.
 - **Linked sound** is the clip's own, so it plays at the new speed in its
   Sound mode. A clip joined to its neighbour by a transition can be
-  retimed, but retimed clips don't join yet (F165): the transition then
-  plays at an open end, as after changing the speed in the effects panel.
+  retimed and stays joined: its spare footage is measured, and plays, at
+  its new speed (F165).
 - **Motion Designer:** a speed it wrote loses its design; see
   [motion-designer.md](motion-designer.md#opening-on-keyframed-clips).
 

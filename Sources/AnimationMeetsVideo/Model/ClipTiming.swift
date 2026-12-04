@@ -359,6 +359,45 @@ extension TimelineClip {
         return clip
     }
 
+    /// Moves the clip's trailing edge to timeline `time`, its source
+    /// running on (or stopping short) at its speed there: the end of the
+    /// trim, or the start of it when backwards. Nothing else moves.
+    mutating func setTrailingEdge(at time: CMTime) {
+        let source = sourceTime(atTimelineTime: time)
+        if isReversed { trimStart = source } else { trimEnd = source }
+    }
+
+    /// Moves the clip's leading edge to timeline `time`, keeping every
+    /// other frame where it is: the start of the trim (the end of it when
+    /// backwards) moves by as much source as plays between the two at the
+    /// clip's speed.
+    mutating func setLeadingEdge(at time: CMTime) {
+        let source = sourceTime(atTimelineTime: time)
+        if isReversed { trimEnd = source } else { trimStart = source }
+        startOffset = time
+    }
+
+    /// The footage beyond the clip's ends in a source `sourceLength` long,
+    /// as lengths of timeline time at the clip's speed there: before its
+    /// first frame on the timeline (`head`) and after its last (`tail`).
+    /// Backwards, the footage before its start is after its trim in the
+    /// file, and the footage after its end before it.
+    func spareFootage(sourceLength: CMTime) -> (head: CMTime, tail: CMTime) {
+        let before = CMTimeMaximum(.zero, timelineLength(ofSource: .zero, to: trimStart))
+        let after = CMTimeMaximum(.zero, timelineLength(ofSource: trimEnd, to: sourceLength))
+        return isReversed ? (after, before) : (before, after)
+    }
+
+    /// How much source plays in `length` of timeline time just before the
+    /// clip's start (`beforeStart`) or just after its end, at its speed
+    /// there.
+    func sourceSpan(_ length: CMTime, beforeStart: Bool) -> CMTime {
+        guard isRetimed else { return length }
+        let edge = beforeStart ? startOffset : endOffset
+        let beyond = beforeStart ? CMTimeSubtract(edge, length) : CMTimeAdd(edge, length)
+        return CMTimeAbsoluteValue(CMTimeSubtract(sourceTime(atTimelineTime: beyond), sourceTime(atTimelineTime: edge)))
+    }
+
     /// How far a drag of the footage by `placedDelta` of timeline time moves
     /// it in the source, at the speed the clip starts at.
     func sourceDelta(forPlacedDelta placedDelta: CMTime) -> CMTime {

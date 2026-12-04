@@ -122,7 +122,8 @@ import Testing
         #expect(abs(halves[1].endOffset.seconds - 16) < 1e-3)
     }
 
-    @Test func retimedClipsDontJoinTransitions() {
+    /// F165: retimed clips join transitions too (`RetimedJointTests`).
+    @Test func retimedClipsJoinTransitions() {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
@@ -136,7 +137,7 @@ import Testing
         let layerClips = [clip, next]
         #expect(project.successor(joining: clip, among: layerClips) != nil)
         next.time.speed = AnimatedValue(50)
-        #expect(project.successor(joining: clip, among: [clip, next]) == nil)
+        #expect(project.successor(joining: clip, among: [clip, next]) != nil)
     }
 
     @Test func theStackReadsItsKeyframesInTheClipsSourceTime() {

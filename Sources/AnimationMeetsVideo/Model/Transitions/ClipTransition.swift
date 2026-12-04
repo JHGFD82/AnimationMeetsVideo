@@ -511,11 +511,15 @@ enum JointEdit: Equatable {
 
 extension EditingProject {
     /// Media and nested timelines with pictures or sound join; adjustments
-    /// and shapes have no footage beyond their ends. Retimed clips don't
-    /// join: their spare footage isn't a length of timeline time.
+    /// and shapes have no footage beyond their ends. A retimed media clip
+    /// joins too: its spare footage plays on at its speed at that end
+    /// (`spareFootage`), and is placed that way (F165). A retimed nested
+    /// timeline doesn't: its frames past its ends are drawn at its own
+    /// speed (`jointUnderlay`).
     private func isJoinable(_ clip: TimelineClip) -> Bool {
         switch clip.source {
-        case .media, .timeline: !clip.isRetimed && (playsVideo(clip) || playsAudio(clip))
+        case .media: playsVideo(clip) || playsAudio(clip)
+        case .timeline: !clip.isRetimed && (playsVideo(clip) || playsAudio(clip))
         case .adjustment, .graphic: false
         }
     }
@@ -557,13 +561,19 @@ extension EditingProject {
     }
 
     /// Footage past the outgoing clip's out point and before the incoming
-    /// clip's in point: what a joining transition plays besides the clips.
+    /// clip's in point: what a joining transition plays besides the clips,
+    /// as lengths of timeline time. A retimed clip's plays on at its speed
+    /// at that end (the speed integral holds the edge keyframe's speed past
+    /// it), and a backwards clip's runs on toward its file's start after
+    /// its end and toward its file's end before its start.
     /// A still is the same picture before its in point as after it, so it
     /// has as much as anyone wants on either side.
     func spareFootage(outgoing: TimelineClip, incoming: TimelineClip) -> (tail: CMTime, head: CMTime) {
-        let length = sourceDuration(for: outgoing.source) ?? outgoing.trimEnd
-        let head = isStill(incoming) ? Self.unboundedLength : CMTimeMaximum(.zero, incoming.trimStart)
-        return (CMTimeMaximum(.zero, CMTimeSubtract(length, outgoing.trimEnd)), head)
+        let tail = outgoing.spareFootage(sourceLength: sourceDuration(for: outgoing.source) ?? outgoing.trimEnd).tail
+        let head = isStill(incoming)
+            ? Self.unboundedLength
+            : incoming.spareFootage(sourceLength: sourceDuration(for: incoming.source) ?? incoming.trimEnd).head
+        return (tail, head)
     }
 
     /// Whether the clip shows a still.
@@ -702,11 +712,13 @@ extension EditingProject {
         let shift = CMTimeSubtract(newCut, joint.cut)
         guard shift != .zero else { return }
 
+        // Each clip's edge moves to the new cut through its own time map,
+        // so a retimed clip's trim moves by as much source as plays in
+        // the shift at its speed (for an unretimed one, the shift itself).
         var outgoing = joint.outgoing
-        outgoing.trimEnd = CMTimeAdd(outgoing.trimEnd, shift)
+        outgoing.setTrailingEdge(at: newCut)
         var incoming = joint.incoming
-        incoming.trimStart = CMTimeAdd(incoming.trimStart, shift)
-        incoming.startOffset = newCut
+        incoming.setLeadingEdge(at: newCut)
         if var transition = incoming.transitionIn,
            let fit = fittedJoint(duration: transition.duration, lead: transition.lead, outgoing: outgoing, incoming: incoming, in: timeline) {
             transition.duration = fit.duration

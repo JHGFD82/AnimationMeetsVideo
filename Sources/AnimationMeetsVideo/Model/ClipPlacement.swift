@@ -482,13 +482,28 @@ extension EditingProject {
     ) -> (lowest: CMTime?, highest: CMTime?) {
         guard !isStill(clip) else { return (nil, nil) }
         var lowest: CMTime?, highest: CMTime?
+        // The joints' lengths are timeline time; a retimed clip plays more
+        // or less source in them (`sourceSpan`). Backwards, the footage
+        // before its start is past its trim's end in the file, and the
+        // footage after its end before its trim's start.
+        let reversed = clip.isReversed
         if let lead = joinedLead(of: clip, among: clips) {
-            lowest = CMTimeSubtract(lead, clip.trimStart)
+            let needed = clip.sourceSpan(lead, beforeStart: true)
+            if reversed {
+                highest = CMTimeSubtract(CMTimeSubtract(sourceDuration, needed), clip.trimEnd)
+            } else {
+                lowest = CMTimeSubtract(needed, clip.trimStart)
+            }
         }
         if let next = successor(joining: clip, among: clips), let transition = next.transitionIn,
            let nextLead = joinedLead(of: next, among: clips) {
             let after = CMTimeMaximum(.zero, CMTimeSubtract(transition.duration, nextLead))
-            highest = CMTimeSubtract(CMTimeSubtract(sourceDuration, after), clip.trimEnd)
+            let needed = clip.sourceSpan(after, beforeStart: false)
+            if reversed {
+                lowest = CMTimeSubtract(needed, clip.trimStart)
+            } else {
+                highest = CMTimeSubtract(CMTimeSubtract(sourceDuration, needed), clip.trimEnd)
+            }
         }
         return (lowest, highest)
     }

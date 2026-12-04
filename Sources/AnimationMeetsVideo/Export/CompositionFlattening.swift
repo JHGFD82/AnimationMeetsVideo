@@ -81,10 +81,13 @@ extension CompositionExporter {
                     shift: CMTimeAdd(offset, CMTimeSubtract(clip.startOffset, CMTimeMultiplyByFloat64(clip.trimStart, multiplier: 1 / rate))),
                     rate: rate
                 )
-                clipVolume.timeMap = mixTimeMap(of: clip, window: window, offset: offset, frameDuration: timeline.frameDuration)
                 // Fades under its transitions and its neighbors', with the
                 // sound past its ends that a crossfade at a cut plays.
                 let audioFades = project.playsAudio(clip) ? project.audioFades(of: clip, among: clips) : ([], .zero, .zero)
+                // A ramp's sound past its ends goes by the same map.
+                clipVolume.timeMap = mixTimeMap(
+                    of: clip, reach: (audioFades.head, audioFades.tail), window: window, offset: offset, frameDuration: timeline.frameDuration
+                )
                 let fadeStages = audioFades.fades.map { MixStage(id: clip.id, shift: offset, fade: $0.shifted(by: offset)) }
                 let lead = project.joinedLead(of: clip, among: clips) ?? .zero
                 var clipStack = stack(of: clip)
@@ -161,11 +164,24 @@ extension CompositionExporter {
                             owner: owner, layerID: layer.id
                         )
                     }
-                    guard let (placement, base) = try await mediaPlacement(
-                        of: source, from: sourceStart, at: placedStart, for: duration,
-                        project: project, frameSize: timeline.frameSize, window: window, offset: offset,
-                        includesVideo: true, includesAudio: false
-                    ) else { return nil }
+                    // A retimed clip's footage past its ends plays on at its
+                    // speed there, through its own time map (F165), which
+                    // finds it without `sourceStart`.
+                    let placed: (Placement, CGAffineTransform)?
+                    if source.isRetimed {
+                        placed = try await retimedPlacement(
+                            of: source, over: CMTimeRange(start: placedStart, duration: duration),
+                            project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration,
+                            window: window, offset: offset, includesVideo: true, includesAudio: false
+                        )
+                    } else {
+                        placed = try await mediaPlacement(
+                            of: source, from: sourceStart, at: placedStart, for: duration,
+                            project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                            includesVideo: true, includesAudio: false
+                        )
+                    }
+                    guard let (placement, base) = placed else { return nil }
                     host.placements.append(placement)
                     return BuildNode(content: .media(placement, base: base, extras: PlacementExtras()), stack: stack, range: .invalid, owner: owner, layerID: layer.id)
                 }
@@ -223,9 +239,25 @@ extension CompositionExporter {
                             sound.includesVideo = false
                             var sounds = [sound]
                             // The sound before its in point and after its out
-                            // point that a crossfade at a joined cut plays.
-                            // Only unretimed clips are joined.
-                            if !clip.isRetimed {
+                            // point that a crossfade at a joined cut plays;
+                            // a retimed clip's at its speed there, through
+                            // its own time map, on the same track so it
+                            // takes the same pitch algorithm (F165).
+                            if clip.isRetimed {
+                                let reaches = [
+                                    CMTimeRange(start: CMTimeSubtract(clip.startOffset, audioFades.head), duration: audioFades.head),
+                                    CMTimeRange(start: clip.endOffset, duration: audioFades.tail),
+                                ]
+                                for (index, reach) in reaches.enumerated() where reach.duration > .zero {
+                                    if let (beyond, _) = try await retimedPlacement(
+                                        of: clip, over: reach, project: project, frameSize: timeline.frameSize,
+                                        frameDuration: timeline.frameDuration, window: window, offset: offset,
+                                        includesVideo: false, includesAudio: true
+                                    ) {
+                                        if index == 0 { sounds.insert(beyond, at: 0) } else { sounds.append(beyond) }
+                                    }
+                                }
+                            } else {
                                 if audioFades.head > .zero, let (head, _) = try await mediaPlacement(
                                     of: clip, from: CMTimeSubtract(clip.trimStart, audioFades.head),
                                     at: CMTimeSubtract(clip.startOffset, audioFades.head), for: audioFades.head,
@@ -488,6 +520,7 @@ extension CompositionExporter {
     /// for every few frames each at the speed it has there.
     static func retimedPlacement(
         of clip: TimelineClip,
+        over range: CMTimeRange? = nil,
         project: EditingProject,
         frameSize: CGSize,
         frameDuration: CMTime,
@@ -501,7 +534,7 @@ extension CompositionExporter {
         else {
             return nil
         }
-        let visible = CMTimeRange(start: clip.startOffset, end: clip.endOffset).intersection(window)
+        let visible = (range ?? CMTimeRange(start: clip.startOffset, end: clip.endOffset)).intersection(window)
         guard visible.isValid, visible.duration > .zero else { return nil }
         let info = try await MediaTrackCache.shared.info(for: url)
 
@@ -602,9 +635,13 @@ extension CompositionExporter {
     /// The source time of a clip whose speed changes at each root time, on
     /// the pieces its sound is placed in across `window`; nil for a clip
     /// at a steady speed, which one rate describes, or one not in `window`.
-    static func mixTimeMap(of clip: TimelineClip, window: CMTimeRange, offset: CMTime, frameDuration: CMTime) -> MixTimeMap? {
+    static func mixTimeMap(
+        of clip: TimelineClip, reach: (head: CMTime, tail: CMTime) = (.zero, .zero),
+        window: CMTimeRange, offset: CMTime, frameDuration: CMTime
+    ) -> MixTimeMap? {
         guard clip.time.speed.isAnimated, !clip.isReversed else { return nil }
-        let visible = CMTimeRange(start: clip.startOffset, end: clip.endOffset).intersection(window)
+        let placed = CMTimeRange(start: CMTimeSubtract(clip.startOffset, reach.head), end: CMTimeAdd(clip.endOffset, reach.tail))
+        let visible = placed.intersection(window)
         guard visible.isValid, visible.duration > .zero else { return nil }
         let edges = retimedEdges(of: clip, over: visible, frameDuration: frameDuration)
         return MixTimeMap(

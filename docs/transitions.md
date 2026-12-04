@@ -108,7 +108,9 @@ whole pictures:
 
 - On a way in, before is what's under the clip (lower layers, or the
   outgoing clip's extra frames at a joined cut) and after is the clip
-  over that.
+  over that. A retimed clip's extra frames play on at its speed at that
+  end, backwards for a backwards clip, through its own time map
+  (`retimedPlacement` over a range past its end; F165).
 - On a way out, before is the clip over what's under it and after is
   what's under it.
 
