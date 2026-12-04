@@ -3,8 +3,10 @@
 Status: **implemented**: viewer quality, the render cache, export
 reusing renders, clips' pictures kept between frames and drawn ahead of
 the playhead, and for scrubbing on laptops rough-then-exact seeks, the
-scrub cache, thumbnails while catching up and ProRes viewer copies
-(decoding at the viewer's size isn't possible with the player; see
+scrub cache, thumbnails while catching up, and ProRes copies of whole
+clips, which every timeline path reads, the viewer, renders and export
+alike (see [ProRes clip copies](#prores-clip-copies-implemented);
+decoding at the viewer's size isn't possible with the player; see
 below). The scrubbing steps haven't been measured on a laptop yet.
 
 Transitions, effect stacks and adjustment layers make some stretches of
@@ -294,55 +296,121 @@ A fixed size would stretch sources of other shapes and could be scaled
 after decoding rather than in it, costing more, not less; and the
 compositor places a source by its own size. So the player can't be made
 to decode smaller, and the scrub cache decodes at full size too, reading
-in order instead. The ProRes viewer copies are what makes decoding
-cheap on a laptop.
+in order instead. ProRes copies of the footage are what make decoding
+cheap on a laptop (see below).
 
-### ProRes viewer copies
+### ProRes clip copies (implemented)
 
-A project setting (Project Settings > Viewer, off unless turned on; new
-projects take the default in Settings > Viewer) has the viewer draw
-H.264 and HEVC footage from ProRes copies, which decode frame by frame
-(`ViewerCopies`, owned by `RenderScheduler`). Export never reads them.
+Decided 2026-12-04 (D14 in code-review-notes.md): every timeline path
+reads footage from ProRes copies of whole clips rather than from the
+original file. That covers the viewer, the scrub cache, background
+renders and export. Playing a clip in the browser still reads the
+original. Built in `ViewerCopies` (owned by `RenderScheduler`; the name
+is older than the decision) and tested in `ViewerCopiesTests`.
 
-- **What is copied**: the stretch of each H.264 or HEVC file a clip in
-  any timeline uses (its trim, in the file's own times), plus 3 s either
-  side, merged where they meet, at the file's own size, ProRes 422, or
-  422 HQ for footage deeper than 8 bits or HDR, with its color tags and
-  orientation. Kept in `Cache/ViewerCopies/`, listed in its
-  `index.json` with the original's path, size and date and the stretch
-  each holds, its ends exactly as times (value and timescale each). A wider trim makes a new copy of the wider stretch, which
-  replaces the ones it holds.
-- **Exact timing**: the writer starts a copy's movie at its first frame,
-  so a frame's time in the copy is its time in the original less the
-  first frame's, which the copy records exactly. A copy is only kept
-  once every frame read back from it, plus that, is at the time it was
-  written, which was the original's; the build reads the copy shifted
-  by it (`ViewerCopyIndex.Copy.offset`). A copy that fails is deleted,
-  and its stretch isn't tried again until the project changes what it
-  uses.
-- **When**: one at a time, in the background, never while playing (play
-  stops the copy being made, to start again later), on battery, in Low
-  Power Mode or with the Mac hot. With the project open in more than one
-  window, the first window's editor makes and deletes the copies and the
-  others only read its index, so two never write one. Project Settings,
-  which has no editor of its own, reads the folder's size and asks that
-  editor to delete them (`ViewerCopies.deleteRequested`).
-- **Used**: the viewer's build (`buildComposedTimeline` with
-  `viewerCopies`, for preview only) draws a placement's picture from a
-  copy holding every stretch it plays, and from the file otherwise. A
-  copy made or let go builds the viewer again, as a render finishing
-  does, waiting for a pause. The scrub cache then reads from the copies
-  too.
-- **Disposable**: a copy no clip uses any more, or of a file whose size
-  or date changed (a replaced file), is deleted. Turned off, the copies
-  stay unused until it is turned on again or Delete Copies is pressed,
-  next to how much they take, in Project Settings.
-- Tested in `ViewerCopiesTests`: a copy is ProRes at the original's
-  frame times; the stretches wanted are those used plus handles; the
-  viewer's build draws from a copy and export doesn't, the same frames
-  whether the copy starts at the file's start or partway in; copies are
-  made, stop being used when turned off, and are deleted; and the
-  project keeps the setting.
+Decoding H.264 and HEVC (long-GOP footage, where most frames are
+rebuilt from others) is the bottleneck wherever the timeline plays,
+scrubs or renders. ProRes decodes each frame on its own. So footage is
+copied to ProRes once, when it goes into a timeline, and everything
+after that works on the copy.
+
+- **No setting.** Copies are always made. The Settings and Project
+  Settings toggles are gone; a project saved with the old
+  `makesViewerCopies` key still opens, and the key is ignored.
+- **What is copied: the whole clip.** A browser clip is a scene of a
+  file ([scene-cuts.md](scene-cuts.md)), or the whole file when it has
+  no scenes yet. When any timeline clip's trim overlaps a scene, the
+  whole scene is copied, not only the part used
+  (`ViewerCopies.stretches`). If 2 s of a 10 s clip are placed, all
+  10 s are copied, so lengthening the trim, slipping or retiming it
+  finds frames already copied. Each scene is a copy of its own, so
+  placing the scene beside one already copied copies only the new one.
+  A trim that overlaps two scenes copies both.
+- **Before scenes are known.** A clip placed before detection finishes
+  starts a copy of the whole file. When the scores arrive, what is
+  wanted becomes the clip's scene, and a whole-file copy still under
+  way is stopped for it.
+- **Scenes that change.** A scene that grows (two merged, or a lower
+  sensitivity) is no longer held by one copy, so it is copied again
+  whole, and the copies it then holds are deleted. A split scene is
+  still held by the copy of the whole.
+- **What is copied: every codec but ProRes.** H.264, HEVC and anything
+  else the app reads (Matroska through its reference movie included)
+  are copied (`needsCopy`). Footage that is already ProRes is read as
+  it is. A copy is ProRes 422, 422 HQ for footage deeper than 8 bits or
+  HDR, or 4444 for footage tagged as having transparency. It is written
+  at the file's own size, with its color tags, pixel shape and
+  orientation. Only the picture is copied: sound is still read from the
+  original file.
+- **When.** Copying starts as soon as a clip is placed, one copy at a
+  time in the background. There is no wait for quiet, mains power or a
+  cool Mac. Playing stops the copy under way, which starts again when
+  playback stops. A copy no longer wanted, after an edit, is stopped
+  and the next one started.
+- **Used by every build.** Given the copies (`viewerCopies` on
+  `buildComposedTimeline`), a build reads each piece of a clip's
+  picture from the copies holding it, split where they start and end
+  (`ViewerCopyIndex.parts`), and from the original where none does. The
+  viewer's build, the scrub cache through it, background renders
+  (`RenderScheduler.exportComposition`) and movie exports all pass
+  them, so effects, retiming, transforms and transitions are drawn on
+  the copy. Audio-only exports and thumbnails don't.
+- **Render keys.** A picture read from copies names them in its render
+  key (`MediaDraw.copiesRead`), so a render drawn from the original
+  before its copy was made doesn't match, and is drawn again from the
+  copy.
+- **Before a copy is ready.** The viewer draws that clip from the
+  original, and is built again once the copy is made, waiting for a
+  pause. Background renders wait until every wanted copy is made or has
+  failed (`ViewerCopies.isSettled`), so they aren't drawn twice.
+- **Export.** A movie export first makes every copy its timeline needs
+  that is still missing (`ViewerCopies.makeAll`), at once and even
+  while playing. The progress bar shows the copying, then starts again
+  for the export. A stretch that can't be copied is read from the
+  original, as before its copy existed. Audio-only exports read only
+  sound and don't wait.
+- **Not copied for.** The browser plays a clip from its original file.
+  Analysis (scene detection, thumbnails, audio envelopes, beats) reads
+  the original too.
+- **Transition footage.** Footage a transition plays from past a
+  clip's trim stays inside the clip's scene, since a trim or a
+  transition can't reach into a neighbouring one (scenes are joined in
+  the browser, which makes the joined clip one copy), so it is always
+  read from the clip's copy.
+- **Exact timing**: the writer starts a copy's movie at its first
+  frame, so a frame's time in the copy is its time in the original less
+  the first frame's, which the copy records exactly. A copy is only
+  kept once every frame read back from it, plus that offset, is at the
+  time it was written, which was the original's. A copy that fails is
+  deleted, and the stretch is read from the original until the copy is
+  tried again.
+- **Storage.** Copies are kept in `Cache/ViewerCopies/`, listed in its
+  `index.json` with the original's path, size and date and the range
+  each holds, its ends exactly as times. They are made from the
+  original and can be made again, so deleting them loses nothing but
+  time. A copy no clip uses any more, or of a file whose size or date
+  changed (a replaced file), is deleted, and a replaced file's scenes
+  are copied again from the new file. Project Settings shows how much
+  space they take. With the project open in more than one window, the
+  first window's editor makes and deletes copies and the others only
+  read its index.
+- **Cost.** ProRes 422 at 1080p is about 1 GB a minute and 4K about
+  four times that, so a project's copies can take far more space than
+  its originals. Copying whole scenes rather than whole files limits
+  that to the scenes a project uses.
+- **Tested** in `ViewerCopiesTests`:
+  - a copy is ProRes at the original's frame times;
+  - the stretch wanted is the whole file before scenes are known, and
+    each scene a trim overlaps after;
+  - ProRes isn't copied and every other codec is;
+  - the viewer's and export's builds draw from a copy, and a clip
+    across two scenes reads each scene's copy in turn with the same
+    frames as the original;
+  - render keys name the copies read;
+  - an export's `makeAll` makes copies while playback holds copying
+    back, a second window only reads them, and one no clip uses is
+    deleted;
+  - a project saved with the old setting opens.
 
 ## Render cache (implemented)
 
@@ -529,7 +597,11 @@ H.264 and HEVC footage from ProRes copies, which decode frame by frame
   stacked or animated stretches. The render is encoded a second time, which
   costs very little with ProRes 422. A ProRes 4444 export always
   composites from the sources, since a 422 render would lose the extra
-  color detail 4444 is chosen for. Background rendering waits while an
+  color detail 4444 is chosen for. The sources are the clips' ProRes
+  copies, not the original files (see
+  [ProRes clip copies](#prores-clip-copies-implemented)): footage
+  deeper than 8 bits or HDR is copied as 422 HQ, and footage with
+  transparency as 4444. Background rendering waits while an
   export runs.
 - **Indicators.** A thin strip along the bottom of the ruler shows each
   piece as needing a render (orange), rendering (filling in green),

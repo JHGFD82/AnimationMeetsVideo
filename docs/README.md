@@ -32,7 +32,7 @@ implemented**.
 | [bar-colors.md](bar-colors.md) | Built and tested (the swatch grid in a menu is still to be looked at on screen). A Color menu on clips, sections and the loop region (64 presets, the Mac's color picker, Default), with no rules about which colors go together; a layer's menu recoloring all its clips; and Clear Layer, which deletes a layer's clips and keeps the layer. |
 | [scene-detection-review.md](scene-detection-review.md) | Review notes. Measured behavior of scene detection and splitting on real decoded fixtures, the defects found (each now fixed or decided), and the tests that measure it. |
 | [media-replacement.md](media-replacement.md) | Implemented (core). Replacing a file with a different version ("bait and switch"), the reference data that makes it safe, and how mismatches are handled. |
-| [rendering.md](rendering.md) | Implemented. Drawing the viewer at reduced size (Auto, Full, Half, Quarter), rendering full-size frames in the background when idle, reusing them in ProRes 422 exports, keeping clips' pictures between frames and drawing ahead of the playhead, and smoother scrubbing on laptops: rough-then-exact seeks, a scrub cache, thumbnails while catching up and ProRes viewer copies. |
+| [rendering.md](rendering.md) | Implemented. Drawing the viewer at reduced size (Auto, Full, Half, Quarter), rendering full-size frames in the background when idle, reusing them in ProRes 422 exports, keeping clips' pictures between frames and drawing ahead of the playhead, and smoother scrubbing on laptops: rough-then-exact seeks, a scrub cache, thumbnails while catching up and ProRes viewer copies; ProRes copies of whole clips, which the viewer, renders and export draw from. |
 | [accessibility.md](accessibility.md) | Implemented (core). Keyboard access to the playhead and clips, VoiceOver across the timeline, inspector, viewer and browser, text contrast and reduced motion, the rules new UI follows, and what remains. |
 | [browser.md](browser.md) | Built (stages 1 to 6; 2 to 6 not yet tried on screen). The browser left of the viewer: Clips, Timelines and Generators (text and shapes) tabs, filmstrips, skimming in the viewer, whole-clip and range drags, and used-media underlines. Preset previews over generated footage are planned, now in the Effects Library. |
 | [graphic-layers.md](graphic-layers.md) | Partly built. Stills, shapes and strokes (stroke a stroke, inside or outside an edge) built but not yet tried in the running app, and text layers (Illustrator's character, paragraph and OpenType settings, styled runs, kerning by hand and optical kerning, hyphenation, variable axes, animators and text on a path), with shapes' and text's settings, fill and stroke in the inspector; handles in the viewer for a selected shape's size, corners, radius and turn and a text block's wrap width; free paths with the pen (pen-tool.md); gradients for shapes, text and the Stroke effect (gradients.md); path operations, typing in place and stills as effect inputs planned. Still images imported from files, and shapes and text made in the app and drawn as vectors: their model, how the compositor draws them without a track, keeping them sharp, and saving. |
@@ -51,23 +51,29 @@ implemented**.
 - **Media files are never modified.** Everything the app learns about a
   file (scene cuts, thumbnails, signatures) is stored as metadata next to
   the project, never in or beside the original footage.
-- **Footage is read from its own file, in its own codec.** H.264, HEVC
-  and ProRes video (QuickTime or MPEG-4 files), and sound files (WAV,
-  AIFF, AAC, FLAC and the rest Core Audio reads), are decoded straight from
-  the file in the browser, analysis and export, and in the viewer unless it
-  has a copy to draw from. The app may make **viewer copies** (proxies or
-  optimized copies, such as ProRes copies of the clips a timeline uses, to
-  scrub and play smoothly; see
-  [rendering.md](rendering.md#prores-viewer-copies)), but they are
-  disposable caches: made in the background, thrown away and made again at
-  will, and never read by export, which always reads the original. The
-  app never re-encodes a file to make it editable or in place of it.
+- **Timelines draw footage from ProRes copies of whole clips** (see
+  [rendering.md](rendering.md#prores-clip-copies-implemented)).
+  When any part of a clip (a scene of a file, or the whole file before
+  it has scenes) is placed in a timeline,
+  the whole clip is copied to ProRes in the background, unless it is
+  ProRes already, so a trim widened later still finds copied frames.
+  Copying starts at once and pauses while the timeline plays. From then
+  on the viewer, scrubbing, background renders and export all read the
+  copy, and effects, retiming and every other adjustment are drawn on
+  top of it, never on the original. The original file is still what
+  the browser plays a clip from, what analysis reads, where sound is
+  read from, and what each copy is made (and made again) from. There
+  is no setting. H.264, HEVC and ProRes video (QuickTime or MPEG-4
+  files) and sound files (WAV, AIFF, AAC, FLAC and the rest Core Audio
+  reads) are what the app opens.
 - **Matroska is read in place.** AVFoundation can't open MKV files, so for
   each one the app makes a reference movie: a QuickTime movie of a few
   megabytes holding only the index of the MKV's frames, whose samples point
   at those frames inside the MKV, in `Cache/References/` in the package
   (see [matroska.md](matroska.md)). Its H.264 or HEVC video and its AAC,
-  FLAC, Opus or PCM sound are then decoded from the MKV itself.
+  FLAC, Opus or PCM sound are then decoded from the MKV itself (and its
+  picture copied to ProRes from there once used in a timeline, as any
+  other clip's).
 - **What the app does write is small or disposable.** Per asset it keeps
   reference data (`Reference/`: audio envelopes, change scores, beats,
   thumbnails), which can't be regenerated once a file is replaced. Its
@@ -76,7 +82,8 @@ implemented**.
   timeline and not of the footage; see [rendering.md](rendering.md)),
   Matroska reference movies (`Cache/References/`), a stereo copy of a
   mono sound file so it can be panned (in the user's Caches folder; see
-  [audio.md](audio.md)), and viewer copies of footage once they are built.
+  [audio.md](audio.md)), and the ProRes copies of the clips the
+  timelines use (`Cache/ViewerCopies/`), which take the most room.
   Copying files into `Media/` is the person's choice.
 - **The person is responsible for the footage.** The app detects and reports
   mismatches, auto-adjusts what is safe to adjust, and only blocks on

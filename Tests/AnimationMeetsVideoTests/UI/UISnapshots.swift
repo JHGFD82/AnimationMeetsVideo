@@ -1593,17 +1593,21 @@ struct UISnapshots {
         let outer = project.rootTimelineID
         let nested = project.addTimeline(name: "Nested 1", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)
         let deeper = project.addTimeline(name: "Nested 2", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)
-        try SnapshotSupport.render(
-            TimelineHeaderBar(
-                project: .constant(project), timelineID: .constant(deeper), trail: [outer, nested],
-                projectName: "Summer Reel"
-            ) {
-                Button("Export\u{2026}") {}
-                    .buttonStyle(.borderedProminent)
-                    .tint(Design.accentFill)
-            },
-            "timeline-breadcrumb", size: CGSize(width: 1100, height: 44)
-        )
+        // With the project's size beside its name, and on a bar too short
+        // for it, where the size gives way before the name is cut.
+        for (name, width) in [("timeline-breadcrumb", 1100.0), ("timeline-breadcrumb-narrow", 760.0)] {
+            try SnapshotSupport.render(
+                TimelineHeaderBar(
+                    project: .constant(project), timelineID: .constant(deeper), trail: [outer, nested],
+                    projectName: "Summer Reel", projectSize: ProjectSizeLabel(bytes: 4_230_000_000)
+                ) {
+                    Button("Export\u{2026}") {}
+                        .buttonStyle(.borderedProminent)
+                        .tint(Design.accentFill)
+                },
+                name, size: CGSize(width: width, height: 44)
+            )
+        }
     }
 
     /// The viewer's trim preview while a left edge is dragged: the first

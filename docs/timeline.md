@@ -648,6 +648,14 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   the keyboard or typed into the inspector. A clip placed across several
   scenes keeps reaching all of them. Sound taken off on its own trims
   freely, having no picture edge to keep to.
+- **An edge out of footage turns red.** While an arrow trim drag holds
+  an edge at the end of its footage (the start or end of its file, or of
+  its scene), a red bar (`Design.footageLimit`) stands on that edge, as
+  the yellow line marks where an edge snaps; it goes once the edge comes
+  back in or the drag ends (`EditingProject.footageLimit`). A neighbour
+  or the minimum length stopping the edge doesn't turn it red, nor does
+  a retime, which keeps its footage. Visual only: VoiceOver and the
+  keyboard trims are stopped by the same bound without it.
 
 A video clip shows its footage along it once its layer leaves room for a
 band of pictures at least 22 points tall: one thumbnail per tile, each the
@@ -1244,6 +1252,14 @@ outermost first, each a button that goes back out to it (`trail` in
 browser's Timelines tab, starts the trail over at the timelines it is
 inside, as the tab lists it (`EditingProject.containingTimelines`), so a
 nested timeline always has a way back out to the one that holds it.
+
+Beside the project's name, at the start of the path, the header shows
+how much the project takes on disk, in gigabytes (`ProjectSizeLabel`,
+measured by `PackageSize` off the main thread every 10 seconds): the
+whole package, with the media copied into it, the ProRes copies of its
+clips, renders and analysis; media left where it was imported from isn't
+counted. It is quiet tertiary text in the timebase's type, and it goes
+before the project's name is cut short when the bar runs out of room.
 
 The header only shows the open timeline's name: timelines are opened
 (double-click) and renamed in the Timelines tab (see docs/browser.md). A

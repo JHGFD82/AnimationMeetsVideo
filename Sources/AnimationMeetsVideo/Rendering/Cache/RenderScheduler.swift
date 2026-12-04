@@ -43,8 +43,9 @@ final class RenderScheduler {
     }
     private(set) var finishedCount = 0
 
-    /// ProRes copies of the project's long-GOP footage for the viewer,
-    /// made in the same quiet as renders, in the same package.
+    /// ProRes copies of the clips the project's timelines use, which the
+    /// viewer, renders and export draw from (D14), in the same package.
+    /// Renders wait until they are made.
     let viewerCopies = ViewerCopies()
 
     /// The package whose cache is used; nil stops rendering.
@@ -264,7 +265,9 @@ final class RenderScheduler {
                 isForced = false
                 return
             }
-            guard isIdle else {
+            // A render is drawn from the clips' copies, so it waits for
+            // them rather than draw from the originals and be drawn again.
+            guard isIdle, viewerCopies.isSettled else {
                 try? await Task.sleep(for: .milliseconds(250))
                 continue
             }
@@ -305,7 +308,9 @@ final class RenderScheduler {
         if let exportBuild, exportBuild.version == planVersion { return exportBuild.composed }
         guard let project, let timelineID else { throw CancellationError() }
         let version = planVersion
-        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID)
+        let composed = try await CompositionExporter.buildComposedTimeline(
+            for: project, timelineID: timelineID, viewerCopies: viewerCopies.index
+        )
         if version == planVersion { exportBuild = (version, composed) }
         return composed
     }

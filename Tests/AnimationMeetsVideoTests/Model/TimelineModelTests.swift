@@ -297,6 +297,25 @@ private struct Fixture {
         #expect(preview?.endOffset == seconds(20))
     }
 
+    /// Where a trim runs out of footage, which a trim drag held there
+    /// draws red: the file's end, or with the scores its scene's; the
+    /// trim stops exactly there.
+    @Test func theFootageLimitIsWhereATrimStops() {
+        var f = Fixture()
+        f.project.trimClipEnd(f.clipID, in: f.timelineID, layer: f.layerID, to: seconds(3))
+        let fileEnd = f.project.footageLimit(of: f.clipID, in: f.timelineID, layer: f.layerID, atStart: false)
+        #expect(fileEnd == seconds(10))
+        let past = f.project.resolvedTrimEnd(of: f.clipID, in: f.timelineID, layer: f.layerID, to: seconds(99))
+        #expect(past?.endOffset == fileEnd)
+
+        f.project.clips[0].sceneEdits.manualCuts = [seconds(4)]
+        let sceneEnd = f.project.footageLimit(of: f.clipID, in: f.timelineID, layer: f.layerID, atStart: false, sceneTracks: [:])
+        #expect(sceneEnd == seconds(4))
+        // At the start, the file's start, where the clip already begins.
+        let start = f.project.footageLimit(of: f.clipID, in: f.timelineID, layer: f.layerID, atStart: true, sceneTracks: [:])
+        #expect(start == .zero)
+    }
+
     @Test func detachedSoundTrimsAcrossScenes() {
         var f = Fixture()
         f.project.clips[0].sceneEdits.manualCuts = [seconds(4)]

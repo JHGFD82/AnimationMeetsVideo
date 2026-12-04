@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 /// A scratch folder with two small gray movies and a package to cache into.
-private struct RenderSandbox {
+struct RenderSandbox {
     let root: URL
     let dark: URL
     let light: URL

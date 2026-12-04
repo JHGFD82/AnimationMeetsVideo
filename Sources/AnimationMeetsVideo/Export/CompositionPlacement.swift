@@ -255,6 +255,9 @@ final class Placement {
     var drawRange: CMTimeRange?
     /// The file time drawn at the start of `drawRange`.
     var drawSourceStart = CMTime.zero
+    /// The ProRes copies its picture is read from (`ViewerCopies`), by file
+    /// name; empty when it is read from the original.
+    var copiesRead: [String] = []
 
     init(info: MediaTrackInfo, pieces: [Piece], includesVideo: Bool, includesAudio: Bool) {
         self.info = info
@@ -416,7 +419,8 @@ final class BuildNode {
                     moments: extras.moments.compactMap { copy($0, 1) },
                     ahead: extras.ahead.flatMap { copy($0, 1) },
                     opaqueSize: placement.info.opaqueSize,
-                    colors: placement.info.colors
+                    colors: placement.info.colors,
+                    copiesRead: placement.copiesRead
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )

@@ -26,6 +26,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The project's name, at the start of the header's breadcrumb; the
     /// external display's second editor leaves it out.
     var projectName: String? = nil
+    /// How much the project takes on disk, beside its name in the header.
+    var projectSize: ProjectSizeLabel? = nil
     /// The window's own controls, at the right end of the header, so the
     /// project window has one bar above the viewer rather than two.
     var headerActions: AnyView? = nil
@@ -245,7 +247,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 TimelineHeaderBar(
                     project: $project, timelineID: Binding(get: { timelineID }, set: { selectTimeline($0) }),
                     trail: trail, onLeaveTo: { leaveTimeline(to: $0) },
-                    projectName: projectName
+                    projectName: projectName, projectSize: projectSize
                 ) {
                     headerActions
                 }

@@ -4,10 +4,11 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// ProRes viewer copies (docs/rendering.md, "ProRes viewer copies"): a
-/// copy keeps the original's frame times, the stretches wanted are those
-/// clips use plus handles, the viewer's build draws from a copy that
-/// holds what it plays, and the project keeps the setting.
+/// ProRes copies of whole clips (docs/rendering.md, "ProRes clip copies";
+/// D14): a copy keeps the original's frame times, the stretches wanted are
+/// the whole scenes clips use, every build (the viewer's, renders' and
+/// export's) draws from the copies holding what it plays, an export makes
+/// what is missing at once, and there is no setting.
 @MainActor
 @Suite(.serialized) struct ViewerCopiesTests {
     private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
@@ -60,23 +61,38 @@ import Testing
         #expect(CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_AppleProRes422)
     }
 
-    @Test func theStretchesWantedAreThoseUsedWithHandles() async throws {
+    /// 2 s of a 10 s file placed copy the whole file while its scenes
+    /// aren't known, and the whole scene once they are; ProRes is read as
+    /// it is, and every other codec is copied.
+    @Test func theStretchWantedIsTheWholeSceneUsed() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
         let clip = try await fixture.addClip(luma: 100, frames: 240)
-        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.trimStart = self.seconds(4); $0.trimEnd = self.seconds(5) }
-        let wanted = ViewerCopies.stretches(in: fixture.project)
-        #expect(wanted.count == 1)
-        #expect(abs((wanted.first?.range.start.seconds ?? 0) - 1) < 1e-6)
-        #expect(abs((wanted.first?.range.end.seconds ?? 0) - 8) < 1e-6)
-        // Two overlapping uses are one stretch; ProRes footage is left be.
-        #expect(ViewerCopies.merged([
-            CMTimeRange(start: seconds(0), end: seconds(2)), CMTimeRange(start: seconds(1), end: seconds(4)),
-        ]).count == 1)
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.trimStart = self.seconds(4); $0.trimEnd = self.seconds(6) }
+        let whole = ViewerCopies.stretches(in: fixture.project)
+        #expect(whole.count == 1)
+        #expect(abs((whole.first?.range.start.seconds ?? -1) - 0) < 1e-6)
+        #expect(abs((whole.first?.range.end.seconds ?? -1) - 10) < 1e-6)
+
+        // Scenes cut at 3 s, 5 s and 8 s: the trim from 4 s to 6 s
+        // overlaps two of them, each copied whole and on its own.
+        let index = try #require(fixture.project.clips.indices.first)
+        for cut in [3.0, 5.0, 8.0] { fixture.project.clips[index].sceneEdits.addCut(at: seconds(cut)) }
+        let scenes = ViewerCopies.stretches(in: fixture.project).map { ($0.range.start.seconds, $0.range.end.seconds) }
+        #expect(scenes.count == 2)
+        #expect(scenes.contains { abs($0.0 - 3) < 1e-6 && abs($0.1 - 5) < 1e-6 })
+        #expect(scenes.contains { abs($0.0 - 5) < 1e-6 && abs($0.1 - 8) < 1e-6 })
+
         #expect(!ViewerCopies.needsCopy(codec: "ProRes 422"))
+        #expect(!ViewerCopies.needsCopy(codec: "ProRes 4444"))
+        #expect(ViewerCopies.needsCopy(codec: "H.264"))
+        #expect(ViewerCopies.needsCopy(codec: "HEVC"))
+        #expect(ViewerCopies.needsCopy(codec: "mp4v"))
     }
 
-    @Test func theViewersBuildDrawsFromACopyHoldingWhatItPlays() async throws {
+    /// The viewer's build and export's both draw from the copy, which
+    /// shows the same picture as the original.
+    @Test func everyBuildDrawsFromACopyHoldingWhatItPlays() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
         try await fixture.addClip(luma: 150, frames: 48)
@@ -91,16 +107,89 @@ import Testing
         )
         let source = viewer.composition.tracks(withMediaType: .video).first?.segments.first { !$0.isEmpty }?.sourceURL
         #expect(source?.standardizedFileURL == copy.standardizedFileURL)
-        // The same picture as from the original.
         let level = try await grayLevel(of: viewer, at: seconds(1))
         let plain = try await grayLevel(of: try await fixture.build(forPreview: true), at: seconds(1))
         #expect(abs(level - plain) <= 3)
-        // Export never draws from one.
+        // Export's build draws from it too.
         let export = try await CompositionExporter.buildComposedTimeline(
             for: fixture.project, timelineID: fixture.timelineID, viewerCopies: index
         )
         let exported = export.composition.tracks(withMediaType: .video).first?.segments.first { !$0.isEmpty }?.sourceURL
-        #expect(exported?.standardizedFileURL == original.standardizedFileURL)
+        #expect(exported?.standardizedFileURL == copy.standardizedFileURL)
+    }
+
+    /// A render's key names the copies it is drawn from, so one drawn
+    /// from the original before its copy was made is drawn again.
+    @Test func renderKeysNameTheCopiesRead() async throws {
+        let sandbox = try await RenderSandbox()
+        defer { sandbox.cleanUp() }
+        let (project, _, _) = try sandbox.stackedProject()
+        var index = ViewerCopyIndex()
+        for asset in project.clips {
+            let original = try #require(asset.url)
+            let copy = original.deletingLastPathComponent().appending(path: "copy-\(UUID().uuidString).mov")
+            let range = CMTimeRange(start: .zero, duration: asset.duration)
+            let offset = try await ViewerCopies.copy(original, range: range, to: copy) { _ in }
+            index.copies[original.standardizedFileURL] = [.init(range: range, url: copy, offset: offset)]
+        }
+        let t = project.rootTimelineID
+        let plain = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        let copied = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, viewerCopies: index)
+        let plainKeys = plain.segments.filter(\.needsRender).map(\.key)
+        let copiedKeys = copied.segments.filter(\.needsRender).map(\.key)
+        #expect(!plainKeys.isEmpty)
+        #expect(plainKeys.count == copiedKeys.count)
+        #expect(Set(plainKeys).isDisjoint(with: Set(copiedKeys)))
+        // The viewer's build, which the keys are planned from, agrees.
+        let viewer = try await CompositionExporter.buildComposedTimeline(
+            for: project, timelineID: t, forPreview: true, viewerCopies: index
+        )
+        let viewerKeys = viewer.segments.filter(\.needsRender).map(\.key)
+        #expect(viewerKeys == copiedKeys)
+    }
+
+    /// A clip reaching from one scene into the next is read from each
+    /// scene's copy in turn, each moment showing the original's frame.
+    @Test func aClipAcrossTwoScenesReadsEachScenesCopy() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let url = fixture.directory.appending(path: "cut.mov")
+        try await writeMovie(to: url, segments: [(luma: 40, frames: 24), (luma: 210, frames: 24)])
+        let media = MediaClip(
+            name: "cut.mov", kind: .video, url: url, duration: seconds(2), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
+        #expect(imported != nil)
+        var index = ViewerCopyIndex()
+        var copies: [URL] = []
+        for (number, range) in [CMTimeRange(start: .zero, end: seconds(1)), CMTimeRange(start: seconds(1), end: seconds(2))].enumerated() {
+            let copy = fixture.directory.appending(path: "scene-\(number).mov")
+            let offset = try await ViewerCopies.copy(url, range: range, to: copy) { _ in }
+            index.copies[url.standardizedFileURL, default: []].append(.init(range: range, url: copy, offset: offset))
+            copies.append(copy.standardizedFileURL)
+        }
+        let parts = index.parts(of: url, over: CMTimeRange(start: seconds(0.5), end: seconds(2)))
+        #expect(parts.count == 2)
+        #expect(parts.allSatisfy { $0.copy != nil })
+        // A stretch no copy holds is read from the original.
+        #expect(ViewerCopyIndex().parts(of: url, over: CMTimeRange(start: .zero, end: seconds(1))).first?.copy == nil)
+
+        let built = try await CompositionExporter.buildComposedTimeline(
+            for: fixture.project, timelineID: fixture.timelineID, viewerCopies: index
+        )
+        let sources = Set(
+            (built.composition.tracks(withMediaType: .video).first?.segments ?? []).compactMap { $0.sourceURL?.standardizedFileURL }
+        )
+        #expect(sources == Set(copies))
+        let plain = try await fixture.build(forPreview: true)
+        let viewer = try await CompositionExporter.buildComposedTimeline(
+            for: fixture.project, timelineID: fixture.timelineID, forPreview: true, viewerCopies: index
+        )
+        for moment in [0.25, 0.95, 1.05, 1.8] {
+            let fromCopies = try await grayLevel(of: viewer, at: seconds(moment))
+            let fromOriginal = try await grayLevel(of: plain, at: seconds(moment))
+            #expect(abs(fromCopies - fromOriginal) <= 3, "at \(moment) s")
+        }
     }
 
     /// A copy starting partway into the file: the build reads it shifted
@@ -133,34 +222,41 @@ import Testing
         }
     }
 
-    @Test func theProjectsCopiesAreMadeAndCanBeDeleted() async throws {
+    /// Copies are made with no setting; a second window's manager only
+    /// reads them; playing holds copying back, but an export's `makeAll`
+    /// makes them at once; and one no clip uses is deleted.
+    @Test func copiesAreMadeAtOnceAndAnExportWaitsForThem() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        try await fixture.addClip(luma: 90, frames: 48)
-        fixture.project.makesViewerCopies = true
+        let placed = try await fixture.addClip(luma: 90, frames: 48)
         let copies = ViewerCopies()
-        copies.waitsForFreeMachine = false
         copies.packageURL = fixture.directory
+        // Playing: nothing is copied in the background...
+        copies.setPlaying(true)
         copies.update(project: fixture.project)
-        try await waitUntil("a copy to be made", limit: .seconds(20), every: .milliseconds(20)) { !copies.index.isEmpty }
+        #expect(!copies.isSettled)
+        // ...but an export makes what is missing, and draws from it.
+        var reports: [Double] = []
+        let index = try await copies.makeAll(for: fixture.project) { reports.append($0) }
+        #expect(!index.isEmpty)
+        #expect(copies.isSettled)
+        #expect(reports.last == 1)
         #expect(copies.bytesOnDisk > 0)
         #expect(ViewerCopies.bytes(in: fixture.directory) > 0)
+        copies.setPlaying(false)
+
         // A second window's manager on the project only reads them.
         let second = ViewerCopies()
-        second.waitsForFreeMachine = false
         second.packageURL = fixture.directory
         second.update(project: fixture.project)
         #expect(second.index == copies.index)
-        second.deleteAll()
-        #expect(copies.bytesOnDisk > 0 && ViewerCopies.bytes(in: fixture.directory) > 0)
-        // Turned off, the viewer stops drawing from them.
-        fixture.project.makesViewerCopies = false
+        #expect(second.isSettled)
+
+        // A copy no clip uses any more is deleted.
+        fixture.project.deleteClip(placed.clipID, in: fixture.timelineID, layer: placed.layerID)
         copies.update(project: fixture.project)
         #expect(copies.index.isEmpty)
-        // Project Settings asks the manager making them to delete them.
-        NotificationCenter.default.post(name: ViewerCopies.deleteRequested, object: fixture.directory)
         #expect(copies.bytesOnDisk == 0)
-        #expect(ViewerCopies.bytes(in: fixture.directory) == 0)
         withExtendedLifetime(second) {}
     }
 
@@ -182,7 +278,6 @@ import Testing
         try Data(index.utf8).write(to: folder.appending(path: "index.json"))
 
         let copies = ViewerCopies()
-        copies.waitsForFreeMachine = false
         copies.packageURL = package
         copies.update(project: .empty)
         #expect(FileManager.default.fileExists(atPath: beside.path))
@@ -190,12 +285,18 @@ import Testing
         #expect(copies.index.isEmpty)
     }
 
-    @Test func theProjectKeepsTheSetting() async throws {
-        var fixture = try DrawingFixture()
+    /// A project saved while viewer copies were a setting, turned on,
+    /// still opens: the key is taken and ignored.
+    @Test func aProjectSavedWithTheOldSettingOpens() async throws {
+        let fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        fixture.project.makesViewerCopies = true
         let package = fixture.directory.appending(path: "Copies.amv", directoryHint: .isDirectory)
         try await ProjectStore.save(fixture.project, to: package)
-        #expect(try await ProjectStore.load(from: package).project.makesViewerCopies)
+        let file = package.appending(path: "project.json")
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        json["makesViewerCopies"] = true
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+        let loaded = try await ProjectStore.load(from: package).project
+        #expect(loaded.rootTimelineID == fixture.project.rootTimelineID)
     }
 }

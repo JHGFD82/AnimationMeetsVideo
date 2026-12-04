@@ -2,9 +2,8 @@ import AVFoundation
 import CoreMedia
 import CryptoKit
 import Foundation
-import IOKit.ps
 
-/// The viewer copies a build may draw from instead of the original files
+/// The ProRes copies a build draws from instead of the original files
 /// (`CompositionExporter.buildComposedTimeline`): by original file, the
 /// stretches of it each copy holds.
 struct ViewerCopyIndex: Equatable, Sendable {
@@ -25,47 +24,79 @@ struct ViewerCopyIndex: Equatable, Sendable {
         copies[original.standardizedFileURL]?.first { $0.range.containsTimeRange(range) }
     }
 
+    /// `range` of `original` cut where the copies holding it start and end,
+    /// in order, each with the copy that holds it, or nil where none does
+    /// and the original is read. A clip's footage reaching from one scene
+    /// into the next is read from each scene's copy in turn.
+    func parts(of original: URL, over range: CMTimeRange) -> [(range: CMTimeRange, copy: Copy?)] {
+        guard let held = copies[original.standardizedFileURL], !held.isEmpty, range.duration > .zero else {
+            return [(range, nil)]
+        }
+        var parts: [(range: CMTimeRange, copy: Copy?)] = []
+        var cursor = range.start
+        while cursor < range.end {
+            // Of the copies holding the moment, the one reaching furthest.
+            let holding = held.filter { $0.range.start <= cursor && cursor < $0.range.end }
+                .max { $0.range.end < $1.range.end }
+            let end: CMTime
+            if let holding {
+                end = CMTimeMinimum(holding.range.end, range.end)
+            } else {
+                let next = held.map(\.range.start).filter { $0 > cursor }.min()
+                end = next.map { CMTimeMinimum($0, range.end) } ?? range.end
+            }
+            let part = CMTimeRange(start: cursor, end: end)
+            if let last = parts.last, last.copy == nil, holding == nil {
+                parts[parts.count - 1].range = last.range.union(part)
+            } else {
+                parts.append((part, holding))
+            }
+            cursor = end
+        }
+        return parts
+    }
+
     var isEmpty: Bool { copies.isEmpty }
 }
 
-/// ProRes copies of the H.264 and HEVC footage a project's timelines use,
-/// for the viewer to scrub and play smoothly (docs/rendering.md, "ProRes
-/// viewer copies"): long-GOP footage decodes a frame only from the
+/// ProRes copies of the footage a project's timelines use, which every
+/// timeline path draws from: the viewer, the scrub cache, background
+/// renders and export (docs/rendering.md, "ProRes clip copies"; D14 in
+/// code-review-notes.md). Long-GOP footage decodes a frame only from the
 /// keyframe before it, ProRes frame by frame.
 ///
-/// - **What is copied**: the stretch of each file a clip uses, plus
-///   `handleSeconds` either side, merged where they meet, at the file's
-///   own size and frame times, ProRes 422 (422 HQ for footage deeper than
-///   8 bits or HDR), in `Cache/ViewerCopies/` in the package.
+/// - **What is copied**: the whole of each browser clip (a scene, or the
+///   whole file before it has scenes) a timeline clip uses any of, so a
+///   trim widened later finds its frames copied; of every codec but
+///   ProRes, at the file's own size and frame times, ProRes 422 (422 HQ
+///   for footage deeper than 8 bits or HDR, 4444 for footage with
+///   transparency), in `Cache/ViewerCopies/` in the package.
 /// - **Exact timing**: a copy keeps every frame's time as it is in the
 ///   original, less the time of its first frame (the writer starts the
 ///   movie at its first frame), which it records; it is only used once
 ///   the frame times read back from it, plus that, are those that were
 ///   written, which were the original's.
-/// - **When**: one at a time, in the background, never while playing, on
-///   battery, in Low Power Mode or with the Mac hot; playing stops the one
-///   being made, to start again later.
-/// - **Disposable**: a copy no clip uses any more, or of a file replaced
-///   since (its size or date changed), is deleted; `deleteAll` deletes
-///   them all.
-/// - Only for the viewer: export never reads them.
+/// - **When**: one at a time, in the background, from the moment a clip
+///   is placed; playing stops the one being made, to start again when it
+///   stops. An export makes what is missing at once (`makeAll`).
+/// - **Made again at will**: a copy no clip uses any more, or of a file
+///   replaced since (its size or date changed), is deleted.
 @MainActor
 @Observable
 final class ViewerCopies {
-    /// Seconds of footage copied past each end of what a clip uses, so a
-    /// small trim doesn't need a new copy.
-    nonisolated static let handleSeconds = 3.0
-
-    /// Bumped whenever the copies the viewer may use change, so it builds
-    /// again.
+    /// Bumped whenever the copies a build may use change, so the viewer
+    /// builds again.
     private(set) var version = 0
     private(set) var bytesOnDisk: Int64 = 0
     /// The file being copied and how far along, 0...1.
-    private(set) var making: (name: String, progress: Double)?
+    private(set) var progressNote: (name: String, progress: Double)?
 
-    /// The copies the viewer may use now: none while the project has them
-    /// off.
+    /// The copies a build may use now.
     @ObservationIgnored private(set) var index = ViewerCopyIndex()
+
+    /// Each video asset's change scores, which its scenes are found from;
+    /// an asset with none yet is one scene, the whole file.
+    @ObservationIgnored var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
 
     /// The package the copies are kept in; nil stops everything.
     @ObservationIgnored var packageURL: URL? {
@@ -78,11 +109,6 @@ final class ViewerCopies {
             refresh()
         }
     }
-
-    /// Posted to have the copies of the package whose URL is the object
-    /// deleted, by the manager making them (Project Settings' Delete
-    /// Copies, which has no manager of its own).
-    static let deleteRequested = Notification.Name("AnimationMeetsVideo.viewerCopiesDeleteRequested")
 
     /// The manager making each package's copies: the first to take it. A
     /// second window on the same project only reads what that one makes,
@@ -104,21 +130,10 @@ final class ViewerCopies {
         packageURL.map { Self.owners[$0.standardizedFileURL] == ObjectIdentifier(self) } ?? false
     }
 
-    @ObservationIgnored private var deleteObserver: (any NSObjectProtocol)?
-
-    init() {
-        deleteObserver = NotificationCenter.default.addObserver(forName: Self.deleteRequested, object: nil, queue: .main) { [weak self] note in
-            let package = (note.object as? URL)?.standardizedFileURL
-            MainActor.assumeIsolated {
-                guard let self, self.isOwner, package == self.packageURL?.standardizedFileURL else { return }
-                self.deleteAll()
-            }
-        }
-    }
+    init() {}
 
     isolated deinit {
         if let packageURL { Self.release(packageURL, by: self) }
-        if let deleteObserver { NotificationCenter.default.removeObserver(deleteObserver) }
     }
 
     /// How much the copies in `packageURL` take on disk.
@@ -189,34 +204,69 @@ final class ViewerCopies {
 
     @ObservationIgnored private var records: [Record] = []
     @ObservationIgnored private var wanted: [Wanted] = []
-    @ObservationIgnored private var isOn = false
     @ObservationIgnored private var isPlaying = false
     @ObservationIgnored private var job: Task<Void, Never>?
-    /// Whether copying waits for mains power, Low Power Mode off and a
-    /// cool Mac; off for tests.
-    @ObservationIgnored var waitsForFreeMachine = true
+    /// The stretch `job` is copying.
+    @ObservationIgnored private var making: Wanted?
+    /// Exports waiting on `makeAll`: while any is, copying goes on even
+    /// while playing.
+    @ObservationIgnored private var urgent = 0
+    /// Told how far the copy being made is, 0...1, while `makeAll` waits.
+    @ObservationIgnored private var onProgress: ((Double) -> Void)?
 
-    /// Takes what `project` uses and whether it has copies on: deletes the
-    /// copies no longer wanted and starts making the missing ones.
+    /// Takes what `project` uses: deletes the copies no longer wanted and
+    /// starts making the missing ones, stopping one no longer wanted.
     func update(project: EditingProject) {
-        isOn = project.makesViewerCopies
-        wanted = isOn ? Self.stretches(in: project) : []
+        wanted = Self.stretches(in: project, sceneTracks: sceneTracks())
+        if let making, !wanted.contains(making) { job?.cancel() }
         refresh()
     }
 
-    /// Playing stops the copy being made; pausing lets copying go on.
+    /// Playing stops the copy being made, unless an export waits for it;
+    /// pausing lets copying go on.
     func setPlaying(_ playing: Bool) {
         isPlaying = playing
-        if playing { job?.cancel() } else { startIfNeeded() }
+        if playing, urgent == 0 { job?.cancel() } else { startIfNeeded() }
     }
 
-    /// Deletes every copy; with copies on they are made again.
-    func deleteAll() {
-        job?.cancel()
-        guard let packageURL, isOwner else { return }
-        try? FileManager.default.removeItem(at: Self.folder(in: packageURL))
-        records = []
+    /// Whether every copy wanted is made, or can't be: what background
+    /// renders wait for, so they are drawn from the copies. True for a
+    /// manager that doesn't make its package's copies, or has no package.
+    var isSettled: Bool {
+        guard packageURL != nil, isOwner else { return true }
+        return missing.isEmpty
+    }
+
+    /// Makes every copy `project` needs that is missing, at once, and
+    /// returns the copies then held: what an export draws from. A stretch
+    /// that can't be copied is left out, and the build reads its original.
+    /// Cancelling the calling task stops waiting; the copy under way goes
+    /// on in the background unless playing.
+    func makeAll(for project: EditingProject, progress: @escaping (Double) -> Void = { _ in }) async throws -> ViewerCopyIndex {
+        wanted = Self.stretches(in: project, sceneTracks: sceneTracks())
         refresh()
+        guard packageURL != nil, isOwner else { return index }
+        urgent += 1
+        defer {
+            urgent -= 1
+            onProgress = nil
+            if urgent == 0, isPlaying { job?.cancel() }
+        }
+        // The copy under way is still missing until it is made.
+        let total = max(missing.count, 1)
+        var waited = 0
+        while true {
+            try Task.checkCancellation()
+            if job == nil { startIfNeeded() }
+            guard let running = job else { break }
+            let done = waited
+            onProgress = { progress(min(1, (Double(done) + $0) / Double(total))) }
+            progress(min(1, Double(done) / Double(total)))
+            await running.value
+            waited += 1
+        }
+        progress(1)
+        return index
     }
 
     // MARK: Keeping
@@ -243,9 +293,8 @@ final class ViewerCopies {
             let current = FileStamp(url: original)
             let used = wanted.contains { $0.original.path == record.original && $0.range.intersection(record.range).duration > .zero }
             let exists = FileManager.default.fileExists(atPath: folder.appending(path: record.file).path)
-            // Turned off, the copies stay, unused, until turned on again
-            // or deleted; on, one no clip uses goes.
-            if exists, current == record.stamp, used || !isOn {
+            // One no clip uses any more goes.
+            if exists, current == record.stamp, used {
                 kept.append(record)
             } else {
                 try? FileManager.default.removeItem(at: folder.appending(path: record.file))
@@ -259,21 +308,19 @@ final class ViewerCopies {
         startIfNeeded()
     }
 
-    /// Makes `records`, found in `folder`, the copies the viewer may use
-    /// (none while off), and counts what they take.
+    /// Makes `records`, found in `folder`, the copies builds may use, and
+    /// counts what they take.
     private func publish(_ records: [Record], in folder: URL) {
         bytesOnDisk = records.reduce(0) { total, record in
             let size = (try? folder.appending(path: record.file).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             return total + Int64(size)
         }
         var index = ViewerCopyIndex()
-        if isOn {
-            for record in records where FileManager.default.fileExists(atPath: folder.appending(path: record.file).path) {
-                let original = URL(fileURLWithPath: record.original).standardizedFileURL
-                index.copies[original, default: []].append(
-                    .init(range: record.range, url: folder.appending(path: record.file), offset: record.offset)
-                )
-            }
+        for record in records where FileManager.default.fileExists(atPath: folder.appending(path: record.file).path) {
+            let original = URL(fileURLWithPath: record.original).standardizedFileURL
+            index.copies[original, default: []].append(
+                .init(range: record.range, url: folder.appending(path: record.file), offset: record.offset)
+            )
         }
         setIndex(index)
     }
@@ -292,12 +339,12 @@ final class ViewerCopies {
     }
 
     private func startIfNeeded() {
-        guard job == nil, isOn, !isPlaying, isOwner, let package = packageURL, let next = missing.first,
-              !waitsForFreeMachine || Self.machineIsFree
+        guard job == nil, !isPlaying || urgent > 0, isOwner, let package = packageURL, let next = missing.first
         else { return }
         let folder = Self.folder(in: package)
         let name = "\(UUID().uuidString).mov"
-        making = (next.name, 0)
+        progressNote = (next.name, 0)
+        making = next
         job = Task { [weak self] in
             let made: Record?
             do {
@@ -305,7 +352,10 @@ final class ViewerCopies {
                 try ProjectStore.makeFolder(folder, inPackage: package)
                 let destination = folder.appending(path: name)
                 let offset = try await Self.copy(next.original, range: next.range, to: destination) { fraction in
-                    Task { @MainActor in self?.making?.progress = fraction }
+                    Task { @MainActor in
+                        self?.progressNote?.progress = fraction
+                        self?.onProgress?(fraction)
+                    }
                 }
                 let timescale = max(next.range.start.timescale, next.range.end.timescale, 600)
                 made = Record(
@@ -322,6 +372,7 @@ final class ViewerCopies {
             guard let self else { return }
             self.job = nil
             self.making = nil
+            self.progressNote = nil
             if let made, self.packageURL != nil {
                 // The stretches it now holds make smaller copies of the
                 // same file redundant.
@@ -339,61 +390,66 @@ final class ViewerCopies {
                 // project changes what it uses.
                 self.wanted.removeAll { $0 == next }
                 self.startIfNeeded()
+            } else {
+                // Stopped for a change of what is wanted (not for play,
+                // which `startIfNeeded` waits out): go on with the rest.
+                self.startIfNeeded()
             }
         }
     }
 
     // MARK: What is wanted
 
-    /// The stretches of H.264 and HEVC files the timelines' clips use, with
-    /// handles, merged where they meet, by file.
-    nonisolated static func stretches(in project: EditingProject) -> [Wanted] {
-        var byFile: [URL: (name: String, ranges: [CMTimeRange], duration: CMTime)] = [:]
+    /// The browser clips the timelines' clips use any of, each as a stretch
+    /// of its file, in the order the clips come: every scene a clip's trim
+    /// overlaps, whole, or the whole file for an asset whose scenes aren't
+    /// known yet (`sceneTracks` has no scores for it). Footage that is
+    /// already ProRes is read as it is. Each scene is a stretch of its own,
+    /// so placing the scene beside one already copied doesn't copy both
+    /// again.
+    nonisolated static func stretches(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack] = [:]) -> [Wanted] {
+        var wanted: [Wanted] = []
+        var seen: Set<String> = []
+        var scenesOf: [UUID: [SceneRange]] = [:]
         for timeline in project.timelines {
             for layer in timeline.layers {
                 for clip in layer.clips where clip.streams != .audio {
                     guard case .media(let assetID) = clip.source, let asset = project.mediaClip(id: assetID),
                           asset.kind == .video, let url = asset.url, needsCopy(codec: asset.codecName)
                     else { continue }
-                    let start = asset.fileTime(forSourceTime: CMTimeMinimum(clip.trimStart, clip.trimEnd))
-                    let end = asset.fileTime(forSourceTime: CMTimeMaximum(clip.trimStart, clip.trimEnd))
-                    let handle = CMTime(seconds: handleSeconds, preferredTimescale: 600)
-                    let range = CMTimeRange(
-                        start: CMTimeMaximum(.zero, CMTimeSubtract(start, handle)),
-                        end: CMTimeMinimum(asset.duration, CMTimeAdd(end, handle))
-                    )
-                    guard range.duration > .zero else { continue }
-                    let key = url.standardizedFileURL
-                    byFile[key, default: (asset.name, [], asset.duration)].ranges.append(range)
+                    let usedStart = CMTimeMinimum(clip.trimStart, clip.trimEnd)
+                    let usedEnd = CMTimeMaximum(clip.trimStart, clip.trimEnd)
+                    let scenes: [SceneRange]
+                    if let known = scenesOf[assetID] {
+                        scenes = known
+                    } else {
+                        scenes = project.scenes(ofAsset: assetID, track: sceneTracks[assetID])
+                        scenesOf[assetID] = scenes
+                    }
+                    // In the asset's own time, as trims and scenes are.
+                    var spans = scenes.filter { $0.start < usedEnd && $0.end > usedStart }.map { ($0.start, $0.end) }
+                    if spans.isEmpty { spans = [(usedStart, usedEnd)] }
+                    for (start, end) in spans {
+                        let range = CMTimeRange(
+                            start: CMTimeMaximum(.zero, asset.fileTime(forSourceTime: start)),
+                            end: CMTimeMinimum(asset.duration, asset.fileTime(forSourceTime: end))
+                        )
+                        guard range.duration > .zero else { continue }
+                        let original = url.standardizedFileURL
+                        let key = "\(original.path) \(range.start.value)/\(range.start.timescale) \(range.end.value)/\(range.end.timescale)"
+                        guard seen.insert(key).inserted else { continue }
+                        wanted.append(Wanted(original: original, name: asset.name, range: range))
+                    }
                 }
-            }
-        }
-        var wanted: [Wanted] = []
-        for (url, entry) in byFile.sorted(by: { $0.key.path < $1.key.path }) {
-            for range in merged(entry.ranges) {
-                wanted.append(Wanted(original: url, name: entry.name, range: range))
             }
         }
         return wanted
     }
 
-    /// Whether footage in `codec` is worth copying: long-GOP codecs, whose
-    /// frames decode only from a keyframe before them.
+    /// Whether footage in `codec` is copied: all but ProRes, which already
+    /// decodes frame by frame and is what a copy would be.
     nonisolated static func needsCopy(codec: String) -> Bool {
-        codec == "H.264" || codec == "HEVC"
-    }
-
-    /// `ranges` with those that overlap or meet joined.
-    nonisolated static func merged(_ ranges: [CMTimeRange]) -> [CMTimeRange] {
-        var result: [CMTimeRange] = []
-        for range in ranges.sorted(by: { $0.start < $1.start }) {
-            if let last = result.last, range.start <= last.end {
-                result[result.count - 1] = CMTimeRange(start: last.start, end: CMTimeMaximum(last.end, range.end))
-            } else {
-                result.append(range)
-            }
-        }
-        return result
+        !codec.hasPrefix("ProRes")
     }
 
     // MARK: Copying
@@ -419,10 +475,13 @@ final class ViewerCopies {
         let natural = if let shape { shape.stored } else { try await track.load(.naturalSize) }
         let transform = try await track.load(.preferredTransform)
         let deep = isDeep(format)
+        // Footage with transparency keeps it, in ProRes 4444.
+        let alpha = hasAlpha(format)
+        let pixels = alpha ? kCVPixelFormatType_4444AYpCbCr16
+            : deep ? kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: deep
-                ? kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferPixelFormatTypeKey as String: pixels,
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
@@ -430,7 +489,7 @@ final class ViewerCopies {
         try? FileManager.default.removeItem(at: destination)
         let writer = try AVAssetWriter(outputURL: destination, fileType: .mov)
         var settings: [String: Any] = [
-            AVVideoCodecKey: deep ? AVVideoCodecType.proRes422HQ : AVVideoCodecType.proRes422,
+            AVVideoCodecKey: alpha ? AVVideoCodecType.proRes4444 : deep ? AVVideoCodecType.proRes422HQ : AVVideoCodecType.proRes422,
             AVVideoWidthKey: Int(natural.width),
             AVVideoHeightKey: Int(natural.height),
         ]
@@ -472,7 +531,6 @@ final class ViewerCopies {
         input.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CancellationError() }
-        // Read back: every frame where it was written.
         // Read back: every frame where it was written, its first at 0.
         let offset = written.min() ?? .zero
         let copied = try await frameTimes(of: destination)
@@ -505,6 +563,12 @@ final class ViewerCopies {
         let transfer = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
         return transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String)
             || transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String)
+    }
+
+    /// Whether the footage says it has transparency (HEVC with alpha, or
+    /// any format tagged so).
+    nonisolated private static func hasAlpha(_ format: CMFormatDescription) -> Bool {
+        CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_ContainsAlphaChannel) as? Bool == true
     }
 
     /// The footage's color tags, carried over to the copy.
@@ -547,19 +611,5 @@ final class ViewerCopies {
         let folder = folder(in: packageURL)
         try? ProjectStore.makeFolder(folder, inPackage: packageURL)
         if let data = try? JSONEncoder().encode(records) { try? data.write(to: indexFile(in: packageURL), options: .atomic) }
-    }
-
-    /// Not on battery, in Low Power Mode or with the Mac hot.
-    nonisolated static var machineIsFree: Bool {
-        let thermal = ProcessInfo.processInfo.thermalState
-        guard thermal != .serious, thermal != .critical, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
-        return !isOnBattery
-    }
-
-    nonisolated private static var isOnBattery: Bool {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
-        else { return false }
-        return (source as String) == kIOPMBatteryPowerKey
     }
 }

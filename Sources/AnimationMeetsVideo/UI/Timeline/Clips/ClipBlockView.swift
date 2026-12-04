@@ -43,6 +43,9 @@ struct ClipBlockView: View {
     @State private var pendingDrop: Int?
     @State private var dropCount = 0
     @State private var isTrimming = false
+    /// The edge a trim drag holds at the end of the clip's footage (its
+    /// file's or its scene's), drawn red; nil while there is more.
+    @State private var footageStop: Edge?
     /// Picked up by a move drag: drawn raised off the track, with an
     /// outline left where it came from.
     @State private var isLifted = false
@@ -185,6 +188,18 @@ struct ClipBlockView: View {
                     .frame(height: model.height + 6)
                     .offset(x: liveX - 3.5, y: -3)
                     .zIndex(1)
+            }
+            if let footageStop {
+                // The trimmed edge at the end of its footage: a red bar
+                // on it, a little taller than the clip, as the snap line
+                // stands out past the row.
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .fill(Design.footageLimit)
+                    .frame(width: 3, height: model.height + 4)
+                    .offset(x: (footageStop == .leading ? liveX : liveX + liveWidth) - 1.5, y: -2)
+                    .zIndex(2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
 
             ZStack(alignment: .topLeading) {
@@ -653,6 +668,7 @@ struct ClipBlockView: View {
         readout?.hide()
         sendSnapIndicator(nil)
         sendTrimPreview(nil)
+        footageStop = nil
         sendSlipDraft(nil, committing: false)
         withAnimation(Design.Motion.respecting(Design.Motion.springBack)) {
             if carry != .zero { carry = .zero }
@@ -932,6 +948,12 @@ struct ClipBlockView: View {
             }
             sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
         }
+        // Out of footage: the edge turns red while it is held there, as it
+        // turns yellow where it snaps. A retime keeps the footage it has.
+        let limit = drag.kind == .retime ? nil : handlers.footageLimit(edge == .leading)
+        let stopped = limit.map { edge == .leading ? trimmed.startOffset <= $0 : trimmed.endOffset >= $0 } ?? false
+        let stop: Edge? = stopped ? edge : nil
+        if footageStop != stop { footageStop = stop }
         showPreview(trimmed)
         switch edge {
         case .leading: readout?.show(trimmed.startOffset, from: model.clip.startOffset, pointer: pointer)
@@ -945,6 +967,7 @@ struct ClipBlockView: View {
         readout?.hide()
         sendSnapIndicator(nil)
         sendTrimPreview(nil)
+        footageStop = nil
         if let preview, preview != model.clip {
             let retiming = drag.kind == .retime
             commitDrop {

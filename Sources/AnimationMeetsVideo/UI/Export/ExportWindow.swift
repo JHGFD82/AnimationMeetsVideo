@@ -261,6 +261,9 @@ final class ExportWindow {
         /// For stems, the files already in the destination folder that the
         /// person agreed to replace; the export replaces no others.
         var replacing: [URL] = []
+        /// For a movie, the ProRes copies of its clips, made before it
+        /// starts writing (`ViewerCopies.makeAll`), which it draws from.
+        var copies: ViewerCopyIndex?
 
         /// The project to export: as it was asked for, its package effects
         /// fitted to their packages as they are now
@@ -459,6 +462,7 @@ final class ExportWindow {
 
     private func start(_ job: Job) {
         let cache = renderer?.cache
+        let copies = renderer?.viewerCopies
         progress = 0
         current = job
         let id = job.id
@@ -468,6 +472,14 @@ final class ExportWindow {
             }
             let outcome: Outcome
             do {
+                var job = job
+                // A movie is drawn from the ProRes copies of its clips
+                // (D14): those still missing are made first, at once, and
+                // the bar shows them before the export itself.
+                if job.format.movie != nil, let copies {
+                    job.copies = try await copies.makeAll(for: job.projectToExport) { progress($0) }
+                    progress(0)
+                }
                 let report = try await perform(job, cache, progress)
                 outcome = .finished(url: job.destination, report: report)
             } catch is CancellationError {
@@ -491,7 +503,7 @@ final class ExportWindow {
         case .proRes422, .proRes4444:
             try await CompositionExporter.export(
                 project: project, timelineID: job.timelineID, preset: job.format.movie ?? .proRes422,
-                loudness: job.loudness, audioTracks: job.audioTracks, to: url, cache: cache,
+                loudness: job.loudness, audioTracks: job.audioTracks, to: url, cache: cache, viewerCopies: job.copies,
                 progress: progress, onMastered: { report.value = $0 }
             )
         case .wavMix:
