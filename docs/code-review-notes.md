@@ -105,7 +105,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
 | Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
-| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120 (F117 and F118 closed: saved projects may change) |
+| 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163–F165 (F117 and F118 closed: saved projects may change) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
@@ -203,6 +203,9 @@ From the plan's checkpoint, with the findings each part covers.
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
+| F163 | Trimming a retimed clip's head moved it a whole frame but its footage only a sliver, moving its tail off the frame grid and rippling the clips after it | 5 | timing | 3 | reproduced in a real project's history (autosaves either side of the edit), the edit not yet reproduced | open | | nonblocking |
+| F164 | Speeds kept as doubles (199.99999999999574 %) put retimed clips' ends nanoseconds off a frame, leaving one-frame gaps | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture) | open | | nonblocking |
+| F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | open (design change asked for by the owner) | | nonblocking |
 
 ## Open findings: detail and next action
 
@@ -1048,6 +1051,55 @@ encoding barely touches (ProRes 422 HQ or 4444, larger in
 `Cache/Renders/`, to be measured the same way); or reuse renders only in a
 faster draft export. Not yet tried: real footage (D7), and sizes above
 320×180.
+
+### From a real project (2026-12-02)
+
+Found auditing the owner's project *Brilliant2Gainax Remaster* through
+`ProjectStore.load` and its 30 saved versions (autosaves and backups).
+The project loads cleanly: no overlaps on a layer, every music
+attachment in place. What it shows is frames with no picture amid
+continuous cutting on Main, at 609, 1181, 1218, 1238, 1243 and 1288.
+
+**F163 — *(open)* Trimming a retimed clip's head moved it a whole frame
+but its footage only a sliver.** *Expected:* a head trim moves only the
+clip's head; its tail stays put, on the frame grid. *Observed* (between
+the autosave of 23:20 and the backup of 23:29 on 2026-11-28): clip
+`2A7D8B01` (Daicon, 146.43 %) went from frame 463 to 462 while its
+`trimStart` moved only 0.00195 s (184.43574 → 184.43379, about the
+shot's first frame), 64/48000 s of timeline. Its tail so moved 0.968
+frame earlier, and every clip after it on the layer was moved by
+exactly −323/8000 s, onto times between frames; their music times
+switched from `/48000` to `/1000000000` values. Most were later put back
+on the grid; `05E3C23A` (609.032) and `E87F62F7` (1288.032) still sit
+off it, and each leaves its first frame black. When the Kare Kano run
+was put back (2026-11-30, 19:48–19:59) each clip was rounded up on its
+own, leaving one-frame gaps at 1181, 1218 and 1238. *Not established:*
+which edit did it. `resolvedTrimStart` alone can't (it sets the trim
+from the frame it rounds to); `MotionRun.write` rounds edited pieces
+only. *Next:* reproduce a head trim of a retimed clip held by its
+footage's start or a cut, with a ripple, and hold that a head trim
+never moves the tail and nothing lands between frames.
+
+**F164 — *(open)* Speeds kept as doubles put retimed clips' ends off a
+frame.** *Expected:* a clip retimed to fill whole frames ends on a
+frame. *Observed:* speeds such as 199.99999999999574, 49.99999999999915,
+300.0000001598419 and 400.00000000004087 %. A clip a hair too long
+(`BC6004CF` ends at frame 432.000000024, `2A7D8B01` at 478.000000016,
+`97B5ABD5` at 1193.000000008) covers the next frame by a sliver, and
+`makingRoom` places the next clip with `placementTime(_, .up)`, a whole
+frame later (433, 479, 1194). One a hair too short (`BAF2A01A`, ending
+at 1242.999999992) leaves frame 1243 black. *Next:* keep speeds
+rational, or work out a retimed clip's timeline edges on the grid first
+and its trim from them, as `MotionRun.write` does; and round a
+neighbour's place from an end within a tick of a frame to that frame.
+
+**F165 — *(open)* A transition can't join a retimed clip.**
+`isJoinable` (`Model/Transitions/ClipTransition.swift`) leaves retimed
+clips out: "their spare footage isn't a length of timeline time". The
+owner wants transitions on retimed clips. *Next:* map a joint's spare
+footage through the clip's speed at its edge (the speed integral for a
+ramp), and hold that a dissolve into and out of a clip at 50 %, 200 %
+and a ramp draws and exports the frames playback shows.
 
 ## Decisions for the owner
 
