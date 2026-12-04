@@ -172,6 +172,11 @@ struct ClipBlockHandlers {
     /// Other… in the Color menu: the Mac's color picker, recoloring the
     /// clip and those picked with it (`BarColorPanel`).
     var onPickColor: () -> Void = {}
+    /// The clip after the Retime tool drags an edge to a timeline time
+    /// (`EditingProject.resolvedRetime`).
+    var resolveRetime: (ClipEdge, CMTime) -> TimelineClip? = { _, _ in nil }
+    /// Retimes the clip by moving an edge to a timeline time.
+    var onRetime: (ClipEdge, CMTime) -> Bool = { _, _ in false }
 
     /// Which of the optional actions are there. They change what the block
     /// draws and offers (its menu, its music point, its VoiceOver actions),

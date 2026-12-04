@@ -518,8 +518,15 @@ is being edited.
   its bottom half the incoming one; the cut stays and the transition gets
   different footage to blend.
 
-Slip is Y, as in Premiere. (P, S, R and T showed layer transforms, which
-moved onto clips; see [effects.md](effects.md).)
+- **Retime (R)**: dragging a clip's edge changes how fast it plays
+  instead of how much footage it plays, as Premiere's Rate Stretch does
+  (`retimeClip` / `resolvedRetime`); see [Retiming with the Retime
+  tool](#retiming-with-the-retime-tool). Its middle does nothing, and its
+  transitions' sides aren't handles with it.
+
+Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch. (P,
+S, R and T showed layer transforms, which moved onto clips; see
+[effects.md](effects.md).)
 
 ## Snapping
 
@@ -928,6 +935,58 @@ its end moved, as trimming does. Speed, frame blending, echo and the sound
 choice are in the clip's menu and the effects panel's Time rows; motion blur
 and trails (a camera aperture mark) are under Shutter. See
 [effects.md](effects.md#time-and-shutter).
+
+### Retiming with the Retime tool
+
+**Built** (`resolvedRetime` and `retimeClip` in
+`Model/ClipRetiming.swift`, tested by `ClipRetimingTests` and, with real
+events, `RetimeToolEventTests`). With the Retime tool, a clip's edges
+are handles that stretch it: the dragged edge moves, the other stays put,
+and the clip keeps the footage it plays, playing it faster or slower to
+fill its new length.
+
+- **No speed keyframes:** the whole clip takes one new speed. 4 s of
+  footage dragged from 4 s long to 8 s plays at 50%.
+- **Speed keyframes:** only the stretch of footage from the dragged edge
+  to the nearest keyframe inside the clip changes, and it plays at one
+  steady speed (a hold keyframe), whatever ramp it had. Every keyframe
+  keeps its value, so the rest of the clip plays as it did and stays
+  where it was on the timeline. At the start of the footage the hold
+  keyframe goes on the trim's first frame. At its end, the last keyframe
+  inside still ends the ramp before it, so it is made to hold and the new
+  speed starts 1/240000 s after it; when the keyframe before it already
+  holds, its value is changed instead. With no keyframe inside the trim,
+  the stretch is the whole clip. A backwards clip's leading edge is the
+  end of its footage, so the stretch there runs from the last keyframe.
+- **Frames:** the edge lands on the timeline's frames (the 1/48000 s grid
+  for sound), and the speed is worked out from that frame, so the clip
+  ends exactly on it, not a hair either side ([F164](code-review-notes.md)).
+  A steady speed is the first fraction (a convergent of the ideal ratio,
+  denominator at most 10 000) whose footage for the new length is within
+  1/240000 s of the clip's; the trim's moving end shifts by at most that.
+  A keyframed stretch's speed is narrowed until the clip's length, kept to
+  1/240000 s, is the frame's. A drag let go where it began changes
+  nothing.
+- **Bounds:** as a trim: the clips beside it (nothing else on the layer
+  moves), zero, and a frame at least; and the stretch's speed between 1%
+  and 10 000% (`ClipTime.speedRange`).
+- **Music:** a clip following the music is attached again where it now
+  sits, as after a trim: its first frame (or the frame chosen) on the
+  song's moment under it. Retiming the end leaves that where it was;
+  retiming the start moves the frame onto a new moment.
+- **Linked sound** is the clip's own, so it plays at the new speed in its
+  Sound mode. A clip joined to its neighbour by a transition can be
+  retimed, but retimed clips don't join yet (F165): the transition then
+  plays at an open end, as after changing the speed in the effects panel.
+- **Motion Designer:** a speed it wrote loses its design; see
+  [motion-designer.md](motion-designer.md#opening-on-keyframed-clips).
+
+While dragging, the block shows the new length and speed, an outline of
+where it was, and the edge's timecode; Escape drops the drag. The keyboard
+path: with the Retime tool chosen, `,` and `.` retime the selected clip's
+end a frame earlier or later, `⌥,` and `⌥.` its start, ten frames with
+Shift. VoiceOver's actions on a clip retime either end by a frame with
+any tool.
 
 ### Rounding and gaps
 

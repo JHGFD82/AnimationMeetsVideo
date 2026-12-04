@@ -382,11 +382,12 @@ struct ClipBlockView: View {
             // Edge handles are layered on top so grabbing within a few
             // points of either side trims that edge instead of moving the
             // whole clip (SwiftUI resolves overlapping gestures to the
-            // topmost hit-testable view at the touch point).
-            if model.tool == .arrow, !model.isLocked {
+            // topmost hit-testable view at the touch point). The retime
+            // tool drags the same edges to change the clip's speed.
+            if model.tool == .arrow || model.tool == .retime, !model.isLocked {
                 trimHandle(edge: .leading, liveX: liveX, liveWidth: liveWidth)
                 trimHandle(edge: .trailing, liveX: liveX, liveWidth: liveWidth)
-                transitionSideHandles(of: shown, liveX: liveX)
+                if model.tool == .arrow { transitionSideHandles(of: shown, liveX: liveX) }
             }
             musicLinkMarks(of: shown)
             if model.tool == .blade, let bladeX {
@@ -427,7 +428,7 @@ struct ClipBlockView: View {
         .accessibilityLabel(accessibilityName)
         .accessibilityValue(accessibilityDescription)
         .accessibilityAddTraits(model.isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Selects the clip. Its actions move and trim it by a frame.")
+        .accessibilityHint("Selects the clip. Its actions move, trim and retime it by a frame.")
         .accessibilityAction { handlers.onSelect() }
         .accessibilityActions { accessibilityEditActions }
         .onChange(of: model.clip.music) { _, _ in musicPointDraft = nil }
@@ -583,7 +584,7 @@ struct ClipBlockView: View {
         return switch model.tool {
         case .arrow: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
         case .slip: .columnResize
-        case .blade: nil
+        case .blade, .retime: nil
         }
     }
 
@@ -617,7 +618,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveChanged(value)
         case .move: moveChanged(value)
         case .slip: slipChanged(value)
-        case .trim, nil: break
+        case .trim, .retime, nil: break
         }
     }
 
@@ -628,7 +629,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveEnded()
         case .move: moveEnded(liveX: liveX)
         case .slip: slipEnded()
-        case .trim, nil: break
+        case .trim, .retime, nil: break
         }
     }
 
@@ -834,7 +835,7 @@ struct ClipBlockView: View {
         return handlers.snap(handlers.snapTime(time) ?? time)
     }
 
-    private enum Edge { case leading, trailing }
+    private typealias Edge = ClipEdge
 
     /// Sets the preview for a drag in progress.
     private func showPreview(_ clip: TimelineClip) {
@@ -918,29 +919,39 @@ struct ClipBlockView: View {
         let snapped = handlers.snapTime(CMTimeAdd(edgeTime, delta))
         if let snapped { delta = CMTimeSubtract(snapped, edgeTime) }
         sendSnapIndicator(snapped)
-        let trimmed = switch edge {
-        // The trim is in the source, which a retimed clip plays at its speed.
-        case .leading: handlers.resolveTrimStart(model.clip.sourceTime(atTimelineTime: CMTimeAdd(model.clip.startOffset, delta))) ?? model.clip
-        case .trailing: handlers.resolveTrimEnd(model.clip.sourceTime(atTimelineTime: CMTimeAdd(model.clip.endOffset, delta))) ?? model.clip
+        let trimmed: TimelineClip
+        if drag.kind == .retime {
+            // A retime keeps the footage, so the frames at the edges stay
+            // the same: the block shows the new length and speed.
+            trimmed = handlers.resolveRetime(edge, CMTimeAdd(edgeTime, delta)) ?? model.clip
+        } else {
+            trimmed = switch edge {
+            // The trim is in the source, which a retimed clip plays at its speed.
+            case .leading: handlers.resolveTrimStart(model.clip.sourceTime(atTimelineTime: CMTimeAdd(model.clip.startOffset, delta))) ?? model.clip
+            case .trailing: handlers.resolveTrimEnd(model.clip.sourceTime(atTimelineTime: CMTimeAdd(model.clip.endOffset, delta))) ?? model.clip
+            }
+            sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
         }
         showPreview(trimmed)
-        sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
         switch edge {
         case .leading: readout?.show(trimmed.startOffset, from: model.clip.startOffset, pointer: pointer)
         case .trailing: readout?.show(trimmed.endOffset, from: model.clip.endOffset, pointer: pointer)
         }
     }
 
-    /// A trim drag ended: commits it, or selects the clip when it was a click.
+    /// A trim or retime drag ended: commits it, or selects the clip when
+    /// it was a click.
     private func trimEnded(_ edge: Edge) {
         readout?.hide()
         sendSnapIndicator(nil)
         sendTrimPreview(nil)
         if let preview, preview != model.clip {
+            let retiming = drag.kind == .retime
             commitDrop {
+                if retiming { return handlers.onRetime(edge, edge == .leading ? preview.startOffset : preview.endOffset) }
                 switch edge {
-                case .leading: handlers.onTrimStart(preview.trimStart)
-                case .trailing: handlers.onTrimEnd(preview.trimEnd)
+                case .leading: return handlers.onTrimStart(preview.trimStart)
+                case .trailing: return handlers.onTrimEnd(preview.trimEnd)
                 }
             }
         } else {
@@ -967,7 +978,7 @@ struct ClipBlockView: View {
                     .onChanged { value in
                         guard hypot(value.translation.width, value.translation.height) >= 3 else { return }
                         if drag.kind == nil {
-                            drag.begin(.trim) { cancelDrag() }
+                            drag.begin(model.tool == .retime ? .retime : .trim) { cancelDrag() }
                             autoScroll?.begin()
                         }
                         guard !drag.isCancelledDrag else { return }

@@ -631,6 +631,8 @@ struct TimelineEditorSurface<Library: View>: View {
             project.trimClipStart(clipID, in: timelineID, layer: layerID, to: newTrimStart, sceneTracks: analysis.tracks)
         case .trimClipEnd(let layerID, let clipID, let newTrimEnd):
             project.trimClipEnd(clipID, in: timelineID, layer: layerID, to: newTrimEnd, sceneTracks: analysis.tracks)
+        case .retimeClip(let layerID, let clipID, let edge, let time):
+            project.retimeClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time)
         case .editVolume(let layerID, let change):
             project.editVolume(of: layerID, in: timelineID, change)
         case .setTransition(let layerID, let clipID, let kind, let edge):

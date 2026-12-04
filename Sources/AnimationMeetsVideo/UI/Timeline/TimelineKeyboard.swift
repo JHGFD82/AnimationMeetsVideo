@@ -83,6 +83,14 @@ extension TimelineView {
         if event.keyCode == 4, flags == [.control, .option] {
             return easeKeyframesAtPlayhead(.hold)
         }
+        // With the Retime tool the nudge keys retime the selected clip,
+        // the keyboard path for its drags: , and . move its end a frame,
+        // with Option its start, ten frames with Shift.
+        if tool == .retime, flags.isDisjoint(with: [.command, .control]),
+           let key = event.charactersIgnoringModifiers?.first,
+           let frames = Self.retimeKeyFrames[key] {
+            return retimeSelection(edge: flags.contains(.option) ? .leading : .trailing, byFrames: frames)
+        }
         guard flags.isDisjoint(with: [.command, .control, .option]),
               let key = event.charactersIgnoringModifiers?.lowercased().first
         else {
@@ -289,6 +297,25 @@ extension TimelineView {
     /// Moves the selected clip `frames` frames, later when positive, by the
     /// same rules as dragging it, or the clips picked together, each on its
     /// own layer. False with no clip selected.
+    /// The frames each nudge key moves an edge with the Retime tool: Shift
+    /// turns , and . into < and >.
+    static let retimeKeyFrames: [Character: Int] = [",": -1, ".": 1, "<": -10, ">": 10]
+
+    /// Moves the selected clip's edge `frames` frames later (earlier if
+    /// negative) by changing its speed, as the Retime tool's drag does.
+    /// False with no clip selected.
+    func retimeSelection(edge: ClipEdge, byFrames frames: Int) -> Bool {
+        guard let selection, selection.timelineID == timelineID,
+              let clip = timeline.layer(id: selection.layerID)?.clips.first(id: selection.timelineClipID)
+        else {
+            return false
+        }
+        let distance = CMTimeMultiply(timeline.frameDuration, multiplier: Int32(clamping: frames))
+        let from = edge == .leading ? clip.startOffset : clip.endOffset
+        host.dispatch(.retimeClip(layer: selection.layerID, clip: clip.id, edge, to: CMTimeAdd(from, distance)))
+        return true
+    }
+
     @discardableResult
     func nudgeSelection(byFrames frames: Int) -> Bool {
         if !groupSelection.isEmpty {

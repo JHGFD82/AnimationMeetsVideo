@@ -1136,6 +1136,35 @@ struct UISnapshots {
         )
     }
 
+    /// The timeline's tools with each one chosen, the retime tool's
+    /// speedometer last, and a clip retimed to 50% drawn with it: its
+    /// edges are its handles, its label its speed.
+    @Test func timelineToolsWithRetime() throws {
+        func picker(_ tool: TimelineTool) -> some View {
+            TimelineToolPicker(current: tool, tool: .constant(tool))
+                .padding(Design.Space.close)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .rail(.raised)
+        }
+        let slowed = TimelineClip(
+            source: .media(UUID()), startOffset: CMTime(value: 1, timescale: 2),
+            trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1)
+        )
+        var retimed = slowed
+        retimed.time.speed = AnimatedValue(50)
+        try SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(TimelineTool.allCases) { picker($0) }
+                ClipBlockView(model: .sample(retimed, height: 48, tool: .retime), handlers: LiveClipHandlers(.inert()))
+                    .frame(width: 520, height: 48, alignment: .topLeading)
+                    .padding(Design.Space.close)
+            }
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "timeline-tools-retime", size: CGSize(width: 560, height: 204)
+        )
+    }
+
     /// A clip's sound rows: a steady volume, and a pan keyframed from left
     /// to right with the playhead on its first keyframe.
     @Test func audioPropertyRows() throws {

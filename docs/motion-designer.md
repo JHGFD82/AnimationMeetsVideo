@@ -358,6 +358,13 @@ clip keeps its original keyframes exactly.
   timeline leaves the old locked edge as an interior marker and creates
   a new unlocked edge. Locks hold only in the designer: ordinary timeline
   movement and trimming still work, with music attachment keeping sync.
+- The timeline's Retime tool clears the design (`resolvedRetime`): it
+  rewrites the speed of the stretch it drags as one held speed, which is
+  no longer the speed the points were written as, and a design kept with
+  a matching speed would bring back markers, locks and eases that no
+  longer describe the curve. The designer then opens on the speed's
+  keyframes, as on any other keyframed clip; the held step the tool
+  writes reads as one marker (of two keys a tick apart, only the second).
 
 ## Writing keyframes
 

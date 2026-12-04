@@ -84,11 +84,12 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
+| , / . and ⌥, / ⌥. | With the retime tool, retime the selected clip instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the retime tool's drags |
 | Delete | Delete the selected loop region, section, layer, transition, clip, or the clips picked together |
 | Escape | Select nothing (no clip, layer, section, loop region or lasso); not during a value drag, a drag in the tracks (a clip, lasso, section, keyframe, transition side, music point or layer header), or a drag on an EQ or tone graph, a curve's edge slider or a Keyframing range handle, which it cancels |
 | ⌘A | Pick every clip of the timeline together, for Cut, Copy, Duplicate, Delete, the nudge keys and Put Selection in New Timeline (a lasso, Command-click and Shift-click pick some with the pointer; a clip's VoiceOver actions Add to selection and Remove from selection do it one clip at a time, and Move selection one frame earlier or later moves them) |
 | ⌘X / ⌘C / ⌘V / ⌘D | Cut, copy, paste at the playhead, or duplicate the selected clip, or all the clips picked together (or the selected effect in the effects panel); also in the Edit menu |
-| A / B / Y | Arrow, blade and slip tools |
+| A / B / Y / R | Arrow, blade, slip and retime tools |
 | N | Snapping on or off |
 | = / − / \\ | Zoom in, zoom out, fit the timeline to the window |
 | ⇧L | Show or hide volume rows (position, scale, rotation and opacity are in the effects panel) |
@@ -153,8 +154,9 @@ playhead to the middle of the view when it lands out of view.
   where they start and how long they are in the timeline's timecode, their
   transitions, and whether they carry their own sound. Pressing a clip
   selects it, so Delete, ⌘B and the nudge keys act on it. Its actions move
-  it a frame earlier or later, trim either end by a frame, remove its
-  transitions and detach its audio, by the same rules as dragging.
+  it a frame earlier or later, trim either end by a frame, retime either
+  end by a frame (as the retime tool's drag does), remove its transitions
+  and detach its audio, by the same rules as dragging.
 - **The ruler** is the playhead: its value is the playhead's timecode,
   and adjusting it (VO-Up and VO-Down) steps a frame.
 - **Area titles** are headings ("Sound area, 2 layers").
