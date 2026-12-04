@@ -132,6 +132,7 @@ struct ViewStateFileTests {
         ]
         state.browser.timelineRanges = [timeline: SecondsSpan(start: 2, end: 4)]
         state.browser.collapsedTimelines = [timeline]
+        state.browser.collapsedClips = [asset]
 
         try ViewStateFile.write(state, to: url)
         #expect(ViewStateFile.read(from: url) == state)

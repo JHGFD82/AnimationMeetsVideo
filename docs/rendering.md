@@ -330,6 +330,25 @@ after that works on the copy.
   starts a copy of the whole file. When the scores arrive, what is
   wanted becomes the clip's scene, and a whole-file copy still under
   way is stopped for it.
+- **Long videos without scenes wait to be agreed to.** A whole-file
+  copy longer than three minutes (`ViewerCopies.wholeCopyLimit`) of a
+  video with no detected scenes can be many gigabytes (ProRes 422 is
+  about 1 GB a minute at 1080p), so it isn't started on its own: the
+  asset is listed in `awaitingAgreement` and its clips are read from
+  the original meanwhile. It isn't waited for by renders, nor made by an
+  export. Scenes cut by hand that leave every copied stretch under three
+  minutes need no agreement. A copy already made is kept and not asked
+  about. While detection is still to run (or its scores are being read
+  from the package) nothing is asked: the copy waits for the scenes.
+  When detection is off (Don't Detect Scenes) or has failed, the editor
+  asks (`LongVideoCopyPrompt`), as the project opens with such a video
+  in a timeline and when one is placed later: **Detect Scenes** turns
+  detection on (an undoable edit) or tries it again, so only the scenes
+  used are copied; **Copy Whole Video** lets the whole copy go ahead
+  (`allowWholeCopies`, for the session); **Not Now** leaves it read from
+  the original. Each video is asked about once per opening of the
+  project. Only the window whose manager makes the package's copies
+  asks.
 - **Scenes that change.** A scene that grows (two merged, or a lower
   sensitivity) is no longer held by one copy, so it is copied again
   whole, and the copies it then holds are deleted. A split scene is

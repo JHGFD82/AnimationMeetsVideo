@@ -446,7 +446,8 @@ struct UISnapshots {
 
     /// The Clips tab: a video under its name as five scenes (the fourth
     /// set by hand), the second and third underlined where Main uses them,
-    /// then a song as one clip, a thumbnail each.
+    /// then a song as one clip, a thumbnail each, side by side as many to
+    /// a row as fit.
     @Test func clipsTab() async throws {
         let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-clips-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: movie) }

@@ -51,23 +51,38 @@ enum ClipsTabModel {
         var width: CGFloat
         var interval: ThumbnailInterval
         var thumbnailSize: ThumbnailSize
+        /// Videos whose scenes are hidden under their heading.
+        var collapsed: Set<UUID>
     }
 
     enum LineID: Hashable {
         case heading(UUID)
         case title(BrowserItemID)
         case strip(BrowserItemID, row: Int, rowCount: Int)
+        /// A row of clips side by side, by its first clip.
+        case grid(BrowserItemID)
         case note(UUID)
     }
 
+    /// One clip in a row of clips side by side: its title over its single
+    /// thumbnail.
+    struct GridCell: Equatable {
+        var entry: BrowserEntry
+        var layout: FilmstripLayout
+        var used: [SecondsSpan]
+        var isUsed: Bool { !used.isEmpty }
+    }
+
     /// One line of the list: a video's name over its scenes, a clip's
-    /// title, one row of its filmstrip, or a note under a video's scenes.
-    /// Every line has an ID of its own, so a recycled line never shows
-    /// another clip's title or pictures.
+    /// title, one row of its filmstrip, a row of clips side by side (with
+    /// one thumbnail a clip), or a note under a video's scenes. Every line
+    /// has an ID of its own, so a recycled line never shows another clip's
+    /// title or pictures.
     enum Line: Identifiable, Equatable {
         case heading(MediaClip, sceneCount: Int)
         case title(BrowserEntry, isUsed: Bool)
         case strip(BrowserEntry, FilmstripLayout, row: Int, used: [SecondsSpan])
+        case grid([GridCell])
         case note(UUID, String)
 
         var id: LineID {
@@ -75,12 +90,32 @@ enum ClipsTabModel {
             case .heading(let clip, _): .heading(clip.id)
             case .title(let entry, _): Self.titleID(of: entry.id)
             case .strip(let entry, let layout, let row, _): .strip(entry.id, row: row, rowCount: layout.rowCount)
+            // Never empty.
+            case .grid(let cells): .grid(cells.first?.entry.id ?? .asset(UUID()))
             case .note(let assetID, _): .note(assetID)
             }
         }
 
         static func titleID(of item: BrowserItemID) -> LineID { .title(item) }
+
+        /// Whether the line shows `item`'s title.
+        func showsTitle(of item: BrowserItemID) -> Bool {
+            switch self {
+            case .title(let entry, _): entry.id == item
+            case .grid(let cells): cells.contains { $0.entry.id == item }
+            default: false
+            }
+        }
     }
+
+    /// The line showing `item`'s title, to scroll to: its title line, or
+    /// the row of clips it sits in.
+    static func lineID(of item: BrowserItemID, in lines: [Line]) -> LineID? {
+        lines.first { $0.showsTitle(of: item) }?.id
+    }
+
+    /// Space between clips side by side, across and down.
+    static let gridSpacing: CGFloat = 12
 
     // MARK: - Entries
 
@@ -118,15 +153,42 @@ enum ClipsTabModel {
         Dictionary(clips.map { ($0.id, project.usedRanges(ofMedia: $0.id)) }, uniquingKeysWith: { a, _ in a })
     }
 
+    /// The lines for `snapshot`. A video in `collapsed` that is listed by
+    /// its scenes shows only its heading; one listed whole has no heading
+    /// to hide it under, so it shows as ever.
+    ///
+    /// Given `gridWidth`, the room across, clips of one thumbnail each sit
+    /// side by side, `gridSpacing` apart, as many to a row as fit: a
+    /// video's scenes under its heading, and each run of clips listed
+    /// whole between headings.
     static func lines(
-        snapshot: Snapshot, used: [UUID: [CMTimeRange]], layoutProvider layout: (BrowserEntry) -> FilmstripLayout
+        snapshot: Snapshot, used: [UUID: [CMTimeRange]], collapsed: Set<UUID> = [], gridWidth: CGFloat? = nil,
+        layoutProvider layout: (BrowserEntry) -> FilmstripLayout
     ) -> [Line] {
         var lines: [Line] = []
+        // Clips side by side waiting to be cut into rows.
+        var run: [GridCell] = []
+        func endRun() {
+            guard let gridWidth, let first = run.first else { return }
+            let width = first.layout.cellSize.width
+            let columns = max(1, Int((gridWidth + gridSpacing + 0.5) / (width + gridSpacing)))
+            for start in stride(from: 0, to: run.count, by: columns) {
+                lines.append(.grid(Array(run[start..<min(start + columns, run.count)])))
+            }
+            run = []
+        }
         for clip in snapshot.clips {
             if let coverage = snapshot.coverage[clip.id] {
+                endRun()
                 lines.append(.heading(clip, sceneCount: coverage.scenes.count))
+                if collapsed.contains(clip.id) { continue }
             }
             for entry in snapshot.entriesByAsset[clip.id] ?? [] {
+                if gridWidth != nil {
+                    let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
+                    run.append(GridCell(entry: entry, layout: layout(entry), used: usedHere))
+                    continue
+                }
                 let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
                 lines.append(.title(entry, isUsed: !usedHere.isEmpty))
                 let layout = layout(entry)
@@ -134,11 +196,25 @@ enum ClipsTabModel {
                     lines.append(.strip(entry, layout, row: row, used: usedHere))
                 }
             }
+            if snapshot.coverage[clip.id] != nil { endRun() }
             if let coverage = snapshot.coverage[clip.id], let note = coverageNote(coverage, replaced: clip.wasReplaced) {
                 lines.append(.note(clip.id, note))
             }
         }
+        endRun()
         return lines
+    }
+
+    /// `snapshot.order` without the scenes hidden under a collapsed
+    /// heading: what the arrow keys move through and Select All picks.
+    static func shownOrder(_ snapshot: Snapshot, collapsed: Set<UUID>) -> [BrowserItemID] {
+        guard !collapsed.isEmpty else { return snapshot.order }
+        return snapshot.order.filter { !isHidden($0, snapshot: snapshot, collapsed: collapsed) }
+    }
+
+    /// Whether `item` is a scene hidden under its video's collapsed heading.
+    static func isHidden(_ item: BrowserItemID, snapshot: Snapshot, collapsed: Set<UUID>) -> Bool {
+        collapsed.contains(item.assetID) && snapshot.coverage[item.assetID] != nil
     }
 
     // MARK: - Picks

@@ -47,7 +47,13 @@ before it moved) opens on Clips.
   Scenes, Cut Sensitivity, Find Scenes Again, Don't Detect Scenes,
   replacing the file), and **each scene
   is a clip** of its own (a "virtual clip", as in
-  [scene-cuts.md](scene-cuts.md)) under it, in source order. Finding
+  [scene-cuts.md](scene-cuts.md)) under it, in source order. A
+  **disclosure triangle** beside the video's name (or Hide Scenes and
+  Show Scenes in its menu, and for VoiceOver) hides its scenes, leaving
+  the heading; hidden scenes drop out of the selection, the arrow keys
+  and Select All pass over them, and Show in Clips Browser opens the
+  video again. Which videos are closed is remembered with the window's
+  view state, as the Timelines tab's triangles are. Finding
   scenes again shows the whole clip until they are found. Audio files are
   clips with a waveform in place of thumbnails.
 - **Timelines**: the project's timelines as a tree (`TimelinesList`): the
@@ -154,7 +160,8 @@ filmstrip wider than the browser wraps onto further rows, as in Final Cut
 Pro, so a long clip takes more rows rather than a wider panel.
 
 - **Time per thumbnail** steps, from the slider's right end to its left:
-  **All** (one thumbnail per clip, its first frame), **1 min**, **30 s**,
+  **All** (one thumbnail per clip, its first frame, with the clips side
+  by side; see below), **1 min**, **30 s**,
   **10 s**, **5 s**, **2 s**, **1 s**. Each step
   is about two to three times the next, so each notch of the slider changes
   the view by a similar amount, the way the sensitivity slider is
@@ -164,6 +171,16 @@ Pro, so a long clip takes more rows rather than a wider panel.
   thumbnail is full size: the last one, which may cover a shorter stretch,
   and a clip (or scene) shorter than one interval, which is one thumbnail.
   A shortened thumbnail is too small to read.
+- **Side by side.** At **All**, each clip is its title over its one
+  thumbnail, and clips sit side by side, as many to a row as fit the
+  browser's width, 12 points apart across and down
+  (`ClipsTabModel.gridSpacing`), instead of one clip a row. A video's
+  scenes fill rows under its heading; the clips listed whole between
+  headings fill rows of their own. Titles are cut short to the
+  thumbnail's width. The arrow keys still move through clips in reading
+  order. Show in Clips Browser scrolls to the row holding the clip
+  (`ClipsTabModel.lineID`). At other steps each clip's filmstrip is a
+  row of its own, wrapping as above.
 - **Thumbnail size** (in the settings): small, medium and large heights.
   Every thumbnail is 16:9, with the picture fitted inside on black: assets
   don't record their picture size, and one shape keeps strips aligned.
