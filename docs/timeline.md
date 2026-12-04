@@ -1253,6 +1253,14 @@ browser's Timelines tab, starts the trail over at the timelines it is
 inside, as the tab lists it (`EditingProject.containingTimelines`), so a
 nested timeline always has a way back out to the one that holds it.
 
+Beside the project's name, at the start of the path, the header shows
+how much the project takes on disk, in gigabytes (`ProjectSizeLabel`,
+measured by `PackageSize` off the main thread every 10 seconds): the
+whole package, with the media copied into it, the ProRes copies of its
+clips, renders and analysis; media left where it was imported from isn't
+counted. It is quiet tertiary text in the timebase's type, and it goes
+before the project's name is cut short when the bar runs out of room.
+
 The header only shows the open timeline's name: timelines are opened
 (double-click) and renamed in the Timelines tab (see docs/browser.md). A
 second display's own timeline, when it is independent, keeps its own

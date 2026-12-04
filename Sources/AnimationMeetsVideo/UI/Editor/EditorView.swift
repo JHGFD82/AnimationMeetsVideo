@@ -131,6 +131,7 @@ struct EditorView: View {
                 playback: playback, analysis: analysis, offlineMedia: replacement.missingMedia,
                 clipFocus: clipFocus,
                 projectName: project.name,
+                projectSize: packageURL.map(ProjectSizeLabel.init(packageURL:)),
                 headerActions: AnyView(EditorToolbar(
                     project: $project,
                     activeTimelineID: activeTimeline,

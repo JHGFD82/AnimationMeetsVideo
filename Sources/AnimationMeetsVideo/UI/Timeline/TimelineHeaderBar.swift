@@ -18,6 +18,8 @@ struct TimelineHeaderBar<Actions: View>: View {
     var onLeaveTo: (Int) -> Void = { _ in }
     /// Where the path starts; nil leaves it at the timelines.
     var projectName: String? = nil
+    /// How much the project takes on disk, beside its name; nil for none.
+    var projectSize: ProjectSizeLabel? = nil
     @ViewBuilder var actions: () -> Actions
     @State private var showingSettings = false
     @State private var showingNew = false
@@ -60,14 +62,26 @@ struct TimelineHeaderBar<Actions: View>: View {
         HStack(spacing: Design.Space.close) {
             if let projectName {
                 // Gives way first when the bar is short of room: the
-                // timeline's name is the one to keep whole.
-                Text(projectName)
+                // timeline's name is the one to keep whole. The size goes
+                // before the name is cut short.
+                let name = Text(projectName)
                     .font(Design.Typeface.panelTitle)
                     .foregroundStyle(Design.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(projectName)
                     .accessibilityLabel("Project \(projectName)")
+                if let projectSize {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Design.Space.step) {
+                            name
+                            projectSize
+                        }
+                        name
+                    }
+                } else {
+                    name
+                }
                 separator
             }
             // Where this timeline was reached from; each is a button back.
