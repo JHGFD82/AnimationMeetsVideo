@@ -70,6 +70,10 @@ enum MatroskaReferenceMovie {
             var presentationTime: Int64
             var duration: Int64
             var isKey: Bool
+            /// A keyframe that frames shown before it follow in decode
+            /// order: an open GOP's, whose leading frames need the
+            /// pictures before it. See `openKeyframes(in:)`.
+            var isOpenKey = false
         }
     }
 
@@ -154,8 +158,33 @@ enum MatroskaReferenceMovie {
                 duration: max(next - decodeTimes[position], 1), isKey: frame.isKey
             ))
         }
+        for index in openKeyframes(in: samples) { samples[index].isOpenKey = true }
         let start = CMTime(value: sorted.first ?? 0, timescale: timing.timescale)
         return TrackPlan(kind: .video, format: format, timescale: timing.timescale, samples: samples, start: start)
+    }
+
+    /// The keyframes, by index in decode order, that a frame shown before
+    /// them follows before the next keyframe: an open GOP's (x264's
+    /// default in many encodes), whose leading frames refer to the
+    /// pictures before it. Matroska marks them keyframes all the same.
+    /// Made full sync samples, a read starting after one began decoding
+    /// there, failed on its leading frames, and gave up with nothing
+    /// decoded (-11821 under -12137): a render of that stretch always
+    /// failed, and the viewer went black or stalled after a seek into it
+    /// (code-review-notes.md, F162). They are partial sync samples, as
+    /// MP4 marks an open GOP's: a read starts at a closed one before.
+    static func openKeyframes(in samples: [TrackPlan.Sample]) -> [Int] {
+        var open: [Int] = []
+        var key: Int?
+        for index in samples.indices {
+            if samples[index].isKey {
+                key = index
+            } else if let current = key, samples[index].presentationTime < samples[current].presentationTime {
+                open.append(current)
+                key = nil
+            }
+        }
+        return open
     }
 
     /// Video times in a timescale fine enough for the frame rate. Matroska
@@ -481,9 +510,10 @@ enum MatroskaReferenceMovie {
                         attachmentMode: kCMAttachmentMode_ShouldPropagate)
         CMSetAttachment(buffer, key: kCMSampleBufferAttachmentKey_SampleReferenceByteOffset,
                         value: NSNumber(value: sample.offset), attachmentMode: kCMAttachmentMode_ShouldPropagate)
-        if !sample.isKey,
+        if !sample.isKey || sample.isOpenKey,
            let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: true) as? [NSMutableDictionary] {
             attachments.first?[kCMSampleAttachmentKey_NotSync] = true
+            if sample.isOpenKey { attachments.first?[kCMSampleAttachmentKey_PartialSync] = true }
         }
         return buffer
     }
