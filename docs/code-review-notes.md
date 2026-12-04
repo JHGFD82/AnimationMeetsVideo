@@ -1507,8 +1507,8 @@ hold.
 | F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
 | F159 | Reads of video files stalled for good together | 7 | hang | — | reproduced (`ConcurrentReadStallProbe`) | not a defect in the app (only with the cooperative pool held full, which the app's reads can't reach) | `9526e742` (the probe) | nonblocking |
 | F160 | Tests read video on the cooperative pool, so parallel tests could fill it and stall a run on a Mac with 8 cores | 7 | test infrastructure | 4 | inferred (F159's measurement, the run's width of 8) | fixed | `1581677e` · fails without (`OffPoolTests`, `POOL_HOLD=1`, run alone) | nonblocking |
-| F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV; `MatroskaReferenceMovieTests.aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore`) | fixed | branch `f162-open-gop-keyframes` · fails without (that test) | blocking |
-| F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report, a check on screen) | branch `f166-scrub-retimed-sound` · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
+| F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV; `MatroskaReferenceMovieTests.aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore`) | fixed | `0c795944` (PR #96) · fails without (that test) | blocking |
+| F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report) | `b52372d1`, `82410f7a`, `c5a81684` (PR #95) · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -3888,7 +3888,7 @@ before and after the fix (the copies are drawn under a clip that fills
 the frame), so a copy's picture being right after the cut is shown by
 the moment effects, not by Trails.
 
-**F162 — *(fixed on `f162-open-gop-keyframes`)* A Matroska file's
+**F162 — *(fixed in `0c795944`, PR #96)* A Matroska file's
 open-GOP keyframes were full sync samples.** *Expected:* a read of a
 Matroska file's video from any time decodes. *Observed,* in the owner's
 project: the opening's two stacked clips read Daicon (a 10-bit H.264
@@ -3918,7 +3918,7 @@ Severity 2 (a stall), proposed blocking: many anime encodes are open
 GOP. HEVC's IDR_W_RADL keyframes, whose leading frames decode, are
 treated as open too: a slower seek, not a wrong one.
 
-**F166 — *(fixed on `f166-scrub-retimed-sound`)* Scrub reads of retimed
+**F166 — *(fixed in PR #95)* Scrub reads of retimed
 sound stalled for good again.** *Expected:* a scrub read of the mix
 ends, whatever its range, as F145's fix made it. *Observed
 (2026-12-02 from about 21:45, after commits that passed the whole suite
@@ -3969,10 +3969,10 @@ within 1.5 dB of the clip at its own speed, heard in every 10 ms from
 the clip's start to its end and silent after; `MixReadingTests`, that
 a read through the stage that stalls is given up by its deadline (1 s
 there). The
-scrubbers', tape scrubber's and browser skim's suites pass. *Left, the
-owner's:* scrubbing sped-up clips in the running app, to hear the
-rendering, which differs from playback's algorithm; what changed on this
-Mac; and the bare reproduction to Apple with F131's and F145's.
+scrubbers', tape scrubber's and browser skim's suites pass. The owner
+scrubbed sped-up clips in the running app (2026-12-04) and heard the
+rendering as it should be. *Left, the owner's:* what changed on this
+Mac, and the bare reproduction to Apple with F131's and F145's.
 Playback and exports still read through the stage; exports read to the
 composition's end, which hasn't stalled in the suite.
 
