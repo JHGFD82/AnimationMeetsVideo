@@ -20,11 +20,11 @@ enum MixReading {
     /// that can't be done, which is logged, the read goes through the
     /// stage as playback does, kept from ending inside sped-up sound: from
     /// a copy of the composition whose sound stops where the read ends,
-    /// sped-up sound followed there by its own source at its own speed and
-    /// read for as long as drains the stage, then dropped, or, failing
-    /// that, read on past the sound and its drain (`Draining`). Either way
-    /// a read that doesn't end is left behind by its deadline, and heard
-    /// as silence.
+    /// sped-up sound followed there by its own source at its own speed,
+    /// read on past the end of that (`cutTail`, `pastTail`) and dropped,
+    /// or, failing that, read on past the sound and its drain
+    /// (`Draining`). Either way a read that doesn't end is left behind by
+    /// its deadline, and heard as silence.
     static func read(
         _ composed: ComposedTimeline?, curves: MixCurves?, from start: Double, duration: Double, sampleRate: Double
     ) -> (start: Double, left: [Float], right: [Float])? {
@@ -53,8 +53,8 @@ enum MixReading {
     enum Draining: Equatable, Sendable {
         /// It doesn't end in or just after sped-up sound: read as asked.
         case asAsked
-        /// From a copy with the sound cut where the read ends and followed
-        /// by its own source.
+        /// From a copy with the sound cut where the read ends, sped-up
+        /// sound followed by its own source, read on past it.
         case cut
         /// A source to cut with wasn't found, or the cut failed: read on to
         /// the end of each such track, past its sound and the drain that
@@ -116,31 +116,56 @@ enum MixReading {
         return (composed.composition, 0, .undrained)
     }
 
-    /// A copy of `composed`'s composition with each of `ends`' sound cut at
-    /// `end` and followed there by its own source at its own speed, with
-    /// how many seconds of that to read; nil when a source isn't found or
-    /// can't be inserted.
+    /// How long a cut copy's sped-up sound is followed by its own source:
+    /// as long as the silence an export puts after it
+    /// (`RetimedSoundFlush.length`). The stage's drain alone (40 ms changing pitch) was enough on
+    /// 2026-12-01; a day later, with no code changed, a read ending there
+    /// stalled 2 ms short of the track's end, as did one ending inside a
+    /// longer tail, and seven of `MixReadingTests`' eighteen ranges hung
+    /// (F166, code-review-notes.md).
+    static let cutTail = RetimedSoundFlush.length
+
+    /// How far past a drained track's end the read goes, so it ends with
+    /// nothing left on that track to hand it, as a read to the
+    /// composition's end does. 50 ms still stalled one read in a hundred;
+    /// with this, none of 108.
+    static let pastTail = RetimedSoundFlush.length
+
+    /// A copy of `composed`'s composition with every audio track ended at
+    /// `end`, and each of `ends`' sped-up sound followed there by
+    /// `cutTail` of its own source at its own speed, with how many seconds
+    /// past `end` to read; nil when a source isn't found or can't be
+    /// inserted. Every track is ended, so a read on past `end` can't end
+    /// inside another track's sped-up sound.
     private static func cut(_ composed: ComposedTimeline, at end: CMTime, _ ends: [Ending]) -> (AVComposition, Double)? {
         guard let copy = composed.composition.mutableCopy() as? AVMutableComposition else { return nil }
-        var drain = CMTime.zero
+        for track in copy.tracks(withMediaType: .audio) {
+            let trackEnd = CMTimeRangeGetEnd(track.timeRange)
+            if trackEnd > end { track.removeTimeRange(CMTimeRange(start: end, end: trackEnd)) }
+        }
+        let tailEnd = CMTimeAdd(end, cutTail)
         for ending in ends {
             guard let own = ending.entry.sources.first(where: { $0.plays(ending.segment) }),
                   let track = copy.tracks.first(where: { $0.trackID == ending.track.trackID })
             else { return nil }
             let source = ending.segment.timeMapping.source
-            let length = CMTimeMinimum(ending.drain, source.duration)
-            let trackEnd = CMTimeRangeGetEnd(track.timeRange)
-            if trackEnd > end { track.removeTimeRange(CMTimeRange(start: end, end: trackEnd)) }
-            do {
-                try withExtendedLifetime(own.asset) {
-                    try track.insertTimeRange(CMTimeRange(start: source.start, duration: length), of: own.track, at: end)
+            guard source.duration > .zero else { return nil }
+            // A source shorter than the tail is inserted again until it
+            // fills it.
+            var at = end
+            while at < tailEnd {
+                let piece = CMTimeMinimum(CMTimeSubtract(tailEnd, at), source.duration)
+                do {
+                    try withExtendedLifetime(own.asset) {
+                        try track.insertTimeRange(CMTimeRange(start: source.start, duration: piece), of: own.track, at: at)
+                    }
+                } catch {
+                    return nil
                 }
-            } catch {
-                return nil
+                at = CMTimeAdd(at, piece)
             }
-            drain = CMTimeMaximum(drain, length)
         }
-        return (copy, drain.seconds)
+        return (copy, CMTimeAdd(cutTail, pastTail).seconds)
     }
 
     /// `tracks` of `asset` mixed, through `audioMix` when there is one,
