@@ -50,38 +50,39 @@ struct GeneratorsList: View {
     /// selected.
     let onAddToSelected: ((EffectKind) -> Void)?
 
-    private let columns = [GridItem(.adaptive(minimum: 84), spacing: 8)]
+    /// The narrowest a tile goes, and the room between tiles, which the
+    /// rule between them runs down.
+    static let minimumTileWidth: CGFloat = 84
+    static let tileSpacing: CGFloat = 8
+
+    @State private var width: CGFloat = 0
+
+    /// As many tiles to a row as fit `width`, the grid's own padding
+    /// taken off.
+    static func columnCount(width: CGFloat) -> Int {
+        let room = width - 2 * Design.Space.group
+        return max(1, Int((room + tileSpacing) / (minimumTileWidth + tileSpacing)))
+    }
 
     var body: some View {
+        let count = Self.columnCount(width: width)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Self.tileSpacing), count: count)
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: Design.Space.step) {
-                    ForEach(EffectKind.generators) { kind in
-                        // The double-click goes inside the drag: on the
-                        // outside its tap gesture takes the mouse down
-                        // first, and the tile never starts a drag.
-                        GeneratorTile(kind: kind)
-                            .onTapGesture(count: 2) { onAdd(kind) }
-                            .draggable(GeneratorDragPayload(kind: kind)) { GeneratorTile(kind: kind) }
-                            .contextMenu {
-                                Button("Add at the Playhead") { onAdd(kind) }
-                                Button("Add to the Selected Clip") { onAddToSelected?(kind) }
-                                    .disabled(onAddToSelected == nil)
-                            }
-                            .accessibilityAction { onAdd(kind) }
-                            .accessibilityAction(named: "Add at the playhead") { onAdd(kind) }
-                            .accessibilityAction(named: "Add to the selected clip") {
-                                if let onAddToSelected {
-                                    onAddToSelected(kind)
-                                } else {
-                                    RefusalNotice.shared.tell("Select a text or shape clip on the timeline to add \(kind.name) to.")
-                                }
-                            }
+                // Ruled like a type case: a rule between tiles across, and
+                // a shelf under each row, run out to meet its neighbours'.
+                LazyVGrid(columns: columns, spacing: 0) {
+                    ForEach(Array(EffectKind.generators.enumerated()), id: \.element) { index, kind in
+                        tile(kind)
+                            .padding(.vertical, Design.Space.step / 2)
+                            .browserCellRule(gap: Self.tileSpacing, shown: index % count != 0)
+                            .browserShelf(.bottom, bleed: Self.tileSpacing / 2)
                     }
                 }
                 .padding(Design.Space.group)
             }
             .sunken(.sunken)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 
             Text("Drag onto the timeline, or double-click to add at the playhead.")
                 .help("Double-clicking adds a layer with the clip at the playhead. Dropped on a text or shape clip, it joins that clip.")
@@ -93,6 +94,33 @@ struct GeneratorsList: View {
                 .background(Design.Surface.base.color)
                 .overlay(alignment: .top) { Groove() }
         }
+    }
+}
+
+extension GeneratorsList {
+    /// A generator's tile with what it does: dragged, double-clicked, from
+    /// its menu and to VoiceOver.
+    private func tile(_ kind: EffectKind) -> some View {
+        // The double-click goes inside the drag: on the outside its tap
+        // gesture takes the mouse down first, and the tile never starts a
+        // drag.
+        GeneratorTile(kind: kind)
+            .onTapGesture(count: 2) { onAdd(kind) }
+            .draggable(GeneratorDragPayload(kind: kind)) { GeneratorTile(kind: kind) }
+            .contextMenu {
+                Button("Add at the Playhead") { onAdd(kind) }
+                Button("Add to the Selected Clip") { onAddToSelected?(kind) }
+                    .disabled(onAddToSelected == nil)
+            }
+            .accessibilityAction { onAdd(kind) }
+            .accessibilityAction(named: "Add at the playhead") { onAdd(kind) }
+            .accessibilityAction(named: "Add to the selected clip") {
+                if let onAddToSelected {
+                    onAddToSelected(kind)
+                } else {
+                    RefusalNotice.shared.tell("Select a text or shape clip on the timeline to add \(kind.name) to.")
+                }
+            }
     }
 }
 

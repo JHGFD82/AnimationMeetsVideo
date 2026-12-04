@@ -141,6 +141,26 @@ before it moved) opens on Clips.
   - The drag travels as an `amv-generator:` URL (`GeneratorDragPayload`),
     which no effect drop target reads as an effect.
 
+## Rules
+
+Faint engraved rules (the quiet `Groove` of the track area's layer
+separators; `BrowserRules.swift`) hold each tab's contents in place:
+
+- **Clips**, side by side: each row sits on a shelf run the well's full
+  width, with a rule down between clips. A video's name has a rule over
+  it; there is no shelf under the row before it, so the seam has one.
+- **Clips**, as filmstrips: a rule over each clip's title, parting it
+  from the clip before, but none between a video's name and its first
+  scene, which belong together (`ClipsTabModel.rules`).
+- **Timelines**: in the tree, a shelf under every row, the full width
+  whatever its depth; as filmstrips, a rule over each timeline but the
+  first.
+- **Generators**: a rule down between tiles and a shelf under each, so
+  the tiles sit in cells. The tab works out how many fit to a row itself
+  (`GeneratorsList.columnCount`) to know which tile starts one.
+
+No rule tops a list; the well's shading does.
+
 ## Sorting
 
 **Sort by**, at the top of the browser's view options, orders the clips

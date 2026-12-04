@@ -93,6 +93,44 @@ enum ClipsTabFixtures {
         #expect(lines[1].id == ClipsTabModel.Line.titleID(of: firstTitle))
     }
 
+    /// In filmstrips a rule parts each clip from the one before, but never
+    /// a video's name from its first scene, nor tops the list.
+    @Test func filmstripRulesPartClipsButNotAHeadingFromItsScenes() {
+        let video = F.clip("Video", seconds: 20)
+        let song = F.clip("Song", .audio, seconds: 20, frameRate: 0)
+        let snapshot = F.snapshot([video, song], found: [video.id: F.coverage(cuts: [0, 10], end: 20)])
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:]) {
+            FilmstripLayout(duration: $0.seconds, interval: .oneSecond, cellSize: CGSize(width: 96, height: 54), width: 300)
+        }
+        let rules = ClipsTabModel.rules(of: lines)
+        let titles = lines.filter { if case .title = $0 { true } else { false } }.map(\.id)
+        #expect(titles.count == 3)
+        #expect(rules[lines[0].id] == nil)
+        #expect(rules[titles[0]] == nil)
+        #expect(rules[titles[1]] == .above)
+        #expect(rules[titles[2]] == .above)
+        #expect(rules.count == 2)
+    }
+
+    /// Side by side, each row of clips sits on a shelf, except where the
+    /// next video's name brings a rule of its own.
+    @Test func gridRowsSitOnShelvesAndHeadingsAreRuledOff() {
+        let first = F.clip("First", seconds: 20)
+        let second = F.clip("Second", seconds: 20)
+        let snapshot = F.snapshot([first, second], found: [
+            first.id: F.coverage(cuts: [0, 10], end: 20), second.id: F.coverage(cuts: [0, 10], end: 20),
+        ])
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:], gridWidth: 300) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+        }
+        let byLine = ClipsTabModel.rules(of: lines)
+        let rules: [ClipsTabModel.Rule?] = lines.map { byLine[$0.id] }
+        // Heading, row, heading, row.
+        let expected: [ClipsTabModel.Rule?] = [nil, nil, .above, .below]
+        #expect(lines.count == 4)
+        #expect(rules == expected)
+    }
+
     /// A collapsed video shows only its heading, and its scenes are left
     /// out of what the keys move through; a video listed whole has no
     /// heading to hide it under, so it shows whatever is remembered.
