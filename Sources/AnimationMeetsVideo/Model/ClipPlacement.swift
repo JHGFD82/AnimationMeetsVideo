@@ -67,7 +67,7 @@ extension EditingProject {
 
     /// The shortest a trim can make a clip: one frame for pictures, a
     /// twentieth of a second for audio.
-    private func minimumDuration(of clip: TimelineClip, in timeline: Timeline) -> CMTime {
+    func minimumDuration(of clip: TimelineClip, in timeline: Timeline) -> CMTime {
         isFrameLocked(clip) ? timeline.frameDuration : CMTime(value: 1, timescale: 20)
     }
 
@@ -225,7 +225,7 @@ extension EditingProject {
         }
     }
 
-    private func placementContext(_ id: UUID, in timelineID: UUID, layer layerID: UUID)
+    func placementContext(_ id: UUID, in timelineID: UUID, layer layerID: UUID)
         -> (timeline: Timeline, clip: TimelineClip, others: [TimelineClip])?
     {
         guard let timeline = timeline(id: timelineID),
