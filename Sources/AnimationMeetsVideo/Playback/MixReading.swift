@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreMedia
 import Foundation
+import os
 
 /// Reads a stretch of a timeline's mix out through its audio mix, as
 /// playback hears it, or of a file's own sound, for the scrubbers to play
@@ -21,7 +22,9 @@ enum MixReading {
     /// a copy of the composition whose sound stops where the read ends,
     /// sped-up sound followed there by its own source at its own speed and
     /// read for as long as drains the stage, then dropped, or, failing
-    /// that, read on past the sound and its drain (`Draining`).
+    /// that, read on past the sound and its drain (`Draining`). Either way
+    /// a read that doesn't end is left behind by its deadline, and heard
+    /// as silence.
     static func read(
         _ composed: ComposedTimeline?, curves: MixCurves?, from start: Double, duration: Double, sampleRate: Double
     ) -> (start: Double, left: [Float], right: [Float])? {
@@ -144,10 +147,19 @@ enum MixReading {
     /// from `start` for `duration` seconds as `read` reads a mix: a file's
     /// own sound, for skimming it in the browser. Times are the asset's.
     /// With `keeping`, only that many seconds from `start` are returned.
+    ///
+    /// Nil, with the read left behind, when it hasn't ended by `deadline`
+    /// seconds (by default, `deadline(forSeconds:)`): AVFoundation's
+    /// offline mixing can block for good in `copyNextSampleBuffer`, and
+    /// cancelling it crashes (F145, F166,
+    /// code-review-notes.md), so the read runs on a thread of its own,
+    /// which a stall holds, rather than on its caller's queue, which it
+    /// would hold with every scrub after it. The caller hears silence.
     static func read(
         _ asset: AVAsset, tracks: [AVAssetTrack], audioMix: AVAudioMix? = nil, from start: Double, duration: Double, sampleRate: Double,
-        keeping: Double? = nil
+        keeping: Double? = nil, deadline: Double? = nil
     ) -> (start: Double, left: [Float], right: [Float])? {
+        let deadline = deadline ?? Self.deadline(forSeconds: duration)
         guard !tracks.isEmpty, let reader = try? AVAssetReader(asset: asset) else { return nil }
         let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -165,25 +177,42 @@ enum MixReading {
             duration: CMTime(seconds: duration, preferredTimescale: 48_000)
         )
         guard reader.startReading() else { return nil }
-        var left: [Float] = [], right: [Float] = []
-        var first: Double?
-        while let buffer = output.copyNextSampleBuffer() {
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            if first == nil { first = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
-            var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-            _ = samples.withUnsafeMutableBytes {
-                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!)
+        let done = DispatchSemaphore(value: 0)
+        let pulled = HandedOver(value: Pulled())
+        let job = HandedOver(value: (reader, output))
+        Thread.detachNewThread {
+            let (reader, output) = job.value
+            var left: [Float] = [], right: [Float] = []
+            var first: Double?
+            while let buffer = output.copyNextSampleBuffer() {
+                guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+                if first == nil { first = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
+                var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+                _ = samples.withUnsafeMutableBytes {
+                    CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!)
+                }
+                for frame in 0..<samples.count / 2 {
+                    left.append(samples[2 * frame])
+                    right.append(samples[2 * frame + 1])
+                }
             }
-            for frame in 0..<samples.count / 2 {
-                left.append(samples[2 * frame])
-                right.append(samples[2 * frame + 1])
+            if reader.status == .failed {
+                // What was read is kept; the rest plays as silence.
+                NSLog("Reading the mix failed: %@", reader.error?.localizedDescription ?? "no reason given")
             }
+            pulled.value.first = first
+            pulled.value.left = left
+            pulled.value.right = right
+            done.signal()
         }
-        if reader.status == .failed {
-            // What was read is kept; the rest plays as silence.
-            NSLog("Reading the mix failed: %@", reader.error?.localizedDescription ?? "no reason given")
+        guard done.wait(timeout: .now() + deadline) == .success else {
+            abandoned.withLock { $0 += 1 }
+            NSLog("Reading the mix: no end after %.1f s reading %.3f s from %.3f s; left behind, silent", deadline, duration, start)
+            return nil
         }
-        guard let first, !left.isEmpty else { return nil }
+        // The semaphore orders the thread's writes before these reads.
+        var left = pulled.value.left, right = pulled.value.right
+        guard let first = pulled.value.first, !left.isEmpty else { return nil }
         if let keeping {
             let kept = max(0, Int(((start + keeping - first) * sampleRate).rounded()))
             if left.count > kept {
@@ -195,10 +224,26 @@ enum MixReading {
         return (first, left, right)
     }
 
+    /// What a read's thread hands back.
+    private final class Pulled {
+        var first: Double?
+        var left: [Float] = []
+        var right: [Float] = []
+    }
+
+    /// How long a read of `duration` seconds may take before it is left
+    /// behind: a read of a few seconds takes about a tenth of one, so this
+    /// is only met by one that has stalled.
+    static func deadline(forSeconds duration: Double) -> Double { 5 + duration }
+
     /// Where rendered retimed sound is written while it is read.
     private static let scratch: URL = {
         let directory = FileManager.default.temporaryDirectory.appending(path: "amv-scrub-sound")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }()
+
+    /// How many reads have been left behind, stalled, since launch.
+    static var abandonedReads: Int { abandoned.withLock { $0 } }
+    private static let abandoned = OSAllocatedUnfairLock(initialState: 0)
 }

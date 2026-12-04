@@ -479,6 +479,9 @@ in an offline engine, and put on a track of its own beside the clip's,
 mixed through the same taps (`RetimedScrubSound`). So scrubbing hears
 the speed and pitch playback does, by another algorithm. Where it can't
 be rendered, which is logged, it is read through the stage as before.
+A read that doesn't end within five seconds and its length is left
+behind on a thread of its own, and its grain is silent, rather than
+holding the scrubber's queue and every scrub after it (`MixReading`).
 
 ## Tape scrubbing
 
