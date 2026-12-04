@@ -393,6 +393,37 @@ struct UISnapshots {
     /// exports ended, each row naming its timeline, with a short queue,
     /// and with a queue longer than the window, which scrolls between the
     /// title and the actions.
+    /// The track area zoomed in to 20 points a frame at 24 fps, over three
+    /// beats at 123 bpm: the first on a frame, the other two between
+    /// frames, each washed over to the frame a cut on it would go to. A
+    /// clip's edge sits on the frame nearest the second beat.
+    @Test func timelineFrameGrid() throws {
+        let rulerHeight: CGFloat = 30, height: CGFloat = 200, width: CGFloat = 640
+        let viewport = TimelineViewport(
+            durationSeconds: 10, frameRate: 24, width: width, requestedPixelsPerSecond: 24 * 20, requestedScrollX: 0
+        )
+        let beat = 60.0 / 123
+        let markers = (0..<3).map { index in
+            BeatMarker(time: CMTime(seconds: 0.125 + Double(index) * beat, preferredTimescale: 48000), position: index + 1)
+        }
+        let edgeX = viewport.x(atSeconds: 15.0 / 24)
+        try SnapshotSupport.render(
+            ZStack(alignment: .topLeading) {
+                Design.Surface.sunken.color
+                TimelineRuler(duration: CMTime(seconds: 10, preferredTimescale: 600), frameRate: 24, viewport: viewport)
+                    .frame(width: width, height: rulerHeight)
+                Design.musicLink.opacity(0.55)
+                    .frame(width: edgeX, height: 44)
+                    .offset(y: rulerHeight + 60)
+                FrameGridOverlay(frameRate: 24, markers: markers, viewport: viewport, rulerHeight: rulerHeight, height: height)
+                BeatMarkerOverlay(markers: markers, viewport: viewport, rulerHeight: rulerHeight, height: height)
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
+            .preferredColorScheme(.dark),
+            "timeline-frame-grid", size: CGSize(width: width, height: height)
+        )
+    }
+
     @Test func exportWindow() throws {
         let blocked = ExportWindow()
         blocked.timelineName = "Main"
