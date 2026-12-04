@@ -47,7 +47,13 @@ before it moved) opens on Clips.
   Scenes, Cut Sensitivity, Find Scenes Again, Don't Detect Scenes,
   replacing the file), and **each scene
   is a clip** of its own (a "virtual clip", as in
-  [scene-cuts.md](scene-cuts.md)) under it, in source order. Finding
+  [scene-cuts.md](scene-cuts.md)) under it, in source order. A
+  **disclosure triangle** beside the video's name (or Hide Scenes and
+  Show Scenes in its menu, and for VoiceOver) hides its scenes, leaving
+  the heading; hidden scenes drop out of the selection, the arrow keys
+  and Select All pass over them, and Show in Clips Browser opens the
+  video again. Which videos are closed is remembered with the window's
+  view state, as the Timelines tab's triangles are. Finding
   scenes again shows the whole clip until they are found. Audio files are
   clips with a waveform in place of thumbnails.
 - **Timelines**: the project's timelines as a tree (`TimelinesList`): the

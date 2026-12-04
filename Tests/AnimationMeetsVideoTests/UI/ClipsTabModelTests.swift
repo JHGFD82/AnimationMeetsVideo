@@ -92,6 +92,31 @@ enum ClipsTabFixtures {
         #expect(lines[1].id == ClipsTabModel.Line.titleID(of: firstTitle))
     }
 
+    /// A collapsed video shows only its heading, and its scenes are left
+    /// out of what the keys move through; a video listed whole has no
+    /// heading to hide it under, so it shows whatever is remembered.
+    @Test func aCollapsedVideoShowsOnlyItsHeading() {
+        let video = F.clip("Video", seconds: 20)
+        let whole = F.clip("Whole", seconds: 20)
+        let song = F.clip("Song", .audio, seconds: 20, frameRate: 0)
+        let snapshot = F.snapshot([video, whole, song], found: [video.id: F.coverage(cuts: [0, 10], end: 20)])
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:], collapsed: [video.id, whole.id]) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+        }
+        let kinds = lines.map { line -> String in
+            switch line {
+            case .heading: "heading"
+            case .title: "title"
+            case .strip: "strip"
+            case .note: "note"
+            }
+        }
+        #expect(kinds == ["heading", "title", "strip", "title", "strip"])
+        let shown = ClipsTabModel.shownOrder(snapshot, collapsed: [video.id, whole.id])
+        #expect(shown == [.asset(whole.id), .asset(song.id)])
+        #expect(ClipsTabModel.shownOrder(snapshot, collapsed: []) == snapshot.order)
+    }
+
     @Test func aNoteFollowsOnlyScenesWithFootageMissing() {
         let whole = F.clip("Whole")
         let gappy = F.clip("Gappy")

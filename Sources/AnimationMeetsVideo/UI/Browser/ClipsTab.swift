@@ -91,6 +91,9 @@ struct ClipsTab: View {
     @State private var rowActions = ClipRowActions()
     /// The asset whose name is being edited, in its title or heading.
     @State private var renamingAsset: UUID?
+    /// Videos whose scenes are hidden under their heading's triangle,
+    /// remembered with the window's view state.
+    @State private var collapsed: Set<UUID> = []
     /// The line Show in Clips Browser scrolls to once the list has drawn
     /// what it picked; nil once there.
     @State private var pendingScroll: LineID?
@@ -164,10 +167,10 @@ struct ClipsTab: View {
         }
         let key = ClipsTabModel.LinesKey(
             snapshotRevision: memos.snapshot.revision, usedRevision: memos.used.revision,
-            width: width, interval: interval, thumbnailSize: thumbnailSize
+            width: width, interval: interval, thumbnailSize: thumbnailSize, collapsed: collapsed
         )
         return memos.lines.value(for: key) {
-            ClipsTabModel.lines(snapshot: snapshot, used: used, layoutProvider: layout(of:))
+            ClipsTabModel.lines(snapshot: snapshot, used: used, collapsed: key.collapsed, layoutProvider: layout(of:))
         }
     }
 
@@ -254,8 +257,9 @@ struct ClipsTab: View {
         // active panel (see `EditCommands`).
         .focusedSceneValueUnlessDrafting(\.browserEditActions, EditMenuActions(
             delete: { if !removeSelection(snapshot) { refuseRemovingScenes() } },
-            selectAll: { interaction.picked.selectAll(in: order) },
-            state: [AnyHashable(picked.revision), AnyHashable(memos.snapshot.revision)]
+            // What is shown: a collapsed video's scenes stay out.
+            selectAll: { interaction.picked.selectAll(in: ClipsTabModel.shownOrder(snapshot, collapsed: collapsed)) },
+            state: [AnyHashable(picked.revision), AnyHashable(memos.snapshot.revision), AnyHashable(collapsed)]
         ))
         // Leaving the browser gives the viewer back to the timeline; so does
         // leaving it from the keyboard. Without skimming, a frame clicked
@@ -283,8 +287,14 @@ struct ClipsTab: View {
         // The ranges picked before, of this project: as the tab opens, and
         // as the window's project opens, which reads them from its package.
         .onChange(of: project.id, initial: true) { _, _ in
+            collapsed = viewMemory?.browser.collapsedClips ?? []
             interaction.picked.remember(viewMemory?.browser.clipRanges ?? [:])
             ClipsTabModel.keepRanges(&interaction.picked, snapshot: snapshot)
+        }
+        // Scenes hidden can't stay picked, where nothing shows them.
+        .onChange(of: collapsed) { _, collapsed in
+            interaction.picked.keep(only: ClipsTabModel.shownOrder(drawnSnapshot, collapsed: collapsed))
+            viewMemory?.updateBrowser { $0.collapsedClips = collapsed }
         }
         // Only what the person picks: a scene renamed by an edit dropping
         // out of the selection leaves the splitter where it is.
@@ -307,6 +317,8 @@ struct ClipsTab: View {
     /// Picks the footage a timeline clip plays (see
     /// `ClipsTabInteraction.revealSelection`) and scrolls to it.
     private func reveal(_ piece: MediaPiece) {
+        // Scenes hidden under their heading are shown to be picked.
+        collapsed.remove(piece.assetID)
         guard let first = interaction.revealSelection(for: piece, snapshot: makeSnapshot()) else { return }
         pendingScroll = Line.titleID(of: first)
     }
@@ -419,8 +431,14 @@ struct ClipsTab: View {
     /// A video's name over its scenes: not a clip itself, but where the
     /// video's own menu is.
     private func heading(_ clip: MediaClip, sceneCount: Int) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let isOpen = !collapsed.contains(clip.id)
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
+                DisclosureChevron(
+                    isExpanded: isOpen, label: "Scenes of \(clip.name)",
+                    help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)"
+                ) { toggleScenes(of: clip.id) }
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 // Not a clip, so never selected: renamed from its menu.
                 assetName(clip, isSelected: nil)
                     .font(Design.Typeface.label.weight(.semibold))
@@ -437,17 +455,24 @@ struct ClipsTab: View {
             Button("Add Whole Clip to Timeline") {
                 addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
             }
+            Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
             findAllButton([findQuery(for: clip)])
             assetMenu(clip)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(isOpen ? "scenes shown" : "scenes hidden")
+        .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
             addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
         }
         .accessibilityAction(named: "Rename") { renamingAsset = clip.id }
         .accessibilityAction(named: "Remove from Project") { if !removeFromProject([clip.id]) { refuseRemovingScenes() } }
         .accessibilityAction(named: "Find All") { findAll(findQuery(for: clip)) }
+    }
+
+    private func toggleScenes(of assetID: UUID) {
+        if collapsed.contains(assetID) { collapsed.remove(assetID) } else { collapsed.insert(assetID) }
     }
 
     // MARK: - Strips
@@ -524,7 +549,10 @@ struct ClipsTab: View {
         // and I and O are the field's, not the list's (as in the
         // Timelines tab).
         guard renamingAsset == nil else { return false }
-        let outcome = interaction.handleKey(press.key, modifiers: press.modifiers, snapshot: snapshot, skim: skimState)
+        // The arrows move through what is shown, past hidden scenes.
+        var shown = snapshot
+        shown.order = ClipsTabModel.shownOrder(snapshot, collapsed: collapsed)
+        let outcome = interaction.handleKey(press.key, modifiers: press.modifiers, snapshot: shown, skim: skimState)
         guard case .handled(let effects) = outcome else { return false }
         for effect in effects {
             switch effect {

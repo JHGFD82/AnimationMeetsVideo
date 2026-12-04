@@ -139,12 +139,14 @@ struct TimelineViewMemoryTests {
             browser.clipRanges = [.asset(media.id): span, .asset(gone): span, .scene(asset: gone, scene: "0/1"): span]
             browser.timelineRanges = [main: span, gone: span]
             browser.collapsedTimelines = [main, gone]
+            browser.collapsedClips = [media.id, gone]
         }
         memory.save(for: project)
         let saved = ViewStateFile.read(from: url).browser
         #expect(saved.clipRanges == [.asset(media.id): span])
         #expect(saved.timelineRanges == [main: span])
         #expect(saved.collapsedTimelines == [main])
+        #expect(saved.collapsedClips == [media.id])
     }
 
     @Test func aViewportShowsATimelineAsItWasLeft() {

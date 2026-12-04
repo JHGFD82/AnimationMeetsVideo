@@ -51,6 +51,8 @@ enum ClipsTabModel {
         var width: CGFloat
         var interval: ThumbnailInterval
         var thumbnailSize: ThumbnailSize
+        /// Videos whose scenes are hidden under their heading.
+        var collapsed: Set<UUID>
     }
 
     enum LineID: Hashable {
@@ -118,13 +120,18 @@ enum ClipsTabModel {
         Dictionary(clips.map { ($0.id, project.usedRanges(ofMedia: $0.id)) }, uniquingKeysWith: { a, _ in a })
     }
 
+    /// The lines for `snapshot`. A video in `collapsed` that is listed by
+    /// its scenes shows only its heading; one listed whole has no heading
+    /// to hide it under, so it shows as ever.
     static func lines(
-        snapshot: Snapshot, used: [UUID: [CMTimeRange]], layoutProvider layout: (BrowserEntry) -> FilmstripLayout
+        snapshot: Snapshot, used: [UUID: [CMTimeRange]], collapsed: Set<UUID> = [],
+        layoutProvider layout: (BrowserEntry) -> FilmstripLayout
     ) -> [Line] {
         var lines: [Line] = []
         for clip in snapshot.clips {
             if let coverage = snapshot.coverage[clip.id] {
                 lines.append(.heading(clip, sceneCount: coverage.scenes.count))
+                if collapsed.contains(clip.id) { continue }
             }
             for entry in snapshot.entriesByAsset[clip.id] ?? [] {
                 let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
@@ -139,6 +146,18 @@ enum ClipsTabModel {
             }
         }
         return lines
+    }
+
+    /// `snapshot.order` without the scenes hidden under a collapsed
+    /// heading: what the arrow keys move through and Select All picks.
+    static func shownOrder(_ snapshot: Snapshot, collapsed: Set<UUID>) -> [BrowserItemID] {
+        guard !collapsed.isEmpty else { return snapshot.order }
+        return snapshot.order.filter { !isHidden($0, snapshot: snapshot, collapsed: collapsed) }
+    }
+
+    /// Whether `item` is a scene hidden under its video's collapsed heading.
+    static func isHidden(_ item: BrowserItemID, snapshot: Snapshot, collapsed: Set<UUID>) -> Bool {
+        collapsed.contains(item.assetID) && snapshot.coverage[item.assetID] != nil
     }
 
     // MARK: - Picks

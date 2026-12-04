@@ -29,16 +29,21 @@ struct ViewState: Equatable {
 
     /// What the browser remembers of how it was left: the range last
     /// picked of each clip and timeline filmstrip, picked again as the
-    /// selection comes back to it, and the timelines whose nested
-    /// timelines the Timelines tab's tree hides. See docs/browser.md.
+    /// selection comes back to it, the timelines whose nested timelines
+    /// the Timelines tab's tree hides, and the videos whose scenes the
+    /// Clips tab hides. See docs/browser.md.
     struct Browser: Equatable {
         /// In seconds into each clip (an asset, or one of its scenes).
         var clipRanges: [BrowserItemID: SecondsSpan] = [:]
         /// In seconds into each timeline.
         var timelineRanges: [UUID: SecondsSpan] = [:]
         var collapsedTimelines: Set<UUID> = []
+        /// Videos whose scenes are hidden under their heading.
+        var collapsedClips: Set<UUID> = []
 
-        var isEmpty: Bool { clipRanges.isEmpty && timelineRanges.isEmpty && collapsedTimelines.isEmpty }
+        var isEmpty: Bool {
+            clipRanges.isEmpty && timelineRanges.isEmpty && collapsedTimelines.isEmpty && collapsedClips.isEmpty
+        }
 
         /// Without what `project` no longer has: media taken out, timelines
         /// deleted. A scene that is gone though its asset isn't is dropped
@@ -49,6 +54,7 @@ struct ViewState: Equatable {
             kept.clipRanges = clipRanges.filter { assets.contains($0.key.assetID) }
             kept.timelineRanges = timelineRanges.filter { project.timeline(id: $0.key) != nil }
             kept.collapsedTimelines = collapsedTimelines.filter { project.timeline(id: $0) != nil }
+            kept.collapsedClips = collapsedClips.filter { assets.contains($0) }
             return kept
         }
     }
@@ -179,6 +185,7 @@ enum ViewStateFile {
             var clipRanges: [String: Span]?
             var timelineRanges: [String: Span]?
             var collapsedTimelines: [UUID]?
+            var collapsedClips: [UUID]?
         }
 
         var formatVersion: Int
@@ -219,7 +226,8 @@ enum ViewStateFile {
                 timelineRanges: kept.timelineRanges.isEmpty ? nil : Dictionary(uniqueKeysWithValues: kept.timelineRanges.map { id, span in
                     (id.uuidString, Span(start: span.start, end: span.end))
                 }),
-                collapsedTimelines: kept.collapsedTimelines.isEmpty ? nil : kept.collapsedTimelines.sorted { $0.uuidString < $1.uuidString }
+                collapsedTimelines: kept.collapsedTimelines.isEmpty ? nil : kept.collapsedTimelines.sorted { $0.uuidString < $1.uuidString },
+                collapsedClips: kept.collapsedClips.isEmpty ? nil : kept.collapsedClips.sorted { $0.uuidString < $1.uuidString }
             )
         }
 
@@ -272,6 +280,7 @@ enum ViewStateFile {
                     state.browser.timelineRanges[id] = span
                 }
                 state.browser.collapsedTimelines = Set(browser.collapsedTimelines ?? [])
+                state.browser.collapsedClips = Set(browser.collapsedClips ?? [])
             }
             return state
         }
