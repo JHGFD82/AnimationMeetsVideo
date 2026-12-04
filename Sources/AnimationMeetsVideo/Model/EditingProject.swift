@@ -383,10 +383,19 @@ struct EditingProject: Identifiable, Equatable {
             // of a retimed end) still meets it, on the frame the end
             // is at: a retimed end can be a few microseconds off its
             // frame, which `closingSlivers` covers when building, but
-            // the next clip stays on a frame.
+            // the next clip stays on a frame. A clip with pictures on the
+            // first frame at or after the end met it too: a retimed end
+            // saved before F140 can be most of a frame short of it.
+            let locked = isFrameLocked(follower)
             let abuts = CMTimeSubtract(follower.startOffset, originalEnd) < Timeline.abutmentTolerance
-            let meeting = isFrameLocked(follower) ? timeline.frameAligned(trimmed.endOffset, .nearest) : trimmed.endOffset
-            newStarts[follower.id] = abuts ? meeting : CMTimeAdd(follower.startOffset, shift)
+                || (locked && follower.startOffset <= timeline.frameAligned(originalEnd, .up))
+            let meeting = locked ? timeline.frameAligned(trimmed.endOffset, .nearest) : trimmed.endOffset
+            // The rest move by as much as the end, onto a frame if they
+            // have pictures: an end off its frame moves by part of one,
+            // and moved them between frames, where each one's first
+            // frame showed what was under it (F163).
+            let shifted = CMTimeAdd(follower.startOffset, shift)
+            newStarts[follower.id] = abuts ? meeting : locked ? CMTimeMaximum(timeline.frameAligned(shifted, .nearest), meeting) : shifted
         }
         updateLayer(layerID, in: timelineID) { layer in
             for index in layer.clips.indices {

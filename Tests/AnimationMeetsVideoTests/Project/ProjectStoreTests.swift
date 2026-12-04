@@ -59,6 +59,9 @@ private struct Sandbox {
         let t = project.timelines.firstIndex { $0.id == project.rootTimelineID }!
         let l = project.timelines[t].layers.firstIndex { $0.id == ids.layerID }!
         let c = project.timelines[t].layers[l].clips.firstIndex { $0.id == ids.clipID }!
+        // NTSC times, on frames of a 23.976 timeline, so opening (which
+        // puts clips with pictures on their frames, F163) keeps them.
+        project.timelines[t].frameRate = 23.976
         project.timelines[t].layers[l].clips[c].trimStart = CMTime(value: 1001, timescale: 24000)
         project.timelines[t].layers[l].clips[c].startOffset = CMTime(value: 2002, timescale: 24000)
         return (project, ids.clipID, asset.id)

@@ -118,17 +118,49 @@ extension EditingProject {
     /// kept to 1/240000 s, so the trim its length gives can come back a
     /// tick off it; the trim's moving end is then nudged by a tick or two
     /// until the length is `length`.
+    ///
+    /// A trim whose fixed end is in nanoseconds (Double arithmetic in older
+    /// builds left them) can have no moving end that is exact: 13 frames
+    /// at 23.976 and 50% is 13013/48000 s of source, and that added to a
+    /// time in nanoseconds needs a timescale of 3e9, past CMTime's Int32,
+    /// so CoreMedia rounds the sum to the nanosecond and the clip ends a
+    /// hair past its frame, where a clip dropped on that frame landed
+    /// inside it and pushed the rest a frame on. The fixed end is then put
+    /// on the 1/240000 s grid a ramp's times are on, by at most half a
+    /// tick (2 µs), and the length tried again from there. Every common
+    /// frame rate's frames are on that grid, so a fixed end a nanosecond
+    /// off a source frame goes onto it.
     func exactlyLasting(_ clip: TimelineClip, _ length: CMTime) -> TimelineClip {
         let lasting = clip.lasting(length)
-        guard CMTimeCompare(lasting.placedDuration, length) != 0 else { return lasting }
+        if let exact = Self.nudgedToLast(lasting, length, reversed: clip.isReversed) { return exact }
+        let fixedEnd = clip.isReversed ? clip.trimEnd : clip.trimStart
+        guard fixedEnd.timescale != 240_000 else { return lasting }
+        var anchored = clip
+        let onGrid = CMTimeConvertScale(fixedEnd, timescale: 240_000, method: .roundHalfAwayFromZero)
+        if clip.isReversed { anchored.trimEnd = onGrid } else { anchored.trimStart = onGrid }
+        return Self.nudgedToLast(anchored.lasting(length), length, reversed: clip.isReversed) ?? lasting
+    }
+
+    /// `lasting`, or it with the moving end of its trim nudged by up to
+    /// three ticks, whichever lasts exactly `length` and ends exactly
+    /// `length` after its start; nil if none does. A length can be exact
+    /// in nanoseconds (625625000/1e9 is 15 frames at 23.976) and still end
+    /// a hair off its frame, since adding it to a start in 1/24000 s needs
+    /// a timescale of 3e9 and CoreMedia rounds the sum.
+    private static func nudgedToLast(_ lasting: TimelineClip, _ length: CMTime, reversed: Bool) -> TimelineClip? {
+        let end = CMTimeAdd(lasting.startOffset, length)
+        func lasts(_ clip: TimelineClip) -> Bool {
+            CMTimeCompare(clip.placedDuration, length) == 0 && CMTimeCompare(clip.endOffset, end) == 0
+        }
+        if lasts(lasting) { return lasting }
         let tick = CMTime(value: 1, timescale: 240_000)
         for nudge in [1, -1, 2, -2, 3, -3] as [Int32] {
             var tried = lasting
             let step = CMTimeMultiply(tick, multiplier: nudge)
-            if clip.isReversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
-            if CMTimeCompare(tried.placedDuration, length) == 0 { return tried }
+            if reversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
+            if lasts(tried) { return tried }
         }
-        return lasting
+        return nil
     }
 
     /// A clip `alignClipLengthsToFrames` changed: its length before and after.
@@ -157,6 +189,46 @@ extension EditingProject {
             }
         }
         return changed
+    }
+
+    /// A clip `alignClipStartsToFrames` moved: where it started before and after.
+    struct StartAlignment: Equatable, Sendable {
+        var clipID: UUID
+        var before: CMTime
+        var after: CMTime
+    }
+
+    /// Puts every clip with pictures that starts between two frames on the
+    /// nearest one, for projects saved with clips moved off them (F163: a
+    /// ripple moved clips by part of a frame, and each one's first frame
+    /// showed what was under it), and writes starts kept in nanoseconds
+    /// exactly on their frames. A clip never moves back over the end of
+    /// the one before it on its layer; it goes to the next frame instead.
+    /// Sound is left where it is. Run before `alignClipLengthsToFrames`,
+    /// which keeps a clip's start. Returns the clips it moved.
+    @discardableResult
+    mutating func alignClipStartsToFrames() -> [StartAlignment] {
+        var moved: [StartAlignment] = []
+        for t in timelines.indices {
+            let timeline = timelines[t]
+            for l in timeline.layers.indices {
+                let clips = timeline.layers[l].clips
+                var previousEnd: CMTime?
+                for c in clips.indices.sorted(by: { clips[$0].startOffset < clips[$1].startOffset }) {
+                    let clip = clips[c]
+                    defer { previousEnd = CMTimeMaximum(previousEnd ?? clip.endOffset, timelines[t].layers[l].clips[c].endOffset) }
+                    guard isFrameLocked(clip) else { continue }
+                    var start = CMTimeMaximum(.zero, timeline.frameAligned(clip.startOffset, .nearest))
+                    if let previousEnd, start < previousEnd, clip.startOffset >= previousEnd {
+                        start = timeline.frameAligned(previousEnd, .up)
+                    }
+                    guard CMTimeCompare(start, clip.startOffset) != 0 else { continue }
+                    timelines[t].layers[l].clips[c].startOffset = start
+                    moved.append(StartAlignment(clipID: clip.id, before: clip.startOffset, after: start))
+                }
+            }
+        }
+        return moved
     }
 
     /// Puts what is on a timeline back on its frames, after its frame rate
