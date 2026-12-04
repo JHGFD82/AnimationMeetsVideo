@@ -142,15 +142,23 @@ extension EditingProject {
     }
 
     /// `lasting`, or it with the moving end of its trim nudged by up to
-    /// three ticks, whichever lasts exactly `length`; nil if none does.
+    /// three ticks, whichever lasts exactly `length` and ends exactly
+    /// `length` after its start; nil if none does. A length can be exact
+    /// in nanoseconds (625625000/1e9 is 15 frames at 23.976) and still end
+    /// a hair off its frame, since adding it to a start in 1/24000 s needs
+    /// a timescale of 3e9 and CoreMedia rounds the sum.
     private static func nudgedToLast(_ lasting: TimelineClip, _ length: CMTime, reversed: Bool) -> TimelineClip? {
-        if CMTimeCompare(lasting.placedDuration, length) == 0 { return lasting }
+        let end = CMTimeAdd(lasting.startOffset, length)
+        func lasts(_ clip: TimelineClip) -> Bool {
+            CMTimeCompare(clip.placedDuration, length) == 0 && CMTimeCompare(clip.endOffset, end) == 0
+        }
+        if lasts(lasting) { return lasting }
         let tick = CMTime(value: 1, timescale: 240_000)
         for nudge in [1, -1, 2, -2, 3, -3] as [Int32] {
             var tried = lasting
             let step = CMTimeMultiply(tick, multiplier: nudge)
             if reversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
-            if CMTimeCompare(tried.placedDuration, length) == 0 { return tried }
+            if lasts(tried) { return tried }
         }
         return nil
     }

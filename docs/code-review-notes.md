@@ -1104,7 +1104,10 @@ common frame rate's frames are on it, so an in point a nanosecond off a
 source frame goes onto it), and tries again; reopening the project
 repairs every such clip (all 8 in that one, the largest move 2 µs).
 `NanosecondTrimLengthTests` holds `BC6004CF`'s values: aligned on
-reopening, and the drop landing at 432 with nothing pushed.
+reopening, and the drop landing at 432 with nothing pushed. A length can also be
+exact in nanoseconds (625625000/1e9 is 15 frames at 23.976) and the end
+still be rounded, adding it to a start in 1/24000 s, so a length is
+taken only when the end it gives is exact too.
 `FrameIdentityTests` passes. *Left:* the drop still rounds a neighbour's
 end a hair past a frame up to the next one, which nothing saved now
 leaves; `05E3C23A` and `E87F62F7` start off the grid (F163), which this

@@ -74,6 +74,23 @@ import Testing
         #expect(again.alignClipLengthsToFrames().isEmpty)
     }
 
+    /// A length exact in nanoseconds can still end off its frame: 15
+    /// frames at 23.976 is 625625000/1e9 s, and that added to a start in
+    /// 1/24000 s needs a timescale of 3e9, so the end is rounded.
+    @Test func aWholeFrameLengthEndsExactlyOnItsFrame() {
+        var (project, _, _, _, _) = Self.project()
+        var clip = TimelineClip(
+            source: project.timelines[0].layers[1].clips[0].source, startOffset: Self.frames(463),
+            trimStart: CMTime(value: 184_435_739_584, timescale: 1_000_000_000),
+            trimEnd: CMTime(value: 185_350_125_001, timescale: 1_000_000_000)
+        )
+        clip.time.speed = AnimatedValue(146.42857142856965)
+        project.timelines[0].layers[1].clips.append(clip)
+        let covered = project.coveringWholeFrames(clip, in: project.timelines[0])
+        #expect(CMTimeCompare(covered.placedDuration, Self.frames(15)) == 0)
+        #expect(CMTimeCompare(covered.endOffset, Self.frames(478)) == 0)
+    }
+
     @Test func aClipFittingTheGapDropsIntoItWithoutPushing() throws {
         var (project, _, filler, bottom, top) = Self.project()
         project.alignClipLengthsToFrames()
