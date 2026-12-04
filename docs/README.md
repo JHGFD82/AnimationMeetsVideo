@@ -51,23 +51,31 @@ implemented**.
 - **Media files are never modified.** Everything the app learns about a
   file (scene cuts, thumbnails, signatures) is stored as metadata next to
   the project, never in or beside the original footage.
-- **Footage is read from its own file, in its own codec.** H.264, HEVC
-  and ProRes video (QuickTime or MPEG-4 files), and sound files (WAV,
-  AIFF, AAC, FLAC and the rest Core Audio reads), are decoded straight from
-  the file in the browser, analysis and export, and in the viewer unless it
-  has a copy to draw from. The app may make **viewer copies** (proxies or
-  optimized copies, such as ProRes copies of the clips a timeline uses, to
-  scrub and play smoothly; see
-  [rendering.md](rendering.md#prores-viewer-copies)), but they are
-  disposable caches: made in the background, thrown away and made again at
-  will, and never read by export, which always reads the original. The
-  app never re-encodes a file to make it editable or in place of it.
+- **Timelines draw footage from ProRes copies of whole clips** (planned;
+  see
+  [rendering.md](rendering.md#prores-clip-copies-planned-replaces-viewer-copies)).
+  When any part of a clip (a scene of a file, or the whole file before
+  it has scenes) is placed in a timeline,
+  the whole clip is copied to ProRes in the background, unless it is
+  ProRes already, so a trim widened later still finds copied frames.
+  Copying starts at once and pauses while the timeline plays. From then
+  on the viewer, scrubbing, background renders and export all read the
+  copy, and effects, retiming and every other adjustment are drawn on
+  top of it, never on the original. The original file is still what
+  the browser plays a clip from, what analysis reads, where sound is
+  read from, and what each copy is made (and made again) from.
+  Today only the viewer uses copies, behind a setting, and export reads
+  the original files. H.264, HEVC and ProRes video (QuickTime or MPEG-4
+  files) and sound files (WAV, AIFF, AAC, FLAC and the rest Core Audio
+  reads) are what the app opens.
 - **Matroska is read in place.** AVFoundation can't open MKV files, so for
   each one the app makes a reference movie: a QuickTime movie of a few
   megabytes holding only the index of the MKV's frames, whose samples point
   at those frames inside the MKV, in `Cache/References/` in the package
   (see [matroska.md](matroska.md)). Its H.264 or HEVC video and its AAC,
-  FLAC, Opus or PCM sound are then decoded from the MKV itself.
+  FLAC, Opus or PCM sound are then decoded from the MKV itself (and its
+  picture copied to ProRes from there once used in a timeline, as any
+  other clip's).
 - **What the app does write is small or disposable.** Per asset it keeps
   reference data (`Reference/`: audio envelopes, change scores, beats,
   thumbnails), which can't be regenerated once a file is replaced. Its
@@ -76,7 +84,8 @@ implemented**.
   timeline and not of the footage; see [rendering.md](rendering.md)),
   Matroska reference movies (`Cache/References/`), a stereo copy of a
   mono sound file so it can be panned (in the user's Caches folder; see
-  [audio.md](audio.md)), and viewer copies of footage once they are built.
+  [audio.md](audio.md)), and the ProRes copies of the clips the
+  timelines use (`Cache/ViewerCopies/`), which take the most room.
   Copying files into `Media/` is the person's choice.
 - **The person is responsible for the footage.** The app detects and reports
   mismatches, auto-adjusts what is safe to adjust, and only blocks on

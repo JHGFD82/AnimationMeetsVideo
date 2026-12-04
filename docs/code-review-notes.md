@@ -102,7 +102,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F24, F139 |
 | 2. Architecture and maintainability | Complete | | F31, F32, F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
-| Owner's decisions D3–D13 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30 | F121 |
+| Owner's decisions D3–D14 | Done but for release gates and D14 | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided on 2026-12-04 and being built | F121 |
 | Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163, F165 (F117 and F118 closed: saved projects may change; F164 fixed) |
@@ -811,7 +811,8 @@ stretch. Renders are drawn from the scheduler's own export build
 and ProRes 422 preset, at the timeline's size, whatever the viewer's
 quality. The keys come from the viewer's build, but a viewer copy only
 changes what is read into the track: `MediaDraw` keeps the original's URL
-and source time, so the keys are export's. Only a ProRes 422 export
+and source time, so the keys are export's (until D14, under which
+renders draw from the copies and the key names the copy). Only a ProRes 422 export
 reuses renders (`reusesRenders`). What a reused render costs is F152.
 
 *Caches (2026-12-01), read:* each of the plan's five is keyed by, or
@@ -1281,6 +1282,21 @@ review, not claims that the code meets them; each says what is done.
   kept it only if it served more than MP3: it does, AC-3, E-AC-3,
   MP1 and MP2 and AMR being read but not encodable, and measured on
   AC-3 it is needed, so it stays.
+- **D14. Timelines draw footage from ProRes copies of whole clips.**
+  *Decided by the owner (2026-12-04); planned.* Supersedes the
+  principle that export always reads the original file. When any part
+  of a browser clip (a scene, or the whole file before it has scenes) is
+  placed in a timeline, the whole clip is copied to ProRes, unless it is
+  ProRes already; copying starts at once and pauses only while the
+  timeline plays. The viewer, scrub cache, background renders and every
+  export read the copy, and effects and retiming are drawn on it. There
+  is no setting. The browser's playback, analysis and sound still read
+  the original. Design in `docs/rendering.md`, "ProRes clip copies".
+  Consequences for the review: the phase 7 note that a viewer copy
+  leaves render keys as export's no longer holds once renders read
+  copies (the key must name the copy), and phase 6's check that a copy
+  build stopped partway leaves no copy that looks finished now guards
+  export, not only the viewer.
 
 ## Phase records
 

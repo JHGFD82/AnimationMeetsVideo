@@ -9,10 +9,11 @@ Editors often cut with one version of a file and finish with another, for
 example a lower-quality copy for speed and the full-quality original for the
 final render. The app supports this by letting a media file be **replaced**.
 Replacement is the person's way to swap versions of a file; it is separate
-from the viewer copies the app may make on its own to scrub and play
-smoothly ([README.md](README.md#shared-principles)), which are disposable,
-never stand in for a file at export, and are thrown away when the file
-they were made from is replaced.
+from the ProRes copies the app makes on its own of the clips timelines use
+([rendering.md](rendering.md#prores-clip-copies-planned-replaces-viewer-copies)).
+Those are made from the file, thrown away when it is replaced, and made again from the new file; once planned
+behavior is built, export reads them, so it reads the replacement through
+its new copies.
 
 ## Model
 
