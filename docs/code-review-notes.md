@@ -204,7 +204,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F163 | Trimming a retimed clip's head moved it a whole frame but its footage only a sliver, moving its tail off the frame grid and rippling the clips after it | 5 | timing | 3 | reproduced in a real project's history (autosaves either side of the edit), the edit not yet reproduced | open | | nonblocking |
-| F164 | Speeds kept as doubles (199.99999999999574 %) put retimed clips' ends nanoseconds off a frame, leaving one-frame gaps | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture) | open | | nonblocking |
+| F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (residual: a neighbour placed from an end a hair past a frame still goes to the next) | fails without (`NanosecondTrimLengthTests`) | nonblocking |
 | F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | open (design change asked for by the owner) | | nonblocking |
 
 ## Open findings: detail and next action
@@ -1080,7 +1080,7 @@ only. *Next:* reproduce a head trim of a retimed clip held by its
 footage's start or a cut, with a ripple, and hold that a head trim
 never moves the tail and nothing lands between frames.
 
-**F164 — *(open)* Speeds kept as doubles put retimed clips' ends off a
+**F164 — *(fixed)* Retimed clips with trims in nanoseconds ended off a
 frame.** *Expected:* a clip retimed to fill whole frames ends on a
 frame. *Observed:* speeds such as 199.99999999999574, 49.99999999999915,
 300.0000001598419 and 400.00000000004087 %. A clip a hair too long
@@ -1088,10 +1088,27 @@ frame. *Observed:* speeds such as 199.99999999999574, 49.99999999999915,
 `97B5ABD5` at 1193.000000008) covers the next frame by a sliver, and
 `makingRoom` places the next clip with `placementTime(_, .up)`, a whole
 frame later (433, 479, 1194). One a hair too short (`BAF2A01A`, ending
-at 1242.999999992) leaves frame 1243 black. *Next:* keep speeds
-rational, or work out a retimed clip's timeline edges on the grid first
-and its trim from them, as `MotionRun.write` does; and round a
-neighbour's place from an end within a tick of a frame to that frame.
+at 1242.999999992) leaves frame 1243 black. On 2026-12-04 an 11-frame
+clip dropped into the 11-frame gap after `BC6004CF` (432 to 443) landed
+inside it, by 0.67 ns, went to 433 and pushed the layer a frame on.
+*Cause:* not the speeds, which `fraction(of:)` reads as 50/1, 200/1 and
+so on, but trims saved in nanoseconds (`179095583333/1000000000`), left
+by Double arithmetic before F140. The exact source length of 13 frames
+at 23.976 and 50% is 13013/48000 s; added to a time in nanoseconds it
+needs a timescale of 3e9, past CMTime's Int32, so CoreMedia rounded it
+to the nanosecond, and `exactlyLasting`'s nudges by 1/240000 s can't
+reach it either: F140's pass on load left these clips as they were.
+*Fixed:* where no moving end is exact, `exactlyLasting` puts the trim's
+fixed end on the 1/240000 s grid, by at most half a tick (2 µs; every
+common frame rate's frames are on it, so an in point a nanosecond off a
+source frame goes onto it), and tries again; reopening the project
+repairs every such clip (all 8 in that one, the largest move 2 µs).
+`NanosecondTrimLengthTests` holds `BC6004CF`'s values: aligned on
+reopening, and the drop landing at 432 with nothing pushed.
+`FrameIdentityTests` passes. *Left:* the drop still rounds a neighbour's
+end a hair past a frame up to the next one, which nothing saved now
+leaves; `05E3C23A` and `E87F62F7` start off the grid (F163), which this
+doesn't touch.
 
 **F165 — *(open)* A transition can't join a retimed clip.**
 `isJoinable` (`Model/Transitions/ClipTransition.swift`) leaves retimed

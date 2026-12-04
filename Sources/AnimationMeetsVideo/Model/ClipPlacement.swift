@@ -118,17 +118,41 @@ extension EditingProject {
     /// kept to 1/240000 s, so the trim its length gives can come back a
     /// tick off it; the trim's moving end is then nudged by a tick or two
     /// until the length is `length`.
+    ///
+    /// A trim whose fixed end is in nanoseconds (Double arithmetic in older
+    /// builds left them) can have no moving end that is exact: 13 frames
+    /// at 23.976 and 50% is 13013/48000 s of source, and that added to a
+    /// time in nanoseconds needs a timescale of 3e9, past CMTime's Int32,
+    /// so CoreMedia rounds the sum to the nanosecond and the clip ends a
+    /// hair past its frame, where a clip dropped on that frame landed
+    /// inside it and pushed the rest a frame on. The fixed end is then put
+    /// on the 1/240000 s grid a ramp's times are on, by at most half a
+    /// tick (2 µs), and the length tried again from there. Every common
+    /// frame rate's frames are on that grid, so a fixed end a nanosecond
+    /// off a source frame goes onto it.
     func exactlyLasting(_ clip: TimelineClip, _ length: CMTime) -> TimelineClip {
         let lasting = clip.lasting(length)
-        guard CMTimeCompare(lasting.placedDuration, length) != 0 else { return lasting }
+        if let exact = Self.nudgedToLast(lasting, length, reversed: clip.isReversed) { return exact }
+        let fixedEnd = clip.isReversed ? clip.trimEnd : clip.trimStart
+        guard fixedEnd.timescale != 240_000 else { return lasting }
+        var anchored = clip
+        let onGrid = CMTimeConvertScale(fixedEnd, timescale: 240_000, method: .roundHalfAwayFromZero)
+        if clip.isReversed { anchored.trimEnd = onGrid } else { anchored.trimStart = onGrid }
+        return Self.nudgedToLast(anchored.lasting(length), length, reversed: clip.isReversed) ?? lasting
+    }
+
+    /// `lasting`, or it with the moving end of its trim nudged by up to
+    /// three ticks, whichever lasts exactly `length`; nil if none does.
+    private static func nudgedToLast(_ lasting: TimelineClip, _ length: CMTime, reversed: Bool) -> TimelineClip? {
+        if CMTimeCompare(lasting.placedDuration, length) == 0 { return lasting }
         let tick = CMTime(value: 1, timescale: 240_000)
         for nudge in [1, -1, 2, -2, 3, -3] as [Int32] {
             var tried = lasting
             let step = CMTimeMultiply(tick, multiplier: nudge)
-            if clip.isReversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
+            if reversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
             if CMTimeCompare(tried.placedDuration, length) == 0 { return tried }
         }
-        return lasting
+        return nil
     }
 
     /// A clip `alignClipLengthsToFrames` changed: its length before and after.
