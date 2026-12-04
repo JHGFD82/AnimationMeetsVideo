@@ -167,8 +167,8 @@ import's file landed in it, outside the project (F123). Analysis results
 whose writes failed are kept and written again once the move is
 followed; renders are made again in the new place; a viewer copy whose
 making failed is tried again once the project's use of its footage
-changes, and the viewer plays the original meanwhile (planned: export
-waits for it, since export reads only copies); a save says why
+changes, and the viewer, renders and export read the original
+meanwhile; a save says why
 it failed.
 
 The ten projects opened or saved last (`RecentProjects`, in the app's
@@ -346,9 +346,8 @@ Requirements for the file:
   (0, 0) to (1, 1) in increasing time loads as linear. The project's
   `copiesMediaOnImport` is written only as `false`, once imports are set to
   be referenced in place instead of copied into `Media/`, its
-  `makesViewerCopies` only as `true`, once the viewer draws from ProRes
-  copies (planned to go: copies will always be made, with no setting;
-  see [rendering.md](rendering.md#prores-clip-copies-planned-replaces-viewer-copies)), and its
+  `makesViewerCopies` is no longer written, and is ignored when read
+  (copies are always made; see [rendering.md](rendering.md#prores-clip-copies-implemented)), and its
   `canvasMargin` only when it isn't 0.5. A transition's `audioCrossfade`
   (`"sCurve"`, `"equalPower"` or `"linear"`) is written only when it
   chooses its own, and the project's `jointAudioCrossfade` only when it
@@ -405,7 +404,7 @@ lengths now, and a damaged one is left out.
 | Folder | May the app delete it? |
 | --- | --- |
 | `Reference/` | No, only through an explicit "forget original" action, applied at the next save. It may be the only record of a replaced file, so Save As copies each asset's folder into the new package. |
-| `Cache/` | Yes. `Renders/` has a size cap and evicts oldest-first; its entries are keyed by a hash of the exact content they render, so any upstream edit invalidates them. `References/` holds one movie per Matroska file, named by a hash of the file's path, size and date; opening the project deletes those no asset uses, and remakes any missing. `ViewerCopies/` holds the ProRes copies of clips, listed in its `index.json`; those no clip uses, or of a file replaced since, are deleted. Today the viewer draws from them with viewer copies on; planned, every timeline path including export reads them, so deleted ones are made again before the next export. |
+| `Cache/` | Yes. `Renders/` has a size cap and evicts oldest-first; its entries are keyed by a hash of the exact content they render, so any upstream edit invalidates them. `References/` holds one movie per Matroska file, named by a hash of the file's path, size and date; opening the project deletes those no asset uses, and remakes any missing. `ViewerCopies/` holds the ProRes copies of clips, listed in its `index.json`; those no clip uses, or of a file replaced since, are deleted. Every timeline path, export included, reads them; deleted ones are made again in the background, and before the next export. |
 | `Backups/` | Yes, by count: each autosave deletes all but the newest 20. |
 | `Scripts/` | No: it is the person's work, like `project.json`. The app writes to it only for New Script… (through `PackageCoordinator`), and Save As and backups copy it whole. |
 

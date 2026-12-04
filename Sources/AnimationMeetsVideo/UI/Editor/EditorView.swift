@@ -261,6 +261,9 @@ struct EditorView: View {
             if DetectedBeats.shared.update(beats, owner: ObjectIdentifier(analysis)) { analysisArrived() }
         }
         .onChange(of: AssetAnalysis.inputs(of: project)) { _, _ in analysis.update(with: project) }
+        // Scenes found for a clip already placed: copy its scene, not the
+        // whole file.
+        .onChange(of: Set(analysis.tracks.keys)) { _, _ in renderer.viewerCopies.update(project: project) }
         .onChange(of: packageURL, initial: true) { _, url in
             renderer.packageURL = url
             exportWindow.packageURL = url
@@ -293,6 +296,8 @@ struct EditorView: View {
             motionDesign.onOpen = { [playback] in playback.player.pause() }
             motionDesign.sceneTracks = { [analysis] in analysis.tracks }
             sceneSplitter.sceneTracks = { [analysis] in analysis.tracks }
+            // The ProRes copies cover whole scenes, found from the scores.
+            renderer.viewerCopies.sceneTracks = { [analysis] in analysis.tracks }
             sceneSplitter.onEdit = live.edit
             sceneSplitter.update(project: project)
             // A use picked in Find All opens its timeline on its clip,

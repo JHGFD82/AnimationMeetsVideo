@@ -146,6 +146,10 @@ struct MediaDraw: @unchecked Sendable {
     /// aren't known, when frames are drawn as they are. A picture passes
     /// straight through only when they are its timeline's.
     var colors: SourceColors?
+    /// The ProRes copies its frames are read from instead of `url`
+    /// (`ViewerCopies`), by file name, for the render key: a render drawn
+    /// from the original before its copy was made is drawn again.
+    var copiesRead: [String] = []
 
     /// Every track the picture may be read from.
     var trackIDs: [CMPersistentTrackID] {

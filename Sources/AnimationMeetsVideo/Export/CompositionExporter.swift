@@ -180,26 +180,29 @@ enum CompositionExporter {
                         "plays sped up, and the decoded copy that needs couldn\u{2019}t be made (\(reason)). Export again, or play it at its own speed."
                     }
                 }
-                if var sourceVideo = info.video, placement.includesVideo {
-                    // For the viewer, a ProRes copy holding every stretch
-                    // played stands in for the file's picture, its times
-                    // the original's less its offset (`ViewerCopies`);
-                    // export never has one.
-                    var copyOffset = CMTime.zero
-                    var nudge = info.videoReadNudge, readable = info.videoRange
-                    if forPreview, let viewerCopies, !viewerCopies.isEmpty {
-                        let used = placement.pieces.compactMap { $0.within(info.videoRange)?.file }
-                        if let first = used.first {
-                            let span = used.dropFirst().reduce(first) { $0.union($1) }
-                            if let copy = viewerCopies.copy(of: info.url, covering: span),
-                               let copiedInfo = try? await MediaTrackCache.shared.info(for: copy.url),
-                               let copied = copiedInfo.video {
-                                sourceVideo = copied
-                                copyOffset = copy.offset
-                                nudge = copiedInfo.videoReadNudge
-                                readable = copiedInfo.videoRange
-                            }
-                        }
+                if let sourceVideo = info.video, placement.includesVideo {
+                    // The ProRes copies of the clip's scenes stand in for
+                    // the file's picture wherever they hold it, their times
+                    // the original's less each copy's offset
+                    // (`ViewerCopies`); the original is read where none
+                    // does. Every timeline path passes them: the viewer,
+                    // renders and export alike (D14).
+                    struct Source {
+                        var track: AVAssetTrack
+                        var offset: CMTime
+                        var nudge: CMTime
+                        var readable: CMTimeRange
+                    }
+                    let original = Source(track: sourceVideo, offset: .zero, nudge: info.videoReadNudge, readable: info.videoRange)
+                    var copied: [URL: Source] = [:]
+                    func source(for copy: ViewerCopyIndex.Copy?) async -> Source {
+                        guard let copy else { return original }
+                        if let known = copied[copy.url] { return known }
+                        guard let copiedInfo = try? await MediaTrackCache.shared.info(for: copy.url), let track = copiedInfo.video
+                        else { return original }
+                        let found = Source(track: track, offset: copy.offset, nudge: copiedInfo.videoReadNudge, readable: copiedInfo.videoRange)
+                        copied[copy.url] = found
+                        return found
                     }
                     var playing: CMTimeRange?
                     for piece in placement.pieces {
@@ -207,24 +210,36 @@ enum CompositionExporter {
                         if videoTrack == nil {
                             videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
                         }
-                        // A tick late, so a frame stamped a hair after its
-                        // time is still the one shown (`videoReadNudge`). A
-                        // piece that ends with the file can't be read past
-                        // its end: it is read to the end, and the file's
-                        // last tick, inside its last frame, fills the tick
-                        // left over. Stretching it back instead would undo
-                        // the tick by the end.
-                        let read = CMTimeRange(start: CMTimeAdd(CMTimeSubtract(file.start, copyOffset), nudge), duration: file.duration)
-                        if readable.isValid, read.end > readable.end, readable.end > read.start,
-                           case let excess = CMTimeSubtract(read.end, readable.end), CMTimeCompare(excess, nudge) <= 0 {
-                            let main = CMTimeRange(start: read.start, end: readable.end)
-                            try videoTrack?.insertTimeRange(main, of: sourceVideo, at: at)
-                            try videoTrack?.insertTimeRange(
-                                CMTimeRange(start: CMTimeSubtract(readable.end, excess), duration: excess),
-                                of: sourceVideo, at: CMTimeAdd(at, main.duration)
+                        let parts = viewerCopies?.parts(of: info.url, over: file) ?? [(file, nil)]
+                        for part in parts {
+                            let from = await source(for: part.copy)
+                            if let copy = part.copy, from.track !== sourceVideo, !placement.copiesRead.contains(copy.url.lastPathComponent) {
+                                placement.copiesRead.append(copy.url.lastPathComponent)
+                            }
+                            let partAt = CMTimeAdd(at, CMTimeSubtract(part.range.start, file.start))
+                            // A tick late, so a frame stamped a hair after
+                            // its time is still the one shown
+                            // (`videoReadNudge`). A part that ends with its
+                            // file can't be read past its end: it is read
+                            // to the end, and the file's last tick, inside
+                            // its last frame, fills the tick left over.
+                            // Stretching it back instead would undo the
+                            // tick by the end.
+                            let read = CMTimeRange(
+                                start: CMTimeAdd(CMTimeSubtract(part.range.start, from.offset), from.nudge), duration: part.range.duration
                             )
-                        } else {
-                            try videoTrack?.insertTimeRange(read, of: sourceVideo, at: at)
+                            let readable = from.readable
+                            if readable.isValid, read.end > readable.end, readable.end > read.start,
+                               case let excess = CMTimeSubtract(read.end, readable.end), CMTimeCompare(excess, from.nudge) <= 0 {
+                                let main = CMTimeRange(start: read.start, end: readable.end)
+                                try videoTrack?.insertTimeRange(main, of: from.track, at: partAt)
+                                try videoTrack?.insertTimeRange(
+                                    CMTimeRange(start: CMTimeSubtract(readable.end, excess), duration: excess),
+                                    of: from.track, at: CMTimeAdd(partAt, main.duration)
+                                )
+                            } else {
+                                try videoTrack?.insertTimeRange(read, of: from.track, at: partAt)
+                            }
                         }
                         // Retimed footage plays faster or slower than it was
                         // shot.
@@ -489,7 +504,9 @@ enum CompositionExporter {
     /// The sound is mixed to a file first, without audio taps
     /// (`TapFreeMix`), and mastered to the loudness target unless that is
     /// as mixed (`LoudnessMastering`), which takes the first tenth of the
-    /// progress. Returns how many rendered segments were reused.
+    /// progress. The picture is read from `viewerCopies`, the ProRes copies
+    /// of the clips (D14), wherever they hold it. Returns how many rendered
+    /// segments were reused.
     @discardableResult
     static func export(
         project: EditingProject,
@@ -499,12 +516,13 @@ enum CompositionExporter {
         audioTracks: ExportAudioTracks = .mix,
         to url: URL,
         cache: RenderCache? = nil,
+        viewerCopies: ViewerCopyIndex? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in },
         onMastered: @escaping @Sendable (LoudnessMastering.Report) -> Void = { _ in }
     ) async throws -> Int {
         try ExportDestinations.refuseMediaFile(at: url, in: project)
         let composed = try await buildComposedTimeline(
-            for: project, timelineID: timelineID, cache: preset.reusesRenders ? cache : nil
+            for: project, timelineID: timelineID, cache: preset.reusesRenders ? cache : nil, viewerCopies: viewerCopies
         )
         let curves = MixCurves(MixCurves.of(project))
         let mastered = try await LoudnessMastering.master(

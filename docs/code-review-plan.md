@@ -49,7 +49,7 @@ changed; phase 1 checks each one.
 | Architectures | Apple silicon (arm64) only, decided in the first pass | `scripts/build-app.sh` (`--arch arm64`, checked with `lipo`) |
 | Network | None: no `URLSession` or `Network` use | `Sources/` |
 | Third-party code | No SwiftPM dependencies; a bundled CPython from python-build-standalone, pinned by release and SHA-256 in the committed `scripts/python-pin` | `scripts/fetch-python.sh` |
-| Export formats | ProRes 422 (reuses background renders), ProRes 4444 (composites from the sources: planned, the clips' ProRes copies), WAV Mix, WAV Stems | `Export/AudioExport.swift` (`ExportFormat`) |
+| Export formats | ProRes 422 (reuses background renders), ProRes 4444 (composites from the clips' ProRes copies), WAV Mix, WAV Stems | `Export/AudioExport.swift` (`ExportFormat`) |
 | Project format | `.amv` package, `project.json` at `formatVersion` 2, strict loading; no migration of older projects, by design | [project-package.md](project-package.md), `Project/StrictJSON.swift` |
 | Time in the model | `CMTime` throughout; frame snapping in integer frame counts (`ClipPlacement.FrameRounding`) | `Model/ClipPlacement.swift` |
 | Size | 531 Swift source files, 295 test files, 77 effect packages that ship | `Sources/`, `Tests/`, `Resources/Effects/` |
@@ -109,8 +109,7 @@ changed; phase 1 checks each one.
 - **Footage drawn from ProRes copies.** Timelines draw a clip's picture
   from a ProRes copy of the whole clip, export included; only the browser,
   analysis and sound read the original
-  ([README.md](README.md#shared-principles); planned, so until it is built
-  export reading the original is expected too).
+  ([README.md](README.md#shared-principles), D14).
 - **Scripts that aren't confined.** Only expressions run in the sandbox;
   scripts are allowed to read and write files once the person approves
   their code ([python-scripting.md](python-scripting.md)).

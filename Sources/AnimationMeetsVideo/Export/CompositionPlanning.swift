@@ -195,7 +195,10 @@ extension CompositionExporter {
             case .media(let media):
                 let stamp = FileStamp(url: media.url)
                 let fileStart = CMTimeAdd(media.sourceStart, CMTimeSubtract(range.start, media.segmentStart))
-                text += "L \(media.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(number(fileStart.seconds)) \(matrix(media.base))\n"
+                text += "L \(media.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(number(fileStart.seconds)) \(matrix(media.base))"
+                // Drawn from ProRes copies, the frames differ from the
+                // original's by the codec's loss, so the copies read count.
+                text += media.copiesRead.isEmpty ? "\n" : " copies:" + media.copiesRead.joined(separator: ",") + "\n"
                 // What is done to the footage's time, which the picture
                 // depends on beyond the file time it starts at.
                 text += "T \(number(media.frameDuration.seconds)) \(number(media.alignmentOffset.seconds)) next:\(media.nextFrame != nil) flow:\(media.opticalFlow)"

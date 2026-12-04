@@ -1336,7 +1336,8 @@ struct ProjectFile: Codable {
     var defaultSensitivity: Double?
     /// Absent while imports are copied into the package (the default).
     var copiesMediaOnImport: Bool?
-    /// Absent while the viewer draws from the original files (the default).
+    /// No longer read: ProRes copies are always made (D14). Still taken,
+    /// so a project saved with viewer copies turned on opens.
     var makesViewerCopies: Bool?
     /// Absent while it is the default, half a frame on each side.
     var canvasMargin: Double?
