@@ -648,6 +648,14 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   the keyboard or typed into the inspector. A clip placed across several
   scenes keeps reaching all of them. Sound taken off on its own trims
   freely, having no picture edge to keep to.
+- **An edge out of footage turns red.** While an arrow trim drag holds
+  an edge at the end of its footage (the start or end of its file, or of
+  its scene), a red bar (`Design.footageLimit`) stands on that edge, as
+  the yellow line marks where an edge snaps; it goes once the edge comes
+  back in or the drag ends (`EditingProject.footageLimit`). A neighbour
+  or the minimum length stopping the edge doesn't turn it red, nor does
+  a retime, which keeps its footage. Visual only: VoiceOver and the
+  keyboard trims are stopped by the same bound without it.
 
 A video clip shows its footage along it once its layer leaves room for a
 band of pictures at least 22 points tall: one thumbnail per tile, each the

@@ -415,14 +415,9 @@ extension EditingProject {
     ) -> TimelineClip? {
         guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
         let locked = isFrameLocked(clip)
-        // Where the source's own start would play, on the timeline.
-        // (Backwards, the leading edge is the end of the trim.)
         var lowest = CMTime.zero
-        if !hasEndlessSource(clip) {
-            lowest = CMTimeMaximum(lowest, clip.timelineTime(forSourceTime: clip.isReversed ? (sourceDuration(for: clip.source) ?? clip.trimEnd) : .zero))
-        }
-        if let footage = trimFootage(of: clip, sceneTracks: sceneTracks) {
-            lowest = CMTimeMaximum(lowest, clip.timelineTime(forSourceTime: clip.isReversed ? footage.end : footage.start))
+        if let footage = footageStart(of: clip, sceneTracks: sceneTracks) {
+            lowest = CMTimeMaximum(lowest, footage)
         }
         if let previousEnd = others.filter({ $0.endOffset <= clip.startOffset }).map(\.endOffset).max() {
             lowest = CMTimeMaximum(lowest, previousEnd)
@@ -456,11 +451,7 @@ extension EditingProject {
             return nil
         }
         let locked = isFrameLocked(clip)
-        // Where the end of the source would play, on the timeline.
-        var highest = clip.timelineTime(forSourceTime: clip.isReversed ? .zero : sourceDuration)
-        if let footage = trimFootage(of: clip, sceneTracks: sceneTracks) {
-            highest = CMTimeMinimum(highest, clip.timelineTime(forSourceTime: clip.isReversed ? footage.start : footage.end))
-        }
+        var highest = footageEnd(of: clip, sourceDuration: sourceDuration, sceneTracks: sceneTracks)
         if let nextStart = others.filter({ $0.startOffset >= clip.endOffset }).map(\.startOffset).min() {
             highest = CMTimeMinimum(highest, nextStart)
         }
@@ -500,6 +491,51 @@ extension EditingProject {
             highest = CMTimeSubtract(CMTimeSubtract(sourceDuration, after), clip.trimEnd)
         }
         return (lowest, highest)
+    }
+
+    /// Where `clip`'s footage runs out past its leading edge (`atStart`) or
+    /// its trailing edge, on the timeline and on its frames, as the trims
+    /// bound it: the start or end of its file, or of the scene it plays
+    /// given the assets' scores. Nil for a source with no footage to run
+    /// out of there (shapes, text, an adjustment or a still), or an
+    /// unknown clip. A trim drag shows its edge red once it is there.
+    func footageLimit(
+        of id: UUID, in timelineID: UUID, layer layerID: UUID, atStart: Bool,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) -> CMTime? {
+        guard let (timeline, clip, _) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
+        let locked = isFrameLocked(clip)
+        if atStart {
+            return footageStart(of: clip, sceneTracks: sceneTracks).map { timeline.placementTime($0, .up, frameLocked: locked) }
+        }
+        guard !hasEndlessSource(clip), let sourceDuration = sourceDuration(for: clip.source) else { return nil }
+        let end = footageEnd(of: clip, sourceDuration: sourceDuration, sceneTracks: sceneTracks)
+        return timeline.placementTime(end, .down, frameLocked: locked)
+    }
+
+    /// Where the start of `clip`'s footage would play, on the timeline:
+    /// its source's own start, or its scene's; nil for a source with no
+    /// start. (Backwards, the leading edge is the end of the trim.)
+    private func footageStart(of clip: TimelineClip, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTime? {
+        var lowest: CMTime?
+        if !hasEndlessSource(clip) {
+            lowest = clip.timelineTime(forSourceTime: clip.isReversed ? (sourceDuration(for: clip.source) ?? clip.trimEnd) : .zero)
+        }
+        if let footage = trimFootage(of: clip, sceneTracks: sceneTracks) {
+            let scene = clip.timelineTime(forSourceTime: clip.isReversed ? footage.end : footage.start)
+            lowest = lowest.map { CMTimeMaximum($0, scene) } ?? scene
+        }
+        return lowest
+    }
+
+    /// Where the end of `clip`'s footage would play, on the timeline: its
+    /// source's end, or its scene's.
+    private func footageEnd(of clip: TimelineClip, sourceDuration: CMTime, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTime {
+        var highest = clip.timelineTime(forSourceTime: clip.isReversed ? .zero : sourceDuration)
+        if let footage = trimFootage(of: clip, sceneTracks: sceneTracks) {
+            highest = CMTimeMinimum(highest, clip.timelineTime(forSourceTime: clip.isReversed ? footage.start : footage.end))
+        }
+        return highest
     }
 
     /// The footage a trim of the clip's picture keeps to: from the start of

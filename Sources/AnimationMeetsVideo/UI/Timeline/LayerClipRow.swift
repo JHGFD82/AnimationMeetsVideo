@@ -333,6 +333,9 @@ struct LayerClipRow: View {
             resolveTrimEnd: {
                 project.resolvedTrimEnd(of: clip.id, in: timelineID, layer: layer.id, to: $0, sceneTracks: sceneTracks())
             },
+            footageLimit: {
+                project.footageLimit(of: clip.id, in: timelineID, layer: layer.id, atStart: $0, sceneTracks: sceneTracks())
+            },
             onSelect: { onSelectClip(clip) },
             onMove: { newStart, targetLayerID in onMoveClip(clip.id, targetLayerID, newStart) },
             onMoveToNewLayer: { kind, start in onMoveClipToNewLayer(clip.id, kind, start) },

@@ -137,6 +137,10 @@ enum Design {
     static let musicLink = hex(0x9BE27F)
     /// Where an edge just caught. Bright, brief.
     static let snap = hex(0xFFC95C)
+    /// A trimmed edge that has run out of footage (the end of its file or
+    /// its scene): the snap's counterpart, red for a stop, deeper than the
+    /// skimmer's so the two never read as one.
+    static let footageLimit = hex(0xFF3B30)
     /// Beats: the same warm family, dimmed so thousands of them stay quiet.
     static let beat = hex(0xE09A3C)
     /// Keyframes share the snap tone — both mean "a moment you placed".

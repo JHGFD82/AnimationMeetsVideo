@@ -96,6 +96,10 @@ struct ClipBlockHandlers {
     var resolveMove: (CMTime, CGPoint) -> ClipMovePreview?
     var resolveTrimStart: (CMTime) -> TimelineClip?
     var resolveTrimEnd: (CMTime) -> TimelineClip?
+    /// Where the clip's footage runs out past its leading edge (true) or
+    /// trailing edge, on the timeline (`EditingProject.footageLimit`); nil
+    /// for none. A trim drag held there draws its edge red.
+    var footageLimit: (Bool) -> CMTime? = { _ in nil }
     var onSelect: () -> Void
     // The edits a drag lets go of say whether they were made: one that
     // wasn't (it was refused) springs back at once, and says so.
