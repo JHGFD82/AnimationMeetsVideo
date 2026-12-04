@@ -49,6 +49,8 @@ struct EditorView: View {
     @State private var sceneSplitter = SceneSplitter()
     @State private var usesFinder = UsesFinder()
     @State private var exportWindow = ExportWindow()
+    /// Asks before a long video with no detected scenes is copied whole.
+    @State private var longVideoPrompt = LongVideoCopyPrompt()
     /// The clip last picked in Find All, for the timeline to show.
     @State private var clipFocus: TimelineClipFocus?
     /// A clip skimmed in the browser, which the viewer shows.
@@ -252,6 +254,7 @@ struct EditorView: View {
             sceneSplitter.close()
             usesFinder.close()
             exportWindow.close()
+            longVideoPrompt.reset()
             beatMatch.discardAndClose()
             motionDesign.discardAndClose()
         }
@@ -270,7 +273,16 @@ struct EditorView: View {
             exportWindow.packageURL = url
         }
         // Closing it, or its project, asks before stopping an export.
-        .background(WindowReader { [exportWindow] in exportWindow.editorWindow = $0 })
+        .background(WindowReader { [exportWindow, longVideoPrompt] in
+            exportWindow.editorWindow = $0
+            longVideoPrompt.window = $0
+        })
+        // A long video in a timeline with no detected scenes, whose copy
+        // waits for an answer: as the project opens, and when one is
+        // placed later.
+        .onChange(of: longVideoQuestions, initial: true) { _, videos in
+            longVideoPrompt.ask(about: videos) { choice, videos in answerLongVideos(choice, videos) }
+        }
         .onAppear {
             scriptWindow?.playhead = { [playback] in playback.currentTime }
             let live = liveProject
@@ -316,6 +328,37 @@ struct EditorView: View {
         .onChange(of: undoManager) { _, _ in connectHistory() }
         // A file that comes back can be analyzed again.
         .onChange(of: replacement.missingMedia) { _, _ in analysis.retryUnavailable(in: project) }
+    }
+
+    /// The long videos whose copies wait for an answer that the person
+    /// is to be asked about (`LongVideoCopyPrompt.videos`).
+    private var longVideoQuestions: [LongVideoCopyPrompt.Video] {
+        LongVideoCopyPrompt.videos(awaiting: renderer.viewerCopies.awaitingAgreement, in: project) {
+            analysis.failure(.scenes, for: $0) != nil
+        }
+    }
+
+    /// Carries out the answer about long videos: detection is turned on
+    /// (an undoable edit) or tried again, so only the scenes used are
+    /// copied; or the whole copies are let go ahead.
+    private func answerLongVideos(_ choice: LongVideoCopyPrompt.Choice, _ videos: [LongVideoCopyPrompt.Video]) {
+        switch choice {
+        case .detectScenes:
+            let off = videos.filter(\.detectionIsOff).map(\.id)
+            let live = liveProject
+            if !off.isEmpty {
+                live.edit { project in
+                    for id in off { project.setDetectsScenes(true, ofAsset: id) }
+                }
+            }
+            for video in videos where !video.detectionIsOff {
+                analysis.retry(.scenes, for: video.id, in: live.read())
+            }
+        case .copyWhole:
+            renderer.viewerCopies.allowWholeCopies(of: videos.map(\.id))
+        case .notNow:
+            break
+        }
     }
 
     /// Records an edit for undo and brings the view state along. Clips

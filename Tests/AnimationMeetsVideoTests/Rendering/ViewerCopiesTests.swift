@@ -90,6 +90,86 @@ import Testing
         #expect(ViewerCopies.needsCopy(codec: "mp4v"))
     }
 
+    /// A video placed in a timeline, `minutes` long, at a path with no file.
+    private func placeLongVideo(minutes: Double, in fixture: inout DrawingFixture, skipsScenes: Bool = false) throws -> UUID {
+        var media = MediaClip(
+            name: "Long", kind: .video, url: fixture.directory.appending(path: "long-\(UUID().uuidString).mp4"),
+            duration: seconds(minutes * 60), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        media.skipsSceneDetection = skipsScenes
+        let placed = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
+        #expect(placed != nil)
+        return media.id
+    }
+
+    /// A whole video with no detected scenes is copied only once agreed to
+    /// when it is longer than three minutes; one with scenes cut by hand
+    /// is copied scene by scene, as a short one is whole, without asking.
+    @Test func aLongVideoWithoutScenesWaitsToBeAgreedTo() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let long = try placeLongVideo(minutes: 10, in: &fixture, skipsScenes: true)
+        let short = try placeLongVideo(minutes: 2, in: &fixture)
+        let wanted = ViewerCopies.stretches(in: fixture.project)
+        #expect(wanted.filter(\.needsAgreement).map(\.assetID) == [long])
+        #expect(wanted.contains { $0.assetID == short && !$0.needsAgreement })
+
+        // Cut by hand into scenes under three minutes: copied as they are.
+        let index = try #require(fixture.project.clips.firstIndex { $0.id == long })
+        for cut in [120.0, 240.0, 360.0, 480.0] { fixture.project.clips[index].sceneEdits.addCut(at: seconds(cut)) }
+        let cut = ViewerCopies.stretches(in: fixture.project).filter { $0.assetID == long }
+        #expect(cut.count == 5)
+        #expect(cut.allSatisfy { !$0.needsAgreement })
+    }
+
+    /// The manager holds such a video back and names it, and copies it
+    /// once the whole copy is agreed to; a second window's manager, which
+    /// doesn't copy, has nothing to ask.
+    @Test func aHeldVideoIsNamedUntilItsWholeCopyIsAllowed() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let long = try placeLongVideo(minutes: 10, in: &fixture, skipsScenes: true)
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        // Playing, so nothing is started while the test looks.
+        copies.setPlaying(true)
+        copies.update(project: fixture.project)
+        #expect(copies.awaitingAgreement == [long])
+        // Held back, it isn't waited on by renders.
+        #expect(copies.isSettled)
+
+        let second = ViewerCopies()
+        second.packageURL = fixture.directory
+        second.update(project: fixture.project)
+        #expect(second.awaitingAgreement.isEmpty)
+
+        copies.allowWholeCopies(of: [long])
+        #expect(copies.awaitingAgreement.isEmpty)
+        #expect(!copies.isSettled)
+        copies.packageURL = nil
+        second.packageURL = nil
+    }
+
+    /// Only videos whose scenes won't arrive on their own are asked about:
+    /// detection off, or failed; and the question names their length.
+    @Test func thePromptAsksOnlyAboutVideosWhoseScenesWontArrive() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let off = try placeLongVideo(minutes: 12, in: &fixture, skipsScenes: true)
+        let failed = try placeLongVideo(minutes: 65, in: &fixture)
+        let pending = try placeLongVideo(minutes: 5, in: &fixture)
+        let videos = LongVideoCopyPrompt.videos(awaiting: [off, failed, pending], in: fixture.project) { $0 == failed }
+        #expect(videos.map(\.id) == [off, failed])
+        #expect(videos.map(\.detectionIsOff) == [true, false])
+        #expect(LongVideoCopyPrompt.minutes(seconds(12 * 60)) == "12 minutes")
+        #expect(LongVideoCopyPrompt.minutes(seconds(65 * 60)) == "1 hour 5 minutes")
+        let title = LongVideoCopyPrompt.title(for: Array(videos.prefix(1)))
+        #expect(title.contains("12 minutes"))
+        // About 1.1 GB a minute.
+        let gigabytes = Double(LongVideoCopyPrompt.estimatedBytes(seconds: 600)) / 1e9
+        #expect(gigabytes > 10 && gigabytes < 12)
+    }
+
     /// The viewer's build and export's both draw from the copy, which
     /// shows the same picture as the original.
     @Test func everyBuildDrawsFromACopyHoldingWhatItPlays() async throws {

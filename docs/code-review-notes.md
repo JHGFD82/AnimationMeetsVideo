@@ -1291,7 +1291,10 @@ review, not claims that the code meets them; each says what is done.
   ProRes already; copying starts at once and pauses only while the
   timeline plays. The viewer, scrub cache, background renders and movie
   exports read the copy (an export makes any missing first), and effects
-  and retiming are drawn on it. There is no setting. The browser's
+  and retiming are drawn on it. There is no setting. A whole-file copy
+  over three minutes of a video with no detected scenes waits until the
+  person agrees to it or detects the scenes (`LongVideoCopyPrompt`,
+  added 2026-12-04). The browser's
   playback, analysis and sound still read the original. Design in
   `docs/rendering.md`, "ProRes clip copies"; tested in
   `ViewerCopiesTests`. Consequences for the review: render keys now

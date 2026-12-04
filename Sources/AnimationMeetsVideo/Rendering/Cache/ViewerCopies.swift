@@ -81,6 +81,12 @@ struct ViewerCopyIndex: Equatable, Sendable {
 ///   stops. An export makes what is missing at once (`makeAll`).
 /// - **Made again at will**: a copy no clip uses any more, or of a file
 ///   replaced since (its size or date changed), is deleted.
+/// - **Long videos wait**: a video whose scenes aren't detected is copied
+///   whole, and a whole copy of more than `wholeCopyLimit` seconds is
+///   held back until the person agrees to it (`allowWholeCopies`) or the
+///   scenes arrive; meanwhile builds read the original. Which assets are
+///   held is `awaitingAgreement`, which the editor asks about
+///   (`LongVideoCopyPrompt`).
 @MainActor
 @Observable
 final class ViewerCopies {
@@ -90,6 +96,16 @@ final class ViewerCopies {
     private(set) var bytesOnDisk: Int64 = 0
     /// The file being copied and how far along, 0...1.
     private(set) var progressNote: (name: String, progress: Double)?
+    /// The video assets, in timeline order, whose whole-file copies are
+    /// held back for an answer: each is longer than `wholeCopyLimit`, has
+    /// no detected scenes, and isn't copied yet. Empty for a manager that
+    /// doesn't make its package's copies.
+    private(set) var awaitingAgreement: [UUID] = []
+
+    /// How long, in seconds, a copy of a whole video with no detected
+    /// scenes may be before it waits to be agreed to: about 3 GB of ProRes
+    /// 422 at 1080p, and far more at 4K.
+    nonisolated static let wholeCopyLimit: Double = 180
 
     /// The copies a build may use now.
     @ObservationIgnored private(set) var index = ViewerCopyIndex()
@@ -106,6 +122,11 @@ final class ViewerCopies {
             if let oldValue { Self.release(oldValue, by: self) }
             if let packageURL { Self.claim(packageURL, by: self) }
             records = packageURL.map { Self.readRecords(in: $0) } ?? []
+            // What is held depends on the copies already made, and on
+            // whether this manager is the one making them.
+            if let lastProject {
+                take(Self.stretches(in: lastProject, sceneTracks: sceneTracks()), from: lastProject)
+            }
             refresh()
         }
     }
@@ -148,6 +169,11 @@ final class ViewerCopies {
         var original: URL
         var name: String
         var range: CMTimeRange
+        /// The asset it is footage of.
+        var assetID: UUID = UUID()
+        /// A whole video with no detected scenes, longer than
+        /// `wholeCopyLimit`: copied only once agreed to.
+        var needsAgreement = false
     }
 
     /// A copy made, as the index file keeps it.
@@ -204,6 +230,11 @@ final class ViewerCopies {
 
     @ObservationIgnored private var records: [Record] = []
     @ObservationIgnored private var wanted: [Wanted] = []
+    /// Assets the person agreed to copy whole, scenes or not.
+    @ObservationIgnored private var wholeCopiesAllowed: Set<UUID> = []
+    /// The project `wanted` was last taken from, to take it again when an
+    /// agreement changes what is held.
+    @ObservationIgnored private var lastProject: EditingProject?
     @ObservationIgnored private var isPlaying = false
     @ObservationIgnored private var job: Task<Void, Never>?
     /// The stretch `job` is copying.
@@ -217,9 +248,38 @@ final class ViewerCopies {
     /// Takes what `project` uses: deletes the copies no longer wanted and
     /// starts making the missing ones, stopping one no longer wanted.
     func update(project: EditingProject) {
-        wanted = Self.stretches(in: project, sceneTracks: sceneTracks())
+        take(Self.stretches(in: project, sceneTracks: sceneTracks()), from: project)
         if let making, !wanted.contains(making) { job?.cancel() }
         refresh()
+    }
+
+    /// Lets the whole of each of `assetIDs` be copied though its scenes
+    /// aren't detected, for the rest of this session: the person agreed
+    /// to the size.
+    func allowWholeCopies(of assetIDs: [UUID]) {
+        wholeCopiesAllowed.formUnion(assetIDs)
+        guard let lastProject else { return }
+        update(project: lastProject)
+    }
+
+    /// Makes `all` what is wanted, less the whole copies of long videos
+    /// held back for an answer, which go to `awaitingAgreement`. One a
+    /// copy already holds stays wanted: left out, the copy would be
+    /// deleted as unused.
+    private func take(_ all: [Wanted], from project: EditingProject) {
+        lastProject = project
+        var held: [UUID] = []
+        wanted = all.filter { want in
+            guard want.needsAgreement, !wholeCopiesAllowed.contains(want.assetID) else { return true }
+            if records.contains(where: { $0.original == want.original.path && $0.range.containsTimeRange(want.range) }) {
+                return true
+            }
+            if !held.contains(want.assetID) { held.append(want.assetID) }
+            return false
+        }
+        // Another window's manager doesn't copy, so it has nothing to ask.
+        if !isOwner { held = [] }
+        if held != awaitingAgreement { awaitingAgreement = held }
     }
 
     /// Playing stops the copy being made, unless an export waits for it;
@@ -243,7 +303,8 @@ final class ViewerCopies {
     /// Cancelling the calling task stops waiting; the copy under way goes
     /// on in the background unless playing.
     func makeAll(for project: EditingProject, progress: @escaping (Double) -> Void = { _ in }) async throws -> ViewerCopyIndex {
-        wanted = Self.stretches(in: project, sceneTracks: sceneTracks())
+        // A long video held back for an answer is read from its original.
+        take(Self.stretches(in: project, sceneTracks: sceneTracks()), from: project)
         refresh()
         guard packageURL != nil, isOwner else { return index }
         urgent += 1
@@ -406,7 +467,9 @@ final class ViewerCopies {
     /// known yet (`sceneTracks` has no scores for it). Footage that is
     /// already ProRes is read as it is. Each scene is a stretch of its own,
     /// so placing the scene beside one already copied doesn't copy both
-    /// again.
+    /// again. A whole video with no detected scenes (none found yet, or
+    /// detection off) longer than `wholeCopyLimit` is marked
+    /// `needsAgreement`.
     nonisolated static func stretches(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack] = [:]) -> [Wanted] {
         var wanted: [Wanted] = []
         var seen: Set<String> = []
@@ -429,6 +492,8 @@ final class ViewerCopies {
                     // In the asset's own time, as trims and scenes are.
                     var spans = scenes.filter { $0.start < usedEnd && $0.end > usedStart }.map { ($0.start, $0.end) }
                     if spans.isEmpty { spans = [(usedStart, usedEnd)] }
+                    // Cuts found by detection, rather than only by hand.
+                    let detected = !asset.skipsSceneDetection && sceneTracks[assetID] != nil
                     for (start, end) in spans {
                         let range = CMTimeRange(
                             start: CMTimeMaximum(.zero, asset.fileTime(forSourceTime: start)),
@@ -438,7 +503,10 @@ final class ViewerCopies {
                         let original = url.standardizedFileURL
                         let key = "\(original.path) \(range.start.value)/\(range.start.timescale) \(range.end.value)/\(range.end.timescale)"
                         guard seen.insert(key).inserted else { continue }
-                        wanted.append(Wanted(original: original, name: asset.name, range: range))
+                        wanted.append(Wanted(
+                            original: original, name: asset.name, range: range, assetID: assetID,
+                            needsAgreement: !detected && range.duration.seconds > wholeCopyLimit
+                        ))
                     }
                 }
             }
