@@ -106,8 +106,13 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
         .overlay(alignment: .top, content: top)
         .overlay(alignment: .bottomLeading) {
             if let durationText {
+                // The size of a scene's number in the opposite corner
+                // (`SceneBadge`).
+                // Never wrapped or cut short: on a thumbnail of footage
+                // shot upright it runs past the picture's edge instead.
                 Text(durationText)
-                    .font(Design.Typeface.numericMicro)
+                    .font(Design.Typeface.numericTag)
+                    .fixedSize()
                     .foregroundStyle(Design.textOnColor)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)

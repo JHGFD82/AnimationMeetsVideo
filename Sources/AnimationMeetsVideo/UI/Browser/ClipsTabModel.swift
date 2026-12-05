@@ -53,6 +53,8 @@ enum ClipsTabModel {
         var thumbnailSize: ThumbnailSize
         /// Videos whose scenes are hidden under their heading.
         var collapsed: Set<UUID>
+        /// Which footage shapes were known (`FootageAspects.revision`).
+        var aspectsRevision = 0
     }
 
     enum LineID: Hashable {
@@ -71,7 +73,14 @@ enum ClipsTabModel {
         var layout: FilmstripLayout
         var used: [SecondsSpan]
         var isUsed: Bool { !used.isEmpty }
+        /// The room it takes across: its thumbnail, or for one narrower
+        /// than `minimumColumnWidth` (footage shot upright), that, so its
+        /// name and duration still read beside a thin picture.
+        var columnWidth: CGFloat { max(layout.cellSize.width, ClipsTabModel.minimumColumnWidth) }
     }
+
+    /// The least room across a clip side by side takes (`GridCell.columnWidth`).
+    static let minimumColumnWidth: CGFloat = 56
 
     /// One line of the list: a video's name over its scenes, a clip's
     /// title, one row of its filmstrip, a row of clips side by side (with
@@ -103,10 +112,23 @@ enum ClipsTabModel {
             return false
         }
 
-        /// Whether the line shows `item`'s title.
+        /// Whether the line is where an entry starts: its title, or for a
+        /// scene, which has no title line, its strip's first row, under
+        /// the scene's number.
+        var startsEntry: Bool {
+            switch self {
+            case .title: true
+            case .strip(let entry, _, let row, _): row == 0 && entry.sceneNumber != nil
+            default: false
+            }
+        }
+
+        /// Whether the line shows `item`'s title: for a scene, its number
+        /// on its strip's first row.
         func showsTitle(of item: BrowserItemID) -> Bool {
             switch self {
             case .title(let entry, _): entry.id == item
+            case .strip(let entry, _, _, _): startsEntry && entry.id == item
             case .grid(let cells): cells.contains { $0.entry.id == item }
             default: false
             }
@@ -121,6 +143,15 @@ enum ClipsTabModel {
 
     /// Space between clips side by side, across and down.
     static let gridSpacing: CGFloat = 12
+
+    /// A thumbnail `height` tall and as wide as `ratio` (width over
+    /// height) makes it, in whole points: 16:9 without one. A very wide or
+    /// very tall shape is held to 3:1 either way, so a thumbnail stays
+    /// something one can see and click.
+    static func thumbnailSize(height: CGFloat, ratio: CGFloat?) -> CGSize {
+        let shape = (ratio ?? 16.0 / 9).clamped(between: 1.0 / 3, and: 3)
+        return CGSize(width: (height * shape).rounded(), height: height)
+    }
 
     /// Which edge of a line carries a rule (`browserShelf`).
     enum Rule: Equatable { case above, below }
@@ -139,11 +170,11 @@ enum ClipsTabModel {
             switch line {
             case .heading:
                 if previous != nil { rules[line.id] = .above }
-            case .title:
-                if let previous, !previous.isHeading { rules[line.id] = .above }
+            case .title, .strip:
+                if line.startsEntry, let previous, !previous.isHeading { rules[line.id] = .above }
             case .grid:
                 if next?.isHeading != true { rules[line.id] = .below }
-            case .strip, .note:
+            case .note:
                 break
             }
         }
@@ -201,13 +232,23 @@ enum ClipsTabModel {
         var lines: [Line] = []
         // Clips side by side waiting to be cut into rows.
         var run: [GridCell] = []
+        // Each clip is as wide as its footage's shape, so a row takes clips
+        // until the next wouldn't fit, and never none.
         func endRun() {
-            guard let gridWidth, let first = run.first else { return }
-            let width = first.layout.cellSize.width
-            let columns = max(1, Int((gridWidth + gridSpacing + 0.5) / (width + gridSpacing)))
-            for start in stride(from: 0, to: run.count, by: columns) {
-                lines.append(.grid(Array(run[start..<min(start + columns, run.count)])))
+            guard let gridWidth else { return }
+            var row: [GridCell] = []
+            var taken: CGFloat = 0
+            for cell in run {
+                let width = cell.columnWidth
+                if !row.isEmpty, taken + gridSpacing + width > gridWidth + 0.5 {
+                    lines.append(.grid(row))
+                    row = []
+                    taken = 0
+                }
+                taken += (row.isEmpty ? 0 : gridSpacing) + width
+                row.append(cell)
             }
+            if !row.isEmpty { lines.append(.grid(row)) }
             run = []
         }
         for clip in snapshot.clips {
@@ -223,7 +264,10 @@ enum ClipsTabModel {
                     continue
                 }
                 let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
-                lines.append(.title(entry, isUsed: !usedHere.isEmpty))
+                // A scene's number sits on its strip instead of a title.
+                if entry.sceneNumber == nil {
+                    lines.append(.title(entry, isUsed: !usedHere.isEmpty))
+                }
                 let layout = layout(entry)
                 for row in 0..<layout.rowCount {
                     lines.append(.strip(entry, layout, row: row, used: usedHere))
