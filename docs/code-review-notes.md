@@ -99,7 +99,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 
 | Phase | Coverage | What keeps it from complete | Open findings |
 | --- | --- | --- | --- |
-| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F24, F139 |
+| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F139 |
 | 2. Architecture and maintainability | Complete | | F31, F32, F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D14 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided and built on 2026-12-04 | F121 |
@@ -159,7 +159,6 @@ From the plan's checkpoint, with the findings each part covers.
 
 | ID | Finding | Ph | Category | Sev | Confidence | Resolution | Fix · verification | Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F24 | macOS 26 deprecations; sync asset loads | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F31 | The Waveform builds its own mix | 2 | sound | 3 | reported | open | | nonblocking |
 | F32 | Typed value edit leaves rendered stretches stale | 2 | rendering | 3 | reported | open | | nonblocking |
 | F34 | Stale Matroska reference movie used | 2 | export | 3 | suspected | open | | nonblocking |
@@ -208,16 +207,6 @@ From the plan's checkpoint, with the findings each part covers.
 ## Open findings: detail and next action
 
 Every next action's owner is unassigned until the owner says otherwise.
-
-### Phase 1
-
-**F24 — Deprecations.** Nine `AVMutableVideoComposition` warnings since
-the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
-`PlayheadPrerenderer`), synchronous `tracks(withMediaType:)` and
-`formatDescriptions` in `WaveformAudio.swift:80–81`, and
-`BrowserPanel.swift:118`'s drop result now unused. *Next:* move to
-`AVVideoComposition.Configuration` and `load(_:)`, the latter without
-waiting on F4, whose capture showed it wasn't `WaveformAudio`'s.
 
 ### Phase 2
 
@@ -1427,6 +1416,7 @@ hold.
 | F21 | Expressions could read terminals and home | 3 | security | 1 | reproduced | fixed | `ea881d27` · fails without (`AMV_PYTHON`) | blocking |
 | F22 | Repeated IDs crashed the app | 3 | crash | 2 | code-verified | fixed | `17eb57a1` · test | blocking |
 | F23 | Negative component; package repeats and delays | 3 | crash | 2 | code-verified | fixed | `1aaeaf0b`, `4a8566c8` · test, no test | blocking |
+| F24 | macOS 26 deprecations; sync asset loads | 1 | structure | 6 | reproduced | fixed | `eec21854`, `4fd2294c`, `fd796561` · no test (the build has no warnings; the suite and `FrameIdentityTests` pass) | nonblocking |
 | F25 | Beat Match Confirm writes over a changed map | 2 | data safety | 1 | code-verified | fixed | `30bb1a18` · test | blocking |
 | F26 | Viewer handle drag puts back a stale clip | 2 | data safety | 1 | code-verified | fixed | `6361cdbd` · test (viewer event suites run) | blocking |
 | F27 | No lock where `flock` is missing, only a log | 2 | data safety | 1 | code-verified | fixed | `f683cb3d` · no test (no lockless volume here) | blocking |
@@ -1857,6 +1847,20 @@ started, a swap, the observer's hop).
 the app has the pinned Python and its license; tried without the pin
 (fails, exit 1), with `ALLOW_NO_PYTHON=1` (builds, warns) and with it
 (bundles 3.14.10).
+
+**F24 — Deprecations.** *(fixed in `eec21854`, `4fd2294c` and
+`fd796561`, 2026-12-05)* Nine `AVMutableVideoComposition` warnings since
+the minimum became 26 (`ComposedTimeline`, `CompositionPlanning`,
+`PlayheadPrerenderer`), synchronous `tracks(withMediaType:)` and
+`formatDescriptions` in `WaveformAudio.swift:80–81`, and
+`BrowserPanel.swift:118`'s drop result now unused. *Next:* move to
+`AVVideoComposition.Configuration` and `load(_:)`, the latter without
+waiting on F4, whose capture showed it wasn't `WaveformAudio`'s.
+*Fixed:* video compositions are built from an
+`AVVideoComposition.Configuration`, changed copies through
+`changing(_:)`; the synchronous loads, which run off the cooperative
+pool, wait for `load(_:)` through `SampleReading.waiting(for:)`; the
+rest of the build's warnings went with them, and it builds with none.
 
 **F126 — *(fixed in `a6f8bae0`: its material made fixed)* A beat timing
 test failed now and then.**
