@@ -143,8 +143,9 @@ before it moved) opens on Clips.
 
 ## Rules
 
-Faint engraved rules (the quiet `Groove` of the track area's layer
-separators; `BrowserRules.swift`) hold each tab's contents in place:
+Faint engraved rules (`Groove.Weight.rule`, a little deeper than the
+track area's layer separators; `BrowserRules.swift`) hold each tab's
+contents in place:
 
 - **Clips**, side by side: each row sits on a shelf run the well's full
   width, with a rule down between clips. A video's name has a rule over
