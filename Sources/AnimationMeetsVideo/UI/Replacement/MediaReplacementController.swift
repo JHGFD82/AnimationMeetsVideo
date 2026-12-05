@@ -175,6 +175,7 @@ final class MediaReplacementController {
             Task {
                 for url in urls { await CompositionExporter.forgetCachedMedia(at: url) }
                 FrameThumbnails.invalidate()
+                FootageAspects.shared.invalidate()
                 WaveformCache.shared.invalidateAll()
                 SpectrogramStore.shared.invalidateAll()
             }
@@ -462,6 +463,7 @@ final class MediaReplacementController {
         if let oldURL { await CompositionExporter.forgetCachedMedia(at: oldURL) }
         if let newURL = analysis.replacement.url { await CompositionExporter.forgetCachedMedia(at: newURL) }
         FrameThumbnails.invalidate()
+        FootageAspects.shared.invalidate()
         WaveformCache.shared.invalidateAll()
         SpectrogramStore.shared.invalidateAll()
         context.project.wrappedValue.replaceMedia(id: assetID, with: analysis.replacement, offset: offset)

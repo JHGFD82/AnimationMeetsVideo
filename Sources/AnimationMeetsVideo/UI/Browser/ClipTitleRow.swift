@@ -36,8 +36,9 @@ final class ClipRowActions {
     var hover: (BrowserEntry, FilmstripLayout, CGPoint?) -> Void = { _, _, _ in }
 }
 
-/// A clip's title in the Clips tab: a scene's number, or an asset's name
-/// (renamed in place), with what it is doing under it. Only the drawing and
+/// A clip's title in the Clips tab: a scene's number in a badge laid over
+/// its thumbnail (`SceneBadge`), or an asset's name (renamed in place),
+/// with what it is doing under it. Only the drawing and
 /// the press: the tab puts its menu and what VoiceOver reads of the clip
 /// around it, in that order, since those follow the whole selection.
 /// Equatable, so it is drawn again only when the clip or whether it is
@@ -62,29 +63,23 @@ struct ClipTitleRow: View, Equatable {
     }
 
     var body: some View {
+        if let number = entry.sceneNumber {
+            // Laid over the scene's thumbnail, which takes the clicks.
+            SceneBadge(number: number, setByHand: entry.setByHand, isSelected: isSelected)
+                .allowsHitTesting(false)
+        } else {
+            assetTitle
+        }
+    }
+
+    private var assetTitle: some View {
         HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Design.Space.tight) {
-                    if let number = entry.sceneNumber {
-                        Text("Scene \(number)")
-                            .font(Design.Typeface.label)
-                            .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
-                            .lineLimit(1)
-                    } else {
-                        // A whole asset's name renames it, as in the Finder: a
-                        // click on it once it is selected.
-                        assetName
-                            .font(Design.Typeface.label)
-                            .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
-                    }
-                    if entry.setByHand {
-                        Image(systemName: "hand.point.up.left")
-                            .font(Design.Typeface.micro)
-                            .foregroundStyle(Design.textTertiary)
-                            .help("Boundary set by hand")
-                            .accessibilityLabel("set by hand")
-                    }
-                }
+                // A whole asset's name renames it, as in the Finder: a
+                // click on it once it is selected.
+                assetName
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
                 if case .asset = entry.id {
                     // Detection shows its progress across the strip instead.
                     AssetStatusLine(analysis: analysis, replacement: replacement, clip: entry.clip, stripShowsDetection: true)

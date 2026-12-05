@@ -143,8 +143,9 @@ before it moved) opens on Clips.
 
 ## Rules
 
-Faint engraved rules (the quiet `Groove` of the track area's layer
-separators; `BrowserRules.swift`) hold each tab's contents in place:
+Faint engraved rules (`Groove.Weight.rule`, a little deeper than the
+track area's layer separators; `BrowserRules.swift`) hold each tab's
+contents in place:
 
 - **Clips**, side by side: each row sits on a shelf run the well's full
   width, with a rule down between clips. A video's name has a rule over
@@ -194,18 +195,31 @@ Pro, so a long clip takes more rows rather than a wider panel.
 - **Side by side.** At **All**, each clip is its title over its one
   thumbnail, and clips sit side by side, as many to a row as fit the
   browser's width, 12 points apart across and down
-  (`ClipsTabModel.gridSpacing`), instead of one clip a row. A video's
-  scenes fill rows under its heading; the clips listed whole between
-  headings fill rows of their own. Titles are cut short to the
-  thumbnail's width. The arrow keys still move through clips in reading
-  order. Show in Clips Browser scrolls to the row holding the clip
-  (`ClipsTabModel.lineID`). At other steps each clip's filmstrip is a
-  row of its own, wrapping as above.
+  (`ClipsTabModel.gridSpacing`), instead of one clip a row. Clips differ
+  in width (see Thumbnail size), so a row takes them until the next
+  wouldn't fit. Each takes at least 56 points across
+  (`ClipsTabModel.minimumColumnWidth`), its thumbnail at its own shape
+  on the left, so the name and duration of footage shot upright still
+  read beside its thin picture. A video's scenes fill rows under its
+  heading; the clips listed whole between headings fill rows of their
+  own. Titles are cut short to that width. The arrow keys still move
+  through clips in reading order. Show in Clips Browser scrolls to the
+  row holding the clip (`ClipsTabModel.lineID`). At other steps each
+  clip's filmstrip is a row of its own, wrapping as above.
+- **Scenes** have no title line: a scene's number sits in a faded tab in
+  the top left corner of its first thumbnail (`SceneBadge`), with a hand
+  beside it when its start was set by hand. The heading over the scenes
+  already names the video, so "Scene" said nothing more. The tab doesn't
+  take clicks, which go to the thumbnail under it; to VoiceOver it is
+  still the scene, read as "Scene 3 of Skate.mov".
 - **Thumbnail size** (in the settings): small, medium and large heights.
-  Every thumbnail is 16:9, with the picture fitted inside on black: assets
-  don't record their picture size, and one shape keeps strips aligned.
+  Every thumbnail is that height and as wide as its footage's shape as
+  shown (`FootageAspects`, read once a file: pixels that aren't square
+  stretched, a turned track turned), held to 3:1 either way; sound, and
+  footage whose shape isn't read yet, is 16:9.
 - The **duration** sits in the bottom-left corner of the clip's first
-  thumbnail, in a shaded box, as a timecode at the clip's own frame rate.
+  thumbnail, in a shaded box, as a timecode at the clip's own frame rate,
+  the same size as a scene's number.
 - Scenes are found once for each change to what they come from (the
   asset's edits, the sensitivity, the scores) and remembered
   (`SceneCoverageCache`), not found again on every redraw.

@@ -170,7 +170,9 @@ struct ClipsTab: View {
         }
         let key = ClipsTabModel.LinesKey(
             snapshotRevision: memos.snapshot.revision, usedRevision: memos.used.revision,
-            width: width, interval: interval, thumbnailSize: thumbnailSize, collapsed: collapsed
+            width: width, interval: interval, thumbnailSize: thumbnailSize, collapsed: collapsed,
+            // Read here so a shape arriving redraws the list.
+            aspectsRevision: FootageAspects.shared.revision
         )
         return memos.lines.value(for: key) {
             ClipsTabModel.lines(
@@ -182,12 +184,16 @@ struct ClipsTab: View {
         }
     }
 
-    private var cellSize: CGSize {
-        CGSize(width: (thumbnailSize.height * 16 / 9).rounded(), height: thumbnailSize.height)
+    /// Every thumbnail the chosen height, and as wide as its footage's
+    /// shape: 16:9 for sound, and for footage whose shape isn't read yet.
+    private func cellSize(of entry: BrowserEntry) -> CGSize {
+        let aspects = FootageAspects.shared
+        let ratio = entry.clip.kind.hasPictures ? aspects.ratio(of: entry.clip.url) : nil
+        return ClipsTabModel.thumbnailSize(height: thumbnailSize.height, ratio: ratio)
     }
 
     private func layout(of entry: BrowserEntry) -> FilmstripLayout {
-        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize, width: width - Self.padding * 2)
+        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry), width: width - Self.padding * 2)
     }
 
     // MARK: - Body
@@ -437,8 +443,16 @@ struct ClipsTab: View {
                 .padding(.top, Design.Space.step)
                 .padding(.bottom, Design.Space.tight)
         case .strip(let entry, let layout, let row, let used):
-            stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
-                .padding(.bottom, FilmstripLayout.rowSpacing)
+            if line.startsEntry {
+                // A scene's first row, under its number where its title
+                // line would be.
+                badgedStrip(entry, layout: layout, used: used, picked: picked, snapshot: snapshot)
+                    .padding(.top, Design.Space.step)
+                    .padding(.bottom, FilmstripLayout.rowSpacing)
+            } else {
+                stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
+                    .padding(.bottom, FilmstripLayout.rowSpacing)
+            }
         case .grid(let cells):
             gridRow(cells, picked: picked, snapshot: snapshot)
         case .note(_, let note):
@@ -499,25 +513,43 @@ struct ClipsTab: View {
     // MARK: - Strips
 
     /// Clips side by side, each its title over its one thumbnail, the
-    /// title cut short to the thumbnail's width. The row's spacing is
-    /// inside each clip, so the rules between them run the row's height
-    /// down to its shelf.
+    /// title cut short to the thumbnail's width; a scene, its thumbnail
+    /// under its number. The row's spacing is inside each clip, so the
+    /// rules between them run the row's height down to its shelf.
     private func gridRow(_ cells: [ClipsTabModel.GridCell], picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
         let first = cells.first?.entry.id
         return HStack(alignment: .top, spacing: ClipsTabModel.gridSpacing) {
             ForEach(cells, id: \.entry.id) { cell in
                 VStack(alignment: .leading, spacing: Design.Space.tight) {
-                    title(cell.entry, isUsed: cell.isUsed, picked: picked, snapshot: snapshot)
-                        .lineLimit(1)
-                        .frame(width: cell.layout.cellSize.width, alignment: .leading)
-                    stripRow(cell.entry, layout: cell.layout, row: 0, used: cell.used, picked: picked, snapshot: snapshot)
+                    if cell.entry.sceneNumber != nil {
+                        badgedStrip(cell.entry, layout: cell.layout, used: cell.used, picked: picked, snapshot: snapshot)
+                    } else {
+                        title(cell.entry, isUsed: cell.isUsed, picked: picked, snapshot: snapshot)
+                            .lineLimit(1)
+                            .frame(width: cell.columnWidth, alignment: .leading)
+                        stripRow(cell.entry, layout: cell.layout, row: 0, used: cell.used, picked: picked, snapshot: snapshot)
+                    }
                 }
+                .frame(width: cell.columnWidth, alignment: .leading)
                 .padding(.top, Design.Space.step)
                 .padding(.bottom, ClipsTabModel.gridSpacing - Design.Space.step)
                 .browserCellRule(gap: ClipsTabModel.gridSpacing, shown: cell.entry.id != first)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A scene's first strip row with its number over its top left corner.
+    /// The number is the scene's title, so what VoiceOver reads of the
+    /// scene, as an asset's name is; the strip under it stays hidden.
+    private func badgedStrip(
+        _ entry: BrowserEntry, layout: FilmstripLayout, used: [SecondsSpan], picked: BrowserSelection<BrowserItemID>,
+        snapshot: Snapshot
+    ) -> some View {
+        stripRow(entry, layout: layout, row: 0, used: used, picked: picked, snapshot: snapshot)
+            .overlay(alignment: .topLeading) {
+                title(entry, isUsed: !used.isEmpty, picked: picked, snapshot: snapshot)
+            }
     }
 
     private func stripRow(
@@ -548,8 +580,8 @@ struct ClipsTab: View {
         let pieces = interaction.draggedPieces(entry: entry, layout: layout, at: point, snapshot: drawnSnapshot)
         guard let first = pieces.first, let clip = project.mediaClip(id: first.assetID) else { return nil }
         let image = BrowserDragImage.make(
-            picture: Self.dragPicture(of: clip, at: first.start, height: cellSize.height), symbol: "waveform",
-            tone: NSColor(Design.ClipTone.of(.media(clip), streams: .videoAndAudio).color), size: cellSize, count: pieces.count
+            picture: Self.dragPicture(of: clip, at: first.start, height: layout.cellSize.height), symbol: "waveform",
+            tone: NSColor(Design.ClipTone.of(.media(clip), streams: .videoAndAudio).color), size: layout.cellSize, count: pieces.count
         )
         return (MediaDragPayload.beginDrag(pieces).text, image)
     }

@@ -416,7 +416,7 @@ struct UISnapshots {
                     .frame(width: edgeX, height: 44)
                     .offset(y: rulerHeight + 60)
                 FrameGridOverlay(frameRate: 24, markers: markers, viewport: viewport, rulerHeight: rulerHeight, height: height)
-                BeatMarkerOverlay(markers: markers, viewport: viewport, rulerHeight: rulerHeight, height: height)
+                BeatMarkerOverlay(markers: markers, frameRate: 24, viewport: viewport, rulerHeight: rulerHeight, height: height)
             }
             .frame(width: width, height: height, alignment: .topLeading)
             .preferredColorScheme(.dark),
@@ -493,8 +493,18 @@ struct UISnapshots {
         for frame in [24, 48, 72] { scores[frame] = 200 }
         let track = ChangeScoreTrack(timescale: 24, times: (0..<96).map(Int64.init), scores: scores)
         let song = try SnapshotSupport.clickSong(named: "clips-tab-song")
+        // Shot on a phone held upright: stored 128×72, turned to stand
+        // 72×128, so its thumbnail is narrow.
+        let upright = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-upright-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: upright) }
+        try await writeMovie(to: upright, segments: [(150, 24)], transform: CGAffineTransform(rotationAngle: .pi / 2))
+        let phone = MediaClip(
+            name: "Phone.mov", kind: .video, url: upright, duration: CMTime(value: 1, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
         var project = EditingProject.empty
         project.addMedia(footage)
+        project.addMedia(phone)
         project.addMedia(song)
         _ = project.addPieces(
             [MediaPiece(assetID: footage.id, start: CMTime(value: 30, timescale: 24), end: CMTime(value: 54, timescale: 24))],

@@ -85,12 +85,16 @@ enum ClipsTabFixtures {
             case .note: "note"
             }
         }
-        let clip = ["title", "strip", "strip", "strip", "strip"]
+        // A scene's number sits on its strip, so it has no title line.
+        let scene = ["strip", "strip", "strip", "strip"]
         let songClip = ["title"] + Array(repeating: "strip", count: 7)
-        #expect(kinds == ["heading"] + clip + clip + songClip)
+        #expect(kinds == ["heading"] + scene + scene + songClip)
         #expect(Set(lines.map(\.id)).count == lines.count)
-        let firstTitle = try #require(snapshot.order.first)
-        #expect(lines[1].id == ClipsTabModel.Line.titleID(of: firstTitle))
+        // Show in Clips Browser goes to a scene's first strip row.
+        let firstScene = try #require(snapshot.order.first)
+        #expect(ClipsTabModel.lineID(of: firstScene, in: lines) == lines[1].id)
+        #expect(lines[1].startsEntry)
+        #expect(!lines[2].startsEntry)
     }
 
     /// In filmstrips a rule parts each clip from the one before, but never
@@ -103,12 +107,13 @@ enum ClipsTabFixtures {
             FilmstripLayout(duration: $0.seconds, interval: .oneSecond, cellSize: CGSize(width: 96, height: 54), width: 300)
         }
         let rules = ClipsTabModel.rules(of: lines)
-        let titles = lines.filter { if case .title = $0 { true } else { false } }.map(\.id)
-        #expect(titles.count == 3)
+        // The two scenes' first strip rows and the song's title.
+        let starts = lines.filter(\.startsEntry).map(\.id)
+        #expect(starts.count == 3)
         #expect(rules[lines[0].id] == nil)
-        #expect(rules[titles[0]] == nil)
-        #expect(rules[titles[1]] == .above)
-        #expect(rules[titles[2]] == .above)
+        #expect(rules[starts[0]] == nil)
+        #expect(rules[starts[1]] == .above)
+        #expect(rules[starts[2]] == .above)
         #expect(rules.count == 2)
     }
 
@@ -208,18 +213,57 @@ enum ClipsTabFixtures {
         #expect(notes == [gappy.id])
     }
 
+    /// Every thumbnail the same height, as wide as its footage's shape,
+    /// 16:9 until that is known, and held to 3:1 either way.
+    @Test func thumbnailsFollowTheFootagesShape() {
+        #expect(ClipsTabModel.thumbnailSize(height: 54, ratio: nil) == CGSize(width: 96, height: 54))
+        #expect(ClipsTabModel.thumbnailSize(height: 54, ratio: 4.0 / 3) == CGSize(width: 72, height: 54))
+        #expect(ClipsTabModel.thumbnailSize(height: 54, ratio: 9.0 / 16) == CGSize(width: 30, height: 54))
+        #expect(ClipsTabModel.thumbnailSize(height: 54, ratio: 10) == CGSize(width: 162, height: 54))
+    }
+
+    /// Clips of different shapes side by side: a row takes them until the
+    /// next wouldn't fit.
+    @Test func clipsOfDifferentWidthsFillEachRow() {
+        let clips = (0..<4).map { F.clip("Clip \($0)") }
+        let widths: [UUID: CGFloat] = [clips[0].id: 96, clips[1].id: 30, clips[2].id: 160, clips[3].id: 72]
+        let snapshot = F.snapshot(clips)
+        // 96 + 12 + 30 + 12 + 160 = 310 > 300: the third starts a row.
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:], gridWidth: 300) { entry in
+            FilmstripLayout(duration: entry.seconds, interval: .all, cellSize: CGSize(width: widths[entry.clip.id] ?? 96, height: 54), width: 300)
+        }
+        let rows = lines.compactMap { line -> [UUID]? in
+            if case .grid(let cells) = line { return cells.map(\.entry.clip.id) }
+            return nil
+        }
+        let expected = [[clips[0].id, clips[1].id], [clips[2].id, clips[3].id]]
+        #expect(rows == expected)
+    }
+
+    /// A clip's title says whether the timelines use its stretch; a
+    /// scene, titled by the number on its strip, says it by what of its
+    /// strip is used.
     @Test func aTitleSaysWhetherTheTimelinesUseItsStretch() {
         let video = F.clip("Video")
-        let snapshot = F.snapshot([video], found: [video.id: F.coverage(cuts: [0, 10], end: 20)])
-        let used = [video.id: [CMTimeRange(start: F.s(12), end: F.s(14))]]
+        let whole = F.clip("Whole")
+        let snapshot = F.snapshot([video, whole], scored: [video.id], found: [video.id: F.coverage(cuts: [0, 10], end: 20)])
+        let used = [
+            video.id: [CMTimeRange(start: F.s(12), end: F.s(14))],
+            whole.id: [CMTimeRange(start: F.s(1), end: F.s(2))],
+        ]
         let lines = ClipsTabModel.lines(snapshot: snapshot, used: used) {
             FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
         }
-        let titles = lines.compactMap { line -> Bool? in
+        let scenesUsed = lines.compactMap { line -> Bool? in
+            if line.startsEntry, case .strip(_, _, _, let spans) = line { return !spans.isEmpty }
+            return nil
+        }
+        let titlesUsed = lines.compactMap { line -> Bool? in
             if case .title(_, let isUsed) = line { return isUsed }
             return nil
         }
-        #expect(titles == [false, true])
+        #expect(scenesUsed == [false, true])
+        #expect(titlesUsed == [true])
     }
 
     // MARK: - Scenes

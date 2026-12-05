@@ -27,3 +27,17 @@ import Testing
         #expect(abs(earlier - 26 * frame) < 1e-9)
     }
 }
+
+@Suite struct BeatTickShapeTests {
+    @Test func aBeatOnAFrameKeepsItsLine() {
+        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: nil) == .line(x: 40))
+        // Under a point away: no room for a triangle.
+        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 40.6) == .line(x: 40))
+    }
+
+    @Test func aBeatBetweenFramesLeansToTheNearest() {
+        // Its nearest frame after it, then before it.
+        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 46) == .triangle(beatX: 40, frameX: 46))
+        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 32) == .triangle(beatX: 40, frameX: 32))
+    }
+}

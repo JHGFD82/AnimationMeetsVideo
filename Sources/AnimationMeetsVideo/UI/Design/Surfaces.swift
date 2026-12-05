@@ -127,10 +127,45 @@ extension Design {
 struct Groove: View {
     enum Axis { case horizontal, vertical }
 
-    var axis: Axis = .horizontal
-    /// Layer separators inside the track area are quieter than the grooves
-    /// between whole panels.
-    var subtle = false
+    /// How deep the cut is.
+    enum Weight {
+        /// Between whole panels.
+        case full
+        /// Between things inside a panel, held apart rather than walled
+        /// off: the browser's rows and cells (`browserShelf`).
+        case rule
+        /// Between the track area's layers, which sit under clips that
+        /// carry their own edges.
+        case subtle
+
+        var dark: Double {
+            switch self {
+            case .full: 1
+            case .rule: 0.85
+            case .subtle: 0.6
+            }
+        }
+
+        var light: Double {
+            switch self {
+            case .full: 0.06
+            case .rule: 0.05
+            case .subtle: 0.03
+            }
+        }
+    }
+
+    var axis: Axis
+    var weight: Weight
+
+    init(axis: Axis = .horizontal, subtle: Bool = false) {
+        self.init(axis: axis, weight: subtle ? .subtle : .full)
+    }
+
+    init(axis: Axis = .horizontal, weight: Weight) {
+        self.axis = axis
+        self.weight = weight
+    }
 
     var body: some View {
         lines.decorative()
@@ -138,8 +173,8 @@ struct Groove: View {
 
     @ViewBuilder
     private var lines: some View {
-        let dark = Design.hairline.opacity(subtle ? 0.6 : 1)
-        let light = Color.white.opacity(subtle ? 0.03 : 0.06)
+        let dark = Design.hairline.opacity(weight.dark)
+        let light = Color.white.opacity(weight.light)
         switch axis {
         case .horizontal:
             VStack(spacing: 0) {

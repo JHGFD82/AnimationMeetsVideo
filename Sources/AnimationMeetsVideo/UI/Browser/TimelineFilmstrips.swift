@@ -94,7 +94,7 @@ struct TimelineFilmstrips: View {
                             // before, as in the Clips tab's filmstrips.
                             .overlay(alignment: .top) {
                                 if timeline.id != order.first {
-                                    Groove(subtle: true).padding(.horizontal, -Self.padding)
+                                    Groove(weight: .rule).padding(.horizontal, -Self.padding)
                                 }
                             }
                     case .strip(let timeline, let layout, let row, let used):
