@@ -409,29 +409,29 @@ extension CompositionExporter {
         options: DrawingOptions?,
         background: [Double]? = nil,
         mattes: MatteMapSet = MatteMapSet()
-    ) -> AVMutableVideoComposition? {
+    ) -> AVVideoComposition? {
         guard hasPictures else { return nil }
 
-        let videoComposition = AVMutableVideoComposition()
-        videoComposition.renderSize = renderSize
-        videoComposition.frameDuration = frameDuration(for: frameRate)
-        // The viewer draws SDR timelines in 8 bits, which decodes cheaper.
-        videoComposition.customVideoCompositorClass = forPreview && colorSpace == .rec709
-            ? SDRLayeredCompositor.self : LayeredCompositor.self
         // Every frame is in the timeline's colors, so the export is tagged
         // as them, not as its first source (F153).
         let tags = colorSpace.tags
-        videoComposition.colorPrimaries = tags.primaries as String
-        videoComposition.colorTransferFunction = tags.transfer as String
-        videoComposition.colorYCbCrMatrix = tags.matrix as String
-        videoComposition.instructions = plan.map { planned in
-            LayeredInstruction(
-                timeRange: planned.range, clips: planned.clips, passthrough: planned.passthrough ?? kCMPersistentTrackID_Invalid,
-                renderSize: renderSize, colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options,
-                background: forPreview ? background : nil, decodedOnly: planned.decodedOnly, mattes: mattes
-            )
-        }
-        return videoComposition
+        let configuration = AVVideoComposition.Configuration(
+            colorPrimaries: tags.primaries as String,
+            colorTransferFunction: tags.transfer as String,
+            colorYCbCrMatrix: tags.matrix as String,
+            // The viewer draws SDR timelines in 8 bits, which decodes cheaper.
+            customVideoCompositorClass: forPreview && colorSpace == .rec709 ? SDRLayeredCompositor.self : LayeredCompositor.self,
+            frameDuration: frameDuration(for: frameRate),
+            instructions: plan.map { planned in
+                LayeredInstruction(
+                    timeRange: planned.range, clips: planned.clips, passthrough: planned.passthrough ?? kCMPersistentTrackID_Invalid,
+                    renderSize: renderSize, colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options,
+                    background: forPreview ? background : nil, decodedOnly: planned.decodedOnly, mattes: mattes
+                )
+            },
+            renderSize: renderSize
+        )
+        return AVVideoComposition(configuration: configuration)
     }
 
     static func frameDuration(for frameRate: Double) -> CMTime {

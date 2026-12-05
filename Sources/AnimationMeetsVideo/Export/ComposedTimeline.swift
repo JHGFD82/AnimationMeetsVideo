@@ -7,7 +7,7 @@ import CoreMedia
 /// Not mutated once built, so it can be handed to a background render.
 struct ComposedTimeline: @unchecked Sendable {
     var composition: AVMutableComposition
-    var videoComposition: AVMutableVideoComposition?
+    var videoComposition: AVVideoComposition?
     /// The timeline split where what is drawn changes, in order.
     var segments: [RenderSegment] = []
     /// Keys of the segments drawn from the render cache.
@@ -16,7 +16,7 @@ struct ComposedTimeline: @unchecked Sendable {
     var audioTracks: [ComposedAudioTrack] = []
     /// When `cachedKeys` isn't empty, the video composition drawing every
     /// stretch from its clips instead of its render.
-    var unrenderedVideoComposition: AVMutableVideoComposition?
+    var unrenderedVideoComposition: AVVideoComposition?
 
     /// A mix that plays each audio track at its layers' volumes, read from
     /// `curves` as it plays, and measures the result into `meter`: through
@@ -37,12 +37,12 @@ struct ComposedTimeline: @unchecked Sendable {
     /// with new values. Both video compositions are copied; this one is
     /// left as it is.
     func capturing(into capture: SourceCapture) -> ComposedTimeline {
-        func copy(_ videoComposition: AVMutableVideoComposition?) -> AVMutableVideoComposition? {
-            guard let copy = videoComposition?.mutableCopy() as? AVMutableVideoComposition else { return videoComposition }
-            copy.instructions = copy.instructions.map { instruction in
-                (instruction as? LayeredInstruction).map { $0.drawing($0.clips, capture: capture) } ?? instruction
+        func copy(_ videoComposition: AVVideoComposition?) -> AVVideoComposition? {
+            videoComposition?.changing { configuration in
+                configuration.instructions = configuration.instructions.map { instruction in
+                    (instruction as? LayeredInstruction).map { $0.drawing($0.clips, capture: capture) } ?? instruction
+                }
             }
-            return copy
         }
         var result = self
         result.videoComposition = copy(videoComposition)
@@ -77,15 +77,12 @@ struct ComposedTimeline: @unchecked Sendable {
     func videoComposition(scaledBy scale: Double, withoutRenders: Bool = false) -> AVVideoComposition? {
         guard hasPictures else { return nil }
         let videoComposition = withoutRenders ? unrenderedVideoComposition ?? videoComposition : videoComposition
-        guard let videoComposition, scale != 1,
-              let scaled = videoComposition.mutableCopy() as? AVMutableVideoComposition
-        else {
-            return videoComposition
-        }
+        guard let videoComposition, scale != 1 else { return videoComposition }
         // Even sizes, which every pixel format accepts.
         func even(_ value: CGFloat) -> CGFloat { max(2, (value * scale / 2).rounded() * 2) }
-        scaled.renderSize = CGSize(width: even(videoComposition.renderSize.width), height: even(videoComposition.renderSize.height))
-        return scaled
+        return videoComposition.changing { configuration in
+            configuration.renderSize = CGSize(width: even(configuration.renderSize.width), height: even(configuration.renderSize.height))
+        }
     }
 }
 

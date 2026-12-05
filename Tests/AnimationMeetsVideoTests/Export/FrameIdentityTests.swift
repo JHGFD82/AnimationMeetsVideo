@@ -381,8 +381,9 @@ struct FrameIdentityTests {
             videoTracks: try await composed.composition.loadTracks(withMediaType: .video),
             videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         )
-        if sdrExport { composed.videoComposition?.customVideoCompositorClass = SDRLayeredCompositor.self }
-        output.videoComposition = composed.videoComposition
+        output.videoComposition = sdrExport
+            ? composed.videoComposition?.changing { $0.customVideoCompositorClass = SDRLayeredCompositor.self }
+            : composed.videoComposition
         reader.add(output)
         #expect(reader.startReading())
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])

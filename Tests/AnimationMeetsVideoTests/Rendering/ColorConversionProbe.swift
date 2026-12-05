@@ -170,24 +170,27 @@ struct ColorConversionProbe {
         // the timeline's colors. AVFoundation doesn't conform the sources a
         // custom compositor draws: the values were the same, only frames
         // passed through were tagged the timeline's, wrongly (F153).
-        if ProcessInfo.processInfo.environment["COLOR_CONFORM"] != nil, let video = composed.videoComposition {
+        var videoComposition = composed.videoComposition
+        if ProcessInfo.processInfo.environment["COLOR_CONFORM"] != nil, let video = videoComposition {
             let timeline = try #require(project.timeline(id: t))
-            switch timeline.colorSpace {
-            case .rec709:
-                video.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
-                video.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
-                video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
-            case .rec2020PQ:
-                video.colorPrimaries = AVVideoColorPrimaries_ITU_R_2020
-                video.colorTransferFunction = AVVideoTransferFunction_SMPTE_ST_2084_PQ
-                video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_2020
-            case .rec2020HLG:
-                video.colorPrimaries = AVVideoColorPrimaries_ITU_R_2020
-                video.colorTransferFunction = AVVideoTransferFunction_ITU_R_2100_HLG
-                video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_2020
+            videoComposition = video.changing { video in
+                switch timeline.colorSpace {
+                case .rec709:
+                    video.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+                    video.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+                    video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+                case .rec2020PQ:
+                    video.colorPrimaries = AVVideoColorPrimaries_ITU_R_2020
+                    video.colorTransferFunction = AVVideoTransferFunction_SMPTE_ST_2084_PQ
+                    video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_2020
+                case .rec2020HLG:
+                    video.colorPrimaries = AVVideoColorPrimaries_ITU_R_2020
+                    video.colorTransferFunction = AVVideoTransferFunction_ITU_R_2100_HLG
+                    video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_2020
+                }
             }
         }
-        output.videoComposition = composed.videoComposition
+        output.videoComposition = videoComposition
         reader.add(output)
         reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 24))
         #expect(reader.startReading())

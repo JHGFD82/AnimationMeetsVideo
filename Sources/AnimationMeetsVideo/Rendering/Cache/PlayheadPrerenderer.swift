@@ -35,17 +35,18 @@ final class PlayheadPrerenderer {
         cancel()
         let instructions = videoComposition.instructions.compactMap { $0 as? LayeredInstruction }
         guard let pictures = instructions.first?.options?.pictures,
-              let times = Self.frames(around: time, of: videoComposition, ahead: aheadSeconds, behind: behindSeconds),
-              let copy = videoComposition.mutableCopy() as? AVMutableVideoComposition
+              let times = Self.frames(around: time, of: videoComposition, ahead: aheadSeconds, behind: behindSeconds)
         else { return }
         // Only the stretches with something to keep, drawn keeping it all.
         let worth = times.filter { time in instructions.contains { $0.timeRange.containsTime(time) && $0.hasPicturesWorthKeeping } }
         guard !worth.isEmpty else { return }
-        copy.instructions = copy.instructions.map { instruction in
-            (instruction as? LayeredInstruction).map { $0.drawing($0.clips, keeping: .all) } ?? instruction
+        let copy = videoComposition.changing { configuration in
+            configuration.instructions = configuration.instructions.map { instruction in
+                (instruction as? LayeredInstruction).map { $0.drawing($0.clips, keeping: .all) } ?? instruction
+            }
         }
         let settle = settleSeconds
-        let handed = HandedOver(value: (composition, copy as AVVideoComposition))
+        let handed = HandedOver(value: (composition, copy))
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(settle))
             guard !Task.isCancelled, Self.machineIsFree else { return }

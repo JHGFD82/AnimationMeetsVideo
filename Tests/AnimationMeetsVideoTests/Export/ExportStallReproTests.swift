@@ -95,11 +95,14 @@ struct ExportStallReproTests {
     /// export builds it.
     static func read(_ project: EditingProject, movie: URL, number: Int, stall: Double) async throws -> Outcome {
         if FrameIdentityTests.freshAssets { await MediaTrackCache.shared.forget(MediaFile.readableURL(for: movie)) }
-        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
-        if FrameIdentityTests.sdrExport { composed.videoComposition?.customVideoCompositorClass = SDRLayeredCompositor.self }
+        var composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        if FrameIdentityTests.sdrExport {
+            composed.videoComposition = composed.videoComposition?.changing { $0.customVideoCompositorClass = SDRLayeredCompositor.self }
+        }
         if let videoComposition = composed.videoComposition {
+            var configuration = videoComposition.configuration
             if drawsEveryFrame {
-                videoComposition.instructions = videoComposition.instructions.map { instruction in
+                configuration.instructions = configuration.instructions.map { instruction in
                     guard let layered = instruction as? LayeredInstruction else { return instruction }
                     return LayeredInstruction(
                         timeRange: layered.timeRange, clips: layered.clips, passthrough: kCMPersistentTrackID_Invalid,
@@ -110,9 +113,9 @@ struct ExportStallReproTests {
                 }
             }
             func exact(_ time: CMTime) -> String { "\(time.value)/\(time.timescale)" }
-            if let layout, let first = videoComposition.instructions.first as? LayeredInstruction,
+            if let layout, let first = configuration.instructions.first as? LayeredInstruction,
                let track = composed.composition.tracks(withMediaType: .video).first {
-                let frame = videoComposition.frameDuration
+                let frame = configuration.frameDuration
                 let grid = CompositionExporter.instructionTimescale(for: frame)
                 let frames = Int((composed.composition.duration.seconds / frame.seconds).rounded(.down))
                 let frameEnd = CMTimeMultiply(frame, multiplier: Int32(frames))
@@ -138,7 +141,7 @@ struct ExportStallReproTests {
                     // The last whole frame and the tail after it drawn, the
                     // rest passed through.
                     let boundary = onGrid(CMTimeSubtract(frameEnd, frame))
-                    videoComposition.instructions = [
+                    configuration.instructions = [
                         instruction(from: .zero, to: boundary, passthrough: first.passthroughTrackID),
                         instruction(from: boundary, to: onGrid(composed.composition.duration, up: true), passthrough: kCMPersistentTrackID_Invalid),
                     ]
@@ -151,7 +154,7 @@ struct ExportStallReproTests {
                     where segment.isEmpty || segment.timeMapping.target.start >= frameEnd {
                         track.removeTimeRange(segment.timeMapping.target)
                     }
-                    videoComposition.instructions = [
+                    configuration.instructions = [
                         instruction(from: .zero, to: onGrid(composed.composition.duration, up: true), passthrough: first.passthroughTrackID),
                     ]
                 case "on-frame":
@@ -161,7 +164,7 @@ struct ExportStallReproTests {
                     for segment in track.segments.reversed() where segment.timeMapping.target.start >= frameEnd {
                         track.removeTimeRange(segment.timeMapping.target)
                     }
-                    videoComposition.instructions = [
+                    configuration.instructions = [
                         instruction(from: .zero, to: onGrid(composed.composition.duration, up: true), passthrough: first.passthroughTrackID),
                     ]
                 default:
@@ -169,16 +172,17 @@ struct ExportStallReproTests {
                 }
             }
             if number == 0 {
-                let instructions = videoComposition.instructions
+                let instructions = configuration.instructions
                 let drawn = instructions.filter { $0.passthroughTrackID == kCMPersistentTrackID_Invalid }
                 let ranges = instructions.prefix(8).map {
                     "\($0.passthroughTrackID == kCMPersistentTrackID_Invalid ? "drawn" : "passed") \(exact($0.timeRange.start))+\(exact($0.timeRange.duration))"
                 }
                 log("""
                     export composition: \(instructions.count) instructions, \(instructions.count - drawn.count) passed through: \
-                    \(ranges.joined(separator: ", ")); composition \(exact(composed.composition.duration)), frame \(exact(videoComposition.frameDuration))
+                    \(ranges.joined(separator: ", ")); composition \(exact(composed.composition.duration)), frame \(exact(configuration.frameDuration))
                     """)
             }
+            composed.videoComposition = AVVideoComposition(configuration: configuration)
         }
         let tracks = try await composed.composition.loadTracks(withMediaType: .video)
         let reader = try AVAssetReader(asset: composed.composition)

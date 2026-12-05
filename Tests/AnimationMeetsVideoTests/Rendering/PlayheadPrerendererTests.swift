@@ -8,12 +8,13 @@ import Testing
 /// (`PlayheadPrerenderer`) into the viewer's `ClipPictureCache`.
 @MainActor @Suite struct PlayheadPrerendererTests {
     @Test func itDrawsAheadOfThePlayheadFirstThenBehindWithinTheTimeline() {
-        let videoComposition = AVMutableVideoComposition()
-        videoComposition.frameDuration = CMTime(value: 1, timescale: 24)
-        videoComposition.instructions = [LayeredInstruction(
-            timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), clips: [],
-            renderSize: CGSize(width: 16, height: 8), colorSpace: .rec709
-        )]
+        let videoComposition = AVVideoComposition(configuration: AVVideoComposition.Configuration(
+            frameDuration: CMTime(value: 1, timescale: 24),
+            instructions: [LayeredInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), clips: [],
+                renderSize: CGSize(width: 16, height: 8), colorSpace: .rec709
+            )]
+        ))
         let frames = PlayheadPrerenderer.frames(around: CMTime(value: 1, timescale: 2), of: videoComposition, ahead: 0.25, behind: 0.125)
         #expect(frames?.map(\.value) == [12, 13, 14, 15, 16, 17, 18, 11, 10, 9])
         // Not past the end, nor before the start.
