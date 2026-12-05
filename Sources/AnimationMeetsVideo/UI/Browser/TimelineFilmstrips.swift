@@ -89,6 +89,14 @@ struct TimelineFilmstrips: View {
                             )
                             .padding(.top, Design.Space.step)
                             .padding(.bottom, Design.Space.tight)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            // A rule parts each timeline from the one
+                            // before, as in the Clips tab's filmstrips.
+                            .overlay(alignment: .top) {
+                                if timeline.id != order.first {
+                                    Groove(subtle: true).padding(.horizontal, -Self.padding)
+                                }
+                            }
                     case .strip(let timeline, let layout, let row, let used):
                         strip(timeline, preview: previews[timeline.id], layout: layout, row: row, used: used)
                             .overlay { dropLight(timeline) }

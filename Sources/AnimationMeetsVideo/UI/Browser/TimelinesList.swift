@@ -396,6 +396,10 @@ struct TimelinesList: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
         .selectedRow(isSelected)
+        // Each row on a shelf, run the list's full width whatever its
+        // depth, so nested timelines read as rows of one table.
+        .padding(.bottom, Design.Space.close / 2)
+        .browserShelf(.bottom, bleed: Design.Space.step)
         .overlay {
             if dropHovered.lights(timeline.id) {
                 RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)

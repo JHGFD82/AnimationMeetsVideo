@@ -125,6 +125,8 @@ struct ClipsTab: View {
     }
 
     private static let padding: CGFloat = 10
+    /// The list's padding either side, which its rules run out across.
+    static var sidePadding: CGFloat { padding }
     /// Live resizing changes the width a point at a time; the strips are
     /// laid out again only once it has changed by this much.
     private static let widthStep: CGFloat = 4
@@ -195,31 +197,14 @@ struct ClipsTab: View {
         let order = snapshot.order
         let picked = interaction.picked
         let _ = pointRowActions()
+        let lines = lines(snapshot)
+        let rules = ClipsTabModel.rules(of: lines)
         ScrollViewReader { scroller in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(lines(snapshot)) { line in
-                        switch line {
-                        case .heading(let clip, let count):
-                            heading(clip, sceneCount: count)
-                                .padding(.top, Design.Space.group)
-                        case .title(let entry, let isUsed):
-                            title(entry, isUsed: isUsed, picked: picked, snapshot: snapshot)
-                                .padding(.top, Design.Space.step)
-                                .padding(.bottom, Design.Space.tight)
-                        case .strip(let entry, let layout, let row, let used):
-                            stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
-                                .padding(.bottom, FilmstripLayout.rowSpacing)
-                        case .grid(let cells):
-                            gridRow(cells, picked: picked, snapshot: snapshot)
-                                .padding(.top, Design.Space.step)
-                                .padding(.bottom, ClipsTabModel.gridSpacing - Design.Space.step)
-                        case .note(_, let note):
-                            Text(note)
-                                .font(Design.Typeface.label)
-                                .foregroundStyle(Design.statusWarning)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                    ForEach(lines) { line in
+                        lineView(line, picked: picked, snapshot: snapshot)
+                            .ruled(rules[line.id])
                     }
                     if let imports {
                         ImportingClips(imports: imports)
@@ -440,6 +425,30 @@ struct ClipsTab: View {
         )
     }
 
+    /// One line of the list, with the room around it.
+    @ViewBuilder
+    private func lineView(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
+        switch line {
+        case .heading(let clip, let count):
+            heading(clip, sceneCount: count)
+                .padding(.top, Design.Space.group)
+        case .title(let entry, let isUsed):
+            title(entry, isUsed: isUsed, picked: picked, snapshot: snapshot)
+                .padding(.top, Design.Space.step)
+                .padding(.bottom, Design.Space.tight)
+        case .strip(let entry, let layout, let row, let used):
+            stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
+                .padding(.bottom, FilmstripLayout.rowSpacing)
+        case .grid(let cells):
+            gridRow(cells, picked: picked, snapshot: snapshot)
+        case .note(_, let note):
+            Text(note)
+                .font(Design.Typeface.label)
+                .foregroundStyle(Design.statusWarning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     /// A video's name over its scenes: not a clip itself, but where the
     /// video's own menu is.
     private func heading(_ clip: MediaClip, sceneCount: Int) -> some View {
@@ -490,9 +499,12 @@ struct ClipsTab: View {
     // MARK: - Strips
 
     /// Clips side by side, each its title over its one thumbnail, the
-    /// title cut short to the thumbnail's width.
+    /// title cut short to the thumbnail's width. The row's spacing is
+    /// inside each clip, so the rules between them run the row's height
+    /// down to its shelf.
     private func gridRow(_ cells: [ClipsTabModel.GridCell], picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
-        HStack(alignment: .top, spacing: ClipsTabModel.gridSpacing) {
+        let first = cells.first?.entry.id
+        return HStack(alignment: .top, spacing: ClipsTabModel.gridSpacing) {
             ForEach(cells, id: \.entry.id) { cell in
                 VStack(alignment: .leading, spacing: Design.Space.tight) {
                     title(cell.entry, isUsed: cell.isUsed, picked: picked, snapshot: snapshot)
@@ -500,6 +512,9 @@ struct ClipsTab: View {
                         .frame(width: cell.layout.cellSize.width, alignment: .leading)
                     stripRow(cell.entry, layout: cell.layout, row: 0, used: cell.used, picked: picked, snapshot: snapshot)
                 }
+                .padding(.top, Design.Space.step)
+                .padding(.bottom, ClipsTabModel.gridSpacing - Design.Space.step)
+                .browserCellRule(gap: ClipsTabModel.gridSpacing, shown: cell.entry.id != first)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -765,5 +780,18 @@ struct ClipsTab: View {
             for cut in cuts { edits.removeCut(cut) }
         }
         interaction.picked.clear()
+    }
+}
+
+private extension View {
+    /// The line's rule, run out across the list's side padding to the
+    /// well's edges.
+    @ViewBuilder
+    func ruled(_ rule: ClipsTabModel.Rule?) -> some View {
+        switch rule {
+        case .above: browserShelf(.top, bleed: ClipsTab.sidePadding)
+        case .below: browserShelf(.bottom, bleed: ClipsTab.sidePadding)
+        case nil: self
+        }
     }
 }

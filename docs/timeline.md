@@ -246,6 +246,21 @@ Beat markers (see [beat-detection.md](beat-detection.md)) are grouped in
 the same spirit: once they would be closer than 10 points, only every 2nd,
 4th, 8th… beat is drawn.
 
+### Frame grid
+
+Zoomed in far enough to tell frames apart, faint lines run down through
+the areas on every frame (`FrameGridOverlay`, under the beat lines). They
+fade in between 6 and 16 points a frame rather than appearing at once,
+and lines on whole seconds are a little stronger than the rest.
+
+A cut goes on a frame, so a beat that falls between two frames can't be
+cut on exactly. For each such beat a faint wash in the beat colour runs
+from the beat to the frame nearest it, and that frame's line is drawn in
+the beat colour: it shows which way, and by how much, a cut lined up on
+the beat would sit off it, so one can choose that frame or the one on the
+beat's other side. A beat within a thousandth of a frame of one has no
+wash. Only the beats drawn at the zoom get one.
+
 ## Playhead
 
 The playhead is a yellow line through the track area with a yellow tab at

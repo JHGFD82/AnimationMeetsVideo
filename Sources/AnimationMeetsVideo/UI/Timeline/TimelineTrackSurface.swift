@@ -263,8 +263,8 @@ struct TimelineSectionLane: View {
     }
 }
 
-/// What is drawn over every area: the beat markers, the playhead and the
-/// skim line.
+/// What is drawn over every area: the frame grid, the beat markers, the
+/// playhead and the skim line.
 struct TimelineTrackOverlay: View {
     let parent: TimelineView
     let width: CGFloat
@@ -274,6 +274,10 @@ struct TimelineTrackOverlay: View {
         let model = parent.viewportModel
         let viewport = parent.viewport(width: width)
         ZStack(alignment: .topLeading) {
+            FrameGridOverlay(
+                frameRate: parent.timeline.frameRate, markers: parent.beatMarkers, viewport: viewport,
+                rulerHeight: parent.rulerHeight, height: height
+            )
             if !parent.beatMarkers.isEmpty {
                 BeatMarkerOverlay(markers: parent.beatMarkers, viewport: viewport, rulerHeight: parent.rulerHeight, height: height)
             }

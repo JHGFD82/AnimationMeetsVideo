@@ -98,6 +98,11 @@ enum ClipsTabModel {
 
         static func titleID(of item: BrowserItemID) -> LineID { .title(item) }
 
+        var isHeading: Bool {
+            if case .heading = self { return true }
+            return false
+        }
+
         /// Whether the line shows `item`'s title.
         func showsTitle(of item: BrowserItemID) -> Bool {
             switch self {
@@ -116,6 +121,34 @@ enum ClipsTabModel {
 
     /// Space between clips side by side, across and down.
     static let gridSpacing: CGFloat = 12
+
+    /// Which edge of a line carries a rule (`browserShelf`).
+    enum Rule: Equatable { case above, below }
+
+    /// The rules between the list's lines, by line: each row of clips side
+    /// by side sits on a shelf; a video's name has one over it, parting its
+    /// scenes from what comes before; and in filmstrips, a rule parts one
+    /// clip from the next. Never one between a video's name and its first
+    /// scene, which belong together, nor two on the same seam, nor one
+    /// over the first line, which the well's own shading tops.
+    static func rules(of lines: [Line]) -> [LineID: Rule] {
+        var rules: [LineID: Rule] = [:]
+        for (index, line) in lines.enumerated() {
+            let previous = index > 0 ? lines[index - 1] : nil
+            let next = index + 1 < lines.count ? lines[index + 1] : nil
+            switch line {
+            case .heading:
+                if previous != nil { rules[line.id] = .above }
+            case .title:
+                if let previous, !previous.isHeading { rules[line.id] = .above }
+            case .grid:
+                if next?.isHeading != true { rules[line.id] = .below }
+            case .strip, .note:
+                break
+            }
+        }
+        return rules
+    }
 
     // MARK: - Entries
 
