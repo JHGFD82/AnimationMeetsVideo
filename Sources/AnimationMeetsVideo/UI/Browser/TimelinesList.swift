@@ -60,6 +60,8 @@ struct TimelinesList: View {
     @State private var picked = BrowserSelection<UUID>()
     /// The timeline whose name is being edited in its row.
     @State private var renamingID: UUID?
+    /// A press on a row, which the tree's own click leaves alone.
+    @State private var rowPress = PressClaim()
     @FocusState private var focused: Bool
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
     /// Find All's panel; absent where there is no editor (previews, tests).
@@ -246,6 +248,15 @@ struct TimelinesList: View {
             }
         }
         .browserListStyle()
+        // Clicking off the timelines, below them included, picks nothing,
+        // as in the filmstrips and the Clips tab. The tap hears clicks on
+        // the rows too, which they have already acted on.
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard !rowPress.isClaimed else { return }
+            focused = true
+            picked.clear()
+        }
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -417,6 +428,7 @@ struct TimelinesList: View {
         // gesture for the single click waits to rule out a double-click,
         // and quick clicks were lost (see `onMouseDown`).
         .onMouseDown { clicks in
+            rowPress.claim()
             focused = true
             let keys = NSApp.currentEvent?.modifierFlags ?? []
             if keys.contains(.command) {

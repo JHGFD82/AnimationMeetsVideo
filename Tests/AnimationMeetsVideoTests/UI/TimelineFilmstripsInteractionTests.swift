@@ -24,6 +24,8 @@ struct TimelineFilmstripsInteractionTests {
         let project: EditingProject
         let skim: BrowserSkim
         let onOpen: (UUID) -> Void
+        /// What is picked, after each change.
+        var onPicked: (BrowserSelection<UUID>) -> Void = { _ in }
         @State var picked = BrowserSelection<UUID>()
         @State var renamingID: UUID?
         @State var dropHovered: Set<TimelineDropPart> = []
@@ -37,6 +39,7 @@ struct TimelineFilmstripsInteractionTests {
                 menu: { _ in AnyView(EmptyView()) }
             )
             .environment(skim)
+            .onChange(of: picked, initial: true) { _, picked in onPicked(picked) }
         }
     }
 
@@ -86,6 +89,63 @@ struct TimelineFilmstripsInteractionTests {
         strip.mouseMoved(with: try event(.mouseMoved, at: 20, over: strip, in: harness))
         try await harness.settle()
         #expect(skim.isActive)
+    }
+
+    /// The strip's frame in the harness's top-left coordinates.
+    private func stripFrame(in harness: EventHarness) throws -> CGRect {
+        let strip = try stripView(in: harness)
+        let rect = strip.convert(strip.bounds, to: nil)
+        return CGRect(x: rect.minX, y: harness.window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// A harness over the Main timeline whose picks land in `picks`.
+    private func pickingHarness(_ project: EditingProject, skim: BrowserSkim, picks: Picks) async throws -> EventHarness {
+        let harness = EventHarness(
+            Host(project: project, skim: skim, onOpen: { _ in }, onPicked: { picks.value = $0 }), size: Self.size
+        )
+        try await harness.settle()
+        return harness
+    }
+
+    /// What is picked now, and how many items each change left picked, to
+    /// tell a click never heard from one undone.
+    @MainActor final class Picks {
+        var value = BrowserSelection<UUID>() { didSet { counts.append(value.items.count) } }
+        var counts: [Int] = []
+    }
+
+    // A click selects the whole timeline and it stays selected: the list's
+    // own tap, which picks nothing for a click off the timelines, took the
+    // same click and dropped it again.
+    @Test func aClickOnAStripSelectsTheTimelineAndKeepsIt() async throws {
+        let project = project()
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let picks = Picks()
+        let harness = try await pickingHarness(project, skim: skim, picks: picks)
+        let strip = try stripFrame(in: harness)
+
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await harness.settle(400)
+        #expect(picks.value.items == [project.rootTimelineID], "picked counts \(picks.counts); \(harness.delivered)")
+        #expect(picks.value.range == nil)
+    }
+
+    @Test func aDragAcrossAStripPicksARangeThatStays() async throws {
+        let project = project()
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let picks = Picks()
+        let harness = try await pickingHarness(project, skim: skim, picks: picks)
+        let strip = try stripFrame(in: harness)
+
+        let from = CGPoint(x: strip.minX + 10, y: strip.midY), to = CGPoint(x: strip.minX + 60, y: strip.midY)
+        try await harness.press(at: from, dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(400)
+        let range = try #require(picks.value.range)
+        #expect(range.item == project.rootTimelineID)
+        #expect(range.end > range.start)
     }
 }
 }

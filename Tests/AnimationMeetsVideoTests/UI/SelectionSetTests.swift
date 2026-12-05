@@ -37,6 +37,21 @@ import Testing
         #expect(record.keys(at: 30 + 10 * PressRecord.heardWithin) == .command)
     }
 
+    /// Each press gets the next number, and only a press counts, so a click
+    /// a list hears is told by its press from the one a row took
+    /// (`PressClaim`), however late the list hears it.
+    @Test func eachPressIsCountedOnce() {
+        var record = PressRecord()
+        #expect(record.presses == 0)
+        record.note(.leftMouseDown, flags: [], at: 1)
+        record.note(.leftMouseUp, flags: [], at: 1.1)
+        #expect(record.presses == 1)
+        record.note(.leftMouseDown, flags: .command, at: 2)
+        #expect(record.presses == 2)
+        record.note(.leftMouseUp, flags: [], at: 2.1)
+        #expect(record.presses == 2)
+    }
+
     @Test func aPlainClickPicksOneAlone() {
         var picked = SelectionSet<String>(["a", "c"])
         picked.click("d", .only, in: order)

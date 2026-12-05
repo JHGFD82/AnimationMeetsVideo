@@ -1,0 +1,95 @@
+import AppKit
+import CoreMedia
+import SwiftUI
+import Testing
+@testable import AnimationMeetsVideo
+
+extension EventSuites {
+/// The Clips tab picked from with real events (see `EventHarness`; run
+/// with `UI_EVENTS=1`). What is picked is read through `onPicked`, since
+/// the tab keeps its selection to itself.
+@MainActor
+@Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
+struct ClipsTabEventTests {
+    private static let size = CGSize(width: 320, height: 420)
+
+    /// What was picked last, and how many items each pick left picked, to
+    /// tell a click never heard from one undone.
+    final class Picks {
+        var value = BrowserSelection<BrowserItemID>() { didSet { counts.append(value.items.count) } }
+        var counts: [Int] = []
+    }
+
+    /// One four-second video clip. Its file isn't there, which the tab
+    /// lists all the same, with no pictures.
+    private func project() -> (EditingProject, MediaClip) {
+        let clip = MediaClip(
+            name: "Picked.mov", kind: .video, url: URL(filePath: "/nonexistent/amv-picked.mov"),
+            duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        var project = EditingProject.empty
+        project.addMedia(clip)
+        return (project, clip)
+    }
+
+    private func harness(_ project: EditingProject, picks: Picks) async throws -> EventHarness {
+        let access = ProjectAccess()
+        access.value = project
+        let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-events"))
+        defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
+        defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
+        let tab = ClipsTab(
+            access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {},
+            onPicked: { picks.value = $0 }
+        )
+        .defaultAppStorage(defaults)
+        let harness = EventHarness(tab, size: Self.size)
+        try await harness.settle(300)
+        return harness
+    }
+
+    /// The clip's strip, in the harness's top-left coordinates.
+    private func stripFrame(in harness: EventHarness) throws -> CGRect {
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let root = try #require(harness.window.contentView)
+        let strip = try #require(all(root).first { $0 is FilmstripMouseView.MouseView })
+        let rect = strip.convert(strip.bounds, to: nil)
+        return CGRect(x: rect.minX, y: harness.window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// Past the wait a single click has while a double-click is still
+    /// possible, with room for the redraw.
+    private var pastDoubleClick: Int { Int(NSEvent.doubleClickInterval * 1000) + 300 }
+
+    // A click picks the whole clip, and it stays picked: the list's own
+    // click, for picking nothing off the clips, heard the same click once
+    // it was clear it wasn't a double-click, and dropped the clip again.
+    @Test func aClickOnAStripSelectsTheClipAndKeepsIt() async throws {
+        let (project, clip) = project()
+        let picks = Picks()
+        let harness = try await harness(project, picks: picks)
+        let strip = try stripFrame(in: harness)
+
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await harness.settle(pastDoubleClick)
+        #expect(picks.value.items == [.asset(clip.id)], "picked counts \(picks.counts); \(harness.delivered)")
+        #expect(picks.value.range == nil)
+    }
+
+    @Test func aDragAcrossAStripPicksARangeThatStays() async throws {
+        let (project, clip) = project()
+        let picks = Picks()
+        let harness = try await harness(project, picks: picks)
+        let strip = try stripFrame(in: harness)
+
+        let from = CGPoint(x: strip.minX + 10, y: strip.midY), to = CGPoint(x: strip.minX + 60, y: strip.midY)
+        try await harness.press(at: from, dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(pastDoubleClick)
+        let range = try #require(picks.value.range, "picked counts \(picks.counts)")
+        #expect(range.item == .asset(clip.id))
+        #expect(range.end > range.start)
+    }
+}
+}

@@ -34,6 +34,32 @@ enum ClickKeys {
     static var current: NSEvent.ModifierFlags {
         record.keys(at: ProcessInfo.processInfo.systemUptime)
     }
+
+    /// Which left press is the latest, counted from the first noted: for
+    /// telling whether a click being heard began with a press something
+    /// else took (`PressClaim`).
+    static var pressNumber: Int { record.presses }
+}
+
+/// The press something in a list took itself, as a clip's strip or title
+/// does, so the list's own click, which picks nothing for a click off its
+/// items, leaves it alone.
+///
+/// A tap on a list hears every click inside it, even one an AppKit view in
+/// a row handled (`FilmstripMouseView`), and a tap that waits to rule out
+/// a double-click is heard well after the row has acted: a click on a
+/// clip picked it, and the list then dropped it again. The press is told
+/// apart by its number (`ClickKeys.pressNumber`), not by time, so a slow
+/// or busy Mac can't mistake one for another.
+@MainActor
+final class PressClaim {
+    private var claimed: Int?
+
+    /// Takes the press going down now.
+    func claim() { claimed = ClickKeys.pressNumber }
+
+    /// Whether the latest press was taken.
+    var isClaimed: Bool { claimed == ClickKeys.pressNumber }
 }
 
 /// The last left press's keys, and whether its click is still being
@@ -47,6 +73,8 @@ struct PressRecord {
 
     private var pressed: NSEvent.ModifierFlags = []
     private var isDown = false
+    /// How many left presses were noted.
+    private(set) var presses = 0
     /// When the button last came up, in seconds.
     private var releasedAt: TimeInterval = -.infinity
 
@@ -56,6 +84,7 @@ struct PressRecord {
         case .leftMouseDown:
             pressed = flags.intersection(.deviceIndependentFlagsMask)
             isDown = true
+            presses += 1
         case .leftMouseUp:
             isDown = false
             releasedAt = now

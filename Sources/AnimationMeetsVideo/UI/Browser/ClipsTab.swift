@@ -71,6 +71,9 @@ struct ClipsTab: View {
     @Binding var revealing: MediaPiece?
     /// Opens the import dialog, from a double-click off the clips.
     let onImport: () -> Void
+    /// Told what is picked each time the person picks something, for the
+    /// event tests, which can't see the tab's own state.
+    var onPicked: ((BrowserSelection<BrowserItemID>) -> Void)? = nil
 
     @AppStorage(Preferences.thumbnailInterval) private var interval = ThumbnailInterval.all
     @AppStorage(Preferences.thumbnailSize) private var thumbnailSize = ThumbnailSize.medium
@@ -89,6 +92,8 @@ struct ClipsTab: View {
     @State private var coverageCache = SceneCoverageCache()
     @State private var memos = Memos()
     @State private var rowActions = ClipRowActions()
+    /// A press on a clip, which the list's own clicks leave alone.
+    @State private var clipPress = PressClaim()
     /// The asset whose name is being edited, in its title or heading.
     @State private var renamingAsset: UUID?
     /// Videos whose scenes are hidden under their heading's triangle,
@@ -230,11 +235,15 @@ struct ClipsTab: View {
                 .padding(.horizontal, Self.padding)
                 .padding(.bottom, Design.Space.group)
                 // Clicking off the clips, below them included, picks nothing;
-                // a double-click there imports media.
+                // a double-click there imports media. These taps hear clicks
+                // on the clips too, which the clips have already acted on.
                 .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2, perform: onImport)
+                .onTapGesture(count: 2) {
+                    if !clipPress.isClaimed { onImport() }
+                }
                 .onTapGesture {
+                    guard !clipPress.isClaimed else { return }
                     focused = true
                     interaction.picked.clear()
                 }
@@ -307,6 +316,7 @@ struct ClipsTab: View {
             splitter?.follow(focus, selecting: focus.map { ClipsTabModel.sceneIDs(ids, of: $0.assetID) } ?? [])
             let spans = interaction.picked.rangeSpans
             viewMemory?.updateBrowser { $0.clipRanges = spans }
+            onPicked?(interaction.picked)
         }
         .removalConfirmation($pendingRemoval, finder: finder)
         .sheet(item: $sensitivityTarget) { target in
@@ -334,6 +344,7 @@ struct ClipsTab: View {
         rowActions.perform = { action, entry in perform(action, on: entry) }
         rowActions.isRenaming = { renamingAsset == $0 }
         rowActions.pressBegan = { entry, layout, point, flags in
+            clipPress.claim()
             focused = true
             return interaction.pressBegan(entry: entry, layout: layout, point: point, flags: flags)
         }
@@ -353,6 +364,7 @@ struct ClipsTab: View {
         case .select:
             interaction.picked.click(entry.id)
         case .mouseDown:
+            clipPress.claim()
             focused = true
             interaction.click(entry.id, flags: NSApp.currentEvent?.modifierFlags ?? [], order: drawnSnapshot.order)
         case .addToTimeline:

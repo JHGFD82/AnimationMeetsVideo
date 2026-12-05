@@ -42,6 +42,9 @@ struct TimelineFilmstrips: View {
     @AppStorage(Preferences.thumbnailSize) private var thumbnailSize = ThumbnailSize.medium
     @FocusState private var focused: Bool
     @State private var width: CGFloat = 300
+    @State private var height: CGFloat = 0
+    /// A press on a timeline, which the list's own click leaves alone.
+    @State private var timelinePress = PressClaim()
     /// A range being dragged out: its timeline, and the end that stays.
     @State private var rangeDrag: (timelineID: UUID, anchor: Double)?
     /// The timeline the keyboard last moved to or clicked.
@@ -110,14 +113,20 @@ struct TimelineFilmstrips: View {
             .padding(.horizontal, Self.padding)
             .padding(.bottom, Design.Space.group)
             // Clicking off the timelines, below them included, picks nothing.
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            // The tap hears clicks on the timelines too, which they have
+            // already acted on.
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
             .contentShape(Rectangle())
             .onTapGesture {
+                guard !timelinePress.isClaimed else { return }
                 focused = true
                 picked.clear()
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            width = $0.width
+            height = $0.height
+        }
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -211,6 +220,7 @@ struct TimelineFilmstrips: View {
         // gesture would otherwise take the mouse first.
         .onDrag { TimelinesList.dragItem(from: timeline.id, picked: picked, order: order, in: project) }
         .onMouseDown { clicks in
+            timelinePress.claim()
             focused = true
             cursor = timeline.id
             let keys = NSApp.currentEvent?.modifierFlags ?? []
@@ -342,6 +352,7 @@ struct TimelineFilmstrips: View {
     /// Whether a press tracks a range once it moves: on a handle, or off
     /// what is selected (with Option, anywhere), as in the Clips tab.
     private func pressBegan(_ timeline: Timeline, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags) -> Bool {
+        timelinePress.claim()
         focused = true
         if let fixed = picked.handle(of: timeline.id, at: point, in: layout) {
             rangeDrag = (timeline.id, fixed)
