@@ -115,7 +115,7 @@ struct BrowserPanel: View {
         }
         // Files from the Finder. The app's own drags are URLs too, but
         // never file URLs.
-        .dropDestination(for: URL.self) { urls, _ in importDropped(urls) }
+        .dropDestination(for: URL.self) { (urls, _) -> Bool in importDropped(urls) }
         .messageAlert("Import Failed", message: $importError)
         .focusedSceneValue(\.importMedia, FileMenuAction(run: importMedia))
     }

@@ -51,7 +51,7 @@ struct ProjectSettingsView: View {
 
             SheetSection("ProRes copies") {
                 SheetNote(Self.copiesNote)
-                if let packageURL {
+                if packageURL != nil {
                     SheetRow("On disk", alignment: .center) {
                         Text(copiesBytes == 0 ? "None" : ByteCountFormatter.string(fromByteCount: copiesBytes, countStyle: .file))
                             .foregroundStyle(Design.textSecondary)

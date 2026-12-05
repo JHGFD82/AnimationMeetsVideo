@@ -52,14 +52,14 @@ struct GeneratorsList: View {
 
     /// The narrowest a tile goes, and the room between tiles, which the
     /// rule between them runs down.
-    static let minimumTileWidth: CGFloat = 84
-    static let tileSpacing: CGFloat = 8
+    nonisolated static let minimumTileWidth: CGFloat = 84
+    nonisolated static let tileSpacing: CGFloat = 8
 
     @State private var width: CGFloat = 0
 
     /// As many tiles to a row as fit `width`, the grid's own padding
     /// taken off.
-    static func columnCount(width: CGFloat) -> Int {
+    nonisolated static func columnCount(width: CGFloat) -> Int {
         let room = width - 2 * Design.Space.group
         return max(1, Int((room + tileSpacing) / (minimumTileWidth + tileSpacing)))
     }

@@ -385,7 +385,7 @@ private struct Picture {
     @Test func opaqueInsideAndClearOutside() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        try await masked(&fixture)
+        _ = try await masked(&fixture)
         let composed = try await fixture.build()
         #expect(try await level(64, 36, of: composed) > 240)
         #expect(try await level(46, 18, of: composed) > 240)
@@ -396,7 +396,7 @@ private struct Picture {
     @Test func halfAtTheEdgeOfItsFeather() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        try await masked(&fixture, set(.maskFeather, [16]))
+        _ = try await masked(&fixture, set(.maskFeather, [16]))
         let composed = try await fixture.build()
         // The edge is at x = 44; the ramp centered on it.
         let edge = try await grayLevel(of: composed, at: second, x: 44 / 128, y: 36.5 / 72)
@@ -410,14 +410,14 @@ private struct Picture {
     @Test func expandGrowsAndShrinks() async throws {
         var grown = try DrawingFixture()
         defer { grown.cleanUp() }
-        try await masked(&grown, set(.maskExpand, [8]))
+        _ = try await masked(&grown, set(.maskExpand, [8]))
         var composed = try await grown.build()
         #expect(try await level(39, 36, of: composed) > 240)
         #expect(try await level(33, 36, of: composed) < 10)
 
         var shrunk = try DrawingFixture()
         defer { shrunk.cleanUp() }
-        try await masked(&shrunk, set(.maskExpand, [-8]))
+        _ = try await masked(&shrunk, set(.maskExpand, [-8]))
         composed = try await shrunk.build()
         #expect(try await level(48, 36, of: composed) < 10)
         #expect(try await level(54, 36, of: composed) > 240)
@@ -426,7 +426,7 @@ private struct Picture {
     @Test func keepOutsideCutsTheInside() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        try await masked(&fixture) { $0.changeControl(.maskKeep) { $0.choice = MaskKeep.outside.rawValue } }
+        _ = try await masked(&fixture) { $0.changeControl(.maskKeep) { $0.choice = MaskKeep.outside.rawValue } }
         let composed = try await fixture.build()
         #expect(try await level(64, 36, of: composed) < 10)
         #expect(try await level(20, 36, of: composed) > 240)
@@ -435,13 +435,13 @@ private struct Picture {
     @Test func amountZeroAndAnOpenPathCutNothing() async throws {
         var none = try DrawingFixture()
         defer { none.cleanUp() }
-        try await masked(&none, set(.amount, [0]))
+        _ = try await masked(&none, set(.amount, [0]))
         var composed = try await none.build()
         #expect(try await level(20, 36, of: composed) > 240)
 
         var open = try DrawingFixture()
         defer { open.cleanUp() }
-        try await masked(&open) { $0.changeControl(.path) { $0.closed = false } }
+        _ = try await masked(&open) { $0.changeControl(.path) { $0.closed = false } }
         composed = try await open.build()
         #expect(try await level(20, 36, of: composed) > 240)
     }
@@ -451,7 +451,7 @@ private struct Picture {
         defer { fixture.cleanUp() }
         // A gray clip below, then the masked white one above it.
         try await fixture.addClip(luma: 128)
-        try await masked(&fixture)
+        _ = try await masked(&fixture)
         let composed = try await fixture.build()
         #expect(try await level(64, 36, of: composed) > 240)
         let below = try await level(20, 36, of: composed)
@@ -466,7 +466,7 @@ private struct Picture {
         }
         var below = try DrawingFixture()
         defer { below.cleanUp() }
-        try await masked(&below, after: [moved(by: 30)])
+        _ = try await masked(&below, after: [moved(by: 30)])
         var composed = try await below.build()
         // The box moved with the picture, to 74 to 114.
         #expect(try await level(100, 36, of: composed) > 240)
@@ -474,7 +474,7 @@ private struct Picture {
 
         var above = try DrawingFixture()
         defer { above.cleanUp() }
-        try await masked(&above, before: [moved(by: 30)])
+        _ = try await masked(&above, before: [moved(by: 30)])
         composed = try await above.build()
         // The picture moved under a box that stayed put.
         #expect(try await level(60, 36, of: composed) > 240)

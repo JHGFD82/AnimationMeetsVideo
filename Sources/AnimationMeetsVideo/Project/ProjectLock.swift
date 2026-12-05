@@ -70,7 +70,7 @@ final class ProjectLock {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         let found = buffer.withUnsafeMutableBytes { fcntl(descriptor, F_GETPATH, $0.baseAddress!) }
         guard found != -1 else { return nil }
-        let path = String(cString: buffer)
+        let path = buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
         // The path given is the file's, unless another took its place.
         var there = stat()
         guard stat(path, &there) == 0, there.st_dev == held.st_dev, there.st_ino == held.st_ino else { return nil }

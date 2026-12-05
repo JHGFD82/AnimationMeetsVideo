@@ -141,7 +141,7 @@ struct KeyframeDesignerCardTests {
             let elsewhere = f.project.clipAndLayer(other, in: timelineID)?.clip
             let designed = f.project.clipAndLayer(f.key.clipID, in: timelineID)?.clip
 
-            f.press { cancels ? f.hud.discardDesignerChanges() : f.hud.closeDesigner() }
+            f.press { _ = cancels ? f.hud.discardDesignerChanges() : f.hud.closeDesigner() }
             #expect(f.project.clipAndLayer(other, in: timelineID)?.clip == elsewhere)
             #expect(f.hud.isDesignerChanged == false)
             if !cancels {

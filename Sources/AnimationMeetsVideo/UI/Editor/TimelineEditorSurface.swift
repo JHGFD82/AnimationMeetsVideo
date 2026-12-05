@@ -449,7 +449,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .onAppear {
             let selection = $selection
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
-            effectsState.drawWithPen = { [weak canvas, weak effectsState, weak projectState, timelineID] clipID, effectID in
+            effectsState.drawWithPen = { [weak canvas = canvas, weak effectsState = effectsState, weak projectState = projectState, timelineID] clipID, effectID in
                 guard let effect = projectState?.value.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: effectID) else { return }
                 effectsState?.select(effect: effectID)
                 canvas?.drawWithPen(effectID, kind: effect.kind, onClip: clipID)

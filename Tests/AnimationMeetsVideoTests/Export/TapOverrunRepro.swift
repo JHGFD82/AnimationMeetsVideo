@@ -125,7 +125,8 @@ struct TapOverrunRepro {
         sysctlbyname("hw.model", nil, &size, nil, 0)
         var model = [CChar](repeating: 0, count: max(1, size))
         sysctlbyname("hw.model", &model, &size, nil, 0)
-        return "\(ProcessInfo.processInfo.operatingSystemVersionString), \(String(cString: model)), "
+        let name = model.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+        return "\(ProcessInfo.processInfo.operatingSystemVersionString), \(name), "
             + "\(ProcessInfo.processInfo.activeProcessorCount) cores"
     }
 
@@ -153,7 +154,8 @@ struct TapOverrunRepro {
         let mix = AVMutableAudioMix()
         mix.inputParameters = try zip(composition.tracks, taps).map { track, tap in
             let parameters = AVMutableAudioMixInputParameters(track: track)
-            parameters.audioTapProcessor = try #require(makeTap(tap))
+            let processor = try #require(makeTap(tap))
+            parameters.audioTapProcessor = processor
             return parameters
         }
         let reader = try AVAssetReader(asset: composition)

@@ -245,7 +245,7 @@ enum WaveformDrawing {
             }
         }
         let shades = 32
-        var areas = [CGMutablePath](repeating: CGMutablePath(), count: shades + 1).map { _ in CGMutablePath() }
+        let areas = [CGMutablePath](repeating: CGMutablePath(), count: shades + 1).map { _ in CGMutablePath() }
         for column in 0..<columns {
             let grid = newest - (columns - 1 - column) * stride
             let levels = audio.measured(sound, grid: grid, channel: channel, settings: settings) {

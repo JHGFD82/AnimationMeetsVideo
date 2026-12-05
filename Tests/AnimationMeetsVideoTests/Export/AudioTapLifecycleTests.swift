@@ -310,7 +310,7 @@ struct AudioTapLifecycleTests {
         tap.prepare { Probe("one", in: Tally()) }
         tap.process { _ in }
         #expect(counts.snapshot.slowProcesses == 0)
-        tap.process { _ in usleep(120_000) }
+        tap.process { _ in _ = usleep(120_000) }
         let snapshot = counts.snapshot
         #expect(snapshot.slowProcesses == 1)
         #expect(snapshot.processTimes.reduce(0, +) == 2)
