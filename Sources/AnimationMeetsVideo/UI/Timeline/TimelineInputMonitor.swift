@@ -39,6 +39,7 @@ struct TimelineInputMonitor: NSViewRepresentable {
         view.onScroll = onScroll
         view.onMagnifyEnded = onMagnifyEnded
         view.onHover = onHover
+        view.isInDraftCard = context.environment.isInDraftCard
         return view
     }
 
@@ -47,13 +48,18 @@ struct TimelineInputMonitor: NSViewRepresentable {
         view.onScroll = onScroll
         view.onMagnifyEnded = onMagnifyEnded
         view.onHover = onHover
+        view.isInDraftCard = context.environment.isInDraftCard
     }
 
     static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
         view.stopMonitoring()
     }
 
-    final class MonitorView: NSView {
+    final class MonitorView: NSView, DraftCardMember {
+        /// In a draft card (Beat Match's waveform, the motion designer's
+        /// lanes), where the card's own scrolling and pinching are this
+        /// view's; elsewhere, the block keeps them from it.
+        var isInDraftCard = false
         var onMagnify: ((CGFloat, PinchAxis, CGFloat, CGPoint) -> Void)?
         var onScroll: ((CGFloat, CGFloat, NSEvent.ModifierFlags, CGFloat, ScrollInputPhase) -> Bool)?
         var onMagnifyEnded: (() -> Void)?

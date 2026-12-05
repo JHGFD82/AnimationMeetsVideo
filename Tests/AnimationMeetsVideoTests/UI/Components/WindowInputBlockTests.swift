@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -61,6 +62,35 @@ struct WindowInputBlockTests {
         #expect(WindowInputBlock.blocks(.mouseMoved, at: onCard, for: editor))
         #expect(block.contains(onCard))
         #expect(!block.contains(aboveCard))
+    }
+
+    /// The scroll and pinch monitor that Beat Match's waveform and the
+    /// motion designer's lanes zoom and pan with keeps the card's events
+    /// when it is drawn in the card, as `DraftCardStage` marks it.
+    @Test func aScrollMonitorInTheCardKeepsItsScrolling() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        let monitor = TimelineInputMonitor(onMagnify: { _, _, _, _ in }, onScroll: { _, _, _, _, _ in true })
+            .environment(\.isInDraftCard, true)
+        let host = NSHostingView(rootView: monitor)
+        host.frame = Self.card
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let view = try #require(Self.monitorView(in: host))
+        let block = block(window)
+        defer { block.end() }
+
+        let scrollBlocked = WindowInputBlock.blocks(.scrollWheel, at: onCard, for: view)
+        let pinchBlocked = WindowInputBlock.blocks(.magnify, at: onCard, for: view)
+        #expect(!scrollBlocked)
+        #expect(!pinchBlocked)
+    }
+
+    private static func monitorView(in view: NSView) -> TimelineInputMonitor.MonitorView? {
+        if let found = view as? TimelineInputMonitor.MonitorView { return found }
+        for subview in view.subviews {
+            if let found = monitorView(in: subview) { return found }
+        }
+        return nil
     }
 
     @Test func nothingIsKeptOnceItEnds() {
