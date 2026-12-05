@@ -77,9 +77,13 @@ final class WaveformAudio: @unchecked Sendable {
     /// in one or two channels.
     private static func decode(_ url: URL) -> Samples? {
         let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .audio).first else { return nil }
-        let sourceChannels = track.formatDescriptions.first
-            .flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0 as! CMAudioFormatDescription)?.pointee.mChannelsPerFrame } ?? 1
+        let loaded = SampleReading.waiting { () async throws -> (AVAssetTrack, [CMFormatDescription])? in
+            guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return nil }
+            return (track, try await track.load(.formatDescriptions))
+        }
+        guard let (track, formats) = loaded ?? nil else { return nil }
+        let sourceChannels = formats.first
+            .flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame } ?? 1
         let channelCount = sourceChannels >= 2 ? 2 : 1
         guard let reader = try? AVAssetReader(asset: asset) else { return nil }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [

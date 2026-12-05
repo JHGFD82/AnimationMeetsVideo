@@ -87,7 +87,7 @@ enum RetimedScrubSound {
             return plain
         }
         for (entry, segments) in work {
-            guard let track = copy.tracks.first(where: { $0.trackID == entry.track.trackID }) as? AVMutableCompositionTrack,
+            guard let track = copy.tracks.first(where: { $0.trackID == entry.track.trackID }),
                   let rendered = copy.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
             else { return fail("no track in the copy") }
             // The rendered sound goes on a track of its own, mixed through
@@ -113,9 +113,10 @@ enum RetimedScrubSound {
                 }
                 let asset = AVURLAsset(url: url)
                 assets.append(asset)
-                // The file's own track, loaded on this thread, which is
+                // The file's own track, waited for on this thread, which is
                 // the scrubber's own queue.
-                guard let fileTrack = asset.tracks(withMediaType: .audio).first else { return fail("its file has no sound") }
+                guard let fileTrack = SampleReading.waiting(for: { try await asset.loadTracks(withMediaType: .audio).first }) ?? nil
+                else { return fail("its file has no sound") }
                 let range = CMTimeRange(start: time(from), end: time(to))
                 let frames = CMTime(value: CMTimeValue(sound.frameLength), timescale: CMTimeScale(rate))
                 // Emptied where it is rendered, its times unchanged.
@@ -151,9 +152,11 @@ enum RetimedScrubSound {
         if let own = entry.sources.first(where: { $0.plays(segment) }) { return (own.asset, own.track) }
         guard let url = segment.sourceURL else { return nil }
         let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks.first(where: { $0.trackID == segment.sourceTrackID }) else { return nil }
+        let trackID = segment.sourceTrackID
+        guard let track = SampleReading.waiting(for: { try await asset.loadTrack(withTrackID: trackID) }) ?? nil else { return nil }
         return (asset, track)
     }
+
 
     /// `segment`'s sound in the timeline from `from` to `to`, stereo at
     /// `rate`, rendered at the segment's speed: by resampling for

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Runs blocking media reads away from Swift's cooperative thread pool.
 ///
@@ -34,6 +35,25 @@ enum SampleReading {
         } onCancel: {
             flag.set()
         }
+    }
+
+    /// `load`'s result, or nil if it throws, waited for on this thread:
+    /// for synchronous code that needs an asset's tracks or properties,
+    /// whose synchronous getters are deprecated. Only off Swift's
+    /// cooperative pool, on a dispatch queue or thread of the caller's
+    /// own: a thread of the pool waiting here holds the pool from the load
+    /// it waits on. The result is handed over to this thread, to be used
+    /// on it alone.
+    static func waiting<T>(for load: @escaping @Sendable () async throws -> T) -> T? {
+        let done = DispatchSemaphore(value: 0)
+        let result = OSAllocatedUnfairLock(initialState: HandedOver<T?>(value: nil))
+        Task.detached {
+            let loaded = HandedOver(value: try? await load())
+            result.withLock { $0 = loaded }
+            done.signal()
+        }
+        done.wait()
+        return result.withLock { $0 }.value
     }
 }
 

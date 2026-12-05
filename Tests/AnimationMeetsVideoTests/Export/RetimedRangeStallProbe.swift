@@ -46,7 +46,7 @@ struct RetimedRangeStallProbe {
         let project = try await ExportReachTests.project(ExportReachTests.Case(name: label, sounds: [sound], heard: []), in: directory)
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
         let curves = MixCurves(MixCurves.of(project))
-        let segments = composed.audioTracks.flatMap { $0.track.segments }.map { segment in
+        let segments = composed.audioTracks.flatMap { ($0.track as? AVCompositionTrack)?.segments ?? [] }.map { segment in
             let target = segment.timeMapping.target
             return String(format: "%@%.4f–%.4f", segment.isEmpty ? "empty " : "", target.start.seconds, CMTimeRangeGetEnd(target).seconds)
         }
@@ -148,7 +148,9 @@ struct RetimedRangeStallProbe {
 
     private static func read(_ asset: AVAsset, mix: AVAudioMix?, from: Double, to: Double) -> Double {
         guard let reader = try? AVAssetReader(asset: asset) else { return -1 }
-        let output = AVAssetReaderAudioMixOutput(audioTracks: asset.tracks(withMediaType: .audio), audioSettings: [
+        let handed = HandedOver(value: asset)
+        let tracks = SampleReading.waiting { try await handed.value.loadTracks(withMediaType: .audio) } ?? []
+        let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
             AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
         ])
