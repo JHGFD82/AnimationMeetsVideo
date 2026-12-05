@@ -160,8 +160,14 @@ struct RulerTicks: Equatable {
 /// `minimumSpacing`: confirmed beats show only downbeats, then every 2nd,
 /// 4th… measure, and detected beats, which have no measures, every 2nd,
 /// 4th… beat.
+///
+/// A beat between two frames has a triangle for its tick: upright on the
+/// beat, its slope running down to a point on the frame nearest it, so it
+/// leans the way a cut on the beat would go (`tickShape`). A beat on a
+/// frame, or nearer one than a point, keeps its straight tick.
 struct BeatMarkerOverlay: View {
     let markers: [BeatMarker]
+    let frameRate: Double
     let viewport: TimelineViewport
     let rulerHeight: CGFloat
     let height: CGFloat
@@ -207,34 +213,63 @@ struct BeatMarkerOverlay: View {
         return Swift.stride(from: 0, to: beats.count, by: stride).map { beats[$0] }
     }
 
+    /// What a beat's tick is drawn as.
+    enum TickShape: Equatable {
+        /// Straight up from the ruler's foot at `x`.
+        case line(x: CGFloat)
+        /// Upright at `beatX`, its slope down to its point at `frameX`.
+        case triangle(beatX: CGFloat, frameX: CGFloat)
+    }
+
+    /// The tick for a beat at `beatX` whose nearest frame is at `frameX`
+    /// (nil when the beat is on one): a triangle once the frame is a point
+    /// or more away, narrower than that being only a thicker line.
+    nonisolated static func tickShape(beatX: CGFloat, frameX: CGFloat?) -> TickShape {
+        guard let frameX, abs(frameX - beatX) >= 1 else { return .line(x: beatX) }
+        return .triangle(beatX: beatX, frameX: frameX)
+    }
+
     var body: some View {
         let visible = viewport.visibleSeconds
         let drawn = Self.drawnMarkers(markers, pixelsPerSecond: viewport.pixelsPerSecond)
         let first = drawn.lowerBound(of: visible.lowerBound - 1) { $0.time.seconds }
         let last = drawn.lowerBound(of: visible.upperBound + 1) { $0.time.seconds }
+        let frameSeconds = Timeline.frameDuration(for: frameRate).seconds
         Canvas { context, _ in
             var ticks = Path(), downbeatTicks = Path(), detectedTicks = Path()
             var lines = Path(), downbeatLines = Path(), detectedLines = Path()
+            var wedges = Path(), detectedWedges = Path()
             for marker in drawn[first..<max(first, last)] {
-                let x = viewport.x(atSeconds: marker.time.seconds)
-                let tickLength: CGFloat = marker.isDownbeat ? 14 : 9
-                func add(tick: inout Path, line: inout Path) {
-                    tick.move(to: CGPoint(x: x, y: rulerHeight - tickLength))
+                let seconds = marker.time.seconds
+                let x = viewport.x(atSeconds: seconds)
+                let frameX = FrameGridOverlay.nearestFrame(toSeconds: seconds, frameSeconds: frameSeconds)
+                    .map { viewport.x(atSeconds: $0) }
+                let top = rulerHeight - (marker.isDownbeat ? 14 : 9)
+                func add(tick: inout Path, line: inout Path, wedge: inout Path) {
+                    tick.move(to: CGPoint(x: x, y: top))
                     tick.addLine(to: CGPoint(x: x, y: rulerHeight))
+                    if case .triangle(let beatX, let frameX) = Self.tickShape(beatX: x, frameX: frameX) {
+                        wedge.move(to: CGPoint(x: beatX, y: top))
+                        wedge.addLine(to: CGPoint(x: beatX, y: rulerHeight))
+                        wedge.addLine(to: CGPoint(x: frameX, y: rulerHeight))
+                        wedge.closeSubpath()
+                    }
                     line.move(to: CGPoint(x: x, y: rulerHeight))
                     line.addLine(to: CGPoint(x: x, y: height))
                 }
                 if !marker.isConfirmed {
-                    add(tick: &detectedTicks, line: &detectedLines)
+                    add(tick: &detectedTicks, line: &detectedLines, wedge: &detectedWedges)
                 } else if marker.isDownbeat {
-                    add(tick: &downbeatTicks, line: &downbeatLines)
+                    add(tick: &downbeatTicks, line: &downbeatLines, wedge: &wedges)
                 } else {
-                    add(tick: &ticks, line: &lines)
+                    add(tick: &ticks, line: &lines, wedge: &wedges)
                 }
             }
             context.stroke(detectedLines, with: .color(Design.beat.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            context.fill(detectedWedges, with: .color(Design.beat.opacity(0.4)))
             context.stroke(detectedTicks, with: .color(Design.beat.opacity(0.55)), style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
             context.stroke(lines, with: .color(Design.beat.opacity(0.2)), lineWidth: 1)
+            context.fill(wedges, with: .color(Design.beat))
             context.stroke(ticks, with: .color(Design.beat), lineWidth: 1.5)
             context.stroke(downbeatLines, with: .color(Design.beat.opacity(0.35)), lineWidth: 1)
             context.stroke(downbeatTicks, with: .color(Design.beat), lineWidth: 2)

@@ -416,7 +416,7 @@ struct UISnapshots {
                     .frame(width: edgeX, height: 44)
                     .offset(y: rulerHeight + 60)
                 FrameGridOverlay(frameRate: 24, markers: markers, viewport: viewport, rulerHeight: rulerHeight, height: height)
-                BeatMarkerOverlay(markers: markers, viewport: viewport, rulerHeight: rulerHeight, height: height)
+                BeatMarkerOverlay(markers: markers, frameRate: 24, viewport: viewport, rulerHeight: rulerHeight, height: height)
             }
             .frame(width: width, height: height, alignment: .topLeading)
             .preferredColorScheme(.dark),

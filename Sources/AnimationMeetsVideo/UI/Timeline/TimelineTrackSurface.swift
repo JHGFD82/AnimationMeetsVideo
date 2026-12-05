@@ -279,7 +279,10 @@ struct TimelineTrackOverlay: View {
                 rulerHeight: parent.rulerHeight, height: height
             )
             if !parent.beatMarkers.isEmpty {
-                BeatMarkerOverlay(markers: parent.beatMarkers, viewport: viewport, rulerHeight: parent.rulerHeight, height: height)
+                BeatMarkerOverlay(
+                    markers: parent.beatMarkers, frameRate: parent.timeline.frameRate, viewport: viewport,
+                    rulerHeight: parent.rulerHeight, height: height
+                )
             }
             // The playhead and the snap line move far more
             // often than anything else here, so they are Core

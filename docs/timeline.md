@@ -261,6 +261,14 @@ the beat would sit off it, so one can choose that frame or the one on the
 beat's other side. A beat within a thousandth of a frame of one has no
 wash. Only the beats drawn at the zoom get one.
 
+In the ruler, such a beat's tick is a triangle rather than a line
+(`BeatMarkerOverlay.tickShape`): upright on the beat, its slope running
+down to a point on the ruler's foot at the nearest frame. It leans the
+way a cut on the beat would go, so whether that frame is before or after
+the beat reads at a glance, at any zoom where the two are a point or more
+apart. A beat on a frame, or nearer one than that, keeps its straight
+tick.
+
 ## Playhead
 
 The playhead is a yellow line through the track area with a yellow tab at
