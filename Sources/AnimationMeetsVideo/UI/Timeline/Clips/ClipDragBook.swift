@@ -12,13 +12,13 @@ final class ClipDragBook {
         case move, slip, trim, retime
 
         /// What dragging the block's middle does with `tool`; nil for the
-        /// blade, which only clicks, and the retime tool, which drags only
-        /// the edges.
+        /// blade, which only clicks. The retime tool changes only what the
+        /// edges do.
         init?(tool: TimelineTool) {
             switch tool {
-            case .arrow: self = .move
+            case .arrow, .retime: self = .move
             case .slip: self = .slip
-            case .blade, .retime: return nil
+            case .blade: return nil
             }
         }
     }
