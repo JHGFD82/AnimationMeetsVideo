@@ -384,7 +384,7 @@ struct ClipBlockView: View {
             .offset(x: drawnX)
             .offset(carry)
             .offset(arrival)
-            // The arrow moves the clip; the slip tool slides its footage
+            // The arrow and the retime tool move the clip; the slip tool slides its footage
             // under it, like film under a window: right brings earlier
             // frames in. One gesture for both, which only begins past
             // three points, so a click is left to the taps below and
@@ -629,7 +629,8 @@ struct ClipBlockView: View {
         opensNested ? .all : .subviews
     }
 
-    /// The pointer over the block: an open hand with the arrow, closed
+    /// The pointer over the block: an open hand with the arrow (and the
+    /// retime tool, which moves clips by their middle as it does), closed
     /// while the clip is carried (but for an Option-drag, which shows the
     /// copy pointer); the resize arrows with the slip tool, which slides
     /// the footage sideways. The trim handles show their own.
@@ -637,9 +638,9 @@ struct ClipBlockView: View {
         // Nothing to grab on a clip open in the motion designer.
         if model.isLocked { return nil }
         return switch model.tool {
-        case .arrow: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
+        case .arrow, .retime: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
         case .slip: .columnResize
-        case .blade, .retime: nil
+        case .blade: nil
         }
     }
 

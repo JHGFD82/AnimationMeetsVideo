@@ -34,6 +34,7 @@ struct RetimeToolEventTests {
                 moves += 1
                 return true
             })
+            handlers.resolveMove = { start, _ in ClipMovePreview(start: CMTimeMaximum(.zero, start), layerID: nil, offsetY: 0) }
             handlers.resolveRetime = { [unowned self] edge, time in
                 project.resolvedRetime(of: clipID, in: timelineID, layer: layerID, edge: edge, to: time)
             }
@@ -95,15 +96,14 @@ struct RetimeToolEventTests {
     }
 
     /// The block's middle isn't a handle: with the Retime tool a drag there
-    /// neither moves nor retimes the clip.
-    @Test func draggingTheMiddleDoesNothing() async throws {
+    /// moves the clip, as the arrow does, at the speed it had.
+    @Test func draggingTheMiddleMovesTheClip() async throws {
         let editing = Editing()
         let harness = harness(editing)
         try await harness.press(at: CGPoint(x: 50, y: 20), dragTo: CGPoint(x: 150, y: 20))
         harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))
-        try await harness.settle(250)
+        try await waitUntil("the move to be made") { editing.moves == 1 }
         #expect(editing.retimes == 0)
-        #expect(editing.moves == 0)
         #expect(editing.clip.speed(atSource: .zero) == 100)
     }
 }

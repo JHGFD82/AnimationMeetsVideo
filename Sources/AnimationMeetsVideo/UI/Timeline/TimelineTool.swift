@@ -11,7 +11,8 @@ enum TimelineTool: String, CaseIterable, Identifiable {
     case slip
     /// Drag a clip's edge to change how fast it plays rather than how much
     /// of its footage it plays; the other edge stays put
-    /// (`EditingProject.resolvedRetime`).
+    /// (`EditingProject.resolvedRetime`). Its middle moves it, as the
+    /// arrow does.
     case retime
 
     var id: Self { self }
@@ -49,7 +50,7 @@ enum TimelineTool: String, CaseIterable, Identifiable {
         case .arrow: "Arrow (A): select, move and trim clips"
         case .blade: "Blade (B): click a clip to split it"
         case .slip: "Slip (Y): drag a clip to change which part of its footage it plays"
-        case .retime: "Retime (R): drag a clip's edge to change its speed"
+        case .retime: "Retime (R): drag a clip's edge to change its speed, or its middle to move it"
         }
     }
 

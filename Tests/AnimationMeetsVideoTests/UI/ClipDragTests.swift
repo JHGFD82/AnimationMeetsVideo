@@ -18,6 +18,12 @@ struct ClipDragTests {
         #expect(ClipDragBook.gestureMask(for: tool) == .all)
     }
 
+    /// Between its edges the retime tool moves clips, as the arrow does.
+    @Test func theRetimeToolMovesClipsByTheirMiddle() {
+        #expect(ClipDragBook.Kind(tool: .retime) == .move)
+        #expect(ClipDragBook.gestureMask(for: .retime) == .all)
+    }
+
     /// Off is `.subviews`, never `.none`, which would also switch off the
     /// gestures inside the block.
     @Test func theBladeSwitchesTheDragOffButNotTheGesturesInside() {

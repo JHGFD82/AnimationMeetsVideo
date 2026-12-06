@@ -544,8 +544,8 @@ is being edited.
 - **Retime (R)**: dragging a clip's edge changes how fast it plays
   instead of how much footage it plays, as Premiere's Rate Stretch does
   (`retimeClip` / `resolvedRetime`); see [Retiming with the Retime
-  tool](#retiming-with-the-retime-tool). Its middle does nothing, and its
-  transitions' sides aren't handles with it.
+  tool](#retiming-with-the-retime-tool). Dragging its middle moves it, as
+  the Arrow does; its transitions' sides aren't handles with it.
 
 Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch. (P,
 S, R and T showed layer transforms, which moved onto clips; see
@@ -755,7 +755,7 @@ functions commit what they return.
 - An edit let go of that the project **refuses** springs back at once,
   with the block's rim flashing in the warning colour and the alert
   sound, rather than sitting in the wrong place until it gives up.
-- The pointer over a clip is an open hand with the Arrow, closed while
+- The pointer over a clip is an open hand with the Arrow and Retime, closed while
   the clip is carried, and the resize arrows with Slip.
 - While a clip is carried or trimmed its pictures and sound aren't read:
   the tiles keep what they show, and what is new comes in once let go.
