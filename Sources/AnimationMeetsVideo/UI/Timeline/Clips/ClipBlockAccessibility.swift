@@ -60,13 +60,17 @@ extension ClipBlockView {
     private var unlockedEditActions: some View {
         let frame = Timeline.frameDuration(for: model.frameRate)
         if model.isInGroup {
-            Button("Move selection one frame earlier") { _ = handlers.onMoveGroup(CMTimeSubtract(.zero, frame)) }
-            Button("Move selection one frame later") { _ = handlers.onMoveGroup(frame) }
+            Button("Move selection one frame earlier") { _ = handlers.onMoveGroup(CMTimeSubtract(.zero, frame), nil) }
+            Button("Move selection one frame later") { _ = handlers.onMoveGroup(frame, nil) }
+            Button("Move selection up a layer") { handlers.onMoveLayers(-1) }
+            Button("Move selection down a layer") { handlers.onMoveLayers(1) }
         } else {
             Button("Move one frame earlier") {
                 _ = handlers.onMove(CMTimeSubtract(model.clip.startOffset, frame), nil)
             }
             Button("Move one frame later") { _ = handlers.onMove(CMTimeAdd(model.clip.startOffset, frame), nil) }
+            Button("Move up a layer") { handlers.onMoveLayers(-1) }
+            Button("Move down a layer") { handlers.onMoveLayers(1) }
         }
         if let onOpenNested = handlers.onOpenNested { Button("Open timeline", action: onOpenNested) }
         if let piece = model.clip.footagePiece {

@@ -545,10 +545,12 @@ extension TimelineView {
                         onSelectRange: { selectRange(to: $0) },
                         groupSpansLayers: groupSpansLayers,
                         locked: locked.isEmpty ? [] : Set(layer.clips.lazy.map(\.id).filter(locked.contains)),
-                        groupMove: groupSelected[layer.id] == nil ? nil : groupMove,
-                        resolveGroupMove: { resolveGroupMove($0) },
+                        groupMove: groupSelected[layer.id] == nil ? nil : groupMove?.delta,
+                        groupOffsetY: groupMove?.targets[layer.id]?.offsetY ?? 0,
+                        resolveGroupMove: { resolveGroupMove($0, from: layer.id, pointer: $1) },
                         onGroupMovePreview: { groupMove = $0 },
-                        onMoveGroup: { moveGroup(by: $0) },
+                        onMoveGroup: { moveGroup(by: $0, across: $1) },
+                        onMoveLayers: { moveAcrossLayers(clipsActedOn($0), by: $1) },
                         onOpenTimeline: openTimeline,
                         pixelsPerSecond: pixelsPerSecond,
                         width: contentWidth,
@@ -762,7 +764,9 @@ extension TimelineView {
                 // The same banding as the header column, so a layer reads
                 // as one band all the way across the window.
                 .background(block.index.isMultiple(of: 2) ? Color.clear : Color.white.opacity(0.018))
-                .zIndex(draggingClipLayerID == layer.id ? 1 : 0)
+                // Clips drawn over another row stay above it, the one
+                // being dragged above the rest.
+                .zIndex(draggingClipLayerID == layer.id ? 2 : groupMove?.targets[layer.id] != nil ? 1 : 0)
             }
             // Fills the rest of the area, so media dropped anywhere below the
             // layers (or in an empty area) gets a new layer of its kind.

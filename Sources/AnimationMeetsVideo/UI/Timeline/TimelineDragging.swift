@@ -84,15 +84,7 @@ extension TimelineView {
             let hover = NewLayerHover(audio: project.isAudioOnly(clip), pointerY: pointer.y, in: column)
             return ClipMovePreview(start: clip.startOffset, layerID: nil, offsetY: 0, newLayer: hover.hovered)
         }
-        let target = timeline.layers.first { layer in
-            guard layer.id != layerID, let row = rows[layer.id],
-                  // A row scrolled out of its area's view isn't under the pointer.
-                  geometryStore.areas[layer.kind]?.contains(pointer) == true
-            else {
-                return false
-            }
-            return pointer.y >= row.minY && pointer.y < row.maxY
-        }
+        let target = otherLayer(at: pointer, than: layerID)
         if let target, let landed = live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, onto: target.id, to: start),
            let targetRow = rows[target.id] {
             return ClipMovePreview(
@@ -109,6 +101,20 @@ extension TimelineView {
         }
         return live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, to: start).map {
             ClipMovePreview(start: $0.start, layerID: nil, offsetY: 0, pushed: pushed(on: liveLayer(fromLayer), by: $0, excluding: clip.id))
+        }
+    }
+
+    /// The layer whose row is under `pointer` (window coordinates); nil off
+    /// the rows, or over `layerID`'s own.
+    func otherLayer(at pointer: CGPoint, than layerID: UUID) -> TimelineLayer? {
+        timeline.layers.first { layer in
+            guard layer.id != layerID, let row = geometryStore.layerRows[layer.id],
+                  // A row scrolled out of its area's view isn't under the pointer.
+                  geometryStore.areas[layer.kind]?.contains(pointer) == true
+            else {
+                return false
+            }
+            return pointer.y >= row.minY && pointer.y < row.maxY
         }
     }
 

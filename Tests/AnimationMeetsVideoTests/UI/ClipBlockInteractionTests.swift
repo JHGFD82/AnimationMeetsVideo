@@ -19,6 +19,7 @@ struct ClipBlockInteractionTests {
         var toggles = 0
         var ranges = 0
         var groupMoves: [CMTime] = []
+        var groupShifts: [LayerShift?] = []
         /// What the next move's edit answers: made, or refused.
         var movesAreMade = true
 
@@ -76,12 +77,18 @@ struct ClipBlockInteractionTests {
                 calls.moves.append(start)
                 return calls.movesAreMade
             },
-            onMoveGroup: { delta in
+            onMoveGroup: { delta, shift in
                 calls.groupMoves.append(delta)
+                calls.groupShifts.append(shift)
                 return true
             }
         )
         handlers.onBlade = { calls.blades.append($0) }
+        // Over the lower half of the window is the layer below.
+        handlers.resolveGroupMove = { delta, pointer in
+            guard let pointer, pointer.y > 30 else { return GroupMovePreview(delta: delta) }
+            return GroupMovePreview(delta: delta, shift: LayerShift(kind: .video, by: 1), target: .init(layerID: UUID(), offsetY: 40))
+        }
         // Lands wherever it is asked to, on its own layer.
         handlers.resolveMove = { start, _ in ClipMovePreview(start: CMTimeMaximum(.zero, start), layerID: nil, offsetY: 0) }
         handlers.resolveTrimEnd = { end in
@@ -193,6 +200,17 @@ struct ClipBlockInteractionTests {
         #expect(calls.moves.isEmpty)
         #expect(calls.groupMoves.count == 1)
         #expect(abs((calls.groupMoves.first?.seconds ?? 0) - 1) < 0.05)
+    }
+
+    /// Straight down onto the next layer is a move too, with no time in it.
+    @Test func draggingAPickedClipDownMovesTheGroupAcrossLayers() async throws {
+        let calls = Calls()
+        let harness = harness(Tool(.arrow), calls, inGroup: true)
+        try await harness.press(at: CGPoint(x: 100, y: 10), dragTo: CGPoint(x: 100, y: 36))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 100, y: 36))
+        try await waitUntil("the group to be moved") { calls.groupMoves.count == 1 }
+        #expect(calls.groupMoves == [.zero])
+        #expect(calls.groupShifts == [LayerShift(kind: .video, by: 1)])
     }
 
     @Test func aDragMovesTheClip() async throws {

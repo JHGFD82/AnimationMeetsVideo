@@ -351,19 +351,64 @@ extension TimelineView {
         }
     }
 
-    /// Where the clips picked together would land dragged `delta`: whole
-    /// frames, none before zero.
-    func resolveGroupMove(_ delta: CMTime) -> CMTime {
-        host.readProject().groupMoveDelta(groupSelection, in: timelineID, toward: delta)
+    /// Where the clips picked together would land dragged `delta` by one
+    /// on `layerID`: whole frames, none before zero, and as many layers up
+    /// or down as from that layer to the one under `pointer` (window
+    /// coordinates), if it is of the same sort. Nil keeps their layers.
+    func resolveGroupMove(_ delta: CMTime, from layerID: UUID, pointer: CGPoint?) -> GroupMovePreview {
+        let live = host.readProject()
+        var move = GroupMovePreview(delta: live.groupMoveDelta(groupSelection, in: timelineID, toward: delta))
+        guard let pointer, let timeline = live.timeline(id: timelineID),
+              let under = otherLayer(at: pointer, than: layerID),
+              let shift = timeline.layerShift(of: groupSelection, from: layerID, onto: under.id)
+        else { return move }
+        move.shift = shift
+        let rows = geometryStore.layerRows
+        for (from, to) in timeline.layerTargets(of: groupSelection, shiftedBy: shift) {
+            guard let fromRow = rows[from], let toRow = rows[to] else { continue }
+            move.targets[from] = .init(layerID: to, offsetY: toRow.minY - fromRow.minY)
+        }
+        move.target = move.targets[layerID]
+        return move
     }
 
-    /// Moves the clips picked together by `delta`, each on its own layer.
-    /// False when nothing moved.
-    func moveGroup(by delta: CMTime) -> Bool {
+    /// Moves the clips picked together by `delta`, each on its own layer,
+    /// or across layers with `shift`. False when nothing moved.
+    func moveGroup(by delta: CMTime, across shift: LayerShift? = nil) -> Bool {
         let ids = groupSelection
         var moved = false
-        host.dispatch(.editProject { moved = $0.moveClips(ids, in: timelineID, by: delta) })
+        host.dispatch(.editProject { moved = $0.moveClips(ids, in: timelineID, by: delta, across: shift) })
         return moved
+    }
+
+    /// Moves the selected clips a layer up (-1) or down (1): ⌥↑ and ⌥↓, as
+    /// in Premiere. False with none selected.
+    func moveSelectionAcrossLayers(by layers: Int) -> Bool {
+        var ids = groupSelection
+        if ids.isEmpty, let selection, selection.timelineID == timelineID { ids = [selection.timelineClipID] }
+        guard !ids.isEmpty else { return false }
+        moveAcrossLayers(ids, by: layers)
+        return true
+    }
+
+    /// Moves clips `layers` layers down together (up when negative),
+    /// keeping their times, the keyboard's and VoiceOver's way to drag them
+    /// there. The topmost sort of layer holding any of them moves, as the
+    /// one being dragged would; says so when there is no layer that way.
+    func moveAcrossLayers(_ ids: Set<UUID>, by layers: Int) {
+        guard let timeline = host.readProject().timeline(id: timelineID),
+              let top = timeline.layers.first(where: { $0.clips.contains { ids.contains($0.id) } })
+        else { return }
+        guard let shift = timeline.layerShift(of: ids, with: top.id, by: layers) else {
+            return RefusalNotice.shared.tell("There is no layer \(layers < 0 ? "above" : "below") to move to.")
+        }
+        // One alone goes as a drag of it does, which keeps it selected.
+        if ids.count == 1, let id = ids.first, let clip = top.clips.first(id: id) {
+            guard let target = timeline.layerTargets(of: ids, shiftedBy: shift)[top.id] else { return }
+            host.dispatch(.moveClip(layer: top.id, clip: id, toLayer: target, start: clip.startOffset))
+        } else {
+            host.dispatch(.editProject { $0.moveClips(ids, in: timelineID, by: .zero, across: shift) })
+        }
     }
 
     /// Selects every clip of the timeline together (⌘A).

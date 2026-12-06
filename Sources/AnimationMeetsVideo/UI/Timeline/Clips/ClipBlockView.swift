@@ -780,33 +780,45 @@ struct ClipBlockView: View {
         }
     }
 
-    /// A move of a clip picked with others: they all go by as much, each
-    /// staying on its own layer, as the dragged one snaps.
+    /// A move of a clip picked with others: they all go by as much, as the
+    /// dragged one snaps, and by as many layers up or down as it does.
+    /// Shift keeps them on their own.
     private func groupMoveChanged(_ value: DragGesture.Value) {
         if !isLifted {
             isLifted = true
             handlers.onDragging(true)
             autoScroll?.begin()
         }
-        let preview = { previewGroupMove(translation: value.translation.width, shownAt: value.location) }
+        let onOwnLayers = NSEvent.modifierFlags.contains(.shift)
+        let preview = {
+            previewGroupMove(translation: value.translation.width, pointer: onOwnLayers ? nil : value.location, shownAt: value.location)
+        }
         preview()
         autoScroll?.track(pointerX: value.location.x) {
             if !drag.isCancelledDrag { preview() }
         }
+        if !onOwnLayers {
+            autoScroll?.trackVertically(pointer: value.location) {
+                if !drag.isCancelledDrag { preview() }
+            }
+        }
     }
 
-    private func previewGroupMove(translation: CGFloat, shownAt: CGPoint) {
+    private func previewGroupMove(translation: CGFloat, pointer: CGPoint?, shownAt: CGPoint) {
         let across = translation + (autoScroll?.scrolled ?? 0)
         var proposed = CMTimeAdd(model.clip.startOffset, timeDelta(across))
         let snapped = handlers.snapSpan(proposed, model.clip.placedDuration)
         if let snapped { proposed = snapped.start }
         sendSnapIndicator(snapped?.target)
-        let delta = handlers.resolveGroupMove(CMTimeSubtract(proposed, model.clip.startOffset))
+        let move = handlers.resolveGroupMove(CMTimeSubtract(proposed, model.clip.startOffset), pointer)
         var moved = model.clip
-        moved.startOffset = CMTimeAdd(model.clip.startOffset, delta)
+        moved.startOffset = CMTimeAdd(model.clip.startOffset, move.delta)
         showPreview(moved)
+        // Drawn on the row it goes to, as a clip moved alone is.
+        let elsewhere = move.target.map { ClipMovePreview(start: moved.startOffset, layerID: $0.layerID, offsetY: $0.offsetY) }
+        if previewTarget != elsewhere { previewTarget = elsewhere }
         readout?.show(moved.startOffset, from: model.clip.startOffset, pointer: shownAt)
-        sendGroupMove(delta)
+        sendGroupMove(move)
     }
 
     private func groupMoveEnded() {
@@ -815,9 +827,10 @@ struct ClipBlockView: View {
         handlers.onDragging(false)
         readout?.hide()
         sendSnapIndicator(nil)
-        if let preview, preview.startOffset != model.clip.startOffset {
+        let shift = drag.groupMove.value?.shift
+        if let preview, preview.startOffset != model.clip.startOffset || shift != nil {
             let delta = CMTimeSubtract(preview.startOffset, model.clip.startOffset)
-            commitDrop { handlers.onMoveGroup(delta) }
+            commitDrop { handlers.onMoveGroup(delta, shift) }
         } else {
             endDrop()
         }
@@ -936,8 +949,8 @@ struct ClipBlockView: View {
         if drag.snap.changes(to: time) { handlers.onSnapIndicator(time) }
     }
 
-    private func sendGroupMove(_ delta: CMTime?) {
-        if drag.groupMove.changes(to: delta) { handlers.onGroupMovePreview(delta) }
+    private func sendGroupMove(_ move: GroupMovePreview?) {
+        if drag.groupMove.changes(to: move) { handlers.onGroupMovePreview(move) }
     }
 
     private func sendMovePreview(_ target: ClipMovePreview?) {

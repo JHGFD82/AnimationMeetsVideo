@@ -83,6 +83,12 @@ extension TimelineView {
         if event.keyCode == 4, flags == [.control, .option] {
             return easeKeyframesAtPlayhead(.hold)
         }
+        // Option-Up and Option-Down move the selected clips a layer up or
+        // down, as in Premiere: the keyboard path for dragging them there.
+        if [125, 126].contains(event.keyCode), flags.contains(.option), flags.isDisjoint(with: [.command, .control, .shift]),
+           activePanel?.current != .browser, !Self.keepsArrowKeys(event.window?.firstResponder) {
+            return moveSelectionAcrossLayers(by: event.keyCode == 126 ? -1 : 1)
+        }
         // With the Retime tool the nudge keys retime the selected clip,
         // the keyboard path for its drags: , and . move its end a frame,
         // with Option its start, ten frames with Shift.

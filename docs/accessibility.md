@@ -84,6 +84,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
+| ⌥↑ / ⌥↓ | Move the selected clips up or down a layer together, keeping their times: the keyboard path for dragging clips across layers. VoiceOver's actions on a clip do it too |
 | , / . and ⌥, / ⌥. | With the retime tool, retime the selected clip instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the retime tool's drags |
 | Delete | Delete the selected loop region, section, layer, transition, clip, or the clips picked together |
 | Escape | Select nothing (no clip, layer, section, loop region or lasso); not during a value drag, a drag in the tracks (a clip, lasso, section, keyframe, transition side, music point or layer header), or a drag on an EQ or tone graph, a curve's edge slider or a Keyframing range handle, which it cancels |
