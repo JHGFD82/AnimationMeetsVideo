@@ -117,6 +117,58 @@ struct ClipBlockView: View {
         return shown
     }
 
+    /// The nearer end of the clip gets a transition.
+    private func transitionEnd(nearest x: CGFloat, liveX: CGFloat, liveWidth: CGFloat) -> TransitionEdge {
+        x - liveX < liveWidth / 2 ? .leading : .trailing
+    }
+
+    /// A drag from the panels or the Finder over the block, or off it for
+    /// nil; whether the clip can take it. A transition shows where it
+    /// would go instead of lighting the clip. What anything else is isn't
+    /// known until the drop, so the clip lights for any drag it could
+    /// take, but not while it is the block being dragged.
+    private func hover(_ location: CGPoint?, liveX: CGFloat, liveWidth: CGFloat, drawnX: CGFloat) -> Bool {
+        if let kind = TransitionDragSession.shared.dragged {
+            if isDropTarget { isDropTarget = false }
+            guard let location else { return handlers.onHoverTransition(kind, nil) }
+            guard !model.isLocked, model.transitionsTaken.takes(kind) else { return false }
+            return handlers.onHoverTransition(kind, transitionEnd(nearest: drawnX + location.x, liveX: liveX, liveWidth: liveWidth))
+        }
+        let lit = location != nil && !isLifted && !isTrimming && !model.isLocked
+            && (model.transitionsTaken != .none || model.acceptsEffects || model.acceptsSoundEffects)
+        if isDropTarget != lit { isDropTarget = lit }
+        return !model.isLocked
+    }
+
+    /// Takes what was dropped on the block at `x` in the row.
+    private func drop(_ payloads: [ClipDropPayload], atX x: CGFloat, liveX: CGFloat, liveWidth: CGFloat) {
+        guard !model.isLocked, let payload = payloads.first else { return }
+        let time = CMTime(seconds: max(0, Double(x / model.pixelsPerSecond)), preferredTimescale: 600)
+        let files = payloads.compactMap(\.file)
+        if !files.isEmpty {
+            handlers.onDropFiles(files, time)
+            return
+        }
+        if let generator = payload.generator, model.clip.source != .graphic {
+            handlers.onDropGenerator(generator.kind, time)
+            return
+        }
+        if let transition = payload.transition, model.transitionsTaken.takes(transition.kind) {
+            handlers.onSetTransition(transition.kind, transitionEnd(nearest: x, liveX: liveX, liveWidth: liveWidth))
+        } else if let effect = payload.effect, effect.kind.isAudio ? model.acceptsSoundEffects : model.acceptsEffects {
+            handlers.onAddEffect(effect.kind)
+        } else if let generator = payload.generator {
+            // Joins a text or shape clip, below what it draws, so text can
+            // follow the path of a shape above it.
+            handlers.onAddEffect(generator.kind)
+        } else if let preset = payload.preset, model.acceptsEffects || model.acceptsSoundEffects {
+            handlers.onApplyPreset(preset.presetID)
+        } else {
+            return
+        }
+        handlers.onSelect()
+    }
+
     var body: some View {
         let shown = shownClip
         let baseX = model.clip.startOffset.seconds * model.pixelsPerSecond
@@ -308,42 +360,22 @@ struct ClipBlockView: View {
             .confirmFlash(token: flashCount, color: flashRefused ? Design.statusWarning : Design.textOnColor, evenWithReducedMotion: flashRefused)
             .editorAnimation(Design.Motion.select, value: model.isSelected)
             .editorAnimation(Design.Motion.select, value: isLifted)
-            .dropDestination(for: ClipDropPayload.self) { payloads, location in
-                guard !model.isLocked, let payload = payloads.first else { return false }
-                let files = payloads.compactMap(\.file)
-                if !files.isEmpty {
-                    handlers.onDropFiles(files, CMTime(seconds: max(0, Double((drawnX + location.x) / model.pixelsPerSecond)), preferredTimescale: 600))
+            .onDrop(of: [.url], delegate: ClipDropDelegate(
+                onHover: { hover($0, liveX: liveX, liveWidth: liveWidth, drawnX: drawnX) },
+                onDropTransition: { kind, location in
+                    guard !model.isLocked, model.transitionsTaken.takes(kind) else { return false }
+                    let edge = transitionEnd(nearest: drawnX + location.x, liveX: liveX, liveWidth: liveWidth)
+                    guard handlers.onHoverTransition(kind, edge) else {
+                        _ = handlers.onHoverTransition(kind, nil)
+                        return false
+                    }
+                    _ = handlers.onHoverTransition(kind, nil)
+                    handlers.onSetTransition(kind, edge)
+                    handlers.onSelect()
                     return true
-                }
-                if let generator = payload.generator, model.clip.source != .graphic {
-                    handlers.onDropGenerator(generator.kind, CMTime(seconds: max(0, Double((drawnX + location.x) / model.pixelsPerSecond)), preferredTimescale: 600))
-                    return true
-                }
-                if let transition = payload.transition, model.transitionsTaken.takes(transition.kind) {
-                    // The nearer end of the clip gets the transition.
-                    let x = drawnX + location.x
-                    handlers.onSetTransition(transition.kind, x - liveX < liveWidth / 2 ? .leading : .trailing)
-                } else if let effect = payload.effect, effect.kind.isAudio ? model.acceptsSoundEffects : model.acceptsEffects {
-                    handlers.onAddEffect(effect.kind)
-                } else if let generator = payload.generator {
-                    // Joins a text or shape clip, below what it draws, so
-                    // text can follow the path of a shape above it.
-                    handlers.onAddEffect(generator.kind)
-                } else if let preset = payload.preset, model.acceptsEffects || model.acceptsSoundEffects {
-                    handlers.onApplyPreset(preset.presetID)
-                } else {
-                    return false
-                }
-                handlers.onSelect()
-                return true
-            } isTargeted: { targeted in
-                // Whether this clip takes what is over it isn't known until
-                // the drop, so it lights for any drag it could take, but not
-                // while it is the block being dragged.
-                let lit = targeted && !isLifted && !isTrimming && !model.isLocked
-                    && (model.transitionsTaken != .none || model.acceptsEffects || model.acceptsSoundEffects)
-                if isDropTarget != lit { isDropTarget = lit }
-            }
+                },
+                onDrop: { drop($0, atX: drawnX + $1.x, liveX: liveX, liveWidth: liveWidth) }
+            ))
             .contextMenu { ClipMenuHost(block: self, key: menuKey).equatable() }
             // However short the clip, a press within a few points of it
             // lands on it, to select or move it.

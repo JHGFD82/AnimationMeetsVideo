@@ -115,6 +115,9 @@ struct ClipBlockHandlers {
     /// to show the frame there, then nil when the drag ends.
     var onTrimPreview: (TimelineClip?, TrimPreviewFrames) -> Void
     var onSetTransition: (TransitionKind, TransitionEdge) -> Void
+    /// A transition dragged over an end of the clip, or off it for nil;
+    /// whether it can go there.
+    var onHoverTransition: (TransitionKind, TransitionEdge?) -> Bool = { _, _ in true }
     var onRemoveTransition: (TransitionEdge) -> Void
     var onSelectTransition: (TransitionEdge) -> Void
     var onSetTransitionCurve: (TransitionEdge, TransitionCurve) -> Void

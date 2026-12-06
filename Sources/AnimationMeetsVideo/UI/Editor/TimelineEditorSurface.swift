@@ -628,7 +628,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 selection?.layerID = newLayer
             }
         case .applyJointEdit(let layerID, let clipID, let edit):
-            project.applyJointEdit(edit, at: clipID, in: timelineID, layer: layerID)
+            project.applyJointEdit(edit, at: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
         case .trimClipStart(let layerID, let clipID, let newTrimStart):
             project.trimClipStart(clipID, in: timelineID, layer: layerID, to: newTrimStart, sceneTracks: analysis.tracks)
         case .trimClipEnd(let layerID, let clipID, let newTrimEnd):
@@ -638,7 +638,7 @@ struct TimelineEditorSurface<Library: View>: View {
         case .editVolume(let layerID, let change):
             project.editVolume(of: layerID, in: timelineID, change)
         case .setTransition(let layerID, let clipID, let kind, let edge):
-            project.setTransition(kind, at: edge, of: clipID, in: timelineID, layer: layerID)
+            project.setTransition(kind, at: edge, of: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
         case .removeTransition(let layerID, let clipID, let edge):
             project.removeTransition(at: edge, of: clipID, in: timelineID, layer: layerID)
         case .selectTransition(let layerID, let clip, let edge):
@@ -646,7 +646,7 @@ struct TimelineEditorSurface<Library: View>: View {
         case .setTransitionCurve(let layerID, let clipID, let edge, let curve):
             project.setTransitionCurve(curve, at: edge, of: clipID, in: timelineID, layer: layerID)
         case .setTransitionDuration(let layerID, let clipID, let edge, let duration):
-            project.setTransitionDuration(duration, at: edge, of: clipID, in: timelineID, layer: layerID)
+            project.setTransitionDuration(duration, at: edge, of: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
         case .detachAudio(let layerID, let clipIDs):
             project.detachAudio(of: clipIDs, in: timelineID, layer: layerID)
         case .selectLayer:
@@ -662,7 +662,7 @@ struct TimelineEditorSurface<Library: View>: View {
         case .bladeClip(let layerID, let clipID, let time):
             project.split(clipID, in: timelineID, layer: layerID, atTimelineTime: time)
         case .slipClip(let layerID, let clipID, let delta):
-            project.slipClip(clipID, in: timelineID, layer: layerID, by: delta)
+            project.slipClip(clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks)
         case .trimPreview(let clip, let frames):
             showTrimPreview(of: clip, frames: frames)
         case .editProject(let change):

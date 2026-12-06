@@ -283,7 +283,7 @@ struct InspectorPanel: View {
                         set: { newFrames in
                             project.setTransitionDuration(
                                 CMTimeMultiply(timeline.frameDuration, multiplier: Int32(max(1, newFrames))),
-                                at: edge, of: clip.id, in: timelineID, layer: selection.layerID
+                                at: edge, of: clip.id, in: timelineID, layer: selection.layerID, sceneTracks: sceneTracks()
                             )
                         }
                     ),

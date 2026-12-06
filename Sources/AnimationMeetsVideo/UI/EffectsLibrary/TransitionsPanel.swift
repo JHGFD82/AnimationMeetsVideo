@@ -23,6 +23,14 @@ struct TransitionDragPayload: Transferable {
 
     var url: URL { URL(string: "\(Self.scheme):\(kind.rawValue)")! }
 
+    /// Starts dragging it, noting its kind for the timeline to show where
+    /// it would go.
+    @MainActor
+    func beginDrag() -> NSItemProvider {
+        TransitionDragSession.shared.begin(kind)
+        return NSItemProvider(object: url as NSURL)
+    }
+
     static var transferRepresentation: some TransferRepresentation {
         ProxyRepresentation(exporting: { $0.url }, importing: { url in
             guard let payload = TransitionDragPayload(url: url) else { throw CocoaError(.coderInvalidValue) }
@@ -49,7 +57,9 @@ struct TransitionsPanel: View {
                             LazyVGrid(columns: columns, spacing: Design.Space.step) {
                                 ForEach(TransitionKind.allCases.filter { $0.category == category }) { kind in
                                     TransitionTile(kind: kind)
-                                        .draggable(TransitionDragPayload(kind: kind)) {
+                                        .onDrag {
+                                            TransitionDragPayload(kind: kind).beginDrag()
+                                        } preview: {
                                             TransitionTile(kind: kind)
                                         }
                                 }

@@ -381,10 +381,15 @@ extension TimelineClip {
     /// as lengths of timeline time at the clip's speed there: before its
     /// first frame on the timeline (`head`) and after its last (`tail`).
     /// Backwards, the footage before its start is after its trim in the
-    /// file, and the footage after its end before it.
-    func spareFootage(sourceLength: CMTime) -> (head: CMTime, tail: CMTime) {
-        let before = CMTimeMaximum(.zero, timelineLength(ofSource: .zero, to: trimStart))
-        let after = CMTimeMaximum(.zero, timelineLength(ofSource: trimEnd, to: sourceLength))
+    /// file, and the footage after its end before it. Only the part of the
+    /// source in `footage` counts, when given (its scenes).
+    func spareFootage(sourceLength: CMTime, within footage: CMTimeRange? = nil) -> (head: CMTime, tail: CMTime) {
+        let first = CMTimeMaximum(.zero, footage?.start ?? .zero)
+        // A millisecond over, so a retimed clip's rounded times don't lose
+        // the last whole frame: it still starts well before the cut.
+        let last = footage.map { CMTimeMinimum(sourceLength, CMTimeAdd($0.end, CMTime(value: 1, timescale: 1000))) } ?? sourceLength
+        let before = first < trimStart ? CMTimeMaximum(.zero, timelineLength(ofSource: first, to: trimStart)) : .zero
+        let after = trimEnd < last ? CMTimeMaximum(.zero, timelineLength(ofSource: trimEnd, to: last)) : .zero
         return isReversed ? (after, before) : (before, after)
     }
 

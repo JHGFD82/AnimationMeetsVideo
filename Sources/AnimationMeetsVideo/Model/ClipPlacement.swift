@@ -477,8 +477,12 @@ extension EditingProject {
     /// leave a joint dissolving into what is below the layer with the
     /// outgoing sound stopping partway through its fade (F102). Nil where
     /// there is no joint, or the footage is a still, which has no end.
+    ///
+    /// Given the `footage` a joint may play of the clip (its scenes,
+    /// `jointFootage`), a joined clip keeps to it both ways, so a slip
+    /// can't bring another shot into the transition.
     func jointSlipLimits(
-        of clip: TimelineClip, among clips: [TimelineClip], sourceDuration: CMTime
+        of clip: TimelineClip, among clips: [TimelineClip], sourceDuration: CMTime, within footage: CMTimeRange? = nil
     ) -> (lowest: CMTime?, highest: CMTime?) {
         guard !isStill(clip) else { return (nil, nil) }
         var lowest: CMTime?, highest: CMTime?
@@ -487,12 +491,14 @@ extension EditingProject {
         // before its start is past its trim's end in the file, and the
         // footage after its end before its trim's start.
         let reversed = clip.isReversed
+        let first = footage?.start ?? .zero
+        let last = footage?.end ?? sourceDuration
         if let lead = joinedLead(of: clip, among: clips) {
             let needed = clip.sourceSpan(lead, beforeStart: true)
             if reversed {
-                highest = CMTimeSubtract(CMTimeSubtract(sourceDuration, needed), clip.trimEnd)
+                highest = CMTimeSubtract(CMTimeSubtract(last, needed), clip.trimEnd)
             } else {
-                lowest = CMTimeSubtract(needed, clip.trimStart)
+                lowest = CMTimeSubtract(CMTimeAdd(first, needed), clip.trimStart)
             }
         }
         if let next = successor(joining: clip, among: clips), let transition = next.transitionIn,
@@ -500,10 +506,14 @@ extension EditingProject {
             let after = CMTimeMaximum(.zero, CMTimeSubtract(transition.duration, nextLead))
             let needed = clip.sourceSpan(after, beforeStart: false)
             if reversed {
-                lowest = CMTimeSubtract(needed, clip.trimStart)
+                lowest = CMTimeSubtract(CMTimeAdd(first, needed), clip.trimStart)
             } else {
-                highest = CMTimeSubtract(CMTimeSubtract(sourceDuration, needed), clip.trimEnd)
+                highest = CMTimeSubtract(CMTimeSubtract(last, needed), clip.trimEnd)
             }
+        }
+        if footage != nil, lowest != nil || highest != nil {
+            lowest = lowest ?? CMTimeSubtract(first, clip.trimStart)
+            highest = highest ?? CMTimeSubtract(last, clip.trimEnd)
         }
         return (lowest, highest)
     }
@@ -571,8 +581,12 @@ extension EditingProject {
     /// stops at the file's start or end and the clip gets shorter from its
     /// end instead, down to the minimum length; `slipClip` then moves the
     /// clips after it in by as much. Video slips by whole frames. A joint at
-    /// either end keeps the spare footage it plays (`jointSlipLimits`).
-    func resolvedSlip(of id: UUID, in timelineID: UUID, layer layerID: UUID, by proposedDelta: CMTime) -> TimelineClip? {
+    /// either end keeps the spare footage it plays (`jointSlipLimits`),
+    /// given the assets' scores within the clip's scenes.
+    func resolvedSlip(
+        of id: UUID, in timelineID: UUID, layer layerID: UUID, by proposedDelta: CMTime,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) -> TimelineClip? {
         guard let (timeline, clip, _) = placementContext(id, in: timelineID, layer: layerID),
               let sourceDuration = sourceDuration(for: clip.source)
         else {
@@ -582,7 +596,10 @@ extension EditingProject {
         // The drag is in timeline time; a retimed clip's footage moves by
         // more or less than that.
         var delta = clip.sourceDelta(forPlacedDelta: locked ? timeline.frameAligned(proposedDelta, .nearest) : proposedDelta)
-        let limits = jointSlipLimits(of: clip, among: timeline.layer(id: layerID)?.clips ?? [], sourceDuration: sourceDuration)
+        let limits = jointSlipLimits(
+            of: clip, among: timeline.layer(id: layerID)?.clips ?? [], sourceDuration: sourceDuration,
+            within: jointFootage(of: clip, frame: timeline.frameDuration, sceneTracks: sceneTracks)
+        )
         // Only a slip that would take footage a joint plays is held back,
         // never one that gives it more.
         if let lowest = limits.lowest, delta < .zero { delta = CMTimeMaximum(delta, CMTimeMinimum(lowest, .zero)) }

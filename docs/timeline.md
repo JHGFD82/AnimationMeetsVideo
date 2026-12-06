@@ -841,6 +841,13 @@ and removes it; so does the clip's menu. A shaded wedge on the clip shows
 where it plays. Splitting a clip keeps the way in on the first half and the
 way out on the second. Detached sound is not affected.
 
+While one is dragged over a clip, the layer shades the exact frames it
+would play over at the nearer end, with how many there are, before it is
+let go (`TransitionDropPreview`). A red line on the cut
+(`Design.footageLimit`) says there isn't a frame to spare there; let go,
+it does nothing. The preview and the drop are the same
+`landing(ofTransition:…)`.
+
 A transition plays inside the clip's own range, bringing it in over (or
 taking it out to) whatever is underneath: lower layers, or black.
 
@@ -857,8 +864,22 @@ trims: before the cut the incoming clip plays the frames before its in
 point, and after the cut the outgoing clip plays the frames after its out
 point. A new one is centered on the cut, a second long, as far as that
 spare footage allows (`fittedJoint`). Its `lead` is how much plays before
-the cut. With no spare footage at all it plays inside the incoming clip as
-above, over the layers below.
+the cut. One spare frame, on either side, is enough for a one-frame
+transition; with none at all it can't go there.
+
+**Spare footage ends at a scene cut.** A video clip's is what is left of
+the scene its first picture is in before it, and of the scene its last is
+in after it (`jointFootage`), as a trim keeps to; the shots around it in
+the file never show. Dropping, resizing, rolling and slipping all keep to
+it, so a joined clip doesn't slip out of its scenes. Any other edit that
+takes a transition past them (a retime, a clip with a fade moved up to
+another) is followed by shortening it to what there is, or removing it
+where there is none, in the same undo step
+(`keepTransitionsWithinScenes`). Cuts an edit doesn't touch are left
+alone, those of a project saved before this rule among them, until they
+are edited or a transition is dropped on them again. A nested timeline's
+spare footage is all of it beyond its trims, and sound on its own isn't
+held to scenes.
 
 Double-clicking the box (or **Expand Transition** in its menu) expands
 it under the layer. The **Transition video** lane shows the outgoing clip

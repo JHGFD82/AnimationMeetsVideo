@@ -634,6 +634,39 @@ struct UISnapshots {
         )
     }
 
+    /// Where a transition dragged over a cut would go: a second of it, a
+    /// few frames, one frame, and the red line where there are none.
+    @Test func transitionLandingMarks() throws {
+        func row(_ landing: TransitionLanding) -> some View {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 1) {
+                    RoundedRectangle(cornerRadius: 3).fill(Design.ClipTone.video.color).frame(width: 199)
+                    RoundedRectangle(cornerRadius: 3).fill(Design.ClipTone.video.color)
+                }
+                TransitionLandingMark(landing: landing, frameDuration: CMTime(value: 1, timescale: 24), pixelsPerSecond: 100, height: 44)
+            }
+            .frame(width: 400, height: 44, alignment: .topLeading)
+        }
+        func placed(_ before: Int64, _ after: Int64) -> TransitionLanding {
+            .placed(.init(
+                clipID: UUID(), edge: .leading, transition: ClipTransition(kind: .crossDissolve, duration: CMTime(value: before + after, timescale: 24)),
+                range: CMTimeRange(start: CMTime(value: 48 - before, timescale: 24), duration: CMTime(value: before + after, timescale: 24))
+            ))
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 8) {
+                row(placed(12, 12))
+                row(placed(3, 2))
+                row(placed(0, 1))
+                row(.noFootage(cut: CMTime(value: 2, timescale: 1)))
+            }
+            .padding(8)
+            .background(Design.Surface.sunken.color)
+            .preferredColorScheme(.dark),
+            "transition-landing", size: CGSize(width: 416, height: 220)
+        )
+    }
+
     /// A name beside its icon, shown and being renamed: the field is
     /// bordered, and neither the icon nor the name moves.
     @Test func inlineNameField() throws {

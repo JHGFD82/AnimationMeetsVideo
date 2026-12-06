@@ -356,8 +356,11 @@ struct EditingProject: Identifiable, Equatable {
     /// Slips a clip's footage (see `resolvedSlip`). When that shortens the
     /// clip, every later clip on its layer moves in by as much, so no gap
     /// opens after it.
-    mutating func slipClip(_ id: UUID, in timelineID: UUID, layer layerID: UUID, by delta: CMTime) {
-        guard let slipped = resolvedSlip(of: id, in: timelineID, layer: layerID, by: delta) else { return }
+    mutating func slipClip(
+        _ id: UUID, in timelineID: UUID, layer layerID: UUID, by delta: CMTime,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) {
+        guard let slipped = resolvedSlip(of: id, in: timelineID, layer: layerID, by: delta, sceneTracks: sceneTracks) else { return }
         applyRipple(slipped, in: timelineID, layer: layerID)
     }
 

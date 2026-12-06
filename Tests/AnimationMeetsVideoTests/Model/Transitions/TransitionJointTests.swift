@@ -218,17 +218,17 @@ private func video(url: URL? = nil, duration: Double = 10) -> MediaClip {
         #expect(f.joint?.lead == seconds(0.5))
     }
 
-    @Test func withoutSpareFootageTheTransitionStaysInTheClip() throws {
+    @Test func withoutSpareFootageATransitionCantGoAtTheCut() throws {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let placedA = project.importClip(video(duration: 4), intoTimeline: t)
         let placedB = project.importClip(video(duration: 3), intoTimeline: t)
         let a = try #require(placedA), b = try #require(placedB)
         project.moveClip(b.clipID, in: t, layer: b.layerID, onto: a.layerID, to: seconds(4))
-        project.setTransition(.crossDissolve, at: .leading, of: b.clipID, in: t, layer: a.layerID)
-        #expect(project.joint(at: b.clipID, in: t, layer: a.layerID) == nil)
+        let placed = project.setTransition(.crossDissolve, at: .leading, of: b.clipID, in: t, layer: a.layerID)
+        #expect(!placed)
         let clip = try #require(project.timeline(id: t)?.layer(id: a.layerID)?.clips.first { $0.id == b.clipID })
-        #expect(clip.transitionIn?.lead == .zero)
+        #expect(clip.transitionIn == nil)
     }
 
     @Test func aJointPlaysBothClipsAcrossTheCut() async throws {

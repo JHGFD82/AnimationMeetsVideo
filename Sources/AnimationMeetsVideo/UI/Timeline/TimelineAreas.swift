@@ -688,7 +688,8 @@ extension TimelineView {
                     }
                     if let joint = block.joint {
                         TransitionFootageLane(
-                            joint: joint,
+                            // Its spare footage as the clips' scenes have it.
+                            joint: project.joint(at: joint.incoming.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks()) ?? joint,
                             frameRate: frameRate,
                             outgoingName: project.resolvedInfo(for: joint.outgoing.source)?.name ?? "Clip",
                             incomingName: project.resolvedInfo(for: joint.incoming.source)?.name ?? "Clip",
@@ -697,8 +698,8 @@ extension TimelineView {
                             visibleX: visibleX,
                             preview: { edit in
                                 var copy = project
-                                copy.applyJointEdit(edit, at: joint.incoming.id, in: timelineID, layer: layer.id)
-                                return copy.joint(at: joint.incoming.id, in: timelineID, layer: layer.id)
+                                copy.applyJointEdit(edit, at: joint.incoming.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())
+                                return copy.joint(at: joint.incoming.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())
                             },
                             onCommit: { edit in host.dispatch(TimelineAction.applyJointEdit(layer: layer.id, clip: joint.incoming.id, edit)) },
                             tool: tool,

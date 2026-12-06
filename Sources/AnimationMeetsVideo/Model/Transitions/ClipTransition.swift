@@ -360,66 +360,27 @@ extension EditingProject {
         return playsAudio(clip) ? .sound : .none
     }
 
-    /// Puts a transition on one end of a clip. One already there keeps its
-    /// length and curve and only changes kind; a new one is a second long,
-    /// or shorter to fit beside the transition at the other end, with its
-    /// kind's default curve. A clip takes only the transitions it can play
-    /// (`transitionsTaken`): of pictures, or of sound for sound alone.
-    ///
-    /// Dropped where two clips on a layer meet, it joins them: it becomes
-    /// the incoming clip's way in, centered on the cut as far as the spare
-    /// footage beyond the two trims allows (see `fittedJoint`). Without
-    /// spare footage it stays inside the incoming clip.
-    mutating func setTransition(_ kind: TransitionKind, at edge: TransitionEdge, of clipID: UUID, in timelineID: UUID, layer layerID: UUID) {
-        guard let timeline = timeline(id: timelineID),
-              let layer = timeline.layer(id: layerID),
-              var clip = layer.clips.first(id: clipID),
-              transitionsTaken(by: clip).takes(kind)
-        else {
-            return
-        }
-        var edge = edge
-        if edge == .trailing, let next = successor(joining: clip, among: layer.clips) {
-            clip = next
-            edge = .leading
-        }
-        let existing = clip.transition(at: edge)
-        let curve = existing?.curve ?? kind.defaultCurve
-        let options = existing.map { kind.options(replacing: $0) } ?? kind.defaultOptions
-
-        if edge == .leading, let previous = predecessor(joining: clip, among: layer.clips) {
-            let duration = existing?.duration ?? ClipTransition.defaultDuration
-            let lead = existing.map(\.lead) ?? CMTimeMultiplyByRatio(duration, multiplier: 1, divisor: 2)
-            if let fit = fittedJoint(duration: duration, lead: lead, outgoing: previous, incoming: clip, in: timeline) {
-                let transition = ClipTransition(
-                    kind: kind, duration: fit.duration, curve: curve, lead: fit.lead, options: options,
-                    audioCrossfade: existing?.audioCrossfade
-                )
-                updateClip(clip.id, in: timelineID, layer: layerID) { $0.setTransition(transition, at: .leading) }
-                return
-            }
-        }
-
-        let duration: CMTime
-        if let existing {
-            duration = existing.duration
-        } else {
-            let other = clip.transition(at: edge == .leading ? .trailing : .leading)?.duration ?? .zero
-            let room = CMTimeSubtract(clip.placedDuration, other)
-            let fitted = timeline.frameAligned(CMTimeMinimum(ClipTransition.defaultDuration, room), .down)
-            duration = fitted > .zero ? fitted : timeline.frameDuration
-        }
-        updateClip(clip.id, in: timelineID, layer: layerID) {
-            $0.setTransition(
-                ClipTransition(kind: kind, duration: duration, curve: curve, options: options, audioCrossfade: existing?.audioCrossfade),
-                at: edge
-            )
-        }
+    /// Puts a transition on one end of a clip, where
+    /// `landing(ofTransition:…)` says it goes; false, changing nothing,
+    /// where it can't.
+    @discardableResult
+    mutating func setTransition(
+        _ kind: TransitionKind, at edge: TransitionEdge, of clipID: UUID, in timelineID: UUID, layer layerID: UUID,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) -> Bool {
+        guard case .placed(let placed)? = landing(
+            ofTransition: kind, at: edge, of: clipID, in: timelineID, layer: layerID, sceneTracks: sceneTracks
+        ) else { return false }
+        updateClip(placed.clipID, in: timelineID, layer: layerID) { $0.setTransition(placed.transition, at: placed.edge) }
+        return true
     }
 
     /// Sets a transition's length, on the timeline's frames and no longer
     /// than the clip leaves beside the other end's transition.
-    mutating func setTransitionDuration(_ duration: CMTime, at edge: TransitionEdge, of clipID: UUID, in timelineID: UUID, layer layerID: UUID) {
+    mutating func setTransitionDuration(
+        _ duration: CMTime, at edge: TransitionEdge, of clipID: UUID, in timelineID: UUID, layer layerID: UUID,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) {
         guard let timeline = timeline(id: timelineID),
               let layer = timeline.layer(id: layerID),
               let clip = layer.clips.first(id: clipID),
@@ -431,12 +392,15 @@ extension EditingProject {
         if edge == .leading, let previous = predecessor(joining: clip, among: layer.clips) {
             let share = transition.duration.seconds > 0 ? transition.lead.seconds / transition.duration.seconds : 0.5
             let lead = CMTimeMultiplyByFloat64(duration, multiplier: share)
-            if let fit = fittedJoint(duration: duration, lead: lead, outgoing: previous, incoming: clip, in: timeline) {
+            if let fit = fittedJoint(duration: duration, lead: lead, outgoing: previous, incoming: clip, in: timeline, sceneTracks: sceneTracks) {
                 transition.duration = fit.duration
                 transition.lead = fit.lead
                 updateClip(clipID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: edge) }
                 return
             }
+            // It plays footage past the clips' scenes, with none to spare
+            // in them: no length would keep to them.
+            if joinedLead(of: clip, among: layer.clips) != nil { return }
         }
         let other = clip.transition(at: edge == .leading ? .trailing : .leading)?.duration ?? .zero
         let room = CMTimeMaximum(timeline.frameDuration, CMTimeSubtract(clip.placedDuration, other))
@@ -568,12 +532,47 @@ extension EditingProject {
     /// its end and toward its file's end before its start.
     /// A still is the same picture before its in point as after it, so it
     /// has as much as anyone wants on either side.
-    func spareFootage(outgoing: TimelineClip, incoming: TimelineClip) -> (tail: CMTime, head: CMTime) {
-        let tail = outgoing.spareFootage(sourceLength: sourceDuration(for: outgoing.source) ?? outgoing.trimEnd).tail
+    /// Given `footage`, only what is in each clip's part of it counts.
+    func spareFootage(
+        outgoing: TimelineClip, incoming: TimelineClip, within footage: (outgoing: CMTimeRange?, incoming: CMTimeRange?) = (nil, nil)
+    ) -> (tail: CMTime, head: CMTime) {
+        let tail = outgoing.spareFootage(sourceLength: sourceDuration(for: outgoing.source) ?? outgoing.trimEnd, within: footage.outgoing).tail
         let head = isStill(incoming)
             ? Self.unboundedLength
-            : incoming.spareFootage(sourceLength: sourceDuration(for: incoming.source) ?? incoming.trimEnd).head
+            : incoming.spareFootage(sourceLength: sourceDuration(for: incoming.source) ?? incoming.trimEnd, within: footage.incoming).head
         return (tail, head)
+    }
+
+    /// `spareFootage` within the clips' scenes, given the assets' scores.
+    func spareFootage(
+        outgoing: TimelineClip, incoming: TimelineClip, frame: CMTime, sceneTracks: [UUID: ChangeScoreTrack]?
+    ) -> (tail: CMTime, head: CMTime) {
+        spareFootage(outgoing: outgoing, incoming: incoming, within: (
+            jointFootage(of: outgoing, frame: frame, sceneTracks: sceneTracks),
+            jointFootage(of: incoming, frame: frame, sceneTracks: sceneTracks)
+        ))
+    }
+
+    /// The footage a transition at a cut may play of a clip: from the
+    /// start of the scene its first picture is in to the end of the scene
+    /// its last is in, so the shot before or after it in the file never
+    /// shows. Told by the pictures it shows, `frame` apart, rather than by
+    /// its trims: a clip rounded up to whole frames ends up to half a frame
+    /// past its scene, which would let in all of the next one. Nil, for
+    /// all of the source, without `sceneTracks`, and for anything but a
+    /// video's picture.
+    func jointFootage(of clip: TimelineClip, frame: CMTime, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTimeRange? {
+        guard let sceneTracks, clip.streams != .audio, case .media(let id) = clip.source, mediaClip(id: id)?.kind == .video else { return nil }
+        let scenes = scenes(ofAsset: id, track: sceneTracks[id])
+        let opening = clip.shownSourceTime(atTimelineTime: clip.startOffset, frame: frame)
+        let closing = clip.shownSourceTime(atTimelineTime: CMTimeSubtract(clip.endOffset, frame), frame: frame)
+        // A retimed clip's times are rounded, so one on a cut can fall just
+        // off it: each looks a millisecond into the clip.
+        let sliver = CMTime(value: 1, timescale: 1000)
+        let lowest = CMTimeAdd(CMTimeMinimum(opening, closing), sliver)
+        let highest = CMTimeMaximum(lowest, CMTimeSubtract(CMTimeMaximum(opening, closing), sliver))
+        guard let first = scenes.last(where: { $0.start <= lowest }), let last = scenes.last(where: { $0.start <= highest }) else { return nil }
+        return CMTimeRange(start: first.start, end: last.end)
     }
 
     /// Whether the clip shows a still.
@@ -592,14 +591,18 @@ extension EditingProject {
     /// A joint at the far end of either clip counts: on a short middle
     /// clip, a joint widened over the next one's lead blended three clips
     /// at once, and the middle clip's sound faded twice (F101).
+    ///
+    /// Given the assets' scores, the spare footage ends at the clips' own
+    /// scenes (`jointFootage`).
     func fittedJoint(
         duration: CMTime,
         lead: CMTime,
         outgoing: TimelineClip,
         incoming: TimelineClip,
-        in timeline: Timeline
+        in timeline: Timeline,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> (duration: CMTime, lead: CMTime)? {
-        let spare = spareFootage(outgoing: outgoing, incoming: incoming)
+        let spare = spareFootage(outgoing: outgoing, incoming: incoming, frame: timeline.frameDuration, sceneTracks: sceneTracks)
         let clips = timeline.layers.first { $0.clips.contains { $0.id == incoming.id } }?.clips ?? []
         // The outgoing clip's own way in, the part of it inside the clip.
         let outgoingWayIn = outgoing.transitionIn.map {
@@ -636,12 +639,17 @@ extension EditingProject {
     }
 
     /// The joint at the start of `incomingID`, if its way in joins it to
-    /// the clip before.
-    func joint(at incomingID: UUID, in timelineID: UUID, layer layerID: UUID) -> TransitionJoint? {
-        timeline(id: timelineID).flatMap { joint(at: incomingID, in: $0, layer: layerID) }
+    /// the clip before. Given the assets' scores, its spare footage is
+    /// what the clips' scenes have.
+    func joint(
+        at incomingID: UUID, in timelineID: UUID, layer layerID: UUID, sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) -> TransitionJoint? {
+        timeline(id: timelineID).flatMap { joint(at: incomingID, in: $0, layer: layerID, sceneTracks: sceneTracks) }
     }
 
-    private func joint(at incomingID: UUID, in timeline: Timeline, layer layerID: UUID) -> TransitionJoint? {
+    private func joint(
+        at incomingID: UUID, in timeline: Timeline, layer layerID: UUID, sceneTracks: [UUID: ChangeScoreTrack]?
+    ) -> TransitionJoint? {
         guard let layer = timeline.layer(id: layerID),
               let incoming = layer.clips.first(id: incomingID),
               let transition = incoming.transitionIn,
@@ -651,21 +659,27 @@ extension EditingProject {
         }
         let spare = spareFootage(outgoing: outgoing, incoming: incoming)
         guard let lead = joinedLead(of: transition, previous: outgoing, spare: spare) else { return nil }
+        let own = sceneTracks == nil ? spare : spareFootage(
+            outgoing: outgoing, incoming: incoming, frame: timeline.frameDuration, sceneTracks: sceneTracks
+        )
         return TransitionJoint(
             layerID: layerID, outgoing: outgoing, incoming: incoming, transition: transition,
-            lead: lead, spareTail: spare.tail, spareHead: spare.head
+            lead: lead, spareTail: own.tail, spareHead: own.head
         )
     }
 
-    mutating func applyJointEdit(_ edit: JointEdit, at incomingID: UUID, in timelineID: UUID, layer layerID: UUID) {
+    mutating func applyJointEdit(
+        _ edit: JointEdit, at incomingID: UUID, in timelineID: UUID, layer layerID: UUID,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) {
         guard let timeline = timeline(id: timelineID),
-              let joint = joint(at: incomingID, in: timeline, layer: layerID)
+              let joint = joint(at: incomingID, in: timeline, layer: layerID, sceneTracks: sceneTracks)
         else {
             return
         }
         switch edit {
         case .place(let duration, let lead):
-            guard let fit = fittedJoint(duration: duration, lead: lead, outgoing: joint.outgoing, incoming: joint.incoming, in: timeline) else { return }
+            guard let fit = fittedJoint(duration: duration, lead: lead, outgoing: joint.outgoing, incoming: joint.incoming, in: timeline, sceneTracks: sceneTracks) else { return }
             var transition = joint.transition
             transition.duration = fit.duration
             transition.lead = fit.lead
@@ -674,7 +688,7 @@ extension EditingProject {
             let duration = CMTimeAdd(joint.transition.duration, CMTimeMultiply(delta, multiplier: 2))
             let lead = CMTimeAdd(joint.lead, delta)
             guard duration > .zero,
-                  let fit = fittedJoint(duration: duration, lead: lead, outgoing: joint.outgoing, incoming: joint.incoming, in: timeline)
+                  let fit = fittedJoint(duration: duration, lead: lead, outgoing: joint.outgoing, incoming: joint.incoming, in: timeline, sceneTracks: sceneTracks)
             else {
                 return
             }
@@ -683,11 +697,11 @@ extension EditingProject {
             transition.lead = fit.lead
             updateClip(incomingID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: .leading) }
         case .roll(let delta):
-            rollCut(joint, by: delta, in: timeline)
+            rollCut(joint, by: delta, in: timeline, sceneTracks: sceneTracks)
         case .slipOut(let delta):
-            slipClip(joint.outgoing.id, in: timelineID, layer: layerID, by: delta)
+            slipClip(joint.outgoing.id, in: timelineID, layer: layerID, by: delta, sceneTracks: sceneTracks)
         case .slipIn(let delta):
-            slipClip(joint.incoming.id, in: timelineID, layer: layerID, by: delta)
+            slipClip(joint.incoming.id, in: timelineID, layer: layerID, by: delta, sceneTracks: sceneTracks)
         case .soundCrossfade(let shape):
             var transition = joint.transition
             transition.audioCrossfade = shape
@@ -698,9 +712,9 @@ extension EditingProject {
     /// A roll edit: the cut moves by `delta` (onto a frame), the outgoing
     /// clip's out point and the incoming clip's in point with it, so the
     /// two still meet and nothing else on the layer moves. Each clip keeps
-    /// at least a frame and can't reveal footage its file doesn't have. The
+    /// at least a frame and can't reveal footage the joint doesn't have. The
     /// transition is then fitted to the spare footage left.
-    private mutating func rollCut(_ joint: TransitionJoint, by delta: CMTime, in timeline: Timeline) {
+    private mutating func rollCut(_ joint: TransitionJoint, by delta: CMTime, in timeline: Timeline, sceneTracks: [UUID: ChangeScoreTrack]?) {
         let frame = timeline.frameDuration
         let earliest = CMTimeAdd(joint.outgoing.startOffset, frame)
         let latest = CMTimeSubtract(joint.incoming.endOffset, frame)
@@ -720,7 +734,7 @@ extension EditingProject {
         var incoming = joint.incoming
         incoming.setLeadingEdge(at: newCut)
         if var transition = incoming.transitionIn,
-           let fit = fittedJoint(duration: transition.duration, lead: transition.lead, outgoing: outgoing, incoming: incoming, in: timeline) {
+           let fit = fittedJoint(duration: transition.duration, lead: transition.lead, outgoing: outgoing, incoming: incoming, in: timeline, sceneTracks: sceneTracks) {
             transition.duration = fit.duration
             transition.lead = fit.lead
             incoming.transitionIn = transition

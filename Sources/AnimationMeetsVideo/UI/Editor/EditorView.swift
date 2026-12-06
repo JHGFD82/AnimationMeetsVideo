@@ -378,7 +378,12 @@ struct EditorView: View {
             if follows { return }
         }
         refreshed = newValue
-        if refreshed.refreshKeyframing(after: oldValue) {
+        // A transition at a cut never plays past its clips' own scenes,
+        // whatever the edit (a retime, a clip moved up to another); undo
+        // and redo put back what was.
+        let refitted = newValue != history.baseline && newValue.id == oldValue.id
+            && refreshed.keepTransitionsWithinScenes(after: oldValue, sceneTracks: analysis.tracks)
+        if refreshed.refreshKeyframing(after: oldValue) || refitted {
             // Follows from the edit, so a locked clip takes it too.
             writeDerived { project = refreshed }
             return

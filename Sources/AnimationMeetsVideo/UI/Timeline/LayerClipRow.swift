@@ -319,6 +319,21 @@ struct LayerClipRow: View {
         )
     }
 
+    /// Has the layer show where a transition dragged over an end of a clip
+    /// would go, or stop for nil; whether it can go there.
+    private func hoverTransition(_ kind: TransitionKind, over clipID: UUID, _ edge: TransitionEdge?, isJoint: Bool = false) -> Bool {
+        let session = TransitionDragSession.shared
+        guard let edge else {
+            session.leave(clipID, isJoint: isJoint)
+            return true
+        }
+        session.hover(.init(clipID: clipID, edge: edge, isJoint: isJoint), layer: layer.id) {
+            project.landing(ofTransition: kind, at: edge, of: clipID, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())
+        }
+        if case .placed? = session.target?.landing { return true }
+        return false
+    }
+
     /// What a clip's block does. Made anew each time the row is drawn and
     /// put in the clip's `LiveClipHandlers`, which the block reads as it
     /// acts, so these act with what the row last saw even when the block
@@ -353,13 +368,14 @@ struct LayerClipRow: View {
             onTrimEnd: { newTrimEnd in onTrimClipEnd(clip.id, newTrimEnd) },
             onTrimPreview: onTrimPreview,
             onSetTransition: { kind, edge in onSetTransition(clip.id, kind, edge) },
+            onHoverTransition: { kind, edge in hoverTransition(kind, over: clip.id, edge) },
             onRemoveTransition: { edge in onRemoveTransition(clip.id, edge) },
             onSelectTransition: { edge in onSelectTransition(clip, edge) },
             onSetTransitionCurve: { edge, curve in onSetTransitionCurve(clip.id, edge, curve) },
             onDetachAudio: { onDetachAudio(clip.id) },
             snap: snap,
             onBlade: { time in onBlade(clip.id, time) },
-            resolveSlip: { project.resolvedSlip(of: clip.id, in: timelineID, layer: layer.id, by: $0) },
+            resolveSlip: { project.resolvedSlip(of: clip.id, in: timelineID, layer: layer.id, by: $0, sceneTracks: sceneTracks()) },
             onSlip: { delta in onSlip(clip.id, delta) },
             onSlipDraft: { draft, committing in slipDraft(of: clip, draft, committing: committing) },
             snapTime: { liveSnap.targets?.nearest(to: $0, within: snapTolerance, excluding: clip.id, framed: project.isFrameLocked(clip)) },
@@ -426,12 +442,20 @@ struct LayerClipRow: View {
                         height: height,
                         onSelect: { onSelectTransition(clip, .leading) },
                         onEdit: { onEditJoint(clip.id) },
-                        onSetKind: { kind in onSetTransition(clip.id, kind, .leading) },
+                        onSetKind: { kind in
+                            TransitionDragSession.shared.end()
+                            onSetTransition(clip.id, kind, .leading)
+                        },
+                        onHoverTransition: { over in
+                            if let kind = TransitionDragSession.shared.dragged {
+                                _ = hoverTransition(kind, over: clip.id, over ? .leading : nil, isJoint: true)
+                            }
+                        },
                         onSetCurve: { curve in onSetTransitionCurve(clip.id, .leading, curve) },
                         onRemove: { onRemoveTransition(clip.id, .leading) },
                         previewWiden: { widen in
                             var copy = project
-                            copy.applyJointEdit(.widen(widen), at: clip.id, in: timelineID, layer: layer.id)
+                            copy.applyJointEdit(.widen(widen), at: clip.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())
                             return copy.joint(at: clip.id, in: timelineID, layer: layer.id)
                         },
                         onWiden: { widen in onApplyJointEdit(clip.id, .widen(widen)) }
@@ -455,6 +479,12 @@ struct LayerClipRow: View {
         // it would land; dropped, it goes there.
         .overlay(alignment: .topLeading) {
             LayerDropPreview(project: project, timelineID: timelineID, layerID: layer.id, pixelsPerSecond: pixelsPerSecond, height: height)
+        }
+        // And a transition from the panel, over a clip's end.
+        .overlay(alignment: .topLeading) {
+            if let timeline = project.timeline(id: timelineID) {
+                TransitionDropPreview(layerID: layer.id, frameDuration: timeline.frameDuration, pixelsPerSecond: pixelsPerSecond, height: height)
+            }
         }
         .onDrop(of: [.text], delegate: LayerMediaDropDelegate(
             layerID: layer.id,
