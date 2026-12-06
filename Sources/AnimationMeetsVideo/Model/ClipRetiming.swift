@@ -176,8 +176,9 @@ struct ClipRetime {
     /// makes it. `accepting` says whether a trim is inside the footage.
     func lasting(_ length: CMTime, accepting: (TimelineClip) -> Bool) -> TimelineClip? {
         guard length > .zero, stretch > 0 else { return nil }
-        if !clip.time.speed.isAnimated { return steady(lasting: length, accepting: accepting) }
-        return ramped(lasting: length)
+        // What either leaves to rounding, the trim's end makes up.
+        let retimed = clip.time.speed.isAnimated ? ramped(lasting: length) : steady(lasting: length, accepting: accepting)
+        return retimed?.settled(lasting: length)
     }
 
     // MARK: A steady clip

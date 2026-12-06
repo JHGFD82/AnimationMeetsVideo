@@ -210,7 +210,46 @@ extension TimelineClip {
         }
         let speed = abs(speed(atSource: a))
         if speed == 100 { return span }
-        return Self.scaled(span, byPercent: speed, dividing: true)
+        return Self.onGrid(Self.scaled(span, byPercent: speed, dividing: true))
+    }
+
+    /// `time` on the 1/240000 s grid a ramp's times are kept to, when it
+    /// is within a tenth of a tick (0.4 µs) of it. Every common frame
+    /// rate's frames are on that grid, so a length meant to be whole frames
+    /// comes out exactly that. Worked out from trims in nanoseconds, or at
+    /// a speed that is no small ratio, it came out a hair off instead, and
+    /// an end a hair past its frame sent the next clip to the frame after:
+    /// a gap of one frame that couldn't be closed (code-review-notes.md,
+    /// F164). A time further off is kept as it is: a frame at 7 fps is
+    /// between ticks.
+    private static func onGrid(_ time: CMTime) -> CMTime {
+        let tick = CMTimeConvertScale(time, timescale: 240_000, method: .roundHalfAwayFromZero)
+        let off = CMTimeAbsoluteValue(CMTimeSubtract(time, tick))
+        return off <= CMTime(value: 1, timescale: 2_400_000) ? tick : time
+    }
+
+    /// A moment of the source free of CoreMedia's rounding to nanoseconds:
+    /// on the grid when it is near it (`onGrid`), else in thousandths of a
+    /// tick. A time in nanoseconds can't be added to one in 1/24000 s
+    /// exactly, the sum needing a timescale past Int32, so every trim and
+    /// cut made from it was rounded again. Others are left alone.
+    static func withoutNanoseconds(_ time: CMTime) -> CMTime {
+        guard time.isNumeric, time.timescale == 1_000_000_000 else { return time }
+        let near = onGrid(time)
+        guard near.timescale == 1_000_000_000 else { return near }
+        return CMTimeConvertScale(time, timescale: finest, method: .roundHalfAwayFromZero)
+    }
+
+    /// A thousandth of a tick of the 1/240000 s grid: adds exactly to
+    /// anything on the grid, at a timescale that fits.
+    private static let finest: CMTimeScale = 240_000_000
+
+    /// The clip with its trim free of nanoseconds (`withoutNanoseconds`).
+    var withoutNanosecondTrims: TimelineClip {
+        var clip = self
+        clip.trimStart = Self.withoutNanoseconds(trimStart)
+        clip.trimEnd = Self.withoutNanoseconds(trimEnd)
+        return clip
     }
 
     /// `time` times `percent / 100`, or divided by it when `dividing`. A
@@ -295,7 +334,7 @@ extension TimelineClip {
         guard self.time.speed.isAnimated else {
             let speed = abs(speed(atSource: trimStart))
             let moved = speed == 100 ? elapsed : Self.scaled(elapsed, byPercent: speed)
-            return reversed ? CMTimeSubtract(anchor, moved) : CMTimeAdd(anchor, moved)
+            return Self.withoutNanoseconds(reversed ? CMTimeSubtract(anchor, moved) : CMTimeAdd(anchor, moved))
         }
         // Playing the source takes more time the more of it has played, so
         // find where the time that has passed is used up.
@@ -356,7 +395,7 @@ extension TimelineClip {
         var clip = self
         let source = sourceDuration(forPlaced: length)
         if isReversed { clip.trimStart = CMTimeSubtract(trimEnd, source) } else { clip.trimEnd = CMTimeAdd(trimStart, source) }
-        return clip
+        return clip.settled(lasting: length)
     }
 
     /// Moves the clip's trailing edge to timeline `time`, its source
@@ -365,6 +404,7 @@ extension TimelineClip {
     mutating func setTrailingEdge(at time: CMTime) {
         let source = sourceTime(atTimelineTime: time)
         if isReversed { trimStart = source } else { trimEnd = source }
+        self = settled(lasting: CMTimeSubtract(time, startOffset))
     }
 
     /// Moves the clip's leading edge to timeline `time`, keeping every
@@ -373,8 +413,37 @@ extension TimelineClip {
     /// clip's speed.
     mutating func setLeadingEdge(at time: CMTime) {
         let source = sourceTime(atTimelineTime: time)
+        let end = endOffset
         if isReversed { trimEnd = source } else { trimStart = source }
         startOffset = time
+        self = settled(lasting: CMTimeSubtract(end, time))
+    }
+
+    /// The clip, which lasts `length` but for rounding, lasting exactly
+    /// that. A ramp's source times and lengths are both on the 1/240000 s
+    /// grid, and at 30% a tick of source is three of the timeline, so most
+    /// lengths were out of reach; the trim's end is nudged by the part of a
+    /// tick left over. The end, whichever edge moved and whichever way the
+    /// clip plays: it is exclusive, so a hair more or less of it shows no
+    /// other frame, where a trim starting a hair early shows the frame
+    /// before. Left as it is when the length is further off than rounding
+    /// explains, or can't be reached.
+    func settled(lasting length: CMTime) -> TimelineClip {
+        var tried = withoutNanosecondTrims
+        for _ in 0..<12 {
+            let missing = CMTimeSubtract(length, tried.placedDuration)
+            if missing == .zero { return tried }
+            guard CMTimeAbsoluteValue(missing) < Timeline.abutmentTolerance else { return self }
+            // Short of the middle of the tick aimed for, so a length that
+            // was nearly rounded the other way doesn't go past it.
+            let seconds = abs(missing.seconds)
+            let towards = tried.isRetimed ? max(seconds - 0.4 / 240_000, seconds * 0.6) : seconds
+            let source = towards * abs(tried.speed(atSource: tried.trimEnd)) / 100
+            let nudge = CMTime(value: Int64((source * Double(Self.finest)).rounded(.up)), timescale: Self.finest)
+            tried.trimEnd = missing > .zero ? CMTimeAdd(tried.trimEnd, nudge) : CMTimeSubtract(tried.trimEnd, nudge)
+            guard tried.trimEnd > tried.trimStart else { return self }
+        }
+        return self
     }
 
     /// The footage beyond the clip's ends in a source `sourceLength` long,

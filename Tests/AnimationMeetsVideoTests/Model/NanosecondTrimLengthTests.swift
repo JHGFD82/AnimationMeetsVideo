@@ -9,7 +9,9 @@ import Testing
 /// of 3e9, past CMTime's Int32, so CoreMedia rounded it to the nanosecond
 /// again and the clip ended 0.67 ns past its frame. A clip dropped on that
 /// frame landed inside it, went on to the next frame up, and pushed every
-/// clip after it a frame later. The values are a real project's.
+/// clip after it a frame later. The values are a real project's. Lengths
+/// are now kept on the 1/240000 s grid (`TimelineClip.onGrid`), so such a
+/// clip ends on its frame as saved, and reopening cleans its trims.
 @Suite struct NanosecondTrimLengthTests {
     private static let frame = CMTime(value: 1001, timescale: 24000)
 
@@ -57,10 +59,9 @@ import Testing
     @Test func reopeningPutsTheSlowedClipsEndOnItsFrame() throws {
         var (project, slowed, _, _, _) = Self.project()
         let before = try #require(project.timelines[0].layers[1].clips.first(id: slowed))
-        #expect(before.endOffset != Self.frames(432))
+        #expect(CMTimeCompare(before.endOffset, Self.frames(432)) == 0)
 
-        let changed = project.alignClipLengthsToFrames()
-        #expect(changed.map(\.clipID) == [slowed])
+        #expect(project.alignClipLengthsToFrames().isEmpty)
         let after = try #require(project.timelines[0].layers[1].clips.first(id: slowed))
         #expect(CMTimeCompare(after.endOffset, Self.frames(432)) == 0)
         // The in point moved by under a nanosecond, onto the source frame
