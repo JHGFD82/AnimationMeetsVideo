@@ -1513,7 +1513,7 @@ hold.
 | F160 | Tests read video on the cooperative pool, so parallel tests could fill it and stall a run on a Mac with 8 cores | 7 | test infrastructure | 4 | inferred (F159's measurement, the run's width of 8) | fixed | `1581677e` · fails without (`OffPoolTests`, `POOL_HOLD=1`, run alone) | nonblocking |
 | F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV; `MatroskaReferenceMovieTests.aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore`) | fixed | `0c795944` (PR #96) · fails without (that test) | blocking |
 | F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report) | `b52372d1`, `82410f7a`, `c5a81684` (PR #95) · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
-| F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (residual: a neighbour placed from an end a hair past a frame still goes to the next) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
+| F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (edits too, since: `RetimedEdgesMeetTests`) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
 | F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed (residual: a retimed nested timeline still doesn't join) | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
 
 ### Phase 1
@@ -4024,9 +4024,13 @@ reopening, and the drop landing at 432 with nothing pushed. A length can also be
 exact in nanoseconds (625625000/1e9 is 15 frames at 23.976) and the end
 still be rounded, adding it to a start in 1/24000 s, so a length is
 taken only when the end it gives is exact too (found with F163).
-`FrameIdentityTests` passes. *Left:* the drop still rounds a neighbour's
-end a hair past a frame up to the next one, which nothing saved now
-leaves; `05E3C23A` and `E87F62F7` start off the grid (F163), which this
+`FrameIdentityTests` passes. *Since:* edits still left such ends (a
+trim, slip, cut or speed of a clip with nanosecond trims, or at a speed
+that is no small ratio, and most slow ramps), and one-frame gaps with
+them. Lengths are now kept on the 1/240000 s grid and the trim's end
+makes up the rest (`TimelineClip.settled`); `RetimedEdgesMeetTests` runs
+random edits at seven rates and finds every end on its frame. *Left:*
+`05E3C23A` and `E87F62F7` start off the grid (F163), which this
 doesn't touch.
 
 **F165 — *(fixed in `7a0036ac`)* A transition can't join a retimed

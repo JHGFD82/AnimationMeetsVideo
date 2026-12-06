@@ -1063,8 +1063,12 @@ is only known to a few microseconds, so these rules apply:
   30 fps, far above the 4 µs of error and far below anything a person
   could mean. It is `Timeline.abutmentTolerance`.
 - A clip's length is a whole number of frames exactly, at a steady speed
-  or under a ramp, whose trim is nudged by a tick or two until it is
-  (`exactlyLasting`). The speed decides which moment of the source each
+  or under a ramp: lengths are kept on the 1/240000 s grid every common
+  rate's frames are on, and what rounding still leaves over the trim's
+  end makes up, by a part of a tick (`TimelineClip.settled`), whichever
+  edit moved the edge: a speed, a retime, a trim, a slip, a roll or a
+  cut. An end a hair past its frame kept the next clip a frame away. A
+  clip sped up to under a frame lasts one (`fillingOneFrame`). The speed decides which moment of the source each
   frame shows; the number of frames, the nearest, decides how many.
 - Rounding up can carry a forwards clip's trim up to half a frame past its
   out-point. Its pictures stay inside it (its last frame starts before

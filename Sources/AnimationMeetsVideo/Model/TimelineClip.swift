@@ -120,6 +120,9 @@ extension [TimelineClip] {
         second.startOffset = secondStart
         if clip.isReversed { second.trimEnd = time } else { second.trimStart = time }
         second.transitionIn = nil
+        // The halves meet exactly, and the second ends where the clip did.
+        first = first.settled(lasting: CMTimeSubtract(secondStart, clip.startOffset))
+        second = second.settled(lasting: CMTimeSubtract(clip.endOffset, secondStart))
         replaceSubrange(index...index, with: [first, second])
     }
 }

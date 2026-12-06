@@ -77,7 +77,7 @@ extension EditingProject {
     /// ends between two frames, where no neighbor can meet it: placement
     /// rounds the neighbor onto the next frame, leaving a sliver of gap
     /// and no cut to join with a transition. Under half a frame it is left
-    /// alone.
+    /// alone, unless it is retimed (`fillingOneFrame`).
     ///
     /// The number of frames is the nearest, a half frame rounding up, for
     /// a clip at a steady speed and a ramped one alike, or a frame less when
@@ -88,14 +88,33 @@ extension EditingProject {
     /// frame more.
     func coveringWholeFrames(_ clip: TimelineClip, in timeline: Timeline) -> TimelineClip {
         guard isFrameLocked(clip) else { return clip }
+        let clip = clip.withoutNanosecondTrims
         let nearest = timeline.frameAligned(clip.placedDuration, .nearest)
-        guard nearest > .zero else { return clip }
+        guard nearest > .zero else { return fillingOneFrame(clip, in: timeline) }
         if CMTimeCompare(nearest, clip.placedDuration) == 0 { return clip }
         let lasting = exactlyLasting(clip, nearest)
         if fitsFootage(lasting), keepsInPoint(lasting, of: clip) { return lasting }
         let down = timeline.frameAligned(clip.placedDuration, .down)
-        guard down > .zero else { return clip }
+        guard down > .zero else { return fillingOneFrame(clip, in: timeline) }
         return exactlyLasting(clip, down)
+    }
+
+    /// A retimed clip that came out under a frame, lasting one frame: sped
+    /// up that far it ended between two, and nothing could meet it. It
+    /// plays on past its out point; backwards it starts later in the source
+    /// instead, so its one frame still shows its in point. Other clips, and
+    /// one without the footage, are left alone.
+    private func fillingOneFrame(_ clip: TimelineClip, in timeline: Timeline) -> TimelineClip {
+        guard clip.isRetimed, clip.placedDuration > .zero else { return clip }
+        let frame = timeline.frameDuration
+        var filled = clip
+        if clip.isReversed {
+            filled.setLeadingEdge(at: CMTimeSubtract(clip.endOffset, frame))
+            filled.startOffset = clip.startOffset
+        } else {
+            filled = exactlyLasting(clip, frame)
+        }
+        return fitsFootage(filled) && CMTimeCompare(filled.placedDuration, frame) == 0 ? filled : clip
     }
 
     /// Whether `lasting`, `clip` made longer or shorter, still starts its
@@ -114,53 +133,14 @@ extension EditingProject {
         hasEndlessSource(clip) || (sourceDuration(for: clip.source).map { clip.trimEnd <= $0 && clip.trimStart >= .zero } ?? true)
     }
 
-    /// `clip` lasting `length` on the timeline, exactly. A ramp's times are
-    /// kept to 1/240000 s, so the trim its length gives can come back a
-    /// tick off it; the trim's moving end is then nudged by a tick or two
-    /// until the length is `length`.
-    ///
-    /// A trim whose fixed end is in nanoseconds (Double arithmetic in older
-    /// builds left them) can have no moving end that is exact: 13 frames
-    /// at 23.976 and 50% is 13013/48000 s of source, and that added to a
-    /// time in nanoseconds needs a timescale of 3e9, past CMTime's Int32,
-    /// so CoreMedia rounds the sum to the nanosecond and the clip ends a
-    /// hair past its frame, where a clip dropped on that frame landed
-    /// inside it and pushed the rest a frame on. The fixed end is then put
-    /// on the 1/240000 s grid a ramp's times are on, by at most half a
-    /// tick (2 µs), and the length tried again from there. Every common
-    /// frame rate's frames are on that grid, so a fixed end a nanosecond
+    /// `clip` lasting `length` on the timeline, exactly, from its in point
+    /// (its out point when backwards). `TimelineClip.settled` makes up what
+    /// rounding leaves over. Trims saved in nanoseconds (Double arithmetic
+    /// in older builds left them) can't be added to a length in frames
+    /// exactly, so they are taken off them first: an in point a nanosecond
     /// off a source frame goes onto it.
     func exactlyLasting(_ clip: TimelineClip, _ length: CMTime) -> TimelineClip {
-        let lasting = clip.lasting(length)
-        if let exact = Self.nudgedToLast(lasting, length, reversed: clip.isReversed) { return exact }
-        let fixedEnd = clip.isReversed ? clip.trimEnd : clip.trimStart
-        guard fixedEnd.timescale != 240_000 else { return lasting }
-        var anchored = clip
-        let onGrid = CMTimeConvertScale(fixedEnd, timescale: 240_000, method: .roundHalfAwayFromZero)
-        if clip.isReversed { anchored.trimEnd = onGrid } else { anchored.trimStart = onGrid }
-        return Self.nudgedToLast(anchored.lasting(length), length, reversed: clip.isReversed) ?? lasting
-    }
-
-    /// `lasting`, or it with the moving end of its trim nudged by up to
-    /// three ticks, whichever lasts exactly `length` and ends exactly
-    /// `length` after its start; nil if none does. A length can be exact
-    /// in nanoseconds (625625000/1e9 is 15 frames at 23.976) and still end
-    /// a hair off its frame, since adding it to a start in 1/24000 s needs
-    /// a timescale of 3e9 and CoreMedia rounds the sum.
-    private static func nudgedToLast(_ lasting: TimelineClip, _ length: CMTime, reversed: Bool) -> TimelineClip? {
-        let end = CMTimeAdd(lasting.startOffset, length)
-        func lasts(_ clip: TimelineClip) -> Bool {
-            CMTimeCompare(clip.placedDuration, length) == 0 && CMTimeCompare(clip.endOffset, end) == 0
-        }
-        if lasts(lasting) { return lasting }
-        let tick = CMTime(value: 1, timescale: 240_000)
-        for nudge in [1, -1, 2, -2, 3, -3] as [Int32] {
-            var tried = lasting
-            let step = CMTimeMultiply(tick, multiplier: nudge)
-            if reversed { tried.trimStart = CMTimeSubtract(lasting.trimStart, step) } else { tried.trimEnd = CMTimeAdd(lasting.trimEnd, step) }
-            if lasts(tried) { return tried }
-        }
-        return nil
+        clip.withoutNanosecondTrims.lasting(length)
     }
 
     /// A clip `alignClipLengthsToFrames` changed: its length before and after.
@@ -436,9 +416,7 @@ extension EditingProject {
         let start = timeline.placementTime(proposedStart, .nearest, frameLocked: locked)
         let newStart = CMTimeMinimum(CMTimeMaximum(start, lower), upper)
         var trimmed = clip
-        let source = clip.sourceTime(atTimelineTime: newStart)
-        if clip.isReversed { trimmed.trimEnd = source } else { trimmed.trimStart = source }
-        trimmed.startOffset = newStart
+        trimmed.setLeadingEdge(at: newStart)
         return trimmed
     }
 
@@ -469,8 +447,7 @@ extension EditingProject {
         let end = timeline.placementTime(proposedEnd, .nearest, frameLocked: locked)
         let newEnd = CMTimeMinimum(CMTimeMaximum(end, lower), upper)
         var trimmed = clip
-        let source = clip.sourceTime(atTimelineTime: newEnd)
-        if clip.isReversed { trimmed.trimStart = source } else { trimmed.trimEnd = source }
+        trimmed.setTrailingEdge(at: newEnd)
         return trimmed
     }
 
@@ -635,7 +612,9 @@ extension EditingProject {
         var slipped = clip
         slipped.trimStart = start
         slipped.trimEnd = end
-        return slipped
+        // A retimed clip shortened by the file's end, or a ramp, which
+        // plays other footage for another length, still ends on a frame.
+        return clip.isRetimed ? coveringWholeFrames(slipped, in: timeline) : slipped
     }
 
     /// The length of a source with no footage to run out of (a still, an
