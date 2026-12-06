@@ -141,6 +141,27 @@ enum ClipsTabModel {
         lines.first { $0.showsTitle(of: item) }?.id
     }
 
+    /// The line drawing `seconds` into `item`: its filmstrip's row there,
+    /// or its row of clips side by side. Nil when it isn't shown.
+    static func lineID(of item: BrowserItemID, at seconds: Double, in lines: [Line]) -> LineID? {
+        lines.first { line in
+            switch line {
+            case .strip(let entry, let layout, let row, _): entry.id == item && layout.position(atSeconds: seconds).row == row
+            case .grid(let cells): cells.contains { $0.entry.id == item }
+            case .heading, .title, .note: false
+            }
+        }?.id
+    }
+
+    /// The scenes after `item` in its file, in order; none for a clip
+    /// shown whole, or the last.
+    static func entries(after item: BrowserItemID?, snapshot: Snapshot) -> [BrowserEntry] {
+        guard let item, let entries = snapshot.entriesByAsset[item.assetID],
+              let index = entries.firstIndex(where: { $0.id == item })
+        else { return [] }
+        return Array(entries[(index + 1)...])
+    }
+
     /// Space between clips side by side, across and down.
     static let gridSpacing: CGFloat = 12
 

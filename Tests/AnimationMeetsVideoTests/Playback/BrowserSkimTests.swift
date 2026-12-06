@@ -104,6 +104,42 @@ import Testing
         #expect(skim.player.isMuted)
     }
 
+    /// Playing a scene goes on into those after it, each the target (so the
+    /// one with the line) in turn, and stops at the last one's end.
+    @Test func playGoesOnThroughTheScenesAfterIt() async throws {
+        let clip = try await makeClip()
+        defer { try? FileManager.default.removeItem(at: clip.url!) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let scenes = [(0.0, 1.0), (1.0, 0.4), (1.4, 0.4)].enumerated().map { index, span in
+            BrowserSkim.Target(item: index, clip: clip, start: seconds(span.0), duration: seconds(span.1))
+        }
+
+        skim.skim(scenes[0], at: 0.8) { target in
+            Array(scenes.drop { $0 != target }.dropFirst())
+        }
+        try await waitForPlayer(skim, at: 0.8)
+        skim.togglePlay()
+        var seen: [BrowserSkim.Target] = []
+        try await waitUntil("the scenes to play to the end", every: .milliseconds(5)) {
+            if let target = skim.target, target != seen.last { seen.append(target) }
+            return !skim.isPlaying
+        }
+        #expect(seen == scenes)
+        #expect(skim.target == scenes[2])
+        #expect(abs(skim.seconds - 0.4) < 0.1)
+
+        // At the end of the last, Space plays that one again; at the end of
+        // an earlier one, it plays on.
+        skim.togglePlay()
+        #expect(skim.target == scenes[2])
+        #expect(skim.seconds == 0)
+        skim.skim(scenes[0], at: 1) { _ in [scenes[1]] }
+        skim.togglePlay()
+        #expect(skim.seconds == 1)
+        try await waitUntil("the next scene to play", every: .milliseconds(5)) { skim.target == scenes[1] }
+    }
+
     @Test func endingGivesTheViewerBack() async throws {
         let clip = try await makeClip()
         defer { try? FileManager.default.removeItem(at: clip.url!) }

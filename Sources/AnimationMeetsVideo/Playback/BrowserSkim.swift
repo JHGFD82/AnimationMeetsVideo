@@ -113,6 +113,11 @@ final class BrowserSkim {
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    /// What plays on after a target, from the same file: see `skim`.
+    @ObservationIgnored private var followers: ((Target) -> [Target])?
+    /// What is being played, in order: the target play started in, then
+    /// its followers.
+    @ObservationIgnored private var run: [Target] = []
 
     /// Opens the clip's file, through its reference movie for a Matroska
     /// file. The one place skimming opens media.
@@ -133,9 +138,13 @@ final class BrowserSkim {
     }
 
     /// Shows `target` at `seconds` into it, stopping play, with a grain of
-    /// its sound unless `audible` is false.
-    func skim(_ target: Target, at seconds: Double, audible: Bool = true) {
+    /// its sound unless `audible` is false. `followers` gives what play goes
+    /// on to after a target, later stretches of the same file in order (a
+    /// scene's following scenes); it is asked as play starts. Without it,
+    /// play stops at the target's end.
+    func skim(_ target: Target, at seconds: Double, audible: Bool = true, followers: ((Target) -> [Target])? = nil) {
         guard Self.canSkim(target) else { return }
+        if followers != nil || target != self.target { self.followers = followers }
         switch target.source {
         case .media(let clip):
             guard let url = clip.url else { return }
@@ -169,16 +178,19 @@ final class BrowserSkim {
         skim(target, at: frame)
     }
 
-    /// Plays the clip from the skim position, with sound, to its end; or
-    /// stops it, staying on the frame reached.
+    /// Plays the clip from the skim position, with sound, to its end and on
+    /// through its followers, which become the target as play reaches them;
+    /// or stops it, staying on the frame reached.
     func togglePlay() {
-        guard target != nil else { return }
+        guard let target else { return }
         if isPlaying {
             stopPlaying()
             return
         }
-        // At the end, play starts again from the start.
-        if let target, seconds >= target.seconds - 1e-3 { skim(target, at: 0) }
+        run = [target] + (followers?(target) ?? [])
+        // At the end, with nothing after it, play starts again from the start.
+        if run.count == 1, seconds >= target.seconds - 1e-3 { skim(target, at: 0) }
+        if let last = run.last { player.currentItem?.forwardPlaybackEndTime = Self.fileTime(last.seconds, in: last) }
         isPlaying = true
         scrubAudio.stop()
         player.isMuted = soundOverride == false
@@ -193,9 +205,10 @@ final class BrowserSkim {
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let target = self.target else { return }
+                guard let self, self.isPlaying, let last = self.run.last else { return }
                 self.stopPlaying()
-                self.seconds = target.seconds
+                if self.target != last { self.target = last }
+                self.seconds = last.seconds
             }
         }
     }
@@ -210,6 +223,8 @@ final class BrowserSkim {
         previewLoad = nil
         scrubAudio.setFile(nil, tracks: [])
         target = nil
+        followers = nil
+        run = []
         seconds = 0
         pendingSeek = nil
         itemURL = nil
@@ -244,8 +259,12 @@ final class BrowserSkim {
     // MARK: Playing
 
     private func followPlay(to time: CMTime) {
-        guard isPlaying, let target else { return }
-        seconds = Self.clamped(time.seconds - fileTime(0).seconds, to: target)
+        // The last stretch begun: a hair's slack puts a frame on a cut in
+        // the scene it starts.
+        guard isPlaying, let playing = run.last(where: { Self.fileTime(0, in: $0).seconds <= time.seconds + 1e-4 }) ?? run.first
+        else { return }
+        if target != playing { target = playing }
+        seconds = Self.clamped(time.seconds - Self.fileTime(0, in: playing).seconds, to: playing)
         if player.timeControlStatus == .paused { stopPlaying() }
     }
 
@@ -316,7 +335,10 @@ final class BrowserSkim {
     /// Where `seconds` into the target is in the file, or in a timeline's
     /// composition, whose time is the timeline's.
     private func fileTime(_ seconds: Double) -> CMTime {
-        guard let target else { return .zero }
+        target.map { Self.fileTime(seconds, in: $0) } ?? .zero
+    }
+
+    private static func fileTime(_ seconds: Double, in target: Target) -> CMTime {
         let source = CMTimeAdd(target.start, CMTime(seconds: seconds, preferredTimescale: 600))
         return target.clip?.fileTime(forSourceTime: source) ?? source
     }
