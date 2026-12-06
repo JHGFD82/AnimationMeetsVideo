@@ -122,6 +122,60 @@ import Testing
         #expect(!moved)
     }
 
+    /// The fixture with an empty video layer above its two, and a sound
+    /// layer holding a song-length clip below.
+    private func layered() throws -> (f: Fixture, above: UUID, sound: UUID, soundClip: UUID) {
+        var f = try fixture()
+        let above = TimelineLayer(customName: nil, kind: .video, clips: [])
+        let tone = MediaClip(name: "Tone", kind: .audio, url: nil, duration: t(240), frameRate: 0, colorSpace: .rec709, codecName: "Test")
+        f.project.clips.append(tone)
+        let clip = TimelineClip(source: .media(tone.id), startOffset: t(0), trimStart: t(0), trimEnd: t(48))
+        let sound = TimelineLayer(customName: nil, kind: .sound, clips: [clip])
+        f.project.timelines[0].layers.insert(above, at: 0)
+        f.project.timelines[0].layers.append(sound)
+        return (f, above.id, sound.id, clip.id)
+    }
+
+    @Test func aGroupMovesAcrossLayersTogetherLeavingSoundWhereItIs() throws {
+        var (f, above, sound, soundClip) = try layered()
+        let ids: Set<UUID> = [f.topClips[1], f.bottomClip, soundClip]
+        let shift = try #require(f.project.timelines[0].layerShift(of: ids, from: f.bottomLayer, onto: f.topLayer))
+        #expect(shift == LayerShift(kind: .video, by: -1))
+        let moved = f.project.moveClips(ids, in: f.timeline, by: t(24), across: shift)
+        #expect(moved)
+        // Each went up one, and 24 frames later.
+        #expect(f.project.timelines[0].layer(id: above)?.clips.map(\.id) == [f.topClips[1]])
+        #expect(starts(f.project, above) == [t(48)])
+        #expect(f.project.timelines[0].layer(id: f.topLayer)?.clips.map(\.id) == [f.topClips[0], f.bottomClip])
+        #expect(starts(f.project, f.topLayer) == [t(0), t(36)])
+        #expect(f.project.timelines[0].layer(id: f.bottomLayer)?.clips.isEmpty == true)
+        #expect(starts(f.project, sound) == [t(24)])
+    }
+
+    /// With no time in the move, what is under the clips where they land
+    /// is pushed later, and the layers they leave stay as they were.
+    @Test func aGroupMovedStraightUpPushesWhatItLandsOn() throws {
+        var (f, _, _, _) = try layered()
+        let shift = LayerShift(kind: .video, by: -1)
+        f.project.moveClips([f.bottomClip], in: f.timeline, by: .zero, across: shift)
+        // At frame 12, over both: they go after it.
+        #expect(f.project.timelines[0].layer(id: f.topLayer)?.clips.map(\.id) == [f.bottomClip] + f.topClips)
+        #expect(starts(f.project, f.topLayer) == [t(12), t(36), t(60)])
+    }
+
+    @Test func aGroupStopsWhereTheFirstOfItRunsOutOfLayers() throws {
+        let (f, above, sound, soundClip) = try layered()
+        let timeline = f.project.timelines[0]
+        let both: Set<UUID> = [f.topClips[0], f.bottomClip]
+        // One layer of room above both, none below.
+        #expect(timeline.layerShift(of: both, from: f.bottomLayer, onto: above)?.by == -1)
+        #expect(timeline.layerShift(of: both, with: f.topLayer, by: 1) == nil)
+        #expect(timeline.layerShift(of: [f.topClips[0]], with: f.topLayer, by: 5)?.by == 1)
+        // Never onto another sort of layer.
+        #expect(timeline.layerShift(of: both, from: f.bottomLayer, onto: sound) == nil)
+        #expect(timeline.layerShift(of: [soundClip], with: sound, by: -1) == nil)
+    }
+
     @Test func clipsInAMovedGroupsWayArePushedLater() throws {
         var f = try fixture()
         // The first top clip moves onto the second, which isn't picked.

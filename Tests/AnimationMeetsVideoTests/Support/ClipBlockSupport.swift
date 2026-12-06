@@ -9,12 +9,12 @@ extension ClipBlockHandlers {
         onToggleInGroup: @escaping () -> Void = {},
         onSelectRange: @escaping () -> Void = {},
         onMove: @escaping (CMTime, UUID?) -> Bool = { _, _ in true },
-        onMoveGroup: @escaping (CMTime) -> Bool = { _ in true },
+        onMoveGroup: @escaping (CMTime, LayerShift?) -> Bool = { _, _ in true },
         onBeatMatch: (() -> Void)? = nil
     ) -> ClipBlockHandlers {
         ClipBlockHandlers(
             onToggleInGroup: onToggleInGroup, onSelectRange: onSelectRange,
-            resolveGroupMove: { $0 }, onGroupMovePreview: { _ in }, onMoveGroup: onMoveGroup,
+            resolveGroupMove: { delta, _ in GroupMovePreview(delta: delta) }, onGroupMovePreview: { _ in }, onMoveGroup: onMoveGroup,
             onOpenNested: nil, resolveMove: { _, _ in nil },
             resolveTrimStart: { _ in nil }, resolveTrimEnd: { _ in nil }, onSelect: onSelect,
             onMove: onMove, onMoveToNewLayer: { _, _ in true }, onDragging: { _ in },

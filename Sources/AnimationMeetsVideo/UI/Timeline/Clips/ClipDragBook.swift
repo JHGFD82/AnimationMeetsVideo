@@ -63,8 +63,8 @@ final class ClipDragBook {
     var movePreview = LastSent<ClipMovePreview?>(nil)
     var trimPreview = LastSent<TrimDraft?>(nil)
     var slipDraft = LastSent<SlipDraft?>(nil)
-    /// How far the clips picked together are being moved.
-    var groupMove = LastSent<CMTime?>(nil)
+    /// Where the clips picked together are being moved.
+    var groupMove = LastSent<GroupMovePreview?>(nil)
 
     /// A trim draft as sent: the clip, and which of its frames to show.
     struct TrimDraft: Equatable {
@@ -110,6 +110,8 @@ struct LastSent<Value: Equatable> {
     init(_ initial: Value) {
         last = initial
     }
+
+    var value: Value { last }
 
     /// Whether `value` differs from the last sent, recording it if so.
     mutating func changes(to value: Value) -> Bool {

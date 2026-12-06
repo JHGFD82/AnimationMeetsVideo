@@ -82,14 +82,19 @@ struct ClipBlockHandlers {
     var onToggleInGroup: () -> Void
     /// Shift-click: picks the clips from the one last clicked to this one.
     var onSelectRange: () -> Void
-    /// How far the clips picked with this one can go dragged by a time:
-    /// whole frames, none before zero.
-    var resolveGroupMove: (CMTime) -> CMTime
-    /// Hears how far the clips picked together are being dragged, and nil
+    /// Where the clips picked with this one go dragged by a time, the
+    /// pointer at a point in window coordinates, or nil to keep them on
+    /// their layers: whole frames, none before zero.
+    var resolveGroupMove: (CMTime, CGPoint?) -> GroupMovePreview
+    /// Hears where the clips picked together are being dragged, and nil
     /// when the drag ends.
-    var onGroupMovePreview: (CMTime?) -> Void
-    /// Moves the clips picked together by a time, each on its own layer.
-    var onMoveGroup: (CMTime) -> Bool
+    var onGroupMovePreview: (GroupMovePreview?) -> Void
+    /// Moves the clips picked together by a time, and across layers with a
+    /// shift.
+    var onMoveGroup: (CMTime, LayerShift?) -> Bool
+    /// Moves the clip, or the clips picked together, a layer up (-1) or
+    /// down (1).
+    var onMoveLayers: (Int) -> Void = { _ in }
     /// For a nested timeline's clip: goes into the timeline it plays (a
     /// double-click, the menu's Open Timeline).
     var onOpenNested: (() -> Void)?

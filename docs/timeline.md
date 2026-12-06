@@ -393,6 +393,8 @@ the app left) takes the viewer back to the playhead.
 - **, / .** nudge the selected clip a frame earlier or later; with Shift,
   ten. A nudge follows the same rules as dragging. Clips picked together
   are nudged together, each on its own layer.
+- **⌥↑ / ⌥↓** move the selected clips up or down a layer, as in Premiere,
+  keeping their times (see "Selecting several clips").
 
 These keys are left to a list or other control that has the keyboard (the
 browser's Clips list uses the arrows), and to text being typed. All of them, and
@@ -1290,14 +1292,20 @@ The lasso's rectangle fades out when the button comes up.
   earliest did. It is a nested timeline like any other (see
   [effects.md](effects.md)), so it can be opened from the browser, given
   effects, or retimed as one.
-- **Dragging** one of them moves them all by as much, each staying on its
-  own layer, in whole frames and no earlier than the earliest can go
-  (`EditingProject.moveClips`). The dragged clip snaps as one moved alone
+- **Dragging** one of them moves them all by as much, in whole frames and
+  no earlier than the earliest can go (`EditingProject.moveClips`).
+  Dragged **onto another layer**, they all go as many layers up or down
+  as it does, keeping their places among themselves, and stop where the
+  first of them runs out of layers (`LayerShift`). Only the picked clips
+  on the same sort of layer go with it: dragging video up leaves picked
+  sound, songs and adjustment clips on their layers, and a layer of
+  another sort under the pointer isn't counted. Shift keeps them all on
+  their own layers. The dragged clip snaps as one moved alone
   does; clips not picked that are in the way are pushed later. A song
   among them carries every clip attached to it, picked or not, since the
   music ties them (see "Following the music"); copying, deleting and the
   rest still act only on what is picked. Option-dragging a group copies
-  nothing; a group isn't moved to other layers.
+  nothing, and a group dragged past the last layer makes no new one.
 - Trimming and slipping still act on the one clip dragged.
 
 ## Going into a nested timeline

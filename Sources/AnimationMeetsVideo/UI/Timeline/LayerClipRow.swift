@@ -16,6 +16,23 @@ struct ClipMovePreview: Equatable {
     var newLayer: LayerKind?
 }
 
+/// Where clips picked together will land as one of them is dragged.
+struct GroupMovePreview: Equatable {
+    /// A layer the clips of one go to, and how far its row is below.
+    struct Target: Equatable {
+        var layerID: UUID
+        var offsetY: CGFloat
+    }
+
+    var delta: CMTime
+    /// Up or down across layers; nil while they stay on their own.
+    var shift: LayerShift?
+    /// Where the dragged clip goes, when to another layer.
+    var target: Target?
+    /// Where each layer's picked clips go, by layer, when to another.
+    var targets: [UUID: Target] = [:]
+}
+
 struct LayerClipRow: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Scrolls the area while media from the browser is held at its edge.
@@ -44,12 +61,17 @@ struct LayerClipRow: View {
     /// How far the clips picked together are being dragged, given only to
     /// rows that hold some of them.
     var groupMove: CMTime? = nil
-    /// Where the clips picked together would land dragged by a time.
-    let resolveGroupMove: (CMTime) -> CMTime
-    /// Hears how far the clips picked together are being dragged.
-    let onGroupMovePreview: (CMTime?) -> Void
-    /// Moves the clips picked together by a time.
-    let onMoveGroup: (CMTime) -> Bool
+    /// How far below this row they are drawn, going to another layer.
+    var groupOffsetY: CGFloat = 0
+    /// Where the clips picked together would land dragged by a time, with
+    /// one of this layer's at a point in window coordinates.
+    let resolveGroupMove: (CMTime, CGPoint?) -> GroupMovePreview
+    /// Hears where the clips picked together are being dragged.
+    let onGroupMovePreview: (GroupMovePreview?) -> Void
+    /// Moves the clips picked together by a time, and across layers.
+    let onMoveGroup: (CMTime, LayerShift?) -> Bool
+    /// Moves a clip, with those picked with it, up or down layers.
+    let onMoveLayers: (UUID, Int) -> Void
     /// Goes into a nested timeline.
     let onOpenTimeline: (_ timeline: UUID, _ clip: UUID) -> Void
     let pixelsPerSecond: CGFloat
@@ -196,6 +218,12 @@ struct LayerClipRow: View {
         }
         guard let followerShift, clip.id != followerShift.clipID, clip.startOffset >= followerShift.after else { return 0 }
         return followerShift.shift.seconds * pixelsPerSecond
+    }
+
+    /// How far below its row a clip is drawn: one going to another layer
+    /// with the clip being dragged, which draws its own place.
+    private func shiftY(of clip: TimelineClip) -> CGFloat {
+        groupMove != nil && groupSelected.contains(clip.id) && clip.id != liftedClipID ? groupOffsetY : 0
     }
 
     /// A slip drag's draft: the viewer shows its first and last frames, and
@@ -351,6 +379,7 @@ struct LayerClipRow: View {
             resolveGroupMove: resolveGroupMove,
             onGroupMovePreview: onGroupMovePreview,
             onMoveGroup: onMoveGroup,
+            onMoveLayers: { onMoveLayers(clip.id, $0) },
             onOpenNested: nestedOpener(for: clip),
             resolveMove: { start, pointer in resolveMove(clip, pointer, start) },
             resolveTrimStart: {
@@ -426,7 +455,7 @@ struct LayerClipRow: View {
                     handlers: handlerStore.box(for: clip.id, holding: blockHandlers(for: clip))
                 )
                 .equatable()
-                .offset(x: shiftX(of: clip))
+                .offset(x: shiftX(of: clip), y: shiftY(of: clip))
                 // Clips glide to where they are put, in whichever layer
                 // they are: aside as a drag makes room, and along as an
                 // edit moves them. What is animated is the place in time,
@@ -466,7 +495,7 @@ struct LayerClipRow: View {
                         },
                         onWiden: { widen in onApplyJointEdit(clip.id, .widen(widen)) }
                     )
-                    .offset(x: shiftX(of: clip))
+                    .offset(x: shiftX(of: clip), y: shiftY(of: clip))
                 }
             }
         }
@@ -522,7 +551,7 @@ extension LayerClipRow: Equatable {
                 && lhs.timelineID == rhs.timelineID && lhs.selection == rhs.selection
                 && lhs.groupSelected == rhs.groupSelected && lhs.groupSpansLayers == rhs.groupSpansLayers
                 && lhs.locked == rhs.locked
-                && lhs.groupMove == rhs.groupMove
+                && lhs.groupMove == rhs.groupMove && lhs.groupOffsetY == rhs.groupOffsetY
                 && lhs.pixelsPerSecond == rhs.pixelsPerSecond && lhs.width == rhs.width && lhs.height == rhs.height
                 && lhs.showsChannels == rhs.showsChannels && lhs.visibleX == rhs.visibleX
                 && lhs.expandedJoint == rhs.expandedJoint

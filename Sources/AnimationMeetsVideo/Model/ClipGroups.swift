@@ -180,27 +180,94 @@ extension EditingProject {
         return CMTimeMaximum(whole, furthestBack)
     }
 
-    /// Moves the clips with these IDs by `delta` together, each on its own
-    /// layer (see `groupMoveDelta`). Clips not among them that would be
+    /// Moves the clips with these IDs by `delta` together (see
+    /// `groupMoveDelta`), each on its own layer, or with `shift` across
+    /// layers too (see `LayerShift`). Clips not among them that would be
     /// covered are pushed later on their layer. Songs among them carry the
     /// footage attached to them, picked or not, as `followMusic(from:)`
     /// runs after the edit. False when nothing moved.
     @discardableResult
-    mutating func moveClips(_ ids: Set<UUID>, in timelineID: UUID, by delta: CMTime) -> Bool {
+    mutating func moveClips(_ ids: Set<UUID>, in timelineID: UUID, by delta: CMTime, across shift: LayerShift? = nil) -> Bool {
         let delta = groupMoveDelta(ids, in: timelineID, toward: delta)
-        guard delta != .zero, let tIndex = timelines.firstIndex(id: timelineID) else { return false }
-        var moved = false
-        for l in timelines[tIndex].layers.indices {
-            var clips = timelines[tIndex].layers[l].clips
-            guard clips.contains(where: { ids.contains($0.id) }) else { continue }
-            for c in clips.indices where ids.contains(clips[c].id) {
-                let start = CMTimeMaximum(timelines[tIndex].layers[l].earliestStart, CMTimeAdd(clips[c].startOffset, delta))
-                clips[c].startOffset = timelines[tIndex].placementTime(start, .nearest, frameLocked: isFrameLocked(clips[c]))
+        guard let tIndex = timelines.firstIndex(id: timelineID) else { return false }
+        let timeline = timelines[tIndex]
+        let targets = shift.map { timeline.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
+        guard delta != .zero || !targets.isEmpty else { return false }
+        // All lifted off their layers first, so one clip never lands on
+        // another that is on its way off.
+        var landing: [UUID: [TimelineClip]] = [:]
+        for layer in timeline.layers {
+            let target = targets[layer.id].flatMap { timeline.layer(id: $0) } ?? layer
+            for var clip in layer.clips where ids.contains(clip.id) {
+                let start = CMTimeMaximum(target.earliestStart, CMTimeAdd(clip.startOffset, delta))
+                clip.startOffset = timeline.placementTime(start, .nearest, frameLocked: isFrameLocked(clip))
+                landing[target.id, default: []].append(clip)
             }
-            timelines[tIndex].layers[l].clips = makingRoom(for: ids, among: clips, in: timelines[tIndex])
-            moved = true
         }
-        return moved
+        guard !landing.isEmpty else { return false }
+        for l in timeline.layers.indices {
+            let staying = timeline.layers[l].clips.filter { !ids.contains($0.id) }
+            let arriving = landing[timeline.layers[l].id] ?? []
+            if arriving.isEmpty {
+                // Only left: nothing to make room for.
+                if staying.count != timeline.layers[l].clips.count { timelines[tIndex].layers[l].clips = staying }
+            } else {
+                timelines[tIndex].layers[l].clips = makingRoom(for: ids, among: staying + arriving, in: timeline)
+            }
+        }
+        return true
+    }
+}
+
+/// Clips moving up or down together: those on one sort of layer (a kind's
+/// ordinary layers, or its adjustment layers) go `by` layers of that sort
+/// down, or up when negative. Picked clips on other sorts stay on their
+/// layers, since a video layer up has no meaning for sound.
+struct LayerShift: Equatable {
+    var kind: LayerKind
+    var isAdjustment = false
+    var by: Int
+
+    func moves(_ layer: TimelineLayer) -> Bool {
+        layer.kind == kind && layer.isAdjustment == isAdjustment
+    }
+}
+
+extension Timeline {
+    /// The shift that takes the clips with these IDs `by` layers down (up
+    /// when negative) with those on `layerID`, or as far that way as there
+    /// are layers for all of them, so they keep their places among
+    /// themselves. Nil when they can't move that way.
+    func layerShift(of ids: Set<UUID>, with layerID: UUID, by: Int) -> LayerShift? {
+        guard let layer = layer(id: layerID) else { return nil }
+        var shift = LayerShift(kind: layer.kind, isAdjustment: layer.isAdjustment, by: by)
+        let lanes = layers.filter(shift.moves)
+        let held = lanes.indices.filter { index in lanes[index].clips.contains { ids.contains($0.id) } }
+        guard let first = held.first, let last = held.last else { return nil }
+        shift.by = by.clamped(between: -first, and: lanes.count - 1 - last)
+        return shift.by == 0 ? nil : shift
+    }
+
+    /// The shift for a clip on `layerID` dragged onto `targetID`; nil onto
+    /// its own layer, or one of another sort.
+    func layerShift(of ids: Set<UUID>, from layerID: UUID, onto targetID: UUID) -> LayerShift? {
+        guard let layer = layer(id: layerID) else { return nil }
+        let lanes = layers.filter(LayerShift(kind: layer.kind, isAdjustment: layer.isAdjustment, by: 0).moves)
+        guard let from = lanes.firstIndex(id: layerID), let to = lanes.firstIndex(id: targetID) else { return nil }
+        return layerShift(of: ids, with: layerID, by: to - from)
+    }
+
+    /// Where `shift` takes the clips with these IDs: the layer each layer's
+    /// go to, for the layers they leave.
+    func layerTargets(of ids: Set<UUID>, shiftedBy shift: LayerShift) -> [UUID: UUID] {
+        let lanes = layers.filter(shift.moves)
+        var targets: [UUID: UUID] = [:]
+        for (index, lane) in lanes.enumerated() where lane.clips.contains(where: { ids.contains($0.id) }) {
+            // One out of reach moves none: they go together or not at all.
+            guard shift.by != 0, lanes.indices.contains(index + shift.by) else { return [:] }
+            targets[lane.id] = lanes[index + shift.by].id
+        }
+        return targets
     }
 }
 

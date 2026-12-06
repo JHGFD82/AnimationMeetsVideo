@@ -149,9 +149,9 @@ struct TimelineView: View {
     /// The clip last clicked or Command-clicked, where a Shift-click's
     /// range of clips begins.
     @State var selectionAnchor: UUID?
-    /// How far the clips picked together are being dragged, for the rows
+    /// Where the clips picked together are being dragged, for the rows
     /// to draw them there; nil when no group is being dragged.
-    @State var groupMove: CMTime?
+    @State var groupMove: GroupMovePreview?
     /// The lasso being dragged across the tracks.
     @State var lasso: LassoDrag?
     /// Escape during the lasso, which puts the selection back.
