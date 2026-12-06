@@ -492,6 +492,29 @@ Built (step 3a):
   reaching to the next so they join, and placed with it, so they move,
   scale, turn and fade with the letters they are under (and follow a
   path); Character Rotation alone leaves them level, as in Illustrator.
+- **Behaviors.** A Text Behavior effect (`"textBehavior"`, in Shapes;
+  `TextBehavior`) spreads a rotation across the letters of the Text effect
+  above it, as Motion's behaviors do, with no keyframes needed. It is
+  matched to its text as a Text Animator is, and the two can be mixed,
+  applying in order. **Based On**, **Start** and **End** say which units;
+  the range's first is at **First Rotation** and its last at **Last
+  Rotation** (a fan from -30° to 30° at first), and **Pattern** says what
+  the ones between do:
+  - *Ramp*: evenly from First to Last; with more **Passes** than one,
+    starting over each time.
+  - *Ping-Pong*: evenly there and back. *Oscillate*: the same, easing
+    into each turn. An odd number of passes ends at Last, an even one
+    back at First.
+  - *Random*: each unit anywhere between, by its **Seed**.
+
+  **Speed** moves the pattern toward the last letter, in passes a second
+  of the clip's source time (negative goes back); the ends then leave
+  First and Last. For Random it is how many new sets a second, **Change**
+  saying whether letters jump to them or turn smoothly; set to the frame
+  rate, every frame has its own. **Offset** slides the pattern by hand, in
+  the same units. Keyframe Offset rather than Speed: a speed is multiplied
+  by all the time played, so one that changes makes the pattern skip.
+  Only rotation so far; position, scale and opacity are planned.
 - **Text on a path.** With **On Path** (the inspector's Path group) a
   Text effect follows the outline of the last shape drawn above it in the
   stack (a Rectangle, Ellipse, Polygon or Star, not other text), from

@@ -27,6 +27,7 @@ import Testing
         // What works on text and shapes in their clip's stack stays.
         #expect(library.contains(.stroke))
         #expect(library.contains(.textAnimator))
+        #expect(library.contains(.textBehavior))
     }
 
     @Test func aShapeOrTextGoesOnlyIntoAGraphicClip() throws {

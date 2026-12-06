@@ -9,8 +9,8 @@ import SwiftUI
 /// `TextInspectorGroup`.
 ///
 /// Set outright, not keyframed (that is the effects panel's), except for a
-/// Text Animator: it exists to animate, so its rows keep the stopwatch and
-/// keyframe buttons. Driven by the `Effect` it is given alone.
+/// Text Animator or Text Behavior: they exist to animate, so their rows
+/// keep the stopwatch and keyframe buttons. Driven by the `Effect` it is given alone.
 struct ShapeInspectorGroup: View {
     let effect: Effect
     let playhead: PlayheadTime
@@ -27,14 +27,16 @@ struct ShapeInspectorGroup: View {
             )
         } else {
             // A shape's paint has its own group. A Waveform's, only those
-            // of how it is set now.
-            let kinds = effect.kind.controlKinds.filter { !EffectKind.paintControls.contains($0) && effect.waveformShows($0) }
+            // of how it is set now, as a Text Behavior's.
+            let kinds = effect.kind.controlKinds.filter {
+                !EffectKind.paintControls.contains($0) && effect.waveformShows($0) && effect.behaviorShows($0)
+            }
             InspectorGroup(effect.displayName, rowsOf: effect.id, controls: kinds.compactMap { effect.control($0)?.id }) {
                 if effect.kind == .waveform {
                     WaveformGraphPicker(effect: effect, onEdit: onEdit)
                 }
                 InspectorControls(
-                    effect: effect, kinds: kinds, playhead: playhead, keyframing: effect.kind == .textAnimator,
+                    effect: effect, kinds: kinds, playhead: playhead, keyframing: effect.kind.animatesText,
                     onEdit: onEdit, onSeek: onSeek
                 )
                 if !effect.enabled {

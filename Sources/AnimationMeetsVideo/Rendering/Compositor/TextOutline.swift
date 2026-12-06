@@ -157,7 +157,7 @@ struct TextOutline: Equatable, Sendable {
         var strokeIsBlocks = false
     }
 
-    /// A Text Animator below the Text effect, at one moment (see
+    /// A Text Animator or Text Behavior below the Text effect, at one moment (see
     /// `TextAnimatorShape`): which units its range selects, and what it
     /// does to each glyph in proportion to how much.
     struct Animator: Equatable, Sendable {
@@ -180,10 +180,14 @@ struct TextOutline: Equatable, Sendable {
         var stroke: [Double]?
         /// Thousandths of an em after each glyph it selects.
         var tracking = 0.0
+        /// For a Text Behavior: what each unit turns by, in `rotation`'s
+        /// place. Its range is Square.
+        var behavior: TextBehavior?
 
-        /// A Text Animator effect at source time `time`; nil while it is off.
+        /// A Text Animator or Text Behavior effect at source time `time`;
+        /// nil while it is off.
         init?(_ effect: Effect, at time: CMTime) {
-            guard effect.kind == .textAnimator, effect.enabled else { return nil }
+            guard effect.kind.animatesText, effect.enabled else { return nil }
             func values(_ kind: ControlKind) -> [Double] {
                 guard let control = effect.control(kind), control.enabled else { return kind.defaultValues }
                 return control.values(at: time)
@@ -192,6 +196,13 @@ struct TextOutline: Equatable, Sendable {
             func choice<Option: RawRepresentable>(_ kind: ControlKind, _ fallback: Option) -> Option where Option.RawValue == String {
                 let picked = effect.control(kind).flatMap { $0.enabled ? $0.choice : nil } ?? kind.defaultChoice
                 return picked.flatMap(Option.init(rawValue:)) ?? fallback
+            }
+            if effect.kind == .textBehavior {
+                start = number(.animatorStart) / 100
+                end = number(.animatorEnd) / 100
+                unit = choice(.animatorUnit, .characters)
+                behavior = TextBehavior(effect, at: time)
+                return
             }
             let offset = number(.animatorOffset) / 100
             start = number(.animatorStart) / 100 + offset
@@ -215,22 +226,35 @@ struct TextOutline: Equatable, Sendable {
 
         init() {}
 
-        /// How much it selects `glyph`, 0 to 1.
-        func amount(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> Double {
-            let (index, count) = switch unit {
+        /// Which of the units it counts in `glyph` is in, and how many
+        /// there are.
+        private func place(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> (index: Int, count: Int) {
+            switch unit {
             case .characters: (glyph.character, laid.characterCount)
             case .charactersExcludingSpaces: (glyph.letter, laid.letterCount)
             case .words: (glyph.word, laid.wordCount)
             case .lines: (glyph.line, laid.lineCount)
             }
+        }
+
+        /// How much it selects `glyph`, 0 to 1.
+        func amount(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> Double {
+            let (index, count) = place(of: glyph, in: laid)
             return shape.amount(unit: index, of: count, start: start, end: end)
+        }
+
+        /// The degrees it turns `glyph` by where it selects it wholly.
+        func rotation(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> Double {
+            guard let behavior else { return rotation }
+            let (index, count) = place(of: glyph, in: laid)
+            return behavior.rotation(unit: index, of: count, start: start, end: end)
         }
     }
 
     var setting: Setting
     /// The middle of the block.
     var center: CGPoint
-    /// The Text Animators below the Text effect, in order. They place the
+    /// The Text Animators and Behaviors below the Text effect, in order. They place the
     /// glyphs laid out, so animating them doesn't lay the block out again.
     var animators: [Animator] = []
     /// The outline the text follows, while it is on a path, from
@@ -318,7 +342,7 @@ struct TextOutline: Equatable, Sendable {
                 place = place
                     .concatenating(CGAffineTransform(translationX: -pivot.x, y: -pivot.y))
                     .concatenating(CGAffineTransform(scaleX: scale, y: scale))
-                    .concatenating(CGAffineTransform(rotationAngle: animator.rotation * amount * .pi / 180))
+                    .concatenating(CGAffineTransform(rotationAngle: animator.rotation(of: glyph, in: laid) * amount * .pi / 180))
                     .concatenating(CGAffineTransform(translationX: pivot.x + animator.dx * amount, y: pivot.y + animator.dy * amount))
                 opacity *= 1 + (animator.opacity - 1) * amount
                 if let mixed = mix(fillColor, toward: animator.fill, by: amount) {

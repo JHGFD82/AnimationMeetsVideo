@@ -45,6 +45,15 @@ import Testing
         }
     }
 
+    /// A Text Behavior lists what its pattern uses.
+    @Test func aTextBehaviorListsItsPatternsSettings() {
+        var behavior = Effect(kind: .textBehavior)
+        func pattern() -> [[ControlKind]] { behavior.panelSections().suffix(2).map { $0.controls.map(\.kind) } }
+        #expect(pattern() == [[.behaviorPattern, .behaviorPasses], [.behaviorSpeed, .behaviorOffset]])
+        behavior.changeControl(.behaviorPattern) { $0.choice = TextBehaviorPattern.random.rawValue }
+        #expect(pattern() == [[.behaviorPattern, .seed], [.behaviorSpeed, .behaviorOffset, .behaviorChange]])
+    }
+
     /// A section keeps the effect's own order, and one left empty is
     /// left out; a kind without sections is one untitled group.
     @Test func sectionsFollowTheEffectsOrder() {

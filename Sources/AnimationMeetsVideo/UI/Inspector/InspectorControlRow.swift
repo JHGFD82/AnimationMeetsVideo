@@ -9,7 +9,7 @@ struct InspectorControls: View {
     let kinds: [ControlKind]
     let playhead: PlayheadTime
     /// Whether the rows have the stopwatch and keyframe buttons: only for
-    /// an effect that exists to animate (a Text Animator). Everything else
+    /// an effect that exists to animate (a Text Animator or Behavior). Everything else
     /// is keyframed in the effects panel.
     var keyframing = false
     /// Whether a Fill or Stroke can paint a gradient here: a shape's,

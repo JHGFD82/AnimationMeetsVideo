@@ -562,8 +562,8 @@ The **Effects Library** at the right end of the timeline has tabs too:
 **Transitions** and **Presets** (see "Copying and presets"). Text and the
 shapes aren't in it: they aren't effects but clips of their own, made from
 the browser's **Generators** tab (see [browser.md](browser.md#tabs)). What
-works on them in their clip's stack, Stroke and Text Animator, is listed
-under **For Shapes & Text**. One button in the timeline's header shows or
+works on them in their clip's stack, Stroke, Text Animator and Text
+Behavior, is listed under **For Shapes & Text**. One button in the timeline's header shows or
 hides it, and opening it changes nothing else. Drag an effect onto a clip or into the stack, or
 double-click it to add it to the end of the selected clip's stack.
 Dropped on an effect row, it goes in at that place; dropped anywhere else
@@ -598,7 +598,8 @@ row selects it, as clicking it on the timeline does.
   kind groups them (`ControlSection`, in its `EffectDefinition`): Text's
   Character, Paragraph, Path, OpenType and Fill & Stroke; a shape's Shape
   and Fill & Stroke; Color's Tone, White Balance and Lift, Gamma, Gain;
-  Text Animator's Range and Letters; Audio Keys' and Beat Keys' listening
+  Text Animator's Range and Letters; Text Behavior's Letters, Rotation,
+  Pattern and Movement; Audio Keys' and Beat Keys' listening
   and Keyframes settings. A header is a row with an empty lane, so the
   lanes stay beside their rows; a section with nothing to show has none.
   Effects with few controls (Transform, Blending, packages) have no
@@ -611,7 +612,8 @@ row selects it, as clicking it on the timeline does.
   (`EffectKind.panelLists`), Add Control included. Every other effect
   keeps its choices in the panel, the only place they are set: Blending's
   Mode, Matte's Take, an EQ's slopes, a package's choices, and the
-  settings of effects that exist to animate (Text Animator, Keyframing).
+  settings of effects that exist to animate (Text Animator, Text
+  Behavior, Keyframing). A Text Behavior lists only what its pattern uses.
 - Each **control** row has the stopwatch, its name, its values (fields
   take arithmetic) and the keyframe buttons ◀ ◆ ▶. It also has the graph
   button, which opens the existing graph editor HUD ("Clip 3 · Transform 2 ·

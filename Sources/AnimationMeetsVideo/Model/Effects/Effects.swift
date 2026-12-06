@@ -48,7 +48,8 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
     case foundations
     /// Text and the shapes, which make graphic clips of their own (the
     /// browser's Generators tab), and what works on them in such a clip's
-    /// stack: Stroke and Text Animator, the only ones the library lists.
+    /// stack: Stroke, Text Animator and Text Behavior, the only ones the
+    /// library lists.
     case shapes
     case mattes
     /// Corrects color: levels, curves-like tone, black and white.
@@ -725,6 +726,8 @@ struct Effect: Identifiable, Equatable, Sendable {
     var changesOnItsOwn: Bool {
         // A Waveform moves with the sound.
         if kind == .waveform { return enabled }
+        // A Text Behavior's pattern moves through the letters.
+        if kind == .textBehavior { return enabled && moves(control(.behaviorSpeed)) }
         // Otherwise only looks change by themselves, and every look is a
         // package's.
         guard enabled, !isNoOp, let package = kind.definition.package else { return false }
@@ -786,18 +789,18 @@ extension Array where Element == Effect {
         return effectsAbove(index).contains { $0.id == target }
     }
 
-    /// The Text Animators that animate the Text effect at `index`: those
-    /// directly below it. Keyframing effects between don't count, since
+    /// The Text Animators and Text Behaviors that animate the Text effect
+    /// at `index`: those directly below it. Keyframing effects between don't count, since
     /// they draw nothing and the effects panel doesn't list them: the
     /// Keyframe Designer puts one just above the effect it drives.
     func textAnimators(ofTextAt index: Int) -> [Effect] {
         guard self[index].kind == .text else { return [] }
         return dropFirst(index + 1)
-            .prefix { $0.kind == .textAnimator || $0.kind.isKeyframing }
-            .filter { $0.kind == .textAnimator }
+            .prefix { $0.kind.animatesText || $0.kind.isKeyframing }
+            .filter(\.kind.animatesText)
     }
 
-    /// Whether the Text Animator at `index` has a Text effect to animate
+    /// Whether the Text Animator or Behavior at `index` has a Text effect to animate
     /// (see `textAnimators(ofTextAt:)`).
     func textAnimatorHasText(at index: Int) -> Bool {
         guard let text = prefix(index).lastIndex(where: { $0.kind == .text }) else { return false }

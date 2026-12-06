@@ -290,7 +290,7 @@ struct EffectDefinition: Sendable {
         var resolved = self
         // Path Mask is in Keying & Masks but drawn by Swift, as its own step.
         resolved.isLook = EffectPackageStore.categories.contains(category) && kind != .pathMask
-        resolved.drawsShape = category == .shapes && kind != .stroke && kind != .textAnimator
+        resolved.drawsShape = category == .shapes && kind != .stroke && !kind.animatesText
         if let package {
             resolved.readsBesidePixels = (package.kernelType != .color && !package.readsOnlyItsPixel) || !package.after.isEmpty
         } else {
@@ -442,6 +442,8 @@ extension TextAlign: ControlChoice {}
 extension TextAnchor: ControlChoice {}
 extension TextAnimatorUnit: ControlChoice {}
 extension TextAnimatorShape: ControlChoice {}
+extension TextBehaviorPattern: ControlChoice {}
+extension TextBehaviorChange: ControlChoice {}
 extension TextKerning: ControlChoice {}
 extension TextCase: ControlChoice {}
 extension TextLigatures: ControlChoice {}

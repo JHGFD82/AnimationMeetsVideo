@@ -61,7 +61,7 @@ import Testing
             let definition = kind.definition
             // Path Mask is in Keying & Masks but Swift's own step.
             #expect(kind.isLook == (EffectPackageStore.categories.contains(definition.category) && kind != .pathMask), "\(kind.rawValue)")
-            #expect(kind.drawsShape == (kind.isShape && kind != .stroke && kind != .textAnimator), "\(kind.rawValue)")
+            #expect(kind.drawsShape == (kind.isShape && kind != .stroke && kind != .textAnimator && kind != .textBehavior), "\(kind.rawValue)")
             for control in kind.controlKinds where control.effectKind == kind {
                 let neutral = switch kind {
                 case .compressor, .limiter, .voiceIsolation: false

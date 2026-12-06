@@ -914,6 +914,64 @@ struct UISnapshots {
         )
     }
 
+    /// The inspector for a text layer with two Text Behaviors below its
+    /// Text effect, a Ping-Pong and a Random: each lists its pattern's
+    /// settings.
+    @Test func textBehaviorInspector() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let added = project.addShapeLayer(.text, to: t)
+        let text = try #require(added)
+        _ = project.addEffect(.textBehavior, toClip: text.clipID, in: t)
+        _ = project.addEffect(.textBehavior, toClip: text.clipID, in: t)
+        project.editClip(text.clipID, in: t) { clip in
+            clip.effects[1].changeControl(.behaviorPattern) { $0.choice = TextBehaviorPattern.pingPong.rawValue }
+            clip.effects[2].changeControl(.behaviorPattern) { $0.choice = TextBehaviorPattern.random.rawValue }
+            clip.effects[2].changeControl(.behaviorSpeed) { $0.setComponent(0, to: 24, at: .zero) }
+        }
+        let clip = try #require(project.clipAndLayer(text.clipID, in: t)?.clip)
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: t,
+                selection: TimelineSelection(timelineID: t, layerID: text.layerID, timelineClipID: text.clipID),
+                info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "text-behavior-inspector", size: CGSize(width: 340, height: 2400)
+        )
+    }
+
+    /// A word turned by each of a Text Behavior's patterns, drawn from the
+    /// compositor's steps: Ramp, Ping-Pong and Oscillate (two passes),
+    /// and Random.
+    @Test func textBehaviorDrawing() throws {
+        var paints: [(area: CGPath, color: [Double])] = []
+        for (row, pattern) in TextBehaviorPattern.allCases.enumerated() {
+            var text = Effect(kind: .text)
+            text.text = TextContent(string: "SHAMPOO")
+            text.changeControl(.fontSize) { $0.setComponent(0, to: 90, at: .zero) }
+            text.changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [0, Double(row) * 140 - 210])) }
+            var behavior = Effect(kind: .textBehavior)
+            behavior.changeControl(.behaviorPattern) { $0.choice = pattern.rawValue }
+            behavior.changeControl(.behaviorPasses) { $0.setComponent(0, to: pattern == .ramp ? 1 : 2, at: .zero) }
+            let steps = StackFolding.steps(
+                effects: [text, behavior], anchorPoint: AnimatedValue(.zero), at: .zero, center: CGPoint(x: 350, y: 300)
+            )
+            for case .shape(let shape) in steps { paints += shape.paints.map { ($0.area, $0.color) } }
+        }
+        try SnapshotSupport.render(
+            Canvas { context, _ in
+                for paint in paints where paint.color.count == 4 {
+                    context.fill(
+                        Path(paint.area),
+                        with: .color(Color(.sRGB, red: paint.color[0], green: paint.color[1], blue: paint.color[2], opacity: paint.color[3]))
+                    )
+                }
+            }
+            .background(Color.black),
+            "text-behavior-drawing", size: CGSize(width: 700, height: 600)
+        )
+    }
+
     /// What the compositor's shape steps draw for a stack of a circle, a
     /// Text effect on its path, and a Text Animator raising and reddening
     /// the first word: the words around the circle. Drawn here with

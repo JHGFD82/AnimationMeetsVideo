@@ -28,9 +28,9 @@ extension EffectKind {
     /// keyframed and are set in the inspector, where each shape and text
     /// lists every setting it has (see docs/effects.md, "The effects
     /// panel"). Other effects keep their choices in the panel, the only
-    /// place they are set: a Blending's mode, a Text Animator's or a
-    /// Keyframing effect's settings for what it animates.
-    var choicesInInspector: Bool { isShape && self != .textAnimator }
+    /// place they are set: a Blending's mode, a Text Animator's, a
+    /// Text Behavior's or a Keyframing effect's settings for what it animates.
+    var choicesInInspector: Bool { isShape && !animatesText }
 
     /// Whether the effects panel lists `control` of an effect of this
     /// kind: every number and color, which can be keyframed, and a choice
@@ -46,9 +46,10 @@ extension Effect {
     /// effect's own order, a section with none left out unless it holds
     /// the font's axes; then, untitled, any it has that no section names.
     /// One group, untitled, for a kind without sections. Controls the
-    /// panel doesn't list (`EffectKind.panelLists`) are left out.
+    /// panel doesn't list (`EffectKind.panelLists`) are left out, as are
+    /// those a Text Behavior's pattern doesn't use.
     func panelSections() -> [(section: ControlSection?, controls: [EffectControl])] {
-        let listed = controls.filter { kind.panelLists($0.kind) }
+        let listed = controls.filter { kind.panelLists($0.kind) && behaviorShows($0.kind) }
         let sections = kind.sections
         guard !sections.isEmpty else { return [(nil, listed)] }
         var groups: [(section: ControlSection?, controls: [EffectControl])] = []

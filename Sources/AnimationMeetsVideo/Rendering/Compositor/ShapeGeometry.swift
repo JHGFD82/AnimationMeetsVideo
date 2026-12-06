@@ -39,7 +39,7 @@ struct ShapeStep: Equatable, Sendable {
     /// Position. Nil when it has no size, is text with no words, or a path
     /// of fewer than two points. A shape with neither a fill nor a stroke draws nothing
     /// but still has an outline for a Stroke below it to follow.
-    /// A Text effect's `animators` are the Text Animator effects below it,
+    /// A Text effect's `animators` are the Text Animators and Behaviors below it,
     /// and `followed` the outline of the shape above it, which it follows
     /// while it is On Path.
     init?(_ effect: Effect, at time: CMTime, center: CGPoint, animators: [Effect] = [], followed: TextPath? = nil) {

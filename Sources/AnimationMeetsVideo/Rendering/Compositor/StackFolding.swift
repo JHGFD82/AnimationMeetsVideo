@@ -251,7 +251,7 @@ enum StackFolding {
             case .rectangle, .ellipse, .polygon, .star, .path, .text:
                 // Drawn over what the steps above made of the picture, so
                 // they come first.
-                // Text takes the Text Animators directly below it.
+                // Text takes the Text Animators and Behaviors directly below it.
                 let animators = effects.textAnimators(ofTextAt: position)
                 // And the outline of the last shape above it, to follow.
                 var followed: TextPath?

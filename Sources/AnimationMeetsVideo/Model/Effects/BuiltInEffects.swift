@@ -25,6 +25,9 @@ extension EffectKind {
     /// Moves, scales, turns, fades and recolors a range of the letters of
     /// the Text effect above it, glyph by glyph.
     static let textAnimator = EffectKind(builtIn: "textAnimator")
+    /// Spreads a rotation across the letters of the Text effect above it,
+    /// from the first's to the last's in a pattern that can move.
+    static let textBehavior = EffectKind(builtIn: "textBehavior")
     /// Strokes the outline of the shapes above it in the stack, strokes
     /// and all, so a stroke can have a stroke of its own.
     static let stroke = EffectKind(builtIn: "stroke")
@@ -212,6 +215,14 @@ extension ControlKind {
     static let animatorFill = ControlKind(builtIn: "animatorFill")
     static let animatorStroke = ControlKind(builtIn: "animatorStroke")
     static let animatorTracking = ControlKind(builtIn: "animatorTracking")
+    // Text Behavior
+    static let behaviorFirstRotation = ControlKind(builtIn: "behaviorFirstRotation")
+    static let behaviorLastRotation = ControlKind(builtIn: "behaviorLastRotation")
+    static let behaviorPattern = ControlKind(builtIn: "behaviorPattern")
+    static let behaviorPasses = ControlKind(builtIn: "behaviorPasses")
+    static let behaviorSpeed = ControlKind(builtIn: "behaviorSpeed")
+    static let behaviorOffset = ControlKind(builtIn: "behaviorOffset")
+    static let behaviorChange = ControlKind(builtIn: "behaviorChange")
     // EQ
     static let eqLowCut = ControlKind(builtIn: "eqLowCut")
     static let eqLowCutSlope = ControlKind(builtIn: "eqLowCutSlope")
@@ -366,7 +377,7 @@ enum BuiltInEffects {
         "grain", "staticNoise", "fractalNoise", "cells", "dither", "interference", "blockGlitch",
         "displace", "liquid", "twirl", "wave", "kaleidoscope", "mirrorTile", "chromaticAberration",
         "flowSmear", "slitScan", "feedback",
-        "rectangle", "ellipse", "polygon", "star", "path", "text", "textAnimator", "stroke", "waveform",
+        "rectangle", "ellipse", "polygon", "star", "path", "text", "textAnimator", "textBehavior", "stroke", "waveform",
         "equalizer", "compressor", "limiter", "voiceIsolation",
         "audioKeys", "beatKeys", "strobeKeys", "wiggler", "oscillator", "smoother", "looper", "timeStep", "overshoot", "expression",
     ]
@@ -427,6 +438,16 @@ enum BuiltInEffects {
                     "Letters",
                     [.animatorPosition, .animatorScale, .animatorRotation, .animatorOpacity, .animatorFill, .animatorStroke, .animatorTracking]
                 ),
+            ]
+        ),
+        // Spreads a rotation across the letters of the Text effect above it.
+        EffectDefinition(
+            .textBehavior, "Text Behavior", .shapes, "water.waves",
+            sections: [
+                ControlSection("Letters", [.animatorUnit, .animatorStart, .animatorEnd]),
+                ControlSection("Rotation", [.behaviorFirstRotation, .behaviorLastRotation]),
+                ControlSection("Pattern", [.behaviorPattern, .behaviorPasses, .seed]),
+                ControlSection("Movement", [.behaviorSpeed, .behaviorOffset, .behaviorChange]),
             ]
         ),
         // Draws a sound over the picture handed down to it, as the shapes
@@ -652,6 +673,16 @@ enum BuiltInEffects {
         ControlDefinition(.animatorStroke, "Stroke", .textAnimator, defaults: [0.2, 0.5, 1, 1], dragStep: 0.01, range: 0...1, isColor: true),
         // Thousandths of an em after each selected letter.
         ControlDefinition(.animatorTracking, "Tracking", .textAnimator, defaults: [0], range: -1000...10_000),
+        // Text Behavior: it starts as a fan, so there is something to see.
+        ControlDefinition(.behaviorFirstRotation, "First Rotation", .textBehavior, defaults: [-30], unit: "°"),
+        ControlDefinition(.behaviorLastRotation, "Last Rotation", .textBehavior, defaults: [30], unit: "°"),
+        ControlDefinition(.behaviorPattern, "Pattern", .textBehavior, choice: TextBehaviorPattern.ramp),
+        ControlDefinition(.behaviorPasses, "Passes", .textBehavior, defaults: [1], dragStep: 0.1, range: 0...100),
+        // Passes a second toward the last letter, or sets of random
+        // rotations a second.
+        ControlDefinition(.behaviorSpeed, "Speed", .textBehavior, defaults: [0], unit: " /s", dragStep: 0.1, range: -240...240),
+        ControlDefinition(.behaviorOffset, "Offset", .textBehavior, defaults: [0], dragStep: 0.01, range: -100_000...100_000),
+        ControlDefinition(.behaviorChange, "Change", .textBehavior, choice: TextBehaviorChange.jump),
         // EQ
         ControlDefinition(.eqLowCut, band: .lowCut),
         ControlDefinition(.eqLowCutSlope, "Low Slope", .equalizer, choice: EqualizerSlope.db12),

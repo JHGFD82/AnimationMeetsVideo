@@ -637,6 +637,138 @@ extension DrawingFixture {
         #expect(!apart.textAnimatorHasText(at: 3))
     }
 
+    // MARK: Behaviors
+
+    /// What each of `count` units turns by.
+    private func rotations(_ behavior: TextBehavior, of count: Int = 7, start: Double = 0, end: Double = 1) -> [Int] {
+        (0..<count).map { Int((behavior.rotation(unit: $0, of: count, start: start, end: end) * 10).rounded()) }
+    }
+
+    private func behavior(_ pattern: TextBehaviorPattern, passes: Double = 1, moved: Double = 0) -> TextBehavior {
+        var behavior = TextBehavior()
+        behavior.firstRotation = -30
+        behavior.lastRotation = 30
+        behavior.pattern = pattern
+        behavior.passes = passes
+        behavior.moved = moved
+        return behavior
+    }
+
+    /// In tenths of a degree.
+    @Test func aBehaviorsPatternsRunFromFirstToLast() {
+        #expect(rotations(behavior(.ramp)) == [-300, -200, -100, 0, 100, 200, 300])
+        // Each pass ends at Last, and the next starts over.
+        #expect(rotations(behavior(.ramp, passes: 2)) == [-300, -100, 100, 300, -100, 100, 300])
+        #expect(rotations(behavior(.pingPong, passes: 2)) == [-300, -100, 100, 300, 100, -100, -300])
+        #expect(rotations(behavior(.oscillate, passes: 2)) == [-300, -150, 150, 300, 150, -150, -300])
+        // An odd number of passes ends at Last, whatever the rounding.
+        for pattern in [TextBehaviorPattern.ramp, .pingPong, .oscillate] {
+            for count in 2...40 {
+                let turns = rotations(behavior(pattern, passes: 3), of: count)
+                #expect(turns.first == -300 && turns.last == 300, "\(pattern) \(count)")
+            }
+            #expect(rotations(behavior(pattern), of: 1) == [-300])
+            #expect(rotations(behavior(pattern), of: 0).isEmpty)
+        }
+        // First and Last are the range's.
+        let part = rotations(behavior(.ramp), of: 10, start: 0.2, end: 0.7)
+        #expect(Array(part[2...6]) == [-300, -150, 0, 150, 300])
+    }
+
+    @Test func aBehaviorsPatternMovesTowardTheLastLetter() {
+        // A third of a pass is one letter along, with two passes over seven.
+        let third = 1.0 / 3
+        #expect(rotations(behavior(.pingPong, passes: 2, moved: third)) == [-100, -300, -100, 100, 300, 100, -100])
+        #expect(rotations(behavior(.oscillate, passes: 2, moved: third)) == [-150, -300, -150, 150, 300, 150, -150])
+        // A pass along, a ramp is as it was; there and back, the others are.
+        #expect(rotations(behavior(.ramp, moved: 1)) == rotations(behavior(.ramp)))
+        #expect(rotations(behavior(.pingPong, moved: -2)) == rotations(behavior(.pingPong)))
+    }
+
+    @Test func aRandomBehaviorTurnsEachLetterOnItsOwn() {
+        let still = rotations(behavior(.random))
+        #expect(Set(still).count == 7)
+        #expect(still.allSatisfy { (-300...300).contains($0) })
+        #expect(rotations(behavior(.random)) == still)
+        #expect(rotations(behavior(.random), start: 0.5) == still)
+        var other = behavior(.random)
+        other.seed = 2
+        #expect(rotations(other) != still)
+        let next = rotations(behavior(.random, moved: 1))
+        #expect(next != still)
+        // Between two sets, between their values.
+        let between = rotations(behavior(.random, moved: 0.5))
+        let halfway = zip(still, next).map { Double($0 + $1) / 2 }
+        #expect(zip(between, halfway).allSatisfy { abs(Double($0) - $1) <= 1 })
+    }
+
+    /// Jump holds a set until the next, and at the frame rate every frame
+    /// has its own.
+    @Test func aRandomBehaviorJumpsOnTheFrame() {
+        var effect = Effect(kind: .textBehavior)
+        effect.changeControl(.behaviorPattern) { $0.choice = TextBehaviorPattern.random.rawValue }
+        effect.changeControl(.behaviorSpeed) { $0.setComponent(0, to: 24, at: .zero) }
+        let everyFrame = (0..<240).map { TextBehavior(effect, at: CMTime(value: $0, timescale: 24)).moved }
+        #expect(everyFrame == (0..<240).map(Double.init))
+        effect.changeControl(.behaviorSpeed) { $0.setComponent(0, to: 12, at: .zero) }
+        let onTwos = (0..<6).map { TextBehavior(effect, at: CMTime(value: $0, timescale: 24)).moved }
+        #expect(onTwos == [0, 0, 1, 1, 2, 2])
+    }
+
+    /// By words, a word's letters turn alike.
+    @Test func aBehaviorCanCountWords() {
+        let laid = TextLayout.layOut(setting("ab cd ef"))
+        var words = TextOutline.Animator()
+        words.unit = .words
+        words.behavior = behavior(.ramp)
+        let turns = laid.glyphs.map { Int(words.rotation(of: $0, in: laid).rounded()) }
+        let word = laid.glyphs.map(\.word)
+        #expect(turns == word.map { [-30, 0, 30][$0] })
+    }
+
+    /// A behavior draws with no keyframes, its pattern still or moving,
+    /// and is saved.
+    @Test func aTextBehaviorDrawsMovesAndSaves() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let text = try fixture.addShape(.text)
+        fixture.setText("I", ofClip: text.clipID)
+        fixture.setControl(.fontSize, [48], ofClip: text.clipID)
+        let plain = try await fixture.build().segments.filter(\.needsRender).map(\.key)
+        let added = fixture.project.addEffect(.textBehavior, toClip: text.clipID, in: fixture.timelineID)
+        #expect(added != nil)
+        let still = try await fixture.build().segments.filter(\.needsRender).map(\.key)
+        #expect(Set(still).isDisjoint(with: Set(plain)))
+        func clip() throws -> TimelineClip {
+            let found = fixture.project.clipAndLayer(text.clipID, in: fixture.timelineID)
+            return try #require(found).clip
+        }
+        let resting = try clip()
+        #expect(!resting.effects[1].changesOnItsOwn)
+
+        // Half a turn by one second, so the I, turned about its baseline,
+        // has left the middle by then and is there at the start.
+        fixture.setControl(.behaviorFirstRotation, [0], ofClip: text.clipID)
+        fixture.setControl(.behaviorLastRotation, [180], ofClip: text.clipID)
+        fixture.setControl(.behaviorSpeed, [1], ofClip: text.clipID)
+        fixture.project.editClip(text.clipID, in: fixture.timelineID) { clip in
+            clip.effects[1].changeControl(.behaviorPattern) { $0.choice = TextBehaviorPattern.pingPong.rawValue }
+        }
+        let moving = try clip()
+        #expect(moving.effects[1].changesOnItsOwn)
+        let composed = try await fixture.build()
+        let atStart = try await grayLevel(of: composed, at: .zero)
+        let atSecond = try await grayLevel(of: composed, at: second)
+        #expect(atStart > 220)
+        #expect(atSecond < 10)
+
+        let package = fixture.directory.appending(path: "Behavior.amv", directoryHint: .isDirectory)
+        try await ProjectStore.save(fixture.project, to: package)
+        let loaded = try await ProjectStore.load(from: package)
+        let read = try #require(loaded.project.clipAndLayer(text.clipID, in: loaded.project.rootTimelineID)?.clip)
+        #expect(read.effects == moving.effects)
+    }
+
     // MARK: Text on a path
 
     @Test func aPathIsMeasuredAndWalked() throws {
