@@ -721,9 +721,73 @@ extension DrawingFixture {
         var words = TextOutline.Animator()
         words.unit = .words
         words.behavior = behavior(.ramp)
-        let turns = laid.glyphs.map { Int(words.rotation(of: $0, in: laid).rounded()) }
+        let turns = laid.glyphs.map { Int((words.turn(of: $0, in: laid)?.degrees ?? 99).rounded()) }
         let word = laid.glyphs.map(\.word)
-        #expect(turns == word.map { [-30, 0, 30][$0] })
+        let drawn = laid.glyphs.map { !$0.outline.boundingBoxOfPath.isNull }
+        #expect(turns == zip(word, drawn).map { $1 ? [-30, 0, 30][$0] : 99 })
+    }
+
+    /// The first letter turns about First Pivot and the last about Last
+    /// Pivot, whatever the pattern, each a point of the letter as drawn.
+    @Test func aBehaviorsLettersTurnAboutTheirPivots() throws {
+        let block = setting("HOH")
+        func boxes(_ animators: [TextOutline.Animator]) -> [CGRect] {
+            // A color each, so each letter is a piece of its own.
+            "HOH".indices.enumerated().map { index, _ in
+                var only = TextOutline.Animator()
+                only.start = Double(index) / 3
+                only.end = Double(index + 1) / 3
+                only.fill = [1, 0, 0, 1]
+                let pieces = TextOutline(setting: block, center: .zero, animators: animators + [only]).pieces(fill: [1, 1, 1, 1], stroke: nil)
+                return pieces.first { $0.fill == [1, 0, 0, 1] }?.path.boundingBoxOfPath ?? .null
+            }
+        }
+        func turning(_ pattern: TextBehaviorPattern, by degrees: Double, first: CGPoint, last: CGPoint) -> TextOutline.Animator {
+            var turning = TextOutline.Animator()
+            var behavior = TextBehavior()
+            behavior.pattern = pattern
+            behavior.firstRotation = degrees
+            behavior.lastRotation = degrees
+            behavior.firstPivot = first
+            behavior.lastPivot = last
+            turning.behavior = behavior
+            return turning
+        }
+        func isClose(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
+        let plain = boxes([])
+        let middle = CGPoint(x: 0.5, y: 0.5)
+        for pattern in TextBehaviorPattern.allCases {
+            // Upside down about its middle, a letter is where it was.
+            let centered = boxes([turning(pattern, by: 180, first: middle, last: middle)])
+            for (was, now) in zip(plain, centered) {
+                #expect(isClose(was.minX, now.minX) && isClose(was.minY, now.minY), "\(pattern)")
+            }
+            // About its top left it ends up and to the left of that
+            // corner; about its bottom right, down and to the right.
+            let corners = boxes([turning(pattern, by: 180, first: .zero, last: CGPoint(x: 1, y: 1))])
+            #expect(isClose(corners[0].maxX, plain[0].minX) && isClose(corners[0].maxY, plain[0].minY), "\(pattern)")
+            #expect(isClose(corners[1].midX, plain[1].midX) && isClose(corners[1].midY, plain[1].midY), "\(pattern)")
+            #expect(isClose(corners[2].minX, plain[2].maxX) && isClose(corners[2].minY, plain[2].maxY), "\(pattern)")
+        }
+        // Moved by an animator first, it still turns about its middle.
+        var raise = TextOutline.Animator()
+        raise.dy = -50
+        let raised = boxes([raise, turning(.ramp, by: 180, first: middle, last: middle)])
+        #expect(isClose(raised[0].midY, plain[0].midY - 50) && isClose(raised[0].midX, plain[0].midX))
+    }
+
+    /// Pivots are keyframed like any number.
+    @Test func aBehaviorsPivotIsAnimated() {
+        var effect = Effect(kind: .textBehavior)
+        #expect(TextBehavior(effect, at: .zero).firstPivot == CGPoint(x: 0.5, y: 0.5))
+        effect.changeControl(.behaviorFirstPivot) { pivot in
+            pivot.number.setAnimated(true, at: .zero)
+            pivot.setComponent(0, to: 0, at: .zero)
+            pivot.setComponent(0, to: 100, at: second)
+        }
+        #expect(TextBehavior(effect, at: .zero).firstPivot == CGPoint(x: 0, y: 0.5))
+        #expect(TextBehavior(effect, at: second).firstPivot == CGPoint(x: 1, y: 0.5))
+        #expect(effect.control(.behaviorFirstPivot)?.isDrivable == true)
     }
 
     /// A behavior draws with no keyframes, its pattern still or moving,
@@ -746,8 +810,9 @@ extension DrawingFixture {
         let resting = try clip()
         #expect(!resting.effects[1].changesOnItsOwn)
 
-        // Half a turn by one second, so the I, turned about its baseline,
-        // has left the middle by then and is there at the start.
+        // Half a turn by one second about its foot, so the I has left the
+        // middle by then and is there at the start.
+        fixture.setControl(.behaviorFirstPivot, [50, 100], ofClip: text.clipID)
         fixture.setControl(.behaviorFirstRotation, [0], ofClip: text.clipID)
         fixture.setControl(.behaviorLastRotation, [180], ofClip: text.clipID)
         fixture.setControl(.behaviorSpeed, [1], ofClip: text.clipID)

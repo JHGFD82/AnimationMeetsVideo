@@ -507,6 +507,15 @@ Built (step 3a):
     back at First.
   - *Random*: each unit anywhere between, by its **Seed**.
 
+  **First Pivot** and **Last Pivot** are the points the first and last
+  letters turn about, in percent of the letter as drawn from its top left:
+  0, 0 is its upper left corner, 50, 50 its middle (as both start), 100,
+  100 its lower right, and past those is outside it. The letters between
+  go evenly from one to the other whatever the pattern, so each keeps its
+  own as the pattern moves. They move with a letter an animator above has
+  moved. (Called a pivot since a clip has an Anchor Point and text an
+  Anchor.)
+
   **Speed** moves the pattern toward the last letter, in passes a second
   of the clip's source time (negative goes back); the ends then leave
   First and Last. For Random it is how many new sets a second, **Change**

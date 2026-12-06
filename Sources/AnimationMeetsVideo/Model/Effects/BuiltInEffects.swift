@@ -218,6 +218,8 @@ extension ControlKind {
     // Text Behavior
     static let behaviorFirstRotation = ControlKind(builtIn: "behaviorFirstRotation")
     static let behaviorLastRotation = ControlKind(builtIn: "behaviorLastRotation")
+    static let behaviorFirstPivot = ControlKind(builtIn: "behaviorFirstPivot")
+    static let behaviorLastPivot = ControlKind(builtIn: "behaviorLastPivot")
     static let behaviorPattern = ControlKind(builtIn: "behaviorPattern")
     static let behaviorPasses = ControlKind(builtIn: "behaviorPasses")
     static let behaviorSpeed = ControlKind(builtIn: "behaviorSpeed")
@@ -445,7 +447,7 @@ enum BuiltInEffects {
             .textBehavior, "Text Behavior", .shapes, "water.waves",
             sections: [
                 ControlSection("Letters", [.animatorUnit, .animatorStart, .animatorEnd]),
-                ControlSection("Rotation", [.behaviorFirstRotation, .behaviorLastRotation]),
+                ControlSection("Rotation", [.behaviorFirstRotation, .behaviorLastRotation, .behaviorFirstPivot, .behaviorLastPivot]),
                 ControlSection("Pattern", [.behaviorPattern, .behaviorPasses, .seed]),
                 ControlSection("Movement", [.behaviorSpeed, .behaviorOffset, .behaviorChange]),
             ]
@@ -676,6 +678,16 @@ enum BuiltInEffects {
         // Text Behavior: it starts as a fan, so there is something to see.
         ControlDefinition(.behaviorFirstRotation, "First Rotation", .textBehavior, defaults: [-30], unit: "°"),
         ControlDefinition(.behaviorLastRotation, "Last Rotation", .textBehavior, defaults: [30], unit: "°"),
+        // The point of each letter that stays put as it turns, in percent
+        // of the letter from its top left: 50, 50 is its middle.
+        ControlDefinition(
+            .behaviorFirstPivot, "First Pivot", .textBehavior, defaults: [50, 50], unit: "%", range: -10_000...10_000,
+            componentNames: ["x", "y"]
+        ),
+        ControlDefinition(
+            .behaviorLastPivot, "Last Pivot", .textBehavior, defaults: [50, 50], unit: "%", range: -10_000...10_000,
+            componentNames: ["x", "y"]
+        ),
         ControlDefinition(.behaviorPattern, "Pattern", .textBehavior, choice: TextBehaviorPattern.ramp),
         ControlDefinition(.behaviorPasses, "Passes", .textBehavior, defaults: [1], dragStep: 0.1, range: 0...100),
         // Passes a second toward the last letter, or sets of random

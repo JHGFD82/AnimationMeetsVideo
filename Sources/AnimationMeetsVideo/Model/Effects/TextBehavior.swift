@@ -1,3 +1,4 @@
+import CoreGraphics
 import CoreMedia
 import Foundation
 
@@ -44,6 +45,10 @@ enum TextBehaviorChange: String, CaseIterable, Identifiable, Sendable {
 struct TextBehavior: Equatable, Sendable {
     var firstRotation = 0.0
     var lastRotation = 0.0
+    /// The point the range's first and last letters turn about, in
+    /// fractions of the letter as drawn from its top left.
+    var firstPivot = CGPoint(x: 0.5, y: 0.5)
+    var lastPivot = CGPoint(x: 0.5, y: 0.5)
     var pattern = TextBehaviorPattern.ramp
     /// How many trips between First and Last the letters make.
     var passes = 1.0
@@ -62,6 +67,13 @@ struct TextBehavior: Equatable, Sendable {
         }
         firstRotation = number(.behaviorFirstRotation)
         lastRotation = number(.behaviorLastRotation)
+        func pivot(_ kind: ControlKind) -> CGPoint {
+            let control = effect.control(kind).flatMap { $0.enabled ? $0.values(at: time) : nil }
+            let values = (control ?? kind.defaultValues).map { kind.clamped($0) / 100 }
+            return values.count == 2 ? CGPoint(x: values[0], y: values[1]) : CGPoint(x: 0.5, y: 0.5)
+        }
+        firstPivot = pivot(.behaviorFirstPivot)
+        lastPivot = pivot(.behaviorLastPivot)
         pattern = effect.choice(.behaviorPattern) ?? .ramp
         passes = number(.behaviorPasses)
         seed = Int(number(.seed))
@@ -80,17 +92,30 @@ struct TextBehavior: Equatable, Sendable {
         firstRotation + (lastRotation - firstRotation) * mix(unit: index, of: count, start: start, end: end)
     }
 
-    /// How far from First (0) to Last (1) a unit is.
-    func mix(unit index: Int, of count: Int, start: Double, end: Double) -> Double {
+    /// The point a letter of unit `index` turns about, in fractions of the
+    /// letter. It goes evenly from the range's first unit to its last
+    /// whatever the pattern, so a letter keeps its own as a pattern moves.
+    func pivot(unit index: Int, of count: Int, start: Double, end: Double) -> CGPoint {
+        let along = Self.along(unit: index, of: count, start: start, end: end)
+        return CGPoint(
+            x: firstPivot.x + (lastPivot.x - firstPivot.x) * along, y: firstPivot.y + (lastPivot.y - firstPivot.y) * along
+        )
+    }
+
+    /// How far a unit is from the range's first (0) to its last (1).
+    private static func along(unit index: Int, of count: Int, start: Double, end: Double) -> Double {
         guard count > 0 else { return 0 }
-        if pattern == .random { return randomMix(unit: index) }
-        // From the middle of the range's first unit to that of its last,
-        // so those two are at First and Last.
+        // From the middle of the first to that of the last.
         let half = 0.5 / Double(count)
         let low = min(start, end) + half, high = max(start, end) - half
         let middle = (Double(index) + 0.5) / Double(count)
-        let along = high - low > 1e-9 ? ((middle - low) / (high - low)).clamped(between: 0, and: 1) : 0
-        let trips = along * passes
+        return high - low > 1e-9 ? ((middle - low) / (high - low)).clamped(between: 0, and: 1) : 0
+    }
+
+    /// How far from First (0) to Last (1) a unit's rotation is.
+    func mix(unit index: Int, of count: Int, start: Double, end: Double) -> Double {
+        if pattern == .random { return randomMix(unit: index) }
+        let trips = Self.along(unit: index, of: count, start: start, end: end) * passes
         switch pattern {
         case .ramp:
             // Within its pass, a letter where one ends at Last; then moved,

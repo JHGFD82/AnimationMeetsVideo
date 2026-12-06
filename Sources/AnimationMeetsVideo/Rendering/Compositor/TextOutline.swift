@@ -180,8 +180,8 @@ struct TextOutline: Equatable, Sendable {
         var stroke: [Double]?
         /// Thousandths of an em after each glyph it selects.
         var tracking = 0.0
-        /// For a Text Behavior: what each unit turns by, in `rotation`'s
-        /// place. Its range is Square.
+        /// For a Text Behavior: what each unit turns by and about, in
+        /// `rotation`'s place. Its range is Square.
         var behavior: TextBehavior?
 
         /// A Text Animator or Text Behavior effect at source time `time`;
@@ -243,11 +243,20 @@ struct TextOutline: Equatable, Sendable {
             return shape.amount(unit: index, of: count, start: start, end: end)
         }
 
-        /// The degrees it turns `glyph` by where it selects it wholly.
-        func rotation(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> Double {
-            guard let behavior else { return rotation }
+        /// For a Text Behavior: the degrees it turns `glyph` by where it
+        /// selects it wholly, and the point it turns about, in the space
+        /// of the glyph's outline. Nil for a Text Animator, and for a
+        /// glyph that draws nothing.
+        func turn(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> (degrees: Double, pivot: CGPoint)? {
+            guard let behavior else { return nil }
+            let box = glyph.outline.boundingBoxOfPath
+            guard !box.isNull else { return nil }
             let (index, count) = place(of: glyph, in: laid)
-            return behavior.rotation(unit: index, of: count, start: start, end: end)
+            let pivot = behavior.pivot(unit: index, of: count, start: start, end: end)
+            return (
+                behavior.rotation(unit: index, of: count, start: start, end: end),
+                CGPoint(x: box.minX + box.width * pivot.x, y: box.minY + box.height * pivot.y)
+            )
         }
     }
 
@@ -336,13 +345,24 @@ struct TextOutline: Equatable, Sendable {
                 return zip(base, target).map { $0 + ($1 - $0) * amount }
             }
             for (animator, amount) in zip(animators, amounts[index]) where amount > 0 {
+                if animator.behavior != nil {
+                    guard let turn = animator.turn(of: glyph, in: laid) else { continue }
+                    // A point of the letter itself, so wherever the
+                    // animators before it put it.
+                    let pivot = turn.pivot.applying(place)
+                    place = place
+                        .concatenating(CGAffineTransform(translationX: -pivot.x, y: -pivot.y))
+                        .concatenating(CGAffineTransform(rotationAngle: turn.degrees * amount * .pi / 180))
+                        .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
+                    continue
+                }
                 // About the middle of its baseline, as After Effects does.
                 let pivot = CGPoint(x: glyph.advance / 2, y: 0)
                 let scale = 1 + (animator.scale - 1) * amount
                 place = place
                     .concatenating(CGAffineTransform(translationX: -pivot.x, y: -pivot.y))
                     .concatenating(CGAffineTransform(scaleX: scale, y: scale))
-                    .concatenating(CGAffineTransform(rotationAngle: animator.rotation(of: glyph, in: laid) * amount * .pi / 180))
+                    .concatenating(CGAffineTransform(rotationAngle: animator.rotation * amount * .pi / 180))
                     .concatenating(CGAffineTransform(translationX: pivot.x + animator.dx * amount, y: pivot.y + animator.dy * amount))
                 opacity *= 1 + (animator.opacity - 1) * amount
                 if let mixed = mix(fillColor, toward: animator.fill, by: amount) {
