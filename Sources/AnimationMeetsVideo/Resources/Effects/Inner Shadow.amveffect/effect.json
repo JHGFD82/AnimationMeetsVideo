@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "id": "innerShadow",
+  "version": 1,
+  "name": "Inner Shadow",
+  "category": "shadow",
+  "symbol": "square.inset.filled",
+  "kernel": {"file": "kernel.metal", "function": "amvInnerShadow", "type": "general"},
+  "controls": [
+    {"id": "shadowAngle", "name": "Angle", "type": "number", "default": 45, "unit": "°"},
+    {"id": "shadowDistance", "name": "Distance", "type": "number", "default": 6, "range": [0, 5000], "unit": "px", "step": 0.1},
+    {"id": "shadowSoftness", "name": "Softness", "type": "number", "default": 12, "range": [0, 1000], "unit": "px", "step": 0.1},
+    {"id": "shadowSpread", "name": "Spread", "type": "number", "default": 0, "range": [0, 100], "unit": "%"},
+    {"id": "shadowColor", "name": "Color", "type": "color", "default": [0, 0, 0, 1]},
+    {"id": "shadowOpacity", "name": "Opacity", "type": "number", "default": 70, "range": [0, 100], "unit": "%"}
+  ],
+  "amount": true,
+  "repeat": {"count": "2"},
+  "pictures": [{"id": "original", "from": "moment", "delay": "0"}],
+  "arguments": ["pass", "rad(shadowAngle)", "shadowDistance * scale", "shadowSpread / 100", "shadowColor", "shadowOpacity / 100"],
+  "reach": "shadowDistance * scale + 1",
+  "after": [{"filter": "CIGaussianBlur", "when": "(pass == 0) * (shadowSoftness > 0)", "parameters": {"inputRadius": "shadowSoftness * scale / 2"}}]
+}

@@ -61,6 +61,8 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
     case keying
     /// Light added to the picture: glows, vignettes, flares.
     case light
+    /// Shadows the picture casts, or that fall on it.
+    case shadow
     /// Redraws the picture as something else: halftone, pixelate, emboss.
     case stylize
     /// Remaps the picture's colors (see docs/psychedelic-effects.md).
@@ -85,6 +87,7 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
         case .blur: "Blur & Sharpen"
         case .keying: "Keying & Masks"
         case .light: "Light"
+        case .shadow: "Shadows"
         case .stylize: "Stylize"
         case .recolor: "Color"
         case .noise: "Noise"

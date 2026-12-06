@@ -7,7 +7,7 @@ guide to [writing a package](#making-a-package), and the app makes one
 new or from a look, and installs one opened from Finder. What remains is
 under [Not yet](#not-yet). `EffectKind` and `ControlKind`
 are names looked up in an `EffectRegistry` of the effects written in
-Swift (BuiltInEffects.swift), the 77 looks that ship as packages
+Swift (BuiltInEffects.swift), the 83 looks that ship as packages
 (Resources/Effects) and the person's packages, which
 `EffectPackageStore` reads from the Effects folder at launch, and again
 as one changes there while the app runs. A
@@ -69,7 +69,7 @@ Posterize.amveffect/
 | `id` | The kind saved in projects and presets. Built-in packages keep the names saved today (`posterize`), so no project changes. Any other package's `id` must contain a dot, reverse-DNS style (`com.example.glow`), so it can never clash with a built-in kind, now or later. |
 | `version` | The package's own version, a whole number (of at most 64 bits; one such as `1e30` is refused) raised whenever its controls or drawing change. Part of the render key. |
 | `name`, `symbol` | Shown in the effects library and the stack. `symbol` is an SF Symbol name; an unknown one shows a generic icon. |
-| `category` | `correction` (Color Correction), `blur` (Blur & Sharpen), `keying` (Keying & Masks), `light`, `stylize`, `recolor` (Color), `noise` or `distortion`. A package whose kernel is a warp or general one, or that has `after` filters, reads beside each pixel (`EffectKind.readsBesidePixels`): opacity and shapes above it are settled first, as for Distortion. Categories defined by packages are under [Not yet](#not-yet). |
+| `category` | `correction` (Color Correction), `blur` (Blur & Sharpen), `keying` (Keying & Masks), `light`, `shadow` (Shadows), `stylize`, `recolor` (Color), `noise` or `distortion`. A package whose kernel is a warp or general one, or that has `after` filters, reads beside each pixel (`EffectKind.readsBesidePixels`): opacity and shapes above it are settled first, as for Distortion. Categories defined by packages are under [Not yet](#not-yet). |
 | `kernel` | The Metal file, the function in it, and its type: `color`, `warp` or `general`, the rungs of [Efficiency](psychedelic-effects.md#efficiency). |
 | `controls` | The controls a new effect of this kind lists, in order. |
 | `amount` | Whether the standard Amount control (0–100%, default 100%) comes last. A look with it is a no-op at 0%, as today. A `{ "type": "amount" }` entry in `controls` puts it there instead (Grain lists it first). |
@@ -614,7 +614,8 @@ are limited to the control's range as any edit is. Like the graph, it
 changes nothing drawn, so `version` needn't rise for it. Shipped:
 Spotlight, Ellipse Mask and Box Mask (width, height and angle, with
 their outline and a line to the angle handle), Corner Mask (its four
-points joined) and Gradient Mask (a line from start to end).
+points joined), Gradient Mask (a line from start to end) and Cast
+Shadow (its angle and length, with its ground line).
 
 ### Repeating
 
@@ -784,12 +785,13 @@ the Swift it replaced: its controls one by one, its pictures against
 reference frames recorded from the Swift, and the recipes using it.
 Most were generated from that Swift; Feedback, Slit-Scan and Flow
 Smear, which the Swift drew by chaining Core Image filters, have
-kernels of their own. The 52 looks added since were written as packages
+kernels of their own. The 58 looks added since were written as packages
 from the start: Color Correction
 ([effects-correction.md](effects-correction.md)), Blur & Sharpen
 ([effects-blur.md](effects-blur.md)), Keying & Masks
 ([effects-keying.md](effects-keying.md)), Light
-([effects-light.md](effects-light.md)) and Stylize
+([effects-light.md](effects-light.md)), Shadows
+([effects-shadow.md](effects-shadow.md)) and Stylize
 ([effects-stylize.md](effects-stylize.md)).
 
 ## Inside the app

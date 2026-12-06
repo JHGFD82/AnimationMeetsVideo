@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "id": "patternShadow",
+  "version": 1,
+  "name": "Pattern Shadow",
+  "category": "shadow",
+  "symbol": "blinds.horizontal.open",
+  "kernel": {"file": "kernel.metal", "function": "amvPatternShadow", "type": "color"},
+  "controls": [
+    {"id": "shadowPattern", "name": "Pattern", "type": "choice", "default": "blinds", "options": [
+      {"id": "blinds", "name": "Blinds"},
+      {"id": "window", "name": "Window"},
+      {"id": "leaves", "name": "Leaves"}
+    ]},
+    {"id": "shadowCenter", "name": "Center", "type": "point"},
+    {"id": "shadowSize", "name": "Size", "type": "number", "default": 100, "range": [5, 2000], "unit": "%"},
+    {"id": "shadowAngle", "name": "Angle", "type": "number", "default": -15, "unit": "°"},
+    {"id": "shadowSoftness", "name": "Softness", "type": "number", "default": 30, "range": [0, 100], "unit": "%"},
+    {"id": "shadowSway", "name": "Sway Speed", "type": "number", "default": 0, "range": [0, 3], "unit": "/s", "step": 0.01, "rate": true},
+    {"id": "shadowColor", "name": "Color", "type": "color", "default": [0, 0, 0, 1]},
+    {"id": "shadowOpacity", "name": "Opacity", "type": "number", "default": 65, "range": [0, 100], "unit": "%"}
+  ],
+  "amount": true,
+  "arguments": [
+    "index(shadowPattern)", "center(shadowCenter)", "frameHeight * shadowSize / 100", "rad(shadowAngle)", "shadowSoftness / 100",
+    "shadowSway * seconds * 2 * pi", "shadowColor", "shadowOpacity / 100"
+  ]
+}

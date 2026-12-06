@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "id": "longShadow",
+  "version": 1,
+  "name": "Long Shadow",
+  "category": "shadow",
+  "symbol": "line.diagonal.arrow",
+  "kernel": {"file": "kernel.metal", "function": "amvLongShadow", "type": "general"},
+  "controls": [
+    {"id": "shadowAngle", "name": "Angle", "type": "number", "default": 45, "unit": "°"},
+    {"id": "shadowLength", "name": "Length", "type": "number", "default": 200, "range": [0, 5000], "unit": "px"},
+    {"id": "shadowFade", "name": "Fade", "type": "number", "default": 100, "range": [0, 100], "unit": "%"},
+    {"id": "shadowSoftness", "name": "Softness", "type": "number", "default": 0, "range": [0, 1000], "unit": "px", "step": 0.1},
+    {"id": "shadowColor", "name": "Color", "type": "color", "default": [0, 0, 0, 1]},
+    {"id": "shadowOpacity", "name": "Opacity", "type": "number", "default": 50, "range": [0, 100], "unit": "%"},
+    {"id": "shadowShow", "name": "Show", "type": "choice", "default": "both", "options": [{"id": "both", "name": "Picture and Shadow"}, {"id": "shadow", "name": "Shadow Only"}]}
+  ],
+  "amount": true,
+  "repeat": {"count": "floor(log(max(shadowLength * scale, 1)) / log(2)) + 4"},
+  "pictures": [{"id": "original", "from": "moment", "delay": "0"}],
+  "arguments": ["pass", "passes", "rad(shadowAngle)", "shadowLength * scale", "shadowFade / 100", "shadowColor", "shadowOpacity / 100", "index(shadowShow)"],
+  "reach": "shadowLength * scale / 2 + 1",
+  "after": [{"filter": "CIGaussianBlur", "when": "(pass == passes - 2) * (shadowSoftness > 0)", "parameters": {"inputRadius": "shadowSoftness * scale / 2"}}]
+}

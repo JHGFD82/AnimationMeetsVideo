@@ -371,6 +371,8 @@ enum BuiltInEffects {
         "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "gradientMask", "alphaTools",
         // Light
         "glow", "bloom", "halation", "lightRays", "lensFlare", "lightLeak", "spotlight", "vignette",
+        // Shadows
+        "dropShadow", "innerShadow", "longShadow", "castShadow", "contactShadow", "patternShadow",
         // Stylize
         "pixelate", "halftone", "crystallize", "oilPaint", "celShade", "findEdges", "emboss",
         "scanLines", "vhs", "oldFilm", "filmDamage", "strobe",

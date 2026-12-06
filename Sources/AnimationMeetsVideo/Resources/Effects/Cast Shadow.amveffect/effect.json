@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "id": "castShadow",
+  "version": 1,
+  "name": "Cast Shadow",
+  "category": "shadow",
+  "symbol": "figure.stand",
+  "kernel": {"file": "kernel.metal", "function": "amvCastShadow", "type": "general"},
+  "controls": [
+    {"id": "shadowGround", "name": "Ground", "type": "point", "default": [0, 43]},
+    {"id": "shadowAngle", "name": "Angle", "type": "number", "default": 40, "unit": "°"},
+    {"id": "shadowLength", "name": "Length", "type": "number", "default": 100, "range": [0, 1000], "unit": "%"},
+    {"id": "shadowSoftness", "name": "Softness", "type": "number", "default": 10, "range": [0, 100], "unit": "%"},
+    {"id": "shadowFade", "name": "Fade", "type": "number", "default": 50, "range": [0, 100], "unit": "%"},
+    {"id": "shadowColor", "name": "Color", "type": "color", "default": [0, 0, 0, 1]},
+    {"id": "shadowOpacity", "name": "Opacity", "type": "number", "default": 60, "range": [0, 100], "unit": "%"},
+    {"id": "shadowShow", "name": "Show", "type": "choice", "default": "both", "options": [{"id": "both", "name": "Picture and Shadow"}, {"id": "shadow", "name": "Shadow Only"}]}
+  ],
+  "amount": true,
+  "repeat": {"count": "4"},
+  "pictures": [{"id": "original", "from": "moment", "delay": "0"}],
+  "arguments": [
+    "pass", "center(shadowGround)", "rad(shadowAngle)", "shadowLength / 100", "shadowSoftness / 100", "shadowFade / 100", "frameHeight",
+    "shadowColor", "shadowOpacity / 100", "index(shadowShow)"
+  ],
+  "viewer": {
+    "handles": [
+      {"name": "Shadow", "x": "shadowGround.x + 2 * shadowLength * cos(rad(shadowAngle))", "y": "shadowGround.y + 2 * shadowLength * sin(rad(shadowAngle))",
+       "set": {
+         "shadowLength": "sqrt((x - shadowGround.x) * (x - shadowGround.x) + (y - shadowGround.y) * (y - shadowGround.y)) / 2",
+         "shadowAngle": "shadowAngle + (deg(atan2(y - shadowGround.y, x - shadowGround.x)) - shadowAngle) - 360 * round((deg(atan2(y - shadowGround.y, x - shadowGround.x)) - shadowAngle) / 360)"
+       }}
+    ],
+    "guides": [
+      {"line": ["shadowGround", ["shadowGround.x + 2 * shadowLength * cos(rad(shadowAngle))", "shadowGround.y + 2 * shadowLength * sin(rad(shadowAngle))"]]},
+      {"line": [["shadowGround.x - 200", "shadowGround.y"], ["shadowGround.x + 200", "shadowGround.y"]]}
+    ]
+  }
+}
