@@ -287,6 +287,7 @@ struct TimelineFilmstrips: View {
             layout: layout, row: row,
             isSelected: picked.contains(timeline.id) && range == nil,
             range: range.map { SecondsSpan(start: $0.start, end: $0.end) },
+            handles: picked.handled(timeline.id, duration: layout.duration),
             used: used,
             durationText: row == 0 ? timecode(timeline.duration.seconds, timeline) : nil,
             picture: { cell in
@@ -374,7 +375,7 @@ struct TimelineFilmstrips: View {
                 picked.commandClick(timeline.id)
             } else if flags.contains(.shift) {
                 picked.shiftClick(timeline.id, in: order)
-            } else if picked.handle(of: timeline.id, at: point, in: layout) == nil {
+            } else if !picked.clickKeepsRange(of: timeline.id, at: point, in: layout) {
                 picked.click(timeline.id, at: layout.seconds(at: point))
                 if clickCount >= 2 {
                     openedFromStrip = timeline.id

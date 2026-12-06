@@ -14,6 +14,9 @@ struct FilmstripRow: View, Equatable {
     var isSelected = false
     /// A picked range, in seconds into the clip.
     var range: SecondsSpan?
+    /// What has a handle at each end: the range, or the whole strip when it
+    /// alone is selected.
+    var handles: SecondsSpan?
     /// What the project's timelines use of the clip, in seconds into it.
     var used: [SecondsSpan] = []
     /// The duration, shown on the first row only.
@@ -26,14 +29,14 @@ struct FilmstripRow: View, Equatable {
     nonisolated static func == (lhs: FilmstripRow, rhs: FilmstripRow) -> Bool {
         MainActor.assumeIsolated {
             lhs.entry == rhs.entry && lhs.layout == rhs.layout && lhs.row == rhs.row && lhs.isSelected == rhs.isSelected
-                && lhs.range == rhs.range && lhs.used == rhs.used && lhs.durationText == rhs.durationText
+                && lhs.range == rhs.range && lhs.handles == rhs.handles && lhs.used == rhs.used && lhs.durationText == rhs.durationText
                 && lhs.detection === rhs.detection
         }
     }
 
     var body: some View {
         FilmstripStrip(
-            layout: layout, row: row, isSelected: isSelected, range: range, used: used, durationText: durationText,
+            layout: layout, row: row, isSelected: isSelected, range: range, handles: handles, used: used, durationText: durationText,
             picture: cellView
         ) {
             if let detection {
@@ -71,6 +74,9 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
     var isSelected = false
     /// A picked range, in seconds into the strip.
     var range: SecondsSpan?
+    /// What has a handle at each end: the range, or the whole strip when it
+    /// alone is selected.
+    var handles: SecondsSpan?
     /// What is used, in seconds into the strip.
     var used: [SecondsSpan] = []
     /// The duration, shown on the first row only.
@@ -103,6 +109,12 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
                     .strokeBorder(Design.bevelEdge, lineWidth: 1)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if let handles {
+                handle(at: layout.position(atSeconds: handles.start))
+                handle(at: layout.endPosition(atSeconds: handles.end))
+            }
+        }
         .overlay(alignment: .top, content: top)
         .overlay(alignment: .bottomLeading) {
             if let durationText {
@@ -122,7 +134,7 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
         }
     }
 
-    /// The range's shading and handles, in this row's part of it.
+    /// The used lines and the range's shading, in this row's part of them.
     @ViewBuilder
     private var overlays: some View {
         ForEach(Array(usedSpans.enumerated()), id: \.offset) { _, span in
@@ -141,8 +153,6 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
                         .offset(x: span.minX)
                 }
             }
-            handle(at: range.start)
-            handle(at: range.end)
         }
     }
 
@@ -151,14 +161,18 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
         used.flatMap { layout.spans(from: $0.start, to: $0.end) }.filter { abs($0.minY - rowTop) < 0.5 }
     }
 
+    /// A grip on an end, kept inside the row so one at the strip's own edge
+    /// shows whole.
     @ViewBuilder
-    private func handle(at seconds: Double) -> some View {
-        let position = layout.position(atSeconds: seconds)
+    private func handle(at position: (x: CGFloat, row: Int)) -> some View {
         if position.row == row {
-            Capsule()
+            let width: CGFloat = 7, height = layout.cellSize.height
+            RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
                 .fill(Design.accent)
-                .frame(width: 4, height: layout.cellSize.height - 6)
-                .offset(x: position.x - 2, y: 3)
+                .overlay { Capsule().fill(.black.opacity(0.55)).frame(width: 1.5, height: height * 0.35) }
+                .frame(width: width, height: height)
+                .offset(x: (position.x - width / 2).clamped(between: 0, and: max(rowWidth - width, 0)))
+                .allowsHitTesting(false)
         }
     }
 }

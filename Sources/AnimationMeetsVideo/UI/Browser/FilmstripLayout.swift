@@ -148,6 +148,14 @@ struct FilmstripLayout: Equatable {
         return (cell.frame.minX + fraction * cell.frame.width, cell.row)
     }
 
+    /// Where a stretch ending at `seconds` ends: as `position`, but at the
+    /// end of a row rather than the start of the next.
+    func endPosition(atSeconds seconds: Double) -> (x: CGFloat, row: Int) {
+        guard let cell = cells.last(where: { $0.start < seconds }) ?? cells.first else { return (0, 0) }
+        let fraction = cell.duration > 0 ? CGFloat(((seconds - cell.start) / cell.duration).clamped(between: 0, and: 1)) : 0
+        return (cell.frame.minX + fraction * cell.frame.width, cell.row)
+    }
+
     /// The stretch from `start` to `end` as one horizontal span per row it
     /// crosses, each the full height of its row.
     func spans(from start: Double, to end: Double) -> [CGRect] {

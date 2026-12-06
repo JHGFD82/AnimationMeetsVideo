@@ -290,7 +290,9 @@ the browser shows another tab (`BrowserSkimEnding`).
 
 ## Selecting
 
-- **Click** selects the whole clip.
+- **Click** selects the whole clip. The one clip selected has a **handle
+  at its left and right edge**: dragging one in selects a range of the
+  clip, from the other edge. Several clips selected together have none.
 - **Renaming** a clip works as in the Finder: a click on the name of a
   clip already selected (after a moment, so it isn't taken for a
   double-click) makes it a bordered field over the name, as do Return
@@ -310,7 +312,9 @@ the browser shows another tab (`BrowserSkimEnding`).
   a clip that has a range, outside the range, and Option-dragging across
   any clip, selected or not. Once the mouse is let go, the handles can be
   dragged to change the range's length, snapping to frames; the pointer
-  becomes the resize cursor over them. A range belongs to one clip;
+  becomes the resize cursor over them. I and O set the same ends from the
+  keyboard. On a narrow range the handles take a third of it each, so its
+  middle can still be dragged. A range belongs to one clip;
   making one clears any other selection. A press must move a few points
   before it picks a range, so a slightly unsteady click is still a click,
   and a range dragged out shorter than a frame picks the whole clip

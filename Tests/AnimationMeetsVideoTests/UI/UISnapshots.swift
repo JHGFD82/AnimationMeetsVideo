@@ -563,6 +563,32 @@ struct UISnapshots {
         )
     }
 
+    /// A filmstrip's handles: a clip selected whole, over two rows, above a
+    /// range of one.
+    @Test func filmstripHandles() async throws {
+        let layout = FilmstripLayout(duration: 5, interval: .oneSecond, cellSize: CGSize(width: 96, height: 54), width: 300)
+        let whole = SecondsSpan(start: 0, end: 5), range = SecondsSpan(start: 0.6, end: 2.2)
+        func strip(_ row: Int, range: SecondsSpan?) -> some View {
+            FilmstripStrip(
+                layout: layout, row: row, isSelected: range == nil, range: range, handles: range ?? whole,
+                durationText: row == 0 ? "00:00:05:00" : nil,
+                picture: { cell in Color(white: 0.2 + cell.start / 12) }, top: { EmptyView() }
+            )
+        }
+        let size = CGSize(width: 320, height: 200)
+        try await SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 2) {
+                strip(0, range: nil)
+                strip(1, range: nil)
+                strip(0, range: range).padding(.top, 10)
+            }
+            .frame(width: size.width, height: size.height)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "filmstrip-handles", size: size, settle: .seconds(1)
+        )
+    }
+
     /// The Timelines tab as filmstrips: Main embeds a dark-then-bright
     /// Chorus for its first two seconds, so Chorus is underlined there.
     /// Each strip's frames are made from its own timeline.
