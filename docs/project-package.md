@@ -20,6 +20,9 @@ file stamp accepted at the last save, and whether its original was forgotten.
 Step 5, live reload of `project.json`, is implemented (see
 [Live reload](#live-reload)).
 
+Music layers are kept only in Main and shared by every timeline; see
+[project-music.md](project-music.md).
+
 ## Goals
 
 - Open and hand-editable: text files a person or another tool can read,

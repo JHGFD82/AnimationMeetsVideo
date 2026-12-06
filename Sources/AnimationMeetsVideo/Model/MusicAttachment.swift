@@ -104,7 +104,17 @@ extension EditingProject {
     mutating func followMusic(from old: EditingProject) -> Bool {
         var changed = false
         for t in timelines.indices {
-            let followed = followingMusic(timelines[t], from: old.timeline(id: timelines[t].id))
+            let id = timelines[t].id
+            let view = MusicView(timelineID: id)
+            // A timeline nothing plays follows Main's music from zero. One
+            // nested in another is carried by the clip that plays it.
+            let isFree = musicPlacement(in: view)?.role == .free
+            var followed = followingMusic(
+                isFree ? self[musicIn: view].timelines[t] : timelines[t],
+                from: isFree ? old[musicIn: view].timeline(id: id) : old.timeline(id: id)
+            )
+            followed.layers.removeAll { $0.shared != nil }
+            followed.version = timelines[t].version
             if followed != timelines[t] {
                 timelines[t] = followed
                 changed = true

@@ -162,7 +162,9 @@ extension TimelineView {
     }
 
     var soleMusic: SoleMusic {
-        let clips = timeline.layers.flatMap { layer in layer.clips.map { (layer.kind, $0.id) } }
+        // Not Main's music shown in another timeline, which is there
+        // before anything is put on it.
+        let clips = timeline.layers.filter { $0.shared == nil }.flatMap { layer in layer.clips.map { (layer.kind, $0.id) } }
         let sole = clips.count == 1 && clips[0].0 == .music ? clips[0].1 : nil
         return SoleMusic(clipID: sole, clipCount: clips.count)
     }

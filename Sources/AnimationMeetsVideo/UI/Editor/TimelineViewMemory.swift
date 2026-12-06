@@ -127,7 +127,7 @@ final class TimelineViewMemory {
         // Rows of clips and layers that are gone are let go.
         for timeline in project.timelines {
             guard let rows = state.timelines[timeline.id]?.parameterRows else { continue }
-            state.timelines[timeline.id]?.parameterRows = rows.kept(in: timeline)
+            state.timelines[timeline.id]?.parameterRows = rows.kept(in: project.withProjectMusic(timeline))
         }
         if let open = state.openTimelineID, project.timeline(id: open) == nil { state.openTimelineID = nil }
         state.browser = state.browser.kept(in: project)
@@ -144,9 +144,13 @@ final class TimelineViewMemory {
 }
 
 extension EditingProject {
-    /// The clip `selection` picks, if the project still has it there.
+    /// The clip `selection` picks, if the project still has it there. One
+    /// of the project's music can be picked in any timeline.
     func timelineClip(of selection: TimelineSelection) -> TimelineClip? {
-        timeline(id: selection.timelineID)?.layer(id: selection.layerID)?.clips.first { $0.id == selection.timelineClipID }
+        guard let timeline = timeline(id: selection.timelineID) else { return nil }
+        let layer = timeline.layer(id: selection.layerID)
+            ?? self.timeline(id: rootTimelineID)?.layer(id: selection.layerID).flatMap { $0.kind == .music ? $0 : nil }
+        return layer?.clips.first { $0.id == selection.timelineClipID }
     }
 }
 

@@ -376,12 +376,15 @@ final class ProjectSession {
             // Work an autosave holds that was never saved, as after quitting
             // without saving or a crash, is offered back.
             var restored: ProjectLoadResult?
+            try keepFileFromBeforeMusic(url.appending(path: ProjectStore.projectFileName), of: saved, in: url, releasing: lock)
             if let backup = ProjectStore.unsavedBackup(in: url) {
                 if askToRestore(backup, name: saved.project.name) {
                     // A restore that fails is said, and where the autosave
                     // is: it opened the saved version without a word.
                     do {
-                        restored = try await ProjectStore.load(from: url, projectFile: backup)
+                        let autosaved = try await ProjectStore.load(from: url, projectFile: backup)
+                        try keepFileFromBeforeMusic(backup, of: autosaved, in: url)
+                        restored = autosaved
                     } catch {
                         presentAlert(
                             "The Autosave of \u{201C}\(saved.project.name)\u{201D} Couldn\u{2019}t Be Restored",
@@ -421,6 +424,7 @@ final class ProjectSession {
             replacement.markChanged(result.changedMedia)
             replacement.markMissing(result.offlineMedia)
             reportMediaProblems(in: result)
+            reportMusic(in: result)
             return true
         } catch {
             presentAlert("Couldn\u{2019}t Open \u{201C}\(url.deletingPathExtension().lastPathComponent)\u{201D}", ErrorAdvice.sentence(for: error))
@@ -739,6 +743,7 @@ final class ProjectSession {
     private func reload(_ change: ProjectFileMonitor.Change, from url: URL) async {
         do {
             let result = try await ProjectStore.load(from: url)
+            try keepFileFromBeforeMusic(url.appending(path: ProjectStore.projectFileName), of: result, in: url)
             guard projectState.allows(result.project) else {
                 changeWaitingForLocks = change
                 return
@@ -773,6 +778,7 @@ final class ProjectSession {
             replacement.markChanged(result.changedMedia)
             replacement.markMissing(result.offlineMedia)
             reportMediaProblems(in: result)
+            reportMusic(in: result)
         } catch {
             // Not marked seen, which let the next save write over a file of
             // another version or one being written. The first time it is
@@ -976,6 +982,27 @@ final class ProjectSession {
         let missing = result.missingMedia.map(\.lastPathComponent)
         guard !changed.isEmpty || !missing.isEmpty else { return }
         replacement.notice = MediaReplacementController.problemsNotice(changed: changed, missing: missing)
+    }
+
+    /// Keeps the file opened when its music was converted, before anything
+    /// can save over it; one that can't be kept isn't opened.
+    private func keepFileFromBeforeMusic(_ file: URL, of result: ProjectLoadResult, in package: URL, releasing lock: ProjectLock? = nil) throws {
+        guard !result.musicConversion.isEmpty else { return }
+        do {
+            try ProjectStore.keepFileFromBeforeMusic(file, in: package)
+        } catch {
+            lock?.release()
+            throw error
+        }
+    }
+
+    /// Says what became of music on timelines other than Main.
+    private func reportMusic(in result: ProjectLoadResult) {
+        guard !result.musicConversion.isEmpty else { return }
+        presentAlert(
+            "Music Is Shared by Every Timeline Now",
+            "\(result.musicConversion.summary)\n\nThe project as it was is kept as \u{201C}\(ProjectStore.musicBackupPrefix).json\u{201D} in the project\u{2019}s Backups folder."
+        )
     }
 
     static func showAlert(title: String, message: String) {

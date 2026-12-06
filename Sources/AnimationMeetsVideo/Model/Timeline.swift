@@ -30,9 +30,10 @@ struct Timeline: Identifiable, Equatable {
         set { versionStamp = EditStamp(count: newValue) }
     }
 
-    /// Up to the end of the last clip or section, whichever is later.
+    /// Up to the end of the last clip or section, whichever is later. The
+    /// project's music shown in a nested timeline doesn't lengthen it.
     var duration: CMTime {
-        (layers.map(\.duration) + sections.map(\.end)).max() ?? .zero
+        (layers.filter { $0.shared?.actsAsMain ?? true }.map(\.duration) + sections.map(\.end)).max() ?? .zero
     }
 
     var timebaseSummary: String {
@@ -76,6 +77,9 @@ struct TimelineLayer: Identifiable, Equatable {
     /// stacks are applied to the layers below. See docs/effects.md,
     /// "Adjustment layers". The layer is a video layer in every other way.
     var isAdjustment = false
+    /// Set on Main's Music layers shown in another timeline (see
+    /// `EditingProject.subscript(musicIn:)`); nil on a timeline's own.
+    var shared: SharedMusic?
 
     var duration: CMTime {
         clips.map(\.endOffset).max() ?? .zero

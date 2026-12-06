@@ -64,7 +64,7 @@ extension ClipBlockView {
             Button("Move selection one frame later") { _ = handlers.onMoveGroup(frame) }
         } else {
             Button("Move one frame earlier") {
-                _ = handlers.onMove(CMTimeMaximum(.zero, CMTimeSubtract(model.clip.startOffset, frame)), nil)
+                _ = handlers.onMove(CMTimeSubtract(model.clip.startOffset, frame), nil)
             }
             Button("Move one frame later") { _ = handlers.onMove(CMTimeAdd(model.clip.startOffset, frame), nil) }
         }

@@ -101,6 +101,8 @@ extension EditingProject {
         var copy = timelines[index]
         copy.id = UUID()
         copy.name = Self.copyName(of: copy.name, among: timelines.map(\.name))
+        // The music is the whole project's: the copy has it already.
+        copy.layers.removeAll { $0.kind == .music }
         var layerIDs: [UUID: UUID] = [:]
         for l in copy.layers.indices {
             let newID = UUID()

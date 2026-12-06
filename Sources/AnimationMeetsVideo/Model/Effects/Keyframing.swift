@@ -399,7 +399,7 @@ extension EditingProject {
             guard let layerID = setup.beatLayer else {
                 return EffectNote(text: "Choose a Sound or Music layer whose beats it follows.", dims: true)
             }
-            if let layer = (timeline ?? self.timeline(holdingClip: clip.id))?.layer(id: layerID),
+            if let layer = (timeline ?? self.timeline(holdingClip: clip.id)).flatMap({ followedLayer(layerID, in: $0) }),
                !layerHasBeats(layer, tracks: DetectedBeats.shared.tracks) {
                 return EffectNote(text: "That layer has no beats yet: confirm a beat map in Beat Match, or wait for its beats to be found.", dims: true)
             }
@@ -462,7 +462,7 @@ extension EditingProject {
         if effect.kind == .audioKeys, let source = effect.keyframing?.audioSource {
             addHeard(source, in: timeline, to: &fingerprint)
         }
-        if effect.followsBeats, let layer = effect.keyframing?.beatLayer.flatMap({ timeline.layer(id: $0) }) {
+        if effect.followsBeats, let layer = effect.keyframing?.beatLayer.flatMap({ followedLayer($0, in: timeline) }) {
             for beat in beatMarkers(in: layer, tracks: tracks ?? DetectedBeats.shared.tracks) {
                 fingerprint.add(beat.time)
                 fingerprint.add(UInt64(beat.position ?? 0))
@@ -530,11 +530,17 @@ extension EditingProject {
     mutating func refreshKeyframing(after old: EditingProject) -> Bool {
         guard let edited = timelinesChanged(since: old) else { return refreshKeyframing() }
         guard !edited.isEmpty else { return false }
+        // Main's music moved along other timelines, by an edit to it or to
+        // where they are nested, is heard by the effects in them.
+        let hearing = timelines.map(\.id).filter { id in
+            let view = MusicView(timelineID: id)
+            return !edited.contains(id) && sharedMusicLayers(in: view) != old.sharedMusicLayers(in: view)
+        }
         let tracks = DetectedBeats.shared.tracks
         var changed = false
         // Expressions elsewhere that read the timelines edited follow too.
         let readers = expressionReaders(of: Set(edited))
-        for timelineID in edited + timelines.map(\.id).filter(readers.contains) {
+        for timelineID in edited + timelines.map(\.id).filter({ readers.contains($0) || hearing.contains($0) }) {
             changed = refreshKeyframing(in: timelineID, clips: nil, tracks: tracks) || changed
         }
         return changed
@@ -620,7 +626,7 @@ extension EditingProject {
         // arriving make the keyframes. Remade from the beats there were, an
         // edit made first flattened them into its undo step and the
         // autosave, and for good if the beats never came.
-        if effect.followsBeats, let layer = setup.beatLayer.flatMap({ timeline.layer(id: $0) }),
+        if effect.followsBeats, let layer = setup.beatLayer.flatMap({ followedLayer($0, in: timeline) }),
            beatsStillComing(in: layer, tracks: tracks) {
             setup.writtenPrint = Self.fingerprint(of: current)
             guard setup != effect.keyframing else { return false }
@@ -648,7 +654,7 @@ extension EditingProject {
         }
         let written = Self.generated(
             effect, setup: setup, base: base, target: target, clip: clip, timeline: timeline,
-            beats: setup.beatLayer.flatMap { timeline.layer(id: $0) }.map { beatMarkers(in: $0, tracks: tracks) } ?? [],
+            beats: setup.beatLayer.flatMap { followedLayer($0, in: timeline) }.map { beatMarkers(in: $0, tracks: tracks) } ?? [],
             heard: heard
         )
         setup.writtenPrint = Self.fingerprint(of: written)
@@ -1542,7 +1548,7 @@ extension EditingProject {
         guard range.duration > .zero else { return nil }
         let sampling = KeyframeSampling(clip: clip, range: range, frame: timeline.frameDuration)
         let beats = effect.followsBeats
-            ? setup.beatLayer.flatMap { timeline.layer(id: $0) }.map { beatMarkers(in: $0, tracks: DetectedBeats.shared.tracks) } ?? []
+            ? setup.beatLayer.flatMap { followedLayer($0, in: timeline) }.map { beatMarkers(in: $0, tracks: DetectedBeats.shared.tracks) } ?? []
             : []
         let pulses = StrobeKeys.pulses(of: effect, sampling: sampling, beats: beats).pulses
             .filter { $0.time >= 0 && $0.time <= sampling.duration }

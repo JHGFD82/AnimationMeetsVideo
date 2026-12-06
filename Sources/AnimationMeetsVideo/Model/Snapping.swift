@@ -75,7 +75,9 @@ struct SnapTargets: Equatable {
             return (byStart, byStart)
         }
         if let byEnd {
-            return (CMTimeMaximum(.zero, CMTimeSubtract(byEnd, duration)), byEnd)
+            // Not before zero, unless it starts there already, as the
+            // project's music can in a nested timeline.
+            return (CMTimeMaximum(CMTimeMinimum(.zero, start), CMTimeSubtract(byEnd, duration)), byEnd)
         }
         return nil
     }

@@ -517,7 +517,9 @@ extension EditingProject {
     func waveformSounds(for clip: TimelineClip, in timeline: Timeline) -> [UUID: WaveformSound] {
         var sounds: [UUID: WaveformSound] = [:]
         for effect in clip.effects where effect.kind == .waveform {
-            let sources = waveformSources(effect.listensTo ?? .mix, in: timeline, outer: [])
+            let listening = effect.listensTo ?? .mix
+            let heard = listening == .mix ? heardMix(of: timeline) : withProjectMusic(timeline)
+            let sources = waveformSources(listening, in: heard, outer: [])
             var prints = KeyframingPrint()
             for source in sources {
                 prints.add(source.url.path)

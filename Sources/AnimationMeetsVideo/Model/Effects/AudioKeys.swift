@@ -50,7 +50,8 @@ extension EditingProject {
     /// timeline. A nested timeline's sound isn't heard, nor a missing
     /// file's.
     func heardClips(_ source: AudioKeysSource, in timeline: Timeline) -> [HeardClip] {
-        timeline.layers.flatMap { layer -> [HeardClip] in
+        let heard = source == .mix ? heardMix(of: timeline) : withProjectMusic(timeline)
+        return heard.layers.flatMap { layer -> [HeardClip] in
             switch source {
             case .mix: break
             case .layer(let id): guard layer.id == id else { return [] }

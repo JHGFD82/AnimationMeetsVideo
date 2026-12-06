@@ -396,6 +396,9 @@ the rules above are pure functions, unit tested like `BeatFitting`.
 
 ## Clips attached to the music
 
+In a nested timeline clips aren't attached themselves; the clip playing
+the timeline is ([project-music.md](project-music.md)).
+
 **Built** (`MusicAttachment`), not yet tried on screen. Video in a music
 video depends on the music, so clips follow it.
 

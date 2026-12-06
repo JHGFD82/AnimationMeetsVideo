@@ -31,7 +31,8 @@ extension CompositionExporter {
 
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
         var result: [BuildNode] = []
-        for layer in timeline.layers {
+        // Main's music shown where Main is nested is heard through it.
+        for layer in timeline.layers where layer.shared?.isHeard ?? true {
             // Sound and Music layers act as a fader and pan over their
             // clips' own; video layers have neither of their own.
             let layerVolume = layer.kind.isAudio ? [MixStage(id: layer.id, shift: offset)] : []

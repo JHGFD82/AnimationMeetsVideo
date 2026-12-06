@@ -185,8 +185,8 @@ extension TimelineView {
         { [host] time in host.dispatch(.scrub(time)) }
     }
 
-    private var openTimelineAction: (UUID) -> Void {
-        { [host] id in host.dispatch(.openTimeline(id)) }
+    private var openTimelineAction: (UUID, UUID) -> Void {
+        { [host] id, clipID in host.dispatch(.openTimeline(id, clip: clipID)) }
     }
 
     private var sceneTracksAction: () -> [UUID: ChangeScoreTrack] {
@@ -407,7 +407,7 @@ extension TimelineView {
             onShowGraph: graphs.map { graphs in
                 { graphs.show(ParameterKey(timelineID: timelineID, parameter: .layerVolume(layerID: layer.id))) }
             },
-            held: { projectState?.held?.timeline(id: timelineID)?.layer(id: layer.id)?.volume }
+            held: { projectState?.held(in: musicView)?.timeline(id: timelineID)?.layer(id: layer.id)?.volume }
         )
         .padding(.leading, 30)
         .padding(.trailing, 8)
@@ -681,6 +681,16 @@ extension TimelineView {
                     // Rows that would draw the same aren't redrawn, so
                     // dragging one clip's value redraws only its layer.
                     .equatable()
+                    // The project's music past a nested timeline's end
+                    // isn't played there.
+                    .overlay(alignment: .trailing) {
+                        if layer.shared?.actsAsMain == false {
+                            Color.black.opacity(0.45)
+                                .frame(width: max(0, contentWidth - CGFloat(timeline.duration.seconds) * pixelsPerSecond))
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     // Recorded for drags that cross areas; see
                     // `TimelineGeometryStore`.
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in

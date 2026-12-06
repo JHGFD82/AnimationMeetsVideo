@@ -83,8 +83,11 @@ extension EditingProject {
             return nil
         }
         var clip = timelines[tIndex].layers[lIndex].clips.remove(at: cIndex)
-        if let start {
-            clip.startOffset = timelines[tIndex].placementTime(CMTimeMaximum(.zero, start), .nearest, frameLocked: isFrameLocked(clip))
+        // The project's music can start before a nested timeline does;
+        // anything else can't.
+        let earliest = kind == .music ? CMTimeMinimum(.zero, clip.startOffset) : .zero
+        if let start = start ?? (clip.startOffset < earliest ? earliest : nil) {
+            clip.startOffset = timelines[tIndex].placementTime(CMTimeMaximum(earliest, start), .nearest, frameLocked: isFrameLocked(clip))
         }
         var layer = TimelineLayer(customName: nil, kind: kind, clips: [clip])
         layer.isAdjustment = clip.source == .adjustment

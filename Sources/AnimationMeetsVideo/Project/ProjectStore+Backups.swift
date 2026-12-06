@@ -37,6 +37,29 @@ extension ProjectStore {
         return url
     }
 
+    static let musicBackupPrefix = "before-project-music"
+
+    /// Keeps a copy of a project file whose music was converted as it was
+    /// opened (`EditingProject.convertMusicToProject`), which the next save
+    /// writes over. Not counted or deleted with the autosaves. One like it
+    /// already there is enough.
+    @discardableResult
+    static func keepFileFromBeforeMusic(_ file: URL, in packageURL: URL) throws -> URL {
+        let data = try Data(contentsOf: file)
+        let folder = packageURL.appending(path: backupsFolderName, directoryHint: .isDirectory)
+        try makeFolder(folder, inPackage: packageURL)
+        var number = 1
+        while true {
+            let url = folder.appending(path: number == 1 ? "\(musicBackupPrefix).json" : "\(musicBackupPrefix) \(number).json")
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                try data.write(to: url, options: .atomic)
+                return url
+            }
+            if (try? Data(contentsOf: url)) == data { return url }
+            number += 1
+        }
+    }
+
     /// The newest autosave, when it was written after `project.json` and
     /// holds something different: work that was never saved, as when the
     /// app quit without saving or crashed.

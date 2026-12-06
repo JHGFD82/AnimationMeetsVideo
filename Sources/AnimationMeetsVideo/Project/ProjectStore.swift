@@ -31,6 +31,9 @@ struct ProjectLoadResult {
     /// replacement. Not loaded for an asset whose original was forgotten.
     var originalScores: [UUID: ChangeScoreTrack] = [:]
     var rejectedAnalysis: [UUID: [AnalysisKind: AnalysisRejection]] = [:]
+    /// What became of music on timelines other than Main, for a file from
+    /// before music was the whole project's.
+    var musicConversion = MusicConversion()
 }
 
 /// A media file that saving would copy into the project package.

@@ -18,6 +18,8 @@ struct EditorToolbar: View {
     let renderer: RenderScheduler
     /// Where the format and sound are picked and the export runs.
     let exportWindow: ExportWindow
+    /// Which use of the timeline its music lines up with, exported too.
+    let musicUses: MusicUses
     @Environment(ProjectState.self) private var projectState: ProjectState?
     /// The editor window's undo, which the external display shares.
     @Environment(\.undoManager) private var undoManager
@@ -198,7 +200,7 @@ struct EditorToolbar: View {
             showsPasteChanges = true
             return
         }
-        exportWindow.run(project: project, timelineID: activeTimelineID, renderer: renderer)
+        exportWindow.run(project: project[musicIn: musicUses.view(of: activeTimelineID)], timelineID: activeTimelineID, renderer: renderer)
     }
 }
 

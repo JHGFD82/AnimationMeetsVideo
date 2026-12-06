@@ -1136,6 +1136,10 @@ stalled (code-review-notes.md, F138).
 
 ## Following the music
 
+Music layers are the same in every timeline, and footage in a nested
+timeline is carried by the clip playing it: see
+[project-music.md](project-music.md).
+
 Clips on video and sound layers are attached to the song under their
 first frame, and move with it when it moves; footage in their way is
 pushed later. Where each is tied shows as its **music point**, a green

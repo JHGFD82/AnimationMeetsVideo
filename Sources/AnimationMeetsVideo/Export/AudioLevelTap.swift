@@ -145,8 +145,12 @@ final class MixCurves: @unchecked Sendable {
     static func of(_ project: EditingProject) -> Curves {
         var curves = Curves()
         let flat = AnimatedValue(0.0)
-        for timeline in project.timelines {
-            for layer in timeline.layers {
+        // Main's music shown in the open timeline plays in that one's time,
+        // so its curves there replace Main's, whose layers have the same
+        // IDs. Where Main itself plays it, nested there, Main's stay.
+        let all = project.timelines.flatMap(\.layers)
+        for layers in [all.filter { $0.shared == nil }, all.filter { $0.shared?.isHeard == true }] {
+            for layer in layers {
                 if layer.kind.isAudio {
                     if layer.volume != flat { curves.volume[layer.id] = layer.volume }
                     if layer.pan != flat { curves.pan[layer.id] = layer.pan }

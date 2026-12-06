@@ -56,6 +56,7 @@ struct TimelineView: View {
     @State var viewportModel = TimelineViewportModel()
     /// Where each timeline was left, to show it zoomed and scrolled so again.
     @Environment(\.timelineViewMemory) var viewMemory
+    @Environment(\.musicView) var musicView
     /// The last `focus` shown, so a redraw doesn't zoom to it again.
     @State var shownFocusID: UUID?
     /// The focus whose clip is lit, until its light has faded.

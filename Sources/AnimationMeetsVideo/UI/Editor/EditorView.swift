@@ -57,6 +57,8 @@ struct EditorView: View {
     @State private var skim = BrowserSkim()
     /// Files on their way into the library, which the browser lists.
     @State private var imports = MediaImports()
+    /// Through which clip each timeline is open, for its music.
+    @State private var musicUses = MusicUses()
     /// The project as the browser reads and edits it (see `browserProject`).
     @State private var browserAccess = ProjectAccess()
 
@@ -128,7 +130,7 @@ struct EditorView: View {
         // surface, so the timeline under them spans the whole window.
         VStack(spacing: 0) {
             TimelineEditorSurface(
-                project: $project, timelineID: activeTimeline.wrappedValue,
+                stored: $project, timelineID: activeTimeline.wrappedValue,
                 selectTimeline: { [activeTimeline] in activeTimeline.wrappedValue = $0 }, selection: $selection,
                 playback: playback, analysis: analysis, offlineMedia: replacement.missingMedia,
                 clipFocus: clipFocus,
@@ -143,9 +145,11 @@ struct EditorView: View {
                     externalDisplay: externalDisplay,
                     analysis: analysis,
                     renderer: renderer,
-                    exportWindow: exportWindow
+                    exportWindow: exportWindow,
+                    musicUses: musicUses
                 )),
-                canvasState: canvasState
+                canvasState: canvasState,
+                musicUses: musicUses
             ) {
                 BrowserPanel(
                     access: browserProject, activeTimelineID: activeTimeline.wrappedValue, selection: $selection,
@@ -369,13 +373,22 @@ struct EditorView: View {
     /// as it should be, so nothing follows then.
     private func projectDidChange(_ newValue: EditingProject, from oldValue: EditingProject) {
         var refreshed = newValue
+        // Music put on another timeline outside its editor, as by a
+        // script, is the project's too.
+        if newValue != history.baseline, refreshed.gatherMusic() {
+            project = refreshed
+            return
+        }
         if newValue != history.baseline, refreshed.followMusic(from: oldValue) {
             // Refused, with a beep, when it would move a clip the motion
             // designer has open: the clips stay where they are, and the
             // edit that moved the song goes on to be recorded.
             let follows = projectState?.allows(refreshed) ?? true
             project = refreshed
-            if follows { return }
+            if follows {
+                tellIfSongSettledBack(in: refreshed, from: newValue)
+                return
+            }
         }
         refreshed = newValue
         // A transition at a cut never plays past its clips' own scenes,
@@ -391,9 +404,20 @@ struct EditorView: View {
         history.projectDidChange(newValue)
         keepViewStateValid(for: newValue)
         beatMatch.update(project: newValue)
-        motionDesign.update(project: newValue)
+        // With the music it opened with; it covers the open timeline.
+        motionDesign.update(project: newValue[musicIn: musicUses.view(of: activeTimelineID)])
         sceneSplitter.update(project: newValue)
         usesFinder.update(project: newValue)
+    }
+
+    /// Says why a song moved in a nested timeline is back where it was
+    /// there: the clip playing that timeline followed the song in Main.
+    private func tellIfSongSettledBack(in followed: EditingProject, from edited: EditingProject) {
+        let view = musicUses.view(of: activeTimelineID)
+        guard let before = edited.musicPlacement(in: view), let after = followed.musicPlacement(in: view),
+              before.role == .contained, before.offset != after.offset
+        else { return }
+        RefusalNotice.shared.tell("This timeline moved with the song in Main, so it plays over the same part. Turn off Follow Music on its clip to move the song alone.")
     }
 
     /// Keyframing effects waiting on analysis make their keyframes: Audio

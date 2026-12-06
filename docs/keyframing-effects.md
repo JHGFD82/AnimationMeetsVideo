@@ -190,6 +190,9 @@ For each output, at every frame:
    (Scale 100% to 130%, say), along a curve (linear, ease, or a
    threshold that makes a trigger).
 
+Music layers are kept only in Main and shared by every timeline; see
+[project-music.md](project-music.md).
+
 **Listen To**: the whole mix (the default), a Sound or Music layer, or
 one clip with sound, of this timeline. Each clip's sound is taken as
 heard, with its volume and its layer's, and their EQs; other sound

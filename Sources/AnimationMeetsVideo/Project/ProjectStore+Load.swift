@@ -195,6 +195,7 @@ extension ProjectStore {
                 (\(delta * 1e3, format: .fixed(precision: 6)) ms)
                 """)
         }
+        let musicConversion = project.convertMusicToProject()
         var scores: [UUID: ChangeScoreTrack] = [:]
         var references: [UUID: AssetReference] = [:]
         var beats: [UUID: BeatTrack] = [:]
@@ -230,7 +231,7 @@ extension ProjectStore {
         MatroskaMedia.removeUnused(in: packageURL, keeping: Set(project.clips.compactMap { clip in
             clip.url.flatMap { MatroskaMedia.isMatroska($0) ? MatroskaMedia.movieName(for: $0) : nil }
         }))
-        return ProjectLoadResult(project: project, missingMedia: missingMedia, offlineMedia: offlineMedia, changedMedia: changedMedia, changeScores: scores, beats: beats, references: references, assetsWithThumbnails: thumbnailed, analysisSources: sources, originalScores: original, rejectedAnalysis: rejected)
+        return ProjectLoadResult(project: project, missingMedia: missingMedia, offlineMedia: offlineMedia, changedMedia: changedMedia, changeScores: scores, beats: beats, references: references, assetsWithThumbnails: thumbnailed, analysisSources: sources, originalScores: original, rejectedAnalysis: rejected, musicConversion: musicConversion)
     }
 
     /// An asset whose file couldn't be opened, described from what the

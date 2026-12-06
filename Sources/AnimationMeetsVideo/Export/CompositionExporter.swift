@@ -72,7 +72,7 @@ enum CompositionExporter {
     /// With `forPreview` the viewer may draw at a reduced size, so every
     /// stretch is drawn by the compositor, which has `meter` hear how long
     /// each frame took. Segments already rendered into `cache` play from
-    /// there.
+    /// there. `lasting` is how much of it to build, all of it for nil.
     static func buildComposedTimeline(
         for project: EditingProject,
         timelineID: UUID,
@@ -80,13 +80,14 @@ enum CompositionExporter {
         meter: RenderMeter? = nil,
         options: DrawingOptions? = nil,
         cache: RenderCache? = nil,
-        viewerCopies: ViewerCopyIndex? = nil
+        viewerCopies: ViewerCopyIndex? = nil,
+        lasting: CMTime? = nil
     ) async throws -> ComposedTimeline {
         // Slivers of gap between clips (a retimed clip's end can't be found
         // closer than a few microseconds) would draw black frames.
         // Disabled clips play as gaps, so the timeline keeps its length
         // when one is at the end.
-        let length = project.timeline(id: timelineID)?.duration ?? .zero
+        let length = lasting ?? project.timeline(id: timelineID)?.duration ?? .zero
         var project = project
         for index in project.timelines.indices {
             project.timelines[index] = project.timelines[index].withoutDisabledClips().closingSlivers()

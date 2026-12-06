@@ -99,6 +99,7 @@ extension TimelineView {
                     AreaTitleBar(
                         kind: kind,
                         layerCount: areaLayers(kind).count,
+                        isShared: kind == .music && project.timelines.count > 1,
                         labelColumnWidth: labelColumnWidth,
                         isResizable: kind != shownAreas.first,
                         onResize: { dy in

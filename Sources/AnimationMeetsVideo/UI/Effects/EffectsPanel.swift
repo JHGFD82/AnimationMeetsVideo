@@ -55,6 +55,7 @@ struct EffectsPanel: View {
     /// The project's state, read for a linked row's other axis during a
     /// drag held to one side of it (see `heldControl`).
     @Environment(ProjectState.self) var projectState: ProjectState?
+    @Environment(\.musicView) var musicView
     /// The surface's graph editor panels.
     @Environment(KeyframeGraphHUDs.self) var graphs: KeyframeGraphHUDs?
     /// The window's view state, which keeps which parameters each clip has

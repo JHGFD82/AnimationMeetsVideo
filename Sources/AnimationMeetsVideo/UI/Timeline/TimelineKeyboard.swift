@@ -327,7 +327,7 @@ extension TimelineView {
             return false
         }
         let distance = CMTimeMultiply(timeline.frameDuration, multiplier: Int32(clamping: frames))
-        host.dispatch(.moveClip(layer: selection.layerID, clip: clip.id, toLayer: nil, start: CMTimeMaximum(.zero, CMTimeAdd(clip.startOffset, distance))))
+        host.dispatch(.moveClip(layer: selection.layerID, clip: clip.id, toLayer: nil, start: CMTimeAdd(clip.startOffset, distance)))
         return true
     }
 

@@ -45,7 +45,7 @@ extension EditingProject {
         switch edge {
         case .leading:
             let end = clip.endOffset
-            lowest = CMTimeMaximum(.zero, CMTimeSubtract(end, lengths.longest))
+            lowest = CMTimeMaximum(timeline.layer(id: layerID)?.earliestStart ?? .zero, CMTimeSubtract(end, lengths.longest))
             if let previousEnd = others.filter({ $0.endOffset <= clip.startOffset }).map(\.endOffset).max() {
                 lowest = CMTimeMaximum(lowest, previousEnd)
             }

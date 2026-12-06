@@ -20,6 +20,7 @@ struct InspectorPanel: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Read for the sound rows during a drag held to one side of the project.
     @Environment(ProjectState.self) private var projectState: ProjectState?
+    @Environment(\.musicView) private var musicView
 
     init(
         project: Binding<EditingProject>, timelineID: UUID, selection: TimelineSelection? = nil, info: ResolvedClipInfo?,
@@ -178,7 +179,7 @@ struct InspectorPanel: View {
                                         project.editClip(timelineClip.id, in: timelineID) { change(&$0[keyPath: keyPath]) }
                                     },
                                     onSeek: { onSeek(timelineClip.timelineTime(forSourceTime: $0)) },
-                                    held: { projectState?.held?.clipAndLayer(timelineClip.id, in: timelineID)?.clip[keyPath: keyPath] },
+                                    held: { projectState?.held(in: musicView)?.clipAndLayer(timelineClip.id, in: timelineID)?.clip[keyPath: keyPath] },
                                     // A clip's sound is keyframed in the effects panel.
                                     keyframing: false
                                 )
@@ -199,7 +200,7 @@ struct InspectorPanel: View {
                                 onShowGraph: graphs.map { graphs in
                                     { graphs.show(ParameterKey(timelineID: timelineID, parameter: .layerVolume(layerID: layer.id))) }
                                 },
-                                held: { projectState?.held?.timeline(id: timelineID)?.layer(id: layer.id)?.volume }
+                                held: { projectState?.held(in: musicView)?.timeline(id: timelineID)?.layer(id: layer.id)?.volume }
                             )
                             AudioPropertyRow(
                                 property: .pan,
@@ -210,7 +211,7 @@ struct InspectorPanel: View {
                                 onShowGraph: graphs.map { graphs in
                                     { graphs.show(ParameterKey(timelineID: timelineID, parameter: .layerPan(layerID: layer.id))) }
                                 },
-                                held: { projectState?.held?.timeline(id: timelineID)?.layer(id: layer.id)?.pan }
+                                held: { projectState?.held(in: musicView)?.timeline(id: timelineID)?.layer(id: layer.id)?.pan }
                             )
                             LayerSoundEffectsList(project: $project, timelineID: timelineID, layer: layer, playhead: frameTime)
                         }

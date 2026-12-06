@@ -22,6 +22,9 @@ under [Not implemented yet](#not-implemented-yet).
 Showing a layer's channels apart is described with the waveforms in
 [timeline.md](timeline.md#waveforms).
 
+Music layers are kept only in Main and shared by every timeline; see
+[project-music.md](project-music.md).
+
 Volume lives on **clips** and on **Sound and Music layers** as a fader
 over everything on them ([effects.md](effects.md#volume)). A clip's volume
 is a row at the bottom of the effects panel (and in the inspector), and

@@ -47,7 +47,7 @@ extension EffectsPanel {
     private func heldControl(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> EffectControl? {
         guard let projectState,
               (control.kind.isLinkable && control.linked) || control.isAnimated || projectState.heldParts.contains(effect.id),
-              let held = projectState.held
+              let held = projectState.held(in: musicView)
         else { return nil }
         return held.clipAndLayer(clip.id, in: timelineID)?.clip.effect(id: effect.id)?.controls.first(id: control.id)
     }

@@ -246,7 +246,8 @@ extension EditingProject {
         let frame = timeline.frameDuration
         func nearest(_ time: CMTime) -> CMTime { CMTimeMaximum(.zero, timeline.frameAligned(time, .nearest)) }
 
-        for lIndex in timeline.layers.indices {
+        // Main's music stays as it is when another timeline's rate changes.
+        for lIndex in timeline.layers.indices where timeline.layers[lIndex].shared == nil {
             var layer = timeline.layers[lIndex]
             layer.clips = layer.clips.map { original in
                 var clip = original
@@ -334,7 +335,10 @@ extension EditingProject {
         } else {
             others = sameLayer
         }
-        return insertion(lasting: moving.placedDuration, frameLocked: isFrameLocked(moving), among: others, in: timeline, at: proposedStart)
+        return insertion(
+            lasting: moving.placedDuration, frameLocked: isFrameLocked(moving), among: others, in: timeline, at: proposedStart,
+            earliest: timeline.layer(id: targetLayerID ?? layerID)?.earliestStart ?? .zero
+        )
     }
 
     /// Where something `length` long, asked to start at `proposedStart`,
@@ -342,9 +346,10 @@ extension EditingProject {
     /// rule `resolvedMove` describes. Shared by moving a clip and by
     /// dropping media from the browser, so both land alike.
     func insertion(
-        lasting length: CMTime, frameLocked locked: Bool, among others: [TimelineClip], in timeline: Timeline, at proposedStart: CMTime
+        lasting length: CMTime, frameLocked locked: Bool, among others: [TimelineClip], in timeline: Timeline, at proposedStart: CMTime,
+        earliest: CMTime = .zero
     ) -> ClipMove {
-        var start = timeline.placementTime(CMTimeMaximum(.zero, proposedStart), .nearest, frameLocked: locked)
+        var start = timeline.placementTime(CMTimeMaximum(earliest, proposedStart), .nearest, frameLocked: locked)
         if let under = others.first(where: { $0.startOffset < start && start < $0.endOffset }) {
             let toStart = CMTimeSubtract(start, under.startOffset)
             let toEnd = CMTimeSubtract(under.endOffset, start)
@@ -415,7 +420,7 @@ extension EditingProject {
     ) -> TimelineClip? {
         guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
         let locked = isFrameLocked(clip)
-        var lowest = CMTime.zero
+        var lowest = timeline.layer(id: layerID)?.earliestStart ?? .zero
         if let footage = footageStart(of: clip, sceneTracks: sceneTracks) {
             lowest = CMTimeMaximum(lowest, footage)
         }

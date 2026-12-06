@@ -33,8 +33,8 @@ enum TimelineAction {
     case detachAudio(layer: UUID, clips: Set<UUID>?)
     /// A layer was selected, which clears any clip selection.
     case selectLayer
-    /// Goes into a nested timeline, from its clip.
-    case openTimeline(UUID)
+    /// Goes into a nested timeline, from `clip`.
+    case openTimeline(UUID, clip: UUID?)
     case deleteClip(layer: UUID, clip: UUID)
     case deleteLayer(UUID)
     /// Splits a clip at a timeline time, from the blade.

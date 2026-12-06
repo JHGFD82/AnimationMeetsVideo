@@ -199,6 +199,35 @@ struct UISnapshots {
         try SnapshotSupport.render(editor, "beat-match-card", size: CGSize(width: 1500, height: 900))
     }
 
+    /// A nested timeline used twice, with the project's music: the song
+    /// running on from before its start, dimmed past its end, and the menu
+    /// picking which use it lines up with.
+    @Test func projectMusic() async throws {
+        var song = try SnapshotSupport.clickSong(named: "project-music-song", seconds: 16)
+        song.hasAudio = true
+        func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
+        var project = EditingProject.empty
+        project.addMedia(song)
+        let part = project.addTimeline(name: "Verse", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)
+        let shape = TimelineClip(source: .graphic, startOffset: .zero, trimStart: .zero, trimEnd: seconds(5))
+        project.timelines[1].layers = [TimelineLayer(customName: nil, clips: [shape])]
+        var music = TimelineClip(source: .media(song.id), startOffset: .zero, trimStart: .zero, trimEnd: seconds(16))
+        music.streams = .audio
+        let uses = [3.0, 10.0].map { TimelineClip(source: .timeline(part), startOffset: seconds($0), trimStart: .zero, trimEnd: seconds(5)) }
+        project.timelines[0].layers = [
+            TimelineLayer(customName: nil, clips: uses),
+            TimelineLayer(customName: nil, kind: .music, clips: [music]),
+        ]
+        let surface = TimelineEditorSurface(
+            project: .constant(project), timelineID: part, selection: .constant(nil),
+            playback: PlaybackModel(), analysis: AssetAnalysis()
+        )
+        .environment(ProjectState(project))
+        .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
+        .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder())
+        try SnapshotSupport.render(surface, "project-music", size: CGSize(width: 1500, height: 900))
+    }
+
     /// The scene splitter on the last three shots of a four-shot movie,
     /// the second of them split by hand: two scenes picked, the marker in
     /// the second and the pointer skimming the next; then with the

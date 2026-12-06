@@ -252,6 +252,9 @@ and shared as any effect preset is
 - Under motion blur, it is drawn at each moment the stack is resolved
   at, from the sound at that moment.
 
+Music layers are kept only in Main and shared by every timeline; see
+[project-music.md](project-music.md).
+
 ## Testing
 
 - `WaveformTests`, over a full-scale 1 kHz sine handed to

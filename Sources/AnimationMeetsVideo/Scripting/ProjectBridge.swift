@@ -333,7 +333,7 @@ actor ProjectBridge {
         guard let layerID = context.beatLayer else {
             throw ScriptCallError.value("beats follows nothing: choose a Sound or Music layer under Beats From")
         }
-        guard let layer = timeline.layer(id: layerID) else { throw ScriptCallError.gone("The layer under Beats From is gone") }
+        guard let layer = working.followedLayer(layerID, in: timeline) else { throw ScriptCallError.gone("The layer under Beats From is gone") }
         noteRead(KeyframingRead(timeline: timeline.id, kind: .beats(layer: layerID)))
         return .array(working.beatMarkers(in: layer, tracks: context.beatTracks).map { beat in
             [.number(beat.time.seconds), .number(Double(beat.position ?? 0))]

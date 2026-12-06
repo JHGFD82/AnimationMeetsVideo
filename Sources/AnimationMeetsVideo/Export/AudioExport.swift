@@ -121,7 +121,7 @@ enum AudioExport {
         project: EditingProject, timelineID: UUID, named name: String, in folder: URL, asWAV: Bool = true
     ) -> [(layer: TimelineLayer, url: URL)] {
         guard let timeline = project.timeline(id: timelineID) else { return [] }
-        let layers = timeline.layers.filter { project.layerPlaysAudio($0) }
+        let layers = timeline.layers.filter { project.layerPlaysAudio($0) && $0.shared?.isHeard ?? true }
         var used: Set<String> = []
         return layers.enumerated().map { number, layer in
             let base = "\(name) - \(project.displayName(of: layer, in: timeline))"
@@ -189,7 +189,11 @@ enum AudioExport {
             for (number, stem) in stems.enumerated() {
                 var solo = project
                 solo.timelines[index].layers = [stem.layer]
-                let composed = try await CompositionExporter.buildComposedTimeline(for: solo, timelineID: timelineID)
+                let composed = try await CompositionExporter.buildComposedTimeline(
+                    for: solo, timelineID: timelineID,
+                    // The music alone has no length in a nested timeline.
+                    lasting: stem.layer.shared == nil ? nil : project.timelines[index].duration
+                )
                 guard !composed.audioTracks.isEmpty else { continue }
                 let url = stem.url
                 try ExportDestinations.refuseMediaFile(at: url, in: project)

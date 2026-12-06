@@ -51,7 +51,7 @@ struct LayerClipRow: View {
     /// Moves the clips picked together by a time.
     let onMoveGroup: (CMTime) -> Bool
     /// Goes into a nested timeline.
-    let onOpenTimeline: (UUID) -> Void
+    let onOpenTimeline: (_ timeline: UUID, _ clip: UUID) -> Void
     let pixelsPerSecond: CGFloat
     let width: CGFloat
     let height: CGFloat
@@ -251,7 +251,13 @@ struct LayerClipRow: View {
     /// What opening a nested timeline's clip does; nil for any other clip.
     private func nestedOpener(for clip: TimelineClip) -> (() -> Void)? {
         guard case .timeline(let nestedID) = clip.source else { return nil }
-        return { onOpenTimeline(nestedID) }
+        return { onOpenTimeline(nestedID, clip.id) }
+    }
+
+    /// Whether the layer's clips can be tied to the music: not songs, nor
+    /// footage in a nested timeline, which its clip carries.
+    private var tiesToMusic: Bool {
+        layer.kind != .music && project.timeline(id: timelineID)?.tiesFootageToMusic ?? true
     }
 
     /// Music is beat matched; the panel works on the clip's song.
@@ -397,8 +403,8 @@ struct LayerClipRow: View {
             onSetReach: { bottom in onSetReach(clip.id, bottom) },
             onBeatMatch: beatMatchAction(for: clip),
             onRemoveBeats: removeBeatsAction(for: clip),
-            onAttachToMusic: layer.kind == .music ? nil : { onAttachToMusic(clip.id, nil) },
-            onSetMusicPoint: layer.kind == .music ? nil : { time in onAttachToMusic(clip.id, time) },
+            onAttachToMusic: !tiesToMusic ? nil : { onAttachToMusic(clip.id, nil) },
+            onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
             onMotionDesign: layer.kind == .music || clip.isReversed ? nil : { onMotionDesign(clip.id) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },

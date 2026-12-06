@@ -20,6 +20,8 @@ struct TimelineHeaderBar<Actions: View>: View {
     var projectName: String? = nil
     /// How much the project takes on disk, beside its name; nil for none.
     var projectSize: ProjectSizeLabel? = nil
+    /// Which use of the open timeline its music lines up with.
+    var musicUse: MusicUsePicker? = nil
     @ViewBuilder var actions: () -> Actions
     @State private var showingSettings = false
     @State private var showingNew = false
@@ -103,6 +105,7 @@ struct TimelineHeaderBar<Actions: View>: View {
                 .fixedSize()
                 .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
+            musicUse
             Button {
                 showingSettings = true
             } label: {

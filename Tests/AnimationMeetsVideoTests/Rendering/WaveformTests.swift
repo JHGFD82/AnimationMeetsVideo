@@ -382,6 +382,9 @@ extension WaveformTests {
         f.toneInBothChannels()
         let plain = try level(f)
         let songClip = try #require(f.timeline.layers.flatMap(\.clips).first { $0.source == .media(f.songID) })
+        // A song on a Music layer would stay in Main.
+        let layer = try #require(f.project.clipAndLayer(songClip.id, in: f.project.rootTimelineID)?.layer)
+        f.project.updateLayer(layer.id, in: f.project.rootTimelineID) { $0.kind = .sound }
         let nested = f.project.nestClips([songClip.id], in: f.project.rootTimelineID, named: "Song")
         #expect(nested != nil)
         let source = try #require(f.sound?.sources.first)

@@ -256,10 +256,12 @@ extension EditingProject {
     func addReads(_ reads: [KeyframingRead], to fingerprint: inout KeyframingPrint) {
         for read in reads {
             fingerprint.add(read.timeline)
-            guard let timeline = timeline(id: read.timeline) else {
+            guard var timeline = timeline(id: read.timeline) else {
                 fingerprint.add(UInt64(1))
                 continue
             }
+            // Read outside the lens, which shows Main's music here too.
+            timeline.layers.removeAll { $0.shared != nil }
             switch read.kind {
             case .control(let clipID, let effectID, let controlID):
                 fingerprint.add(UInt64(2))
@@ -308,7 +310,7 @@ extension EditingProject {
                 addHeard(source, in: timeline, to: &fingerprint)
             case .beats(let layerID):
                 fingerprint.add(UInt64(10))
-                if let layer = timeline.layer(id: layerID) {
+                if let layer = followedLayer(layerID, in: timeline) {
                     for beat in beatMarkers(in: layer, tracks: DetectedBeats.shared.tracks) {
                         fingerprint.add(beat.time)
                         fingerprint.add(UInt64(beat.position ?? 0))

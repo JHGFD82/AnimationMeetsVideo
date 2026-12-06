@@ -45,7 +45,15 @@ final class TimelinePreview {
     /// cut from `whole`, the project's own key, when it is given.
     static func key(of timelineID: UUID, in project: EditingProject, whole: CompositionKey? = nil) -> CompositionKey {
         var key = whole ?? CompositionKey(project: project)
-        let drawn = project.timelinesDrawn(from: timelineID)
+        var drawn = project.timelinesDrawn(from: timelineID)
+        // A Waveform can draw the project's music, which Main has, where
+        // the timelines playing this one put it.
+        let drawsSound = project.timelines.contains { timeline in
+            drawn.contains(timeline.id) && timeline.layers.contains { layer in
+                layer.clips.contains { $0.effects.contains { $0.kind == .waveform } }
+            }
+        }
+        if drawsSound { drawn.formUnion(project.timelines.map(\.id)) }
         key.timelines = key.timelines.filter { drawn.contains($0.id) }
         return key
     }

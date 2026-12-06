@@ -805,6 +805,7 @@ extension EditingProject {
     /// nothing, the whole mix, each Sound and Music layer and each clip
     /// with sound, and "Unavailable" for `current` when it is gone.
     func audioSourceOptions(current: AudioKeysSource?, in timeline: Timeline) -> [(id: String, name: String)] {
+        let timeline = withProjectMusic(timeline)
         var options: [(id: String, name: String)] = [("none", "Nothing"), ("mix", "Whole Mix")]
         options += timeline.layers.filter(\.kind.isAudio).map {
             (AudioKeysSource.layer($0.id).optionID, displayName(of: $0, in: timeline))
@@ -819,6 +820,7 @@ extension EditingProject {
     /// The layers Beat Keys can follow, for a picker: none, each Sound and
     /// Music layer, and "Unavailable" for `current` when it is gone.
     func beatLayerOptions(current: UUID?, in timeline: Timeline) -> [(id: String, name: String)] {
+        let timeline = withProjectMusic(timeline)
         let layers = timeline.layers.filter(\.kind.isAudio)
         var options: [(id: String, name: String)] = [("none", "None")]
         options += layers.map { ($0.id.uuidString, displayName(of: $0, in: timeline)) }

@@ -84,7 +84,7 @@ extension EffectsPanel {
                 onEdit: { change in editClip(clip.id) { change(&$0[keyPath: keyPath]) } },
                 onSeek: { onSeek(clip.timelineTime(forSourceTime: $0)) },
                 onShowGraph: graphs.map { graphs in { graphs.show(key) } },
-                held: { projectState?.held?.clipAndLayer(clip.id, in: timelineID)?.clip[keyPath: keyPath] }
+                held: { projectState?.held(in: musicView)?.clipAndLayer(clip.id, in: timelineID)?.clip[keyPath: keyPath] }
             )
                 if let method {
                     KeyframeMethodBadge(info: method) { openDesigner(on: .volume, of: clip) }
@@ -92,7 +92,7 @@ extension EffectsPanel {
             }
             .padding(.horizontal, 8),
             lane: ParameterLane(
-                id: key, marks: (projectState?.held?.clipAndLayer(clip.id, in: timelineID)?.clip[keyPath: keyPath] ?? value).marks,
+                id: key, marks: (projectState?.held(in: musicView)?.clipAndLayer(clip.id, in: timelineID)?.clip[keyPath: keyPath] ?? value).marks,
                 geometry: c.geometry, playhead: c.frameTime(animated: value.isAnimated), height: EffectsPanelMetrics.rowHeight,
                 onSeek: onSeek,
                 edits: LaneKeyframeEdits { (change: @escaping (inout AnimatedValue<Double>) -> Void) in editClip(clip.id) { change(&$0[keyPath: keyPath]) } }

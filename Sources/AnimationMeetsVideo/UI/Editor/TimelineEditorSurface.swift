@@ -7,7 +7,9 @@ import SwiftUI
 /// The main window puts its library to the left of the viewer, so the
 /// timeline below runs the full width of the window.
 struct TimelineEditorSurface<Library: View>: View {
-    @Binding var project: EditingProject
+    /// The project as it is kept. The surface shows and edits it through
+    /// `shown`, with the project's music in the open timeline.
+    @Binding var stored: EditingProject
     /// The timeline shown, which the surface only reads. A value rather
     /// than a binding: a binding made for each redraw of the editor, as the
     /// active timeline's is, counts as changed every time and redrew the
@@ -34,6 +36,9 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The viewer's handles' state, shared with the external display; the
     /// surface keeps its own when not given one.
     var canvasState: ViewerCanvasState? = nil
+    /// Through which clip each timeline is open, shared with the toolbar's
+    /// export; the surface keeps its own when not given one.
+    var musicUses: MusicUses? = nil
     @ViewBuilder let library: () -> Library
     /// Renders in the background; absent in windows that don't render.
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
@@ -123,6 +128,19 @@ struct TimelineEditorSurface<Library: View>: View {
 
     private let minTimelineHeight: CGFloat = 140
     private let minTopAreaHeight: CGFloat = 220
+
+    @State private var ownMusicUses = MusicUses()
+    private var uses: MusicUses { musicUses ?? ownMusicUses }
+    private var musicView: MusicView { uses.view(of: timelineID) }
+
+    /// The project with its music in the open timeline, wherever that is
+    /// (`EditingProject.subscript(musicIn:)`). Made by key path, so SwiftUI
+    /// takes it as the same binding from one redraw to the next.
+    private var shown: Binding<EditingProject> { $stored[musicIn: musicView] }
+    private var project: EditingProject {
+        get { shown.wrappedValue }
+        nonmutating set { shown.wrappedValue = newValue }
+    }
 
     private var timeline: Timeline? {
         project.timeline(id: timelineID)
@@ -236,6 +254,7 @@ struct TimelineEditorSurface<Library: View>: View {
     var body: some View {
         followingViewer(editor)
             .environment(\.timelineViewMemory, viewMemory)
+            .environment(\.musicView, musicView)
     }
 
     private var editor: some View {
@@ -245,9 +264,12 @@ struct TimelineEditorSurface<Library: View>: View {
 
             VStack(spacing: 0) {
                 TimelineHeaderBar(
-                    project: $project, timelineID: Binding(get: { timelineID }, set: { selectTimeline($0) }),
+                    project: shown, timelineID: Binding(get: { timelineID }, set: { selectTimeline($0) }),
                     trail: trail, onLeaveTo: { leaveTimeline(to: $0) },
-                    projectName: projectName, projectSize: projectSize
+                    projectName: projectName, projectSize: projectSize,
+                    musicUse: MusicUsePicker(project: stored, view: musicView) { [uses, timelineID] in
+                        uses.show(timelineID, through: $0)
+                    }
                 ) {
                     headerActions
                 }
@@ -279,7 +301,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         banner: partialBanner,
                         onClearBanner: { effectsState.showUpTo = nil },
                         handles: ViewerHandlesSource(
-                            project: $project, timelineID: timelineID, selection: selection,
+                            project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas
                         )
                     )
@@ -304,7 +326,7 @@ struct TimelineEditorSurface<Library: View>: View {
                             switch sideTab {
                             case .inspector:
                                 InspectorPanel(
-                                    project: $project,
+                                    project: shown,
                                     timelineID: timelineID,
                                     selection: selection,
                                     info: selectedInfo,
@@ -316,7 +338,7 @@ struct TimelineEditorSurface<Library: View>: View {
                                 )
                             case .effects:
                                 EffectsPanel(
-                                    project: $project,
+                                    project: shown,
                                     timelineID: timelineID,
                                     selection: selection,
                                     playhead: playhead,
@@ -368,7 +390,7 @@ struct TimelineEditorSurface<Library: View>: View {
                     }
                     if showsEffectsLibrary {
                         EffectsLibrary(
-                            project: $project, timelineID: timelineID, selection: selection,
+                            project: shown, timelineID: timelineID, selection: selection,
                             state: effectsState, tab: $effectsLibraryTab, onClose: { showsEffectsLibrary = false }
                         )
                         .frame(width: 280)
@@ -435,8 +457,8 @@ struct TimelineEditorSurface<Library: View>: View {
             }
             // The browser's timeline filmstrips, values included, which the
             // browser itself isn't redrawn for.
-            TimelinePreviews.shared.projectChanged(project)
-            nestedPreviews.projectChanged(project)
+            TimelinePreviews.shared.projectChanged(stored)
+            nestedPreviews.projectChanged(stored)
             // Show Up to Here lets go of an effect that is gone.
             if effectsState.showUpTo != nil, partialView == nil { effectsState.showUpTo = nil }
             // The viewer works out what the edit changed (see
@@ -456,14 +478,16 @@ struct TimelineEditorSurface<Library: View>: View {
             }
             trail = project.containingTimelines(of: timelineID)
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
-            let project = $project
-            graphs.onEdit = { change in change(&project.wrappedValue) }
             graphs.onSeek = { time in scrub(to: time) }
             graphs.onTogglePlayback = { playback.togglePlayback() }
             graphs.playback = playback
             graphs.undoManager = undoManager
             graphs.projectState = projectState
             graphs.history = history
+        }
+        .onChange(of: musicView, initial: true) { _, _ in
+            let project = shown
+            graphs.onEdit = { change in change(&project.wrappedValue) }
         }
         .onChange(of: undoManager) { _, manager in graphs.undoManager = manager }
         .onDisappear {
@@ -482,7 +506,10 @@ struct TimelineEditorSurface<Library: View>: View {
         }
         .onChange(of: timelineID, initial: true) { _, id in shownTimelineID = id }
         .onChange(of: timelineID) { oldValue, newValue in
-            if newValue != trailTarget { trail = project.containingTimelines(of: newValue) }
+            if newValue != trailTarget {
+                trail = project.containingTimelines(of: newValue)
+                uses.show(newValue, through: nil)
+            }
             trailTarget = nil
             park(oldValue)
             let time = showParked(newValue)
@@ -575,7 +602,7 @@ struct TimelineEditorSurface<Library: View>: View {
         let timelineID = timelineID
         Task {
             guard let imported = await MediaImportFlow.importDropped(
-                urls, packageURL: renderer?.packageURL, project: $project, imports: imports, onError: { dropError = $0 }
+                urls, packageURL: renderer?.packageURL, project: shown, imports: imports, onError: { dropError = $0 }
             ) else { return }
             let pieces = imported.map { MediaPiece(assetID: $0.id, start: .zero, end: $0.duration) }
             // Another timeline opened meanwhile: the files stay in the
@@ -651,8 +678,8 @@ struct TimelineEditorSurface<Library: View>: View {
             project.detachAudio(of: clipIDs, in: timelineID, layer: layerID)
         case .selectLayer:
             selection = nil
-        case .openTimeline(let id):
-            enterTimeline(id)
+        case .openTimeline(let id, let clipID):
+            enterTimeline(id, from: clipID)
         case .deleteClip(let layerID, let clipID):
             project.deleteClip(clipID, in: timelineID, layer: layerID)
             selection = nil
@@ -775,8 +802,9 @@ struct TimelineEditorSurface<Library: View>: View {
 
     /// Goes into a nested timeline, from its clip, keeping where it came
     /// from for the breadcrumb.
-    private func enterTimeline(_ nestedID: UUID) {
+    private func enterTimeline(_ nestedID: UUID, from clipID: UUID?) {
         guard nestedID != timelineID, project.timeline(id: nestedID) != nil else { return }
+        uses.enter(nestedID, from: clipID, in: timelineID, of: stored)
         trail.append(timelineID)
         trailTarget = nestedID
         selectTimeline(nestedID)
@@ -797,7 +825,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// (`showValues`). Returns whether the viewer drew it. A step that
     /// changes what the item is built from lets the drag go to the project,
     /// as edits other than drags do.
-    private func drawHeld(_ held: EditingProject, after previous: EditingProject?) -> Bool {
+    private func drawHeld(_ stored: EditingProject, after storedBefore: EditingProject?) -> Bool {
+        let held = stored[musicIn: musicView], previous = storedBefore?[musicIn: musicView]
         playback.mixCurves.replace(with: MixCurves.of(held))
         graphs.update(project: held)
         let key = CompositionKey(project: viewed(held))
@@ -886,7 +915,7 @@ extension TimelineEditorSurface where Library == EmptyView {
         offlineMedia: Set<UUID> = []
     ) {
         self.init(
-            project: project, timelineID: timelineID, selectTimeline: selectTimeline, selection: selection,
+            stored: project, timelineID: timelineID, selectTimeline: selectTimeline, selection: selection,
             playback: playback, analysis: analysis, offlineMedia: offlineMedia
         ) {
             EmptyView()

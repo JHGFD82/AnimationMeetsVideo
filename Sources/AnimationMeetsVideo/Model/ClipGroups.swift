@@ -100,10 +100,13 @@ extension EditingProject {
     /// same frame size, rate and colors, their layers and their places in
     /// time and across layers kept, starting at zero; then puts that
     /// timeline in their place as one clip, on a new layer at the top,
-    /// starting where the first of them did. Returns the new timeline and
-    /// its clip; nil when none of the clips is there.
+    /// starting where the first of them did. Songs among them stay: the
+    /// music is the whole project's. Returns the new timeline and its clip;
+    /// nil when none of the clips is there.
     @discardableResult
     mutating func nestClips(_ ids: Set<UUID>, in timelineID: UUID, named name: String) -> (timelineID: UUID, layerID: UUID, clipID: UUID)? {
+        let songs = timeline(id: timelineID)?.layers.filter { $0.kind == .music }.flatMap(\.clips).map(\.id) ?? []
+        let ids = ids.subtracting(songs)
         guard let group = clipGroup(ids, in: timelineID),
               let tIndex = timelines.firstIndex(id: timelineID)
         else { return nil }
@@ -168,11 +171,13 @@ extension EditingProject {
     /// of them starting at zero.
     func groupMoveDelta(_ ids: Set<UUID>, in timelineID: UUID, toward delta: CMTime) -> CMTime {
         guard let timeline = timeline(id: timelineID) else { return .zero }
-        let starts = timeline.layers.flatMap(\.clips).filter { ids.contains($0.id) }.map(\.startOffset)
-        guard let earliest = starts.min() else { return .zero }
+        let room = timeline.layers.flatMap { layer in
+            layer.clips.filter { ids.contains($0.id) }.map { CMTimeSubtract(layer.earliestStart, $0.startOffset) }
+        }
+        guard let furthestBack = room.max() else { return .zero }
         let frame = timeline.frameDuration
         let whole = CMTimeMultiplyByFloat64(frame, multiplier: (delta.seconds / frame.seconds).rounded())
-        return CMTimeMaximum(whole, CMTimeSubtract(.zero, earliest))
+        return CMTimeMaximum(whole, furthestBack)
     }
 
     /// Moves the clips with these IDs by `delta` together, each on its own
@@ -189,7 +194,7 @@ extension EditingProject {
             var clips = timelines[tIndex].layers[l].clips
             guard clips.contains(where: { ids.contains($0.id) }) else { continue }
             for c in clips.indices where ids.contains(clips[c].id) {
-                let start = CMTimeMaximum(.zero, CMTimeAdd(clips[c].startOffset, delta))
+                let start = CMTimeMaximum(timelines[tIndex].layers[l].earliestStart, CMTimeAdd(clips[c].startOffset, delta))
                 clips[c].startOffset = timelines[tIndex].placementTime(start, .nearest, frameLocked: isFrameLocked(clips[c]))
             }
             timelines[tIndex].layers[l].clips = makingRoom(for: ids, among: clips, in: timelines[tIndex])

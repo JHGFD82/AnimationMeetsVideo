@@ -58,7 +58,7 @@ extension EditingProject {
         if kind == .strobeKeys, current == nil, Self.strobeScales(target, in: clip) { setup.combine = .multiply }
         if kind == .beatKeys || kind == .strobeKeys, setup.beatLayer == nil, let timeline = timeline(id: timelineID) {
             // The first Sound or Music layer with beats, else the first.
-            let layers = timeline.layers.filter(\.kind.isAudio)
+            let layers = withProjectMusic(timeline).layers.filter(\.kind.isAudio)
             setup.beatLayer = (layers.first { layerHasBeats($0, tracks: DetectedBeats.shared.tracks) } ?? layers.first)?.id
         }
         guard let after = clipAndLayer(clipID, in: timelineID)?.clip else { return nil }
@@ -75,7 +75,7 @@ extension EditingProject {
         if kind == .strobeKeys {
             effect.changeControl(.strobeLevels) { $0.number = AnimatedValue(Effect.strobeLevelsDefault(for: setup.combine)) }
             // On the beats where there are some to follow.
-            if let layerID = setup.beatLayer, let layer = timeline(id: timelineID)?.layer(id: layerID),
+            if let layerID = setup.beatLayer, let layer = timeline(id: timelineID).flatMap({ followedLayer(layerID, in: $0) }),
                layerHasBeats(layer, tracks: DetectedBeats.shared.tracks) {
                 effect.changeControl(.strobeTiming) { $0.choice = StrobeTiming.beats.rawValue }
             }
