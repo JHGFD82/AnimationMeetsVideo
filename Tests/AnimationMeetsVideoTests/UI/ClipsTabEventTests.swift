@@ -77,6 +77,25 @@ struct ClipsTabEventTests {
         #expect(picks.value.range == nil)
     }
 
+    /// The edges of a clip selected whole drag in to pick part of it.
+    @Test func draggingASelectedClipsEdgeShortensTheSelection() async throws {
+        let (project, clip) = project()
+        let picks = Picks()
+        let harness = try await harness(project, picks: picks)
+        let strip = try stripFrame(in: harness)
+        try await harness.click(at: CGPoint(x: strip.midX, y: strip.midY))
+        try await harness.settle(pastDoubleClick)
+        #expect(picks.value.items == [.asset(clip.id)])
+
+        let to = CGPoint(x: strip.midX, y: strip.midY)
+        try await harness.press(at: CGPoint(x: strip.maxX - 3, y: strip.midY), dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(pastDoubleClick)
+        let range = try #require(picks.value.range, "picked counts \(picks.counts)")
+        #expect(range.start == 0)
+        #expect(abs(range.end - 2) < 0.1)
+    }
+
     @Test func aDragAcrossAStripPicksARangeThatStays() async throws {
         let (project, clip) = project()
         let picks = Picks()

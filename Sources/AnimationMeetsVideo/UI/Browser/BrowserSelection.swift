@@ -180,18 +180,33 @@ extension BrowserSelection {
     enum RangeEnd { case start, end }
 
     /// How close to a range's end a press grabs its handle.
-    static var handleReach: CGFloat { 6 }
+    static var handleReach: CGFloat { 8 }
 
-    /// The end of `id`'s range whose handle is at `point` on its filmstrip:
-    /// the far end, which stays put while the handle is dragged. Nil off
-    /// the handles, or when `id` has no range.
+    /// What of `id`, `duration` long, has a handle at each end: its range,
+    /// or all of it when it is the one item selected. Nil when neither.
+    func handled(_ id: ID, duration: Double) -> SecondsSpan? {
+        if let range { return range.item == id ? SecondsSpan(start: range.start, end: range.end) : nil }
+        return items == [id] && duration > 0 ? SecondsSpan(start: 0, end: duration) : nil
+    }
+
+    /// The far end from the handle of `id` at `point` on its filmstrip,
+    /// which stays put while the handle is dragged. Nil off the handles, or
+    /// when `id` has none. On a narrow selection the handles reach less far
+    /// inward, so its middle can still be dragged, and the nearer is taken.
     func handle(of id: ID, at point: CGPoint, in layout: FilmstripLayout) -> Double? {
-        guard let range, range.item == id else { return nil }
-        let start = layout.position(atSeconds: range.start), end = layout.position(atSeconds: range.end)
+        guard let span = handled(id, duration: layout.duration) else { return nil }
+        let start = layout.position(atSeconds: span.start), end = layout.endPosition(atSeconds: span.end)
         let row = Int(point.y / layout.rowPitch)
-        if row == start.row, abs(point.x - start.x) <= Self.handleReach { return range.end }
-        if row == end.row, abs(point.x - end.x) <= Self.handleReach { return range.start }
+        let inward = start.row == end.row ? min(Self.handleReach, max(end.x - start.x, 0) / 3) : Self.handleReach
+        if row == start.row, (-Self.handleReach...inward).contains(point.x - start.x) { return span.end }
+        if row == end.row, (-Self.handleReach...inward).contains(end.x - point.x) { return span.start }
         return nil
+    }
+
+    /// Whether a click at `point` is on a handle of `id`'s range, which
+    /// leaves the range as it is.
+    func clickKeepsRange(of id: ID, at point: CGPoint, in layout: FilmstripLayout) -> Bool {
+        range?.item == id && handle(of: id, at: point, in: layout) != nil
     }
 
     /// I or O: sets the start or end of `id`'s range at `seconds`, keeping

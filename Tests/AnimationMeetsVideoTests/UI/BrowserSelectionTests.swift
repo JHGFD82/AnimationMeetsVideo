@@ -128,6 +128,35 @@ import Testing
         #expect(selection.handle(of: "b", at: CGPoint(x: 190, y: 10), in: layout) == nil)
     }
 
+    /// An item selected whole has handles at its own ends, to pick a range
+    /// from; several selected together have none.
+    @Test func theOneItemSelectedHasHandlesAtItsEnds() {
+        // Ten one-second thumbnails, five to a row.
+        let layout = FilmstripLayout(duration: 10, interval: .oneSecond, cellSize: CGSize(width: 96, height: 54), width: 480)
+        var selection = BrowserSelection<String>()
+        selection.click("a")
+        #expect(selection.handle(of: "a", at: CGPoint(x: 3, y: 10), in: layout) == 10)
+        #expect(selection.handle(of: "a", at: CGPoint(x: 477, y: 66), in: layout) == 0)
+        #expect(selection.handle(of: "a", at: CGPoint(x: 477, y: 10), in: layout) == nil)
+        selection.commandClick("b")
+        #expect(selection.handle(of: "a", at: CGPoint(x: 3, y: 10), in: layout) == nil)
+        // A range ending where a row does has its handle on that row.
+        selection.setRange(of: "a", from: 2, to: 5, duration: 10)
+        #expect(selection.handle(of: "a", at: CGPoint(x: 477, y: 10), in: layout) == 2)
+    }
+
+    /// However narrow a range, both its handles and its middle can be got at.
+    @Test func aNarrowRangeKeepsBothHandlesAndItsMiddle() {
+        let layout = FilmstripLayout(duration: 10, interval: .oneSecond, cellSize: CGSize(width: 96, height: 54), width: 1000)
+        var selection = BrowserSelection<String>()
+        // Nine points wide, from 192.
+        selection.setRange(of: "a", from: 2, to: 2 + 9.0 / 96, duration: 10)
+        let end = selection.range?.end
+        #expect(selection.handle(of: "a", at: CGPoint(x: 194, y: 10), in: layout) == end)
+        #expect(selection.handle(of: "a", at: CGPoint(x: 196.5, y: 10), in: layout) == nil)
+        #expect(selection.handle(of: "a", at: CGPoint(x: 199, y: 10), in: layout) == 2)
+    }
+
     /// I and O keep the range's other end, or the item's own without one,
     /// and either may come first.
     @Test func settingARangeEndKeepsTheOtherOne() {

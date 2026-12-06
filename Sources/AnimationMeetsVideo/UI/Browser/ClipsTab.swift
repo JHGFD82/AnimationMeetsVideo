@@ -580,6 +580,7 @@ struct ClipsTab: View {
             entry: entry, layout: layout, row: row,
             isSelected: picked.contains(entry.id) && range == nil,
             range: range.map { SecondsSpan(start: $0.start, end: $0.end) },
+            handles: picked.handled(entry.id, duration: layout.duration),
             used: used,
             detection: row == 0 && entry.id == .asset(entry.clip.id) ? analysis : nil,
             skim: skim, actions: rowActions

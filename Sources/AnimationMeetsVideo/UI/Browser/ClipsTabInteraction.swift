@@ -104,7 +104,7 @@ struct ClipsTabInteraction {
             rangeDrag = nil
             if !flags.isDisjoint(with: [.command, .shift]) {
                 click(entry.id, flags: flags, order: order)
-            } else if picked.handle(of: entry.id, at: point, in: layout) == nil {
+            } else if !picked.clickKeepsRange(of: entry.id, at: point, in: layout) {
                 let seconds = layout.seconds(at: point)
                 click(entry.id, flags: flags, order: order, at: seconds)
                 if !skimming { return .skim(entry, at: seconds) }
