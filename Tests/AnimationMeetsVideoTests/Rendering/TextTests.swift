@@ -596,6 +596,47 @@ extension DrawingFixture {
         #expect(!EffectKind.textAnimator.drawsShape)
     }
 
+    /// The Keyframe Designer puts its effect just above the one it drives,
+    /// so between the text and its animator.
+    @Test func aKeyframedTextAnimatorStillAnimatesTheTextAbove() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let layer = project.addShapeLayer(.text, to: t)
+        let clipID = try #require(layer).clipID
+        _ = project.addEffect(.textAnimator, toClip: clipID, in: t)
+        _ = project.addEffect(.textAnimator, toClip: clipID, in: t)
+        project.editClip(clipID, in: t) { clip in
+            clip.effects[0].text?.string = "I"
+        }
+        let plain = try #require(project.clipAndLayer(clipID, in: t)).clip
+        for animator in plain.effects.dropFirst() {
+            let rotation = try #require(animator.control(.animatorRotation))
+            let target = KeyframingTarget.control(effectID: animator.id, controlID: rotation.id)
+            _ = project.setKeyframing(.expression, driving: target, onClip: clipID, in: t)
+        }
+
+        let (clip, onLayer) = try #require(project.clipAndLayer(clipID, in: t))
+        let timeline = try #require(project.timeline(id: t))
+        let kinds: [EffectKind] = [.text, .expression, .textAnimator, .expression, .textAnimator]
+        #expect(clip.effects.map(\.kind) == kinds)
+        for index in [2, 4] {
+            let note = project.note(forEffectAt: index, in: clip, on: onLayer, of: timeline)
+            #expect(note == nil)
+        }
+        let steps = StackFolding.steps(effects: clip.effects, anchorPoint: AnimatedValue(.zero), at: .zero, center: .zero)
+        let drawn = steps.compactMap { step -> Int? in
+            guard case .shape(let shape) = step, case .text(let outline) = shape.outline else { return nil }
+            return outline.animators.count
+        }
+        #expect(drawn == [2])
+
+        // An effect the panel does list still comes between.
+        var apart = clip.effects
+        apart.insert(Effect(kind: .transform), at: 1)
+        #expect(apart.textAnimators(ofTextAt: 0).isEmpty)
+        #expect(!apart.textAnimatorHasText(at: 3))
+    }
+
     // MARK: Text on a path
 
     @Test func aPathIsMeasuredAndWalked() throws {

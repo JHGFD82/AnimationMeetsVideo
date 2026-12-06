@@ -785,6 +785,24 @@ extension Array where Element == Effect {
         guard let target = self[index].against else { return true }
         return effectsAbove(index).contains { $0.id == target }
     }
+
+    /// The Text Animators that animate the Text effect at `index`: those
+    /// directly below it. Keyframing effects between don't count, since
+    /// they draw nothing and the effects panel doesn't list them: the
+    /// Keyframe Designer puts one just above the effect it drives.
+    func textAnimators(ofTextAt index: Int) -> [Effect] {
+        guard self[index].kind == .text else { return [] }
+        return dropFirst(index + 1)
+            .prefix { $0.kind == .textAnimator || $0.kind.isKeyframing }
+            .filter { $0.kind == .textAnimator }
+    }
+
+    /// Whether the Text Animator at `index` has a Text effect to animate
+    /// (see `textAnimators(ofTextAt:)`).
+    func textAnimatorHasText(at index: Int) -> Bool {
+        guard let text = prefix(index).lastIndex(where: { $0.kind == .text }) else { return false }
+        return textAnimators(ofTextAt: text).contains { $0.id == self[index].id }
+    }
 }
 
 // MARK: - Clips

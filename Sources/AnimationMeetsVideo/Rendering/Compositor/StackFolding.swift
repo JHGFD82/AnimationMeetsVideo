@@ -252,9 +252,7 @@ enum StackFolding {
                 // Drawn over what the steps above made of the picture, so
                 // they come first.
                 // Text takes the Text Animators directly below it.
-                let animators = effect.kind == .text
-                    ? Array(effects.dropFirst(position + 1).prefix { $0.kind == .textAnimator })
-                    : []
+                let animators = effects.textAnimators(ofTextAt: position)
                 // And the outline of the last shape above it, to follow.
                 var followed: TextPath?
                 if effect.kind == .text {

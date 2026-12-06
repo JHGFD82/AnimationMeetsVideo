@@ -473,7 +473,8 @@ Built (step 3a):
 - **Animators.** A Text Animator effect (`"textAnimator"`, in Shapes)
   animates the Text effect directly above it, other Text Animators
   between, as After Effects' animators with a range selector do; with no
-  Text effect there, the effects panel says so. Its controls, keyframed
+  Text effect there, the effects panel says so. Keyframing effects between
+  them, which the panel doesn't list, don't count. Its controls, keyframed
   like any other: **Start**, **End** and **Offset** (percent of the units),
   **Based On** (Characters, Characters Excluding Spaces, Words, Lines),
   **Shape** (Square, which selects a unit the range's edge crosses

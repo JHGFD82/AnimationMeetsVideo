@@ -77,8 +77,7 @@ extension EditingProject {
         if effect.kind == .text, effect.text?.string.isEmpty ?? true {
             return EffectNote(text: "It has no words to draw. Type them in the inspector.", dims: true)
         }
-        if effect.kind == .textAnimator,
-           clip.effects.prefix(index).last(where: { $0.kind != .textAnimator })?.kind != .text {
+        if effect.kind == .textAnimator, !clip.effects.textAnimatorHasText(at: index) {
             return EffectNote(text: "It animates the Text effect directly above it, other Text Animators between, and there is none.", dims: true)
         }
         if reachesNothing(clip, on: layer, in: timeline) {
