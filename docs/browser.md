@@ -265,9 +265,12 @@ the browser shows another tab (`BrowserSkimEnding`).
 - Starting to skim stops the timeline if it is playing; its playhead
   stays where it was.
 - Space while skimming plays the clip from the skimmed frame, in the
-  viewer, to the end of the clip (or scene) and stops there; Space again
-  stops it, and from the end it plays from the start. Moving the pointer
-  again goes back to skimming.
+  viewer, to the end of its file and stops there. A scene plays on into
+  the scenes after it: the line moves from scene to scene, and the list
+  scrolls to keep it in view. Space again stops it, and from the file's
+  end it plays the clip (or last scene) from its start. Moving the
+  pointer again goes back to skimming. The scene splitter still plays
+  only what it shows.
 - Skimming plays a grain of the clip's own sound at each frame skimmed
   to, as moving the timeline's playhead does (docs/audio.md,
   "Scrubbing"), read from the file (the reference movie for a Matroska

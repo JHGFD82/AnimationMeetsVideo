@@ -248,6 +248,13 @@ struct ClipsTab: View {
                     interaction.picked.clear()
                 }
             }
+            .background {
+                if let skim {
+                    PlayFollower(line: { playingLine(skim) }, scroll: { line in
+                        withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(line) }
+                    })
+                }
+            }
             .onChange(of: revealing, initial: true) { _, piece in
                 guard let piece else { return }
                 revealing = nil
@@ -611,9 +618,19 @@ struct ClipsTab: View {
         BrowserSkim.Target(item: entry.id, clip: entry.clip, start: entry.start, duration: entry.duration)
     }
 
-    /// Shows `entry` at `seconds` into it in the viewer, on its nearest frame.
+    /// Shows `entry` at `seconds` into it in the viewer, on its nearest
+    /// frame. Played from there, a scene goes on into the scenes after it,
+    /// to the end of its file.
     private func skim(_ entry: BrowserEntry, at seconds: Double) {
-        skim?.skim(skimTarget(entry), at: entry.snapped(seconds))
+        skim?.skim(skimTarget(entry), at: entry.snapped(seconds)) { target in
+            ClipsTabModel.entries(after: target.item.base as? BrowserItemID, snapshot: drawnSnapshot).map(skimTarget)
+        }
+    }
+
+    /// The line showing where a clip is being played; nil while none is.
+    private func playingLine(_ skim: BrowserSkim) -> LineID? {
+        guard skim.isPlaying, let item = skim.target?.item.base as? BrowserItemID else { return nil }
+        return ClipsTabModel.lineID(of: item, at: skim.seconds, in: memos.lines.latest ?? [])
     }
 
     /// What the keys read of the viewer's skimming.
@@ -824,6 +841,20 @@ struct ClipsTab: View {
             for cut in cuts { edits.removeCut(cut) }
         }
         interaction.picked.clear()
+    }
+}
+
+/// Keeps the line being played in view, scrolling no further than that
+/// takes. A view of its own, reading the skim position, so only it redraws
+/// as the clip plays.
+private struct PlayFollower: View {
+    let line: () -> ClipsTabModel.LineID?
+    let scroll: (ClipsTabModel.LineID) -> Void
+
+    var body: some View {
+        Color.clear.onChange(of: line()) { _, line in
+            if let line { scroll(line) }
+        }
     }
 }
 
