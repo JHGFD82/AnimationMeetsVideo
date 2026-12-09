@@ -929,6 +929,34 @@ struct ProjectFile: Codable {
         }
     }
 
+    /// A Subject Mask's fix (`SubjectFix`): the footage and frame of its
+    /// file clicked, where as fractions of the picture from its top left,
+    /// and what it does.
+    struct SubjectFixEntry: Codable {
+        var asset: UUID
+        var frame: Int
+        var x: Double
+        var y: Double
+        var kind: String
+
+        init(_ fix: SubjectFix) {
+            asset = fix.assetID
+            frame = fix.frame
+            x = fix.x
+            y = fix.y
+            kind = fix.kind.rawValue
+        }
+
+        var fix: SubjectFix {
+            SubjectFix(assetID: asset, frame: frame, x: x, y: y, kind: SubjectEdit.Kind(rawValue: kind) ?? .remove)
+        }
+
+        static let shape = JSONShape.object(JSONObjectShape(fields: [
+            .required("asset", .uuid), .required("frame", .integer), .required("x", .number), .required("y", .number),
+            .required("kind", .choice(SubjectEdit.Kind.allCases.map(\.rawValue), noun: "subject fix")),
+        ]))
+    }
+
     /// One effect of a clip's stack. `kind` is an `EffectKind` name such as
     /// `"transform"`.
     struct EffectEntry: Codable {
@@ -957,6 +985,8 @@ struct ProjectFile: Codable {
         var listensToClip: UUID?
         /// Absent unless some are unresolved.
         var pasteChanges: [PasteChangeRecord]?
+        /// For a Subject Mask, the person's fixes; absent while none.
+        var subjectFixes: [SubjectFixEntry]?
         /// Presets only: what the effect's input and Against were called
         /// when it was saved, since neither comes along.
         var inputName: String?
@@ -968,7 +998,7 @@ struct ProjectFile: Codable {
 
         private enum CodingKeys: String, CodingKey {
             case id, kind, name, enabled, movesAnchor, against, input, keyframing, text, expression, listensToLayer, listensToClip
-            case pasteChanges, inputName, againstName, controls
+            case pasteChanges, subjectFixes, inputName, againstName, controls
         }
 
         init(_ effect: Effect) {
@@ -1001,6 +1031,7 @@ struct ProjectFile: Codable {
                 }
             }
             pasteChanges = effect.pasteChanges.isEmpty ? nil : effect.pasteChanges.map(PasteChangeRecord.init)
+            subjectFixes = effect.kind == .subjectMask && !effect.subjectFixes.isEmpty ? effect.subjectFixes.map(SubjectFixEntry.init) : nil
             // A control its package stopped listing while the app ran is
             // left out, as the package no longer reads it (see
             // `EffectRegistry.reloading`). One a project was saved with that
@@ -1032,6 +1063,7 @@ struct ProjectFile: Codable {
             listensToLayer = try container.decodeIfPresent(UUID.self, forKey: .listensToLayer)
             listensToClip = try container.decodeIfPresent(UUID.self, forKey: .listensToClip)
             pasteChanges = try container.decodeIfPresent([PasteChangeRecord].self, forKey: .pasteChanges)
+            subjectFixes = try container.decodeIfPresent([SubjectFixEntry].self, forKey: .subjectFixes)
             inputName = try container.decodeIfPresent(String.self, forKey: .inputName)
             againstName = try container.decodeIfPresent(String.self, forKey: .againstName)
             if fromPackage {
@@ -1062,6 +1094,7 @@ struct ProjectFile: Codable {
             try container.encodeIfPresent(listensToLayer, forKey: .listensToLayer)
             try container.encodeIfPresent(listensToClip, forKey: .listensToClip)
             try container.encodeIfPresent(pasteChanges, forKey: .pasteChanges)
+            try container.encodeIfPresent(subjectFixes, forKey: .subjectFixes)
             try container.encodeIfPresent(inputName, forKey: .inputName)
             try container.encodeIfPresent(againstName, forKey: .againstName)
             try container.encode(controls, forKey: .controls)
@@ -1097,6 +1130,7 @@ struct ProjectFile: Codable {
             if kind == .expression { effect.expression = expression ?? "" }
             if kind == .waveform { effect.listensTo = listensToLayer.map { .layer($0) } ?? listensToClip.map { .clip($0) } ?? .mix }
             effect.pasteChanges = (pasteChanges ?? []).compactMap(\.change)
+            if kind == .subjectMask { effect.subjectFixes = (subjectFixes ?? []).map(\.fix) }
             if let saved, case .array(let entries)? = saved["controls"] {
                 // A saved control that didn't read as one of the package's,
                 // as one a newer version or an earlier edit of it saved, is
@@ -1436,6 +1470,7 @@ extension ProjectFile {
             }
             if kind.isKeyframing { fields.append(.optional("keyframing", .object(keyframingShape(for: kind)))) }
             if kind == .expression { fields.append(.optional("expression", .string)) }
+            if kind == .subjectMask { fields.append(.optional("subjectFixes", .array(SubjectFixEntry.shape))) }
             if kind == .waveform { fields += [.optional("listensToLayer", .uuid), .optional("listensToClip", .uuid)] }
             if kind == .text {
                 fields.append(.optional("text", .object(object([

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Cuts the subject out of every frame of one shot (docs/subject-mask.md):
@@ -14,6 +15,8 @@ struct SubjectMasker: Sendable {
         /// Vision's unchecked, or empty: the shot's colors can't tell the
         /// subject from the background. One to look at.
         case unsure
+        /// The person fixed it (`SubjectEdit`), so it is trusted.
+        case fixed
     }
 
     struct Frame: Sendable {
@@ -27,6 +30,9 @@ struct SubjectMasker: Sendable {
     private struct Survey: Sendable {
         var found: SubjectMatte?
         var colors: SubjectColors?
+        /// What the person's fixes settle (`SubjectFixing.labels`), for a
+        /// frame they fixed.
+        var fixed: [UInt8]?
     }
 
     /// The least agreement at which a frame's matte is trusted.
@@ -39,24 +45,39 @@ struct SubjectMasker: Sendable {
     private(set) var agreements: [Double] = []
     private(set) var trustedFrames: [Int] = []
 
-    /// Looks at each frame once, in order. `detect` is Vision outside tests.
+    /// Looks at each frame once, in order. `detect` is Vision outside
+    /// tests, as `segment` is macOS's click to segment. A frame with
+    /// `edits` is as they make it, and trusted: it teaches the others.
     init(
         frameCount: Int, picture: (Int) throws -> SubjectPicture,
-        detect: (SubjectPicture) -> SubjectMatte? = SubjectDetector.matte
+        edits: [Int: [SubjectEdit]] = [:],
+        detect: (SubjectPicture) -> SubjectMatte? = SubjectDetector.matte,
+        segment: (SubjectPicture, CGPoint) -> SubjectMatte? = SubjectDetector.object
     ) rethrows {
         for index in 0..<frameCount {
             let picture = try picture(index)
-            let found = detect(picture)
-            surveys.append(Survey(found: found, colors: found.map { SubjectColors(picture, matte: $0) }))
+            var found = detect(picture)
+            var fixed: [UInt8]?
+            if let frameEdits = edits[index], !frameEdits.isEmpty {
+                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture), segment: segment)
+                let empty = SubjectMatte(width: picture.width, height: picture.height, values: .init(repeating: 0, count: picture.width * picture.height))
+                found = SubjectFixing.applying(labels, to: found ?? empty)
+                fixed = labels
+            }
+            surveys.append(Survey(found: found, colors: found.map { SubjectColors(picture, matte: $0) }, fixed: fixed))
         }
         judge()
     }
+
+    /// The frames the person fixed.
+    var fixedFrames: [Int] { surveys.indices.filter { surveys[$0].fixed != nil } }
 
     /// Finds the frames to trust: those the rest agree with. Starting from
     /// every frame, each round leaves out those that don't fit, whose
     /// mistakes would teach the subject's colors as the background's.
     private mutating func judge() {
         let detected = surveys.indices.filter { surveys[$0].colors != nil }
+        let fixed = Set(fixedFrames)
         var kept = detected
         agreements = Array(repeating: 0, count: surveys.count)
         for _ in 0..<4 {
@@ -64,13 +85,13 @@ struct SubjectMasker: Sendable {
             for index in detected {
                 agreements[index] = surveys[index].colors.map(palette.agreement) ?? 0
             }
-            let fitting = detected.filter { agreements[$0] >= Self.trusted }
+            let fitting = detected.filter { agreements[$0] >= Self.trusted || fixed.contains($0) }
             if fitting == kept { break }
             kept = fitting
             if kept.isEmpty { break }
         }
         // A few that happen to fit, out of many that don't, say nothing.
-        trustedFrames = kept.count * 4 >= detected.count ? kept : []
+        trustedFrames = kept.count * 4 >= detected.count ? kept : kept.filter(fixed.contains)
     }
 
     /// The matte of frame `index`, whose picture is `picture`.
@@ -78,13 +99,22 @@ struct SubjectMasker: Sendable {
         let width = picture.width, height = picture.height
         let lines = InkSnap.lines(of: picture)
         let found = surveys[index].found
+        let fixed = surveys[index].fixed
+        // What the person settled stays settled, before and after the snap.
+        func settled(_ labels: [UInt8]) -> SubjectMatte {
+            guard let fixed else { return InkSnap.settled(labels, lines: lines, width: width, height: height) }
+            let held = zip(fixed, labels).map { $0 == InkSnap.unknown ? $1 : $0 }
+            return SubjectFixing.applying(fixed, to: InkSnap.settled(held, lines: lines, width: width, height: height))
+        }
         guard !trustedFrames.isEmpty else {
             let labels = found.map { Self.labels(from: $0, picture: picture) } ?? Array(repeating: InkSnap.background, count: width * height)
-            return Frame(matte: InkSnap.settled(labels, lines: lines, width: width, height: height), outcome: .unsure, agreement: agreements[index])
+            return Frame(matte: settled(labels), outcome: fixed == nil ? .unsure : .fixed, agreement: agreements[index])
         }
         let nearest = trustedFrames.sorted { abs($0 - index) < abs($1 - index) }.prefix(Self.references)
         let likelihoods = SubjectPalette(nearest.compactMap { surveys[$0].colors }).likelihoods(of: picture)
-        let agrees = agreements[index] >= Self.trusted
+        // A fixed frame's matte is as the person left it, so the colors
+        // settle only its edge, as Vision's.
+        let agrees = agreements[index] >= Self.trusted || fixed != nil
         // What the colors alone say. Ink is the same color in the character
         // and behind it. Specks are noise, or a detail that shares a color
         // with the other side. What is round them decides both.
@@ -101,8 +131,8 @@ struct SubjectMasker: Sendable {
             Self.openGaps(in: &labels, likelihoods: likelihoods, picture: picture)
         }
         return Frame(
-            matte: InkSnap.settled(labels, lines: lines, width: width, height: height),
-            outcome: agrees ? .agreed : .repaired, agreement: agreements[index]
+            matte: settled(labels),
+            outcome: fixed != nil ? .fixed : agrees ? .agreed : .repaired, agreement: agreements[index]
         )
     }
 

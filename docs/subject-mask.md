@@ -1,7 +1,7 @@
 # Subject Mask
 
-Status: **steps 1–3 built** (the engine, mattes kept by source frame,
-and the effect); steps 4 and 5 are planned. Cutting a drawn character
+Status: **steps 1–4 built** (the engine, mattes kept by source frame,
+the effect, and click to fix); steps 5–8 are planned. Cutting a drawn character
 out of its background without drawing a [Path Mask](pen-tool.md) by
 hand.
 
@@ -67,7 +67,7 @@ night, an action shot and black hair on a dark arena. Known faults:
 - A gap Vision fills in every frame lowers every frame's agreement with
   the colors. A few percent of the subject, as between hair and arm, is
   opened; one of a tenth or more leaves no frame trusted, so every frame
-  is `unsure` and keeps it filled.
+  is `unsure` and keeps it filled, until a click opens it (below).
 
 ## The effect
 
@@ -101,17 +101,60 @@ decoded, twice (survey, then matte), on `SampleReading`'s queue, so no
 scene is held in memory. Nothing new starts while playing.
 
 Until a frame's matte is made, the effect cuts nothing. Each frame's
-render key says which matte it cuts with and whether it is made, so a
-background render drawn before is drawn again; background renders wait
+render key says which matte it cuts with and when it was written (0
+while it isn't), so a background render drawn before it was made, or
+before a fix made it again, is drawn again; background renders wait
 until all are made, the viewer is built again as each scene is, and an
 export makes those missing first, after the viewer copies.
+
+## Click to fix
+
+With a Subject Mask selected in the effects panel and Show Handles on,
+a click in the viewer makes the flat area under it the background; an
+Option-click makes it, and its outline, the subject; a Shift-click
+(macOS 27) makes the whole thing under it the subject, as macOS's click
+to segment finds it (`SubjectDetector.object`). A flat area is the
+pixels joined to the one clicked without crossing an outline or a
+change of color (`SubjectFixing.area`, a barrier under 20); a click on
+a line takes the nearest flat pixel. Each click is a `SubjectFix` on
+the effect: the footage, the frame of its file, where on the footage
+(fractions of its size, so it follows any Transform), and what. Fixes
+are the person's work, so they are saved in `project.json`
+(`subjectFixes`) and undone like any edit. On an adjustment clip the
+click is on the top footage it reaches there (`SubjectFixAiming`).
+
+A fix holds for every frame showing the same drawing: frames that
+differ from the one before by under 1.5 levels a pixel at 64×36
+(`SubjectMaskMaker.Drawings`). Held drawings measured about 0.05 on a
+still camera, new drawings 2.6 and more; under a camera move held
+frames differ by 1.2 to 2.9, and there the place clicked moves too, so
+the fix rightly stays on its own frame. A fixed frame is trusted
+whatever the colors say, and its colors teach the frames round it: one
+click opens a gap filled in every frame of the shot, which the colors
+alone couldn't.
+
+A fix changes its scene's name in the store, so the scene is made
+again. First its fixed frames' stored mattes are patched with the fix
+alone (`SubjectMaskMaker.patch`), so the click shows in a moment; then
+the whole scene is made again in the background with it.
+
+The keys and VoiceOver fix at the effect's **Fix Point**, a point
+control with a handle: the arrows move it, and a click moves it to
+where it was. VoiceOver's actions on it are Remove Area, Add Area and
+Add Object at Fix Point; the effect's section in the panel has them as
+buttons, says how far its mattes are made at the playhead, counts its
+fixes, and takes them away (Remove Fixes Here, Remove All).
+
+Since mattes are kept per file, not per project, two projects fixing
+the same footage differently make its scenes again in turn.
 
 ### Testing
 
 `SubjectMaskerTests` draws its own shots and stands in for Vision.
 `SubjectMaskEffectTests` cuts with mattes written straight to the
 store; `SubjectMaskMakerTests` checks what is wanted, and makes a real
-movie's mattes.
+movie's mattes; `SubjectFixTests` checks where a click lands and that
+it is patched before its scene is made again.
 `SubjectMaskBenchmark` runs real frames from a folder, which the footage's
 rights keep out of the repository:
 `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc -enable-testing --filter SubjectMaskBenchmark`.
@@ -123,15 +166,18 @@ The folder's layout is in the suite's comment.
 2. **Mattes by source frame** (done; see above). Kept in Caches, not the
    package's `Cache/` as first planned, so projects share them.
 3. **The effect** (done), on a clip or an adjustment clip, which follows
-   the top footage it reaches. Not yet: picking which layer an adjustment
-   follows, Snap to Ink and a View control to show the matte, and showing
-   in the effect's panel how far the mattes are made.
-4. **Click to fix** in the viewer: a click removes the flat area under it,
-   Option-click adds it, on every frame holding the same drawing. A fixed
-   frame is trusted, and so repairs those round it. Fixes are the
-   person's work, so they are saved in `project.json`. With a keyboard and
-   VoiceOver path ([accessibility.md](accessibility.md)).
-5. **Hard frames**: list those repaired or unsure; let a Path Mask add to
-   or cut from the matte; macOS 27's click to segment for larger fixes.
-   Try a network that tracks a mask through video (SAM 2, Cutie) on the
-   benchmark's `unsure` shots, and add it only if it does better there.
+   the top footage it reaches.
+4. **Click to fix** (done; see above), with macOS 27's click to segment
+   as Shift-click. The effect's section shows how far its mattes are
+   made at the playhead.
+5. **Hard frames**: list those repaired or unsure, to go to; let a path
+   add to the matte (a Path Mask below it, kept outside, already cuts
+   from it). Try a network that tracks a mask through video (SAM 2,
+   Cutie) on the benchmark's `unsure` shots, and add it only if it does
+   better there.
+6. **Progress everywhere**: the mattes being made shown beside the
+   viewer copies' progress, not only in the effect's section.
+7. **Which footage an adjustment follows**: a choice of layer, for an
+   adjustment over more than one character's shot.
+8. **View**: a control showing the matte itself, over the picture or
+   alone, and Snap to Ink off for footage without outlines.

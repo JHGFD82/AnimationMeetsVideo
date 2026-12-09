@@ -121,4 +121,60 @@ struct SubjectMaskerTests {
         #expect(frames[0].outcome == .unsure)
         #expect(frames[0].matte.values.allSatisfy { $0 == 0 })
     }
+
+    // MARK: Fixes
+
+    private func masked(
+        _ scenes: [Scene], found: [SubjectMatte?], edits: [Int: [SubjectEdit]],
+        segment: @escaping (SubjectPicture, CGPoint) -> SubjectMatte? = { _, _ in nil }
+    ) -> [SubjectMasker.Frame] {
+        var asked = 0
+        let pictures = scenes.map(\.picture)
+        let masker = SubjectMasker(frameCount: scenes.count, picture: { pictures[$0] }, edits: edits, detect: { _ in
+            defer { asked += 1 }
+            return found[asked]
+        }, segment: segment)
+        return pictures.indices.map { masker.frame($0, picture: pictures[$0]) }
+    }
+
+    private func at(_ x: Double, _ y: Double, _ kind: SubjectEdit.Kind) -> SubjectEdit {
+        SubjectEdit(x: x / Double(Self.width), y: y / Double(Self.height), kind: kind)
+    }
+
+    /// A gap too large for the colors to open, filled in every frame: a
+    /// click opens it in the frame clicked, which is then trusted, and so
+    /// opens it in the frame beside it too.
+    @Test func aClickRemovesTheAreaUnderItAndTeachesTheOtherFrames() {
+        let scenes = [Scene(box: 100..<240, gap: 150..<180), Scene(box: 110..<250, gap: 160..<190)]
+        let filled = [Scene(box: 100..<240).matte, Scene(box: 110..<250).matte]
+        let unfixed = masked(scenes, found: filled)
+        #expect(unfixed.allSatisfy { $0.outcome == .unsure })
+
+        let frames = masked(scenes, found: filled, edits: [0: [at(165, 125, .remove)]])
+        #expect(frames[0].outcome == .fixed)
+        #expect(frames[1].outcome == .repaired)
+        for (frame, scene) in zip(frames, scenes) {
+            let overlap = frame.matte.overlap(with: scene.matte)
+            #expect(overlap > 0.98)
+        }
+    }
+
+    @Test func anOptionClickAddsTheAreaAndItsOutline() {
+        let scene = Scene(box: 100..<240)
+        let half = Self.matte { x, y in x < 170 && scene.isSubject(x, y) }
+        // The box's fill is one flat area, so a click anywhere in it adds it.
+        let frames = masked([scene], found: [half], edits: [0: [at(220, 130, .add)]])
+        #expect(frames[0].matte.overlap(with: scene.matte) > 0.99)
+    }
+
+    @Test func aShiftClickAddsTheObjectSegmentationFinds() {
+        let scene = Scene(box: 100..<240)
+        var asked: [CGPoint] = []
+        let frames = masked([scene], found: [nil], edits: [0: [at(150, 100, .object)]]) { _, point in
+            asked.append(point)
+            return scene.matte
+        }
+        #expect(asked == [CGPoint(x: 150, y: 100)])
+        #expect(frames[0].matte.overlap(with: scene.matte) > 0.99)
+    }
 }

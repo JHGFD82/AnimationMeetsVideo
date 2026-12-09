@@ -1,0 +1,204 @@
+import CoreGraphics
+import CoreMedia
+import Foundation
+
+/// Click to fix a Subject Mask (docs/subject-mask.md): with the effect
+/// selected, a click in the viewer makes the flat area under it the
+/// background, an Option-click the subject, and a Shift-click the whole
+/// thing under it, as macOS's click to segment finds it. Its Fix Point
+/// (`PointControlHandles`) is where the same is done from the keys and
+/// VoiceOver.
+struct SubjectFixHandles: ViewerHandleSet {
+    let effectID: UUID
+    /// The project and timeline the clip is in: an adjustment clip's fix
+    /// is to the footage it reaches.
+    let project: EditingProject
+    let timelineID: UUID
+
+    /// A press on nothing else in the viewer.
+    static let area = HandleID.named("subjectFix")
+
+    static func applies(to effect: Effect) -> Bool { effect.kind == .subjectMask }
+
+    func handles(_ context: HandleContext) -> [ViewerHandle] { [] }
+    func outlines(_ context: HandleContext) -> [ViewerOutline] { [] }
+
+    func area(at point: CGPoint, _ context: HandleContext) -> HandleID? {
+        guard !context.isLocked, PointControlHandles.locate(effectID, context) != nil else { return nil }
+        return Self.area
+    }
+
+    func pivot(of handle: HandleID, _ context: HandleContext) -> CGPoint? { nil }
+    func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? { nil }
+    func nudge(_ handle: HandleID, _ direction: NudgeDirection, step: NudgeStep, _ context: HandleContext) -> HandleEdit? { nil }
+    func keyTargets(_ context: HandleContext) -> [HandleKeyTarget] { [] }
+    func reset(_ handle: HandleID, _ context: HandleContext) -> HandleEdit? { nil }
+    func refusal(for handle: HandleID, _ context: HandleContext) -> HandleRefusal? { nil }
+
+    /// A click at `point`, in the frame's pixels: the fix, with the Fix
+    /// Point moved there to show where. Nil where there is no footage, or
+    /// its matte isn't made yet.
+    func click(at point: CGPoint, kind: SubjectEdit.Kind, _ context: HandleContext) -> HandleEdit? {
+        guard let found = PointControlHandles.locate(effectID, context),
+              abs(found.matrix.a * found.matrix.d - found.matrix.b * found.matrix.c) > 1e-12
+        else { return nil }
+        let own = point.applying(found.matrix.inverted())
+        return fix(at: point, kind: kind, movingFixPointTo: CGPoint(x: own.x - context.center.x, y: own.y - context.center.y), context)
+    }
+
+    /// What VoiceOver offers on the Fix Point: the fixes, at it.
+    func actions(_ context: HandleContext) -> [HandleAction] {
+        var kinds: [SubjectEdit.Kind] = [.remove, .add]
+        if #available(macOS 27, *) { kinds.append(.object) }
+        return kinds.map { kind in
+            HandleAction(name: "\(Self.name(of: kind)) at Fix Point") { context in fixAtFixPoint(kind: kind, context) }
+        }
+    }
+
+    /// The fix at the effect's Fix Point.
+    func fixAtFixPoint(kind: SubjectEdit.Kind, _ context: HandleContext) -> HandleEdit? {
+        guard let found = PointControlHandles.locate(effectID, context) else { return nil }
+        let values = found.effect.control(.subjectFixPoint)?.values(at: context.sourceTime) ?? [0, 0]
+        let own = CGPoint(x: context.center.x + (values.first ?? 0), y: context.center.y + (values.count > 1 ? values[1] : 0))
+        return fix(at: own.applying(found.matrix), kind: kind, movingFixPointTo: nil, context)
+    }
+
+    static func name(of kind: SubjectEdit.Kind) -> String {
+        switch kind {
+        case .remove: "Remove Area"
+        case .add: "Add Area"
+        case .object: "Add Object"
+        }
+    }
+
+    private func fix(at point: CGPoint, kind: SubjectEdit.Kind, movingFixPointTo fixPoint: CGPoint?, _ context: HandleContext) -> HandleEdit? {
+        guard let timeline = project.timeline(id: timelineID) else { return nil }
+        let time = context.clip.timelineTime(forShownSourceTime: context.sourceTime, frame: timeline.frameDuration)
+        guard let target = SubjectFixAiming.target(
+            at: point, of: context.clip, in: timelineID, at: time, project: project, kind: kind
+        ) else { return nil }
+        let effectID = effectID
+        return HandleEdit(change: { clip in
+            guard let index = clip.effects.index(of: effectID) else { return }
+            clip.effects[index].subjectFixes.append(target)
+            if let fixPoint {
+                // Not keyframed: where the last click was, whenever.
+                clip.effects[index].changeControl(.subjectFixPoint) { control in
+                    control.number = AnimatedValue(ComponentValue(values: [Double(fixPoint.x), Double(fixPoint.y)]))
+                }
+            }
+        }, readout: Self.name(of: kind), actionName: Self.name(of: kind))
+    }
+}
+
+/// Where a place in the viewer is on the footage a Subject Mask follows
+/// there, as a fix to it (`SubjectFix`).
+enum SubjectFixAiming {
+    /// The fix at `point`, in the frame's pixels after the whole stack of
+    /// `clip`, at `time` in its timeline: on its own footage, or for an
+    /// adjustment clip the top footage it reaches then, as the compositor
+    /// follows (`SubjectMaskFollowing`). Nil off the footage, or before
+    /// its matte at that frame is made, which says how large it is.
+    static func target(
+        at point: CGPoint, of clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject,
+        kind: SubjectEdit.Kind, store: SubjectMaskStore = .shared
+    ) -> SubjectFix? {
+        guard let timeline = project.timeline(id: timelineID) else { return nil }
+        let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
+        let sourceTime = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
+        guard let whole = StackFolding.placement(
+            after: 0, effects: clip.effects, anchorPoint: clip.anchorPoint, at: sourceTime, center: center
+        ), abs(whole.a * whole.d - whole.b * whole.c) > 1e-12 else { return nil }
+        let before = point.applying(whole.inverted())
+        switch clip.source {
+        case .media(let assetID):
+            guard let asset = project.mediaClip(id: assetID), let url = asset.url else { return nil }
+            let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
+            let frame = SubjectMaskStore.frame(
+                at: sourceTime.seconds + asset.alignmentOffset.seconds, frameDuration: Timeline.frameDuration(for: rate).seconds
+            )
+            guard let matte = store.matte(of: url.standardizedFileURL, frame: frame) else { return nil }
+            let size = CGSize(width: matte.width, height: matte.height)
+            let rect = CGRect(origin: .zero, size: size).applying(.fitting(size, into: timeline.frameSize))
+            let x = (before.x - rect.minX) / rect.width, y = (before.y - rect.minY) / rect.height
+            guard (0...1).contains(x), (0...1).contains(y) else { return nil }
+            return SubjectFix(assetID: assetID, frame: frame, x: x, y: y, kind: kind)
+        case .adjustment:
+            guard let reached = reachedFootage(below: clip, in: timeline, at: time, project: project) else { return nil }
+            return target(at: before, of: reached, in: timelineID, at: time, project: project, kind: kind, store: store)
+        case .timeline, .graphic:
+            return nil
+        }
+    }
+
+    /// The footage a Subject Mask on `clip` follows at `time` in its
+    /// timeline, and which frame of its file shows then.
+    struct Followed {
+        var clip: TimelineClip
+        var assetID: UUID
+        var url: URL
+        /// How long a frame of the file is, as mattes count them.
+        var frameSeconds: Double
+        var frame: Int
+    }
+
+    static func followed(by clip: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject) -> Followed? {
+        switch clip.source {
+        case .media(let assetID):
+            guard let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url else { return nil }
+            let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
+            let frameSeconds = Timeline.frameDuration(for: rate).seconds
+            let sourceTime = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
+            let frame = SubjectMaskStore.frame(at: sourceTime.seconds + asset.alignmentOffset.seconds, frameDuration: frameSeconds)
+            return Followed(clip: clip, assetID: assetID, url: url.standardizedFileURL, frameSeconds: frameSeconds, frame: frame)
+        case .adjustment:
+            return reachedFootage(below: clip, in: timeline, at: time, project: project)
+                .flatMap { followed(by: $0, in: timeline, at: time, project: project) }
+        case .timeline, .graphic:
+            return nil
+        }
+    }
+
+    /// The timeline time `followed.clip` shows frame `frame` of its file
+    /// at, the middle of it; nil when the clip doesn't show it.
+    static func time(of frame: Int, in followed: Followed, timeline: Timeline, project: EditingProject) -> CMTime? {
+        let alignment = project.mediaClip(id: followed.assetID)?.alignmentOffset.seconds ?? 0
+        let source = CMTime(seconds: (Double(frame) + 0.5) * followed.frameSeconds - alignment, preferredTimescale: 600_000)
+        let time = timeline.snappedToFrame(followed.clip.timelineTime(forShownSourceTime: source, frame: timeline.frameDuration))
+        guard time >= followed.clip.startOffset, time < followed.clip.endOffset else { return nil }
+        return time
+    }
+
+    /// The fix at the Fix Point of the Subject Mask `effectID` on `clip`,
+    /// at `time` in its timeline: what the panel's buttons do.
+    static func atFixPoint(
+        of effectID: UUID, on clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject, kind: SubjectEdit.Kind
+    ) -> SubjectFix? {
+        guard let timeline = project.timeline(id: timelineID), let index = clip.effects.index(of: effectID) else { return nil }
+        let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
+        let sourceTime = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
+        let values = clip.effects[index].control(.subjectFixPoint)?.values(at: sourceTime) ?? [0, 0]
+        let own = CGPoint(x: center.x + (values.first ?? 0), y: center.y + (values.count > 1 ? values[1] : 0))
+        guard let matrix = StackFolding.placement(
+            after: index, effects: clip.effects, anchorPoint: clip.anchorPoint, at: sourceTime, center: center
+        ) else { return nil }
+        return target(at: own.applying(matrix), of: clip, in: timelineID, at: time, project: project, kind: kind)
+    }
+
+    /// The top clip of video footage an adjustment clip reaches at `time`.
+    static func reachedFootage(below adjustment: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject) -> TimelineClip? {
+        guard let index = timeline.layers.firstIndex(where: { $0.clips.contains { $0.id == adjustment.id } }) else { return nil }
+        for layer in timeline.layers[(index + 1)...] where layer.kind == .video {
+            if let clip = layer.clips.first(where: { clip in
+                guard clip.enabled, clip.streams != .audio, time >= clip.startOffset, time < clip.endOffset,
+                      case .media(let id) = clip.source
+                else { return false }
+                return project.mediaClip(id: id)?.kind == .video
+            }) {
+                return clip
+            }
+            if layer.id == adjustment.reach { break }
+        }
+        return nil
+    }
+}

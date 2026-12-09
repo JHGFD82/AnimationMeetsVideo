@@ -766,6 +766,16 @@ struct ViewerHandlesOverlay: View {
     }
 
     private func dragEnded() {
+        // A click on a Subject Mask's footage fixes it: Option adds the
+        // area, Shift the object, plain removes the area.
+        if !book.didDrag, book.handle == SubjectFixHandles.area, let set = book.set as? SubjectFixHandles, let context = book.shown {
+            let flags = NSEvent.modifierFlags
+            let kind: SubjectEdit.Kind = flags.contains(.shift) ? .object : flags.contains(.option) ? .add : .remove
+            if let edit = set.click(at: mapping.toFrame(book.startView), kind: kind, context) {
+                let edited = edit.applied(to: context.clip)
+                source.project.wrappedValue.editClip(context.clip.id, in: source.timelineID) { $0 = edited }
+            }
+        }
         // A click, never dragged, picks as a click does (`PathPointPicking`).
         if let click = book.pointsOnClick, !book.didDrag {
             source.state.pickPoints(click.points, of: click.effectID, count: click.count)

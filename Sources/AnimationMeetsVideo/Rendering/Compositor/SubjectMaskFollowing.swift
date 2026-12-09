@@ -46,13 +46,14 @@ enum SubjectMaskFollowing {
         clip.stack.effects.contains { $0.kind == .subjectMask && $0.enabled }
     }
 
-    /// For a render's key: the matte `clip` cuts with at `time`, and
-    /// whether it is made yet, so a render drawn without it is drawn
-    /// again once it is. Empty for a clip without a Subject Mask.
+    /// For a render's key: the matte `clip` cuts with at `time`, and when
+    /// it was written (0 while it isn't made), so a render drawn without
+    /// it, or before a fix made it again, is drawn again. Empty for a clip
+    /// without a Subject Mask.
     static func keyText(of clip: DrawClip, at time: CMTime) -> String {
         guard usesSubjectMask(clip) else { return "" }
         guard let followed = followed(by: clip, at: time) else { return "s -\n" }
-        let made = SubjectMaskStore.shared.frames(of: followed.media.url).contains(followed.frame)
-        return "s \(followed.media.url.path) \(followed.frame) \(made ? 1 : 0)\n"
+        let written = SubjectMaskStore.shared.stamp(of: followed.media.url, frame: followed.frame) ?? 0
+        return "s \(followed.media.url.path) \(followed.frame) \(String(format: "%.6f", written))\n"
     }
 }

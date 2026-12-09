@@ -593,7 +593,7 @@ enum PenTool {
         var state = state
         var name = "End Path"
         project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in
-            if effect.kind == .pathMask {
+            if effect.kind == .pathMask || effect.kind == .subjectMask {
                 effect.changeControl(.path) { $0.closed = true }
                 name = "Close Path"
             } else if ShapeStroke(effect, at: located.sourceTime) == nil {

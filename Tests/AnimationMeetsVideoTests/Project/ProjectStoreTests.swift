@@ -1977,6 +1977,27 @@ extension ProjectStoreTests {
         #expect(open.freePath(at: .zero).vertices == path.vertices)
     }
 
+    @Test func roundTripKeepsASubjectMasksFixes() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let timelineID = project.rootTimelineID
+        let added = project.addEffect(.subjectMask, toClip: clipID, in: timelineID)
+        let maskID = try #require(added)
+        let asset = UUID()
+        let fixes = [
+            SubjectFix(assetID: asset, frame: 12, x: 0.25, y: 0.5, kind: .remove),
+            SubjectFix(assetID: asset, frame: 15, x: 0.75, y: 0.125, kind: .object),
+        ]
+        project.editEffect(maskID, ofClip: clipID, in: timelineID) { $0.subjectFixes = fixes }
+
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let json = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+        #expect(json.contains("\"subjectFixes\""))
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter).project
+        #expect(loaded.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: maskID)?.subjectFixes == fixes)
+    }
+
     @Test func loadingRefusesAVertexOfFiveNumbers() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }

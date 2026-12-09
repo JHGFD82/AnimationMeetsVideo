@@ -62,6 +62,47 @@ final class SubjectMaskStore: Sendable {
 
     var version: Int { state.withLock { $0.version } }
 
+    /// When frame `frame` of `url`'s matte was last written, as seconds
+    /// since 1970; nil while it has none. For a render's key, so a frame
+    /// whose matte is made again, after a fix, is drawn again.
+    func stamp(of url: URL, frame: Int) -> Double? {
+        guard let folder = folder(for: url), frames(in: folder).contains(frame) else { return nil }
+        let values = try? Self.file(frame, in: folder).resourceValues(forKeys: [.contentModificationDateKey])
+        return values?.contentModificationDate?.timeIntervalSince1970
+    }
+
+    /// The matte of frame `frame` of `url` as values, at the size it was
+    /// made; nil when it hasn't been.
+    func values(of url: URL, frame: Int) -> SubjectMatte? {
+        guard let picture = matte(of: url, frame: frame) else { return nil }
+        return SubjectMatte(picture, width: picture.width, height: picture.height)
+    }
+
+    /// Keeps how each frame of a stretch (`SubjectMaskMaker.Stretch.place`)
+    /// came by its matte (`SubjectMasker.Outcome`), replacing what was kept
+    /// for it before.
+    func writeOutcomes(_ outcomes: [Int: String], for place: String, of url: URL) throws {
+        guard let folder = folder(for: url) else { throw CocoaError(.fileReadNoSuchFile) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(Dictionary(uniqueKeysWithValues: outcomes.map { (String($0.key), $0.value) }))
+        try data.write(to: folder.appending(path: "outcomes-\(place).json"), options: .atomic)
+    }
+
+    /// How each frame of `url` made so far came by its matte, by frame.
+    func outcomes(of url: URL) -> [Int: String] {
+        guard let folder = folder(for: url),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+        else { return [:] }
+        var outcomes: [Int: String] = [:]
+        for name in names where name.hasPrefix("outcomes-") && name.hasSuffix(".json") {
+            guard let data = try? Data(contentsOf: folder.appending(path: name)),
+                  let read = try? JSONDecoder().decode([String: String].self, from: data)
+            else { continue }
+            for (frame, outcome) in read { if let frame = Int(frame) { outcomes[frame] = outcome } }
+        }
+        return outcomes
+    }
+
     /// The frames of `url` that have mattes.
     func frames(of url: URL) -> Set<Int> {
         guard let folder = folder(for: url) else { return [] }
