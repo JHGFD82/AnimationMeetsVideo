@@ -102,6 +102,10 @@ Follow Google's change-description conventions for every commit.
   `TapFreeMixProbe` compares that with the taps' mix that playback
   hears, and writes `build/test-logs/tap-free-mix.tsv`; time it with
   `-c release -Xswiftc -enable-testing`.
+- After a change to `Analysis/SubjectMask`, score it on real shots:
+  `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
+  -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is
+  in the suite's comment; the footage isn't in the repository).
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.
