@@ -48,8 +48,16 @@ final class RenderScheduler {
     /// Renders wait until they are made.
     let viewerCopies = ViewerCopies()
     /// The subject mattes Subject Mask effects cut with, made in the
-    /// background (docs/subject-mask.md). Renders wait until they are made.
+    /// background from the copies (docs/subject-mask.md). Renders wait
+    /// until they are made.
     let subjectMasks = SubjectMaskMaker()
+
+    init() {
+        // Mattes are made from the ProRes copies, as they are drawn: a
+        // scene waiting for its copy starts once it is made.
+        subjectMasks.copies = { [viewerCopies] in viewerCopies.index }
+        viewerCopies.onIndexChanged = { [weak subjectMasks] in subjectMasks?.copiesChanged() }
+    }
 
     /// The package whose cache is used; nil stops rendering.
     var packageURL: URL? {

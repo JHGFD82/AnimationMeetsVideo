@@ -50,8 +50,8 @@ final class SubjectMaskStore: Sendable {
     }
 
     /// Raised when the engine finds different mattes, so those made before
-    /// are made again.
-    static let engineVersion = 1
+    /// are made again. 2: made from the ProRes copies, not the originals.
+    static let engineVersion = 2
 
     /// The folder of `url`'s mattes as the file is now; nil when it can't
     /// be read.
