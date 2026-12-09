@@ -439,7 +439,7 @@ enum BuiltInEffects {
         // on an adjustment clip, the top clip of footage it reaches.
         EffectDefinition(
             .subjectMask, "Subject Mask", .keying, "person.crop.rectangle",
-            controls: [.subjectFixPoint, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
+            controls: [.subjectFixPoint, .path, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
         ),
         // Its outline is its glyphs, so it fills, strokes and stays sharp
         // as the other shapes do.

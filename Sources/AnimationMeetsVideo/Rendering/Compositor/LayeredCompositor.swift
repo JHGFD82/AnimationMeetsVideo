@@ -1183,6 +1183,17 @@ struct Drawing {
                 .concatenating(footageMoves)
                 .concatenating(moved)
         )
+        if let adds = mask.adds {
+            // What its path encloses is the subject too, where the path is
+            // at the effect's place, as a Path Mask's.
+            let frame = canvasRect(of: frameSize)
+            let paint = ShapeRendering.Paint(area: adds.area, color: [1, 1, 1, 1], transform: frameToOutput)
+            if let drawn = ShapeRendering.draw([paint], within: frame) {
+                let black = CIImage(color: .black).cropped(to: frame.union(matte.extent))
+                matte = drawn.composited(over: black)
+                    .applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: matte.composited(over: black)])
+            }
+        }
         let canvas = canvasRect(of: frameSize).union(matte.extent)
         let grow = mask.expand * Double(scale.width)
         if abs(grow) >= 0.5 {

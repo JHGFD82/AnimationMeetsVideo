@@ -164,9 +164,15 @@ enum SubjectFixAiming {
     static func time(of frame: Int, in followed: Followed, timeline: Timeline, project: EditingProject) -> CMTime? {
         let alignment = project.mediaClip(id: followed.assetID)?.alignmentOffset.seconds ?? 0
         let source = CMTime(seconds: (Double(frame) + 0.5) * followed.frameSeconds - alignment, preferredTimescale: 600_000)
-        let time = timeline.snappedToFrame(followed.clip.timelineTime(forShownSourceTime: source, frame: timeline.frameDuration))
-        guard time >= followed.clip.startOffset, time < followed.clip.endOffset else { return nil }
-        return time
+        let near = timeline.frameAligned(followed.clip.timelineTime(forShownSourceTime: source, frame: timeline.frameDuration), .down)
+        // The timeline frame that shows it: that one, or one beside it,
+        // as rounding and a reversed clip leave it.
+        for step in [0, 1, -1] {
+            let time = CMTimeAdd(near, CMTimeMultiply(timeline.frameDuration, multiplier: Int32(step)))
+            guard time >= followed.clip.startOffset, time < followed.clip.endOffset else { continue }
+            if self.followed(by: followed.clip, in: timeline, at: time, project: project)?.frame == frame { return time }
+        }
+        return nil
     }
 
     /// The fix at the Fix Point of the Subject Mask `effectID` on `clip`,

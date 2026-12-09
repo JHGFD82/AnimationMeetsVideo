@@ -400,6 +400,7 @@ extension EffectsPanel {
         return SubjectMaskSection(
             status: status, isWorking: note != nil, canFix: made,
             fixCount: fixes.count, fixesHere: fixes.filter(isHere).count,
+            hardFrames: followed.map { hardFrames(of: $0, c) } ?? [],
             onFix: { kind in
                 guard let fix = SubjectFixAiming.atFixPoint(
                     of: effect.id, on: c.clip, in: timelineID, at: time, project: project, kind: kind
@@ -407,8 +408,21 @@ extension EffectsPanel {
                 editEffect(effect.id, in: c.clip) { $0.subjectFixes.append(fix) }
             },
             onRemoveFixesHere: { editEffect(effect.id, in: c.clip) { $0.subjectFixes.removeAll(where: isHere) } },
-            onRemoveAllFixes: { editEffect(effect.id, in: c.clip) { $0.subjectFixes = [] } }
+            onRemoveAllFixes: { editEffect(effect.id, in: c.clip) { $0.subjectFixes = [] } },
+            onGo: onSeek
         )
+    }
+
+    /// The frames of `followed`'s footage that its clip shows and whose
+    /// mattes were repaired or are unsure, in timeline order.
+    private func hardFrames(of followed: SubjectFixAiming.Followed, _ c: RowContext) -> [SubjectMaskSection.HardFrame] {
+        SubjectMaskStore.shared.outcomes(of: followed.url).compactMap { frame, outcome in
+            guard let outcome = SubjectMasker.Outcome(rawValue: outcome), outcome == .repaired || outcome == .unsure,
+                  let time = SubjectFixAiming.time(of: frame, in: followed, timeline: c.timeline, project: project)
+            else { return nil }
+            return SubjectMaskSection.HardFrame(time: time, timecode: SubjectMaskSection.short(time.timecode(frameRate: c.timeline.frameRate)), outcome: outcome)
+        }
+        .sorted { $0.time < $1.time }
     }
 
     /// The ⋯ menu of a graphic clip's drawing: what changes its settings,

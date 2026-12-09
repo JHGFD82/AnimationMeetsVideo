@@ -1,7 +1,8 @@
 # Subject Mask
 
-Status: **steps 1–4 built** (the engine, mattes kept by source frame,
-the effect, and click to fix); steps 5–8 are planned. Cutting a drawn character
+Status: **steps 1–5 built** (the engine, mattes kept by source frame,
+the effect, click to fix, and hard frames), but for step 5's trial of
+a tracking network; steps 6–8 are planned. Cutting a drawn character
 out of its background without drawing a [Path Mask](pen-tool.md) by
 hand.
 
@@ -72,7 +73,7 @@ night, an action shot and black hair on a dark arena. Known faults:
 ## The effect
 
 Subject Mask is in Keying & Masks, with Feather, Expand, Keep and
-Amount as Path Mask has. On a clip it cuts to the subject of the clip's
+Amount as Path Mask has, a Fix Point (below), and a Path. On a clip it cuts to the subject of the clip's
 own footage; on an adjustment clip, to that of the top clip of footage
 it reaches at each moment (`SubjectMaskFollowing`), so an adjustment
 layer over a character's shot cuts the layers it reaches as its Path
@@ -148,11 +149,27 @@ fixes, and takes them away (Remove Fixes Here, Remove All).
 Since mattes are kept per file, not per project, two projects fixing
 the same footage differently make its scenes again in turn.
 
+## Hard frames
+
+The maker keeps how each frame came by its matte (`agreed`, `repaired`,
+`unsure`, `fixed`) beside the mattes. The effect's section lists the
+frames its clip shows that were repaired from other frames or are
+unsure, as buttons that move the playhead there (the first nine, the
+rest counted); a frame of the file is found on the timeline as the clip
+plays it, forward, reversed or retimed (`SubjectFixAiming.time`).
+
+What a click can't reach, a path can. The effect's own Path, drawn with
+the pen, adds what it encloses to the subject, with the matte grown and
+feathered together; it is in the frame's pixels at the effect's place,
+as a Path Mask's is, and keyframed in the same way. A Path Mask below
+it, keeping outside, cuts from the subject. Until a frame's matte is
+made the path adds nothing, as the effect cuts nothing.
+
 ### Testing
 
 `SubjectMaskerTests` draws its own shots and stands in for Vision.
 `SubjectMaskEffectTests` cuts with mattes written straight to the
-store; `SubjectMaskMakerTests` checks what is wanted, and makes a real
+store, and adds a path; `SubjectMaskMakerTests` checks what is wanted, and makes a real
 movie's mattes; `SubjectFixTests` checks where a click lands and that
 it is patched before its scene is made again.
 `SubjectMaskBenchmark` runs real frames from a folder, which the footage's
@@ -170,11 +187,10 @@ The folder's layout is in the suite's comment.
 4. **Click to fix** (done; see above), with macOS 27's click to segment
    as Shift-click. The effect's section shows how far its mattes are
    made at the playhead.
-5. **Hard frames**: list those repaired or unsure, to go to; let a path
-   add to the matte (a Path Mask below it, kept outside, already cuts
-   from it). Try a network that tracks a mask through video (SAM 2,
-   Cutie) on the benchmark's `unsure` shots, and add it only if it does
-   better there.
+5. **Hard frames** (done; see above): those repaired or unsure listed
+   to go to, and a path that adds. Not yet tried: a network that tracks
+   a mask through video (SAM 2, Cutie), on the benchmark's `unsure`
+   shots, to add only if it does better there.
 6. **Progress everywhere**: the mattes being made shown beside the
    viewer copies' progress, not only in the effect's section.
 7. **Which footage an adjustment follows**: a choice of layer, for an
