@@ -331,6 +331,12 @@ after that works on the copy.
   starts a copy of the whole file. When the scores arrive, what is
   wanted becomes the clip's scene, and a whole-file copy still under
   way is stopped for it.
+- **What Subject Masks need is copied too.** The stretches a Subject
+  Mask makes its mattes from (`SubjectMaskMaker.copiesWanted`) are
+  wanted beside the clips' scenes, and never wait to be agreed to: a
+  scene's copy holds its stretch anyway, but a long video with no
+  scenes found has the part played, and five seconds each side, copied
+  on its own ([subject-mask.md](subject-mask.md)).
 - **Long videos without scenes wait to be agreed to.** A whole-file
   copy longer than three minutes (`ViewerCopies.wholeCopyLimit`) of a
   video with no detected scenes can be many gigabytes (ProRes 422 is
