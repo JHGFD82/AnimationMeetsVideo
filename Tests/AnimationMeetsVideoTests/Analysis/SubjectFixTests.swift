@@ -114,6 +114,49 @@ import Testing
         #expect(abs(fix.x - 0.75) < 1e-9 && abs(fix.y - 0.25) < 1e-9)
     }
 
+    /// Following the second footage, a click or a brush stroke is on it,
+    /// not the top's.
+    @Test func aClickIsOnTheFootageFollowed() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let first = try await fixture.addClip(luma: 128)
+        let second = try await fixture.addClip(luma: 128)
+        let layers = try #require(fixture.project.timeline(id: fixture.timelineID)?.layers.map(\.id))
+        let firstIsTop = (layers.firstIndex(of: first.layerID) ?? 0) < (layers.firstIndex(of: second.layerID) ?? 0)
+        let lower = firstIsTop ? second : first
+        let (lowerAsset, lowerURL) = try footage(of: lower.clipID, in: fixture)
+        let (_, upperURL) = try footage(of: (firstIsTop ? first : second).clipID, in: fixture)
+        let added = fixture.project.addAdjustmentLayer(to: fixture.timelineID)
+        let adjustment = try #require(added)
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.write(white(), of: lowerURL, frame: 24)
+        try store.write(white(), of: upperURL, frame: 24)
+        let clip = try #require(fixture.project.clipAndLayer(adjustment.clipID, in: fixture.timelineID)?.clip)
+        let timeline = try #require(fixture.project.timeline(id: fixture.timelineID))
+        for follows in [SubjectFollows.second, .bottom] {
+            let fix = try #require(SubjectFixAiming.target(
+                at: CGPoint(x: 96, y: 18), of: clip, in: fixture.timelineID, at: CMTime(value: 1, timescale: 1),
+                project: fixture.project, kind: .remove, follows: follows, store: store
+            ))
+            #expect(fix.assetID == lowerAsset, "\(follows)")
+            // The brush's strokes go there too.
+            let stroke = try #require(SubjectFixAiming.stroke(
+                through: [CGPoint(x: 96, y: 18)], radius: 4, of: clip, in: fixture.timelineID, at: CMTime(value: 1, timescale: 1),
+                project: fixture.project, kind: .brushOut, follows: follows, store: store
+            ))
+            #expect(stroke.assetID == lowerAsset, "\(follows)")
+            let followed = SubjectFixAiming.followed(
+                by: clip, in: timeline, at: CMTime(value: 1, timescale: 1), project: fixture.project, follows: follows
+            )
+            #expect(followed?.assetID == lowerAsset, "\(follows)")
+        }
+        // There is no third.
+        #expect(SubjectFixAiming.followed(
+            by: clip, in: timeline, at: CMTime(value: 1, timescale: 1), project: fixture.project, follows: .third
+        ) == nil)
+    }
+
     /// A hard frame's button goes to the timeline frame showing it, on a
     /// clip played forward or reversed.
     @Test func aFrameOfTheFileIsFoundOnTheTimeline() async throws {

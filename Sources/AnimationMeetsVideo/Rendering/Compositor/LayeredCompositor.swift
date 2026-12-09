@@ -1164,7 +1164,7 @@ struct Drawing {
         _ mask: SubjectMaskStep, of clip: DrawClip, at time: CMTime, frame frameSize: CGSize, frameToOutput: CGAffineTransform, moved: CGAffineTransform,
         inOutput: (CGAffineTransform) -> CGAffineTransform, placed: (CGAffineTransform) -> CGAffineTransform
     ) -> CIImage? {
-        guard let followed = SubjectMaskFollowing.followed(by: clip, at: time),
+        guard let followed = SubjectMaskFollowing.followed(by: clip, at: time, follows: mask.follows),
               let picture = SubjectMaskStore.shared.matte(of: followed.media.url, frame: followed.frame)
         else { return nil }
         // The footage's own moves, when it is another clip's, reached by

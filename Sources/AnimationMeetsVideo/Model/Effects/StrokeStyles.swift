@@ -68,6 +68,32 @@ enum StrokeCap: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Which of the clips of footage an adjustment clip reaches at a moment
+/// its Subject Mask follows, counted from the top: for an adjustment over
+/// more than one character's shot.
+enum SubjectFollows: String, CaseIterable, Sendable {
+    case top, second, third, bottom
+
+    var name: String {
+        switch self {
+        case .top: "Top Footage"
+        case .second: "Second Footage"
+        case .third: "Third Footage"
+        case .bottom: "Bottom Footage"
+        }
+    }
+
+    /// Its pick of `reached`, top first; nil when there are too few.
+    func pick<Item>(_ reached: [Item]) -> Item? {
+        switch self {
+        case .top: reached.first
+        case .second: reached.count > 1 ? reached[1] : nil
+        case .third: reached.count > 2 ? reached[2] : nil
+        case .bottom: reached.last
+        }
+    }
+}
+
 /// Which side of a mask's path a Path Mask keeps.
 enum MaskKeep: String, CaseIterable, Sendable {
     case inside, outside

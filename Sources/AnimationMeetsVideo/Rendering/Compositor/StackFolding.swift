@@ -379,6 +379,8 @@ struct SubjectMaskStep: Equatable, Sendable {
     /// frame's pixels at the effect's place, as a Path Mask's is. Grown
     /// and feathered with the rest, not on its own.
     var adds: PathMaskStep?
+    /// On an adjustment clip, which footage it reaches it follows.
+    var follows: SubjectFollows = .top
 
     /// Nil when it cuts nothing: mixed in at 0%.
     init?(_ effect: Effect, at time: CMTime, center: CGPoint) {
@@ -394,6 +396,7 @@ struct SubjectMaskStep: Equatable, Sendable {
         expand = single(.maskExpand)
         feather = max(0, single(.maskFeather))
         keepsOutside = effect.choice(.maskKeep, as: MaskKeep.self) == .outside && effect.control(.maskKeep)?.enabled != false
+        follows = effect.subjectFollows
         if var path = PathMaskStep(effect, at: time, center: center), path.path.encloses {
             path.expand = 0
             path.feather = 0
@@ -411,6 +414,7 @@ struct SubjectMaskStep: Equatable, Sendable {
     /// What it cuts, in words, for a render's key.
     var keyText: String {
         func n(_ value: Double) -> String { String(format: "%.5f", value) }
-        return "u \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount))" + (adds.map { " + " + $0.keyText } ?? "")
+        return "u \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount))" + (follows == .top ? "" : " f\(follows.rawValue)")
+            + (adds.map { " + " + $0.keyText } ?? "")
     }
 }

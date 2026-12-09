@@ -1,9 +1,9 @@
 # Subject Mask
 
-Status: **steps 1–6 built** (the engine, mattes kept by source frame,
-the effect, click to fix and the brush, hard frames, and progress over
-the viewer), but for step 5's trial of a tracking network; steps 7 and
-8 are planned. Cutting a drawn character
+Status: **steps 1–7 built** (the engine, mattes kept by source frame,
+the effect, click to fix and the brush, hard frames, progress over the
+viewer, and choosing the footage followed), but for step 5's trial of a
+tracking network; step 8 is planned. Cutting a drawn character
 out of its background without drawing a [Path Mask](pen-tool.md) by
 hand.
 
@@ -139,8 +139,12 @@ night, an action shot and black hair on a dark arena. Known faults:
 
 Subject Mask is in Keying & Masks, with Feather, Expand, Keep and
 Amount as Path Mask has, a Fix Point (below), and a Path. On a clip it cuts to the subject of the clip's
-own footage; on an adjustment clip, to that of the top clip of footage
-it reaches at each moment (`SubjectMaskFollowing`), so an adjustment
+own footage; on an adjustment clip, to that of a clip of footage it reaches at each
+moment (`SubjectMaskFollowing`): the top one, or as its Follows says
+the second, third or bottom one, counted among those it reaches then,
+for an adjustment over more than one character's shot. Follows does
+nothing on a clip of footage. Being counted, not named, the choice
+holds as layers are added or reordered, as "top" did. So an adjustment
 layer over a character's shot cuts the layers it reaches as its Path
 Masks did. Its place in the stack counts: the matte is moved by the
 moves above it, as the footage is, and on an adjustment clip by the
@@ -238,6 +242,8 @@ Subject Mask selected in the effects panel, a stroke over the picture
 makes what it covers the background; with Option held as it starts,
 the subject. A circle the brush's size follows the pointer, and the
 stroke shows as it is painted, red going out and green coming in.
+On an adjustment clip a stroke, as a click, is a fix to the footage
+its Follows picks.
 
 Each stroke is a fix (`SubjectFix`, kind `brushOut` or `brushIn`) to the
 frame of the footage shown, saved with the others: its points as
@@ -316,7 +322,9 @@ plate takes it out, for 0.0007.
 6. **Progress over the viewer** (done; see above), as well as in the
    effect's section. The viewer copies show none of their own, so it
    stands alone.
-7. **Which footage an adjustment follows**: a choice of layer, for an
-   adjustment over more than one character's shot.
+7. **Which footage an adjustment follows** (done; see above): Follows,
+   counted from the top among the footage reached at each moment. Mattes
+   are made for all the footage an adjustment reaches, whichever it
+   follows.
 8. **View**: a control showing the matte itself, over the picture or
    alone, and Snap to Ink off for footage without outlines.

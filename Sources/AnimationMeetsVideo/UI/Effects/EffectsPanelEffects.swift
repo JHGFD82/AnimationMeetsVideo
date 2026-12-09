@@ -377,7 +377,7 @@ extension EffectsPanel {
         let maker = renderer?.subjectMasks
         // Read so the section follows the mattes as they are made.
         _ = maker?.version
-        let followed = SubjectFixAiming.followed(by: c.clip, in: c.timeline, at: time, project: project)
+        let followed = SubjectFixAiming.followed(by: c.clip, in: c.timeline, at: time, project: project, follows: effect.subjectFollows)
         let made = followed.map { SubjectMaskStore.shared.frames(of: $0.url).contains($0.frame) } ?? false
         let note = followed != nil && maker?.workingOn == followed?.url ? maker?.progressNote : nil
         let status: String

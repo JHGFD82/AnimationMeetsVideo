@@ -474,3 +474,4 @@ extension LoopMode: ControlChoice {}
 extension LoopSide: ControlChoice {}
 extension KeyCurve: ControlChoice {}
 extension MaskKeep: ControlChoice {}
+extension SubjectFollows: ControlChoice {}

@@ -92,7 +92,9 @@ struct SubjectBrushOverlay: View {
               found.clip.enabled, time >= found.clip.startOffset, time < found.clip.endOffset,
               let effect = found.clip.effect(id: effectID), effect.kind == .subjectMask
         else { return nil }
-        let ready = SubjectFixAiming.aim(of: found.clip, in: source.timelineID, at: time, project: project) != nil
+        let ready = SubjectFixAiming.aim(
+            of: found.clip, in: source.timelineID, at: time, project: project, follows: effect.subjectFollows
+        ) != nil
         return Target(
             clip: found.clip, effectID: effectID,
             isLocked: projectState?.lockedClipIDs.contains(found.clip.id) ?? false, isReady: ready
@@ -128,7 +130,8 @@ struct SubjectBrushOverlay: View {
     private func painted(_ points: [CGPoint], paintsIn: Bool, on target: Target) {
         guard let fix = SubjectFixAiming.stroke(
             through: points.map(mapping.toFrame), radius: size / 2, of: target.clip, in: source.timelineID, at: time,
-            project: project, kind: paintsIn ? .brushIn : .brushOut
+            project: project, kind: paintsIn ? .brushIn : .brushOut,
+            follows: target.clip.effect(id: target.effectID)?.subjectFollows ?? .top
         ) else {
             show(notice: "The stroke missed the footage")
             return

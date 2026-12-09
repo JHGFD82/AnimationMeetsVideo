@@ -46,6 +46,14 @@ struct SubjectFix: Hashable, Sendable {
     }
 }
 
+extension Effect {
+    /// Which footage a Subject Mask on an adjustment clip follows.
+    var subjectFollows: SubjectFollows {
+        guard control(.subjectFollows)?.enabled != false else { return .top }
+        return choice(.subjectFollows, as: SubjectFollows.self) ?? .top
+    }
+}
+
 extension EditingProject {
     /// Every Subject Mask fix of the project's timelines, by the footage
     /// clicked, in the order they were made.

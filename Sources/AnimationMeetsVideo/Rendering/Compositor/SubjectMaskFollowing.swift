@@ -16,19 +16,19 @@ enum SubjectMaskFollowing {
     }
 
     /// Nil when `clip` follows no footage then: a graphic, a still, a
-    /// nested timeline, or an adjustment over none.
-    static func followed(by clip: DrawClip, at time: CMTime) -> Followed? {
+    /// nested timeline, or an adjustment over none (or over too few for
+    /// `follows`).
+    static func followed(by clip: DrawClip, at time: CMTime, follows: SubjectFollows = .top) -> Followed? {
         switch clip.content {
         case .media(let media):
             return frame(of: clip, media, at: time)
         case .adjustment(let adjustment):
             // Top first: the clip of footage nearest under it.
-            for reached in adjustment.reached where reached.range.containsTime(time) {
-                if case .media(let media) = reached.content, let followed = frame(of: reached, media, at: time) {
-                    return followed
-                }
+            let footage = adjustment.reached.lazy.filter { $0.range.containsTime(time) }.compactMap { reached -> Followed? in
+                guard case .media(let media) = reached.content else { return nil }
+                return frame(of: reached, media, at: time)
             }
-            return nil
+            return follows == .top ? footage.first : follows.pick(Array(footage))
         case .group, .graphic:
             return nil
         }
@@ -52,8 +52,12 @@ enum SubjectMaskFollowing {
     /// without a Subject Mask.
     static func keyText(of clip: DrawClip, at time: CMTime) -> String {
         guard usesSubjectMask(clip) else { return "" }
-        guard let followed = followed(by: clip, at: time) else { return "s -\n" }
-        let written = SubjectMaskStore.shared.stamp(of: followed.media.url, frame: followed.frame) ?? 0
-        return "s \(followed.media.url.path) \(followed.frame) \(String(format: "%.6f", written))\n"
+        // Each Subject Mask's, as they may follow different footage.
+        let follows = Set(clip.stack.effects.filter { $0.kind == .subjectMask && $0.enabled }.map(\.subjectFollows))
+        return SubjectFollows.allCases.filter(follows.contains).map { follows in
+            guard let followed = followed(by: clip, at: time, follows: follows) else { return "s -\n" }
+            let written = SubjectMaskStore.shared.stamp(of: followed.media.url, frame: followed.frame) ?? 0
+            return "s \(followed.media.url.path) \(followed.frame) \(String(format: "%.6f", written))\n"
+        }.joined()
     }
 }

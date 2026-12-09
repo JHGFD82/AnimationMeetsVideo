@@ -32,7 +32,7 @@ it mixes its alpha in.
 | Ellipse Mask | color | Keeps inside (or outside) an ellipse. Controls: Center, Size, Feather, Angle, Keep. |
 | Corner Mask | color | Keeps inside (or outside) four corners, a garbage matte. Controls: Top Left, Top Right, Bottom Right, Bottom Left, Feather, Keep. |
 | Path Mask | Swift | Keeps inside (or outside) a closed path drawn with the pen. Controls: Path, Feather, Expand, Keep. Adding it picks the pen. |
-| Subject Mask | Swift | Keeps the subject (or the rest) of the clip's footage, or on an adjustment clip of the top footage it reaches; cuts nothing until its mattes are made. Clicks in the viewer fix it. Controls: Fix Point, Path (adds to the subject), Feather, Expand, Keep. |
+| Subject Mask | Swift | Keeps the subject (or the rest) of the clip's footage, or on an adjustment clip of the top footage it reaches; cuts nothing until its mattes are made. Clicks in the viewer fix it. Controls: Follows (on an adjustment clip, which footage reached: Top, Second, Third, Bottom), Fix Point, Path (adds to the subject), Feather, Expand, Keep. |
 | Gradient Mask | color | Fades the picture out from Start to End, linearly or as a circle. Controls: Shape, Start, End, Keep. |
 | Alpha Tools | color | Invert Alpha, Alpha from Luma, Make Opaque, Premultiply, Unpremultiply, Show Alpha. |
 

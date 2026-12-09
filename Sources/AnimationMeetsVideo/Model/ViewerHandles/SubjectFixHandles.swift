@@ -76,13 +76,17 @@ struct SubjectFixHandles: ViewerHandleSet {
     }
 
     private func fix(at point: CGPoint, kind: SubjectEdit.Kind, movingFixPointTo fixPoint: CGPoint?, _ context: HandleContext) -> HandleEdit? {
-        guard let timeline = project.timeline(id: timelineID) else { return nil }
+        guard let timeline = project.timeline(id: timelineID),
+              let effect = context.clip.effects.first(where: { $0.id == effectID })
+        else { return nil }
         let time = context.clip.timelineTime(forShownSourceTime: context.sourceTime, frame: timeline.frameDuration)
+        let follows = effect.subjectFollows
         let aimed = kind.isBrush
             ? SubjectFixAiming.stroke(
-                through: [point], radius: SubjectBrush.size / 2, of: context.clip, in: timelineID, at: time, project: project, kind: kind
+                through: [point], radius: SubjectBrush.size / 2, of: context.clip, in: timelineID, at: time, project: project, kind: kind,
+                follows: follows
             )
-            : SubjectFixAiming.target(at: point, of: context.clip, in: timelineID, at: time, project: project, kind: kind)
+            : SubjectFixAiming.target(at: point, of: context.clip, in: timelineID, at: time, project: project, kind: kind, follows: follows)
         guard let target = aimed else { return nil }
         let effectID = effectID
         return HandleEdit(change: { clip in
@@ -108,9 +112,9 @@ enum SubjectFixAiming {
     /// its matte at that frame is made, which says how large it is.
     static func target(
         at point: CGPoint, of clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject,
-        kind: SubjectEdit.Kind, store: SubjectMaskStore = .shared
+        kind: SubjectEdit.Kind, follows: SubjectFollows = .top, store: SubjectMaskStore = .shared
     ) -> SubjectFix? {
-        guard let aim = aim(of: clip, in: timelineID, at: time, project: project, store: store) else { return nil }
+        guard let aim = aim(of: clip, in: timelineID, at: time, project: project, follows: follows, store: store) else { return nil }
         let own = point.applying(aim.toFootage)
         guard (0...1).contains(own.x), (0...1).contains(own.y) else { return nil }
         return SubjectFix(assetID: aim.assetID, frame: aim.frame, x: own.x, y: own.y, kind: kind)
@@ -122,9 +126,11 @@ enum SubjectFixAiming {
     /// the stroke misses the footage.
     static func stroke(
         through points: [CGPoint], radius: Double, of clip: TimelineClip, in timelineID: UUID, at time: CMTime,
-        project: EditingProject, kind: SubjectEdit.Kind, store: SubjectMaskStore = .shared
+        project: EditingProject, kind: SubjectEdit.Kind, follows: SubjectFollows = .top, store: SubjectMaskStore = .shared
     ) -> SubjectFix? {
-        guard kind.isBrush, !points.isEmpty, let aim = aim(of: clip, in: timelineID, at: time, project: project, store: store) else {
+        guard kind.isBrush, !points.isEmpty,
+              let aim = aim(of: clip, in: timelineID, at: time, project: project, follows: follows, store: store)
+        else {
             return nil
         }
         let own = points.map { $0.applying(aim.toFootage) }
@@ -151,9 +157,11 @@ enum SubjectFixAiming {
         }
     }
 
-    /// The aim for a fix to `clip` at `time`, as `target` finds its footage.
+    /// The aim for a fix to `clip` at `time`, as `target` finds its
+    /// footage; an adjustment clip's is to the footage `follows` picks.
     static func aim(
-        of clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject, store: SubjectMaskStore = .shared
+        of clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject, follows: SubjectFollows = .top,
+        store: SubjectMaskStore = .shared
     ) -> Aim? {
         guard let timeline = project.timeline(id: timelineID) else { return nil }
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
@@ -176,7 +184,7 @@ enum SubjectFixAiming {
                 .concatenating(CGAffineTransform(scaleX: 1 / rect.width, y: 1 / rect.height))
             return Aim(assetID: assetID, frame: frame, toFootage: toFootage, aspect: Double(matte.width) / Double(matte.height))
         case .adjustment:
-            guard let reached = reachedFootage(below: clip, in: timeline, at: time, project: project),
+            guard let reached = reachedFootage(below: clip, in: timeline, at: time, project: project, follows: follows),
                   var aim = aim(of: reached, in: timelineID, at: time, project: project, store: store)
             else { return nil }
             aim.toFootage = whole.inverted().concatenating(aim.toFootage)
@@ -197,7 +205,9 @@ enum SubjectFixAiming {
         var frame: Int
     }
 
-    static func followed(by clip: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject) -> Followed? {
+    static func followed(
+        by clip: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject, follows: SubjectFollows = .top
+    ) -> Followed? {
         switch clip.source {
         case .media(let assetID):
             guard let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url else { return nil }
@@ -207,7 +217,7 @@ enum SubjectFixAiming {
             let frame = SubjectMaskStore.frame(at: sourceTime.seconds + asset.alignmentOffset.seconds, frameDuration: frameSeconds)
             return Followed(clip: clip, assetID: assetID, url: url.standardizedFileURL, frameSeconds: frameSeconds, frame: frame)
         case .adjustment:
-            return reachedFootage(below: clip, in: timeline, at: time, project: project)
+            return reachedFootage(below: clip, in: timeline, at: time, project: project, follows: follows)
                 .flatMap { followed(by: $0, in: timeline, at: time, project: project) }
         case .timeline, .graphic:
             return nil
@@ -246,15 +256,20 @@ enum SubjectFixAiming {
             after: index, effects: clip.effects, anchorPoint: clip.anchorPoint, at: sourceTime, center: center
         ) else { return nil }
         let point = own.applying(matrix)
+        let follows = clip.effects[index].subjectFollows
         if kind.isBrush {
-            return stroke(through: [point], radius: radius, of: clip, in: timelineID, at: time, project: project, kind: kind)
+            return stroke(through: [point], radius: radius, of: clip, in: timelineID, at: time, project: project, kind: kind, follows: follows)
         }
-        return target(at: point, of: clip, in: timelineID, at: time, project: project, kind: kind)
+        return target(at: point, of: clip, in: timelineID, at: time, project: project, kind: kind, follows: follows)
     }
 
-    /// The top clip of video footage an adjustment clip reaches at `time`.
-    static func reachedFootage(below adjustment: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject) -> TimelineClip? {
+    /// The clip of video footage an adjustment clip reaches at `time`
+    /// that `follows` picks, counted from the top.
+    static func reachedFootage(
+        below adjustment: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject, follows: SubjectFollows = .top
+    ) -> TimelineClip? {
         guard let index = timeline.layers.firstIndex(where: { $0.clips.contains { $0.id == adjustment.id } }) else { return nil }
+        var reached: [TimelineClip] = []
         for layer in timeline.layers[(index + 1)...] where layer.kind == .video {
             if let clip = layer.clips.first(where: { clip in
                 guard clip.enabled, clip.streams != .audio, time >= clip.startOffset, time < clip.endOffset,
@@ -262,10 +277,11 @@ enum SubjectFixAiming {
                 else { return false }
                 return project.mediaClip(id: id)?.kind == .video
             }) {
-                return clip
+                reached.append(clip)
+                if follows == .top { break }
             }
             if layer.id == adjustment.reach { break }
         }
-        return nil
+        return follows.pick(reached)
     }
 }

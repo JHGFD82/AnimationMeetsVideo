@@ -113,6 +113,41 @@ import Testing
         #expect(try await level(64, 60, of: composed) < 10)
     }
 
+    /// Over two shots, Follows picks whose subject it cuts to: the top's
+    /// by default, the second's when asked.
+    @Test func followsTheFootageItIsAskedTo() async throws {
+        var fixture = try DrawingFixture()
+        let first = try await fixture.addClip(luma: 200)
+        let second = try await fixture.addClip(luma: 200)
+        let firstURL = try url(of: first.clipID, in: fixture), secondURL = try url(of: second.clipID, in: fixture)
+        defer {
+            SubjectMaskStore.shared.remove(firstURL)
+            SubjectMaskStore.shared.remove(secondURL)
+            fixture.cleanUp()
+        }
+        #expect(first.layerID != second.layerID)
+        let layers = try #require(fixture.project.timeline(id: fixture.timelineID)?.layers.map(\.id))
+        let firstIsTop = (layers.firstIndex(of: first.layerID) ?? 0) < (layers.firstIndex(of: second.layerID) ?? 0)
+        let (topURL, lowerURL) = firstIsTop ? (firstURL, secondURL) : (secondURL, firstURL)
+        // The top's subject is the upper half, the lower's the left half.
+        try SubjectMaskStore.shared.write(matte { _, y in y < 36 }, of: topURL, frame: 24)
+        try SubjectMaskStore.shared.write(matte { x, _ in x < 64 }, of: lowerURL, frame: 24)
+        let added = fixture.project.addAdjustmentLayer(to: fixture.timelineID)
+        let adjustment = try #require(added)
+        for follows in [SubjectFollows.top, .second, .bottom] {
+            var mask = Effect(kind: .subjectMask)
+            mask.changeControl(.subjectFollows) { $0.choice = follows.rawValue }
+            fixture.project.editClip(adjustment.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+            let composed = try await fixture.build()
+            let upperRight = try await level(100, 10, of: composed), lowerLeft = try await level(20, 60, of: composed)
+            if follows == .top {
+                #expect(upperRight > 150 && lowerLeft < 10, "\(follows)")
+            } else {
+                #expect(upperRight < 10 && lowerLeft > 150, "\(follows)")
+            }
+        }
+    }
+
     /// What its Path encloses is the subject too, beside the matte's half.
     @Test func itsPathAddsToTheSubject() async throws {
         var fixture = try DrawingFixture()
