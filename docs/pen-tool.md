@@ -299,7 +299,8 @@ locked, refuses the pen's presses with the notices those give today.
   one it works on. It has a keyframe button like any control; its
   values aren't typed.
 - A Path Mask with no closed path draws nothing, and its row says
-  "Draw its path with the pen to cut the picture."
+  "Draw with the pen to cut." A row's words shorten to fit the control
+  column rather than widen it, whole in the tooltip.
 
 A mask's path is in the frame's pixels at its place in the stack, as
 the other masks' points are: a Transform below it in the list moves the
