@@ -72,6 +72,25 @@ import Testing
         #expect(abs(fix.x - 0.75) < 1e-9 && abs(fix.y - 0.25) < 1e-9)
     }
 
+    /// A hard frame's button goes to the timeline frame showing it, on a
+    /// clip played forward or reversed.
+    @Test func aFrameOfTheFileIsFoundOnTheTimeline() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128)
+        let timeline = try #require(fixture.project.timeline(id: fixture.timelineID))
+        for reversed in [false, true] {
+            if reversed { fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.time.speed = AnimatedValue(-100) } }
+            let clip = try #require(fixture.project.clipAndLayer(placed.clipID, in: fixture.timelineID)?.clip)
+            let followed = try #require(SubjectFixAiming.followed(by: clip, in: timeline, at: .zero, project: fixture.project))
+            for frame in [0, 7, 24, 47] {
+                let time = try #require(SubjectFixAiming.time(of: frame, in: followed, timeline: timeline, project: fixture.project))
+                let shown = SubjectFixAiming.followed(by: clip, in: timeline, at: time, project: fixture.project)
+                #expect(shown?.frame == frame, "frame \(frame), reversed \(reversed)")
+            }
+        }
+    }
+
     @Test func framesHoldingOneDrawingAreFixedTogether() {
         let held = [UInt8](repeating: 100, count: 64 * 36)
         var noisy = held

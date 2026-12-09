@@ -113,6 +113,25 @@ import Testing
         #expect(try await level(64, 60, of: composed) < 10)
     }
 
+    /// What its Path encloses is the subject too, beside the matte's half.
+    @Test func itsPathAddsToTheSubject() async throws {
+        var fixture = try DrawingFixture()
+        let box = FreePath(vertices: [
+            .init(CGPoint(x: 16, y: -16)), .init(CGPoint(x: 46, y: -16)), .init(CGPoint(x: 46, y: 14)), .init(CGPoint(x: 16, y: 14)),
+        ], closed: true)
+        let url = try await masked(&fixture) { $0.changeControl(.path) { $0.setPath(box, at: .zero) } }
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) > 240)
+        // Inside the path, right of the matte: x 80...110, y 20...50.
+        #expect(try await level(95, 36, of: composed) > 240)
+        #expect(try await level(120, 36, of: composed) < 10)
+        #expect(try await level(95, 60, of: composed) < 10)
+    }
+
     @Test func theRenderKeyChangesOnceTheMatteIsMade() async throws {
         var fixture = try DrawingFixture()
         let url = try await masked(&fixture, writesMatte: false)

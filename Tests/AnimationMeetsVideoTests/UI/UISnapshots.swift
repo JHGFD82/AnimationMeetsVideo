@@ -3172,8 +3172,15 @@ struct UISnapshots {
     /// the fix buttons are off.
     @Test func subjectMaskSection() throws {
         func section(_ status: String, working: Bool, canFix: Bool, fixes: Int, here: Int) -> SubjectMaskSection {
-            SubjectMaskSection(
-                status: status, isWorking: working, canFix: canFix, fixCount: fixes, fixesHere: here,
+            // The found one has frames worth a look: ten, eight listed.
+            let hard: [SubjectMaskSection.HardFrame] = !canFix ? [] : (0..<10).map { index in
+                let time = CMTime(value: Int64(49 + index), timescale: 24)
+                return SubjectMaskSection.HardFrame(
+                    time: time, timecode: SubjectMaskSection.short(time.timecode(frameRate: 24)), outcome: index == 3 ? .unsure : .repaired
+                )
+            }
+            return SubjectMaskSection(
+                status: status, isWorking: working, canFix: canFix, fixCount: fixes, fixesHere: here, hardFrames: hard,
                 onFix: { _ in }, onRemoveFixesHere: {}, onRemoveAllFixes: {}
             )
         }
@@ -3189,6 +3196,6 @@ struct UISnapshots {
         .padding(.vertical, 8)
         .background(Design.Surface.base.color)
         .preferredColorScheme(.dark)
-        try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 260))
+        try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 340))
     }
 }

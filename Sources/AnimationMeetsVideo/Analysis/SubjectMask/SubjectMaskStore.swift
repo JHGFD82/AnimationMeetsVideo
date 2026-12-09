@@ -28,6 +28,8 @@ final class SubjectMaskStore: Sendable {
         var order: [String] = []
         /// The frames each folder holds, read once.
         var frames: [String: Set<Int>] = [:]
+        /// Each folder's outcomes, read once (`outcomes(of:)`).
+        var outcomes: [String: [Int: String]] = [:]
         /// Bumped by every write, for whatever shows or keys mattes.
         var version = 0
     }
@@ -86,13 +88,14 @@ final class SubjectMaskStore: Sendable {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(Dictionary(uniqueKeysWithValues: outcomes.map { (String($0.key), $0.value) }))
         try data.write(to: folder.appending(path: "outcomes-\(place).json"), options: .atomic)
+        state.withLock { $0.outcomes[folder.path] = nil }
     }
 
     /// How each frame of `url` made so far came by its matte, by frame.
     func outcomes(of url: URL) -> [Int: String] {
-        guard let folder = folder(for: url),
-              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
-        else { return [:] }
+        guard let folder = folder(for: url) else { return [:] }
+        if let known = state.withLock({ $0.outcomes[folder.path] }) { return known }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         var outcomes: [Int: String] = [:]
         for name in names where name.hasPrefix("outcomes-") && name.hasSuffix(".json") {
             guard let data = try? Data(contentsOf: folder.appending(path: name)),
@@ -100,7 +103,9 @@ final class SubjectMaskStore: Sendable {
             else { continue }
             for (frame, outcome) in read { if let frame = Int(frame) { outcomes[frame] = outcome } }
         }
-        return outcomes
+        let found = outcomes
+        state.withLock { $0.outcomes[folder.path] = found }
+        return found
     }
 
     /// The frames of `url` that have mattes.
@@ -182,6 +187,7 @@ final class SubjectMaskStore: Sendable {
         try? FileManager.default.removeItem(at: folder)
         state.withLock { state in
             state.frames[folder.path] = nil
+            state.outcomes[folder.path] = nil
             for path in state.pictures.keys where path.hasPrefix(folder.path) { state.pictures[path] = nil }
             state.order.removeAll { $0.hasPrefix(folder.path) }
             state.version += 1

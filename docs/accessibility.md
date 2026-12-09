@@ -234,8 +234,9 @@ control with the keyboard keeps Space to press it.
 - **A Subject Mask's Fix Point** is an adjustable element like any
   point, with actions Remove Area, Add Area and (macOS 27) Add Object
   at Fix Point: the keys' way to a click on its footage. The effect's
-  section in the panel has the same as buttons (see
-  [subject-mask.md](subject-mask.md#click-to-fix)).
+  section in the panel has the same as buttons, and its hard frames as
+  buttons named "Go to" and the frame's timecode, with whether it was
+  repaired or is unsure (see [subject-mask.md](subject-mask.md#click-to-fix)).
 - **The chip** saying a Path or Path Mask waits for its path is read
   once as it appears; a refusal ("Select a clip to mask.") is read too.
 - **The tool picker** in the viewer's rail is labelled "Viewer Tool"

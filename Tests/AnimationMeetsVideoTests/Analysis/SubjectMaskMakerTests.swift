@@ -63,6 +63,11 @@ import Testing
         #expect(store.frames(of: stretch.url) == Set(0..<12))
         let matte = try #require(store.matte(of: stretch.url, frame: 5))
         #expect(matte.width == 128 && matte.height == 72)
+        // How each came by its matte, for the hard frames: Vision found
+        // nothing in any, so all are unsure.
+        let outcomes = store.outcomes(of: stretch.url)
+        #expect(Set(outcomes.keys) == Set(0..<12))
+        #expect(outcomes.values.allSatisfy { $0 == SubjectMasker.Outcome.unsure.rawValue })
     }
 
     @Test func makesWhatIsMissingAndThenIsSettled() async throws {

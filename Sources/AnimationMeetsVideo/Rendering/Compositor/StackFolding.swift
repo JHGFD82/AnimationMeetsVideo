@@ -273,7 +273,7 @@ enum StackFolding {
                 flush()
                 steps.append(.pathMask(mask))
             case .subjectMask:
-                guard let mask = SubjectMaskStep(effect, at: time) else { continue }
+                guard let mask = SubjectMaskStep(effect, at: time, center: center) else { continue }
                 flush()
                 steps.append(.subjectMask(mask))
             case .stroke:
@@ -375,9 +375,13 @@ struct SubjectMaskStep: Equatable, Sendable {
     var keepsOutside: Bool
     /// 0...1.
     var amount: Double
+    /// Its Path, closed: what it encloses is the subject too, in the
+    /// frame's pixels at the effect's place, as a Path Mask's is. Grown
+    /// and feathered with the rest, not on its own.
+    var adds: PathMaskStep?
 
     /// Nil when it cuts nothing: mixed in at 0%.
-    init?(_ effect: Effect, at time: CMTime) {
+    init?(_ effect: Effect, at time: CMTime, center: CGPoint) {
         func single(_ kind: ControlKind) -> Double {
             guard let control = effect.control(kind), control.enabled else { return kind.defaultValues.first ?? 0 }
             return kind.clamped(control.values(at: time).first ?? 0)
@@ -390,6 +394,11 @@ struct SubjectMaskStep: Equatable, Sendable {
         expand = single(.maskExpand)
         feather = max(0, single(.maskFeather))
         keepsOutside = effect.choice(.maskKeep, as: MaskKeep.self) == .outside && effect.control(.maskKeep)?.enabled != false
+        if var path = PathMaskStep(effect, at: time, center: center), path.path.encloses {
+            path.expand = 0
+            path.feather = 0
+            adds = path
+        }
     }
 
     init(expand: Double = 0, feather: Double = 0, keepsOutside: Bool = false, amount: Double = 1) {
@@ -402,6 +411,6 @@ struct SubjectMaskStep: Equatable, Sendable {
     /// What it cuts, in words, for a render's key.
     var keyText: String {
         func n(_ value: Double) -> String { String(format: "%.5f", value) }
-        return "u \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount))"
+        return "u \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount))" + (adds.map { " + " + $0.keyText } ?? "")
     }
 }
