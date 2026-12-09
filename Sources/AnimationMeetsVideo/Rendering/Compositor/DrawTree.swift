@@ -101,6 +101,8 @@ struct MediaDraw: @unchecked Sendable {
     /// Orients the track's frames and fits them into the frame of the
     /// timeline the clip is in (pixels, origin top left).
     var base: CGAffineTransform
+    /// The clip's file as the project names it, even when it is read
+    /// through another (`MediaFile`): what is kept for it is kept by this.
     var url: URL
     /// The file time drawn at `segmentStart`.
     var sourceStart: CMTime

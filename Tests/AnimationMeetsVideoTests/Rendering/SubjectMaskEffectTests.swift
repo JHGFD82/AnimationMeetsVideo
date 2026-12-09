@@ -132,6 +132,31 @@ import Testing
         #expect(try await level(95, 60, of: composed) < 10)
     }
 
+    /// A Matroska file is read through its reference movie, but its
+    /// mattes are kept by the file's own path, as the maker keeps them.
+    @Test func cutsMatroskaFootageByItsOwnFile() async throws {
+        var fixture = try DrawingFixture()
+        let mkv = fixture.directory.appending(path: "footage.mkv")
+        let source = try await MatroskaFixture.write(to: mkv, options: .init())
+        try? FileManager.default.removeItem(at: source.movie)
+        let media = try await MediaImporter.importClip(at: mkv, packageURL: nil)
+        let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
+        let placed = try #require(imported)
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        let url = try url(of: placed.clipID, in: fixture)
+        #expect(MediaFile.readableURL(for: url) != url)
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            if let movie = MatroskaMedia.referenceMovie(for: url) { try? FileManager.default.removeItem(at: movie) }
+            fixture.cleanUp()
+        }
+        // Its white frame, frame 25 at 25 fps, at one second.
+        try SubjectMaskStore.shared.write(matte { x, _ in x < 64 }, of: url, frame: MatroskaFixture.flashFrame)
+        let composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) > 240)
+        #expect(try await level(100, 36, of: composed) < 10)
+    }
+
     @Test func theRenderKeyChangesOnceTheMatteIsMade() async throws {
         var fixture = try DrawingFixture()
         let url = try await masked(&fixture, writesMatte: false)
