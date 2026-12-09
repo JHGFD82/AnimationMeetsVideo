@@ -1,8 +1,9 @@
 # Subject Mask
 
-Status: **step 1 built** (the engine, with no effect or UI using it yet);
-the rest is planned. Cutting a drawn character out of its background
-without drawing a [Path Mask](pen-tool.md) by hand.
+Status: **steps 1–3 built** (the engine, mattes kept by source frame,
+and the effect); steps 4 and 5 are planned. Cutting a drawn character
+out of its background without drawing a [Path Mask](pen-tool.md) by
+hand.
 
 ## Why
 
@@ -68,9 +69,49 @@ night, an action shot and black hair on a dark arena. Known faults:
   opened; one of a tenth or more leaves no frame trusted, so every frame
   is `unsure` and keeps it filled.
 
+## The effect
+
+Subject Mask is in Keying & Masks, with Feather, Expand, Keep and
+Amount as Path Mask has. On a clip it cuts to the subject of the clip's
+own footage; on an adjustment clip, to that of the top clip of footage
+it reaches at each moment (`SubjectMaskFollowing`), so an adjustment
+layer over a character's shot cuts the layers it reaches as its Path
+Masks did. Its place in the stack counts: the matte is moved by the
+moves above it, as the footage is, and on an adjustment clip by the
+followed clip's own moves too.
+
+### Mattes by source frame
+
+`SubjectMaskStore` keeps a PNG per frame of the file, in the user's
+Caches folder (`AnimationMeetsVideo/SubjectMasks/`) rather than the
+package: they can be made again, and footage is often shared by
+projects. A file's folder is named from its path, size, date and the
+engine's version, so a replaced file, or a changed engine, makes new
+ones. A frame is numbered as the compositor counts the file's frames
+(as Frame Blend does), so a matte follows its clip through any speed,
+reversed, trimmed or placed twice.
+
+`SubjectMaskMaker`, beside the viewer copies in the `RenderScheduler`,
+makes them in the background a scene at a time, since the subject's
+colors are learned across a scene: the scenes each clip with the effect
+plays, and those of each clip an adjustment with it reaches; a scene
+over a minute only round the part played. It reads a scene's frame
+times without decoding them, then hands the engine each frame as it is
+decoded, twice (survey, then matte), on `SampleReading`'s queue, so no
+scene is held in memory. Nothing new starts while playing.
+
+Until a frame's matte is made, the effect cuts nothing. Each frame's
+render key says which matte it cuts with and whether it is made, so a
+background render drawn before is drawn again; background renders wait
+until all are made, the viewer is built again as each scene is, and an
+export makes those missing first, after the viewer copies.
+
 ### Testing
 
 `SubjectMaskerTests` draws its own shots and stands in for Vision.
+`SubjectMaskEffectTests` cuts with mattes written straight to the
+store; `SubjectMaskMakerTests` checks what is wanted, and makes a real
+movie's mattes.
 `SubjectMaskBenchmark` runs real frames from a folder, which the footage's
 rights keep out of the repository:
 `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc -enable-testing --filter SubjectMaskBenchmark`.
@@ -79,14 +120,12 @@ The folder's layout is in the suite's comment.
 ## Building it
 
 1. **The engine** (done).
-2. **Mattes by source frame**: made in the background for the scenes that
-   use the effect, kept in the package's `Cache/`, since they can be made
-   again. Keyed by the footage's frame, a matte follows a clip through any
-   speed, reversed or used twice.
-3. **The effect**, in Keying & Masks, on a clip or an adjustment clip
-   (which picks the layer it follows): Keep, Expand, Feather, Snap to Ink,
-   View. Playback and export only read mattes; an export waits for those
-   missing.
+2. **Mattes by source frame** (done; see above). Kept in Caches, not the
+   package's `Cache/` as first planned, so projects share them.
+3. **The effect** (done), on a clip or an adjustment clip, which follows
+   the top footage it reaches. Not yet: picking which layer an adjustment
+   follows, Snap to Ink and a View control to show the matte, and showing
+   in the effect's panel how far the mattes are made.
 4. **Click to fix** in the viewer: a click removes the flat area under it,
    Option-click adds it, on every frame holding the same drawing. A fixed
    frame is trusted, and so repairs those round it. Fixes are the

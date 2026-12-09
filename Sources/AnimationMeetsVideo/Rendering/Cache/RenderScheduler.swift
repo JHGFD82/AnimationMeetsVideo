@@ -47,6 +47,9 @@ final class RenderScheduler {
     /// viewer, renders and export draw from (D14), in the same package.
     /// Renders wait until they are made.
     let viewerCopies = ViewerCopies()
+    /// The subject mattes Subject Mask effects cut with, made in the
+    /// background (docs/subject-mask.md). Renders wait until they are made.
+    let subjectMasks = SubjectMaskMaker()
 
     /// The package whose cache is used; nil stops rendering.
     var packageURL: URL? {
@@ -104,6 +107,7 @@ final class RenderScheduler {
     /// Takes the plan from the viewer's latest build of `project`.
     func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]) {
         viewerCopies.update(project: project)
+        subjectMasks.update(project: project)
         self.project = project
         self.timelineID = timelineID
         self.segments = segments
@@ -141,6 +145,7 @@ final class RenderScheduler {
     func setPlaying(_ playing: Bool) {
         isPlaying = playing
         viewerCopies.setPlaying(playing)
+        subjectMasks.setPlaying(playing)
         noteActivity()
     }
 
@@ -266,8 +271,9 @@ final class RenderScheduler {
                 return
             }
             // A render is drawn from the clips' copies, so it waits for
-            // them rather than draw from the originals and be drawn again.
-            guard isIdle, viewerCopies.isSettled else {
+            // them rather than draw from the originals and be drawn again;
+            // so too for subject mattes, without which nothing is cut.
+            guard isIdle, viewerCopies.isSettled, subjectMasks.isSettled else {
                 try? await Task.sleep(for: .milliseconds(250))
                 continue
             }

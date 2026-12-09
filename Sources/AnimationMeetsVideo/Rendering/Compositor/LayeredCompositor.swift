@@ -523,6 +523,9 @@ struct Drawing {
             switch step {
             case .blend(_, _, let against) where against == nil:
                 return nil
+            case .subjectMask:
+                // Its matte may be made while the clip is kept.
+                return nil
             case .look(let look):
                 if let package = look.kind.definition.package,
                    package.pictures.contains(where: { $0.source != .against }) { return nil }
@@ -676,7 +679,7 @@ struct Drawing {
             }
             var fade = 1.0
             var drawn = runStack(
-                Array(above), on: image, opacity: &fade, backdrop: output, clip: clip, frame: frameSize,
+                Array(above), on: image, at: moment, opacity: &fade, backdrop: output, clip: clip, frame: frameSize,
                 start: start, inOutput: inOutput, placed: placed
             )
             if fade != 1 {
@@ -695,7 +698,7 @@ struct Drawing {
         // The stack. Opacity waits until something needs the picture's own
         // alpha, so consecutive moves stay one transform.
         picture = runStack(
-            steps, on: picture, opacity: &opacity, backdrop: output, clip: clip, frame: frameSize,
+            steps, on: picture, at: time, opacity: &opacity, backdrop: output, clip: clip, frame: frameSize,
             start: start, inOutput: inOutput, placed: placed,
             earlier: { delay, effectID in
                 let copy = momentCopy(delay)
@@ -858,7 +861,7 @@ struct Drawing {
         let with = draw(adjustment.reached, frame: frameSize, over: passes ? .empty() : output, outer: outer)
         var opacity = 1.0
         var adjusted = runStack(
-            resolved.steps, on: with, opacity: &opacity, backdrop: with, clip: clip, frame: frameSize,
+            resolved.steps, on: with, at: time, opacity: &opacity, backdrop: with, clip: clip, frame: frameSize,
             start: start, inOutput: inOutput, placed: placed
         )
         if let transition {
@@ -905,6 +908,7 @@ struct Drawing {
     private func runStack(
         _ steps: [ResolvedStep],
         on initial: CIImage,
+        at time: CMTime,
         opacity: inout Double,
         backdrop: CIImage,
         clip: DrawClip,
@@ -924,6 +928,9 @@ struct Drawing {
         // The outline of the last shape drawn, other than text, for text on
         // a path to follow where the moves since have put it.
         var pathOutline: ShapeRendering.Edge?
+        // The moves so far, in output pixels, which a subject's matte takes
+        // as the footage does.
+        var moved = CGAffineTransform.identity
         // From the frame's pixels to output pixels, where the clip's own
         // frame is placed: where a shape added now is drawn from.
         let frameToOutput = start
@@ -950,6 +957,7 @@ struct Drawing {
                 for index in shapes.indices { shapes[index].transform = shapes[index].transform.concatenating(move) }
                 for index in edges.indices { edges[index].transform = edges[index].transform.concatenating(move) }
                 if let outline = pathOutline { pathOutline?.transform = outline.transform.concatenating(move) }
+                moved = moved.concatenating(move)
                 opacity *= factor
             case .shape(let folded):
                 // Over the picture as the steps above left it, opacity and
@@ -1076,6 +1084,14 @@ struct Drawing {
                 drawShapes()
                 edges = []
                 picture = cut(picture, by: mask, frameToOutput: frameToOutput, frame: frameSize)
+            case .subjectMask(let mask):
+                settleOpacity()
+                drawShapes()
+                edges = []
+                // Until its matte is made, nothing is cut.
+                guard let matte = subjectMatte(mask, of: clip, at: time, frame: frameSize, frameToOutput: frameToOutput, moved: moved, inOutput: inOutput, placed: placed)
+                else { continue }
+                picture = cut(picture, by: matte, mode: mask.keepsOutside ? .invertedLuma : .luma, amount: mask.amount, frame: frameSize)
             case .blend(let mode, let amount, let against):
                 settleOpacity()
                 drawShapes()
@@ -1139,6 +1155,46 @@ struct Drawing {
                 .cropped(to: canvas)
         }
         return cut(picture, by: matte, mode: mask.keepsOutside ? .invertedAlpha : .alpha, amount: mask.amount, frame: frameSize)
+    }
+
+    /// The matte a Subject Mask cuts with at `time`, in output pixels: the
+    /// subject of the footage `clip` follows, placed as that footage is,
+    /// grown or shrunk and feathered. Nil until it is made.
+    private func subjectMatte(
+        _ mask: SubjectMaskStep, of clip: DrawClip, at time: CMTime, frame frameSize: CGSize, frameToOutput: CGAffineTransform, moved: CGAffineTransform,
+        inOutput: (CGAffineTransform) -> CGAffineTransform, placed: (CGAffineTransform) -> CGAffineTransform
+    ) -> CIImage? {
+        guard let followed = SubjectMaskFollowing.followed(by: clip, at: time),
+              let picture = SubjectMaskStore.shared.matte(of: followed.media.url, frame: followed.frame)
+        else { return nil }
+        // The footage's own moves, when it is another clip's, reached by
+        // an adjustment: the adjustment's own are in `moved`, and both
+        // share the placement of the timeline they are in.
+        var footageMoves = CGAffineTransform.identity
+        if case .adjustment = clip.content {
+            for case .place(let matrix, _) in followed.clip.stack.resolve(atRoot: time).steps {
+                footageMoves = footageMoves.concatenating(inOutput(placed(matrix)))
+            }
+        }
+        var matte = CIImage(cgImage: picture, options: [.colorSpace: NSNull()]).transformed(
+            by: Self.flip(height: CGFloat(picture.height))
+                .concatenating(followed.media.base)
+                .concatenating(frameToOutput)
+                .concatenating(footageMoves)
+                .concatenating(moved)
+        )
+        let canvas = canvasRect(of: frameSize).union(matte.extent)
+        let grow = mask.expand * Double(scale.width)
+        if abs(grow) >= 0.5 {
+            matte = matte.composited(over: CIImage(color: .black).cropped(to: canvas.insetBy(dx: -abs(grow) - 2, dy: -abs(grow) - 2)))
+                .applyingFilter(grow > 0 ? "CIMorphologyMaximum" : "CIMorphologyMinimum", parameters: [kCIInputRadiusKey: abs(grow)])
+                .cropped(to: matte.extent.insetBy(dx: -max(grow, 0), dy: -max(grow, 0)))
+        }
+        if mask.feather > 0 {
+            // As Path Mask's: half covered at the edge.
+            matte = matte.clampedToExtent().applyingGaussianBlur(sigma: mask.feather * Double(scale.width) / 4).cropped(to: matte.extent)
+        }
+        return matte
     }
 
     /// `picture` shown only where `matte` says: its alpha or its brightness,

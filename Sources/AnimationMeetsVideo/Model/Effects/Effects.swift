@@ -634,6 +634,12 @@ struct Effect: Identifiable, Equatable, Sendable {
             guard let amount = control(.amount) else { return false }
             return amount.enabled && !amount.number.isAnimated && amount.number.value.values.first == 0
         }
+        if kind == .subjectMask {
+            // At 0% nothing is cut. Without a matte made yet, nothing is
+            // either, but that is a moment's state, not the effect's.
+            guard let amount = control(.amount) else { return false }
+            return amount.enabled && !amount.number.isAnimated && amount.number.value.values.first == 0
+        }
         if kind == .matte {
             // Without a picture to cut with, or at 0%, nothing changes.
             guard input != nil else { return true }

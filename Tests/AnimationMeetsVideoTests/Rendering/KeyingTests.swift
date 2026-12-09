@@ -100,11 +100,12 @@ private struct Picture {
         let keying = EffectKind.all.filter { $0.category == .keying }.map(\.rawValue)
         #expect(keying == [
             "chromaKey", "lumaKey", "differenceKey", "spillSuppressor", "matteChoker",
-            "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "gradientMask", "alphaTools",
+            "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools",
         ])
-        // Path Mask is Swift's: a path is a drawing, not numbers a kernel takes.
-        #expect(EffectKind.pathMask.definition.package == nil)
-        for id in keying where id != "pathMask" {
+        // Path Mask and Subject Mask are Swift's: a path is a drawing, and a
+        // subject's matte is made from the footage, not numbers a kernel takes.
+        #expect(EffectKind.pathMask.definition.package == nil && EffectKind.subjectMask.definition.package == nil)
+        for id in keying where id != "pathMask" && id != "subjectMask" {
             let package = try #require(try Self.kind(id).definition.package)
             #expect(PackageKernels.problem(for: package) == nil, "\(id)")
         }

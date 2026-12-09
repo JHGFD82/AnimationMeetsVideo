@@ -109,6 +109,8 @@ final class ViewerPipeline {
         case renderFinished, packageURLChanged, drawingOptionsChanged, offlineMediaChanged
         /// Viewer copies were made or let go (`ViewerCopies`).
         case viewerCopiesChanged
+        /// Subject mattes were made (`SubjectMaskMaker`).
+        case subjectMasksChanged
         case playbackStateChanged(isPlaying: Bool)
         /// Another timeline is shown, from `at`, or the viewer first appears.
         case timelineChanged(ViewerSource, at: CMTime)
@@ -261,6 +263,7 @@ final class ViewerPipeline {
             follow({ renderer.finishedCount }) { pipeline, _ in pipeline.send(.renderFinished) }
             follow({ renderer.packageURL }) { pipeline, _ in pipeline.send(.packageURLChanged) }
             follow({ renderer.viewerCopies.version }) { pipeline, _ in pipeline.send(.viewerCopiesChanged) }
+            follow({ renderer.subjectMasks.version }) { pipeline, _ in pipeline.send(.subjectMasksChanged) }
         }
         for (name, event) in [(Notification.Name.valueGestureDidBegin, Event.gestureBegan), (.valueGestureDidEnd, .gestureEnded)] {
             notificationTasks.append(Task { [weak self] in
@@ -373,9 +376,10 @@ final class ViewerPipeline {
             renderer?.noteActivity()
             if planStale, ready == nil { schedulePlan(after: .zero) }
             advance()
-        case .viewerCopiesChanged:
+        case .viewerCopiesChanged, .subjectMasksChanged:
             // Copies made or let go: the footage is drawn from them, or
             // from the files again, once built, as a render is taken up.
+            // Mattes made: frames cut with them have new render keys.
             parked.removeAll()
             if isPlaying {
                 rebuildsWhenPaused = true

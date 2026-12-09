@@ -70,6 +70,8 @@ enum ResolvedStep: Equatable, Sendable {
     case shape(ShapeStep)
     /// Cuts the picture to a path drawn with the pen (`PathMaskStep`).
     case pathMask(PathMaskStep)
+    /// Cuts the picture to the subject of its footage (`SubjectMaskStep`).
+    case subjectMask(SubjectMaskStep)
     /// Strokes the outline of the shapes above, their strokes included.
     case outlineStroke(ShapeStroke)
     /// One of the looks of docs/psychedelic-effects.md (`LookRenderer`).
@@ -270,6 +272,10 @@ enum StackFolding {
                 guard let mask = PathMaskStep(effect, at: time, center: center) else { continue }
                 flush()
                 steps.append(.pathMask(mask))
+            case .subjectMask:
+                guard let mask = SubjectMaskStep(effect, at: time) else { continue }
+                flush()
+                steps.append(.subjectMask(mask))
             case .stroke:
                 guard let style = ShapeStroke(effect, at: time) else { continue }
                 flush()
@@ -355,5 +361,47 @@ struct PathMaskStep: Equatable, Sendable {
         func n(_ value: Double) -> String { String(format: "%.5f", value) }
         return "q \(n(center.x)),\(n(center.y)) \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount)) "
             + path.values.map(n).joined(separator: ",")
+    }
+}
+
+/// A Subject Mask's settings at one moment. Which matte it cuts with is
+/// the compositor's to find, from the footage it follows then
+/// (`SubjectMaskFollowing`).
+struct SubjectMaskStep: Equatable, Sendable {
+    /// Pixels the subject is grown by; negative shrinks it.
+    var expand: Double
+    /// Pixels across which the edge goes from kept to cut, centered on it.
+    var feather: Double
+    var keepsOutside: Bool
+    /// 0...1.
+    var amount: Double
+
+    /// Nil when it cuts nothing: mixed in at 0%.
+    init?(_ effect: Effect, at time: CMTime) {
+        func single(_ kind: ControlKind) -> Double {
+            guard let control = effect.control(kind), control.enabled else { return kind.defaultValues.first ?? 0 }
+            return kind.clamped(control.values(at: time).first ?? 0)
+        }
+        amount = 1
+        if let control = effect.control(.amount), control.enabled, let percent = control.values(at: time).first {
+            amount = (percent / 100).clamped(between: 0, and: 1)
+        }
+        guard amount > 0 else { return nil }
+        expand = single(.maskExpand)
+        feather = max(0, single(.maskFeather))
+        keepsOutside = effect.choice(.maskKeep, as: MaskKeep.self) == .outside && effect.control(.maskKeep)?.enabled != false
+    }
+
+    init(expand: Double = 0, feather: Double = 0, keepsOutside: Bool = false, amount: Double = 1) {
+        self.expand = expand
+        self.feather = feather
+        self.keepsOutside = keepsOutside
+        self.amount = amount
+    }
+
+    /// What it cuts, in words, for a render's key.
+    var keyText: String {
+        func n(_ value: Double) -> String { String(format: "%.5f", value) }
+        return "u \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount))"
     }
 }

@@ -59,8 +59,9 @@ import Testing
     @Test func whatIsWorkedOutAgreesWithTheDefinitions() {
         for kind in registry.effects.map(\.kind) {
             let definition = kind.definition
-            // Path Mask is in Keying & Masks but Swift's own step.
-            #expect(kind.isLook == (EffectPackageStore.categories.contains(definition.category) && kind != .pathMask), "\(kind.rawValue)")
+            // Path Mask and Subject Mask are in Keying & Masks but Swift's own steps.
+            let swiftOwn = kind == .pathMask || kind == .subjectMask
+            #expect(kind.isLook == (EffectPackageStore.categories.contains(definition.category) && !swiftOwn), "\(kind.rawValue)")
             #expect(kind.drawsShape == (kind.isShape && kind != .stroke && kind != .textAnimator && kind != .textBehavior), "\(kind.rawValue)")
             for control in kind.controlKinds where control.effectKind == kind {
                 let neutral = switch kind {
