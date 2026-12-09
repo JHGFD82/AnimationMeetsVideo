@@ -52,6 +52,17 @@ extension Effect {
         guard control(.subjectFollows)?.enabled != false else { return .top }
         return choice(.subjectFollows, as: SubjectFollows.self) ?? .top
     }
+
+    /// Whether a Subject Mask's mattes snap to ink outlines.
+    var snapsToInk: Bool {
+        control(.subjectSnap)?.enabled == false || choice(.subjectSnap, as: SubjectSnap.self) != .off
+    }
+
+    /// What a Subject Mask shows.
+    var subjectView: SubjectMaskView {
+        guard control(.subjectView)?.enabled != false else { return .result }
+        return choice(.subjectView, as: SubjectMaskView.self) ?? .result
+    }
 }
 
 extension EditingProject {

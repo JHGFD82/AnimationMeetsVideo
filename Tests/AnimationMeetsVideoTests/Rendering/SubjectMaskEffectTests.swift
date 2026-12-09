@@ -31,9 +31,9 @@ import Testing
     /// A white clip with a Subject Mask set by `change`, its matte at
     /// one second (frame 24 at 24 fps) the left half, or none.
     private func masked(
-        _ fixture: inout DrawingFixture, writesMatte: Bool = true, _ change: (inout Effect) -> Void = { _ in }
+        _ fixture: inout DrawingFixture, luma: UInt8 = 255, writesMatte: Bool = true, _ change: (inout Effect) -> Void = { _ in }
     ) async throws -> URL {
-        let clip = try await fixture.addClip(luma: 255)
+        let clip = try await fixture.addClip(luma: luma)
         var mask = Effect(kind: .subjectMask)
         change(&mask)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [mask] }
@@ -146,6 +146,36 @@ import Testing
                 #expect(upperRight < 10 && lowerLeft > 150, "\(follows)")
             }
         }
+    }
+
+    /// View shows the matte itself: white kept, black cut, whatever the
+    /// footage; or the footage uncut, tinted where it would be cut.
+    @Test func viewShowsTheMatte() async throws {
+        var fixture = try DrawingFixture()
+        let url = try await masked(&fixture, luma: 128) { $0.changeControl(.subjectView) { $0.choice = SubjectMaskView.matte.rawValue } }
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        var composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) > 240)
+        #expect(try await level(100, 36, of: composed) < 10)
+
+        let clipID = try #require(fixture.project.timeline(id: fixture.timelineID)?.layers.first?.clips.first?.id)
+        func view(_ view: SubjectMaskView) {
+            fixture.project.editClip(clipID, in: fixture.timelineID) { clip in
+                clip.effects[0].changeControl(.subjectView) { $0.choice = view.rawValue }
+            }
+        }
+        // The footage's own gray, as the cut shows it.
+        view(.result)
+        composed = try await fixture.build()
+        let footage = try await level(20, 36, of: composed)
+        view(.overlay)
+        composed = try await fixture.build()
+        let kept = try await level(20, 36, of: composed), tinted = try await level(100, 36, of: composed)
+        #expect(abs(kept - footage) < 4, "kept \(kept), footage \(footage)")
+        #expect(tinted > 10 && abs(tinted - kept) > 12, "tinted \(tinted)")
     }
 
     /// What its Path encloses is the subject too, beside the matte's half.

@@ -475,3 +475,5 @@ extension LoopSide: ControlChoice {}
 extension KeyCurve: ControlChoice {}
 extension MaskKeep: ControlChoice {}
 extension SubjectFollows: ControlChoice {}
+extension SubjectMaskView: ControlChoice {}
+extension SubjectSnap: ControlChoice {}

@@ -1091,7 +1091,12 @@ struct Drawing {
                 // Until its matte is made, nothing is cut.
                 guard let matte = subjectMatte(mask, of: clip, at: time, frame: frameSize, frameToOutput: frameToOutput, moved: moved, inOutput: inOutput, placed: placed)
                 else { continue }
-                picture = cut(picture, by: matte, mode: mask.keepsOutside ? .invertedLuma : .luma, amount: mask.amount, frame: frameSize)
+                switch mask.view {
+                case .result:
+                    picture = cut(picture, by: matte, mode: mask.keepsOutside ? .invertedLuma : .luma, amount: mask.amount, frame: frameSize)
+                case .matte, .overlay:
+                    picture = showing(matte, of: mask, over: picture, frame: frameSize)
+                }
             case .blend(let mode, let amount, let against):
                 settleOpacity()
                 drawShapes()
@@ -1206,6 +1211,22 @@ struct Drawing {
             matte = matte.clampedToExtent().applyingGaussianBlur(sigma: mask.feather * Double(scale.width) / 4).cropped(to: matte.extent)
         }
         return matte
+    }
+
+    /// A Subject Mask's matte to judge it by: white where it keeps, black
+    /// where it cuts, over the whole frame; or `picture` uncut, tinted
+    /// red where it would be cut.
+    private func showing(_ matte: CIImage, of mask: SubjectMaskStep, over picture: CIImage, frame frameSize: CGSize) -> CIImage {
+        let canvas = canvasRect(of: frameSize)
+        var kept = matte.composited(over: CIImage(color: .black).cropped(to: canvas)).cropped(to: canvas)
+        if mask.keepsOutside { kept = kept.applyingFilter("CIColorInvert") }
+        guard mask.view == .overlay else { return kept }
+        let tint = CIImage(color: CIColor(red: 1, green: 0.15, blue: 0.1, alpha: 0.55)).cropped(to: canvas)
+        let where_ = kept.applyingFilter("CIColorInvert")
+        let tinted = tint.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: where_,
+        ])
+        return tinted.composited(over: picture)
     }
 
     /// `picture` shown only where `matte` says: its alpha or its brightness,

@@ -94,6 +94,32 @@ enum SubjectFollows: String, CaseIterable, Sendable {
     }
 }
 
+/// What a Subject Mask shows: its cut, or the matte it cuts with, to
+/// judge it by.
+enum SubjectMaskView: String, CaseIterable, Sendable {
+    case result, matte, overlay
+
+    var name: String {
+        switch self {
+        case .result: "Result"
+        case .matte: "Matte"
+        case .overlay: "Matte Over Picture"
+        }
+    }
+}
+
+/// Whether a Subject Mask's edges snap to the footage's ink outlines.
+enum SubjectSnap: String, CaseIterable, Sendable {
+    case on, off
+
+    var name: String {
+        switch self {
+        case .on: "On"
+        case .off: "Off"
+        }
+    }
+}
+
 /// Which side of a mask's path a Path Mask keeps.
 enum MaskKeep: String, CaseIterable, Sendable {
     case inside, outside

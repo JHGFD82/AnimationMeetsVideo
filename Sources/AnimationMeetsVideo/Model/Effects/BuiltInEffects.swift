@@ -176,6 +176,8 @@ extension ControlKind {
     /// Subject Mask: where Remove Area and Add Area act from the keys.
     static let subjectFixPoint = ControlKind(builtIn: "subjectFixPoint")
     static let subjectFollows = ControlKind(builtIn: "subjectFollows")
+    static let subjectView = ControlKind(builtIn: "subjectView")
+    static let subjectSnap = ControlKind(builtIn: "subjectSnap")
     // Text
     static let fontSize = ControlKind(builtIn: "fontSize")
     static let leading = ControlKind(builtIn: "leading")
@@ -440,7 +442,7 @@ enum BuiltInEffects {
         // on an adjustment clip, the top clip of footage it reaches.
         EffectDefinition(
             .subjectMask, "Subject Mask", .keying, "person.crop.rectangle",
-            controls: [.subjectFollows, .subjectFixPoint, .path, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
+            controls: [.subjectView, .subjectFollows, .subjectFixPoint, .path, .subjectSnap, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
         ),
         // Its outline is its glyphs, so it fills, strokes and stays sharp
         // as the other shapes do.
@@ -628,6 +630,8 @@ enum BuiltInEffects {
         // with the pen, adds what it encloses to the subject.
         BuiltInEffects.point(.subjectFixPoint, "Fix Point", .subjectMask, defaults: [0, 0]),
         ControlDefinition(.subjectFollows, "Follows", .subjectMask, choice: SubjectFollows.top),
+        ControlDefinition(.subjectView, "View", .subjectMask, choice: SubjectMaskView.result),
+        ControlDefinition(.subjectSnap, "Snap to Ink", .subjectMask, choice: SubjectSnap.on),
         // Text
         // Character
         ControlDefinition(.fontSize, "Size", .text, defaults: [120], unit: " px", range: 1...10_000),

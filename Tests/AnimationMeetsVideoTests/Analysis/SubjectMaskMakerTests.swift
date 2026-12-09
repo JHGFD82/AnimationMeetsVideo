@@ -70,6 +70,41 @@ import Testing
         #expect(outcomes.values.allSatisfy { $0 == SubjectMasker.Outcome.unsure.rawValue })
     }
 
+    /// Snap to Ink off makes its footage again without ink, under another
+    /// name; one mask without it is enough, so two can't take turns.
+    @Test func snapToInkOffIsMadeWithoutInk() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let clip = try await fixture.addClip(luma: 128, frames: 6)
+        var off = Effect(kind: .subjectMask)
+        off.changeControl(.subjectSnap) { $0.choice = SubjectSnap.off.rawValue }
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        let inked = try #require(SubjectMaskMaker.stretches(in: fixture.project).first)
+        #expect(inked.usesInk)
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask), off] }
+        let stretches = SubjectMaskMaker.stretches(in: fixture.project)
+        #expect(stretches.count == 1)
+        let inkless = try #require(stretches.first)
+        #expect(!inkless.usesInk)
+        #expect(inkless.place == inked.place && inkless.name != inked.name)
+    }
+
+    /// Without ink, only steps in brightness are lines.
+    @Test func linesWithoutInkAreOnlySteps() {
+        // A dark line across a flat field.
+        var pixels = [UInt8](repeating: 200, count: 64 * 36 * 4)
+        for x in 0..<64 {
+            for c in 0..<3 { pixels[(18 * 64 + x) * 4 + c] = 20 }
+        }
+        let picture = SubjectPicture(width: 64, height: 36, pixels: pixels)
+        let inked = InkSnap.lines(of: picture), plain = InkSnap.lines(of: picture, usesInk: false)
+        #expect(inked.ink.contains { $0 > 0 })
+        #expect(plain.ink.allSatisfy { $0 == 0 })
+        // The line's edge still bars; the flat field doesn't.
+        #expect(plain.barrier[17 * 64 + 30] > 100)
+        #expect(plain.barrier[5 * 64 + 30] == 0)
+    }
+
     @Test func makesWhatIsMissingAndThenIsSettled() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }

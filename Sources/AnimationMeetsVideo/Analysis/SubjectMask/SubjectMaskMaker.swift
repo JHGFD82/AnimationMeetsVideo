@@ -37,17 +37,22 @@ final class SubjectMaskMaker {
         /// The person's fixes to its frames (`SubjectFix`), which it is
         /// made again for when they change.
         var fixes: [SubjectFix] = []
+        /// Whether its outlines are ink (Snap to Ink), off when any
+        /// Subject Mask on its footage says so.
+        var usesInk = true
 
         /// Which stretch of the file it is, whatever its fixes.
         var place: String {
             "\(range.start.value)_\(range.start.timescale)_\(range.end.value)_\(range.end.timescale)_\(frameSeconds)"
         }
 
-        /// What the store knows it by, made: its place and its fixes.
+        /// What the store knows it by, made: its place, whether it snaps
+        /// to ink, and its fixes.
         var name: String {
-            guard !fixes.isEmpty else { return place }
+            let made = usesInk ? place : "\(place)_noink"
+            guard !fixes.isEmpty else { return made }
             let digest = SHA256.hash(data: Data(SubjectFix.text(fixes).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-            return "\(place)_\(digest)"
+            return "\(made)_\(digest)"
         }
 
         /// The file's frames it holds, as mattes are numbered.
@@ -279,10 +284,40 @@ final class SubjectMaskMaker {
         var seen: Set<Stretch> = []
         let fixes = project.subjectFixes
         let margin = CMTime(seconds: margin, preferredTimescale: 600)
-        func uses(_ clip: TimelineClip) -> Bool {
-            clip.effects.contains { $0.kind == .subjectMask && $0.enabled }
+        func masks(_ clip: TimelineClip) -> [Effect] {
+            clip.effects.filter { $0.kind == .subjectMask && $0.enabled }
         }
+        // Each clip of footage cut to, with whether a mask on it snaps to
+        // ink; then, footage any mask takes without ink is made without.
+        var reached: [(timeline: Timeline, clip: TimelineClip, usesInk: Bool)] = []
         for timeline in project.timelines {
+            // Layers top first: an adjustment reaches the video layers
+            // below it, down to its reach.
+            for (index, layer) in timeline.layers.enumerated() where layer.kind == .video {
+                for clip in layer.clips {
+                    let on = masks(clip)
+                    guard !on.isEmpty else { continue }
+                    let usesInk = on.allSatisfy(\.snapsToInk)
+                    guard clip.source == .adjustment else {
+                        reached.append((timeline, clip, usesInk))
+                        continue
+                    }
+                    let span = CMTimeRange(start: clip.startOffset, end: clip.endOffset)
+                    for below in timeline.layers[(index + 1)...] where below.kind == .video {
+                        for footage in below.clips where !footage.source.isAdjustmentSource {
+                            let range = CMTimeRange(start: footage.startOffset, end: footage.endOffset)
+                            if range.intersection(span).duration > .zero { reached.append((timeline, footage, usesInk)) }
+                        }
+                        if below.id == clip.reach { break }
+                    }
+                }
+            }
+        }
+        var inkless: Set<UUID> = []
+        for entry in reached where !entry.usesInk {
+            if case .media(let assetID) = entry.clip.source { inkless.insert(assetID) }
+        }
+        for (timeline, clip, _) in reached {
             func add(_ clip: TimelineClip) {
                 guard clip.streams != .audio, case .media(let assetID) = clip.source,
                       let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url
@@ -312,27 +347,11 @@ final class SubjectMaskMaker {
                     )
                     let frames = stretch.frames
                     stretch.fixes = (fixes[assetID] ?? []).filter { frames.contains($0.frame) }
+                    stretch.usesInk = !inkless.contains(assetID)
                     if seen.insert(stretch).inserted { found.append(stretch) }
                 }
             }
-            // Layers top first: an adjustment reaches the video layers
-            // below it, down to its reach.
-            for (index, layer) in timeline.layers.enumerated() where layer.kind == .video {
-                for clip in layer.clips where uses(clip) {
-                    guard clip.source == .adjustment else {
-                        add(clip)
-                        continue
-                    }
-                    let span = CMTimeRange(start: clip.startOffset, end: clip.endOffset)
-                    for below in timeline.layers[(index + 1)...] where below.kind == .video {
-                        for reached in below.clips where !reached.source.isAdjustmentSource {
-                            let range = CMTimeRange(start: reached.startOffset, end: reached.endOffset)
-                            if range.intersection(span).duration > .zero { add(reached) }
-                        }
-                        if below.id == clip.reach { break }
-                    }
-                }
-            }
+            add(clip)
         }
         return found
     }
@@ -381,7 +400,7 @@ final class SubjectMaskMaker {
                 lookedAt += 1
                 progress(0.5 * Double(lookedAt) / Double(max(1, numbers.count)))
                 return picture
-            }, edits: edits)
+            }, edits: edits, usesInk: stretch.usesInk)
             // Settled a frame at a time, then steadied a drawing at a time
             // (`SubjectSteadying`), so a drawing's mattes are kept once
             // its last frame is read.
@@ -434,7 +453,7 @@ final class SubjectMaskMaker {
                 guard let frameEdits = edits[index], let matte = store.values(of: stretch.url, frame: numbers[index]),
                       matte.width == picture.width, matte.height == picture.height
                 else { continue }
-                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture))
+                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture, usesInk: stretch.usesInk))
                 try store.write(SubjectFixing.applying(labels, to: matte), of: stretch.url, frame: numbers[index])
             }
         }

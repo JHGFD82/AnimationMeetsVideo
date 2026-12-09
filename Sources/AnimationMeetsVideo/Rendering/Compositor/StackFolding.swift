@@ -381,6 +381,8 @@ struct SubjectMaskStep: Equatable, Sendable {
     var adds: PathMaskStep?
     /// On an adjustment clip, which footage it reaches it follows.
     var follows: SubjectFollows = .top
+    /// Its cut, or the matte to judge it by.
+    var view: SubjectMaskView = .result
 
     /// Nil when it cuts nothing: mixed in at 0%.
     init?(_ effect: Effect, at time: CMTime, center: CGPoint) {
@@ -397,6 +399,7 @@ struct SubjectMaskStep: Equatable, Sendable {
         feather = max(0, single(.maskFeather))
         keepsOutside = effect.choice(.maskKeep, as: MaskKeep.self) == .outside && effect.control(.maskKeep)?.enabled != false
         follows = effect.subjectFollows
+        view = effect.subjectView
         if var path = PathMaskStep(effect, at: time, center: center), path.path.encloses {
             path.expand = 0
             path.feather = 0
@@ -415,6 +418,7 @@ struct SubjectMaskStep: Equatable, Sendable {
     var keyText: String {
         func n(_ value: Double) -> String { String(format: "%.5f", value) }
         return "u \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount))" + (follows == .top ? "" : " f\(follows.rawValue)")
+            + (view == .result ? "" : " v\(view.rawValue)")
             + (adds.map { " + " + $0.keyText } ?? "")
     }
 }

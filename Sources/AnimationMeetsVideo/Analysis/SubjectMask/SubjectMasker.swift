@@ -47,6 +47,8 @@ struct SubjectMasker: Sendable {
     private var surveys: [Survey] = []
     /// The shot's still background (`SubjectPlate`), from the survey.
     private var plate: SubjectPlate?
+    /// Off for footage without outlines (`InkSnap.lines`).
+    private let usesInk: Bool
     private(set) var agreements: [Double] = []
     private(set) var trustedFrames: [Int] = []
 
@@ -56,15 +58,17 @@ struct SubjectMasker: Sendable {
     init(
         frameCount: Int, picture: (Int) throws -> SubjectPicture,
         edits: [Int: [SubjectEdit]] = [:],
+        usesInk: Bool = true,
         detect: (SubjectPicture) -> SubjectMatte? = SubjectDetector.matte,
         segment: (SubjectPicture, CGPoint) -> SubjectMatte? = SubjectDetector.object
     ) rethrows {
+        self.usesInk = usesInk
         for index in 0..<frameCount {
             let picture = try picture(index)
             var found = detect(picture)
             var fixed: [UInt8]?
             if let frameEdits = edits[index], !frameEdits.isEmpty {
-                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture), segment: segment)
+                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture, usesInk: usesInk), segment: segment)
                 let empty = SubjectMatte(width: picture.width, height: picture.height, values: .init(repeating: 0, count: picture.width * picture.height))
                 found = SubjectFixing.applying(labels, to: found ?? empty)
                 fixed = labels
@@ -105,7 +109,7 @@ struct SubjectMasker: Sendable {
     /// The matte of frame `index`, whose picture is `picture`.
     func frame(_ index: Int, picture: SubjectPicture) -> Frame {
         let width = picture.width, height = picture.height
-        let lines = InkSnap.lines(of: picture)
+        let lines = InkSnap.lines(of: picture, usesInk: usesInk)
         let found = surveys[index].found
         let fixed = surveys[index].fixed
         // What the person settled stays settled, before and after the snap.

@@ -1,9 +1,9 @@
 # Subject Mask
 
-Status: **steps 1–7 built** (the engine, mattes kept by source frame,
+Status: **steps 1–8 built** (the engine, mattes kept by source frame,
 the effect, click to fix and the brush, hard frames, progress over the
-viewer, and choosing the footage followed), but for step 5's trial of a
-tracking network; step 8 is planned. Cutting a drawn character
+viewer, choosing the footage followed, and viewing the matte), but for
+step 5's trial of a tracking network. Cutting a drawn character
 out of its background without drawing a [Path Mask](pen-tool.md) by
 hand.
 
@@ -47,6 +47,10 @@ never holds more than one picture.
    subject.
 5. **Plate** (`SubjectPlate`). What the shot shows of a still background
    is taken out; see below.
+
+For footage without outlines, Snap to Ink off (below) takes the ink
+away: the watershed is over steps in brightness alone, and no outline
+goes with the subject, nor with an Option-click's area.
 
 Where the colors can't tell the two apart (a dark room at night), no frame
 is trusted, and each keeps Vision's mask, snapped (`unsure`). Lengths are
@@ -146,7 +150,19 @@ for an adjustment over more than one character's shot. Follows does
 nothing on a clip of footage. Being counted, not named, the choice
 holds as layers are added or reordered, as "top" did. So an adjustment
 layer over a character's shot cuts the layers it reaches as its Path
-Masks did. Its place in the stack counts: the matte is moved by the
+Masks did.
+
+**View** shows what it cuts with, to judge it by: Result, the cut;
+Matte, white where it keeps and black where it cuts, grown, feathered
+and kept inside or outside as set; Matte Over Picture, the footage
+uncut and tinted red where it would be cut. It renders and exports as
+shown, so set it back to Result when done. **Snap to Ink**, on by
+default, is for drawn footage; off, its footage's mattes are made
+again without ink (the stretch's name says so, as for fixes). Mattes
+are kept per file, so if any Subject Mask on a file has it off, the
+file is made without it, rather than two masks making it in turn.
+
+Its place in the stack counts: the matte is moved by the
 moves above it, as the footage is, and on an adjustment clip by the
 followed clip's own moves too.
 
@@ -326,5 +342,5 @@ plate takes it out, for 0.0007.
    counted from the top among the footage reached at each moment. Mattes
    are made for all the footage an adjustment reaches, whichever it
    follows.
-8. **View**: a control showing the matte itself, over the picture or
-   alone, and Snap to Ink off for footage without outlines.
+8. **View** (done; see above), with Snap to Ink off for footage without
+   outlines.

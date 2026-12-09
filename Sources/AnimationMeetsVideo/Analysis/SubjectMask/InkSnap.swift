@@ -20,7 +20,10 @@ enum InkSnap {
         var barrier: [UInt8]
     }
 
-    static func lines(of picture: SubjectPicture) -> Lines {
+    /// With `usesInk` off, for footage without outlines, there is no ink:
+    /// only steps in brightness bar the watershed, and no outline is taken
+    /// with the subject.
+    static func lines(of picture: SubjectPicture, usesInk: Bool = true) -> Lines {
         let width = picture.width, height = picture.height
         var luma = [UInt8](repeating: 0, count: width * height)
         picture.pixels.withUnsafeBufferPointer { pixels in
@@ -31,6 +34,11 @@ enum InkSnap {
                 }
             }
         }
+        let high = PlaneFilter.highest(luma, width: width, height: height, reach: 1)
+        let low = PlaneFilter.lowest(luma, width: width, height: height, reach: 1)
+        guard usesInk else {
+            return Lines(ink: .init(repeating: 0, count: luma.count), barrier: luma.indices.map { high[$0] - low[$0] })
+        }
         let reach = picture.scaled(3)
         var closed = PlaneFilter.highest(luma, width: width, height: height, reach: reach)
         closed = PlaneFilter.lowest(closed, width: width, height: height, reach: reach)
@@ -39,8 +47,6 @@ enum InkSnap {
                 for i in 0..<closed.count { closed[i] = closed[i] > luma[i] ? closed[i] - luma[i] : 0 }
             }
         }
-        let high = PlaneFilter.highest(luma, width: width, height: height, reach: 1)
-        let low = PlaneFilter.lowest(luma, width: width, height: height, reach: 1)
         let barrier = closed.indices.map { UInt8(min(255, 2 * Int(closed[$0]) + Int(high[$0]) - Int(low[$0]))) }
         return Lines(ink: closed, barrier: barrier)
     }
