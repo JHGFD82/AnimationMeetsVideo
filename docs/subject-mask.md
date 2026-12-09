@@ -42,6 +42,37 @@ Where the colors can't tell the two apart (a dark room at night), no frame
 is trusted, and each keeps Vision's mask, snapped (`unsure`). Lengths are
 for a frame 1080 pixels high and scale with it. Mattes are hard: 0 or 255.
 
+### Steadying
+
+Each frame's matte is made on its own, so in a shot of 278 frames but 31
+drawings, every frame repeating a drawing still came out a little
+different from the one before. That was 0.06% of the frame at the
+median and 0.7% at worst, nearly all where the picture hadn't changed:
+a lit cheek, the lit edges of furniture came and went. The maker
+steadies the mattes as they come (`SubjectSteadying`):
+
+- Each pixel is followed through the frames it stays the same in, it
+  and 2 pixels round it (no channel moving 10 or more), from one frame
+  to the next. Within a drawing (`SubjectMaskMaker.Drawings`), such a
+  run of frames takes the side most of them were cut on. A run going on
+  from the drawing before keeps the side it had there, so a still
+  background keeps its side across new drawings. Where the picture
+  changes (a mouth that moves while the rest holds), the run ends and
+  the frame keeps the engine's own.
+- A drawing the person fixed is voted on alone, not carried over.
+- Flecks smaller than 8 pixels square, left where neighbors' runs end
+  at different frames in the grain, go over to the side round them.
+
+On that shot, pixels flipping where the picture stayed the same fell
+from 0.32 of a frame, summed over the shot, to 0.0014 (what is left is
+flecks cleared in one frame and not the next, beside parts that move);
+the steadied mattes differ from the engine's by 0.35% of a frame at the
+median. A mistake most of a run's frames make is now made steadily, not
+now and then: furniture the engine takes for the subject in most frames
+stays in, for a fix to take out. Steadying holds a drawing's mattes until
+its last frame is made, and takes about 0.04 s a frame
+(M4 Pro, 1080p, release).
+
 ### What was tried
 
 Measured against the masks drawn by hand for that shot. They run a few
@@ -178,7 +209,8 @@ made the path adds nothing, as the effect cuts nothing.
 
 ### Testing
 
-`SubjectMaskerTests` draws its own shots and stands in for Vision.
+`SubjectMaskerTests` draws its own shots and stands in for Vision;
+`SubjectSteadyingTests` steadies drawn mattes.
 `SubjectMaskEffectTests` cuts with mattes written straight to the
 store, and adds a path; `SubjectMaskMakerTests` checks what is wanted, and makes a real
 movie's mattes; `SubjectFixTests` checks where a click lands and that
@@ -186,7 +218,8 @@ it is patched before its scene is made again.
 `SubjectMaskBenchmark` runs real frames from a folder, which the footage's
 rights keep out of the repository:
 `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc -enable-testing --filter SubjectMaskBenchmark`.
-The folder's layout is in the suite's comment.
+The folder's layout is in the suite's comment. It scores the engine's
+mattes before they are steadied.
 
 ## Building it
 
