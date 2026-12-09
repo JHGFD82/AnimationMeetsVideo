@@ -1,0 +1,160 @@
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+/// The Subject Mask effect cutting with mattes kept by file frame
+/// (docs/subject-mask.md). The mattes are written straight to the store
+/// here; making them is `SubjectMaskMaker`'s.
+@Suite struct SubjectMaskEffectTests {
+    private let second = CMTime(seconds: 1, preferredTimescale: 600)
+
+    /// A 128×72 matte, the subject where `isSubject` says.
+    private func matte(_ isSubject: (Int, Int) -> Bool) -> SubjectMatte {
+        var values = [UInt8](repeating: 0, count: 128 * 72)
+        for y in 0..<72 {
+            for x in 0..<128 where isSubject(x, y) { values[y * 128 + x] = 255 }
+        }
+        return SubjectMatte(width: 128, height: 72, values: values)
+    }
+
+    private func url(of clipID: UUID, in fixture: DrawingFixture) throws -> URL {
+        let clip = try #require(fixture.project.clipAndLayer(clipID, in: fixture.timelineID)?.clip)
+        guard case .media(let assetID) = clip.source else { throw CocoaError(.fileReadUnknown) }
+        return try #require(fixture.project.mediaClip(id: assetID)?.url)
+    }
+
+    private func level(_ x: Double, _ y: Double, of composed: ComposedTimeline) async throws -> Int {
+        try await grayLevel(of: composed, at: second, x: (x + 0.5) / 128, y: (y + 0.5) / 72)
+    }
+
+    /// A white clip with a Subject Mask set by `change`, its matte at
+    /// one second (frame 24 at 24 fps) the left half, or none.
+    private func masked(
+        _ fixture: inout DrawingFixture, writesMatte: Bool = true, _ change: (inout Effect) -> Void = { _ in }
+    ) async throws -> URL {
+        let clip = try await fixture.addClip(luma: 255)
+        var mask = Effect(kind: .subjectMask)
+        change(&mask)
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+        let url = try url(of: clip.clipID, in: fixture)
+        if writesMatte { try SubjectMaskStore.shared.write(matte { x, _ in x < 64 }, of: url, frame: 24) }
+        return url
+    }
+
+    @Test func cutsToTheSubjectOfTheFrameShown() async throws {
+        var fixture = try DrawingFixture()
+        let url = try await masked(&fixture)
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) > 240)
+        #expect(try await level(60, 10, of: composed) > 240)
+        #expect(try await level(68, 36, of: composed) < 10)
+        #expect(try await level(120, 60, of: composed) < 10)
+    }
+
+    @Test func cutsNothingUntilTheMatteIsMade() async throws {
+        var fixture = try DrawingFixture()
+        let url = try await masked(&fixture, writesMatte: false)
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) > 240)
+        #expect(try await level(100, 36, of: composed) > 240)
+    }
+
+    @Test func keepsTheBackgroundWhenAskedTo() async throws {
+        var fixture = try DrawingFixture()
+        let url = try await masked(&fixture) { $0.changeControl(.maskKeep) { $0.choice = MaskKeep.outside.rawValue } }
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) < 10)
+        #expect(try await level(100, 36, of: composed) > 240)
+    }
+
+    @Test func expandGrowsTheSubject() async throws {
+        var fixture = try DrawingFixture()
+        let url = try await masked(&fixture) { effect in
+            effect.changeControl(.maskExpand) { $0.number = AnimatedValue(ComponentValue(values: [8])) }
+        }
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let composed = try await fixture.build()
+        #expect(try await level(69, 36, of: composed) > 240)
+        #expect(try await level(76, 36, of: composed) < 10)
+    }
+
+    /// An adjustment clip cuts what it reaches to the subject of the top
+    /// footage there, as a Path Mask on one would.
+    @Test func onAnAdjustmentClipFollowsTheFootageBelow() async throws {
+        var fixture = try DrawingFixture()
+        let clip = try await fixture.addClip(luma: 255)
+        let url = try url(of: clip.clipID, in: fixture)
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let added = fixture.project.addAdjustmentLayer(to: fixture.timelineID)
+        let adjustment = try #require(added)
+        fixture.project.editClip(adjustment.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        try SubjectMaskStore.shared.write(matte { _, y in y < 36 }, of: url, frame: 24)
+        let composed = try await fixture.build()
+        #expect(try await level(64, 10, of: composed) > 240)
+        #expect(try await level(64, 60, of: composed) < 10)
+    }
+
+    @Test func theRenderKeyChangesOnceTheMatteIsMade() async throws {
+        var fixture = try DrawingFixture()
+        let url = try await masked(&fixture, writesMatte: false)
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let before = try await fixture.build().segments.map(\.key)
+        try SubjectMaskStore.shared.write(matte { x, _ in x < 64 }, of: url, frame: 24)
+        let after = try await fixture.build().segments.map(\.key)
+        #expect(before != after)
+    }
+}
+
+@Suite struct SubjectMaskStoreTests {
+    @Test func keepsMattesByFrameAndForgetsThemWhenTheFileChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-subject-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let footage = folder.appending(path: "footage.mov")
+        try Data("one".utf8).write(to: footage)
+        let store = SubjectMaskStore(root: folder.appending(path: "store"))
+
+        #expect(store.matte(of: footage, frame: 3) == nil)
+        let version = store.version
+        var values = [UInt8](repeating: 0, count: 8 * 4)
+        values[5] = 255
+        try store.write(SubjectMatte(width: 8, height: 4, values: values), of: footage, frame: 3)
+        #expect(store.version > version)
+        #expect(store.frames(of: footage) == [3])
+        let read = try #require(store.matte(of: footage, frame: 3))
+        #expect(read.width == 8 && read.height == 4)
+
+        // Another file at the same path is another folder.
+        try Data("another".utf8).write(to: footage)
+        #expect(store.frames(of: footage).isEmpty)
+        #expect(store.matte(of: footage, frame: 3) == nil)
+    }
+
+    @Test func countsFramesAsTheCompositorDoes() {
+        #expect(SubjectMaskStore.frame(at: 1, frameDuration: 1.0 / 24) == 24)
+        #expect(SubjectMaskStore.frame(at: 1.0 / 24 * 5 - 1e-9, frameDuration: 1.0 / 24) == 5)
+        #expect(SubjectMaskStore.frame(at: 0.0415, frameDuration: 1.0 / 24) == 0)
+    }
+}

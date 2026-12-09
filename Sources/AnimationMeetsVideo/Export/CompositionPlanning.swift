@@ -238,6 +238,9 @@ extension CompositionExporter {
                     text += resolvedText
                     if reusingStillFrames { lastResolved = (time, resolvedText) }
                 }
+                // Which matte it cuts with, and whether it is made yet: a
+                // render drawn before it was is drawn again once it is.
+                text += SubjectMaskFollowing.keyText(of: clip, at: time)
                 if let drawn = clip.stack.transitionFrame(atRoot: time) {
                     text += " x \(drawn.key)"
                     if drawn.kind == .matteWipe, case .clip(let id) = drawn.options.matte {
@@ -301,6 +304,8 @@ extension CompositionExporter {
                 case .outlineStroke(let style):
                     text += "o " + style.keyText
                 case .pathMask(let mask):
+                    text += mask.keyText
+                case .subjectMask(let mask):
                     text += mask.keyText
                 case .look(let look):
                     text += "l \(clip.stack.colorSpace.rawValue) " + look.keyText

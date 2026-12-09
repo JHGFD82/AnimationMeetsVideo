@@ -20,6 +20,9 @@ extension EffectKind {
     /// package, since a package's kernel takes numbers and a path is a
     /// drawing.
     static let pathMask = EffectKind(builtIn: "pathMask")
+    /// Cuts the picture to the drawn character in its footage, found and
+    /// kept frame by frame in the background (docs/subject-mask.md).
+    static let subjectMask = EffectKind(builtIn: "subjectMask")
     /// A block of text whose outline is its glyphs, set with Core Text.
     static let text = EffectKind(builtIn: "text")
     /// Moves, scales, turns, fades and recolors a range of the letters of
@@ -368,7 +371,7 @@ enum BuiltInEffects {
         "gaussianBlur", "directionalBlur", "zoomBlur", "spinBlur", "lensBlur", "tiltShift", "surfaceBlur", "sharpen", "unsharpMask",
         // Keying & Masks
         "chromaKey", "lumaKey", "differenceKey", "spillSuppressor", "matteChoker",
-        "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "gradientMask", "alphaTools",
+        "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools",
         // Light
         "glow", "bloom", "halation", "lightRays", "lensFlare", "lightLeak", "spotlight", "vignette",
         // Shadows
@@ -429,6 +432,12 @@ enum BuiltInEffects {
         EffectDefinition(
             .pathMask, "Path Mask", .keying, "pencil.and.outline",
             controls: [.path, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
+        ),
+        // Cuts the picture to the subject of its footage: a clip's own, or
+        // on an adjustment clip, the top clip of footage it reaches.
+        EffectDefinition(
+            .subjectMask, "Subject Mask", .keying, "person.crop.rectangle",
+            controls: [.maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
         ),
         // Its outline is its glyphs, so it fills, strokes and stays sharp
         // as the other shapes do.

@@ -198,7 +198,7 @@ struct ResolvedClip: Equatable {
     var changesPixels: Bool {
         steps.contains {
             switch $0 {
-            case .blend, .color, .matte, .pathMask, .shape, .outlineStroke, .look, .waveform: true
+            case .blend, .color, .matte, .pathMask, .subjectMask, .shape, .outlineStroke, .look, .waveform: true
             case .place, .mark: false
             }
         }

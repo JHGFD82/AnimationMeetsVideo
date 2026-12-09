@@ -463,6 +463,7 @@ final class ExportWindow {
     private func start(_ job: Job) {
         let cache = renderer?.cache
         let copies = renderer?.viewerCopies
+        let masks = renderer?.subjectMasks
         progress = 0
         current = job
         let id = job.id
@@ -478,6 +479,11 @@ final class ExportWindow {
                 // the bar shows them before the export itself.
                 if job.format.movie != nil, let copies {
                     job.copies = try await copies.makeAll(for: job.projectToExport) { progress($0) }
+                    progress(0)
+                }
+                // Subject Masks cut nothing until their mattes are made.
+                if job.format.movie != nil, let masks {
+                    try await masks.makeAll(for: job.projectToExport) { progress($0) }
                     progress(0)
                 }
                 let report = try await perform(job, cache, progress)

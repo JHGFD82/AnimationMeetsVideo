@@ -288,8 +288,9 @@ struct EffectDefinition: Sendable {
 
     fileprivate func resolved() -> EffectDefinition {
         var resolved = self
-        // Path Mask is in Keying & Masks but drawn by Swift, as its own step.
-        resolved.isLook = EffectPackageStore.categories.contains(category) && kind != .pathMask
+        // Path Mask and Subject Mask are in Keying & Masks but drawn by
+        // Swift, each as its own step.
+        resolved.isLook = EffectPackageStore.categories.contains(category) && kind != .pathMask && kind != .subjectMask
         resolved.drawsShape = category == .shapes && kind != .stroke && !kind.animatesText
         if let package {
             resolved.readsBesidePixels = (package.kernelType != .color && !package.readsOnlyItsPixel) || !package.after.isEmpty
