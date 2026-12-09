@@ -150,6 +150,24 @@ import Testing
         second.packageURL = nil
     }
 
+    /// Footage on a timescale the writer's default can't hold (23.976 fps
+    /// in 24,000ths, as a Matroska file's reference movie is in its own)
+    /// is copied on its own timescale, so the copy reads back at the
+    /// times written and is kept.
+    @Test func aCopyKeepsTheOriginalsTimescale() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "amv-copy-timescale-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = directory.appending(path: "original.mov")
+        let frame = CMTime(value: 1001, timescale: 24000)
+        try await ReviewFixtures.writeMovie(to: original, picture: .held(hold: 1), timing: .constant(frame), count: 24, keyFrameInterval: 12)
+        let range = CMTimeRange(start: CMTimeMultiply(frame, multiplier: 5), duration: CMTimeMultiply(frame, multiplier: 10))
+        let copy = directory.appending(path: "copy.mov")
+        let offset = try await ViewerCopies.copy(original, range: range, to: copy) { _ in }
+        #expect(offset == range.start)
+        #expect(try await ViewerCopies.frameTimes(of: copy).count == 10)
+    }
+
     /// Only videos whose scenes won't arrive on their own are asked about:
     /// detection off, or failed; and the question names their length.
     @Test func thePromptAsksOnlyAboutVideosWhoseScenesWontArrive() throws {
