@@ -1,8 +1,9 @@
 # Subject Mask
 
-Status: **steps 1–5 built** (the engine, mattes kept by source frame,
-the effect, click to fix and the brush, and hard frames), but for step 5's trial of
-a tracking network; steps 6–8 are planned. Cutting a drawn character
+Status: **steps 1–6 built** (the engine, mattes kept by source frame,
+the effect, click to fix and the brush, hard frames, and progress over
+the viewer), but for step 5's trial of a tracking network; steps 7 and
+8 are planned. Cutting a drawn character
 out of its background without drawing a [Path Mask](pen-tool.md) by
 hand.
 
@@ -176,12 +177,15 @@ starts while playing.
 Until a frame's matte is made, the effect cuts nothing. Each frame's
 render key says which matte it cuts with and when it was written (0
 while it isn't), so a background render drawn before it was made, or
-before a fix made it again, is drawn again; background renders wait
-until all whose copies are made are made, the viewer is built again as
-each scene is, and an export makes those missing first, after the
-viewer copies. Mattes are kept and looked up by the clip's own file,
-not by what AVFoundation opens for it: a Matroska file's are found
-though it is read through its reference movie.
+before a fix made it again, is drawn again; while they are made, a chip
+over the viewer's bottom right corner (`SubjectMaskProgress`) names the
+file, how far its scene is, and how many more scenes there are;
+background renders wait until all whose copies are made are made, the
+viewer is built again as each scene is, and an export makes those
+missing first, after the viewer copies. Mattes are kept and looked up
+by the clip's own file, not by what AVFoundation opens for it: a
+Matroska file's are found though it is read through its reference
+movie.
 
 ## Click to fix
 
@@ -309,8 +313,9 @@ plate takes it out, for 0.0007.
    to go to, and a path that adds. Not yet tried: a network that tracks
    a mask through video (SAM 2, Cutie), on the benchmark's `unsure`
    shots, to add only if it does better there.
-6. **Progress everywhere**: the mattes being made shown beside the
-   viewer copies' progress, not only in the effect's section.
+6. **Progress over the viewer** (done; see above), as well as in the
+   effect's section. The viewer copies show none of their own, so it
+   stands alone.
 7. **Which footage an adjustment follows**: a choice of layer, for an
    adjustment over more than one character's shot.
 8. **View**: a control showing the matte itself, over the picture or

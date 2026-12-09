@@ -60,6 +60,7 @@ struct ViewerPanel: View {
                     showsOtherPicture: isSkimming || trimPreview.isActive
                 )
                 ViewerFramingChips(framing: framing)
+                SubjectMaskProgress()
                 if !hasContent {
                     ZStack {
                         Design.viewerSurround

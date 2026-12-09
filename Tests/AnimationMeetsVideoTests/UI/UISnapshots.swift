@@ -3271,4 +3271,18 @@ struct UISnapshots {
         .preferredColorScheme(.dark)
         try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 420))
     }
+
+    /// The chip over the viewer's corner while mattes are made: one scene
+    /// left, then a long file name with more after it.
+    @Test func subjectMaskProgressChip() throws {
+        let view = VStack(alignment: .trailing, spacing: 12) {
+            SubjectMaskProgressChip(name: "E12.mkv", progress: 0.4, scenesLeft: 1)
+            SubjectMaskProgressChip(name: "Shampoo commercial final cut v3 (2).mov", progress: 0.07, scenesLeft: 4)
+        }
+        .padding(12)
+        .frame(width: 420, alignment: .trailing)
+        .background(Design.viewerSurround)
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "subject-mask-progress", size: CGSize(width: 420, height: 100))
+    }
 }

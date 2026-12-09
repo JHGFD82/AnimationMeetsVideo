@@ -88,8 +88,11 @@ import Testing
 
         maker.update(project: fixture.project)
         #expect(!maker.isSettled)
+        // The viewer's chip counts it as left while it is made.
+        #expect(maker.stretchesLeft == 1)
         try await waitUntil("the stretch is made") { maker.version == 1 }
         #expect(maker.isSettled)
+        #expect(maker.stretchesLeft == 0)
         // Made once: the store says so, to this maker and the next.
         maker.update(project: fixture.project)
         let next = SubjectMaskMaker(store: store)

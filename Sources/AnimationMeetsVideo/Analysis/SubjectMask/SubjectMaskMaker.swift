@@ -79,6 +79,9 @@ final class SubjectMaskMaker {
     private(set) var progressNote: (name: String, progress: Double)?
     /// The file whose mattes are being made or patched.
     private(set) var workingOn: URL?
+    /// How many stretches are still to be made, the one under way
+    /// included.
+    private(set) var stretchesLeft = 0
 
     /// Each video asset's change scores, which its scenes are found from.
     @ObservationIgnored var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
@@ -205,6 +208,8 @@ final class SubjectMaskMaker {
     }
 
     private func startIfNeeded() {
+        let left = missing.count
+        if stretchesLeft != left { stretchesLeft = left }
         guard job == nil, !isPlaying || urgent > 0 else { return }
         if let (quick, parts) = unpatched {
             // A click shows at once: the frames it holds patched, then the
