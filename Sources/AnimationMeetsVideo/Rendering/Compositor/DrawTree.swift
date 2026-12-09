@@ -71,7 +71,8 @@ struct TrackCopy: Equatable, Sendable {
     /// How strong it is next to the clip's own picture.
     var strength: Double
     /// How much later in time its footage plays than the clip's own, so a
-    /// moment of it is how the clip was that long before.
+    /// moment of it is how the clip was that long before. In the time of
+    /// the clip's timeline (`ClipStack.moment`).
     var delay = CMTime.zero
     /// For an effect's input, the file and which of its times play when,
     /// which the render key reads (a copy of the clip's own footage is
@@ -88,6 +89,8 @@ struct InputSource: Equatable, Sendable {
     struct Piece: Equatable, Sendable {
         var file: CMTimeRange
         var at: CMTime
+        /// How long it plays in root time.
+        var duration: CMTime
     }
 
     var url: URL

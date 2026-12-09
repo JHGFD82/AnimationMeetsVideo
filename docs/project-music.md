@@ -37,8 +37,9 @@ timeline's start.
 
 `EditingProject.subscript(musicIn:)` (`Model/ProjectMusic.swift`) is the
 project with Main's Music layers copied into one timeline, moved by how
-far Main's time is from its own (nested clips are never retimed, so it is
-a plain shift). Written back, what changed goes to Main. Layers that
+far Main's time is from its own. It is a plain shift: in a timeline whose
+clip is retimed, the music lies as it does at the clip's in point and
+plays on at its own speed, so it drifts from what Main plays there. Written back, what changed goes to Main. Layers that
 weren't edited are kept exactly as they were, not shifted there and back.
 
 `TimelineEditorSurface` reads and writes the project only through it, so

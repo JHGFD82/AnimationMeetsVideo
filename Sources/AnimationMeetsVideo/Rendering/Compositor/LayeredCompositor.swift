@@ -438,7 +438,7 @@ struct Drawing {
         if case .media(let media) = clip.content, !media.trails.isEmpty {
             var under: CIImage?
             for trail in media.trails.reversed() {
-                let moment = CMTimeSubtract(time, trail.delay)
+                let moment = clip.stack.moment(trail.delay, before: time)
                 guard let copy = keptOrFinished(clip, at: moment, frame: frameSize, over: output, outer: outer, trail: trail) else { continue }
                 let faded = trail.strength == 1 ? copy : copy.applyingFilter("CIColorMatrix", parameters: [
                     "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(trail.strength)),
@@ -540,7 +540,7 @@ struct Drawing {
 
         var footage: CMTime?
         if let media, media.still == nil {
-            let at = CMTimeSubtract(frameTime, trail?.delay ?? .zero)
+            let at = trail.map { clip.stack.moment($0.delay, before: frameTime) } ?? frameTime
             footage = clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: at))
         }
         return ClipPictureCache.Recipe(
@@ -703,7 +703,7 @@ struct Drawing {
             earlier: { delay, effectID in
                 let copy = momentCopy(delay)
                 if case .media(let media) = clip.content, media.still == nil, copy == nil { return nil }
-                return stepsAbove(effectID, at: CMTimeSubtract(time, delay), copy: copy)
+                return stepsAbove(effectID, at: clip.stack.moment(delay, before: time), copy: copy)
             },
             ahead: { effectID in
                 guard case .media(let media) = clip.content, let copy = media.ahead else { return nil }

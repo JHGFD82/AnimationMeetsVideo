@@ -16,8 +16,11 @@ struct ClipStack: @unchecked Sendable {
     /// Center of the frame of the timeline the clip is in, which is the
     /// center of its fitted picture.
     var center: CGPoint = .zero
-    /// Root time minus the time of the timeline the clip is in.
+    /// Root time minus the time of the timeline the clip is in; inside a
+    /// retimed nested timeline, that one's time (`nesting`) minus it.
     var shift: CMTime = .zero
+    /// The retimed nested timelines the clip is in.
+    var nesting = NestedTime()
     /// The clip's start in its timeline minus its trim start: its source
     /// time is its timeline's time minus this, and its keyframes count in
     /// source time.
@@ -71,7 +74,13 @@ struct ClipStack: @unchecked Sendable {
 
     /// The clip's time in its own timeline at root time `time`.
     func localTime(atRoot time: CMTime) -> CMTime {
-        CMTimeSubtract(time, shift)
+        CMTimeSubtract(nesting.inner(atRoot: time), shift)
+    }
+
+    /// The root time `delay` before root time `time`, the delay being in
+    /// the time of the clip's timeline.
+    func moment(_ delay: CMTime, before time: CMTime) -> CMTime {
+        nesting.isEmpty ? CMTimeSubtract(time, delay) : nesting.root(forInner: CMTimeSubtract(nesting.inner(atRoot: time), delay))
     }
 
     /// What the stack and transitions draw at root time `time`.
@@ -147,7 +156,16 @@ struct ClipStack: @unchecked Sendable {
         // only ever ask within where the clip plays.)
         let moving = effects.contains(where: \.changesOnItsOwn)
             ? [CMTimeRange(start: .zero, duration: CMTime(value: 24 * 3600, timescale: 1))] : []
-        return (keyframed + transitions + moving).merged()
+        return ((keyframed + transitions).map(inRoot) + moving).merged()
+    }
+
+    /// `range`, with `shift` added, in root time: inside a retimed nested
+    /// timeline, a hair wider for rounding.
+    private func inRoot(_ range: CMTimeRange) -> CMTimeRange {
+        guard !nesting.isEmpty else { return range }
+        let hair = CMTime(value: 5, timescale: 240_000)
+        let a = nesting.root(forInner: range.start), b = nesting.root(forInner: range.end)
+        return CMTimeRange(start: CMTimeSubtract(CMTimeMinimum(a, b), hair), end: CMTimeAdd(CMTimeMaximum(a, b), hair))
     }
 
     /// Whether the stack changes the picture at any moment of `range`.

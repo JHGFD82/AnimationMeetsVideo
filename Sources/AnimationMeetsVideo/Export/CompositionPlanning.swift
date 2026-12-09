@@ -227,7 +227,7 @@ extension CompositionExporter {
                 let time = CMTimeAdd(range.start, CMTimeMultiply(frame, multiplier: Int32(index)))
                 // Retimed, the file time each frame comes from isn't a
                 // straight line from where the stretch starts.
-                if clip.stack.retimed != nil {
+                if clip.stack.retimed != nil || !clip.stack.nesting.isEmpty {
                     text += "s \(number(clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: time)).seconds)) "
                 }
                 if reusingStillFrames, let last = lastResolved,
@@ -273,9 +273,10 @@ extension CompositionExporter {
                         let stamp = FileStamp(url: source.url)
                         text += " \(source.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0))"
                         for piece in source.pieces {
-                            let played = CMTimeRange(start: piece.at, duration: piece.file.duration)
+                            let played = CMTimeRange(start: piece.at, duration: piece.duration)
                             guard played.intersection(range).duration > .zero else { continue }
                             text += " \(number(piece.file.start.seconds))@\(number(piece.at.seconds))+\(number(piece.file.duration.seconds))"
+                            if piece.duration != piece.file.duration { text += "/\(number(piece.duration.seconds))" }
                         }
                     }
                     text += "\n"

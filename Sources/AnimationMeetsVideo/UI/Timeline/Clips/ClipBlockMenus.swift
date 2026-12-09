@@ -146,6 +146,8 @@ extension ClipBlockView {
         if case .timeline = model.clip.source {
             if let onOpenNested = handlers.onOpenNested { Button("Open Timeline", action: onOpenNested).disabled(group) }
             Toggle("Pass Through", isOn: Binding(get: { model.passesThrough }, set: { handlers.onSetPassThrough($0) }))
+            Divider()
+            timeMenu
         }
         if let onAttachToMusic = handlers.onAttachToMusic {
             Divider()
@@ -201,7 +203,8 @@ extension ClipBlockView {
     }
 
     /// Speed, frame blending, echo and the sound choice, set on the clip
-    /// (and shown in the effects panel).
+    /// (and shown in the effects panel). A nested timeline has no frame
+    /// blending or echo.
     @ViewBuilder
     var timeMenu: some View {
         Menu("Speed") {
@@ -218,7 +221,7 @@ extension ClipBlockView {
                 Button("Remove Speed Ramp") { handlers.onEditTime { $0.speed = AnimatedValue(100) } }
             }
         }
-        if model.acceptsEffects {
+        if model.acceptsEffects, model.clip.footagePiece != nil {
             Menu("Frame Blending") {
                 ForEach(FrameBlending.allCases) { mode in
                     Button {

@@ -243,7 +243,13 @@ final class Placement {
 
     let info: MediaTrackInfo
     /// In order, one after the other.
-    let pieces: [Piece]
+    private(set) var pieces: [Piece]
+    /// The retimed nested timelines it is in, whose time its pieces are in
+    /// until `settle` moves them to root time.
+    var nesting = NestedTime()
+    /// How much later it plays than the footage it was copied from
+    /// (`shifted`), in its own timeline's time.
+    private(set) var delay = CMTime.zero
     /// Which of the file's streams to use; detached audio and its picture
     /// each play only one.
     var includesVideo: Bool
@@ -284,7 +290,7 @@ final class Placement {
     /// has no pieces.
     func shifted(by delay: CMTime = .zero, inFileBy fileShift: CMTime = .zero) -> Placement {
         let end = self.end
-        return Placement(
+        let copy = Placement(
             info: info,
             pieces: pieces.compactMap {
                 Piece(file: CMTimeRange(start: CMTimeAdd($0.file.start, fileShift), duration: $0.file.duration), at: CMTimeAdd($0.at, delay), duration: $0.duration)
@@ -292,6 +298,15 @@ final class Placement {
             },
             includesVideo: includesVideo, includesAudio: includesAudio
         )
+        copy.delay = CMTimeAdd(self.delay, delay)
+        return copy
+    }
+
+    /// Moves its pieces from a retimed nested timeline's time to root time,
+    /// whose frames are `frame` long.
+    func settle(frame: CMTime) {
+        guard !nesting.isEmpty else { return }
+        pieces = pieces.flatMap { nesting.rootPieces(of: $0, frame: frame, forSound: !includesVideo) }.sorted { $0.at < $1.at }
     }
 
     /// The first moment of root time the placement plays from.
@@ -357,10 +372,13 @@ final class BuildNode {
     }
 
     let content: Content
-    let stack: ClipStack
+    var stack: ClipStack
     /// Where the clip is drawn in root time, for a group, an adjustment or a
     /// still. Footage's is where its track puts it.
-    let range: CMTimeRange
+    private(set) var range: CMTimeRange
+    /// For a still in a retimed nested timeline, where each of its trails
+    /// is drawn in root time.
+    private var trailRanges: [CMTimeRange]?
     let owner: UUID
     /// The layer of its timeline the clip is on.
     let layerID: UUID
@@ -376,6 +394,34 @@ final class BuildNode {
         self.inputs = inputs
     }
 
+    /// `nodes` and every node inside them, each once: a nested timeline
+    /// drawn past a cut too shares its children with the one before it.
+    static func all(in nodes: [BuildNode]) -> [BuildNode] {
+        var seen: Set<ObjectIdentifier> = []
+        var found: [BuildNode] = []
+        func visit(_ node: BuildNode) {
+            guard seen.insert(ObjectIdentifier(node)).inserted else { return }
+            found.append(node)
+            if case .group(_, _, _, let children) = node.content { children.forEach(visit) }
+            for case .group(_, _, let children) in node.inputs.values { children.forEach(visit) }
+        }
+        nodes.forEach(visit)
+        return found
+    }
+
+    /// Moves its range from a retimed nested timeline's time to root time,
+    /// whose frames are `frame` long.
+    func settle(frame: CMTime) {
+        let nesting = stack.nesting
+        guard !nesting.isEmpty, range.isValid else { return }
+        if case .still(_, _, _, let trails) = content {
+            trailRanges = trails.map {
+                nesting.rootRange(showing: CMTimeRange(start: CMTimeAdd(range.start, $0.delay), duration: range.duration), frame: frame)
+            }
+        }
+        range = nesting.rootRange(showing: range, frame: frame)
+    }
+
     /// The inputs, drawn from tracks that now exist; one the file has no
     /// frames for is left out.
     func frozenInputs() -> [UUID: InputDraw] {
@@ -383,7 +429,7 @@ final class BuildNode {
             switch input {
             case .track(let placement, let base):
                 guard let range = placement.drawRange else { return nil }
-                let source = InputSource(url: placement.info.url, pieces: placement.pieces.map { .init(file: $0.file, at: $0.at) })
+                let source = InputSource(url: placement.info.url, pieces: placement.pieces.map { .init(file: $0.file, at: $0.at, duration: $0.duration) })
                 return InputDraw.track(
                     TrackCopy(trackID: placement.trackID, range: range, strength: 1, source: source, colors: placement.info.colors), base: base
                 )
@@ -405,7 +451,8 @@ final class BuildNode {
             let url = placement.info.url
             func copy(_ extra: Placement, _ strength: Double) -> TrackCopy? {
                 extra.drawRange.map {
-                    TrackCopy(trackID: extra.trackID, range: $0, strength: strength, delay: CMTimeSubtract($0.start, range.start))
+                    TrackCopy(trackID: extra.trackID, range: $0, strength: strength,
+                              delay: extra.nesting.isEmpty ? CMTimeSubtract($0.start, range.start) : extra.delay)
                 }
             }
             return DrawClip(
@@ -431,10 +478,10 @@ final class BuildNode {
                 content: .media(MediaDraw(
                     trackID: kCMPersistentTrackID_Invalid, base: base, url: url,
                     sourceStart: .zero, segmentStart: range.start,
-                    trails: trails.map { trail in
+                    trails: trails.enumerated().map { index, trail in
                         TrackCopy(
                             trackID: kCMPersistentTrackID_Invalid,
-                            range: CMTimeRange(start: CMTimeAdd(range.start, trail.delay), duration: range.duration),
+                            range: trailRanges?[index] ?? CMTimeRange(start: CMTimeAdd(range.start, trail.delay), duration: range.duration),
                             strength: trail.strength, delay: trail.delay
                         )
                     },

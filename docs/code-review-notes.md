@@ -1514,7 +1514,7 @@ hold.
 | F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV; `MatroskaReferenceMovieTests.aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore`) | fixed | `0c795944` (PR #96) · fails without (that test) | blocking |
 | F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report) | `b52372d1`, `82410f7a`, `c5a81684` (PR #95) · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
 | F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (edits too, since: `RetimedEdgesMeetTests`) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
-| F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed (residual: a retimed nested timeline still doesn't join) | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
+| F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -4054,9 +4054,9 @@ joint's timeline lengths into source at the clip's speed
 backwards and a ramp, rolling and slipping;
 `RetimedJointCompositionTests` checks a dissolve out of a 200 % clip by
 its pixels and fails with the spare footage placed one-to-one.
-`FrameIdentityTests` passes, run alone. *Left:* a retimed nested
-timeline still doesn't join, since its frames past its ends are drawn
-by flattening it (`jointUnderlay`), not at its speed; the joint's
+`FrameIdentityTests` passes, run alone. A retimed nested
+timeline joins too, now that it plays at its speed (`NestedTime`,
+`RetimedNestedTimelineTests`). *Left:* the joint's
 sound past a retimed clip's ends was built, not listened to.
 
 ### Fixed early in the review: detail

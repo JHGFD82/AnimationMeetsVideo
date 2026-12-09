@@ -11,6 +11,12 @@ extension EffectsPanel {
         return false
     }
 
+    /// Whether the clip has a speed to set: media, and nested timelines.
+    private func hasSpeed(_ clip: TimelineClip) -> Bool {
+        if case .timeline = clip.source { return true }
+        return hasMedia(clip)
+    }
+
     private func editTime(_ c: RowContext, _ change: @escaping (inout ClipTime) -> Void) {
         project.editTime(ofClip: c.clip.id, in: timelineID, layer: c.layer.id, change)
     }
@@ -27,7 +33,7 @@ extension EffectsPanel {
     @ViewBuilder
     func timeRows(_ c: RowContext) -> some View {
         let clip = c.clip
-        if hasMedia(clip) {
+        if hasSpeed(clip) {
             labelled(
                 ClipSectionHeaderRow(
                     name: "Time", systemImage: "clock", isCollapsed: state.isCollapsed(.time),
@@ -53,7 +59,9 @@ extension EffectsPanel {
                 dims: true
             )))
         }
-        if project.playsVideo(clip) {
+        // Both need the footage again at other moments, which a nested
+        // timeline has none of; the clips inside it have their own.
+        if project.playsVideo(clip), hasMedia(clip) {
             frameBlendingRow(c)
             if clip.time.frameBlending == .opticalFlow {
                 besideLane(EffectNoteRow(note: EffectNote(text: "Shown as Blend until the stretch is rendered.", dims: false)))

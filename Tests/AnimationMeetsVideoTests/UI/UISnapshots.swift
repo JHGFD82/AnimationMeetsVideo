@@ -1436,6 +1436,26 @@ struct UISnapshots {
         )
     }
 
+    /// The effects panel for a nested timeline retimed to 106.1%: Time with
+    /// its speed, Reverse and Sound, without Frames and Echo.
+    @Test func nestedTimelineEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let inner = project.addTimeline(name: "Inner", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)
+        var clip = TimelineClip(source: .timeline(inner), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 52, timescale: 24))
+        clip.time.speed = AnimatedValue(5200.0 / 49)
+        let layer = TimelineLayer(clips: [clip])
+        project.timelines[0].layers.append(layer)
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: layer.id, timelineClipID: clip.id),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "nested-timeline-effects-panel", size: CGSize(width: 520, height: 420)
+        )
+    }
+
     /// The effects panel for a video clip: Time at 50% with Echo on and
     /// Shutter with Motion Blur on, each headed as an effect is, with their
     /// rows lined up with a Curves effect's controls between them.

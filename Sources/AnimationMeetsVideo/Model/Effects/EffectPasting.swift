@@ -129,12 +129,25 @@ extension EditingProject {
     /// Brings over how `source` is retimed and how its finished picture is
     /// shuttered, in place of the clip's own: those aren't effects in the
     /// stack, which a paste adds to, but settings, which a different one
-    /// replaces. Speed and the rest of a media clip's time only come from
-    /// and go to media clips; the shutter, to any clip with a picture.
+    /// replaces. A clip's time only comes from and goes to media clips and
+    /// nested timelines, which take and give only their speed and sound;
+    /// the shutter goes to any clip with a picture.
     mutating func pasteTimeAndShutter(of source: TimelineClip, ontoClip clipID: UUID, in timelineID: UUID) {
         guard let (clip, layer) = clipAndLayer(clipID, in: timelineID) else { return }
-        if case .media = source.source, case .media = clip.source, clip.time != source.time {
-            editTime(ofClip: clipID, in: timelineID, layer: layer.id) { $0 = source.time }
+        switch (source.source, clip.source) {
+        case (.media, .media):
+            if clip.time != source.time {
+                editTime(ofClip: clipID, in: timelineID, layer: layer.id) { $0 = source.time }
+            }
+        case (.media, .timeline), (.timeline, .media), (.timeline, .timeline):
+            editTime(ofClip: clipID, in: timelineID, layer: layer.id) {
+                guard $0.speed != source.time.speed || $0.sound != source.time.sound else { return }
+                $0.speed = source.time.speed
+                $0.sound = source.time.sound
+                $0.design = nil
+            }
+        default:
+            break
         }
         if hasEffectStack(clip), clip.shutter != source.shutter {
             editClip(clipID, in: timelineID) { $0.shutter = source.shutter }

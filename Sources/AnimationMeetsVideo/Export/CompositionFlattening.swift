@@ -11,6 +11,8 @@ extension CompositionExporter {
     /// the visible range in this timeline's own time, `offset` maps this
     /// timeline's time to root time, and `outerVolume` holds the volumes of
     /// the clips and layers this timeline is nested in (innermost first).
+    /// Inside a retimed nested timeline, root time is that timeline's own,
+    /// until `nest` and `settleNested` take it out to the root's.
     static func flatten(
         project: EditingProject,
         timelineID: UUID,
@@ -356,20 +358,35 @@ extension CompositionExporter {
                     guard let nested = project.timeline(id: nestedID) else { continue }
                     // Nested time = this timeline's time - clip.startOffset + clip.trimStart.
                     let shift = CMTimeSubtract(clip.startOffset, clip.trimStart)
-                    let nestedWindow = CMTimeRange(start: CMTimeSubtract(visible.start, shift), duration: visible.duration)
+                    // Retimed, it is resolved in its own time, and what
+                    // comes of it is put inside the clip (`nest`).
+                    let retimed = clip.isRetimed
+                    let outerStages = [clipVolume] + fadeStages + volume
+                    let nestedWindow: CMTimeRange
+                    if retimed {
+                        let a = clip.sourceTime(atTimelineTime: visible.start), b = clip.sourceTime(atTimelineTime: visible.end)
+                        nestedWindow = CMTimeRange(start: CMTimeMinimum(a, b), end: CMTimeMaximum(a, b))
+                    } else {
+                        nestedWindow = CMTimeRange(start: CMTimeSubtract(visible.start, shift), duration: visible.duration)
+                    }
                     var inner: [TrackHost] = []
                     let children = try await flatten(
                         project: project,
                         timelineID: nestedID,
                         visiting: visiting,
                         window: nestedWindow,
-                        offset: CMTimeAdd(offset, shift),
-                        outerVolume: [clipVolume] + fadeStages + volume,
+                        offset: retimed ? .zero : CMTimeAdd(offset, shift),
+                        outerVolume: retimed ? [] : outerStages,
                         rootClipID: owner,
                         // Its picture alone, once its sound is detached.
-                        silent: silent || clip.soundMuted || clip.streams == .video,
+                        // Retimed, it can be silent as a media clip is.
+                        silent: silent || clip.soundMuted || clip.streams == .video
+                            || (retimed && (clip.time.sound == .mute || clip.isReversed)),
                         hosts: &inner
                     )
+                    if retimed {
+                        nest(children, inner, in: clip, visible: visible, offset: offset, frameDuration: timeline.frameDuration, outer: outerStages)
+                    }
                     // Its detached sound alone: the tracks' sound, and
                     // nothing drawn.
                     if clip.streams == .audio {

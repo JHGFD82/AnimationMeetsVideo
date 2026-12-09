@@ -475,15 +475,12 @@ enum JointEdit: Equatable {
 
 extension EditingProject {
     /// Media and nested timelines with pictures or sound join; adjustments
-    /// and shapes have no footage beyond their ends. A retimed media clip
-    /// joins too: its spare footage plays on at its speed at that end
-    /// (`spareFootage`), and is placed that way (F165). A retimed nested
-    /// timeline doesn't: its frames past its ends are drawn at its own
-    /// speed (`jointUnderlay`).
+    /// and shapes have no footage beyond their ends. A retimed one joins
+    /// too: its spare footage plays on at its speed at that end
+    /// (`spareFootage`), and is placed that way (F165).
     private func isJoinable(_ clip: TimelineClip) -> Bool {
         switch clip.source {
-        case .media: playsVideo(clip) || playsAudio(clip)
-        case .timeline: !clip.isRetimed && (playsVideo(clip) || playsAudio(clip))
+        case .media, .timeline: playsVideo(clip) || playsAudio(clip)
         case .adjustment, .graphic: false
         }
     }

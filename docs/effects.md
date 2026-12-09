@@ -381,6 +381,16 @@ works on frames already chosen:
   exporter builds a backwards clip from a piece for every frame, and its
   sound is silent.
 
+  A nested timeline's clip has Speed, Reverse and Sound too, and plays
+  everything inside at its speed: footage, keyframes, transitions and
+  volumes. There is no footage of it to speed up, so it is resolved in its
+  own time, and each thing in it carries the way there from root time
+  (`NestedTime`). A cut inside seldom falls on a frame outside; it is
+  moved to the first frame that shows what follows it. Clips in it that
+  are retimed themselves keep their own pictures, but a track of sound is
+  retimed one way, so the outermost clip's Sound goes for all of them. It
+  has no Frame Blending or Echo: the clips inside have their own.
+
   One mapping says what a clip shows at each timeline frame, and its
   picture, its source-relative keyframes, expressions and Blend all read
   it (`TimelineClip.shownSourceTime`); controls that count in timeline
@@ -1075,8 +1085,8 @@ In order, each step usable on its own:
    placed in (`MixTimeMap`), so a keyframe is heard with the moment it was
    set on. Speed
    keyframes are in source time and can be set now (stopwatch and graph in
-   the panel). Not yet drawn: Time (speed, blend, echo, sound) and trails on a
-   nested timeline's clip, whose Time rows aren't offered
+   the panel). Not yet drawn: frame blending, echo and trails on a nested
+   timeline's clip, whose rows aren't offered
 10. **Inputs**, with the first effect that takes one (a matte) (done). The
     Matte effect and its Mode and Amount; an input is footage or a nested
     timeline dropped on the effect's drop zone, with Offset and Loop. Footage

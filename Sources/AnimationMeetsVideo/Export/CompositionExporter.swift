@@ -121,6 +121,7 @@ enum CompositionExporter {
                 hosts: &hosts
             )
         }
+        settleNested(nodes, hosts, frame: timeline.frameDuration)
 
         let composition = AVMutableComposition()
         var audioTracks: [ComposedAudioTrack] = []

@@ -26,9 +26,21 @@ struct MixStage: Equatable, Sendable {
     /// placed. One rate would hear its keyframes where the speed it starts
     /// at would put them.
     var timeMap: MixTimeMap?
+    /// For a stage inside retimed nested timelines, the way from root time
+    /// into the innermost's, outermost first: `shift`, `fade` and `timeMap`
+    /// count from there.
+    var nesting: [MixTimeMap] = []
+
+    /// Root time `seconds` in the time the stage was placed in.
+    func placed(_ seconds: Double) -> Double {
+        var seconds = seconds
+        for map in nesting { seconds = map.local(seconds: seconds) }
+        return seconds
+    }
 
     /// The stage's own time at root time `time`.
     func local(_ time: CMTime) -> CMTime {
+        let time = nesting.isEmpty ? time : CMTime(seconds: placed(time.seconds), preferredTimescale: 240_000)
         if let timeMap { return timeMap.local(time) }
         let local = CMTimeSubtract(time, shift)
         return rate == 1 ? local : CMTimeMultiplyByFloat64(local, multiplier: rate)
@@ -110,7 +122,7 @@ final class MixCurves: @unchecked Sendable {
         /// The left and right gains of `stage` at root time `seconds`: its
         /// volume, and its pan if `panned`.
         func gains(of stage: MixStage, at seconds: Double, panned: Bool = true) -> SIMD2<Float> {
-            if let fade = stage.fade { return SIMD2(repeating: fade.gain(at: seconds)) }
+            if let fade = stage.fade { return SIMD2(repeating: fade.gain(at: stage.placed(seconds))) }
             let volume = self.volume[stage.id], pan = panned ? self.pan[stage.id] : nil
             guard volume != nil || pan != nil else { return SIMD2(1, 1) }
             let local = stage.local(CMTime(seconds: seconds, preferredTimescale: 96_000))

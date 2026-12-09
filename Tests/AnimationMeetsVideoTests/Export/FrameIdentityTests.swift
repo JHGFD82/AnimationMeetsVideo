@@ -354,7 +354,7 @@ struct FrameIdentityTests {
     }
 
     /// The viewer's composition, drawn at each timeline frame's start.
-    private static func viewerFrames(of project: EditingProject, count: Int, frame: CMTime) async throws -> [Int?] {
+    static func viewerFrames(of project: EditingProject, count: Int, frame: CMTime) async throws -> [Int?] {
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID, forPreview: true)
         let generator = AVAssetImageGenerator(asset: composed.composition)
         generator.videoComposition = composed.videoComposition
@@ -374,7 +374,7 @@ struct FrameIdentityTests {
     /// order as an export reads it. Not through an export session: in the
     /// whole suite, beside other suites' exports, a session here twice
     /// never finished (code-review-notes.md, F138).
-    private static func exportedFrames(of project: EditingProject, count: Int, frame: Double) async throws -> [Int?] {
+    static func exportedFrames(of project: EditingProject, count: Int, frame: Double) async throws -> [Int?] {
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(

@@ -994,7 +994,8 @@ arrow between two different speeds across a hold. Badges (effects,
 sound, time, shutter) sit at the end of the name line. Dragging its end trims the source, never stretching the
 clip; changing the speed moves the clips after it on the layer by as much as
 its end moved, as trimming does. Speed, frame blending, echo and the sound
-choice are in the clip's menu and the effects panel's Time rows; motion blur
+choice are in the clip's menu and the effects panel's Time rows (a nested
+timeline's, its speed and sound); motion blur
 and trails (a camera aperture mark) are under Shutter. See
 [effects.md](effects.md#time-and-shutter).
 
