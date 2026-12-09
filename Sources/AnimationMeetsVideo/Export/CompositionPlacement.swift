@@ -400,7 +400,9 @@ final class BuildNode {
         switch content {
         case .media(let placement, let base, let extras):
             guard let range = placement.drawRange else { return nil }
-            let url = placement.info.asset.url
+            // The file's own, not the reference movie a Matroska file is
+            // read through: mattes, thumbnails and stamps are kept by it.
+            let url = placement.info.url
             func copy(_ extra: Placement, _ strength: Double) -> TrackCopy? {
                 extra.drawRange.map {
                     TrackCopy(trackID: extra.trackID, range: $0, strength: strength, delay: CMTimeSubtract($0.start, range.start))

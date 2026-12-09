@@ -106,7 +106,10 @@ render key says which matte it cuts with and when it was written (0
 while it isn't), so a background render drawn before it was made, or
 before a fix made it again, is drawn again; background renders wait
 until all are made, the viewer is built again as each scene is, and an
-export makes those missing first, after the viewer copies.
+export makes those missing first, after the viewer copies. Mattes are
+kept and looked up by the clip's own file, not by what AVFoundation
+opens for it: a Matroska file's are found though it is read through
+its reference movie.
 
 ## Click to fix
 
