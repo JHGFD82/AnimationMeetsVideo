@@ -1,0 +1,160 @@
+import CoreGraphics
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+/// Fixes by clicking (docs/subject-mask.md, "Click to fix"): where a click
+/// lands on the footage, and what the maker does with it.
+@MainActor
+@Suite struct SubjectFixTests {
+    private func store() -> SubjectMaskStore {
+        SubjectMaskStore(root: FileManager.default.temporaryDirectory.appending(path: "amv-subject-fix-\(UUID().uuidString)"))
+    }
+
+    private func white(_ width: Int = 128, _ height: Int = 72) -> SubjectMatte {
+        SubjectMatte(width: width, height: height, values: .init(repeating: 255, count: width * height))
+    }
+
+    private func footage(of clipID: UUID, in fixture: DrawingFixture) throws -> (asset: UUID, url: URL) {
+        let clip = try #require(fixture.project.clipAndLayer(clipID, in: fixture.timelineID)?.clip)
+        guard case .media(let asset) = clip.source else { throw CocoaError(.fileReadUnknown) }
+        return (asset, try #require(fixture.project.mediaClip(id: asset)?.url?.standardizedFileURL))
+    }
+
+    @Test func aClickIsAPlaceOnTheFootageAndItsFrame() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128)
+        let (asset, url) = try footage(of: placed.clipID, in: fixture)
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.write(white(), of: url, frame: 24)
+        let second = CMTime(value: 1, timescale: 1)
+        func target(_ point: CGPoint, at time: CMTime = second) throws -> SubjectFix? {
+            let clip = try #require(fixture.project.clipAndLayer(placed.clipID, in: fixture.timelineID)?.clip)
+            return SubjectFixAiming.target(
+                at: point, of: clip, in: fixture.timelineID, at: time, project: fixture.project, kind: .remove, store: store
+            )
+        }
+
+        let plain = try #require(try target(CGPoint(x: 32, y: 54)))
+        #expect(plain.assetID == asset && plain.frame == 24)
+        #expect(abs(plain.x - 0.25) < 1e-9 && abs(plain.y - 0.75) < 1e-9)
+        // A frame whose matte isn't made: no fix.
+        #expect(try target(CGPoint(x: 32, y: 54), at: .zero) == nil)
+
+        // Halved about the middle and moved right by 32: the same place on
+        // the footage is elsewhere in the frame.
+        fixture.setTransform([(.position, [32, 0]), (.scale, [50, 50])], ofClip: placed.clipID)
+        let moved = try #require(try target(CGPoint(x: 80, y: 45)))
+        #expect(abs(moved.x - 0.25) < 1e-6 && abs(moved.y - 0.75) < 1e-6)
+        // Off the footage, nothing.
+        #expect(try target(CGPoint(x: 2, y: 2)) == nil)
+    }
+
+    @Test func onAnAdjustmentClipAClickIsOnTheFootageItReaches() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128)
+        let (asset, url) = try footage(of: placed.clipID, in: fixture)
+        let added = fixture.project.addAdjustmentLayer(to: fixture.timelineID)
+        let adjustment = try #require(added)
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.write(white(), of: url, frame: 24)
+        let clip = try #require(fixture.project.clipAndLayer(adjustment.clipID, in: fixture.timelineID)?.clip)
+        let fix = try #require(SubjectFixAiming.target(
+            at: CGPoint(x: 96, y: 18), of: clip, in: fixture.timelineID, at: CMTime(value: 1, timescale: 1),
+            project: fixture.project, kind: .add, store: store
+        ))
+        #expect(fix.assetID == asset && fix.frame == 24 && fix.kind == .add)
+        #expect(abs(fix.x - 0.75) < 1e-9 && abs(fix.y - 0.25) < 1e-9)
+    }
+
+    @Test func framesHoldingOneDrawingAreFixedTogether() {
+        let held = [UInt8](repeating: 100, count: 64 * 36)
+        var noisy = held
+        noisy[5] = 110
+        let next = [UInt8](repeating: 140, count: 64 * 36)
+        let drawings = SubjectMaskMaker.Drawings([held, noisy, held, next, next])
+        #expect(drawings.frames(holding: 1) == [0, 1, 2])
+        #expect(drawings.frames(holding: 4) == [3, 4])
+    }
+
+    @Test func aFixMakesItsStretchAgain() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128, frames: 12)
+        let (asset, _) = try footage(of: placed.clipID, in: fixture)
+        var mask = Effect(kind: .subjectMask)
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+        let before = try #require(SubjectMaskMaker.stretches(in: fixture.project).first)
+        #expect(before.fixes.isEmpty)
+
+        // A fix past the stretch's frames isn't its.
+        mask.subjectFixes = [
+            SubjectFix(assetID: asset, frame: 3, x: 0.5, y: 0.5, kind: .remove),
+            SubjectFix(assetID: asset, frame: 400, x: 0.5, y: 0.5, kind: .remove),
+        ]
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+        let after = try #require(SubjectMaskMaker.stretches(in: fixture.project).first)
+        #expect(after.fixes.map(\.frame) == [3])
+        #expect(after.place == before.place && after.name != before.name)
+    }
+
+    /// A flat gray movie is one flat area, and its frames one drawing: a
+    /// click removing it at one frame clears the stored matte of each.
+    @Test func aClickPatchesTheStoredMattesOfItsDrawingAtOnce() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128, frames: 6)
+        let (asset, url) = try footage(of: placed.clipID, in: fixture)
+        var mask = Effect(kind: .subjectMask)
+        mask.subjectFixes = [SubjectFix(assetID: asset, frame: 2, x: 0.5, y: 0.5, kind: .remove)]
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+        let stretch = try #require(SubjectMaskMaker.stretches(in: fixture.project).first)
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        for frame in 0..<6 { try store.write(white(), of: url, frame: frame) }
+
+        try await SubjectMaskMaker.patch(stretch, in: store)
+        for frame in 0..<6 {
+            let matte = try #require(store.values(of: url, frame: frame))
+            #expect(matte.values.allSatisfy { $0 == 0 }, "frame \(frame)")
+        }
+    }
+
+    @Test func aClickIsPatchedBeforeItsStretchIsMadeAgain() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128, frames: 6)
+        let (asset, _) = try footage(of: placed.clipID, in: fixture)
+        var mask = Effect(kind: .subjectMask)
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        let maker = SubjectMaskMaker(store: store)
+        let order = Order()
+        maker.make = { stretch, store, _ in
+            order.add(stretch.fixes.isEmpty ? "make" : "make fixed")
+            try store.write(SubjectMatte(width: 4, height: 4, values: .init(repeating: 255, count: 16)), of: stretch.url, frame: 2)
+        }
+        maker.patch = { _, _ in order.add("patch") }
+        maker.update(project: fixture.project)
+        try await waitUntil("made") { maker.version == 1 }
+
+        mask.subjectFixes = [SubjectFix(assetID: asset, frame: 2, x: 0.5, y: 0.5, kind: .remove)]
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [mask] }
+        maker.update(project: fixture.project)
+        try await waitUntil("made again") { maker.version == 3 && maker.isSettled }
+        #expect(order.items == ["make", "patch", "make fixed"])
+    }
+}
+
+private final class Order: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+    func add(_ item: String) { lock.withLock { list.append(item) } }
+    var items: [String] { lock.withLock { list } }
+}

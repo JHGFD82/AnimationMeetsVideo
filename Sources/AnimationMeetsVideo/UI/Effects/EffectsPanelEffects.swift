@@ -151,6 +151,9 @@ extension EffectsPanel {
                     waveformGraphRow(effect, c, effectDimmed: dimmed)
                 }
                 controlSections(effect, c, effectDimmed: dimmed)
+                if effect.kind == .subjectMask {
+                    PlayheadReader(playhead: playhead) { _ in besideLane(subjectMaskSection(effect, c)) }
+                }
                 if effect.kind.readsAgainst {
                     againstRow(effect, c, effectDimmed: dimmed)
                 }
@@ -365,6 +368,46 @@ extension EffectsPanel {
                 menu: { EmptyView() }
             ),
             lane: emptyLane(c)
+        )
+    }
+
+    /// A Subject Mask's mattes at the playhead, and its fixes.
+    private func subjectMaskSection(_ effect: Effect, _ c: RowContext) -> SubjectMaskSection {
+        let time = c.now.frameTime
+        let maker = renderer?.subjectMasks
+        // Read so the section follows the mattes as they are made.
+        _ = maker?.version
+        let followed = SubjectFixAiming.followed(by: c.clip, in: c.timeline, at: time, project: project)
+        let made = followed.map { SubjectMaskStore.shared.frames(of: $0.url).contains($0.frame) } ?? false
+        let note = followed != nil && maker?.workingOn == followed?.url ? maker?.progressNote : nil
+        let status: String
+        if followed == nil {
+            status = c.clip.source == .adjustment
+                ? "No footage under it here, so it cuts nothing."
+                : "It cuts only video footage."
+        } else if let note {
+            let percent = Int((note.progress * 100).rounded())
+            status = made
+                ? "Finding the subject again with the fixes: \(percent)%."
+                : "Finding the subject in \(note.name): \(percent)%. Nothing is cut here until it is found."
+        } else if made {
+            status = "Found for this frame. With Show Handles on, click in the viewer to make an area the background; Option-click to add one."
+        } else {
+            status = "Not found for this frame yet. Nothing is cut here until it is."
+        }
+        let fixes = effect.subjectFixes
+        func isHere(_ fix: SubjectFix) -> Bool { fix.assetID == followed?.assetID && fix.frame == followed?.frame }
+        return SubjectMaskSection(
+            status: status, isWorking: note != nil, canFix: made,
+            fixCount: fixes.count, fixesHere: fixes.filter(isHere).count,
+            onFix: { kind in
+                guard let fix = SubjectFixAiming.atFixPoint(
+                    of: effect.id, on: c.clip, in: timelineID, at: time, project: project, kind: kind
+                ) else { return }
+                editEffect(effect.id, in: c.clip) { $0.subjectFixes.append(fix) }
+            },
+            onRemoveFixesHere: { editEffect(effect.id, in: c.clip) { $0.subjectFixes.removeAll(where: isHere) } },
+            onRemoveAllFixes: { editEffect(effect.id, in: c.clip) { $0.subjectFixes = [] } }
         )
     }
 

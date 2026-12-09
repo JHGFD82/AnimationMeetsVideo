@@ -15,6 +15,9 @@ import Foundation
 /// and stay on what the effect draws.
 struct PointControlHandles: ViewerHandleSet {
     let effectID: UUID
+    /// More VoiceOver actions on each point: a Subject Mask's fixes at its
+    /// Fix Point (`SubjectFixHandles.actions`).
+    var actions: (HandleContext) -> [HandleAction] = { _ in [] }
 
     /// Whether `effect` has a point control the viewer shows a handle for.
     static func applies(to effect: Effect) -> Bool {
@@ -167,7 +170,7 @@ struct PointControlHandles: ViewerHandleSet {
                            larger: ("Move 10 pixels right", "Move 10 pixels left")),
                 HandleAxis(name: "\(name) Y", value: pixels(1), increment: .down, decrement: .up,
                            larger: ("Move 10 pixels down", "Move 10 pixels up")),
-            ])
+            ], actions: actions(context))
         }
     }
 

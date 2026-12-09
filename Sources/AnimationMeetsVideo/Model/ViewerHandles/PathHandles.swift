@@ -17,7 +17,7 @@ struct PathHandles: ViewerHandleSet {
     let effectID: UUID
 
     static func applies(to effect: Effect) -> Bool {
-        effect.kind == .path || effect.kind == .pathMask
+        effect.kind == .path || effect.kind == .pathMask || effect.kind == .subjectMask
     }
 
     /// One of the handles: a point, or one of its tangents.

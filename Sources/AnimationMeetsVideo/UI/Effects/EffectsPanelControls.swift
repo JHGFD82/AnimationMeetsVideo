@@ -220,6 +220,7 @@ extension EffectsPanel {
     private func pathSummary(_ control: EffectControl, of effect: Effect, at time: CMTime) -> String {
         let path = control.freePath(at: time)
         if path.isEmpty {
+            if effect.kind == .subjectMask { return "Draw a path with the pen to add what it encloses to the subject." }
             return effect.kind == .pathMask ? "Draw its path with the pen to cut the picture." : "No path"
         }
         let count = path.vertices.count

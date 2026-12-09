@@ -55,6 +55,8 @@ struct EffectsPanel: View {
     /// The project's state, read for a linked row's other axis during a
     /// drag held to one side of it (see `heldControl`).
     @Environment(ProjectState.self) var projectState: ProjectState?
+    /// Whose maker of subject mattes a Subject Mask's section reports on.
+    @Environment(RenderScheduler.self) var renderer: RenderScheduler?
     @Environment(\.musicView) var musicView
     /// The surface's graph editor panels.
     @Environment(KeyframeGraphHUDs.self) var graphs: KeyframeGraphHUDs?

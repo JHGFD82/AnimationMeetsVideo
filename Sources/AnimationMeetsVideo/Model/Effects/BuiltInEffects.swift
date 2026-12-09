@@ -173,6 +173,8 @@ extension ControlKind {
     static let maskFeather = ControlKind(builtIn: "maskFeather")
     static let maskExpand = ControlKind(builtIn: "maskExpand")
     static let maskKeep = ControlKind(builtIn: "maskKeep")
+    /// Subject Mask: where Remove Area and Add Area act from the keys.
+    static let subjectFixPoint = ControlKind(builtIn: "subjectFixPoint")
     // Text
     static let fontSize = ControlKind(builtIn: "fontSize")
     static let leading = ControlKind(builtIn: "leading")
@@ -437,7 +439,7 @@ enum BuiltInEffects {
         // on an adjustment clip, the top clip of footage it reaches.
         EffectDefinition(
             .subjectMask, "Subject Mask", .keying, "person.crop.rectangle",
-            controls: [.maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
+            controls: [.subjectFixPoint, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
         ),
         // Its outline is its glyphs, so it fills, strokes and stays sharp
         // as the other shapes do.
@@ -620,6 +622,10 @@ enum BuiltInEffects {
         ControlDefinition(.maskFeather, "Feather", .pathMask, defaults: [0], unit: " px", range: 0...10_000),
         ControlDefinition(.maskExpand, "Expand", .pathMask, defaults: [0], unit: " px", range: -10_000...10_000),
         ControlDefinition(.maskKeep, "Keep", .pathMask, choice: MaskKeep.inside),
+        // Subject Mask: the point its Remove Area and Add Area act at from
+        // the keys; a click in the viewer moves it there. Its Path, drawn
+        // with the pen, adds what it encloses to the subject.
+        BuiltInEffects.point(.subjectFixPoint, "Fix Point", .subjectMask, defaults: [0, 0]),
         // Text
         // Character
         ControlDefinition(.fontSize, "Size", .text, defaults: [120], unit: " px", range: 1...10_000),

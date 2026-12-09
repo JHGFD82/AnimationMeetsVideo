@@ -559,6 +559,9 @@ struct Effect: Identifiable, Equatable, Sendable {
     /// marked resolved (see docs/effects.md, "Paste changes").
     var pasteChanges: [PasteChange] = []
     var controls: [EffectControl]
+    /// For a Subject Mask: the person's clicks on its footage (empty for
+    /// every other kind).
+    var subjectFixes: [SubjectFix] = []
     /// For an effect whose package isn't installed, of kind `.missing`:
     /// what it was saved as, kept to be written back.
     var missing: MissingEffect?

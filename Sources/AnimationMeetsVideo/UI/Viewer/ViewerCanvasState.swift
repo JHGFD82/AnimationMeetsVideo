@@ -51,7 +51,7 @@ final class ViewerCanvasState {
     /// Path Mask) on `clipID`: a draw under way on another path ends, so
     /// the pen works on this one, the one selected in the effects panel.
     func drawWithPen(_ effectID: UUID, kind: EffectKind, onClip clipID: UUID) {
-        pick(.pen, mode: kind == .pathMask ? .mask : .shape)
+        pick(.pen, mode: kind == .pathMask || kind == .subjectMask ? .mask : .shape)
         if pen.target?.effectID != effectID {
             pen.target = PenTarget(clipID: clipID, effectID: effectID)
             pen.ended = true

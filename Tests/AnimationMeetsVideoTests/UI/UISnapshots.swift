@@ -3166,4 +3166,29 @@ struct UISnapshots {
             .preferredColorScheme(.dark)
         try SnapshotSupport.render(view, "refusal-notice", size: CGSize(width: 520, height: 120))
     }
+
+    /// A Subject Mask's section in the effects panel, three ways: its
+    /// mattes being found, found with fixes made, and not found yet, when
+    /// the fix buttons are off.
+    @Test func subjectMaskSection() throws {
+        func section(_ status: String, working: Bool, canFix: Bool, fixes: Int, here: Int) -> SubjectMaskSection {
+            SubjectMaskSection(
+                status: status, isWorking: working, canFix: canFix, fixCount: fixes, fixesHere: here,
+                onFix: { _ in }, onRemoveFixesHere: {}, onRemoveAllFixes: {}
+            )
+        }
+        let view = VStack(alignment: .leading, spacing: 12) {
+            section("Finding the subject in E12.mkv: 40%. Nothing is cut here until it is found.", working: true, canFix: false, fixes: 0, here: 0)
+            section(
+                "Found for this frame. With Show Handles on, click in the viewer to make an area the background; Option-click to add one.",
+                working: false, canFix: true, fixes: 3, here: 1
+            )
+            section("Not found for this frame yet. Nothing is cut here until it is.", working: false, canFix: false, fixes: 0, here: 0)
+        }
+        .frame(width: 340, alignment: .topLeading)
+        .padding(.vertical, 8)
+        .background(Design.Surface.base.color)
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 260))
+    }
 }

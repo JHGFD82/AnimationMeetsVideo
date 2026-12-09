@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import CryptoKit
 import CoreVideo
 import Foundation
 
@@ -24,10 +25,27 @@ final class SubjectMaskMaker {
         /// How long a frame of the file is, as the compositor counts them.
         var frameSeconds: Double
         var displayName: String
+        /// The person's fixes to its frames (`SubjectFix`), which it is
+        /// made again for when they change.
+        var fixes: [SubjectFix] = []
 
-        /// What the store knows it by.
-        var name: String {
+        /// Which stretch of the file it is, whatever its fixes.
+        var place: String {
             "\(range.start.value)_\(range.start.timescale)_\(range.end.value)_\(range.end.timescale)_\(frameSeconds)"
+        }
+
+        /// What the store knows it by, made: its place and its fixes.
+        var name: String {
+            guard !fixes.isEmpty else { return place }
+            let digest = SHA256.hash(data: Data(SubjectFix.text(fixes).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+            return "\(place)_\(digest)"
+        }
+
+        /// The file's frames it holds, as mattes are numbered.
+        var frames: Range<Int> {
+            let first = Int((range.start.seconds / frameSeconds - 1e-6).rounded(.up))
+            let end = Int((range.end.seconds / frameSeconds - 1e-6).rounded(.up))
+            return first..<max(first, end)
         }
     }
 
@@ -35,6 +53,8 @@ final class SubjectMaskMaker {
     private(set) var version = 0
     /// The file being worked on and how far along, 0...1.
     private(set) var progressNote: (name: String, progress: Double)?
+    /// The file whose mattes are being made or patched.
+    private(set) var workingOn: URL?
 
     /// Each video asset's change scores, which its scenes are found from.
     @ObservationIgnored var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
@@ -54,6 +74,15 @@ final class SubjectMaskMaker {
     @ObservationIgnored private var isPlaying = false
     @ObservationIgnored private var urgent = 0
     @ObservationIgnored private var onProgress: ((Double) -> Void)?
+    /// Fixes whose frames' mattes were patched at once (`patch`), before
+    /// their stretch is made again, so a click shows in a moment.
+    @ObservationIgnored private var patched: Set<SubjectFix> = []
+
+    typealias Patch = @Sendable (Stretch, SubjectMaskStore) async throws -> Void
+    /// What patches a stretch's stored mattes with its fixes.
+    @ObservationIgnored var patch: Patch = { stretch, store in
+        try await SubjectMaskMaker.patch(stretch, in: store)
+    }
 
     init(store: SubjectMaskStore = .shared) {
         self.store = store
@@ -105,10 +134,38 @@ final class SubjectMaskMaker {
         wanted.filter { !failed.contains($0) && !store.isMade($0.name, of: $0.url) }
     }
 
+    /// A stretch with a fix not yet patched into its stored mattes, while
+    /// it has some to patch.
+    private var unpatched: Stretch? {
+        missing.first { stretch in
+            stretch.fixes.contains { !patched.contains($0) } && !store.frames(of: stretch.url).isDisjoint(with: stretch.frames)
+        }
+    }
+
     private func startIfNeeded() {
-        guard job == nil, !isPlaying || urgent > 0, let next = missing.first else { return }
+        guard job == nil, !isPlaying || urgent > 0 else { return }
+        if let quick = unpatched {
+            // A click shows at once: the frames it holds patched, then the
+            // whole stretch made again, its colors learned with it.
+            making = quick
+            workingOn = quick.url
+            let patch = patch, store = store
+            patched.formUnion(quick.fixes)
+            job = Task { [weak self] in
+                try? await patch(quick, store)
+                guard let self else { return }
+                self.job = nil
+                self.making = nil
+                self.workingOn = nil
+                self.version += 1
+                self.startIfNeeded()
+            }
+            return
+        }
+        guard let next = missing.first else { return }
         making = next
         progressNote = (next.displayName, 0)
+        workingOn = next.url
         let make = make, store = store
         job = Task { [weak self] in
             var ok = true
@@ -128,6 +185,7 @@ final class SubjectMaskMaker {
             self.job = nil
             self.making = nil
             self.progressNote = nil
+            self.workingOn = nil
             if ok {
                 self.version += 1
             } else if !cancelled {
@@ -150,6 +208,7 @@ final class SubjectMaskMaker {
     nonisolated static func stretches(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack] = [:]) -> [Stretch] {
         var found: [Stretch] = []
         var seen: Set<Stretch> = []
+        let fixes = project.subjectFixes
         func uses(_ clip: TimelineClip) -> Bool {
             clip.effects.contains { $0.kind == .subjectMask && $0.enabled }
         }
@@ -176,7 +235,7 @@ final class SubjectMaskMaker {
                     let fileStart = max(0, asset.fileTime(forSourceTime: CMTime(seconds: from, preferredTimescale: 600)).seconds)
                     let fileEnd = min(asset.duration.seconds, asset.fileTime(forSourceTime: CMTime(seconds: to, preferredTimescale: 600)).seconds)
                     guard fileEnd > fileStart else { continue }
-                    let stretch = Stretch(
+                    var stretch = Stretch(
                         url: url.standardizedFileURL,
                         range: CMTimeRange(
                             start: CMTime(seconds: fileStart, preferredTimescale: 600),
@@ -184,6 +243,8 @@ final class SubjectMaskMaker {
                         ),
                         frameSeconds: frameSeconds, displayName: asset.name
                     )
+                    let frames = stretch.frames
+                    stretch.fixes = (fixes[assetID] ?? []).filter { frames.contains($0.frame) }
                     if seen.insert(stretch).inserted { found.append(stretch) }
                 }
             }
@@ -224,31 +285,112 @@ final class SubjectMaskMaker {
         let handedOver = HandedOver(value: (asset, track))
         try await SampleReading.run { isCancelled in
             let (asset, track) = handedOver.value
-            // The frames' numbers, read without decoding them.
-            let numbers = try Frames.times(asset: asset, track: track, range: stretch.range).map {
-                SubjectMaskStore.frame(at: $0, frameDuration: stretch.frameSeconds)
-            }
+            // The frames' numbers, and which show the same drawing, from
+            // a reading at a tiny size.
+            let small = try Frames.small(asset: asset, track: track, range: stretch.range)
+            let numbers = small.map { SubjectMaskStore.frame(at: $0.time, frameDuration: stretch.frameSeconds) }
             if isCancelled() { throw CancellationError() }
+            let drawings = Drawings(small.map(\.luma))
+            var edits: [Int: [SubjectEdit]] = [:]
+            for fix in stretch.fixes {
+                guard let clicked = numbers.firstIndex(of: fix.frame) else { continue }
+                for index in drawings.frames(holding: clicked) { edits[index, default: []].append(fix.edit) }
+            }
             // The engine asks for each frame in turn, so it is handed them
             // as they are read; none is held.
             var looked = Frames(asset: asset, track: track, range: stretch.range)
             try looked.start()
             var lookedAt = 0
-            let masker = try SubjectMasker(frameCount: numbers.count) { _ in
+            let masker = try SubjectMasker(frameCount: numbers.count, picture: { _ in
                 if isCancelled() { throw CancellationError() }
                 guard let (_, picture) = try looked.next() else { throw FrameScorer.ScoringError.readerFailed("frames ran out") }
                 lookedAt += 1
                 progress(0.5 * Double(lookedAt) / Double(max(1, numbers.count)))
                 return picture
-            }
+            }, edits: edits)
             var settled = Frames(asset: asset, track: track, range: stretch.range)
             try settled.start()
+            var outcomes: [Int: String] = [:]
             for (index, number) in numbers.enumerated() {
                 if isCancelled() { throw CancellationError() }
                 guard let (_, picture) = try settled.next() else { break }
-                try store.write(masker.frame(index, picture: picture).matte, of: stretch.url, frame: number)
+                let frame = masker.frame(index, picture: picture)
+                try store.write(frame.matte, of: stretch.url, frame: number)
+                outcomes[number] = frame.outcome.rawValue
                 progress(0.5 + 0.5 * Double(index + 1) / Double(max(1, numbers.count)))
             }
+            try store.writeOutcomes(outcomes, for: stretch.place, of: stretch.url)
+        }
+    }
+
+    /// Patches the stored mattes of `stretch`'s fixed frames, and the
+    /// frames showing the same drawings, with its fixes, without the rest
+    /// of the stretch: what a click shows until it is made again.
+    nonisolated static func patch(_ stretch: Stretch, in store: SubjectMaskStore) async throws {
+        let asset = MediaFile.asset(at: stretch.url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw FrameScorer.ScoringError.noVideoTrack
+        }
+        let handedOver = HandedOver(value: (asset, track))
+        try await SampleReading.run { isCancelled in
+            let (asset, track) = handedOver.value
+            let small = try Frames.small(asset: asset, track: track, range: stretch.range)
+            let numbers = small.map { SubjectMaskStore.frame(at: $0.time, frameDuration: stretch.frameSeconds) }
+            let drawings = Drawings(small.map(\.luma))
+            var edits: [Int: [SubjectEdit]] = [:]
+            for fix in stretch.fixes {
+                guard let clicked = numbers.firstIndex(of: fix.frame) else { continue }
+                for index in drawings.frames(holding: clicked) { edits[index, default: []].append(fix.edit) }
+            }
+            guard let first = edits.keys.min(), let last = edits.keys.max() else { return }
+            // Only the frames from the first fixed to the last are read.
+            let start = CMTime(seconds: small[first].time, preferredTimescale: 600_000)
+            let end = CMTime(seconds: last + 1 < small.count ? small[last + 1].time : stretch.range.end.seconds, preferredTimescale: 600_000)
+            var frames = Frames(asset: asset, track: track, range: CMTimeRange(start: start, end: end))
+            try frames.start()
+            var index = first
+            while let (_, picture) = try frames.next(), index <= last {
+                if isCancelled() { throw CancellationError() }
+                defer { index += 1 }
+                guard let frameEdits = edits[index], let matte = store.values(of: stretch.url, frame: numbers[index]),
+                      matte.width == picture.width, matte.height == picture.height
+                else { continue }
+                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture))
+                try store.write(SubjectFixing.applying(labels, to: matte), of: stretch.url, frame: numbers[index])
+            }
+        }
+    }
+
+    /// Which frames of a stretch show the same drawing as those beside
+    /// them: footage animated on twos or threes holds each drawing for two
+    /// or three frames, so a fix to one is a fix to all of them.
+    struct Drawings {
+        /// Each frame's drawing, counted from 0.
+        let drawing: [Int]
+        /// How much a frame may differ from the one before, on average per
+        /// pixel at the tiny size, and still be the same drawing: more than
+        /// compression's noise, less than a line moving.
+        static let same = 1.5
+
+        init(_ lumas: [[UInt8]]) {
+            var drawing: [Int] = []
+            for (index, luma) in lumas.enumerated() {
+                guard index > 0 else {
+                    drawing.append(0)
+                    continue
+                }
+                let before = lumas[index - 1]
+                let difference = before.count == luma.count && !luma.isEmpty
+                    ? Double(zip(before, luma).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }) / Double(luma.count)
+                    : .infinity
+                drawing.append(drawing[index - 1] + (difference < Self.same ? 0 : 1))
+            }
+            self.drawing = drawing
+        }
+
+        /// The frames showing the drawing frame `index` shows.
+        func frames(holding index: Int) -> [Int] {
+            drawing.indices.filter { drawing[$0] == drawing[index] }
         }
     }
 
@@ -282,31 +424,42 @@ final class SubjectMaskMaker {
             self.output = output
         }
 
-        /// The times, in seconds, of the frames inside `range`, as `next`
-        /// gives them, without decoding them.
-        static func times(asset: AVAsset, track: AVAssetTrack, range: CMTimeRange) throws -> [Double] {
+        /// The frames inside `range`, as `next` gives them, each at 64×36:
+        /// its time in seconds and its brightness.
+        static func small(asset: AVAsset, track: AVAssetTrack, range: CMTimeRange) throws -> [(time: Double, luma: [UInt8])] {
             let reader = try AVAssetReader(asset: asset)
             reader.timeRange = range
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                kCVPixelBufferWidthKey as String: 64,
+                kCVPixelBufferHeightKey as String: 36,
+            ])
             output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw FrameScorer.ScoringError.readerFailed("unsupported video format") }
             reader.add(output)
             guard reader.startReading() else {
                 throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
             }
-            var times: [Double] = []
+            var frames: [(time: Double, luma: [UInt8])] = []
             while let sample = output.copyNextSampleBuffer() {
                 let time = CMSampleBufferGetPresentationTimeStamp(sample)
-                // A sample without pictures, or outside the range, isn't
-                // one `next` gives.
-                guard CMSampleBufferGetNumSamples(sample) > 0, time >= range.start, time < range.end else { continue }
-                times.append(time.seconds)
+                guard time >= range.start, time < range.end, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                CVPixelBufferLockBaseAddress(buffer, .readOnly)
+                let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+                let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+                var luma = [UInt8](repeating: 0, count: width * height)
+                if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self) {
+                    for row in 0..<height {
+                        for column in 0..<width { luma[row * width + column] = base[row * rowBytes + column] }
+                    }
+                }
+                CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+                frames.append((time.seconds, luma))
             }
             if reader.status == .failed {
                 throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
             }
-            // Decoded, they come in presentation order.
-            return times.sorted()
+            return frames
         }
 
         /// The next frame inside the range and its time in seconds; nil at

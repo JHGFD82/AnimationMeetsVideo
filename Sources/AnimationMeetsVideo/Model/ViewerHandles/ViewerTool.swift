@@ -61,7 +61,18 @@ enum ViewerHandleSets {
             } else if ShapeHandles.applies(to: effect) {
                 own.append(ShapeHandles(effectID: effect.id))
             }
-            if PointControlHandles.applies(to: effect) { own.append(PointControlHandles(effectID: effect.id)) }
+            // A Subject Mask: its Fix Point, with the fixes as VoiceOver's
+            // actions on it, and a click anywhere else a fix.
+            let fixing = SubjectFixHandles.applies(to: effect)
+                ? project.timelines.first { $0.layers.contains { $0.id == layer.id } }
+                    .map { SubjectFixHandles(effectID: effect.id, project: project, timelineID: $0.id) }
+                : nil
+            if PointControlHandles.applies(to: effect) {
+                var points = PointControlHandles(effectID: effect.id)
+                if let fixing { points.actions = fixing.actions }
+                own.append(points)
+            }
+            if let fixing { own.insert(fixing, at: 0) }
             // Drawn over the points, so asked first for a press.
             if DeclaredHandles.applies(to: effect) { own.append(DeclaredHandles(effectID: effect.id)) }
             // A gradient's line over the shape's own handles.
