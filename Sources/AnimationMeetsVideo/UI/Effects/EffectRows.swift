@@ -134,9 +134,14 @@ struct ParameterRow<MenuContent: View>: View {
             }
 
             if let summary {
+                // Words, not a value: they shorten to fit the column rather
+                // than widen it, whole in the tooltip.
                 Text(summary)
                     .foregroundStyle(Design.textTertiary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
+                    .help(summary)
                 if let summaryAction {
                     Button(summaryAction.title, action: summaryAction.action)
                         .controlSize(.mini)

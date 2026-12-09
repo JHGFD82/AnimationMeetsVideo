@@ -1451,6 +1451,39 @@ struct UISnapshots {
         )
     }
 
+    /// The effects panel for a clip with a Subject Mask whose footage
+    /// waits for its ProRes copy: the section's note wraps within the
+    /// control column rather than widening the panel.
+    @Test func subjectMaskWaitingPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let video = MediaClip(
+            name: "Movie", kind: .video, url: URL(fileURLWithPath: "/tmp/amv-snapshot-movie.mkv"), duration: CMTime(value: 10, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "HEVC"
+        )
+        let imported = project.importClip(video, intoTimeline: timelineID)
+        let placed = try #require(imported)
+        project.editClip(placed.clipID, in: timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        let renderer = RenderScheduler()
+        renderer.subjectMasks.update(project: project)
+        // With the keyframe lanes beside the controls, and without.
+        let key = Preferences.effectsPanelShowsKeyframeLanes
+        let before = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        for lanes in [true, false] {
+            UserDefaults.standard.set(lanes, forKey: key)
+            try SnapshotSupport.render(
+                EffectsPanel(
+                    project: .constant(project), timelineID: timelineID,
+                    selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                    playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+                )
+                .environment(renderer),
+                lanes ? "subject-mask-waiting-panel" : "subject-mask-waiting-panel-no-lanes", size: CGSize(width: 560, height: 700)
+            )
+        }
+    }
+
     /// The effects panel for a clip whose Transform Position a Wiggler
     /// drives and whose Rotation Beat Keys would, with no layer of beats:
     /// no row for either, but a badge on each control, Rotation's in the
