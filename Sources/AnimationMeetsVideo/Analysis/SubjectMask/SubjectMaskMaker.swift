@@ -347,7 +347,8 @@ final class SubjectMaskMaker {
 
     /// Makes `stretch`'s mattes from `parts` (`parts(of:)`): reads its
     /// frames once for the engine to look at them all (`SubjectMasker`),
-    /// then again to settle each, and keeps each in `store`.
+    /// then again to settle each and steady them (`SubjectSteadying`),
+    /// and keeps each in `store`.
     nonisolated static func make(
         _ stretch: Stretch, from parts: [Part], into store: SubjectMaskStore, progress: @escaping @Sendable (Double) -> Void
     ) async throws {
@@ -376,16 +377,27 @@ final class SubjectMaskMaker {
                 progress(0.5 * Double(lookedAt) / Double(max(1, numbers.count)))
                 return picture
             }, edits: edits)
+            // Settled a frame at a time, then steadied a drawing at a time
+            // (`SubjectSteadying`), so a drawing's mattes are kept once
+            // its last frame is read.
             var settled = Frames(sources, range: stretch.range)
+            var steadying = SubjectSteadying()
             var outcomes: [Int: String] = [:]
+            func keep(_ steadied: SubjectSteadying.Steadied?) throws {
+                guard let steadied else { return }
+                for (number, matte) in zip(steadied.frames, steadied.mattes) {
+                    try store.write(matte, of: stretch.url, frame: number)
+                    outcomes[number] = steadied.outcome.rawValue
+                }
+            }
             for (index, number) in numbers.enumerated() {
                 if isCancelled() { throw CancellationError() }
                 guard let (_, picture) = try settled.next() else { break }
                 let frame = masker.frame(index, picture: picture)
-                try store.write(frame.matte, of: stretch.url, frame: number)
-                outcomes[number] = frame.outcome.rawValue
+                try keep(steadying.add(number, drawing: drawings.drawing[index], frame: frame, picture: picture))
                 progress(0.5 + 0.5 * Double(index + 1) / Double(max(1, numbers.count)))
             }
+            try keep(steadying.finish())
             try store.writeOutcomes(outcomes, for: stretch.place, of: stretch.url)
         }
     }
