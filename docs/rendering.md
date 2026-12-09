@@ -401,7 +401,10 @@ after that works on the copy.
   frame, so a frame's time in the copy is its time in the original less
   the first frame's, which the copy records exactly. A copy is only
   kept once every frame read back from it, plus that offset, is at the
-  time it was written, which was the original's. A copy that fails is
+  time it was written, which was the original's. It is written on the
+  original's own timescale: on the writer's default, 600, a Matroska
+  file's reference movie (24,000,000ths) came back off by up to a tenth
+  of a millisecond, and none of its copies was kept. A copy that fails is
   deleted, and the stretch is read from the original until the copy is
   tried again.
 - **Storage.** Copies are kept in `Cache/ViewerCopies/`, listed in its

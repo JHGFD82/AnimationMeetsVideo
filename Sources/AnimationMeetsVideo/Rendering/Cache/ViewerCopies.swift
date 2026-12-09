@@ -576,6 +576,12 @@ final class ViewerCopies {
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
         input.transform = transform
+        // On the original's own timescale: on the writer's default, 600,
+        // a Matroska file's reference movie's frame times (24,000,000ths)
+        // came back moved by up to a tenth of a millisecond, the read-back
+        // below failed, and no copy of the file was ever kept.
+        let timescale = try await track.load(.naturalTimeScale)
+        if timescale > 0 { input.mediaTimeScale = timescale }
         guard writer.canAdd(input) else { throw CancellationError() }
         writer.add(input)
         guard reader.startReading(), writer.startWriting() else { throw reader.error ?? writer.error ?? CancellationError() }
