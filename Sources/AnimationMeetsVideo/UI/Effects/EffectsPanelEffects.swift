@@ -392,6 +392,8 @@ extension EffectsPanel {
                 : "Finding the subject in \(note.name): \(percent)%. Nothing is cut here until it is found."
         } else if made {
             status = "Found for this frame. With Show Handles on, click in the viewer to make an area the background; Option-click to add one."
+        } else if let followed, maker?.waitsForCopy(of: followed.url) == true {
+            status = "Waiting for the ProRes copy of this footage, which the subject is found in. Nothing is cut here until it is."
         } else {
             status = "Not found for this frame yet. Nothing is cut here until it is."
         }

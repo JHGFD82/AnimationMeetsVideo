@@ -109,6 +109,8 @@ final class ViewerCopies {
 
     /// The copies a build may use now.
     @ObservationIgnored private(set) var index = ViewerCopyIndex()
+    /// Called when `index` changes, after it has.
+    @ObservationIgnored var onIndexChanged: (() -> Void)?
 
     /// Each video asset's change scores, which its scenes are found from;
     /// an asset with none yet is one scene, the whole file.
@@ -390,6 +392,7 @@ final class ViewerCopies {
         guard index != self.index else { return }
         self.index = index
         version += 1
+        onIndexChanged?()
     }
 
     /// The wanted stretches no kept copy holds.

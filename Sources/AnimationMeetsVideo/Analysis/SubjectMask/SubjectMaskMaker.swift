@@ -10,10 +10,14 @@ import Foundation
 /// that it plays, a scene at a time, since the subject's colors are
 /// learned across a scene. Kept in `SubjectMaskStore`.
 ///
+/// Mattes are made from the ProRes footage the viewer, renders and export
+/// draw (D14): a file's ProRes copies (`ViewerCopies`), or the file
+/// itself when it is ProRes. A scene waits for its copy.
+///
 /// Until a frame's matte is made the effect cuts nothing; the viewer is
 /// built again as each scene is done (`version`), background renders
-/// wait until all are (`isSettled`), and an export makes those missing
-/// first (`makeAll`).
+/// wait until all that can be read are (`isSettled`), and an export makes
+/// those missing first (`makeAll`), once it has made the copies.
 @MainActor
 @Observable
 final class SubjectMaskMaker {
@@ -25,6 +29,9 @@ final class SubjectMaskMaker {
         /// How long a frame of the file is, as the compositor counts them.
         var frameSeconds: Double
         var displayName: String
+        /// The file is ProRes, so it is read as it is; any other is read
+        /// from its ProRes copies.
+        var isProRes = false
         /// The person's fixes to its frames (`SubjectFix`), which it is
         /// made again for when they change.
         var fixes: [SubjectFix] = []
@@ -49,6 +56,21 @@ final class SubjectMaskMaker {
         }
     }
 
+    /// A file a stretch's frames are read from, and which of them.
+    struct Part: Equatable, Sendable {
+        /// The original file's times it gives.
+        var range: CMTimeRange
+        var url: URL
+        /// The original's time of the file's frame at 0: a frame's time in
+        /// the original is its time in the file plus this.
+        var offset: CMTime = .zero
+
+        /// The whole of `stretch` read from its own file.
+        static func own(_ stretch: Stretch) -> [Part] {
+            [Part(range: stretch.range, url: stretch.url)]
+        }
+    }
+
     /// Bumped when a stretch is made, so the viewer builds again.
     private(set) var version = 0
     /// The file being worked on and how far along, 0...1.
@@ -59,11 +81,15 @@ final class SubjectMaskMaker {
     /// Each video asset's change scores, which its scenes are found from.
     @ObservationIgnored var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
     @ObservationIgnored let store: SubjectMaskStore
+    /// The ProRes copies made so far, which footage that isn't ProRes is
+    /// read from.
+    @ObservationIgnored var copies: () -> ViewerCopyIndex = { ViewerCopyIndex() }
 
-    typealias Make = @Sendable (Stretch, SubjectMaskStore, @escaping @Sendable (Double) -> Void) async throws -> Void
-    /// What makes one stretch; a test can stand in for Vision.
-    @ObservationIgnored var make: Make = { stretch, store, progress in
-        try await SubjectMaskMaker.make(stretch, into: store, progress: progress)
+    typealias Make = @Sendable (Stretch, [Part], SubjectMaskStore, @escaping @Sendable (Double) -> Void) async throws -> Void
+    /// What makes one stretch from the files it is read from; a test can
+    /// stand in for Vision.
+    @ObservationIgnored var make: Make = { stretch, parts, store, progress in
+        try await SubjectMaskMaker.make(stretch, from: parts, into: store, progress: progress)
     }
 
     @ObservationIgnored private var wanted: [Stretch] = []
@@ -78,10 +104,10 @@ final class SubjectMaskMaker {
     /// their stretch is made again, so a click shows in a moment.
     @ObservationIgnored private var patched: Set<SubjectFix> = []
 
-    typealias Patch = @Sendable (Stretch, SubjectMaskStore) async throws -> Void
+    typealias Patch = @Sendable (Stretch, [Part], SubjectMaskStore) async throws -> Void
     /// What patches a stretch's stored mattes with its fixes.
-    @ObservationIgnored var patch: Patch = { stretch, store in
-        try await SubjectMaskMaker.patch(stretch, in: store)
+    @ObservationIgnored var patch: Patch = { stretch, parts, store in
+        try await SubjectMaskMaker.patch(stretch, from: parts, in: store)
     }
 
     init(store: SubjectMaskStore = .shared) {
@@ -103,8 +129,32 @@ final class SubjectMaskMaker {
         startIfNeeded()
     }
 
-    /// Whether every matte wanted is made, or can't be.
-    var isSettled: Bool { missing.isEmpty }
+    /// A copy was made or let go: a stretch waiting for it can start.
+    func copiesChanged() {
+        startIfNeeded()
+    }
+
+    /// Whether every matte wanted is made, or can't be yet: one whose
+    /// ProRes copy isn't made waits for it, as renders do for the copy.
+    var isSettled: Bool { !missing.contains { parts(of: $0) != nil } }
+
+    /// Whether `url` has a stretch waiting for its ProRes copy.
+    func waitsForCopy(of url: URL) -> Bool {
+        let url = url.standardizedFileURL
+        return missing.contains { $0.url == url && parts(of: $0) == nil }
+    }
+
+    /// Where `stretch` is read from: the file itself when it is ProRes,
+    /// otherwise the copies holding all of it; nil until they do.
+    func parts(of stretch: Stretch) -> [Part]? {
+        if stretch.isProRes { return Part.own(stretch) }
+        var parts: [Part] = []
+        for part in copies().parts(of: stretch.url, over: stretch.range) {
+            guard let copy = part.copy else { return nil }
+            parts.append(Part(range: part.range, url: copy.url, offset: copy.offset))
+        }
+        return parts.isEmpty ? nil : parts
+    }
 
     /// Makes every matte `project` needs that is missing, and returns once
     /// they are: what an export waits for. Cancelling the calling task
@@ -116,7 +166,7 @@ final class SubjectMaskMaker {
             urgent -= 1
             onProgress = nil
         }
-        let total = max(missing.count, 1)
+        let total = max(missing.filter { parts(of: $0) != nil }.count, 1)
         var waited = 0
         while true {
             try Task.checkCancellation()
@@ -135,16 +185,26 @@ final class SubjectMaskMaker {
     }
 
     /// A stretch with a fix not yet patched into its stored mattes, while
-    /// it has some to patch.
-    private var unpatched: Stretch? {
-        missing.first { stretch in
-            stretch.fixes.contains { !patched.contains($0) } && !store.frames(of: stretch.url).isDisjoint(with: stretch.frames)
+    /// it has some to patch, and where it is read from.
+    private var unpatched: (Stretch, [Part])? {
+        for stretch in missing where stretch.fixes.contains(where: { !patched.contains($0) })
+            && !store.frames(of: stretch.url).isDisjoint(with: stretch.frames) {
+            if let parts = parts(of: stretch) { return (stretch, parts) }
         }
+        return nil
+    }
+
+    /// The first stretch missing that can be read now, and where from.
+    private var nextReadable: (Stretch, [Part])? {
+        for stretch in missing {
+            if let parts = parts(of: stretch) { return (stretch, parts) }
+        }
+        return nil
     }
 
     private func startIfNeeded() {
         guard job == nil, !isPlaying || urgent > 0 else { return }
-        if let quick = unpatched {
+        if let (quick, parts) = unpatched {
             // A click shows at once: the frames it holds patched, then the
             // whole stretch made again, its colors learned with it.
             making = quick
@@ -152,7 +212,7 @@ final class SubjectMaskMaker {
             let patch = patch, store = store
             patched.formUnion(quick.fixes)
             job = Task { [weak self] in
-                try? await patch(quick, store)
+                try? await patch(quick, parts, store)
                 guard let self else { return }
                 self.job = nil
                 self.making = nil
@@ -162,7 +222,7 @@ final class SubjectMaskMaker {
             }
             return
         }
-        guard let next = missing.first else { return }
+        guard let (next, parts) = nextReadable else { return }
         making = next
         progressNote = (next.displayName, 0)
         workingOn = next.url
@@ -170,7 +230,7 @@ final class SubjectMaskMaker {
         job = Task { [weak self] in
             var ok = true
             do {
-                try await make(next, store) { fraction in
+                try await make(next, parts, store) { fraction in
                     Task { @MainActor in
                         self?.progressNote?.progress = fraction
                         self?.onProgress?(fraction)
@@ -204,11 +264,14 @@ final class SubjectMaskMaker {
 
     /// The stretches of footage the project's Subject Masks cut to: the
     /// scenes each clip with one plays, and those of each clip of footage
-    /// an adjustment clip with one reaches, in timeline order.
+    /// an adjustment clip with one reaches, in timeline order. Worked out
+    /// exactly as `ViewerCopies` works out its copies, so a copy holds
+    /// each.
     nonisolated static func stretches(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack] = [:]) -> [Stretch] {
         var found: [Stretch] = []
         var seen: Set<Stretch> = []
         let fixes = project.subjectFixes
+        let margin = CMTime(seconds: margin, preferredTimescale: 600)
         func uses(_ clip: TimelineClip) -> Bool {
             clip.effects.contains { $0.kind == .subjectMask && $0.enabled }
         }
@@ -219,29 +282,26 @@ final class SubjectMaskMaker {
                 else { return }
                 let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
                 let frameSeconds = Timeline.frameDuration(for: rate).seconds
-                let usedStart = CMTimeMinimum(clip.trimStart, clip.trimEnd).seconds
-                let usedEnd = CMTimeMaximum(clip.trimStart, clip.trimEnd).seconds
+                let usedStart = CMTimeMinimum(clip.trimStart, clip.trimEnd)
+                let usedEnd = CMTimeMaximum(clip.trimStart, clip.trimEnd)
                 let scenes = project.scenes(ofAsset: assetID, track: sceneTracks[assetID])
-                var spans = scenes.filter { $0.start.seconds < usedEnd && $0.end.seconds > usedStart }
-                    .map { ($0.start.seconds, $0.end.seconds) }
-                if spans.isEmpty { spans = [(0, asset.duration.seconds)] }
+                var spans = scenes.filter { $0.start < usedEnd && $0.end > usedStart }.map { ($0.start, $0.end) }
+                if spans.isEmpty { spans = [(usedStart, usedEnd)] }
                 for (start, end) in spans {
                     var from = start, to = end
-                    if to - from > longScene {
-                        from = max(from, usedStart - margin)
-                        to = min(to, usedEnd + margin)
+                    if CMTimeSubtract(to, from).seconds > longScene {
+                        from = CMTimeMaximum(from, CMTimeSubtract(usedStart, margin))
+                        to = CMTimeMinimum(to, CMTimeAdd(usedEnd, margin))
                     }
                     // In the file's time, within it, as viewer copies are.
-                    let fileStart = max(0, asset.fileTime(forSourceTime: CMTime(seconds: from, preferredTimescale: 600)).seconds)
-                    let fileEnd = min(asset.duration.seconds, asset.fileTime(forSourceTime: CMTime(seconds: to, preferredTimescale: 600)).seconds)
-                    guard fileEnd > fileStart else { continue }
+                    let range = CMTimeRange(
+                        start: CMTimeMaximum(.zero, asset.fileTime(forSourceTime: from)),
+                        end: CMTimeMinimum(asset.duration, asset.fileTime(forSourceTime: to))
+                    )
+                    guard range.duration > .zero else { continue }
                     var stretch = Stretch(
-                        url: url.standardizedFileURL,
-                        range: CMTimeRange(
-                            start: CMTime(seconds: fileStart, preferredTimescale: 600),
-                            end: CMTime(seconds: fileEnd, preferredTimescale: 600)
-                        ),
-                        frameSeconds: frameSeconds, displayName: asset.name
+                        url: url.standardizedFileURL, range: range, frameSeconds: frameSeconds, displayName: asset.name,
+                        isProRes: !ViewerCopies.needsCopy(codec: asset.codecName)
                     )
                     let frames = stretch.frames
                     stretch.fixes = (fixes[assetID] ?? []).filter { frames.contains($0.frame) }
@@ -272,23 +332,19 @@ final class SubjectMaskMaker {
 
     // MARK: Making
 
-    /// Makes `stretch`'s mattes: reads its frames once for the engine to
-    /// look at them all (`SubjectMasker`), then again to settle each, and
-    /// keeps each in `store`.
+    /// Makes `stretch`'s mattes from `parts` (`parts(of:)`): reads its
+    /// frames once for the engine to look at them all (`SubjectMasker`),
+    /// then again to settle each, and keeps each in `store`.
     nonisolated static func make(
-        _ stretch: Stretch, into store: SubjectMaskStore, progress: @escaping @Sendable (Double) -> Void
+        _ stretch: Stretch, from parts: [Part], into store: SubjectMaskStore, progress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        let asset = MediaFile.asset(at: stretch.url)
-        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-            throw FrameScorer.ScoringError.noVideoTrack
-        }
-        let handedOver = HandedOver(value: (asset, track))
+        let sources = HandedOver(value: try await Source.open(parts))
         try await SampleReading.run { isCancelled in
-            let (asset, track) = handedOver.value
+            let sources = sources.value
             // The frames' numbers, and which show the same drawing, from
             // a reading at a tiny size.
-            let small = try Frames.small(asset: asset, track: track, range: stretch.range)
-            let numbers = small.map { SubjectMaskStore.frame(at: $0.time, frameDuration: stretch.frameSeconds) }
+            let small = try Frames.small(sources, range: stretch.range)
+            let numbers = small.map { SubjectMaskStore.frame(at: $0.time.seconds, frameDuration: stretch.frameSeconds) }
             if isCancelled() { throw CancellationError() }
             let drawings = Drawings(small.map(\.luma))
             var edits: [Int: [SubjectEdit]] = [:]
@@ -298,8 +354,7 @@ final class SubjectMaskMaker {
             }
             // The engine asks for each frame in turn, so it is handed them
             // as they are read; none is held.
-            var looked = Frames(asset: asset, track: track, range: stretch.range)
-            try looked.start()
+            var looked = Frames(sources, range: stretch.range)
             var lookedAt = 0
             let masker = try SubjectMasker(frameCount: numbers.count, picture: { _ in
                 if isCancelled() { throw CancellationError() }
@@ -308,8 +363,7 @@ final class SubjectMaskMaker {
                 progress(0.5 * Double(lookedAt) / Double(max(1, numbers.count)))
                 return picture
             }, edits: edits)
-            var settled = Frames(asset: asset, track: track, range: stretch.range)
-            try settled.start()
+            var settled = Frames(sources, range: stretch.range)
             var outcomes: [Int: String] = [:]
             for (index, number) in numbers.enumerated() {
                 if isCancelled() { throw CancellationError() }
@@ -325,17 +379,14 @@ final class SubjectMaskMaker {
 
     /// Patches the stored mattes of `stretch`'s fixed frames, and the
     /// frames showing the same drawings, with its fixes, without the rest
-    /// of the stretch: what a click shows until it is made again.
-    nonisolated static func patch(_ stretch: Stretch, in store: SubjectMaskStore) async throws {
-        let asset = MediaFile.asset(at: stretch.url)
-        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-            throw FrameScorer.ScoringError.noVideoTrack
-        }
-        let handedOver = HandedOver(value: (asset, track))
+    /// of the stretch: what a click shows until it is made again. Read
+    /// from `parts`, as it was made.
+    nonisolated static func patch(_ stretch: Stretch, from parts: [Part], in store: SubjectMaskStore) async throws {
+        let sources = HandedOver(value: try await Source.open(parts))
         try await SampleReading.run { isCancelled in
-            let (asset, track) = handedOver.value
-            let small = try Frames.small(asset: asset, track: track, range: stretch.range)
-            let numbers = small.map { SubjectMaskStore.frame(at: $0.time, frameDuration: stretch.frameSeconds) }
+            let sources = sources.value
+            let small = try Frames.small(sources, range: stretch.range)
+            let numbers = small.map { SubjectMaskStore.frame(at: $0.time.seconds, frameDuration: stretch.frameSeconds) }
             let drawings = Drawings(small.map(\.luma))
             var edits: [Int: [SubjectEdit]] = [:]
             for fix in stretch.fixes {
@@ -344,10 +395,8 @@ final class SubjectMaskMaker {
             }
             guard let first = edits.keys.min(), let last = edits.keys.max() else { return }
             // Only the frames from the first fixed to the last are read.
-            let start = CMTime(seconds: small[first].time, preferredTimescale: 600_000)
-            let end = CMTime(seconds: last + 1 < small.count ? small[last + 1].time : stretch.range.end.seconds, preferredTimescale: 600_000)
-            var frames = Frames(asset: asset, track: track, range: CMTimeRange(start: start, end: end))
-            try frames.start()
+            let end = last + 1 < small.count ? small[last + 1].time : stretch.range.end
+            var frames = Frames(sources, range: CMTimeRange(start: small[first].time, end: end))
             var index = first
             while let (_, picture) = try frames.next(), index <= last {
                 if isCancelled() { throw CancellationError() }
@@ -394,88 +443,119 @@ final class SubjectMaskMaker {
         }
     }
 
-    /// The frames of a stretch of a file, in order, as BGRA pictures.
-    private struct Frames {
+    /// A file a stretch is read from, opened (`Part`).
+    private struct Source {
         let asset: AVAsset
         let track: AVAssetTrack
+        /// The original's times it gives.
         let range: CMTimeRange
-        private var reader: AVAssetReader?
-        private var output: AVAssetReaderTrackOutput?
+        /// The original's time of its frame at 0.
+        let offset: CMTime
 
-        init(asset: AVAsset, track: AVAssetTrack, range: CMTimeRange) {
-            self.asset = asset
-            self.track = track
+        static func open(_ parts: [Part]) async throws -> [Source] {
+            var sources: [Source] = []
+            for part in parts {
+                let asset = MediaFile.asset(at: part.url)
+                guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                    throw FrameScorer.ScoringError.noVideoTrack
+                }
+                sources.append(Source(asset: asset, track: track, range: part.range, offset: part.offset))
+            }
+            return sources
+        }
+
+        /// Of the original's `range`, what it gives, in its own times.
+        func own(_ range: CMTimeRange) -> CMTimeRange? {
+            let shared = self.range.intersection(range)
+            guard shared.isValid, shared.duration > .zero else { return nil }
+            return CMTimeRange(start: CMTimeSubtract(shared.start, offset), duration: shared.duration)
+        }
+
+        /// A reader of its frames in `range` (its own times), in `format`.
+        func reader(_ range: CMTimeRange, format: [String: Any]) throws -> (AVAssetReader, AVAssetReaderTrackOutput) {
+            let reader = try AVAssetReader(asset: asset)
+            reader.timeRange = range
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: format)
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else { throw FrameScorer.ScoringError.readerFailed("unsupported video format") }
+            reader.add(output)
+            guard reader.startReading() else {
+                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+            }
+            return (reader, output)
+        }
+    }
+
+    /// The frames of a stretch of the original, in order, as BGRA
+    /// pictures, read from each of its sources in turn; their times the
+    /// original's.
+    private struct Frames {
+        private var sources: ArraySlice<Source>
+        let range: CMTimeRange
+        private var reading: (reader: AVAssetReader, output: AVAssetReaderTrackOutput, own: CMTimeRange, offset: CMTime)?
+
+        init(_ sources: [Source], range: CMTimeRange) {
+            self.sources = sources[...]
             self.range = range
         }
 
-        mutating func start() throws {
-            let reader = try AVAssetReader(asset: asset)
-            reader.timeRange = range
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            ])
-            output.alwaysCopiesSampleData = false
-            guard reader.canAdd(output) else { throw FrameScorer.ScoringError.readerFailed("unsupported video format") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
-            }
-            self.reader = reader
-            self.output = output
-        }
-
         /// The frames inside `range`, as `next` gives them, each at 64×36:
-        /// its time in seconds and its brightness.
-        static func small(asset: AVAsset, track: AVAssetTrack, range: CMTimeRange) throws -> [(time: Double, luma: [UInt8])] {
-            let reader = try AVAssetReader(asset: asset)
-            reader.timeRange = range
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-                kCVPixelBufferWidthKey as String: 64,
-                kCVPixelBufferHeightKey as String: 36,
-            ])
-            output.alwaysCopiesSampleData = false
-            guard reader.canAdd(output) else { throw FrameScorer.ScoringError.readerFailed("unsupported video format") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
-            }
-            var frames: [(time: Double, luma: [UInt8])] = []
-            while let sample = output.copyNextSampleBuffer() {
-                let time = CMSampleBufferGetPresentationTimeStamp(sample)
-                guard time >= range.start, time < range.end, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-                CVPixelBufferLockBaseAddress(buffer, .readOnly)
-                let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
-                let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-                var luma = [UInt8](repeating: 0, count: width * height)
-                if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self) {
-                    for row in 0..<height {
-                        for column in 0..<width { luma[row * width + column] = base[row * rowBytes + column] }
+        /// its time in the original and its brightness.
+        static func small(_ sources: [Source], range: CMTimeRange) throws -> [(time: CMTime, luma: [UInt8])] {
+            var frames: [(time: CMTime, luma: [UInt8])] = []
+            for source in sources {
+                guard let own = source.own(range) else { continue }
+                let (reader, output) = try source.reader(own, format: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                    kCVPixelBufferWidthKey as String: 64,
+                    kCVPixelBufferHeightKey as String: 36,
+                ])
+                while let sample = output.copyNextSampleBuffer() {
+                    let time = CMSampleBufferGetPresentationTimeStamp(sample)
+                    guard time >= own.start, time < own.end, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+                    let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+                    let rowBytes = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+                    var luma = [UInt8](repeating: 0, count: width * height)
+                    if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self) {
+                        for row in 0..<height {
+                            for column in 0..<width { luma[row * width + column] = base[row * rowBytes + column] }
+                        }
                     }
+                    CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+                    frames.append((CMTimeAdd(time, source.offset), luma))
                 }
-                CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-                frames.append((time.seconds, luma))
-            }
-            if reader.status == .failed {
-                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+                if reader.status == .failed {
+                    throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+                }
             }
             return frames
         }
 
-        /// The next frame inside the range and its time in seconds; nil at
-        /// the end.
-        mutating func next() throws -> (Double, SubjectPicture)? {
-            guard let output, let reader else { return nil }
-            while let sample = output.copyNextSampleBuffer() {
-                let time = CMSampleBufferGetPresentationTimeStamp(sample)
-                // The reader starts at the sync frame before the range.
-                guard time >= range.start, time < range.end, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
-                return (time.seconds, Self.picture(of: pixels))
+        /// The next frame inside the range and its time in the original;
+        /// nil at the end.
+        mutating func next() throws -> (CMTime, SubjectPicture)? {
+            while true {
+                if reading == nil {
+                    guard let source = sources.popFirst() else { return nil }
+                    guard let own = source.own(range) else { continue }
+                    let (reader, output) = try source.reader(own, format: [
+                        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                    ])
+                    reading = (reader, output, own, source.offset)
+                }
+                guard let (reader, output, own, offset) = reading else { return nil }
+                while let sample = output.copyNextSampleBuffer() {
+                    let time = CMSampleBufferGetPresentationTimeStamp(sample)
+                    // The reader starts at the sync frame before the range.
+                    guard time >= own.start, time < own.end, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+                    return (CMTimeAdd(time, offset), Self.picture(of: pixels))
+                }
+                if reader.status == .failed {
+                    throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+                }
+                reading = nil
             }
-            if reader.status == .failed {
-                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
-            }
-            return nil
         }
 
         private static func picture(of buffer: CVPixelBuffer) -> SubjectPicture {

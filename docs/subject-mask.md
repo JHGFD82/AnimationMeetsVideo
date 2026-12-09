@@ -96,20 +96,26 @@ reversed, trimmed or placed twice.
 makes them in the background a scene at a time, since the subject's
 colors are learned across a scene: the scenes each clip with the effect
 plays, and those of each clip an adjustment with it reaches; a scene
-over a minute only round the part played. It reads a scene's frame
-times without decoding them, then hands the engine each frame as it is
-decoded, twice (survey, then matte), on `SampleReading`'s queue, so no
-scene is held in memory. Nothing new starts while playing.
+over a minute only round the part played. They are made from the ProRes
+footage that is drawn (D14): the scene's
+[ProRes copy](rendering.md#prores-clip-copies-implemented), its frames numbered as the original's by
+the time the copy records, or the file itself when it is ProRes. A
+scene waits for its copy, and the effect's section says so; an unsaved
+project, which makes no copies, makes no mattes of other footage. It
+reads a scene's frame times without decoding them, then hands the
+engine each frame as it is decoded, twice (survey, then matte), on
+`SampleReading`'s queue, so no scene is held in memory. Nothing new
+starts while playing.
 
 Until a frame's matte is made, the effect cuts nothing. Each frame's
 render key says which matte it cuts with and when it was written (0
 while it isn't), so a background render drawn before it was made, or
 before a fix made it again, is drawn again; background renders wait
-until all are made, the viewer is built again as each scene is, and an
-export makes those missing first, after the viewer copies. Mattes are
-kept and looked up by the clip's own file, not by what AVFoundation
-opens for it: a Matroska file's are found though it is read through
-its reference movie.
+until all whose copies are made are made, the viewer is built again as
+each scene is, and an export makes those missing first, after the
+viewer copies. Mattes are kept and looked up by the clip's own file,
+not by what AVFoundation opens for it: a Matroska file's are found
+though it is read through its reference movie.
 
 ## Click to fix
 

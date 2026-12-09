@@ -304,8 +304,9 @@ cheap on a laptop (see below).
 Decided 2026-12-04 (D14 in code-review-notes.md): every timeline path
 reads footage from ProRes copies of whole clips rather than from the
 original file. That covers the viewer, the scrub cache, background
-renders and export. Playing a clip in the browser still reads the
-original. Built in `ViewerCopies` (owned by `RenderScheduler`; the name
+renders and export, and the mattes Subject Mask cuts with
+([subject-mask.md](subject-mask.md)). Playing a clip in the browser
+still reads the original. Built in `ViewerCopies` (owned by `RenderScheduler`; the name
 is older than the decision) and tested in `ViewerCopiesTests`.
 
 Decoding H.264 and HEVC (long-GOP footage, where most frames are

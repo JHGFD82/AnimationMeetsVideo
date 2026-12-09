@@ -137,7 +137,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: store.root) }
         for frame in 0..<6 { try store.write(white(), of: url, frame: frame) }
 
-        try await SubjectMaskMaker.patch(stretch, in: store)
+        try await SubjectMaskMaker.patch(stretch, from: SubjectMaskMaker.Part.own(stretch), in: store)
         for frame in 0..<6 {
             let matte = try #require(store.values(of: url, frame: frame))
             #expect(matte.values.allSatisfy { $0 == 0 }, "frame \(frame)")
@@ -154,12 +154,14 @@ import Testing
         let store = store()
         defer { try? FileManager.default.removeItem(at: store.root) }
         let maker = SubjectMaskMaker(store: store)
+        let project = fixture.project
+        maker.copies = { copiesOfThemselves(project) }
         let order = Order()
-        maker.make = { stretch, store, _ in
+        maker.make = { stretch, _, store, _ in
             order.add(stretch.fixes.isEmpty ? "make" : "make fixed")
             try store.write(SubjectMatte(width: 4, height: 4, values: .init(repeating: 255, count: 16)), of: stretch.url, frame: 2)
         }
-        maker.patch = { _, _ in order.add("patch") }
+        maker.patch = { _, _, _ in order.add("patch") }
         maker.update(project: fixture.project)
         try await waitUntil("made") { maker.version == 1 }
 
