@@ -56,6 +56,7 @@ final class RenderScheduler {
         // Mattes are made from the ProRes copies, as they are drawn: a
         // scene waiting for its copy starts once it is made.
         subjectMasks.copies = { [viewerCopies] in viewerCopies.index }
+        viewerCopies.alsoWanted = { project, tracks in SubjectMaskMaker.copiesWanted(in: project, sceneTracks: tracks) }
         viewerCopies.onIndexChanged = { [weak subjectMasks] in subjectMasks?.copiesChanged() }
     }
 

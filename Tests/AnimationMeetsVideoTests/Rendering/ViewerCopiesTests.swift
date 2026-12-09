@@ -168,6 +168,39 @@ import Testing
         #expect(try await ViewerCopies.frameTimes(of: copy).count == 10)
     }
 
+    /// A Subject Mask on a clip of a held video still has its stretch
+    /// copied, without asking: the part played and a margin, which its
+    /// mattes are made from (docs/subject-mask.md).
+    @Test func aSubjectMaskOnAHeldVideoHasItsStretchCopied() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let long = try placeLongVideo(minutes: 10, in: &fixture, skipsScenes: true)
+        let clip = try #require(fixture.project.timelines[0].layers.flatMap(\.clips).first)
+        let (start, end) = (seconds(120), seconds(130))
+        fixture.project.editClip(clip.id, in: fixture.timelineID) { clip in
+            clip.trimStart = start
+            clip.trimEnd = end
+            clip.effects = [Effect(kind: .subjectMask)]
+        }
+        let wanted = SubjectMaskMaker.copiesWanted(in: fixture.project, sceneTracks: [:])
+        #expect(wanted.count == 1)
+        #expect(abs((wanted.first?.range.start.seconds ?? 0) - 115) < 1e-6)
+        #expect(abs((wanted.first?.range.end.seconds ?? 0) - 135) < 1e-6)
+        #expect(wanted.first?.needsAgreement == false)
+
+        let renderer = RenderScheduler()
+        let copies = renderer.viewerCopies
+        copies.packageURL = fixture.directory
+        // Playing, so nothing is started while the test looks.
+        copies.setPlaying(true)
+        copies.update(project: fixture.project)
+        // The whole video still waits to be agreed to; the mask's stretch
+        // doesn't, and renders wait for it.
+        #expect(copies.awaitingAgreement == [long])
+        #expect(!copies.isSettled)
+        copies.packageURL = nil
+    }
+
     /// Only videos whose scenes won't arrive on their own are asked about:
     /// detection off, or failed; and the question names their length.
     @Test func thePromptAsksOnlyAboutVideosWhoseScenesWontArrive() throws {

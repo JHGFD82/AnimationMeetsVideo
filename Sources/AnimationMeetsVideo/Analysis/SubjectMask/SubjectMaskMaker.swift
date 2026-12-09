@@ -29,6 +29,8 @@ final class SubjectMaskMaker {
         /// How long a frame of the file is, as the compositor counts them.
         var frameSeconds: Double
         var displayName: String
+        /// The asset it is footage of.
+        var assetID = UUID()
         /// The file is ProRes, so it is read as it is; any other is read
         /// from its ProRes copies.
         var isProRes = false
@@ -301,7 +303,7 @@ final class SubjectMaskMaker {
                     guard range.duration > .zero else { continue }
                     var stretch = Stretch(
                         url: url.standardizedFileURL, range: range, frameSeconds: frameSeconds, displayName: asset.name,
-                        isProRes: !ViewerCopies.needsCopy(codec: asset.codecName)
+                        assetID: assetID, isProRes: !ViewerCopies.needsCopy(codec: asset.codecName)
                     )
                     let frames = stretch.frames
                     stretch.fixes = (fixes[assetID] ?? []).filter { frames.contains($0.frame) }
@@ -328,6 +330,17 @@ final class SubjectMaskMaker {
             }
         }
         return found
+    }
+
+    /// The ProRes copies the stretches need, for `ViewerCopies` to make
+    /// beside the clips' scenes: a scene's copy holds its stretch anyway,
+    /// but a long video with no scenes found is copied whole only once
+    /// the person agrees, and its stretch, the part played and a margin,
+    /// is needed meanwhile.
+    nonisolated static func copiesWanted(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack]) -> [ViewerCopies.Wanted] {
+        stretches(in: project, sceneTracks: sceneTracks).filter { !$0.isProRes }.map { stretch in
+            ViewerCopies.Wanted(original: stretch.url, name: stretch.displayName, range: stretch.range, assetID: stretch.assetID)
+        }
     }
 
     // MARK: Making

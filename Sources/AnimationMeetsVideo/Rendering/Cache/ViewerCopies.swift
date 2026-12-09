@@ -111,6 +111,11 @@ final class ViewerCopies {
     @ObservationIgnored private(set) var index = ViewerCopyIndex()
     /// Called when `index` changes, after it has.
     @ObservationIgnored var onIndexChanged: (() -> Void)?
+    /// Stretches copied besides the clips' scenes, never held back for an
+    /// answer: those Subject Masks make their mattes from, which a long
+    /// video whose whole copy waits for agreement would otherwise never
+    /// have (`SubjectMaskMaker.copiesWanted`).
+    @ObservationIgnored var alsoWanted: (EditingProject, [UUID: ChangeScoreTrack]) -> [Wanted] = { _, _ in [] }
 
     /// Each video asset's change scores, which its scenes are found from;
     /// an asset with none yet is one scene, the whole file.
@@ -250,7 +255,7 @@ final class ViewerCopies {
     /// Takes what `project` uses: deletes the copies no longer wanted and
     /// starts making the missing ones, stopping one no longer wanted.
     func update(project: EditingProject) {
-        take(Self.stretches(in: project, sceneTracks: sceneTracks()), from: project)
+        take(allWanted(in: project), from: project)
         if let making, !wanted.contains(making) { job?.cancel() }
         refresh()
     }
@@ -262,6 +267,12 @@ final class ViewerCopies {
         wholeCopiesAllowed.formUnion(assetIDs)
         guard let lastProject else { return }
         update(project: lastProject)
+    }
+
+    /// The clips' scenes, then what is also wanted.
+    private func allWanted(in project: EditingProject) -> [Wanted] {
+        let tracks = sceneTracks()
+        return Self.stretches(in: project, sceneTracks: tracks) + alsoWanted(project, tracks)
     }
 
     /// Makes `all` what is wanted, less the whole copies of long videos
@@ -306,7 +317,7 @@ final class ViewerCopies {
     /// on in the background unless playing.
     func makeAll(for project: EditingProject, progress: @escaping (Double) -> Void = { _ in }) async throws -> ViewerCopyIndex {
         // A long video held back for an answer is read from its original.
-        take(Self.stretches(in: project, sceneTracks: sceneTracks()), from: project)
+        take(allWanted(in: project), from: project)
         refresh()
         guard packageURL != nil, isOwner else { return index }
         urgent += 1

@@ -100,7 +100,9 @@ over a minute only round the part played. They are made from the ProRes
 footage that is drawn (D14): the scene's
 [ProRes copy](rendering.md#prores-clip-copies-implemented), its frames numbered as the original's by
 the time the copy records, or the file itself when it is ProRes. A
-scene waits for its copy, and the effect's section says so; an unsaved
+scene waits for its copy, and the effect's section says so. The copies
+are made for it even where a long video's whole copy waits to be
+agreed to (`SubjectMaskMaker.copiesWanted`); an unsaved
 project, which makes no copies, makes no mattes of other footage. It
 reads a scene's frame times without decoding them, then hands the
 engine each frame as it is decoded, twice (survey, then matte), on
