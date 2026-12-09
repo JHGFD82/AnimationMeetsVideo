@@ -118,6 +118,51 @@ import Testing
         #expect(maker.isSettled)
     }
 
+    /// A long scene is made only round the part played, but its margin
+    /// stops at the scene's own cuts: the colors learned are the scene's
+    /// alone. A clip across a cut has each scene's part made on its own,
+    /// and a short scene is made whole.
+    @Test func theMarginStaysInsideTheScene() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
+        var media = MediaClip(
+            name: "Long", kind: .video, url: fixture.directory.appending(path: "long.mp4"),
+            duration: seconds(600), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        media.skipsSceneDetection = true
+        // Scenes: 0–100, 100–300 (long), 300–330 (short), 330–600.
+        for cut in [100.0, 300, 330] { media.sceneEdits.addCut(at: seconds(cut)) }
+        let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
+        let placed = try #require(imported)
+        func stretches(playing start: Double, to end: Double) -> [(Double, Double)] {
+            let (from, to) = (seconds(start), seconds(end))
+            fixture.project.editClip(placed.clipID, in: fixture.timelineID) { clip in
+                clip.trimStart = from
+                clip.trimEnd = to
+                clip.effects = [Effect(kind: .subjectMask)]
+            }
+            return SubjectMaskMaker.stretches(in: fixture.project).map { ($0.range.start.seconds, $0.range.end.seconds) }
+        }
+        func matches(_ found: [(Double, Double)], _ expected: [(Double, Double)]) -> Bool {
+            found.count == expected.count && zip(found, expected).allSatisfy { abs($0.0 - $1.0) < 1e-6 && abs($0.1 - $1.1) < 1e-6 }
+        }
+
+        // Two seconds after a cut: the margin before it stops at the cut.
+        var found = stretches(playing: 102, to: 110)
+        #expect(matches(found, [(100, 115)]), "\(found)")
+        // Two seconds before one: the margin after it stops there.
+        found = stretches(playing: 290, to: 298)
+        #expect(matches(found, [(285, 300)]), "\(found)")
+        // Across the cut into the short scene: the long one's part up to
+        // the cut, and the short one whole.
+        found = stretches(playing: 296, to: 305)
+        #expect(matches(found, [(291, 300), (300, 330)]), "\(found)")
+        // Within the short scene alone: all of it, nothing past its cuts.
+        found = stretches(playing: 310, to: 320)
+        #expect(matches(found, [(300, 330)]), "\(found)")
+    }
+
     /// Footage that isn't ProRes is read from its ProRes copy, as it is
     /// drawn: its stretch waits for the copy, holding back nothing until
     /// the copy is made.
