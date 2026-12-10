@@ -44,10 +44,33 @@ never holds more than one picture.
 4. **Snap** (`InkSnap`). What is still unknown is a watershed from both
    sides over ink and steps in brightness. The outline goes with the
    subject.
+5. **Plate** (`SubjectPlate`). What the shot shows of a still background
+   is taken out; see below.
 
 Where the colors can't tell the two apart (a dark room at night), no frame
 is trusted, and each keeps Vision's mask, snapped (`unsure`). Lengths are
 for a frame 1080 pixels high and scale with it. Mattes are hard: 0 or 255.
+
+### The background plate
+
+The survey also learns the shot's background: each pixel's color in the
+frames where Vision is sure it is the background (16 pixels or more
+outside its matte), and how much that varies. A pixel seen so in a
+fifth of the frames, and at least 10, whose channels vary by a standard
+deviation of 6 or less, is still set. In each frame but those the
+person fixed, a pixel of the matte showing that still set, it and 2
+pixels round it, within 12 levels a channel (or three deviations), is
+the background, whatever the subject's colors say.
+
+On the shot of a character turning at a window, Vision itself took in
+part of a drawer handle beside her hair in the frames before its matte
+was trusted, and the colors went on from it; the plate takes it out
+(flicker, below, from 0.0030 of a frame to 0.0007). It took 0.004% of a
+frame a frame out of Vision's own matte in the frames Vision was
+trusted in. Under a moving camera no pixel stays the same, and it takes
+nothing out. Where the subject stands over set of exactly its colors,
+it can cut her; what it can't tell, a fix settles. It holds about 50 MB
+for a 1080p scene while it is made, and costs under 0.01 s a frame.
 
 ### Steadying
 
@@ -220,7 +243,8 @@ made the path adds nothing, as the effect cuts nothing.
 ### Testing
 
 `SubjectMaskerTests` draws its own shots and stands in for Vision;
-`SubjectSteadyingTests` steadies drawn mattes.
+`SubjectSteadyingTests` steadies drawn mattes, and `SubjectPlateTests`
+learns a drawn set.
 `SubjectMaskEffectTests` cuts with mattes written straight to the
 store, and adds a path; `SubjectMaskMakerTests` checks what is wanted, and makes a real
 movie's mattes; `SubjectFixTests` checks where a click lands and that
@@ -235,7 +259,8 @@ as the maker decodes them, scored 0.0011 before repaired frames were
 kept to Vision's matte and carried only from surer drawings, and 0.0030
 after: what was added is one change,
 at the frame Vision's matte comes to be trusted, where a drawer handle
-the repaired frames took in goes. Part of it is Vision's own there.
+the repaired frames took in goes. Part of it is Vision's own there; the
+plate takes it out, for 0.0007.
 
 ## Building it
 
