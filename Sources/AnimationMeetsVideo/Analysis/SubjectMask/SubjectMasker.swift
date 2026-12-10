@@ -43,6 +43,9 @@ struct SubjectMasker: Sendable {
     /// How long an edge, for a frame 1080 high, what the colors add to a
     /// repaired frame beyond Vision's matte must join it along.
     static let joined = 30
+    /// How far past Vision's matte, for a frame 1080 high, a tip it rounded
+    /// off may reach and still be taken back (`tips`).
+    static let tip = 40
 
     private var surveys: [Survey] = []
     /// The shot's still background (`SubjectPlate`), from the survey.
@@ -138,13 +141,24 @@ struct SubjectMasker: Sendable {
         Regions.forget(smallerThan: side * side, in: &labels, width: width, height: height)
         if agrees, let found {
             // They settle only the edge of Vision's matte: the pale rim of
-            // a shape would be lost where its outline has a gap.
+            // a shape would be lost where its outline has a gap. But for
+            // its tips, which Vision rounds off: there the colors decide.
+            let near = found.grown(by: picture.scaled(8)).values
+            let tips = Self.tips(of: labels.map { $0 == InkSnap.subject }, beyond: near, found: found, picture: picture)
+            let colors = labels
             labels = zip(Self.labels(from: found, picture: picture), labels).map { $0 == InkSnap.unknown ? $1 : $0 }
+            if tips.contains(true) {
+                let zone = PlaneFilter.highest(tips.map { $0 ? 255 : 0 }, width: width, height: height, reach: picture.scaled(3))
+                for i in labels.indices where zone[i] != 0 && labels[i] == InkSnap.background { labels[i] = colors[i] }
+            }
             Self.openGaps(in: &labels, likelihoods: likelihoods, picture: picture)
         }
         var matte = settled(labels)
         if !agrees, let found {
             matte = Self.anchored(matte, to: found, likelihoods: likelihoods, picture: picture)
+        }
+        if let found {
+            matte = Self.pointed(matte, lines: lines, found: found, keeping: fixed, picture: picture)
         }
         if fixed == nil, let plate {
             matte = plate.removing(from: matte, picture: picture)
@@ -170,6 +184,7 @@ struct SubjectMasker: Sendable {
         guard found.width == width, found.height == height, found.values.contains(where: { $0 > 127 }) else { return matte }
         let near = found.grown(by: picture.scaled(8)).values
         let joined = picture.scaled(Self.joined)
+        let ends = found.grown(by: picture.scaled(Self.tip)).values
         var anchored = matte
         let added = zip(matte.values, near).map { $0 > 127 && $1 <= 127 }
         for area in Regions.areas(of: added, width: width, height: height) {
@@ -178,7 +193,8 @@ struct SubjectMasker: Sendable {
                 return (x > 0 && near[i - 1] > 127) || (x < width - 1 && near[i + 1] > 127)
                     || (i >= width && near[i - width] > 127) || (i + width < near.count && near[i + width] > 127)
             }.count
-            guard edge < joined else { continue }
+            // A tip Vision rounded off ends near its matte.
+            guard edge < joined, edge == 0 || area.contains(where: { ends[$0] <= 127 }) else { continue }
             for i in area { anchored.values[i] = 0 }
         }
         let background = anchored.values.map { $0 <= 127 }
@@ -191,6 +207,59 @@ struct SubjectMasker: Sendable {
             for i in area { anchored.values[i] = 255 }
         }
         return anchored
+    }
+
+    /// The tips of the subject that Vision rounds off (a lock of hair
+    /// drawn to a point): areas `subject` marks beyond `near`, Vision's
+    /// matte grown by its edge, that touch it and end within `tip` pixels
+    /// of the matte. What runs on further, as a dark edge of furniture
+    /// beside dark hair does, is not a tip.
+    static func tips(of subject: [Bool], beyond near: [UInt8], found: SubjectMatte, picture: SubjectPicture) -> [Bool] {
+        let width = picture.width, height = picture.height
+        let ends = found.grown(by: picture.scaled(tip)).values
+        var tips = [Bool](repeating: false, count: subject.count)
+        let beyond = zip(subject, near).map { $0 && $1 <= 127 }
+        for area in Regions.areas(of: beyond, width: width, height: height) {
+            guard !area.contains(where: { ends[$0] <= 127 }) else { continue }
+            let touches = area.contains { i in
+                let x = i % width
+                return (x > 0 && near[i - 1] > 127) || (x < width - 1 && near[i + 1] > 127)
+                    || (i >= width && near[i - width] > 127) || (i + width < near.count && near[i + width] > 127)
+            }
+            guard touches else { continue }
+            for i in area { tips[i] = true }
+        }
+        return tips
+    }
+
+    /// How dark a line, beyond what is either side, a tip's point must be
+    /// to be drawn on (`pointed`): well above the grain.
+    static let point: UInt8 = 24
+
+    /// `matte` with the points of its tips drawn on: where a lock of hair
+    /// narrows to a line its colors no longer tell, and it reads as ink.
+    /// Dark ink joined to the matte that ends within `tip` pixels of
+    /// Vision's is the subject's, unless the person made it the
+    /// background (`fixed`); a line running on is something else's.
+    static func pointed(_ matte: SubjectMatte, lines: InkSnap.Lines, found: SubjectMatte, keeping fixed: [UInt8]?, picture: SubjectPicture) -> SubjectMatte {
+        let width = matte.width, height = matte.height
+        guard found.width == width, found.height == height else { return matte }
+        let ends = found.grown(by: picture.scaled(tip)).values
+        let line = matte.values.indices.map { i in
+            matte.values[i] <= 127 && lines.ink[i] >= point && fixed?[i] != InkSnap.background
+        }
+        var pointed = matte
+        for area in Regions.areas(of: line, width: width, height: height) {
+            guard !area.contains(where: { ends[$0] <= 127 }) else { continue }
+            let touches = area.contains { i in
+                let x = i % width
+                return (x > 0 && matte.values[i - 1] > 127) || (x < width - 1 && matte.values[i + 1] > 127)
+                    || (i >= width && matte.values[i - width] > 127) || (i + width < matte.values.count && matte.values[i + width] > 127)
+            }
+            guard touches else { continue }
+            for i in area { pointed.values[i] = 255 }
+        }
+        return pointed
     }
 
     /// Vision's matte with its edge, which is a few pixels off, unknown,
