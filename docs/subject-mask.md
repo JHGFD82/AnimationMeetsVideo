@@ -147,6 +147,13 @@ night, an action shot and black hair on a dark arena. Known faults:
   against a dark cabinet edge) is not taken back: the two are one area
   that ends too far out. The brush settles it.
 - With no trusted frames, narrow gaps between locks of hair stay filled.
+- A character who barely moves through the shot is learned by the
+  still-background plate as background, so where Vision misses part of
+  them (a cap's back, a shadowed neck) the colors can't add it back. A
+  still subject and a still background look the same to the plate, and
+  letting the colors past it brings the background's speckle back
+  everywhere else. The brush settles it, and since such shots hold
+  their drawings, a stroke carries to every frame of that drawing.
 - What is drawn over the characters (an impact star) is part of the mask.
 - A gap Vision fills in every frame lowers every frame's agreement with
   the colors. A few percent of the subject, as between hair and arm, is
