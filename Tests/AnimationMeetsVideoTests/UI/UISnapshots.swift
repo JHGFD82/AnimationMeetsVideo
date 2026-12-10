@@ -3299,7 +3299,7 @@ struct UISnapshots {
         let view = VStack(alignment: .leading, spacing: 12) {
             section("Finding the subject in E12.mkv: 40%. Nothing is cut here until it is found.", working: true, canFix: false, fixes: 0, here: 0)
             section(
-                "Found for this frame. With Show Handles on, click in the viewer to make an area the background; Option-click to add one.",
+                "Found for this frame. With Show Handles on, click in the viewer to add an area to the subject; Option-click to remove one.",
                 working: false, canFix: true, fixes: 3, here: 1
             )
             section("Not found for this frame yet. Nothing is cut here until it is.", working: false, canFix: false, fixes: 0, here: 0)

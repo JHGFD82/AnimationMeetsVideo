@@ -61,7 +61,7 @@ never holds more than one picture.
 
 For footage without outlines, Snap to Ink off (below) takes the ink
 away: the watershed is over steps in brightness alone, and no outline
-goes with the subject, nor with an Option-click's area.
+goes with the subject, nor with a click's added area.
 
 Where the colors can't tell the two apart (a dark room at night), no frame
 is trusted, and each keeps Vision's mask, snapped (`unsure`). Lengths are
@@ -234,8 +234,10 @@ movie.
 ## Click to fix
 
 With a Subject Mask selected in the effects panel and Show Handles on,
-a click in the viewer makes the flat area under it the background; an
-Option-click makes it, and its outline, the subject; a Shift-click
+a click in the viewer makes the flat area under it, and its outline,
+the subject; an Option-click makes it the background, as the brush adds
+unless Option turns it (`SubjectFixHandles.clickKind`; until the brush's
+change a plain click removed and Option added); a Shift-click
 (macOS 27) makes the whole thing under it the subject, as macOS's click
 to segment finds it (`SubjectDetector.object`). A flat area is the
 pixels joined to the one clicked without crossing an outline or a
@@ -305,8 +307,8 @@ Matte Over Picture**, which sets the View (an edit, undone like any).
 Since the View renders and exports as shown, it isn't changed without
 that click: set it back to Result when done.
 
-Click to fix with the arrow keeps its own keys (a click removes,
-Option-click adds); ⊕ and ⊖ are the brush's.
+Click to fix with the arrow goes the same way: a click adds, an
+Option-click removes. ⊕ and ⊖ are the brush's alone.
 
 Each stroke is a fix (`SubjectFix`, kind `brushOut` or `brushIn`) to the
 frame of the footage shown, saved with the others: its points as

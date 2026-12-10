@@ -46,8 +46,8 @@ struct SubjectMaskSection: View {
     }
 
     private var kinds: [SubjectEdit.Kind] {
-        if #available(macOS 27, *) { return [.remove, .add, .object] }
-        return [.remove, .add]
+        if #available(macOS 27, *) { return [.add, .remove, .object] }
+        return [.add, .remove]
     }
 
     var body: some View {
@@ -140,8 +140,8 @@ struct SubjectMaskSection: View {
     /// own way to it is.
     static func title(_ kind: SubjectEdit.Kind) -> String {
         switch kind {
-        case .remove: "Remove Area (Click)"
-        case .add: "Add Area (Option-Click)"
+        case .add: "Add Area (Click)"
+        case .remove: "Remove Area (Option-Click)"
         case .object: "Add Object (Shift-Click)"
         case .brushIn: "Add a Brush Dab"
         case .brushOut: "Remove a Brush Dab"
