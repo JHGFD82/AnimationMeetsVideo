@@ -394,8 +394,12 @@ after that works on the copy.
   the playhead is on a clip still waiting for its copy
   (`ViewerCopies.unmade`, mapped to the timeline's clips by
   `FootageProcessing`; a nested timeline's clip while anything in it
-  waits), the viewer is covered, on black, by a notice naming it and
-  how far its copy is (`ProcessingNotice`), and a violet strip above
+  waits), the viewer is covered by a notice naming it and how far its
+  copy is (`ProcessingNotice`), over the clip's first frame read once
+  from the original, blurred and darkened to 40% so it can't pass for
+  the picture (black until it is read). That frame is held in memory
+  only while the clip waits and dropped once its copy is made
+  (`ProcessingPosters`). And a violet strip above
   the render strip marks those clips on the ruler (`CopyStatusStrip`),
   each going as its copy is made. Not while playing: the original plays
   in order, and copying waits for the pause. A long video held back for

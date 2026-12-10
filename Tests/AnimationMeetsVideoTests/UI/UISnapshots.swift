@@ -3294,9 +3294,25 @@ struct UISnapshots {
         let viewport = TimelineViewport(durationSeconds: 12, frameRate: 24, width: width, requestedPixelsPerSecond: nil, requestedScrollX: 0)
         let span = ProcessingSpan(clipID: UUID(), range: CMTimeRange(start: CMTime(value: 4, timescale: 1), end: CMTime(value: 9, timescale: 1)), name: "Movie")
         let segments = [CMTimeRange(start: .zero, end: CMTime(value: 12, timescale: 1))]
+        // A made-up frame: sky, ground and a figure, to blur.
+        let made = CGContext(
+            data: nil, width: 640, height: 346, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )
+        let frameContext = try #require(made)
+        frameContext.setFillColor(CGColor(red: 0.45, green: 0.65, blue: 0.95, alpha: 1))
+        frameContext.fill(CGRect(x: 0, y: 0, width: 640, height: 346))
+        frameContext.setFillColor(CGColor(red: 0.3, green: 0.55, blue: 0.3, alpha: 1))
+        frameContext.fill(CGRect(x: 0, y: 0, width: 640, height: 120))
+        frameContext.setFillColor(CGColor(red: 0.9, green: 0.75, blue: 0.6, alpha: 1))
+        frameContext.fillEllipse(in: CGRect(x: 260, y: 160, width: 90, height: 110))
+        frameContext.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.25, alpha: 1))
+        frameContext.fill(CGRect(x: 240, y: 40, width: 130, height: 130))
+        let blurred = frameContext.makeImage().flatMap(ProcessingPosters.blurred)
+        let backdrop = try #require(blurred)
         let view = VStack(spacing: 12) {
             HStack(spacing: 12) {
-                ProcessingNoticeCard(name: "Movie", progress: 0.42)
+                ProcessingNoticeCard(name: "Movie", progress: 0.42, backdrop: backdrop)
                 ProcessingNoticeCard(name: "A very long file name from a camera card 0042.mkv", progress: nil)
             }
             .frame(height: 200)

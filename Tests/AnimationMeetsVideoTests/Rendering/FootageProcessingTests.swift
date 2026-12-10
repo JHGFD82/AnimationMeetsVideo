@@ -1,4 +1,5 @@
 import CoreMedia
+import CoreGraphics
 import Foundation
 import Testing
 @testable import AnimationMeetsVideo
@@ -41,6 +42,73 @@ struct FootageProcessingTests {
 
         // Once every copy is made, nothing.
         #expect(FootageProcessing.spans(in: fixture.project, timelineID: fixture.timelineID, unmade: []).isEmpty)
+    }
+
+    /// The notice's backdrop is the clip's first frame, in the file's time.
+    @Test func aSpansPosterIsItsClipsFirstFrame() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try place("Trimmed", in: &fixture)
+        let layer = try #require(fixture.project.timelines[0].layers.firstIndex { $0.clips.contains { $0.id == placed.clipID } })
+        let index = try #require(fixture.project.timelines[0].layers[layer].clips.firstIndex { $0.id == placed.clipID })
+        fixture.project.timelines[0].layers[layer].clips[index].trimStart = seconds(2)
+        let asset = try #require(fixture.project.mediaClip(id: placed.assetID))
+        let unmade = ViewerCopies.stretches(in: fixture.project)
+        let span = try #require(FootageProcessing.spans(in: fixture.project, timelineID: fixture.timelineID, unmade: unmade).first)
+        let url = try #require(asset.url)
+        #expect(span.poster == ProcessingSpan.Poster(url: url, time: asset.fileTime(forSourceTime: seconds(2))))
+    }
+
+    /// Blurred and darkened to 40%, at the frame's size.
+    @Test func aBackdropIsTheFrameDarkened() throws {
+        let width = 64, height = 36
+        var pixels = [UInt8](repeating: 200, count: width * height * 4)
+        let made = pixels.withUnsafeMutableBytes { bytes in
+            CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            )?.makeImage()
+        }
+        let frame = try #require(made)
+        let blurred = ProcessingPosters.blurred(frame)
+        let backdrop = try #require(blurred)
+        #expect(backdrop.width == width && backdrop.height == height)
+        let mean = try #require(Self.meanLuma(backdrop))
+        #expect(abs(mean - 80) < 12)
+    }
+
+    /// Read while its clip waits, dropped once it doesn't.
+    @Test @MainActor func aBackdropIsHeldOnlyWhileItsClipWaits() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 200)
+        let spans = FootageProcessing.spans(in: fixture.project, timelineID: fixture.timelineID, unmade: ViewerCopies.stretches(in: fixture.project))
+        let span = try #require(spans.first)
+        let posters = ProcessingPosters()
+        posters.keep(spans)
+        try await waitUntil("the backdrop is read") { posters.image(for: span) != nil }
+        let image = try #require(posters.image(for: span))
+        let mean = try #require(Self.meanLuma(image))
+        #expect(mean < 110)
+        posters.keep([])
+        #expect(posters.images.isEmpty)
+    }
+
+    private static func meanLuma(_ image: CGImage) -> Double? {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        var total = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) { total += Int(pixels[i + 1]) }
+        return Double(total) / Double(width * height)
     }
 
     @Test func aNestedTimelineWaitsWhileAnythingInItDoes() throws {

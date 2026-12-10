@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Over the viewer, on black, while the playhead is on a clip whose
+/// Over the viewer, on the clip's first frame blurred and darkened
+/// (`ProcessingPosters`; black until it is read), while the playhead is on a clip whose
 /// footage is still being copied to ProRes (`RenderScheduler.processing`):
 /// until its copy is made the clip is read from the original, which
 /// scrubs slowly and can leave another clip's frame on screen, so the
@@ -15,7 +16,10 @@ struct ProcessingNotice: View {
         if let renderer, !renderer.processing.isEmpty, !playback.isPlaying,
            let span = FootageProcessing.spans(renderer.processing, at: playback.currentTime).last {
             let note = renderer.viewerCopies.progressNote
-            ProcessingNoticeCard(name: span.name, progress: note?.name == span.name ? note?.progress : nil)
+            ProcessingNoticeCard(
+                name: span.name, progress: note?.name == span.name ? note?.progress : nil,
+                backdrop: renderer.processingPosters.image(for: span)
+            )
         }
     }
 }
@@ -25,6 +29,8 @@ struct ProcessingNoticeCard: View {
     let name: String
     /// How far its copy is, 0...1; nil while it waits its turn.
     let progress: Double?
+    /// The clip's first frame, blurred and darkened; black without it.
+    var backdrop: CGImage?
 
     private var percent: Int? { progress.map { Int((min(max($0, 0), 1) * 100).rounded()) } }
 
@@ -34,7 +40,6 @@ struct ProcessingNoticeCard: View {
 
     var body: some View {
         ZStack {
-            Color.black
             VStack(spacing: Design.Space.close) {
                 // Drawn, not a ProgressView, whose ring stays dark on black.
                 Group {
@@ -64,7 +69,21 @@ struct ProcessingNoticeCard: View {
                     .foregroundStyle(Color.white.opacity(0.7))
             }
             .multilineTextAlignment(.center)
+            .shadow(color: .black.opacity(0.6), radius: 4)
             .padding(Design.Space.group)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // Filling the viewer, behind the words so it doesn't size
+            // them: blurred, its cropped edges don't matter.
+            Color.black.overlay {
+                if let backdrop {
+                    Image(decorative: backdrop, scale: 1)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                }
+            }
+            .clipped()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Still processing \(name)")

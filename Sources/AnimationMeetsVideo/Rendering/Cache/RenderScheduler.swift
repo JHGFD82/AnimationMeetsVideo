@@ -65,12 +65,17 @@ final class RenderScheduler {
     /// made yet (`FootageProcessing`): the viewer covers them with a
     /// notice and the timeline marks them, until each copy is made.
     private(set) var processing: [ProcessingSpan] = []
+    /// Their first frames, blurred, behind the viewer's notice; each
+    /// dropped once its clip's copy is made.
+    let processingPosters = ProcessingPosters()
 
     private func noteProcessing() {
         let now = project.flatMap { project in
             timelineID.map { FootageProcessing.spans(in: project, timelineID: $0, unmade: viewerCopies.unmade) }
         } ?? []
-        if now != processing { processing = now }
+        guard now != processing else { return }
+        processing = now
+        processingPosters.keep(now)
     }
 
     /// The package whose cache is used; nil stops rendering.

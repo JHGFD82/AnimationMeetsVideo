@@ -5,13 +5,24 @@ import Foundation
 /// (docs/rendering.md, "Before a copy is ready"): until it is, the viewer
 /// draws it from the original, which scrubs slowly and can leave the
 /// last frame drawn, another clip's, on screen. The viewer covers it with
-/// a notice, and the timeline marks it.
+/// a notice over its first frame, blurred and darkened, and the timeline
+/// marks it.
 struct ProcessingSpan: Equatable, Sendable {
+    /// Where a clip's first frame is in its file, for the notice's
+    /// backdrop (`ProcessingPosters`).
+    struct Poster: Hashable, Sendable {
+        var url: URL
+        var time: CMTime
+    }
+
     var clipID: UUID
     /// Where the clip is on the timeline.
     var range: CMTimeRange
     /// The footage's name, or a nested timeline's.
     var name: String
+    /// The first frame of the clip; of a nested timeline's, the first
+    /// waiting clip's in it.
+    var poster: Poster?
 }
 
 enum FootageProcessing {
@@ -24,15 +35,20 @@ enum FootageProcessing {
         for layer in timeline.layers where layer.kind == .video {
             for clip in layer.clips where clip.streams != .audio {
                 var visited: Set<UUID> = [timelineID]
-                guard let name = waiting(clip, in: project, unmade: unmade, visited: &visited) else { continue }
-                spans.append(ProcessingSpan(clipID: clip.id, range: CMTimeRange(start: clip.startOffset, end: clip.endOffset), name: name))
+                guard let (name, poster) = waiting(clip, in: project, unmade: unmade, visited: &visited) else { continue }
+                spans.append(ProcessingSpan(
+                    clipID: clip.id, range: CMTimeRange(start: clip.startOffset, end: clip.endOffset), name: name, poster: poster
+                ))
             }
         }
         return spans.sorted { $0.range.start < $1.range.start }
     }
 
-    /// What `clip` waits for, by name; nil when it waits for nothing.
-    private static func waiting(_ clip: TimelineClip, in project: EditingProject, unmade: [ViewerCopies.Wanted], visited: inout Set<UUID>) -> String? {
+    /// What `clip` waits for, by name, and its first frame; nil when it
+    /// waits for nothing.
+    private static func waiting(
+        _ clip: TimelineClip, in project: EditingProject, unmade: [ViewerCopies.Wanted], visited: inout Set<UUID>
+    ) -> (String, ProcessingSpan.Poster?)? {
         switch clip.source {
         case .media(let assetID):
             guard let asset = project.mediaClip(id: assetID) else { return nil }
@@ -41,13 +57,15 @@ enum FootageProcessing {
                 start: asset.fileTime(forSourceTime: CMTimeMinimum(clip.trimStart, clip.trimEnd)),
                 end: asset.fileTime(forSourceTime: CMTimeMaximum(clip.trimStart, clip.trimEnd))
             )
-            let reads = unmade.contains { $0.assetID == assetID && $0.range.intersection(used).duration > .zero }
-            return reads ? asset.name : nil
+            guard unmade.contains(where: { $0.assetID == assetID && $0.range.intersection(used).duration > .zero }) else { return nil }
+            // Backwards, the clip starts on its trim's last frame.
+            let first = clip.isReversed ? CMTimeMaximum(used.start, CMTimeSubtract(used.end, CMTime(value: 1, timescale: 600))) : used.start
+            return (asset.name, asset.url.map { ProcessingSpan.Poster(url: $0, time: first) })
         case .timeline(let nestedID):
             guard visited.insert(nestedID).inserted, let nested = project.timeline(id: nestedID) else { return nil }
             for layer in nested.layers where layer.kind == .video {
-                for inner in layer.clips where inner.streams != .audio {
-                    if waiting(inner, in: project, unmade: unmade, visited: &visited) != nil { return nested.name }
+                for inner in layer.clips.sorted(by: { $0.startOffset < $1.startOffset }) where inner.streams != .audio {
+                    if let (_, poster) = waiting(inner, in: project, unmade: unmade, visited: &visited) { return (nested.name, poster) }
                 }
             }
             return nil
