@@ -24,11 +24,13 @@ struct SubjectFix: Hashable, Sendable {
 
     /// For a render's key and the store's: the fixes, in a stable order. A
     /// stroke is named by a digest of its points, so a long one keeps the
-    /// key short.
+    /// key short, and by the rules strokes are settled by
+    /// (`SubjectFixing.brushRules`), so a change to them makes again, and
+    /// renders again, only what holds strokes.
     static func text(_ fixes: [SubjectFix]) -> String {
         fixes.map { fix in
             var text = "\(fix.frame):\(fix.kind.rawValue):\(String(format: "%.5f", fix.x)),\(String(format: "%.5f", fix.y))"
-            if let stroke = fix.stroke { text += "~" + Self.digest(of: stroke) }
+            if let stroke = fix.stroke { text += "~" + Self.digest(of: stroke) + "/r\(SubjectFixing.brushRules)" }
             return text
         }
         .joined(separator: ";")

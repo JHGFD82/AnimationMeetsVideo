@@ -290,11 +290,26 @@ frame of the footage shown, saved with the others: its points as
 fractions of the footage from its top left, and its radius as a
 fraction of the footage's height (`SubjectStroke`), placed through the
 clip's whole stack as a click is (`SubjectFixAiming.stroke`). Like a
-click it holds for every frame of its drawing, what it covers is
-settled exactly, with no outline found for it, and the frame is then
+click it holds for every frame of its drawing, and the frame is then
 trusted and teaches the frames round it; its frames are patched at
 once and the scene made again. Remove Fixes Here takes strokes away
 with the clicks.
+
+A stroke marks a rough area, not an exact selection: the drawing's
+lines decide its edges, so it needn't be painted exactly
+(`SubjectFixing.brushed`). Lines and changes of color cut the stroke
+into pieces of flat areas. A piece its middle, half its radius, passes
+over is meant; one only its rim reaches lies across a line from what was
+painted and is left to the engine. A meant area the stroke covers half
+or more of is taken whole, out to its lines; one that runs on well past
+the stroke, as a flat color running into the background, is taken only
+where covered, as before. Painting in takes the outline round what it
+takes; painting out takes lines inside the stroke only between meant
+pieces, so it stops at the outline of a figure its rim went over. A
+stroke whose middle crosses several things, two figures and the gap
+between them, takes them all. Fixes name the version of these rules
+(`SubjectFixing.brushRules`), so a change to them makes again, and
+renders again, only what holds strokes.
 
 The size is the stroke's width in the timeline frame's pixels, 2 to
 400, kept between launches (`SubjectBrush`). [ makes it smaller and ]
