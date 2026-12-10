@@ -40,6 +40,9 @@ struct SubjectMasker: Sendable {
     /// How many of the nearest trusted frames a frame's palette is from:
     /// footage animated "on threes" holds each drawing three frames.
     static let references = 12
+    /// How long an edge, for a frame 1080 high, what the colors add to a
+    /// repaired frame beyond Vision's matte must join it along.
+    static let joined = 30
 
     private var surveys: [Survey] = []
     private(set) var agreements: [Double] = []
@@ -130,10 +133,52 @@ struct SubjectMasker: Sendable {
             labels = zip(Self.labels(from: found, picture: picture), labels).map { $0 == InkSnap.unknown ? $1 : $0 }
             Self.openGaps(in: &labels, likelihoods: likelihoods, picture: picture)
         }
+        var matte = settled(labels)
+        if !agrees, let found {
+            matte = Self.anchored(matte, to: found, likelihoods: likelihoods, picture: picture)
+        }
         return Frame(
-            matte: settled(labels),
+            matte: matte,
             outcome: fixed != nil ? .fixed : agrees ? .agreed : .repaired, agreement: agreements[index]
         )
+    }
+
+    /// A frame repaired from the colors, kept to what Vision found in it
+    /// where it found anything: the colors alone take in what shares the
+    /// subject's colors anywhere (dark furniture beside dark hair) and
+    /// open what the palette hasn't seen (eye whites, the inside of a
+    /// mouth). So what the colors add beyond Vision's matte is kept only
+    /// where it joins it along `joined` pixels of edge or more, as the
+    /// rest of a subject Vision cut short does, and not by a thread (a
+    /// handle touching a lock of hair); and a hole they open inside it is
+    /// filled, unless its colors are surely the background's (between
+    /// hair and arm).
+    static func anchored(_ matte: SubjectMatte, to found: SubjectMatte, likelihoods: [UInt8], picture: SubjectPicture) -> SubjectMatte {
+        let width = matte.width, height = matte.height
+        guard found.width == width, found.height == height, found.values.contains(where: { $0 > 127 }) else { return matte }
+        let near = found.grown(by: picture.scaled(8)).values
+        let joined = picture.scaled(Self.joined)
+        var anchored = matte
+        let added = zip(matte.values, near).map { $0 > 127 && $1 <= 127 }
+        for area in Regions.areas(of: added, width: width, height: height) {
+            let edge = area.filter { i in
+                let x = i % width
+                return (x > 0 && near[i - 1] > 127) || (x < width - 1 && near[i + 1] > 127)
+                    || (i >= width && near[i - width] > 127) || (i + width < near.count && near[i + width] > 127)
+            }.count
+            guard edge < joined else { continue }
+            for i in area { anchored.values[i] = 0 }
+        }
+        let background = anchored.values.map { $0 <= 127 }
+        for area in Regions.areas(of: background, width: width, height: height) {
+            let framed = area.contains { $0 % width == 0 || $0 % width == width - 1 || $0 < width || $0 >= width * (height - 1) }
+            guard !framed else { continue }
+            let inside = area.filter { found.values[$0] > 127 }.count
+            let surely = area.filter { likelihoods[$0] <= 13 }.count
+            guard 2 * inside >= area.count, 2 * surely < area.count else { continue }
+            for i in area { anchored.values[i] = 255 }
+        }
+        return anchored
     }
 
     /// Vision's matte with its edge, which is a few pixels off, unknown,
@@ -169,6 +214,33 @@ struct SubjectMasker: Sendable {
 
 /// Connected areas of one label.
 enum Regions {
+    /// The areas where `inside` is true, each as its pixels' indices,
+    /// joined side to side.
+    static func areas(of inside: [Bool], width: Int, height: Int) -> [[Int]] {
+        var seen = [Bool](repeating: false, count: inside.count)
+        var areas: [[Int]] = []
+        for start in inside.indices where inside[start] && !seen[start] {
+            var area = [start]
+            seen[start] = true
+            func reach(_ j: Int) {
+                guard inside[j], !seen[j] else { return }
+                seen[j] = true
+                area.append(j)
+            }
+            var next = 0
+            while next < area.count {
+                let i = area[next], x = i % width
+                next += 1
+                if x > 0 { reach(i - 1) }
+                if x < width - 1 { reach(i + 1) }
+                if i >= width { reach(i - width) }
+                if i + width < inside.count { reach(i + width) }
+            }
+            areas.append(area)
+        }
+        return areas
+    }
+
     /// Makes every area of fewer than `size` pixels unknown, but for those
     /// reaching the frame's edges when `keepingAtEdges`.
     static func forget(smallerThan size: Int, in labels: inout [UInt8], width: Int, height: Int, keepingAtEdges: Bool = false) {

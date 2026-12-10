@@ -10,11 +10,13 @@ import Foundation
 /// it and all round it, from one frame to the next. Within one drawing
 /// (`SubjectMaskMaker.Drawings`), such a run of frames shares the side
 /// most of them put the pixel on. A run that goes on from the drawing
-/// before keeps the side it had there. Where the picture changes (a
-/// mouth that moves while the rest holds), the run ends and the frame
-/// has its own. A drawing the person fixed is voted on alone, so their
-/// fix isn't undone by what came before. Last, flecks left where
-/// neighbors were voted on apart are cleared (`clearSpecks`).
+/// before keeps the side it had there, if that drawing was as sure as
+/// this one (`rank`): one repaired from colors doesn't overrule Vision.
+/// Where the picture changes (a mouth that moves while the rest holds),
+/// the run ends and the frame has its own. A drawing the person fixed
+/// is voted on alone, so their fix isn't undone by what came before.
+/// Last, flecks left where neighbors were voted on apart are cleared
+/// (`clearSpecks`).
 ///
 /// Frames are added in order. A drawing's frames come out together, once
 /// the next drawing starts or at `finish`.
@@ -46,6 +48,8 @@ struct SubjectSteadying {
     private var stillness: [[Bool]] = []
     /// The frame added last: its matte as it came out and its picture.
     private var last: (matte: SubjectMatte?, picture: SubjectPicture)?
+    /// How the drawing before came by its mattes.
+    private var lastOutcome: SubjectMasker.Outcome?
 
     /// Adds frame `id`, which shows drawing `drawing`, with the engine's
     /// matte of it. Returns the drawing before, steadied, when this one
@@ -78,7 +82,8 @@ struct SubjectSteadying {
         let outcome = Self.outcome(of: outcomes)
         // The side each pixel had at the end of the drawing before, for
         // runs going on from it.
-        let carried = outcome == .fixed ? nil : last?.matte.flatMap { $0.values.count == own[0].values.count ? $0.values : nil }
+        let sureEnough = outcome != .fixed && lastOutcome.map { Self.rank($0) >= Self.rank(outcome) } == true
+        let carried = !sureEnough ? nil : last?.matte.flatMap { $0.values.count == own[0].values.count ? $0.values : nil }
         var mattes = own
         let count = mattes.count, pixels = mattes[0].values.count
         for pixel in 0..<pixels {
@@ -101,6 +106,7 @@ struct SubjectSteadying {
         for frame in mattes.indices { Self.clearSpecks(in: &mattes[frame]) }
         let steadied = Steadied(frames: frames, mattes: mattes, outcome: outcome)
         last = (mattes[count - 1], picture)
+        lastOutcome = outcome
         drawing = nil
         frames = []
         own = []
@@ -140,6 +146,17 @@ struct SubjectSteadying {
         }
         let around = PlaneFilter.highest(change, width: a.width, height: a.height, reach: max(1, a.scaled(reach)))
         return around.map { Int($0) < still }
+    }
+
+    /// How sure an outcome is: a drawing's side carries only into one no
+    /// surer.
+    static func rank(_ outcome: SubjectMasker.Outcome) -> Int {
+        switch outcome {
+        case .unsure: 0
+        case .repaired: 1
+        case .agreed: 2
+        case .fixed: 3
+        }
     }
 
     private static func outcome(of outcomes: [SubjectMasker.Outcome]) -> SubjectMasker.Outcome {

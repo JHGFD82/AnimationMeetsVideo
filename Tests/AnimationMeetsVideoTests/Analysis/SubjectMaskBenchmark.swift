@@ -5,12 +5,15 @@ import Testing
 import UniformTypeIdentifiers
 @testable import AnimationMeetsVideo
 
-/// Masks real shots and scores them against masks drawn by hand. The
+/// Masks real shots as the maker does, steadied (`SubjectSteadying`),
+/// and scores them against masks drawn by hand. The
 /// footage can't be kept in the repository, so it comes from a folder:
 /// `SUBJECT_MASK_BENCH=<folder>` holding, for each shot,
 /// `<shot>/frames/001.png`… and, where there is one, the mask drawn for a
 /// frame as `<shot>/truth/001.png` (white inside). Each frame cut out on
-/// green is written to `<shot>/out/`. Build it with
+/// green is written to `<shot>/out/`. Every shot, drawn masks or not, is
+/// scored for flicker: the share of a frame whose side flips where the
+/// picture stays the same, summed over the shot. Build it with
 /// `-c release -Xswiftc -enable-testing`.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SUBJECT_MASK_BENCH"] != nil))
 struct SubjectMaskBenchmark {
@@ -28,34 +31,87 @@ struct SubjectMaskBenchmark {
         try? FileManager.default.removeItem(at: out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let clock = ContinuousClock()
+        var lumas: [[UInt8]] = []
         let started = clock.now
-        let masker = try SubjectMasker(frameCount: frames.count, picture: { try picture(frames[$0]) })
+        let masker = try SubjectMasker(frameCount: frames.count, picture: {
+            let picture = try picture(frames[$0])
+            lumas.append(tiny(picture))
+            return picture
+        })
         let survey = clock.now - started
-        var lines: [String] = [], overlaps: [Double] = [], closes: [Double] = [], drawing = Duration.zero
+        let drawings = SubjectMaskMaker.Drawings(lumas)
+        var steadying = SubjectSteadying()
+        var waiting: [Int: (picture: SubjectPicture, frame: SubjectMasker.Frame)] = [:]
+        var lines: [String] = [], overlaps: [Double] = [], closes: [Double] = [], unsteadied: [Double] = [], drawing = Duration.zero
+        var flicker = 0.0, before: (picture: SubjectPicture, matte: SubjectMatte)?
+        func score(_ steadied: SubjectSteadying.Steadied?) throws {
+            guard let steadied else { return }
+            for (index, matte) in zip(steadied.frames, steadied.mattes) {
+                let held = waiting.removeValue(forKey: index)
+                let (picture, frame) = try #require(held)
+                let url = frames[index]
+                var line = "\(url.lastPathComponent) \(frame.outcome.rawValue) \(String(format: "%.3f", frame.agreement))"
+                let drawn = shot.appending(path: "truth").appending(path: url.lastPathComponent)
+                if FileManager.default.fileExists(atPath: drawn.path) {
+                    let truth = try self.matte(drawn)
+                    let overlap = matte.overlap(with: truth), close = closeness(matte, truth)
+                    overlaps.append(overlap)
+                    closes.append(close)
+                    unsteadied.append(frame.matte.overlap(with: truth))
+                    line += String(format: " overlap %.3f, edge within 2 px %.0f%%", overlap, close * 100)
+                }
+                if let before {
+                    let still = SubjectSteadying.stillness(between: before.picture, and: picture)
+                    let flips = still.indices.filter { still[$0] && (matte.values[$0] > 127) != (before.matte.values[$0] > 127) }.count
+                    flicker += Double(flips) / Double(still.count)
+                }
+                before = (picture, matte)
+                lines.append(line)
+                try write(cutout(picture, matte), to: out.appending(path: url.lastPathComponent))
+            }
+        }
         for (index, url) in frames.enumerated() {
             let picture = try picture(url)
-            let before = clock.now
+            let started = clock.now
             let frame = masker.frame(index, picture: picture)
-            drawing += clock.now - before
-            var line = "\(url.lastPathComponent) \(frame.outcome.rawValue) \(String(format: "%.3f", frame.agreement))"
-            let drawn = shot.appending(path: "truth").appending(path: url.lastPathComponent)
-            if FileManager.default.fileExists(atPath: drawn.path) {
-                let truth = try matte(drawn)
-                let overlap = frame.matte.overlap(with: truth), close = closeness(frame.matte, truth)
-                overlaps.append(overlap)
-                closes.append(close)
-                line += String(format: " overlap %.3f, edge within 2 px %.0f%%", overlap, close * 100)
-            }
-            lines.append(line)
-            try write(cutout(picture, frame.matte), to: out.appending(path: url.lastPathComponent))
+            waiting[index] = (picture, frame)
+            let steadied = steadying.add(index, drawing: drawings.drawing[index], frame: frame, picture: picture)
+            drawing += clock.now - started
+            try score(steadied)
         }
-        print("== \(shot.lastPathComponent): \(frames.count) frames, \(masker.trustedFrames.count) trusted; a frame's survey \(survey / frames.count), matte \(drawing / frames.count)")
+        let started2 = clock.now
+        let last = steadying.finish()
+        drawing += clock.now - started2
+        try score(last)
+        print("== \(shot.lastPathComponent): \(frames.count) frames, \((drawings.drawing.last ?? 0) + 1) drawings, \(masker.trustedFrames.count) trusted; a frame's survey \(survey / frames.count), matte \(drawing / frames.count)")
         lines.forEach { print("  ", $0) }
+        print(String(format: "   FLICKER %.4f of a frame over the shot", flicker))
         if let worst = overlaps.min() {
             let overlap = overlaps.reduce(0, +) / Double(overlaps.count), close = closes.reduce(0, +) / Double(closes.count)
-            print(String(format: "   MEAN overlap %.4f, worst %.4f, edge within 2 px %.0f%%", overlap, worst, close * 100))
+            let raw = unsteadied.reduce(0, +) / Double(unsteadied.count)
+            print(String(format: "   MEAN overlap %.4f (unsteadied %.4f), worst %.4f, edge within 2 px %.0f%%", overlap, raw, worst, close * 100))
             #expect(overlap > 0.98)
         }
+    }
+
+    /// The frame's brightness at 64 × 36, in video range, as the maker
+    /// reads it to find which frames hold one drawing.
+    private func tiny(_ picture: SubjectPicture) -> [UInt8] {
+        var luma = [UInt8](repeating: 0, count: 64 * 36)
+        for row in 0..<36 {
+            for column in 0..<64 {
+                var sum = 0.0, count = 0
+                for y in (row * picture.height / 36)..<max(row * picture.height / 36 + 1, (row + 1) * picture.height / 36) {
+                    for x in (column * picture.width / 64)..<max(column * picture.width / 64 + 1, (column + 1) * picture.width / 64) {
+                        let i = (y * picture.width + x) * 4
+                        sum += 0.0722 * Double(picture.pixels[i]) + 0.7152 * Double(picture.pixels[i + 1]) + 0.2126 * Double(picture.pixels[i + 2])
+                        count += 1
+                    }
+                }
+                luma[row * 64 + column] = UInt8((16 + sum / Double(count) * 219 / 255).rounded())
+            }
+        }
+        return luma
     }
 
     /// The share of both edges within 2 pixels of the other, leaving out
