@@ -166,6 +166,10 @@ enum Design {
     static let statusDone = hex(0x4FA86B)
     static let statusWarning = hex(0xE0A33C)
     static let statusDanger = hex(0xE5564B)
+    /// Footage still being copied to ProRes (`CopyStatusStrip`): a violet,
+    /// apart from the render strip's orange, green and red under it, and
+    /// from the loop's cyan and the accent's blue.
+    static let statusProcessing = hex(0x9B7BE0)
 
     // MARK: - Metrics
 

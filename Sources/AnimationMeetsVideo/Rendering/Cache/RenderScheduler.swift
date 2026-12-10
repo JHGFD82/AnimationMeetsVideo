@@ -58,6 +58,19 @@ final class RenderScheduler {
         subjectMasks.copies = { [viewerCopies] in viewerCopies.index }
         viewerCopies.alsoWanted = { project, tracks in SubjectMaskMaker.copiesWanted(in: project, sceneTracks: tracks) }
         viewerCopies.onIndexChanged = { [weak subjectMasks] in subjectMasks?.copiesChanged() }
+        viewerCopies.onUnmadeChanged = { [weak self] in self?.noteProcessing() }
+    }
+
+    /// The clips of the timeline shown whose footage's ProRes copy isn't
+    /// made yet (`FootageProcessing`): the viewer covers them with a
+    /// notice and the timeline marks them, until each copy is made.
+    private(set) var processing: [ProcessingSpan] = []
+
+    private func noteProcessing() {
+        let now = project.flatMap { project in
+            timelineID.map { FootageProcessing.spans(in: project, timelineID: $0, unmade: viewerCopies.unmade) }
+        } ?? []
+        if now != processing { processing = now }
     }
 
     /// The package whose cache is used; nil stops rendering.
@@ -119,6 +132,7 @@ final class RenderScheduler {
         subjectMasks.update(project: project)
         self.project = project
         self.timelineID = timelineID
+        noteProcessing()
         self.segments = segments
         planVersion += 1
         exportBuild = nil

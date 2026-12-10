@@ -1,0 +1,73 @@
+import SwiftUI
+
+/// Over the viewer, on black, while the playhead is on a clip whose
+/// footage is still being copied to ProRes (`RenderScheduler.processing`):
+/// until its copy is made the clip is read from the original, which
+/// scrubs slowly and can leave another clip's frame on screen, so the
+/// picture is hidden rather than shown wrong. Not while playing, when
+/// the original plays in order and copying waits. A view of its own,
+/// since it follows the playhead (see `ViewerPanel`).
+struct ProcessingNotice: View {
+    let playback: PlaybackModel
+    @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
+
+    var body: some View {
+        if let renderer, !renderer.processing.isEmpty, !playback.isPlaying,
+           let span = FootageProcessing.spans(renderer.processing, at: playback.currentTime).last {
+            let note = renderer.viewerCopies.progressNote
+            ProcessingNoticeCard(name: span.name, progress: note?.name == span.name ? note?.progress : nil)
+        }
+    }
+}
+
+/// The notice from plain values, so a snapshot can draw it.
+struct ProcessingNoticeCard: View {
+    let name: String
+    /// How far its copy is, 0...1; nil while it waits its turn.
+    let progress: Double?
+
+    private var percent: Int? { progress.map { Int((min(max($0, 0), 1) * 100).rounded()) } }
+
+    private var detail: String {
+        if let percent { "Making its ProRes copy for the viewer: \(percent)%" } else { "Waiting to make its ProRes copy for the viewer" }
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black
+            VStack(spacing: Design.Space.close) {
+                // Drawn, not a ProgressView, whose ring stays dark on black.
+                Group {
+                    if let progress {
+                        ZStack {
+                            Circle().stroke(Color.white.opacity(0.25), lineWidth: 3)
+                            Circle()
+                                .trim(from: 0, to: min(max(progress, 0), 1))
+                                .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                    } else {
+                        Image(systemName: "hourglass")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Color.white.opacity(0.85))
+                    }
+                }
+                .frame(width: 20, height: 20)
+                Text("Still processing \(SubjectMaskProgressChip.shortened(name, to: 40))")
+                    .font(Design.Typeface.bodyEmphasis)
+                    .foregroundStyle(Color.white)
+                Text(detail)
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(Color.white.opacity(0.7))
+                Text("It shows here once that is done.")
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(Color.white.opacity(0.7))
+            }
+            .multilineTextAlignment(.center)
+            .padding(Design.Space.group)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Still processing \(name)")
+        .accessibilityValue(detail + ". It shows in the viewer once that is done.")
+    }
+}
