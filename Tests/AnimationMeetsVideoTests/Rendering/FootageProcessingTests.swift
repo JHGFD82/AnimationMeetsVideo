@@ -111,6 +111,60 @@ struct FootageProcessingTests {
         return Double(total) / Double(width * height)
     }
 
+    /// A clip is marked from the moment the viewer is asked to show it,
+    /// before the viewer has built it from the original, and stays marked
+    /// once its copy is made until the viewer's item reads the copy: a
+    /// copy of a few seconds is made in a fraction of one, while the
+    /// original was still on screen, and the mark was gone before it
+    /// could be seen.
+    @Test @MainActor func aClipIsMarkedUntilTheViewerReadsItsCopy() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 120)
+        let renderer = RenderScheduler()
+        renderer.packageURL = fixture.directory
+        defer { renderer.packageURL = nil }
+        // Held back, so the copy isn't made before it is looked at.
+        renderer.setPlaying(true)
+        renderer.noteRequested(project: fixture.project, timelineID: fixture.timelineID)
+        #expect(renderer.processing.map(\.clipID) == [placed.clipID])
+        #expect(renderer.processing.first?.isCopied == false)
+        // The viewer's item, built from the original.
+        renderer.noteShown(copies: renderer.viewerCopies.index)
+        #expect(renderer.processing.map(\.clipID) == [placed.clipID])
+
+        renderer.setPlaying(false)
+        try await waitUntil("the copy is made") { renderer.viewerCopies.isSettled }
+        #expect(renderer.processing.map(\.clipID) == [placed.clipID])
+        #expect(renderer.processing.first?.isCopied == true)
+        renderer.noteShown(copies: renderer.viewerCopies.index)
+        #expect(renderer.processing.isEmpty)
+    }
+
+    /// Through the viewer's pipeline, as the editor drives it: the mark
+    /// goes only once an item reading the copy is swapped in.
+    @Test @MainActor func theViewersRebuildWithTheCopyClearsTheMark() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 120)
+        let renderer = RenderScheduler()
+        renderer.packageURL = fixture.directory
+        defer { renderer.packageURL = nil }
+        renderer.setPlaying(true)
+        let playback = PlaybackModel()
+        let pipeline = ViewerPipeline(playback: playback, renderer: renderer)
+        let source = ViewerSource(project: fixture.project, renderProject: fixture.project, timelineID: fixture.timelineID)
+        playback.showTimeline(from: .zero)
+        pipeline.send(.appeared(source, at: .zero))
+        try await waitUntil("the original is shown") { pipeline.swapsApplied >= 1 }
+        #expect(renderer.processing.map(\.clipID) == [placed.clipID])
+
+        renderer.setPlaying(false)
+        try await waitUntil("the viewer reads the copy") { renderer.processing.isEmpty }
+        #expect(renderer.viewerCopies.isSettled)
+        #expect(pipeline.swapsApplied >= 2)
+    }
+
     @Test func aNestedTimelineWaitsWhileAnythingInItDoes() throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }

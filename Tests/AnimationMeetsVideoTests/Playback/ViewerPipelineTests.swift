@@ -86,6 +86,8 @@ import Testing
         var interacting: [Bool] = []
         var isInteracting: Bool { interacting.last ?? false }
         func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]) { updates += 1 }
+        func noteRequested(project: EditingProject, timelineID: UUID) {}
+        func noteShown(copies: ViewerCopyIndex?) {}
         func setInteracting(_ interacting: Bool) { self.interacting.append(interacting) }
         func setPlaying(_ playing: Bool) {}
         func noteActivity() {}

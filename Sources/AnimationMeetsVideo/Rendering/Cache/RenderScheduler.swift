@@ -61,17 +61,40 @@ final class RenderScheduler {
         viewerCopies.onUnmadeChanged = { [weak self] in self?.noteProcessing() }
     }
 
-    /// The clips of the timeline shown whose footage's ProRes copy isn't
-    /// made yet (`FootageProcessing`): the viewer covers them with a
-    /// notice and the timeline marks them, until each copy is made.
+    /// The clips of the timeline shown that the viewer doesn't draw from
+    /// their footage's ProRes copy yet (`FootageProcessing`): the copy
+    /// isn't made, or the viewer's item was built before it was. The
+    /// viewer covers them with a notice and the timeline marks them from
+    /// the moment the viewer is asked to show them, before it has built
+    /// them from the original, until its item reads each one's copy.
     private(set) var processing: [ProcessingSpan] = []
     /// Their first frames, blurred, behind the viewer's notice; each
-    /// dropped once its clip's copy is made.
+    /// dropped once its clip is drawn from its copy.
     let processingPosters = ProcessingPosters()
+    /// The project and timeline the viewer was last asked to show, which
+    /// `processing` is of: newer than `project` while it builds.
+    @ObservationIgnored private var asked: (project: EditingProject, timelineID: UUID)?
+    /// The copies the viewer's item reads; nil until it has one.
+    @ObservationIgnored private var shownCopies: ViewerCopyIndex?
+
+    func noteRequested(project: EditingProject, timelineID: UUID) {
+        asked = (project, timelineID)
+        // Starts the copies it needs now, not once the original is built.
+        viewerCopies.update(project: project)
+        noteProcessing()
+    }
+
+    func noteShown(copies: ViewerCopyIndex?) {
+        shownCopies = copies
+        noteProcessing()
+    }
 
     private func noteProcessing() {
-        let now = project.flatMap { project in
-            timelineID.map { FootageProcessing.spans(in: project, timelineID: $0, unmade: viewerCopies.unmade) }
+        let now = asked.map {
+            FootageProcessing.spans(
+                in: $0.project, timelineID: $0.timelineID,
+                unmade: viewerCopies.unmade, unshown: viewerCopies.unshown(in: shownCopies)
+            )
         } ?? []
         guard now != processing else { return }
         processing = now
@@ -83,6 +106,8 @@ final class RenderScheduler {
         didSet {
             guard packageURL != oldValue else { return }
             viewerCopies.packageURL = packageURL
+            // The viewer's item read the other package's copies.
+            shownCopies = nil
             job?.cancel()
             segments = []
             rendered = []
@@ -137,6 +162,7 @@ final class RenderScheduler {
         subjectMasks.update(project: project)
         self.project = project
         self.timelineID = timelineID
+        asked = (project, timelineID)
         noteProcessing()
         self.segments = segments
         planVersion += 1

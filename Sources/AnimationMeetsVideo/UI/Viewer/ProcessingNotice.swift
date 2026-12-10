@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// Over the viewer, on the clip's first frame blurred and darkened
-/// (`ProcessingPosters`; black until it is read), while the playhead is on a clip whose
-/// footage is still being copied to ProRes (`RenderScheduler.processing`):
-/// until its copy is made the clip is read from the original, which
-/// scrubs slowly and can leave another clip's frame on screen, so the
-/// picture is hidden rather than shown wrong. Not while playing, when
+/// (`ProcessingPosters`; black until it is read), while the playhead is on
+/// a clip the viewer doesn't draw from its footage's ProRes copy yet
+/// (`RenderScheduler.processing`): until the copy is made and the viewer
+/// built with it, the clip is read from the original, which scrubs slowly
+/// and can leave another clip's frame on screen, so the picture is hidden
+/// rather than shown wrong. Not while playing, when
 /// the original plays in order and copying waits. A view of its own,
 /// since it follows the playhead (see `ViewerPanel`).
 struct ProcessingNotice: View {
@@ -17,7 +18,8 @@ struct ProcessingNotice: View {
            let span = FootageProcessing.spans(renderer.processing, at: playback.currentTime).last {
             let note = renderer.viewerCopies.progressNote
             ProcessingNoticeCard(
-                name: span.name, progress: note?.name == span.name ? note?.progress : nil,
+                // Made, and the viewer is built again with it.
+                name: span.name, progress: span.isCopied ? 1 : note?.name == span.name ? note?.progress : nil,
                 backdrop: renderer.processingPosters.image(for: span)
             )
         }

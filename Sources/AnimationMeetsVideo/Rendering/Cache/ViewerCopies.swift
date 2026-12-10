@@ -252,6 +252,15 @@ final class ViewerCopies {
         unmade = now
         onUnmadeChanged?()
     }
+
+    /// The stretches wanted whose copy is made but that a build reading
+    /// `shown`, the viewer's, still reads from the original: their clips
+    /// wait for the viewer's next build. Nothing when no build is shown
+    /// yet, and for a manager that doesn't make its package's copies.
+    func unshown(in shown: ViewerCopyIndex?) -> [Wanted] {
+        guard isOwner, let shown else { return [] }
+        return wanted.filter { !unmade.contains($0) && shown.copy(of: $0.original, covering: $0.range) == nil }
+    }
     /// Assets the person agreed to copy whole, scenes or not.
     @ObservationIgnored private var wholeCopiesAllowed: Set<UUID> = []
     /// The project `wanted` was last taken from, to take it again when an

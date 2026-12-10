@@ -66,6 +66,12 @@ protocol ViewerPlayer: AnyObject {
 protocol ViewerRenderer: AnyObject {
     var cache: RenderCache? { get }
     func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment])
+    /// The viewer was asked to show `timelineID` of `project`, before it
+    /// is built: footage new to it is copied, and marked, from now.
+    func noteRequested(project: EditingProject, timelineID: UUID)
+    /// The viewer's item is now a build reading `copies`
+    /// (`ComposedTimeline.viewerCopies`).
+    func noteShown(copies: ViewerCopyIndex?)
     func setInteracting(_ interacting: Bool)
     func setPlaying(_ playing: Bool)
     func noteActivity()
@@ -252,10 +258,12 @@ final class ViewerPipeline {
     convenience init(playback: PlaybackModel, renderer: RenderScheduler?) {
         self.init(player: playback, renderer: renderer) { [weak playback, weak renderer] source, cache in
             let copies = await MainActor.run { renderer?.viewerCopies.index }
-            return try await CompositionExporter.buildComposedTimeline(
+            var composed = try await CompositionExporter.buildComposedTimeline(
                 for: source.project, timelineID: source.timelineID, forPreview: true, meter: playback?.meter,
                 options: playback?.drawingOptions, cache: source.playsRenders ? cache : nil, viewerCopies: copies
             )
+            composed.viewerCopies = copies
+            return composed
         }
         follow({ playback.isPlaying }) { $0.send(.playbackStateChanged(isPlaying: $1)) }
         follow({ playback.motionBlurInPreview }) { pipeline, _ in pipeline.send(.drawingOptionsChanged) }
@@ -510,6 +518,9 @@ final class ViewerPipeline {
 
     /// Asks for `source` to be built, replacing what was asked before.
     private func request(key: StructureKey?, source: ViewerSource, resumeAt: CMTime? = nil, coalesces: Bool = true) {
+        // Before the build, which reads a new clip's original and can take
+        // a while: its copy starts, and the viewer says it waits for it.
+        renderer?.noteRequested(project: source.renderProject, timelineID: source.timelineID)
         generation += 1
         latest = Request(generation: generation, key: key, source: source, resumeAt: resumeAt)
         planStale = false
@@ -675,6 +686,8 @@ final class ViewerPipeline {
         Task { [weak self, player] in
             await player.swap(to: built.composed, key: request.key!, frameRate: frameRate, at: time)
             guard let self else { return }
+            // What it draws from a copy now, and what still from originals.
+            self.renderer?.noteShown(copies: built.composed.viewerCopies)
             self.isSwapping = false
             self.swapsApplied += 1
             self.buildError = nil
