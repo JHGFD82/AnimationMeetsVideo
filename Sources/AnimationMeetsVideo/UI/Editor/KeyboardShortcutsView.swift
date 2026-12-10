@@ -24,7 +24,7 @@ struct KeyboardShortcutsView: View {
 
     static let groups: [Group] = [
         Group(title: "Playback and the playhead", shortcuts: [
-            Shortcut(keys: "Space", does: "Play or pause"),
+            Shortcut(keys: "Space", does: "Play or pause, wherever the keys are but a text field"),
             Shortcut(keys: "J K L", does: "Play backward, stop, play forward; J or L again plays faster, up to 8×"),
             Shortcut(keys: "← →", does: "Step a frame; ten with ⇧"),
             Shortcut(keys: "↑ ↓", does: "Previous or next edit"),
@@ -58,6 +58,7 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "⌘+ ⌘−", does: "Zoom the viewer in or out"),
             Shortcut(keys: "⌘0", does: "Zoom the viewer to fit"),
             Shortcut(keys: "⇧⌘0", does: "Center the frame in the viewer"),
+            Shortcut(keys: "Space", does: "Held with the pointer over the viewer: the hand, which drags the picture; a tap there still plays"),
             Shortcut(keys: "Tab", does: "Viewer, once clicked: pick what the arrows change"),
             Shortcut(keys: "← → ↑ ↓", does: "Viewer, once clicked: nudge it; ten with ⇧, a tenth with ⌥"),
         ]),
@@ -67,7 +68,6 @@ struct KeyboardShortcutsView: View {
         ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),
-            Shortcut(keys: "Space", does: "Held: the hand, which drags the picture; never plays while the pen is picked"),
             Shortcut(keys: "Return", does: "End the path being drawn (a mask is closed)"),
             Shortcut(keys: "Esc", does: "Cancel the path being drawn; with nothing drawn, back to the arrow"),
             Shortcut(keys: "⌘Return", does: "Add a point after the picked one, or the first at the middle of the frame"),

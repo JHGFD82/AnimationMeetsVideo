@@ -4,7 +4,10 @@ import SwiftUI
 /// The one view laid over the viewer's picture (see docs/viewer-handles.md,
 /// "The canvas"). It covers the whole well, so what is on or past the
 /// frame's edge can be reached, and is always there: it takes the pinch
-/// and the scroll that zoom and move the picture, playing or not.
+/// and the scroll that zoom and move the picture, playing or not, and,
+/// given `onPlay`, Space (`ViewerSpaceKey`): it plays from anywhere in the
+/// window, and held with the pointer over the picture while paused it is
+/// the hand, whatever the tool, which drags the picture in the well.
 struct ViewerCanvas: View {
     let framing: ViewerFraming
     let frameSize: CGSize
@@ -15,12 +18,22 @@ struct ViewerCanvas: View {
     /// The viewer shows something other than the timeline at the playhead
     /// (a browser skim, a trim preview), which hides the handles.
     var showsOtherPicture = false
+    /// Plays or pauses, as the play button does: false with nothing to
+    /// play. Given, the canvas takes Space for its window.
+    var onPlay: (() -> Bool)?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// The pinch's magnification at its last step, which the next is
     /// measured from.
     @State private var pinched: CGFloat?
+    /// Space is held over the picture: the canvas is the hand.
+    @State private var isHandHeld = false
+    /// Where the hand's drag was last, while it drags.
+    @State private var handDrag: CGPoint?
+    /// The hand has moved the picture since Space went down, so letting go
+    /// doesn't play.
+    @State private var handMoved = false
 
     /// A pinch or a scroll during a drag is ignored: the drag works in the
     /// frame's pixels as they were mapped when it began. So is one during
@@ -45,7 +58,7 @@ struct ViewerCanvas: View {
                         // in place of the handles.
                         if handles.state.tool == .pen {
                             PenOverlay(
-                                source: handles, mapping: mapping, time: time, playback: playback, framing: framing,
+                                source: handles, mapping: mapping, time: time, playback: playback,
                                 showsOtherPicture: showsOtherPicture
                             )
                         } else if handles.state.tool == .brush {
@@ -61,6 +74,9 @@ struct ViewerCanvas: View {
                         }
                     }
                 }
+                // Over every tool, so a drag while Space is held is the
+                // hand's.
+                if isHandHeld { hand(mapping) }
             }
             // On the canvas as a whole, so it works over the handles too.
             .simultaneousGesture(pinch(mapping))
@@ -72,7 +88,70 @@ struct ViewerCanvas: View {
                 return true
             })
             .background(KeyPressMonitor { zoomKey($0) || toolKey($0) })
+            .background {
+                if onPlay != nil {
+                    ViewerSpaceKey(onDown: { spaceDown(overPicture: $0) }, onHoldEnd: { spaceUp(wasTap: $0) })
+                }
+            }
         }
+    }
+
+    // MARK: Space
+
+    /// Space held over the picture is the hand while the timeline's picture
+    /// is paused there and no press is under way; otherwise it plays at
+    /// once. A press of the pen keeps it, to move its point.
+    private func spaceDown(overPicture: Bool) -> ViewerSpaceKey.Take {
+        guard let onPlay else { return .pass }
+        if handles?.state.isPenPressed == true { return .pass }
+        if overPicture, playback?.isPlaying != true, !showsOtherPicture, !isDragging {
+            setHand(true)
+            return .hold
+        }
+        return onPlay() ? .took : .pass
+    }
+
+    /// The hand ends; a tap that moved nothing plays, as Space anywhere
+    /// else does.
+    private func spaceUp(wasTap: Bool) {
+        let plays = wasTap && !handMoved
+        setHand(false)
+        if plays { _ = onPlay?() }
+    }
+
+    private func setHand(_ held: Bool) {
+        isHandHeld = held
+        handDrag = nil
+        handMoved = false
+        if let state = handles?.state, state.isHandHeld != held { state.isHandHeld = held }
+        (held ? HandleCursors.cursor(for: .hand) : NSCursor.arrow).set()
+    }
+
+    /// The hand: the picture follows the pointer, as a scroll moves it.
+    private func hand(_ mapping: ViewerMapping) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let last = handDrag ?? value.startLocation
+                        let delta = CGVector(dx: value.location.x - last.x, dy: value.location.y - last.y)
+                        if delta.dx != 0 || delta.dy != 0 {
+                            framing.apply((framing.current ?? mapping).scrolled(by: delta))
+                            handMoved = true
+                        }
+                        if handDrag == nil { HandleCursors.cursor(for: .closedHand).set() }
+                        handDrag = value.location
+                    }
+                    .onEnded { _ in
+                        handDrag = nil
+                        if isHandHeld { HandleCursors.cursor(for: .hand).set() }
+                    }
+            )
+            .onContinuousHover { _ in
+                HandleCursors.cursor(for: handDrag == nil ? .hand : .closedHand).set()
+            }
+            .accessibilityHidden(true)
     }
 
     /// P picks the pen, and P again puts the arrow back, while the viewer

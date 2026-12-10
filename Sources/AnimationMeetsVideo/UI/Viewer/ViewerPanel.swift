@@ -55,9 +55,11 @@ struct ViewerPanel: View {
                 FramedPicture(playback: playback, frameRate: frameRate, frameSize: frameSize, framing: framing)
                 // Over the picture, under the notices, which keep their
                 // clicks.
+                // It takes Space for the window: it plays from anywhere,
+                // and held over the picture it is the hand.
                 ViewerCanvas(
                     framing: framing, frameSize: frameSize, playback: playback, handles: handles,
-                    showsOtherPicture: isSkimming || trimPreview.isActive
+                    showsOtherPicture: isSkimming || trimPreview.isActive, onPlay: togglePlay
                 )
                 // On black over the picture while the clip at the
                 // playhead is still being copied, not its stale frame.
@@ -121,14 +123,15 @@ struct ViewerPanel: View {
                 // timeline.
                 let playing = isSkimming ? skim?.isPlaying == true : playback.isPlaying
                 Button {
-                    if let skim, skim.isActive { skim.togglePlay() } else { playback.togglePlayback() }
+                    _ = togglePlay()
                 } label: {
                     Image(systemName: playing ? Design.Symbol.pause : Design.Symbol.play)
                         .frame(width: 18)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.icon)
-                .keyboardShortcut(.space, modifiers: [])
+                // Space is the canvas's (`ViewerSpaceKey`), heard before
+                // any focused view's use of it.
                 .help(isSkimming ? "Play/Pause the skimmed clip (Space)" : "Play/Pause (Space)")
                 .accessibilityLabel(playing ? "Pause" : "Play")
                 .disabled(!hasContent && !isSkimming)
@@ -176,6 +179,18 @@ struct ViewerPanel: View {
         .onChange(of: isSkimming) { _, skimming in
             if skimming, playback.isPlaying { playback.togglePlayback() }
         }
+    }
+
+    /// Plays or pauses the skimmed clip while one is skimmed, else the
+    /// timeline; false with neither to play.
+    private func togglePlay() -> Bool {
+        if let skim, skim.isActive {
+            skim.togglePlay()
+            return true
+        }
+        guard hasContent else { return false }
+        playback.togglePlayback()
+        return true
     }
 
     /// Auto shows the size it's drawing at while that isn't full.

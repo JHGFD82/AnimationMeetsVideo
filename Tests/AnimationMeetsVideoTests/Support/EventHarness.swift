@@ -51,6 +51,7 @@ final class EventHarness {
             with: type, location: location, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: type == .leftMouseUp ? 0 : 1
         ) else { return }
+        (window as? KeyableWindow)?.pointer = location
         NSApp.sendEvent(event)
     }
 
@@ -128,6 +129,14 @@ private final class KeyableWindow: NSWindow {
     var atPress = "no press"
     var atRelease = "no release"
     private var pressedAt: TimeInterval?
+    /// Where the harness's last mouse event was, in the window's
+    /// coordinates: the pointer, as far as the views can tell, since its
+    /// events don't move the real one.
+    var pointer: CGPoint?
+
+    override var mouseLocationOutsideOfEventStream: NSPoint {
+        pointer ?? super.mouseLocationOutsideOfEventStream
+    }
 
     override func sendEvent(_ event: NSEvent) {
         let now = ProcessInfo.processInfo.systemUptime

@@ -28,6 +28,9 @@ final class ViewerCanvasState {
     /// Option is held in the viewer's window, which turns the brush the
     /// other way for as long as it is (`brushPaints`).
     var isBrushFlipped = false
+    /// Space is held over the picture: the canvas is a hand, which drags
+    /// the picture in the well, whatever the tool (`ViewerCanvas`).
+    var isHandHeld = false
 
     /// What a stroke started now does: the mode picked, the other way
     /// while Option is held.

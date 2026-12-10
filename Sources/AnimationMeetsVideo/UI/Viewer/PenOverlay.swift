@@ -16,16 +16,15 @@ import SwiftUI
 /// step, named for what it did. So undo goes back one point.
 ///
 /// Command makes the pen the arrow for as long as it is held, on the
-/// path's points and tangents. Space held makes it a hand, which drags the
-/// picture in the well and never plays; Space going down during a point's
-/// drag moves that point instead.
+/// path's points and tangents. Space going down during a point's drag
+/// moves that point; with the button up it is the canvas's, which plays,
+/// or held over the picture is the hand (`ViewerCanvas`).
 struct PenOverlay: View {
     let source: ViewerHandlesSource
     let mapping: ViewerMapping
     /// The parked playhead, in the timeline's time.
     let time: CMTime
     let playback: PlaybackModel
-    let framing: ViewerFraming
     let showsOtherPicture: Bool
 
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
@@ -37,8 +36,6 @@ struct PenOverlay: View {
     @State private var pointer: CGPoint?
     /// Command is held: the pen is the arrow.
     @State private var commandDown = false
-    /// Space is held with the button up: the pen is a hand.
-    @State private var spaceDown = false
     /// A refusal's words, shown a moment in the well.
     @State private var notice: String?
     @FocusState private var isFocused: Bool
@@ -162,7 +159,7 @@ struct PenOverlay: View {
         }
         // The next stretch, from the last point to the pointer, curved by
         // the last point's out tangent.
-        if isDrawing, book.begun == nil, !spaceDown, !commandDown, let pointer, let last = path.vertices.last,
+        if isDrawing, book.begun == nil, !source.state.isHandHeld, !commandDown, let pointer, let last = path.vertices.last,
            hoverAction(at: pointer) == .place {
             var next = Path()
             next.move(to: view(last.point))
@@ -254,11 +251,8 @@ struct PenOverlay: View {
     }
 
     private func setCursor(at location: CGPoint?) {
-        if spaceDown {
-            HandleCursors.cursor(for: book.hand != nil ? .closedHand : .hand).set()
-            return
-        }
-        guard let location else { return }
+        // The canvas's hand sets its own.
+        guard !source.state.isHandHeld, let location else { return }
         if commandDown {
             let over = arrowHandle(at: location) != nil
             (over ? HandleCursors.cursor(for: .move) : NSCursor.arrow).set()
@@ -288,31 +282,20 @@ struct PenOverlay: View {
 
     // MARK: Space
 
-    /// Space with the pen picked: during a point's drag it moves the
-    /// point; otherwise it is the hand. Either way it never plays.
+    /// Space during a point's drag moves the point. Otherwise it is left
+    /// to the canvas, which plays, or over the picture is the hand.
     private func spaceWentDown() -> Bool {
-        guard isLive else { return false }
-        if var stroke = book.stroke, book.begun != nil {
-            stroke.setSpace(true)
-            book.stroke = stroke
-            return true
-        }
-        spaceDown = true
-        setCursor(at: pointer)
+        guard isLive, var stroke = book.stroke, book.begun != nil else { return false }
+        stroke.setSpace(true)
+        book.stroke = stroke
         return true
     }
 
     private func spaceCameUp() {
-        if var stroke = book.stroke, stroke.isSpaceDown {
-            stroke.setSpace(false)
-            book.stroke = stroke
-            step()
-        }
-        if spaceDown {
-            spaceDown = false
-            book.hand = nil
-            setCursor(at: pointer)
-        }
+        guard var stroke = book.stroke, stroke.isSpaceDown else { return }
+        stroke.setSpace(false)
+        book.stroke = stroke
+        step()
     }
 
     // MARK: Pressing
@@ -322,13 +305,6 @@ struct PenOverlay: View {
             book.isPressed = true
             isFocused = true
             pressBegan(at: value.startLocation)
-        }
-        if let last = book.hand {
-            // The hand: the picture follows the pointer, as a scroll moves it.
-            let delta = CGVector(dx: value.location.x - last.x, dy: value.location.y - last.y)
-            framing.apply((framing.current ?? mapping).scrolled(by: delta))
-            book.hand = value.location
-            return
         }
         guard !book.isDead else { return }
         if book.arrow != nil {
@@ -351,11 +327,6 @@ struct PenOverlay: View {
 
     private func pressBegan(at location: CGPoint) {
         book.startView = location
-        if spaceDown {
-            book.hand = location
-            HandleCursors.cursor(for: .closedHand).set()
-            return
-        }
         let flags = NSEvent.modifierFlags
         if flags.contains(.command) {
             arrowBegan(at: location)
@@ -829,8 +800,6 @@ private final class PenPressBook {
     var begun: PenTool.Begun?
     var stroke: PenTool.Stroke?
     var outcome: PenTool.Outcome?
-    /// The press is the hand's: where the pointer was last.
-    var hand: CGPoint?
     /// The press drags nothing: it was refused, or Escape cancelled it.
     var isDead = false
     var escape: DragEscape?
@@ -857,7 +826,6 @@ private final class PenPressBook {
         begun = nil
         stroke = nil
         outcome = nil
-        hand = nil
         isDead = false
         arrow = nil
         arrowSet = nil

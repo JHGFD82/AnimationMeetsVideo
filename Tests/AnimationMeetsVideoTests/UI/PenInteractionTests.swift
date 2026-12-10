@@ -13,8 +13,8 @@ struct PenInteractionTests {
     private static let well = CGSize(width: 1032, height: 612)
 
     /// An empty timeline in a viewer's canvas with the pen picked, its
-    /// history on an undo manager as the editor keeps it, and a play
-    /// button on Space, as the viewer's rail has.
+    /// history on an undo manager as the editor keeps it, and Space
+    /// playing, as the viewer gives the canvas it.
     @MainActor
     private final class Rig {
         let state: ProjectState
@@ -30,7 +30,7 @@ struct PenInteractionTests {
         var selection: TimelineSelection?
         /// The window's, which the canvas maps with.
         var backingScale = 2.0
-        /// Times the play button's Space shortcut went off.
+        /// Times Space played.
         var plays = 0
 
         init() throws {
@@ -81,29 +81,28 @@ struct PenInteractionTests {
         }
     }
 
-    /// The canvas as the editor holds it, drawn again on every edit, and
-    /// the play button's shortcut.
+    /// The canvas as the editor holds it, drawn again on every edit, with
+    /// Space's play.
     private struct Host: View {
         let rig: Rig
 
         var body: some View {
             let project = rig.state.value
-            ZStack {
-                Button("Play") { rig.plays += 1 }
-                    .keyboardShortcut(.space, modifiers: [])
-                    .opacity(0)
-                ViewerCanvas(
-                    framing: rig.framing, frameSize: rig.frameSize, playback: rig.playback,
-                    handles: ViewerHandlesSource(
-                        project: Binding(get: { project }, set: { value in
-                            rig.state.value = value
-                            rig.history.projectDidChange(rig.state.value)
-                        }),
-                        timelineID: rig.timelineID, selection: rig.selection, effectsState: rig.effects, playhead: rig.playhead,
-                        state: rig.canvas
-                    )
-                )
-            }
+            ViewerCanvas(
+                framing: rig.framing, frameSize: rig.frameSize, playback: rig.playback,
+                handles: ViewerHandlesSource(
+                    project: Binding(get: { project }, set: { value in
+                        rig.state.value = value
+                        rig.history.projectDidChange(rig.state.value)
+                    }),
+                    timelineID: rig.timelineID, selection: rig.selection, effectsState: rig.effects, playhead: rig.playhead,
+                    state: rig.canvas
+                ),
+                onPlay: {
+                    rig.plays += 1
+                    return true
+                }
+            )
         }
     }
 
@@ -193,12 +192,13 @@ struct PenInteractionTests {
         #expect(rig.canvas.tool == .arrow)
     }
 
-    @Test func spaceIsTheHandAndNeverPlays() async throws {
+    @Test func spaceHeldOverThePictureIsTheHandAndATapPlays() async throws {
         let rig = try Rig()
         let harness = rig.harness()
         try await harness.settle(200)
         // Zoomed in, so the picture can move.
         rig.framing.apply(rig.mapping.zoomed(to: 2, about: CGPoint(x: Self.well.width / 2, y: Self.well.height / 2)))
+        harness.mouse(.mouseMoved, at: CGPoint(x: 500, y: 300))
         try await harness.settle()
         let before = rig.mapping.toView(.zero)
         space(harness, down: true)
@@ -212,12 +212,13 @@ struct PenInteractionTests {
         #expect(abs(after.x - before.x - 60) <= 1 && abs(after.y - before.y - 30) <= 1)
         #expect(rig.layerCount == 0)
         #expect(rig.plays == 0)
-        // A tap doesn't play either, with the pen picked.
+        // A tap plays, with the pen picked as with any tool, and places
+        // nothing.
         space(harness, down: true)
         space(harness, down: false)
         try await harness.settle(200)
-        #expect(rig.plays == 0)
-        #expect(!rig.playback.isPlaying)
+        #expect(rig.plays == 1)
+        #expect(rig.layerCount == 0)
     }
 
     @Test func aScrollAndAZoomBetweenPointsLeaveBothOnThePicture() async throws {

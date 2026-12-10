@@ -132,20 +132,21 @@ in line; not in line), as Illustrator reads it.
 
 ### Space: the hand
 
-**While the pen is picked, holding Space turns it into a hand.** The
-pointer is an open hand; a drag moves the picture in the well (a closed
-hand), by the same rules as a two-finger scroll (48 points of the frame
-always stay in the well). Letting go of Space gives the pen back with
-the draw exactly as it was. Nothing is placed, nothing plays.
+**Holding Space with the pointer over the picture turns the canvas into
+a hand**, whatever the tool, the pen included
+([viewer-handles.md](viewer-handles.md#space)). The pointer is an open
+hand; a drag moves the picture in the well (a closed hand), by the same
+rules as a two-finger scroll (48 points of the frame always stay in the
+well). Letting go of Space gives the pen back with the draw exactly as
+it was; nothing is placed.
 
-- **Space never plays while the pen is picked**, whether or not a path
-  is being drawn: it is only the hand. Play with the play button, or put
-  the pen down (P) first.
+- **A tap of Space plays**, with the pen picked as with any tool, and
+  Space with the pointer elsewhere in the window plays at once. Only a
+  hold over the picture, or one that dragged, doesn't.
 - Space going down **during** a point's drag moves that point instead
   (the table above); the hand is for when the button is up.
 - If the window stops being the key window while Space is down, the
   hand ends, since the key's release would never arrive.
-- With the arrow picked, Space plays as it always has.
 
 ### Zoom and scroll
 
@@ -428,9 +429,10 @@ turned on) and Cancel Path.
 - **`KeyHoldMonitor`** (`UI/Components/`, new): key down and key up for
   one key in the view's window, repeats dropped, standing aside while
   text is typed as `KeyPressMonitor` does. `ViewerCanvas` uses it for
-  Space while the pen is picked. It takes the key down before the play
-  button's shortcut sees it (`ViewerPanel`'s
-  `.keyboardShortcut(.space)`), so Space never plays then.
+  Space during a point's drag, and lets it go otherwise: Space is then
+  `ViewerCanvas`'s (`ViewerSpaceKey`), which plays or is the hand for
+  every tool. (The pen first had a hand of its own and Space never
+  played with it picked; the canvas's replaced it.)
   `ViewerCanvas` already owns the pinch and the scroll; the hand's drag
   goes through the same `framing.apply(mapping.scrolled(by:))`.
 - **`ViewerToolPicker`** (`UI/Viewer/`) in `ViewerPanel`'s rail and the
@@ -511,8 +513,8 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   `.eventsOneAtATime`): clicks placing points with the pen picked and
   Show Handles off; one undo step a point, and undo after closing
   reopening; Escape mid-drag, mid-draw and with nothing drawn; Space
-  held and dragged scrolling the picture, placing nothing and not
-  playing; a tap of Space not playing with the pen picked; a scroll
+  held over the picture and dragged scrolling it, placing nothing and
+  not playing; a tap of Space there playing; a scroll
   and a pinch between two points leaving both on the picture; P; no
   presses taken while playing.
 - `UISnapshots`: `penDrawing` (a path half drawn with its preview, over
@@ -527,9 +529,9 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   is a preference, not a color per path.
 - **Escape cancels the whole draw** and Return ends it, where
   Illustrator's Escape ends it. The cancel is itself undoable.
-- **Space never plays while the pen is picked**: it is only the hand.
-  Watching what was drawn means the play button or putting the pen
-  down.
+- **Space plays with the pen picked, unless held over the picture**,
+  where it is the hand. (First decided as never playing with the pen
+  picked; changed so Space plays from anywhere in the window.)
 - **The path is in the project from its first point**, not a draft.
   That is what makes each point an undo step and lets undo after
   closing reopen the path. The cost is that an unfinished path is
@@ -568,8 +570,9 @@ settled while building:
   is written, not in a key of its own (`vertices`).
 - **Return on an open shape with no stroke** turns its Stroke on in its
   fill's color, 4 pixels wide.
-- **Option-click on a linear point does nothing**, and Space never
-  plays with the pen picked (the two decisions that were open).
+- **Option-click on a linear point does nothing**, and Space held over
+  the picture is the hand while a tap plays (the two decisions that
+  were open; the second changed from "never plays with the pen").
 - **Convert to Path** takes the shape at the playhead: its Position,
   Fill and Stroke controls come along, keyframes and all, but what made
   its outline (size, corners, points) isn't keyframed in the path.
@@ -609,7 +612,6 @@ settled while building:
 - **Turning text or the other masks into paths.** Turning a Rectangle,
   Ellipse, Polygon or Star into a Path is the last build step, and can
   be left out.
-- **A hand tool** outside the pen: Space with the arrow still plays.
 - **Rectangle, ellipse and text tools** in the viewer.
 
 ## Building it
