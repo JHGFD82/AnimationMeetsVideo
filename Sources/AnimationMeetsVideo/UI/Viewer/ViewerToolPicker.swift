@@ -4,7 +4,8 @@ import SwiftUI
 /// Pen (P), the Subject Mask's Brush and, with a player to scrub, the Tape
 /// Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
 /// what a new path becomes, and the well of the path color (see
-/// docs/pen-tool.md, "Picking the pen"); while the brush is, its size;
+/// docs/pen-tool.md, "Picking the pen"); while the brush is, ⊕ and ⊖,
+/// which say whether it adds to the mask or removes from it, and its size;
 /// while the tape scrubber is, its dial.
 struct ViewerToolPicker: View {
     let state: ViewerCanvasState
@@ -50,6 +51,7 @@ struct ViewerToolPicker: View {
                 PenColorWell(hex: $penColor)
             }
             if state.tool == .brush {
+                BrushModeControl(state: state)
                 BrushSizeControl()
             }
             if state.tool == .tape, let tape {
@@ -100,6 +102,38 @@ private struct PenColorWell: View {
         .help("The color paths are drawn in over the picture")
         .accessibilityLabel("Path Color")
         .accessibilityValue(color.name)
+    }
+}
+
+/// Whether the brush adds to the Subject Mask or removes from it: a circle
+/// with a plus, a circle with a minus. The one lit is what a stroke does
+/// now, so it swaps while Option is held, which turns the brush the other
+/// way for that stroke; a click picks the way it goes without Option.
+private struct BrushModeControl: View {
+    let state: ViewerCanvasState
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(SubjectBrush.Mode.allCases) { mode in
+                let lit = state.brushPaints == mode
+                Button {
+                    state.brushMode = mode
+                } label: {
+                    Image(systemName: lit ? mode.systemImage + ".fill" : mode.systemImage)
+                }
+                .buttonStyle(IconButtonStyle(isOn: lit))
+                .help(Self.help(mode))
+                .accessibilityLabel(mode.name)
+                .accessibilityAddTraits(state.brushMode == mode ? .isSelected : [])
+            }
+        }
+    }
+
+    private static func help(_ mode: SubjectBrush.Mode) -> String {
+        switch mode {
+        case .add: "Add to Mask: strokes make what they cover the subject (hold Option to remove instead)"
+        case .remove: "Remove from Mask: strokes make what they cover the background (hold Option to add instead)"
+        }
     }
 }
 

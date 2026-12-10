@@ -63,7 +63,7 @@ struct KeyboardShortcutsView: View {
         ]),
         Group(title: "Brush", shortcuts: [
             Shortcut(keys: "[ ]", does: "With the viewer active: make the Subject Mask brush smaller or larger"),
-            Shortcut(keys: "⌥ drag", does: "Paint the subject back in, rather than out"),
+            Shortcut(keys: "⌥ drag", does: "Paint the other way: remove from the mask rather than add, or with ⊖ picked, add"),
         ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),

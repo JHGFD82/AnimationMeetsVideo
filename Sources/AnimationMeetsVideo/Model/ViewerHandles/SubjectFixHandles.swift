@@ -51,7 +51,7 @@ struct SubjectFixHandles: ViewerHandleSet {
     func actions(_ context: HandleContext) -> [HandleAction] {
         var kinds: [SubjectEdit.Kind] = [.remove, .add]
         if #available(macOS 27, *) { kinds.append(.object) }
-        kinds += [.brushOut, .brushIn]
+        kinds += [.brushIn, .brushOut]
         return kinds.map { kind in
             HandleAction(name: "\(Self.name(of: kind)) at Fix Point") { context in fixAtFixPoint(kind: kind, context) }
         }
@@ -70,8 +70,8 @@ struct SubjectFixHandles: ViewerHandleSet {
         case .remove: "Remove Area"
         case .add: "Add Area"
         case .object: "Add Object"
-        case .brushOut: "Brush Out"
-        case .brushIn: "Brush In"
+        case .brushOut: "Remove from Mask"
+        case .brushIn: "Add to Mask"
         }
     }
 

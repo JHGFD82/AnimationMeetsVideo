@@ -5,6 +5,23 @@ import Testing
 /// The Subject Mask brush (docs/subject-mask.md, "The brush"): what a
 /// stroke covers, what it settles, its size and when [ and ] change it.
 struct SubjectBrushTests {
+    /// The brush adds to the mask unless ⊖ is picked, and Option turns
+    /// whichever is picked the other way while held.
+    @MainActor
+    @Test func itAddsUnlessToldOtherwiseAndOptionTurnsIt() {
+        let state = ViewerCanvasState()
+        #expect(state.brushMode == .add)
+        #expect(state.brushPaints == .add)
+        #expect(state.brushPaints.kind == .brushIn)
+        state.isBrushFlipped = true
+        #expect(state.brushPaints == .remove)
+        #expect(state.brushPaints.kind == .brushOut)
+        state.brushMode = .remove
+        #expect(state.brushPaints == .add)
+        state.isBrushFlipped = false
+        #expect(state.brushPaints == .remove)
+    }
+
     /// A stroke covers what is within its radius of the line through its
     /// points, the ends rounded; a single point is a dab.
     @Test func aStrokeCoversWhatIsWithinItsRadius() {
