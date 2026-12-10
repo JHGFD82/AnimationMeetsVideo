@@ -281,11 +281,106 @@ extension DrawingFixture {
         #expect(try await level(composed, x: 24) < 10)
     }
 
-    @Test func aStrokeWithNoShapesAboveItSaysSo() throws {
-        let stroke = Effect(kind: .stroke)
-        #expect(!EditingProject.strokeHasShapes([stroke], at: 0))
-        #expect(EditingProject.strokeHasShapes([Effect(kind: .star), stroke], at: 1))
-        #expect(!EditingProject.strokeHasShapes([Effect(kind: .star), Effect(kind: .blending), stroke], at: 2))
+    /// With no shapes above it, a Stroke follows the edge a mask cut: a
+    /// white clip cut by a Path Mask to 44 to 84 across, then stroked 4
+    /// wide in gray.
+    @Test(arguments: [StrokeEdge.outside, .inside, .center])
+    func aStrokeWithNoShapesAboveItStrokesWhatAMaskLeft(edge: StrokeEdge) async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let clip = try await fixture.addClip(luma: 255)
+        var mask = Effect(kind: .pathMask)
+        mask.changeControl(.path) {
+            $0.setPath(FreePath(vertices: [
+                .init(CGPoint(x: -20, y: -20)), .init(CGPoint(x: 20, y: -20)),
+                .init(CGPoint(x: 20, y: 20)), .init(CGPoint(x: -20, y: 20)),
+            ], closed: true), at: .zero)
+        }
+        var stroke = Effect(kind: .stroke)
+        stroke.changeControl(.stroke) { $0.number = AnimatedValue(ComponentValue(values: [0.5, 0.5, 0.5, 1])) }
+        stroke.changeControl(.strokeWidth) { $0.number = AnimatedValue(ComponentValue(values: [4])) }
+        stroke.changeControl(.strokeEdge) { $0.choice = edge.rawValue }
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [mask, stroke] }
+        let timeline = try #require(fixture.project.timelines.first)
+        let layer = try #require(timeline.layers.first { $0.id == clip.layerID })
+        let placed = try #require(layer.clips.first { $0.id == clip.clipID })
+        #expect(fixture.project.note(forEffectAt: 1, in: placed, on: layer, of: timeline) == nil)
+
+        let composed = try await fixture.build()
+        func isGray(_ x: Double) async throws -> Bool {
+            let level = try await level(composed, x: x)
+            return level > 90 && level < 170
+        }
+        // The middle stays white, and well outside stays clear.
+        #expect(try await level(composed, x: 64) > 240)
+        #expect(try await level(composed, x: 30) < 10)
+        switch edge {
+        case .outside:
+            #expect(try await isGray(42))
+            #expect(try await level(composed, x: 38) < 10)
+            #expect(try await level(composed, x: 46) > 240)
+        case .inside:
+            #expect(try await isGray(45))
+            #expect(try await level(composed, x: 42) < 10)
+            #expect(try await level(composed, x: 50) > 240)
+        case .center:
+            #expect(try await isGray(43))
+            #expect(try await isGray(45))
+            #expect(try await level(composed, x: 40) < 10)
+            #expect(try await level(composed, x: 48) > 240)
+        }
+    }
+
+    /// The stroke is as opaque as the edge it is on: the clip at half
+    /// opacity, cut by a Path Mask to 44 to 84 across, stroked outside in
+    /// gray, shows white at half and the stroke at half over black.
+    @Test func aStrokeIsAsOpaqueAsTheEdgeItIsOn() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let clip = try await fixture.addClip(luma: 255)
+        fixture.setTransform([(.opacity, [50])], ofClip: clip.clipID)
+        var mask = Effect(kind: .pathMask)
+        mask.changeControl(.path) {
+            $0.setPath(FreePath(vertices: [
+                .init(CGPoint(x: -20, y: -20)), .init(CGPoint(x: 20, y: -20)),
+                .init(CGPoint(x: 20, y: 20)), .init(CGPoint(x: -20, y: 20)),
+            ], closed: true), at: .zero)
+        }
+        var stroke = Effect(kind: .stroke)
+        stroke.changeControl(.stroke) { $0.number = AnimatedValue(ComponentValue(values: [0.5, 0.5, 0.5, 1])) }
+        stroke.changeControl(.strokeWidth) { $0.number = AnimatedValue(ComponentValue(values: [4])) }
+        stroke.changeControl(.strokeEdge) { $0.choice = StrokeEdge.outside.rawValue }
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects += [mask, stroke] }
+
+        let composed = try await fixture.build()
+        let inside = try await level(composed, x: 64), ring = try await level(composed, x: 42)
+        #expect(inside > 110 && inside < 145)
+        #expect(ring > 45 && ring < 85, "half of a half gray, not a quarter")
+        #expect(try await level(composed, x: 38) < 10)
+    }
+
+    /// A key on a shape changes what it covers, so a Stroke below follows
+    /// the alpha the key leaves: a green box with a white inside stroke
+    /// (32 to 36), keyed green, leaves the white ring, and an inside
+    /// Stroke 2 wide covers the ring from both its edges, all of it.
+    @Test func aKeyOnAShapeEndsItsOutline() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let clipID = try fixture.addStrokedBox(width: 4, edge: .inside)
+        fixture.setControl(.fill, [0, 1, 0, 1], ofClip: clipID)
+        let key = look(try #require(EffectKind(rawValue: "chromaKey")), ["keyColor": [0, 1, 0, 1]])
+        var stroke = Effect(kind: .stroke)
+        stroke.changeControl(.stroke) { $0.number = AnimatedValue(ComponentValue(values: [0.5, 0.5, 0.5, 1])) }
+        stroke.changeControl(.strokeWidth) { $0.number = AnimatedValue(ComponentValue(values: [2])) }
+        stroke.changeControl(.strokeEdge) { $0.choice = StrokeEdge.inside.rawValue }
+        fixture.project.editClip(clipID, in: fixture.timelineID) { $0.effects += [key, stroke] }
+
+        let composed = try await fixture.build()
+        for x in [33.0, 35] {
+            let ring = try await level(composed, x: x)
+            #expect(ring > 100 && ring < 160, "x = \(x)")
+        }
+        #expect(try await level(composed, x: 40) < 10)
     }
 
     @Test func aStarIsNotchedBetweenItsPoints() async throws {

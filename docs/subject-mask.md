@@ -42,9 +42,20 @@ never holds more than one picture.
    it joins it along 30 pixels of edge or more, as the rest of a subject
    Vision cut short does, not by a thread; and holes they open inside it
    are filled, unless surely of the background's color.
+   **Tips.** Vision rounds off what is drawn to a point (locks of hair
+   ending in spikes) by 20 to 40 pixels, past its edge's 8, so the
+   colors take back what is surely the subject's beyond it where that
+   ends within 40 pixels of Vision's matte (`SubjectMasker.tips`): in a
+   trusted frame they settle it instead of Vision, and a repaired frame
+   keeps it though it joins by its narrow base. What runs on further, as
+   the dark edge of furniture beside dark hair does, is not a tip.
 4. **Snap** (`InkSnap`). What is still unknown is a watershed from both
    sides over ink and steps in brightness. The outline goes with the
-   subject.
+   subject. Then the points (`SubjectMasker.pointed`): where a tip
+   narrows to a line its colors no longer tell, it reads as ink, so dark
+   ink (24 levels over what is either side) joined to the matte and
+   ending within 40 pixels of Vision's is drawn on, unless a fix made it
+   the background.
 5. **Plate** (`SubjectPlate`). What the shot shows of a still background
    is taken out; see below.
 
@@ -132,6 +143,9 @@ Four more shots were judged by eye: a night interior, two characters at
 night, an action shot and black hair on a dark arena. Known faults:
 
 - Motion smears lose their thinnest streaks.
+- A tip touching something of its color that runs on (a lock of hair
+  against a dark cabinet edge) is not taken back: the two are one area
+  that ends too far out. The brush settles it.
 - With no trusted frames, narrow gaps between locks of hair stay filled.
 - What is drawn over the characters (an impact star) is part of the mask.
 - A gap Vision fills in every frame lowers every frame's agreement with
@@ -161,6 +175,9 @@ default, is for drawn footage; off, its footage's mattes are made
 again without ink (the stretch's name says so, as for fixes). Mattes
 are kept per file, so if any Subject Mask on a file has it off, the
 file is made without it, rather than two masks making it in turn.
+
+A Stroke below it outlines the subject it cuts out
+([graphic-layers.md](graphic-layers.md#strokes)).
 
 Its place in the stack counts: the matte is moved by the
 moves above it, as the footage is, and on an adjustment clip by the
@@ -320,6 +337,15 @@ after: what was added is one change,
 at the frame Vision's matte comes to be trusted, where a drawer handle
 the repaired frames took in goes. Part of it is Vision's own there; the
 plate takes it out, for 0.0007.
+
+Tips and points were tried on a second shot, 278 frames of a woman with
+spiked hair turning at a window (no masks drawn for it, so judged by
+eye and flicker). In its 108 repaired frames, spikes the colors found
+but the 30-pixel join cut off are kept, and in every frame the hair's
+points, lashes on the silhouette and the outer half of the profile's
+outline are drawn on, a few hundred pixels a frame; nothing was added
+away from the subject's edge. Flicker stayed 0.0017 (0.0018 before),
+and a frame's matte took 0.118 s against 0.113.
 
 ## Building it
 

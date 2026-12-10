@@ -131,6 +131,57 @@ struct SubjectMaskerTests {
         #expect(at(150, 150))
     }
 
+    /// A lock of hair drawn to a point, which Vision rounds off, joins its
+    /// matte by its narrow base, not along 30 pixels; it ends near it, so
+    /// it is kept. At 270 high, Vision's edge is 2 pixels and a tip 10.
+    @Test func anchoringKeepsATipVisionRoundedOff() {
+        let width = Self.width, height = Self.height
+        let found = Self.matte { (100..<200).contains($0) && (60..<200).contains($1) }
+        // Narrowing from 5 rows at the matte to 1, 9 pixels out.
+        let tip = { (x: Int, y: Int) in (200..<209).contains(x) && abs(y - 120) <= (209 - x) / 2 }
+        // As narrow, but running 60 pixels on.
+        let long = { (x: Int, y: Int) in (200..<260).contains(x) && (160..<163).contains(y) }
+        let colors = Self.matte { found.values[$1 * width + $0] > 127 || tip($0, $1) || long($0, $1) }
+        let likelihoods = [UInt8](repeating: 128, count: width * height)
+        let picture = SubjectPicture(width: width, height: height, pixels: [UInt8](repeating: 0, count: width * height * 4))
+        let anchored = SubjectMasker.anchored(colors, to: found, likelihoods: likelihoods, picture: picture)
+        func at(_ x: Int, _ y: Int) -> Bool { anchored.values[y * width + x] > 127 }
+        #expect(at(206, 120) && at(208, 120), "the tip, to its point")
+        #expect(!at(206, 161) && !at(240, 161), "a line running on")
+
+        let near = found.grown(by: picture.scaled(8)).values
+        let tips = SubjectMasker.tips(of: colors.values.map { $0 > 127 }, beyond: near, found: found, picture: picture)
+        #expect(tips[120 * width + 206] && !tips[161 * width + 206] && !tips[120 * width + 150])
+    }
+
+    /// The point of a tip, too thin for its colors, reads as ink: drawn on
+    /// where it ends near Vision's matte, not where the line runs on.
+    @Test func drawsOnThePointOfATip() {
+        let width = Self.width, height = Self.height
+        let box = { (x: Int, y: Int) in (100..<200).contains(x) && (60..<200).contains(y) }
+        let point = { (x: Int, y: Int) in (200..<208).contains(x) && y == 120 }
+        let line = { (x: Int, y: Int) in (200..<260).contains(x) && y == 160 }
+        var pixels: [UInt8] = []
+        for y in 0..<height {
+            for x in 0..<width {
+                pixels += point(x, y) || line(x, y) ? [20, 20, 20, 255] : box(x, y) ? [40, 40, 200, 255] : [140, 130, 60, 255]
+            }
+        }
+        let picture = SubjectPicture(width: width, height: height, pixels: pixels)
+        let matte = Self.matte(box)
+        let pointed = SubjectMasker.pointed(matte, lines: InkSnap.lines(of: picture), found: matte, keeping: nil, picture: picture)
+        func at(_ x: Int, _ y: Int) -> Bool { pointed.values[y * width + x] > 127 }
+        #expect(at(204, 120) && at(207, 120))
+        #expect(!at(204, 160) && !at(230, 160))
+        #expect(!at(204, 140))
+
+        // Unless the person made it the background.
+        var fixed = [UInt8](repeating: InkSnap.unknown, count: width * height)
+        for x in 200..<208 { fixed[120 * width + x] = InkSnap.background }
+        let kept = SubjectMasker.pointed(matte, lines: InkSnap.lines(of: picture), found: matte, keeping: fixed, picture: picture)
+        #expect(kept.values[120 * width + 204] == 0)
+    }
+
     @Test func masksNothingOnceTheSubjectHasLeft() {
         let scenes = [Scene(box: 100..<240), Scene(box: 110..<250), Scene(box: nil)]
         let frames = masked(scenes, found: [scenes[0].matte, scenes[1].matte, nil])

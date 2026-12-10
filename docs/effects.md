@@ -226,7 +226,10 @@ footage gets replaced):
 generators, not effects: each makes a clip of its own, from the browser's
 Generators tab, and goes only into such a clip's stack. There they draw
 over the picture handed down to them, and the steps below act on both.
-**Stroke** strokes the outline of the shapes above it, strokes included.
+**Stroke** strokes the outline of the shapes above it, strokes included;
+with none to follow, as on footage cut by a Subject Mask or Path Mask, it
+strokes the edge of what the picture covers (see
+[graphic-layers.md](graphic-layers.md#strokes)).
 A shape clip has no picture of its own, so its picture is its shapes. See
 [graphic-layers.md](graphic-layers.md#shapes).
 

@@ -984,7 +984,22 @@ struct Drawing {
                 // Around everything the shapes above drew, strokes and all,
                 // where those shapes now are.
                 settleOpacity()
-                guard let outline = ShapeRendering.union(of: edges, current: frameToOutput) else { continue }
+                guard let outline = ShapeRendering.union(of: edges, current: frameToOutput) else {
+                    // No shapes reach it: round the edge of what the
+                    // picture covers, as a mask or a key left it. A
+                    // gradient lies over the frame.
+                    drawShapes()
+                    let frame = CGRect(origin: .zero, size: frameSize)
+                    let gradient = style.gradient?.placed(item: frame, frame: frame)
+                    let toFrame = frameToOutput.inverted()
+                    picture = AlphaStroke.stroke(picture, style, scale: scale.width, canvas: canvasRect(of: frameSize)) { region in
+                        let area = CGPath(rect: region.applying(toFrame), transform: nil)
+                        return ShapeRendering.draw(
+                            [ShapeRendering.Paint(area: area, color: style.color, gradient: gradient, transform: frameToOutput)], within: region
+                        )
+                    }
+                    continue
+                }
                 let area = style.area(around: outline)
                 // A gradient lies over what it outlines, or the frame.
                 let gradient = style.gradient?.placed(item: outline.boundingBoxOfPath, frame: CGRect(origin: .zero, size: frameSize))
@@ -1011,11 +1026,11 @@ struct Drawing {
                 let frame = CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
                 if look.kind.readsBesidePixels {
                     settleOpacity()
-                    drawShapes()
-                    edges = []
-                } else {
-                    drawShapes()
                 }
+                drawShapes()
+                // A key changes what the shapes cover: a Stroke below
+                // follows the alpha it leaves.
+                if look.kind.endsShapeOutlines { edges = [] }
                 // A package's other pictures: its input, and the picture
                 // before the step Against names. One not set is transparent;
                 // one set but not to be had (a missing file, a step not above

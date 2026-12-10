@@ -49,7 +49,8 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
     /// Text and the shapes, which make graphic clips of their own (the
     /// browser's Generators tab), and what works on them in such a clip's
     /// stack: Stroke, Text Animator and Text Behavior, the only ones the
-    /// library lists.
+    /// library lists. Stroke works on any clip: with no shapes to follow
+    /// it strokes the edge of the picture's alpha (`AlphaStroke`).
     case shapes
     case mattes
     /// Corrects color: levels, curves-like tone, black and white.
@@ -215,6 +216,11 @@ struct EffectKind: RawRepresentable, Hashable, Identifiable, Sendable {
     /// built-in filter after it (a blur). Opacity and shapes above it are
     /// settled first, and a Stroke below it has no outline to follow.
     var readsBesidePixels: Bool { definition.readsBesidePixels }
+
+    /// Whether, as a look, it changes what the shapes above it cover, so
+    /// a Stroke below follows the picture's alpha, not their outlines:
+    /// keys and masks, and whatever reads beside each pixel.
+    var endsShapeOutlines: Bool { readsBesidePixels || category == .keying }
 
     /// Whether it replaces the picture with one it makes, rather than
     /// changing the one that reaches it.
