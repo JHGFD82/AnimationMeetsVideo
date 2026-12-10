@@ -391,17 +391,24 @@ after that works on the copy.
   failed (`ViewerCopies.isSettled`), so they aren't drawn twice.
   Scrubbing a long-GOP original is slow, and the viewer kept the last
   frame it drew, often another clip's, on screen meanwhile. So while
-  the playhead is on a clip still waiting for its copy
-  (`ViewerCopies.unmade`, mapped to the timeline's clips by
+  the playhead is on a clip the viewer doesn't draw from its copy yet,
+  the viewer is covered by a notice naming it and how far its copy is
+  (`ProcessingNotice`). That is from the moment the viewer is asked to
+  show the clip (`RenderScheduler.noteRequested`, which also starts its
+  copy), before the viewer has built it from the original, which can
+  take longer than the copy, until the viewer's item is one built with
+  the copy (`noteShown`), not merely until the copy is made: the copy
+  of a few seconds can be done in a fraction of one, while the original
+  is still on screen. The copies waited for are those not made
+  (`ViewerCopies.unmade`) and those made that the item doesn't read
+  (`ViewerCopies.unshown`, at 100%), mapped to the timeline's clips by
   `FootageProcessing`; a nested timeline's clip while anything in it
-  waits), the viewer is covered by a notice naming it and how far its
-  copy is (`ProcessingNotice`), over the clip's first frame read once
+  waits. The notice sits over the clip's first frame read once
   from the original, blurred and darkened to 40% so it can't pass for
   the picture (black until it is read). That frame is held in memory
-  only while the clip waits and dropped once its copy is made
-  (`ProcessingPosters`). And a violet strip above
-  the render strip marks those clips on the ruler (`CopyStatusStrip`),
-  each going as its copy is made. Not while playing: the original plays
+  only while the clip waits (`ProcessingPosters`). And a violet strip
+  above the render strip marks those clips on the ruler
+  (`CopyStatusStrip`), each going as the viewer reads its copy. Not while playing: the original plays
   in order, and copying waits for the pause. A long video held back for
   agreement isn't marked, since nothing is being copied for it.
 - **Export.** A movie export first makes every copy its timeline needs

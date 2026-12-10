@@ -17,6 +17,10 @@ struct ComposedTimeline: @unchecked Sendable {
     /// When `cachedKeys` isn't empty, the video composition drawing every
     /// stretch from its clips instead of its render.
     var unrenderedVideoComposition: AVVideoComposition?
+    /// The ProRes copies it was built to read, in the viewer's builds
+    /// (`ViewerPipeline`): footage none of them holds is drawn from its
+    /// original.
+    var viewerCopies: ViewerCopyIndex?
 
     /// A mix that plays each audio track at its layers' volumes, read from
     /// `curves` as it plays, and measures the result into `meter`: through

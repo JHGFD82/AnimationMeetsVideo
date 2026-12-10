@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// A thin violet strip along the bottom of the ruler, just above the
-/// render strip, over the clips whose footage is still being copied to
-/// ProRes (`RenderScheduler.processing`). Until a copy is made the viewer
-/// covers its clip with a notice; each part goes as its copy is made.
+/// render strip, over the clips the viewer doesn't draw from their
+/// footage's ProRes copy yet (`RenderScheduler.processing`). The viewer
+/// covers such a clip with a notice; each part goes once the viewer reads
+/// its copy.
 struct CopyStatusStrip: View {
     let viewport: TimelineViewport
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
