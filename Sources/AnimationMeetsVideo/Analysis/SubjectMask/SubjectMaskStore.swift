@@ -52,8 +52,9 @@ final class SubjectMaskStore: Sendable {
     /// Raised when the engine finds different mattes, so those made before
     /// are made again. 2: made from the ProRes copies, not the originals.
     /// 3: steadied (`SubjectSteadying`). 4: repaired frames kept to
-    /// Vision's matte (`SubjectMasker.anchored`).
-    static let engineVersion = 4
+    /// Vision's matte (`SubjectMasker.anchored`). 5: the still background
+    /// taken out (`SubjectPlate`).
+    static let engineVersion = 5
 
     /// The folder of `url`'s mattes as the file is now; nil when it can't
     /// be read.

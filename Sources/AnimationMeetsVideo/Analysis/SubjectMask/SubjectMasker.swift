@@ -45,6 +45,8 @@ struct SubjectMasker: Sendable {
     static let joined = 30
 
     private var surveys: [Survey] = []
+    /// The shot's still background (`SubjectPlate`), from the survey.
+    private var plate: SubjectPlate?
     private(set) var agreements: [Double] = []
     private(set) var trustedFrames: [Int] = []
 
@@ -68,7 +70,10 @@ struct SubjectMasker: Sendable {
                 fixed = labels
             }
             surveys.append(Survey(found: found, colors: found.map { SubjectColors(picture, matte: $0) }, fixed: fixed))
+            if plate == nil { plate = SubjectPlate(width: picture.width, height: picture.height) }
+            plate?.add(picture, found: found)
         }
+        plate?.finish()
         judge()
     }
 
@@ -136,6 +141,9 @@ struct SubjectMasker: Sendable {
         var matte = settled(labels)
         if !agrees, let found {
             matte = Self.anchored(matte, to: found, likelihoods: likelihoods, picture: picture)
+        }
+        if fixed == nil, let plate {
+            matte = plate.removing(from: matte, picture: picture)
         }
         return Frame(
             matte: matte,
