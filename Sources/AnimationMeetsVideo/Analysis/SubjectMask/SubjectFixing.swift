@@ -3,8 +3,8 @@ import Foundation
 import Vision
 
 /// A person's fix to the subject of one frame (docs/subject-mask.md,
-/// "Click to fix"), in the frame's own terms: where, from the top left as
-/// fractions of its size, and what.
+/// "Click to fix" and "The brush"), in the frame's own terms: where, from
+/// the top left as fractions of its size, and what.
 struct SubjectEdit: Hashable, Sendable {
     enum Kind: String, Hashable, Sendable, CaseIterable {
         /// The flat area under the point is the background.
@@ -14,11 +14,59 @@ struct SubjectEdit: Hashable, Sendable {
         /// The whole thing under the point, as macOS's click to segment
         /// finds it, is the subject.
         case object
+        /// What the brush's stroke covers is the background.
+        case brushOut
+        /// What the brush's stroke covers is the subject.
+        case brushIn
+
+        /// Painted with the brush, so with a stroke.
+        var isBrush: Bool { self == .brushOut || self == .brushIn }
     }
 
     var x: Double
     var y: Double
     var kind: Kind
+    /// The brush's stroke, for `brushOut` and `brushIn`: where `x` and `y`
+    /// is its first point.
+    var stroke: SubjectStroke?
+}
+
+/// A stroke of the brush on a frame (docs/subject-mask.md, "The brush"):
+/// the points it went through, from the top left as fractions of the
+/// frame's size, and how far round them it paints, as a fraction of the
+/// frame's height. A single point is a dab.
+struct SubjectStroke: Hashable, Sendable {
+    var points: [SIMD2<Double>]
+    var radius: Double
+
+    /// The pixels of a `width` × `height` frame the stroke covers.
+    func pixels(width: Int, height: Int) -> [Int] {
+        guard !points.isEmpty, width > 0, height > 0 else { return [] }
+        let r = max(0.5, radius * Double(height))
+        let scaled = points.map { SIMD2($0.x * Double(width), $0.y * Double(height)) }
+        let xs = scaled.map(\.x), ys = scaled.map(\.y)
+        let minX = max(0, Int((xs.min()! - r).rounded(.down))), maxX = min(width - 1, Int((xs.max()! + r).rounded(.up)))
+        let minY = max(0, Int((ys.min()! - r).rounded(.down))), maxY = min(height - 1, Int((ys.max()! + r).rounded(.up)))
+        guard minX <= maxX, minY <= maxY else { return [] }
+        let segments = scaled.count == 1 ? [(scaled[0], scaled[0])] : Array(zip(scaled, scaled.dropFirst()))
+        var covered: [Int] = []
+        for y in minY...maxY {
+            for x in minX...maxX {
+                let p = SIMD2(Double(x) + 0.5, Double(y) + 0.5)
+                if segments.contains(where: { Self.distanceSquared(p, $0.0, $0.1) <= r * r }) { covered.append(y * width + x) }
+            }
+        }
+        return covered
+    }
+
+    /// The squared distance from `p` to the segment from `a` to `b`.
+    static func distanceSquared(_ p: SIMD2<Double>, _ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double {
+        let ab = b - a, ap = p - a
+        let length = (ab * ab).sum()
+        let t = length > 0 ? min(1, max(0, (ap * ab).sum() / length)) : 0
+        let d = ap - ab * t
+        return (d * d).sum()
+    }
 }
 
 /// What the person's fixes make of a frame.
@@ -46,6 +94,9 @@ enum SubjectFixing {
             case .object:
                 guard let object = segment(picture, point), object.width == width, object.height == height else { continue }
                 for i in object.values.indices where object.values[i] != 0 { labels[i] = InkSnap.subject }
+            case .brushOut, .brushIn:
+                let label = edit.kind == .brushOut ? InkSnap.background : InkSnap.subject
+                for i in (edit.stroke?.pixels(width: width, height: height) ?? []) { labels[i] = label }
             }
         }
         return labels

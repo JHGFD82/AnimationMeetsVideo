@@ -4,8 +4,9 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// Fixes by clicking (docs/subject-mask.md, "Click to fix"): where a click
-/// lands on the footage, and what the maker does with it.
+/// Fixes by clicking and with the brush (docs/subject-mask.md, "Click to
+/// fix" and "The brush"): where they land on the footage, and what the
+/// maker does with them.
 @MainActor
 @Suite struct SubjectFixTests {
     private func store() -> SubjectMaskStore {
@@ -51,6 +52,47 @@ import Testing
         #expect(abs(moved.x - 0.25) < 1e-6 && abs(moved.y - 0.75) < 1e-6)
         // Off the footage, nothing.
         #expect(try target(CGPoint(x: 2, y: 2)) == nil)
+    }
+
+    /// A stroke of the brush is placed on the footage as a click is, point
+    /// by point, its radius in the footage's terms: a clip shown at half
+    /// size has twice the radius on its footage.
+    @Test func aStrokeIsPlacedOnTheFootage() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128)
+        let (asset, url) = try footage(of: placed.clipID, in: fixture)
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.write(white(), of: url, frame: 24)
+        let second = CMTime(value: 1, timescale: 1)
+        func stroke(_ points: [CGPoint], radius: Double) throws -> SubjectFix? {
+            let clip = try #require(fixture.project.clipAndLayer(placed.clipID, in: fixture.timelineID)?.clip)
+            return SubjectFixAiming.stroke(
+                through: points, radius: radius, of: clip, in: fixture.timelineID, at: second, project: fixture.project,
+                kind: .brushOut, store: store
+            )
+        }
+
+        let plain = try #require(try stroke([CGPoint(x: 32, y: 36), CGPoint(x: 64, y: 36)], radius: 9))
+        #expect(plain.assetID == asset && plain.frame == 24 && plain.kind == .brushOut)
+        let points = try #require(plain.stroke?.points)
+        #expect(points.count == 2 && abs(points[0].x - 0.25) < 1e-9 && abs(points[1].x - 0.5) < 1e-9 && abs(points[1].y - 0.5) < 1e-9)
+        #expect(abs((plain.stroke?.radius ?? 0) - 9.0 / 72) < 1e-9)
+        #expect(plain.x == points[0].x && plain.y == points[0].y)
+
+        fixture.setTransform([(.position, [32, 0]), (.scale, [50, 50])], ofClip: placed.clipID)
+        let halved = try #require(try stroke([CGPoint(x: 80, y: 45)], radius: 9))
+        #expect(abs((halved.stroke?.points.first?.x ?? 0) - 0.25) < 1e-6 && abs((halved.stroke?.points.first?.y ?? 0) - 0.75) < 1e-6)
+        #expect(abs((halved.stroke?.radius ?? 0) - 0.25) < 1e-6)
+        // Wholly off the footage, nothing.
+        #expect(try stroke([CGPoint(x: 2, y: 2), CGPoint(x: 10, y: 2)], radius: 1) == nil)
+        // A click's kind isn't a stroke.
+        let clip = try #require(fixture.project.clipAndLayer(placed.clipID, in: fixture.timelineID)?.clip)
+        #expect(SubjectFixAiming.stroke(
+            through: [CGPoint(x: 80, y: 45)], radius: 9, of: clip, in: fixture.timelineID, at: second, project: fixture.project,
+            kind: .remove, store: store
+        ) == nil)
     }
 
     @Test func onAnAdjustmentClipAClickIsOnTheFootageItReaches() async throws {

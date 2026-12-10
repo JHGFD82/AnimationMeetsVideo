@@ -1988,6 +1988,10 @@ extension ProjectStoreTests {
         let fixes = [
             SubjectFix(assetID: asset, frame: 12, x: 0.25, y: 0.5, kind: .remove),
             SubjectFix(assetID: asset, frame: 15, x: 0.75, y: 0.125, kind: .object),
+            SubjectFix(
+                assetID: asset, frame: 15, x: 0.5, y: 0.25, kind: .brushIn,
+                stroke: SubjectStroke(points: [SIMD2(0.5, 0.25), SIMD2(0.625, 0.375)], radius: 0.03125)
+            ),
         ]
         project.editEffect(maskID, ofClip: clipID, in: timelineID) { $0.subjectFixes = fixes }
 

@@ -8,6 +8,10 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
     case arrow
     /// Draws paths: a press adds a point (see docs/pen-tool.md).
     case pen
+    /// Paints a Subject Mask's fixes over the picture: what a stroke
+    /// covers is the background, or with Option the subject (see
+    /// docs/subject-mask.md, "The brush").
+    case brush
     /// Shows the Tape Scrubber's dial in the viewer's rail; the picture
     /// takes the arrow's drags meanwhile (see docs/audio.md, "Tape
     /// scrubbing").
@@ -20,6 +24,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "Arrow"
         case .pen: "Pen"
+        case .brush: "Brush"
         case .tape: "Tape Scrubber"
         }
     }
@@ -28,6 +33,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "cursorarrow"
         case .pen: "pencil.tip"
+        case .brush: "paintbrush.pointed"
         case .tape: "dial.medium"
         }
     }
@@ -36,6 +42,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "Arrow: drag the handles of the clip selected in the timeline"
         case .pen: "Pen (P): click to add points, drag to curve them"
+        case .brush: "Brush: paint over what a Subject Mask got wrong, with Option to paint it back in; [ and ] change its size"
         case .tape: "Tape Scrubber: a dial that plays the Main timeline's sound like tape"
         }
     }

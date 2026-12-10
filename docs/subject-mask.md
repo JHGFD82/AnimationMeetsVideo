@@ -1,7 +1,7 @@
 # Subject Mask
 
 Status: **steps 1–5 built** (the engine, mattes kept by source frame,
-the effect, click to fix, and hard frames), but for step 5's trial of
+the effect, click to fix and the brush, and hard frames), but for step 5's trial of
 a tracking network; steps 6–8 are planned. Cutting a drawn character
 out of its background without drawing a [Path Mask](pen-tool.md) by
 hand.
@@ -224,6 +224,37 @@ fixes, and takes them away (Remove Fixes Here, Remove All).
 Since mattes are kept per file, not per project, two projects fixing
 the same footage differently make its scenes again in turn.
 
+## The brush
+
+What a click can't reach (a flat area that runs on into the
+background, a part Vision and the colors both miss), the brush paints.
+The viewer's rail has it beside the pen; the effect's section has Paint
+in Viewer, which picks it with the effect selected. With a clip's
+Subject Mask selected in the effects panel, a stroke over the picture
+makes what it covers the background; with Option held as it starts,
+the subject. A circle the brush's size follows the pointer, and the
+stroke shows as it is painted, red going out and green coming in.
+
+Each stroke is a fix (`SubjectFix`, kind `brushOut` or `brushIn`) to the
+frame of the footage shown, saved with the others: its points as
+fractions of the footage from its top left, and its radius as a
+fraction of the footage's height (`SubjectStroke`), placed through the
+clip's whole stack as a click is (`SubjectFixAiming.stroke`). Like a
+click it holds for every frame of its drawing, what it covers is
+settled exactly, with no outline found for it, and the frame is then
+trusted and teaches the frames round it; its frames are patched at
+once and the scene made again. Remove Fixes Here takes strokes away
+with the clicks.
+
+The size is the stroke's width in the timeline frame's pixels, 2 to
+400, kept between launches (`SubjectBrush`). [ makes it smaller and ]
+larger, a quarter at a time, but only while the brush is picked and the
+viewer is the active panel: they claim the keys from the panels'
+monitors then (`KeyClaim`). With the timeline, or any other panel,
+active they move the loop region's ends as always. The rail's slider
+sets it too, as does VoiceOver's adjusting of the brush. From the keys,
+Brush Out and Brush In at the Fix Point lay a dab of its size there.
+
 ## Hard frames
 
 The maker keeps how each frame came by its matte (`agreed`, `repaired`,
@@ -244,7 +275,9 @@ made the path adds nothing, as the effect cuts nothing.
 
 `SubjectMaskerTests` draws its own shots and stands in for Vision;
 `SubjectSteadyingTests` steadies drawn mattes, and `SubjectPlateTests`
-learns a drawn set.
+learns a drawn set. `SubjectBrushTests` checks what a stroke covers and
+settles, and the size keys; `SubjectBrushKeyTests` (`UI_EVENTS=1`)
+presses [ and ] with the viewer active and with the timeline.
 `SubjectMaskEffectTests` cuts with mattes written straight to the
 store, and adds a path; `SubjectMaskMakerTests` checks what is wanted, and makes a real
 movie's mattes; `SubjectFixTests` checks where a click lands and that
@@ -270,8 +303,8 @@ plate takes it out, for 0.0007.
 3. **The effect** (done), on a clip or an adjustment clip, which follows
    the top footage it reaches.
 4. **Click to fix** (done; see above), with macOS 27's click to segment
-   as Shift-click. The effect's section shows how far its mattes are
-   made at the playhead.
+   as Shift-click, and the brush. The effect's section shows how far its
+   mattes are made at the playhead.
 5. **Hard frames** (done; see above): those repaired or unsure listed
    to go to, and a path that adds. Not yet tried: a network that tracks
    a mask through video (SAM 2, Cutie), on the benchmark's `unsure`

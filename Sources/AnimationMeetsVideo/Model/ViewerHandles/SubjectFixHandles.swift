@@ -46,10 +46,12 @@ struct SubjectFixHandles: ViewerHandleSet {
         return fix(at: point, kind: kind, movingFixPointTo: CGPoint(x: own.x - context.center.x, y: own.y - context.center.y), context)
     }
 
-    /// What VoiceOver offers on the Fix Point: the fixes, at it.
+    /// What VoiceOver offers on the Fix Point: the fixes, at it; the
+    /// brush's as a dab of its size there.
     func actions(_ context: HandleContext) -> [HandleAction] {
         var kinds: [SubjectEdit.Kind] = [.remove, .add]
         if #available(macOS 27, *) { kinds.append(.object) }
+        kinds += [.brushOut, .brushIn]
         return kinds.map { kind in
             HandleAction(name: "\(Self.name(of: kind)) at Fix Point") { context in fixAtFixPoint(kind: kind, context) }
         }
@@ -68,15 +70,20 @@ struct SubjectFixHandles: ViewerHandleSet {
         case .remove: "Remove Area"
         case .add: "Add Area"
         case .object: "Add Object"
+        case .brushOut: "Brush Out"
+        case .brushIn: "Brush In"
         }
     }
 
     private func fix(at point: CGPoint, kind: SubjectEdit.Kind, movingFixPointTo fixPoint: CGPoint?, _ context: HandleContext) -> HandleEdit? {
         guard let timeline = project.timeline(id: timelineID) else { return nil }
         let time = context.clip.timelineTime(forShownSourceTime: context.sourceTime, frame: timeline.frameDuration)
-        guard let target = SubjectFixAiming.target(
-            at: point, of: context.clip, in: timelineID, at: time, project: project, kind: kind
-        ) else { return nil }
+        let aimed = kind.isBrush
+            ? SubjectFixAiming.stroke(
+                through: [point], radius: SubjectBrush.size / 2, of: context.clip, in: timelineID, at: time, project: project, kind: kind
+            )
+            : SubjectFixAiming.target(at: point, of: context.clip, in: timelineID, at: time, project: project, kind: kind)
+        guard let target = aimed else { return nil }
         let effectID = effectID
         return HandleEdit(change: { clip in
             guard let index = clip.effects.index(of: effectID) else { return }
@@ -103,13 +110,57 @@ enum SubjectFixAiming {
         at point: CGPoint, of clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject,
         kind: SubjectEdit.Kind, store: SubjectMaskStore = .shared
     ) -> SubjectFix? {
+        guard let aim = aim(of: clip, in: timelineID, at: time, project: project, store: store) else { return nil }
+        let own = point.applying(aim.toFootage)
+        guard (0...1).contains(own.x), (0...1).contains(own.y) else { return nil }
+        return SubjectFix(assetID: aim.assetID, frame: aim.frame, x: own.x, y: own.y, kind: kind)
+    }
+
+    /// The brush's stroke through `points`, in the frame's pixels as for
+    /// `target`, `radius` of them round each: a fix of `kind` (`brushOut`
+    /// or `brushIn`) to the footage. Nil where `target` would be, or when
+    /// the stroke misses the footage.
+    static func stroke(
+        through points: [CGPoint], radius: Double, of clip: TimelineClip, in timelineID: UUID, at time: CMTime,
+        project: EditingProject, kind: SubjectEdit.Kind, store: SubjectMaskStore = .shared
+    ) -> SubjectFix? {
+        guard kind.isBrush, !points.isEmpty, let aim = aim(of: clip, in: timelineID, at: time, project: project, store: store) else {
+            return nil
+        }
+        let own = points.map { $0.applying(aim.toFootage) }
+        let reach = radius * aim.heightsPerPixel
+        guard own.contains(where: { (-reach...1 + reach).contains($0.y) && (-reach / aim.aspect...1 + reach / aim.aspect).contains($0.x) })
+        else { return nil }
+        let stroke = SubjectStroke(points: own.map { SIMD2(Double($0.x), Double($0.y)) }, radius: reach)
+        return SubjectFix(assetID: aim.assetID, frame: aim.frame, x: own[0].x, y: own[0].y, kind: kind, stroke: stroke)
+    }
+
+    /// Where the frame's pixels fall on the footage a fix is to.
+    struct Aim {
+        var assetID: UUID
+        var frame: Int
+        /// The frame's pixels, after the whole stack, to fractions of the
+        /// footage from its top left.
+        var toFootage: CGAffineTransform
+        /// The footage's width over its height.
+        var aspect: Double
+        /// A length in the frame's pixels as a fraction of the footage's
+        /// height, on average over the two axes.
+        var heightsPerPixel: Double {
+            (abs(toFootage.a * toFootage.d - toFootage.b * toFootage.c) * aspect).squareRoot()
+        }
+    }
+
+    /// The aim for a fix to `clip` at `time`, as `target` finds its footage.
+    static func aim(
+        of clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject, store: SubjectMaskStore = .shared
+    ) -> Aim? {
         guard let timeline = project.timeline(id: timelineID) else { return nil }
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
         let sourceTime = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
         guard let whole = StackFolding.placement(
             after: 0, effects: clip.effects, anchorPoint: clip.anchorPoint, at: sourceTime, center: center
         ), abs(whole.a * whole.d - whole.b * whole.c) > 1e-12 else { return nil }
-        let before = point.applying(whole.inverted())
         switch clip.source {
         case .media(let assetID):
             guard let asset = project.mediaClip(id: assetID), let url = asset.url else { return nil }
@@ -117,15 +168,19 @@ enum SubjectFixAiming {
             let frame = SubjectMaskStore.frame(
                 at: sourceTime.seconds + asset.alignmentOffset.seconds, frameDuration: Timeline.frameDuration(for: rate).seconds
             )
-            guard let matte = store.matte(of: url.standardizedFileURL, frame: frame) else { return nil }
+            guard let matte = store.matte(of: url.standardizedFileURL, frame: frame), matte.width > 0, matte.height > 0 else { return nil }
             let size = CGSize(width: matte.width, height: matte.height)
             let rect = CGRect(origin: .zero, size: size).applying(.fitting(size, into: timeline.frameSize))
-            let x = (before.x - rect.minX) / rect.width, y = (before.y - rect.minY) / rect.height
-            guard (0...1).contains(x), (0...1).contains(y) else { return nil }
-            return SubjectFix(assetID: assetID, frame: frame, x: x, y: y, kind: kind)
+            let toFootage = whole.inverted()
+                .concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+                .concatenating(CGAffineTransform(scaleX: 1 / rect.width, y: 1 / rect.height))
+            return Aim(assetID: assetID, frame: frame, toFootage: toFootage, aspect: Double(matte.width) / Double(matte.height))
         case .adjustment:
-            guard let reached = reachedFootage(below: clip, in: timeline, at: time, project: project) else { return nil }
-            return target(at: before, of: reached, in: timelineID, at: time, project: project, kind: kind, store: store)
+            guard let reached = reachedFootage(below: clip, in: timeline, at: time, project: project),
+                  var aim = aim(of: reached, in: timelineID, at: time, project: project, store: store)
+            else { return nil }
+            aim.toFootage = whole.inverted().concatenating(aim.toFootage)
+            return aim
         case .timeline, .graphic:
             return nil
         }
@@ -176,9 +231,11 @@ enum SubjectFixAiming {
     }
 
     /// The fix at the Fix Point of the Subject Mask `effectID` on `clip`,
-    /// at `time` in its timeline: what the panel's buttons do.
+    /// at `time` in its timeline: what the panel's buttons do. The brush's
+    /// is a dab `radius` of the frame's pixels round it.
     static func atFixPoint(
-        of effectID: UUID, on clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject, kind: SubjectEdit.Kind
+        of effectID: UUID, on clip: TimelineClip, in timelineID: UUID, at time: CMTime, project: EditingProject, kind: SubjectEdit.Kind,
+        radius: Double = SubjectBrush.size / 2
     ) -> SubjectFix? {
         guard let timeline = project.timeline(id: timelineID), let index = clip.effects.index(of: effectID) else { return nil }
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
@@ -188,7 +245,11 @@ enum SubjectFixAiming {
         guard let matrix = StackFolding.placement(
             after: index, effects: clip.effects, anchorPoint: clip.anchorPoint, at: sourceTime, center: center
         ) else { return nil }
-        return target(at: own.applying(matrix), of: clip, in: timelineID, at: time, project: project, kind: kind)
+        let point = own.applying(matrix)
+        if kind.isBrush {
+            return stroke(through: [point], radius: radius, of: clip, in: timelineID, at: time, project: project, kind: kind)
+        }
+        return target(at: point, of: clip, in: timelineID, at: time, project: project, kind: kind)
     }
 
     /// The top clip of video footage an adjustment clip reaches at `time`.

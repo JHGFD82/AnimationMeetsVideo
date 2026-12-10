@@ -30,7 +30,7 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "↑ ↓", does: "Previous or next edit"),
             Shortcut(keys: "Home End", does: "Go to the start or the end"),
             Shortcut(keys: "C", does: "Loop playback over the loop region; makes one over the selection if there is none"),
-            Shortcut(keys: "[ ]", does: "Move the loop region's start or end to the playhead"),
+            Shortcut(keys: "[ ]", does: "Move the loop region's start or end to the playhead; with the brush picked and the viewer active, its size instead"),
         ]),
         Group(title: "Editing clips", shortcuts: [
             Shortcut(keys: "⌘B", does: "Split the selected clips at the playhead"),
@@ -60,6 +60,10 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "⇧⌘0", does: "Center the frame in the viewer"),
             Shortcut(keys: "Tab", does: "Viewer, once clicked: pick what the arrows change"),
             Shortcut(keys: "← → ↑ ↓", does: "Viewer, once clicked: nudge it; ten with ⇧, a tenth with ⌥"),
+        ]),
+        Group(title: "Brush", shortcuts: [
+            Shortcut(keys: "[ ]", does: "With the viewer active: make the Subject Mask brush smaller or larger"),
+            Shortcut(keys: "⌥ drag", does: "Paint the subject back in, rather than out"),
         ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),

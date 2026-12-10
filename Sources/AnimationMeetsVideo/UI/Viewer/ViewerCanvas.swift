@@ -25,7 +25,7 @@ struct ViewerCanvas: View {
     /// A pinch or a scroll during a drag is ignored: the drag works in the
     /// frame's pixels as they were mapped when it began. So is one during
     /// a press of the pen.
-    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed } ?? false }
+    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed } ?? false }
 
     var body: some View {
         // Read here, not only in the reader below, whose reads don't draw
@@ -46,6 +46,11 @@ struct ViewerCanvas: View {
                         if handles.state.tool == .pen {
                             PenOverlay(
                                 source: handles, mapping: mapping, time: time, playback: playback, framing: framing,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        } else if handles.state.tool == .brush {
+                            SubjectBrushOverlay(
+                                source: handles, mapping: mapping, time: time, playback: playback,
                                 showsOtherPicture: showsOtherPicture
                             )
                         } else {

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Under a Subject Mask's controls (docs/subject-mask.md): how far its
 /// mattes are made where the playhead is, the fixes at its Fix Point as
-/// buttons (the keys' way to what a click in the viewer does), and its
-/// fixes, which can be taken away.
+/// buttons (the keys' way to what a click or the brush in the viewer
+/// does), the brush, and its fixes, which can be taken away.
 struct SubjectMaskSection: View {
     /// What it says of the mattes at the playhead.
     let status: String
@@ -19,6 +19,8 @@ struct SubjectMaskSection: View {
     /// repaired from the colors of others, or unsure.
     var hardFrames: [HardFrame] = []
     let onFix: (SubjectEdit.Kind) -> Void
+    /// Picks the viewer's brush; nil where there is no viewer to paint in.
+    var onBrush: (() -> Void)?
     let onRemoveFixesHere: () -> Void
     let onRemoveAllFixes: () -> Void
     var onGo: (CMTime) -> Void = { _ in }
@@ -68,6 +70,17 @@ struct SubjectMaskSection: View {
                 }
             }
             .disabled(!canFix)
+            HStack(spacing: 6) {
+                if let onBrush {
+                    Button("Paint in Viewer", action: onBrush)
+                        .help("Pick the viewer's brush, to paint over what is wrong")
+                }
+                ForEach([SubjectEdit.Kind.brushOut, .brushIn], id: \.self) { kind in
+                    Button(SubjectFixHandles.name(of: kind)) { onFix(kind) }
+                        .help(Self.help(kind))
+                        .disabled(!canFix)
+                }
+            }
             if fixCount > 0 {
                 HStack(spacing: 6) {
                     Text(fixCount == 1 ? "1 fix" : "\(fixCount) fixes")
@@ -130,6 +143,8 @@ struct SubjectMaskSection: View {
         case .remove: "Make the flat area at the Fix Point the background, on every frame of this drawing (a click in the viewer does it where clicked)"
         case .add: "Make the flat area at the Fix Point, and its outline, the subject (Option-click in the viewer)"
         case .object: "Make the whole thing at the Fix Point the subject, as macOS finds it (Shift-click in the viewer)"
+        case .brushOut: "Make a dab the brush's size at the Fix Point the background, on every frame of this drawing (the brush in the viewer paints it)"
+        case .brushIn: "Make a dab the brush's size at the Fix Point the subject (Option with the brush in the viewer)"
         }
     }
 }

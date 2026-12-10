@@ -19,6 +19,9 @@ final class ViewerCanvasState {
     /// A press of the pen is under way, which a pinch or a scroll leaves
     /// alone, as it does a handle's drag.
     var isPenPressed = false
+    /// A stroke of the brush is under way, which a pinch or a scroll
+    /// leaves alone too.
+    var isBrushPressed = false
     /// A drawn path's clip, selected in the timeline: the one place the
     /// viewer changes the selection, to what it has just made. Set by the
     /// surface that owns the selection while it is shown.
@@ -57,6 +60,11 @@ final class ViewerCanvasState {
             pen.ended = true
             pen.added = nil
         }
+    }
+
+    /// Picks the brush to paint the fixes of the Subject Mask `effectID`.
+    func paintWithBrush() {
+        pick(.brush)
     }
 
     /// The points picked together on the path of `effectID`, while it still

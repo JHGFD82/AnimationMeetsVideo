@@ -476,6 +476,10 @@ struct TimelineEditorSurface<Library: View>: View {
                 effectsState?.select(effect: effectID)
                 canvas?.drawWithPen(effectID, kind: effect.kind, onClip: clipID)
             }
+            effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
+                effectsState?.select(effect: effectID)
+                canvas?.paintWithBrush()
+            }
             trail = project.containingTimelines(of: timelineID)
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
             graphs.onSeek = { time in scrub(to: time) }
@@ -498,6 +502,7 @@ struct TimelineEditorSurface<Library: View>: View {
             // would keep it, and the project, alive.
             timelineHost.surface = nil
             effectsState.drawWithPen = nil
+            effectsState.paintWithBrush = nil
             graphs.onEdit = { _ in }
             graphs.onSeek = { _ in }
             graphs.onTogglePlayback = {}

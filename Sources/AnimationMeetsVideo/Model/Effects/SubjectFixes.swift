@@ -16,13 +16,33 @@ struct SubjectFix: Hashable, Sendable {
     var x: Double
     var y: Double
     var kind: SubjectEdit.Kind
+    /// The brush's stroke, for `brushOut` and `brushIn`, in the same terms
+    /// as `x` and `y`.
+    var stroke: SubjectStroke?
 
-    var edit: SubjectEdit { SubjectEdit(x: x, y: y, kind: kind) }
+    var edit: SubjectEdit { SubjectEdit(x: x, y: y, kind: kind, stroke: stroke) }
 
-    /// For a render's key and the store's: the fixes, in a stable order.
+    /// For a render's key and the store's: the fixes, in a stable order. A
+    /// stroke is named by a digest of its points, so a long one keeps the
+    /// key short.
     static func text(_ fixes: [SubjectFix]) -> String {
-        fixes.map { "\($0.frame):\($0.kind.rawValue):\(String(format: "%.5f", $0.x)),\(String(format: "%.5f", $0.y))" }
-            .joined(separator: ";")
+        fixes.map { fix in
+            var text = "\(fix.frame):\(fix.kind.rawValue):\(String(format: "%.5f", fix.x)),\(String(format: "%.5f", fix.y))"
+            if let stroke = fix.stroke { text += "~" + Self.digest(of: stroke) }
+            return text
+        }
+        .joined(separator: ";")
+    }
+
+    /// FNV-1a over the stroke's points and radius, as written to 5 places.
+    private static func digest(of stroke: SubjectStroke) -> String {
+        let written = stroke.points.map { String(format: "%.5f,%.5f", $0.x, $0.y) }.joined(separator: " ") + String(format: "/%.5f", stroke.radius)
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in written.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return String(hash, radix: 16)
     }
 }
 

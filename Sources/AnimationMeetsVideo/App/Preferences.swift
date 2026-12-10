@@ -21,6 +21,9 @@ enum Preferences {
     /// until changed.
     static let penColor = "penColor"
     static let defaultPenColor = "#FF2DC8"
+    /// The Subject Mask brush's width, in the timeline frame's pixels
+    /// (`SubjectBrush`).
+    static let subjectBrushSize = "subjectBrushSize"
 
     // MARK: Timeline
 

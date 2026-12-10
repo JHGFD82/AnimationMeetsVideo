@@ -931,13 +931,17 @@ struct ProjectFile: Codable {
 
     /// A Subject Mask's fix (`SubjectFix`): the footage and frame of its
     /// file clicked, where as fractions of the picture from its top left,
-    /// and what it does.
+    /// and what it does; for the brush, its stroke's points as `[x, y]`
+    /// pairs in the same terms, and its radius as a fraction of the
+    /// picture's height.
     struct SubjectFixEntry: Codable {
         var asset: UUID
         var frame: Int
         var x: Double
         var y: Double
         var kind: String
+        var stroke: [[Double]]?
+        var radius: Double?
 
         init(_ fix: SubjectFix) {
             asset = fix.assetID
@@ -945,15 +949,21 @@ struct ProjectFile: Codable {
             x = fix.x
             y = fix.y
             kind = fix.kind.rawValue
+            stroke = fix.stroke.map { $0.points.map { [$0.x, $0.y] } }
+            radius = fix.stroke?.radius
         }
 
         var fix: SubjectFix {
-            SubjectFix(assetID: asset, frame: frame, x: x, y: y, kind: SubjectEdit.Kind(rawValue: kind) ?? .remove)
+            let kind = SubjectEdit.Kind(rawValue: kind) ?? .remove
+            let points = (stroke ?? []).compactMap { $0.count == 2 ? SIMD2($0[0], $0[1]) : nil }
+            let stroke = kind.isBrush ? SubjectStroke(points: points.isEmpty ? [SIMD2(x, y)] : points, radius: radius ?? 0) : nil
+            return SubjectFix(assetID: asset, frame: frame, x: x, y: y, kind: kind, stroke: stroke)
         }
 
         static let shape = JSONShape.object(JSONObjectShape(fields: [
             .required("asset", .uuid), .required("frame", .integer), .required("x", .number), .required("y", .number),
             .required("kind", .choice(SubjectEdit.Kind.allCases.map(\.rawValue), noun: "subject fix")),
+            .optional("stroke", .array(.array(.number))), .optional("radius", .number),
         ]))
     }
 
