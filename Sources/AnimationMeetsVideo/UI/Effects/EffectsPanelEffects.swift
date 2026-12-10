@@ -409,6 +409,7 @@ extension EffectsPanel {
                 ) else { return }
                 editEffect(effect.id, in: c.clip) { $0.subjectFixes.append(fix) }
             },
+            onBrush: state.paintWithBrush.map { paint in { paint(c.clip.id, effect.id) } },
             onRemoveFixesHere: { editEffect(effect.id, in: c.clip) { $0.subjectFixes.removeAll(where: isHere) } },
             onRemoveAllFixes: { editEffect(effect.id, in: c.clip) { $0.subjectFixes = [] } },
             onGo: onSeek

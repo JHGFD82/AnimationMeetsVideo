@@ -574,6 +574,11 @@ enum ViewerTool: String, CaseIterable, Identifiable {
     case arrow
     /// Draws paths (see pen-tool.md); P.
     case pen
+    /// Paints a Subject Mask's fixes (see subject-mask.md, "The brush");
+    /// [ and ] its size while the viewer is the active panel.
+    case brush
+    /// The Tape Scrubber's dial (see audio.md).
+    case tape
     // Later: rectangle, ellipse, text, each with its own key.
 }
 ```
@@ -752,6 +757,10 @@ points and tangents are built (steps 8, 10 and 11, and
 - **The pen** (built) is a `ViewerTool` whose press on nothing adds a
   point, with a `PathHandles` set for a Path's or Path Mask's points
   and tangents, which the arrow drags. See [pen-tool.md](pen-tool.md).
+- **The brush** (built) is a `ViewerTool` whose stroke paints a Subject
+  Mask's fix, drawn by its own overlay (`SubjectBrushOverlay`) in place
+  of the handles, as the pen's is. See
+  [subject-mask.md](subject-mask.md#the-brush).
 
 An adjustment clip gets no Transform handles, but the effects on it can
 show their own: a Spotlight on an adjustment clip is placed in the

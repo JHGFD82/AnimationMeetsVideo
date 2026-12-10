@@ -23,7 +23,9 @@ brings the free paths that [graphic-layers.md](graphic-layers.md) and
 
 - The viewer's rail gains a **tool picker** (`ViewerToolPicker`, built
   as `TimelineToolPicker` is): Arrow (`cursorarrow`) and Pen
-  (`pencil.tip`).
+  (`pencil.tip`), with the Subject Mask's Brush (`paintbrush.pointed`,
+  [subject-mask.md](subject-mask.md#the-brush)) and the Tape Scrubber
+  beside them.
   **P** picks the pen and P again puts the arrow back, while the viewer
   or the timeline has the keys (left alone while text is typed). The
   timeline's own tools keep A, B and Y.

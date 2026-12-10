@@ -13,6 +13,9 @@ import SwiftUI
 /// `onKeyPress` only hears them if no panel's monitor took them first.
 struct KeyPressMonitor: NSViewRepresentable {
     let handler: (NSEvent) -> Bool
+    /// Hears keys a `KeyClaim` has claimed too: for the view that claims
+    /// them, whose own monitor takes them while every other leaves them.
+    var takesClaimedKeys = false
 
     func makeNSView(context: Context) -> MonitorView {
         let view = MonitorView()
@@ -22,6 +25,7 @@ struct KeyPressMonitor: NSViewRepresentable {
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.handler = handler
+        view.takesClaimedKeys = takesClaimedKeys
         view.isInDraftCard = context.environment.isInDraftCard
     }
 
@@ -31,6 +35,7 @@ struct KeyPressMonitor: NSViewRepresentable {
 
     final class MonitorView: NSView, DraftCardMember {
         var handler: ((NSEvent) -> Bool)?
+        var takesClaimedKeys = false
         var isInDraftCard = false
         private var monitor: Any?
 
@@ -48,7 +53,7 @@ struct KeyPressMonitor: NSViewRepresentable {
                     guard let self, let window = self.window, event.window === window,
                           !(window.firstResponder is NSText),
                           !WindowInputBlock.isBlocked(self),
-                          !KeyClaim.isClaimed(event, in: window)
+                          self.takesClaimedKeys || !KeyClaim.isClaimed(event, in: window)
                     else {
                         return false
                     }

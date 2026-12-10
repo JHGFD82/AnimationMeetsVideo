@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
-/// Pen (P) and, with a player to scrub, the Tape Scrubber. Beside them,
-/// while the pen is picked, Shape | Mask, which says what a new path
-/// becomes, and the well of the path color (see docs/pen-tool.md,
-/// "Picking the pen"); while the tape scrubber is, its dial.
+/// Pen (P), the Subject Mask's Brush and, with a player to scrub, the Tape
+/// Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
+/// what a new path becomes, and the well of the path color (see
+/// docs/pen-tool.md, "Picking the pen"); while the brush is, its size;
+/// while the tape scrubber is, its dial.
 struct ViewerToolPicker: View {
     let state: ViewerCanvasState
     /// The player the tape scrubber plays, and whether it can (Main is
@@ -47,6 +48,9 @@ struct ViewerToolPicker: View {
                 .accessibilityLabel("New Path")
                 .accessibilityValue(state.pen.mode.name)
                 PenColorWell(hex: $penColor)
+            }
+            if state.tool == .brush {
+                BrushSizeControl()
             }
             if state.tool == .tape, let tape {
                 TapeScrubberView(playback: tape.playback, isAvailable: tape.isAvailable)
@@ -96,5 +100,41 @@ private struct PenColorWell: View {
         .help("The color paths are drawn in over the picture")
         .accessibilityLabel("Path Color")
         .accessibilityValue(color.name)
+    }
+}
+
+/// The Subject Mask brush's size (`SubjectBrush`): a slider that moves
+/// evenly through small sizes and large, and the size in pixels. [ and ]
+/// change it too, from the viewer.
+private struct BrushSizeControl: View {
+    @AppStorage(Preferences.subjectBrushSize) private var stored = SubjectBrush.defaultSize
+
+    private var size: Double { SubjectBrush.held(stored) }
+
+    var body: some View {
+        HStack(spacing: Design.Space.close) {
+            Slider(
+                value: Binding(get: { log(size) }, set: { stored = SubjectBrush.held(exp($0)) }),
+                in: log(SubjectBrush.sizes.lowerBound)...log(SubjectBrush.sizes.upperBound)
+            )
+            .controlSize(.small)
+            .frame(width: 90)
+            .accessibilityLabel("Brush Size")
+            .accessibilityValue("\(Int(size)) pixels")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: stored = SubjectBrush.larger(than: size)
+                case .decrement: stored = SubjectBrush.smaller(than: size)
+                @unknown default: break
+                }
+            }
+            Text("\(Int(size)) px")
+                .font(Design.Typeface.micro)
+                .monospacedDigit()
+                .foregroundStyle(Design.textSecondary)
+                .frame(minWidth: 40, alignment: .leading)
+                .accessibilityHidden(true)
+        }
+        .help("The brush's size, in the frame's pixels: [ and ] change it while the viewer is active")
     }
 }

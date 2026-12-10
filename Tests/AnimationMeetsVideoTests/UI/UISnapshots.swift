@@ -1299,6 +1299,25 @@ struct UISnapshots {
         )
     }
 
+    /// The Brush picked in the viewer's rail, its size beside the tools.
+    @Test func subjectBrushRail() throws {
+        let state = ViewerCanvasState()
+        state.pick(.brush)
+        let kept = UserDefaults.standard.object(forKey: Preferences.subjectBrushSize)
+        defer { UserDefaults.standard.set(kept, forKey: Preferences.subjectBrushSize) }
+        SubjectBrush.size = 40
+        try SnapshotSupport.render(
+            ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
+                .padding(.horizontal, Design.Space.rail)
+                .padding(.vertical, Design.Space.close)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .rail(.raised)
+                .background(Design.Surface.base.color)
+                .preferredColorScheme(.dark),
+            "subject-brush-rail", size: CGSize(width: 460, height: 40)
+        )
+    }
+
     /// The Tape Scrubber picked in the viewer's rail, its dial beside the
     /// tools, ready, and dimmed while a timeline other than Main is open.
     @Test func tapeScrubber() throws {
@@ -3202,7 +3221,8 @@ struct UISnapshots {
 
     /// A Subject Mask's section in the effects panel, three ways: its
     /// mattes being found, found with fixes made, and not found yet, when
-    /// the fix buttons are off.
+    /// the fix buttons are off. The brush's row: Paint in Viewer, and its
+    /// dabs at the Fix Point, off with the rest.
     @Test func subjectMaskSection() throws {
         func section(_ status: String, working: Bool, canFix: Bool, fixes: Int, here: Int) -> SubjectMaskSection {
             // The found one has frames worth a look: ten, eight listed.
@@ -3214,7 +3234,7 @@ struct UISnapshots {
             }
             return SubjectMaskSection(
                 status: status, isWorking: working, canFix: canFix, fixCount: fixes, fixesHere: here, hardFrames: hard,
-                onFix: { _ in }, onRemoveFixesHere: {}, onRemoveAllFixes: {}
+                onFix: { _ in }, onBrush: {}, onRemoveFixesHere: {}, onRemoveAllFixes: {}
             )
         }
         let view = VStack(alignment: .leading, spacing: 12) {
@@ -3229,6 +3249,6 @@ struct UISnapshots {
         .padding(.vertical, 8)
         .background(Design.Surface.base.color)
         .preferredColorScheme(.dark)
-        try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 340))
+        try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 420))
     }
 }

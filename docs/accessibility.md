@@ -80,7 +80,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ↑ / ↓ | Go to the previous or next edit (any clip's start or end, or the end of the timeline) |
 | Home / End | Go to the start or the end |
 | C | Loop playback over the loop region, on or off; with no region, make one over the selected clips, else the whole timeline (also Timeline > Loop Playback) |
-| [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Timeline > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too |
+| [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Timeline > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too. With the Subject Mask brush picked and the viewer the active panel, they make the brush smaller or larger instead (`SubjectBrushOverlay.takesSizeKeys`); with any other panel active they stay the loop's |
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
@@ -232,11 +232,19 @@ control with the keyboard keeps Space to press it.
   VoiceOver's ⌘-click. The pen itself is a group named "Pen" with End
   Path, Cancel Path, Add Point and Pick All Points.
 - **A Subject Mask's Fix Point** is an adjustable element like any
-  point, with actions Remove Area, Add Area and (macOS 27) Add Object
-  at Fix Point: the keys' way to a click on its footage. The effect's
-  section in the panel has the same as buttons, and its hard frames as
-  buttons named "Go to" and the frame's timecode, with whether it was
-  repaired or is unsure (see [subject-mask.md](subject-mask.md#click-to-fix)).
+  point, with actions Remove Area, Add Area, (macOS 27) Add Object, and
+  Brush Out and Brush In at Fix Point: the keys' way to a click on its
+  footage, and to the brush, as a dab its size there. The effect's
+  section in the panel has the same as buttons, Paint in Viewer, and
+  its hard frames as buttons named "Go to" and the frame's timecode,
+  with whether it was repaired or is unsure (see
+  [subject-mask.md](subject-mask.md#click-to-fix)).
+- **The brush** is an element named "Subject Mask Brush" over the
+  picture, adjustable for its size (as [ and ]), with actions Brush Out
+  and Brush In at Fix Point; the size slider beside the tools in the
+  rail is labelled "Brush Size". With the arrow tool the arrow keys
+  move the Fix Point, so a stroke's dabs can be laid from the keys
+  (see [subject-mask.md](subject-mask.md#the-brush)).
 - **The chip** saying a Path or Path Mask waits for its path is read
   once as it appears; a refusal ("Select a clip to mask.") is read too.
 - **The tool picker** in the viewer's rail is labelled "Viewer Tool"
