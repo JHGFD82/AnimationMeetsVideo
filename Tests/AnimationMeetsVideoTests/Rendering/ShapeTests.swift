@@ -281,11 +281,54 @@ extension DrawingFixture {
         #expect(try await level(composed, x: 24) < 10)
     }
 
-    @Test func aStrokeWithNoShapesAboveItSaysSo() throws {
-        let stroke = Effect(kind: .stroke)
-        #expect(!EditingProject.strokeHasShapes([stroke], at: 0))
-        #expect(EditingProject.strokeHasShapes([Effect(kind: .star), stroke], at: 1))
-        #expect(!EditingProject.strokeHasShapes([Effect(kind: .star), Effect(kind: .blending), stroke], at: 2))
+    /// With no shapes above it, a Stroke follows the edge a mask cut: a
+    /// white clip cut by a Path Mask to 44 to 84 across, then stroked 4
+    /// wide in gray.
+    @Test(arguments: [StrokeEdge.outside, .inside, .center])
+    func aStrokeWithNoShapesAboveItStrokesWhatAMaskLeft(edge: StrokeEdge) async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let clip = try await fixture.addClip(luma: 255)
+        var mask = Effect(kind: .pathMask)
+        mask.changeControl(.path) {
+            $0.setPath(FreePath(vertices: [
+                .init(CGPoint(x: -20, y: -20)), .init(CGPoint(x: 20, y: -20)),
+                .init(CGPoint(x: 20, y: 20)), .init(CGPoint(x: -20, y: 20)),
+            ], closed: true), at: .zero)
+        }
+        var stroke = Effect(kind: .stroke)
+        stroke.changeControl(.stroke) { $0.number = AnimatedValue(ComponentValue(values: [0.5, 0.5, 0.5, 1])) }
+        stroke.changeControl(.strokeWidth) { $0.number = AnimatedValue(ComponentValue(values: [4])) }
+        stroke.changeControl(.strokeEdge) { $0.choice = edge.rawValue }
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [mask, stroke] }
+        let timeline = try #require(fixture.project.timelines.first)
+        let layer = try #require(timeline.layers.first { $0.id == clip.layerID })
+        let placed = try #require(layer.clips.first { $0.id == clip.clipID })
+        #expect(fixture.project.note(forEffectAt: 1, in: placed, on: layer, of: timeline) == nil)
+
+        let composed = try await fixture.build()
+        func isGray(_ x: Double) async throws -> Bool {
+            let level = try await level(composed, x: x)
+            return level > 90 && level < 170
+        }
+        // The middle stays white, and well outside stays clear.
+        #expect(try await level(composed, x: 64) > 240)
+        #expect(try await level(composed, x: 30) < 10)
+        switch edge {
+        case .outside:
+            #expect(try await isGray(42))
+            #expect(try await level(composed, x: 38) < 10)
+            #expect(try await level(composed, x: 46) > 240)
+        case .inside:
+            #expect(try await isGray(45))
+            #expect(try await level(composed, x: 42) < 10)
+            #expect(try await level(composed, x: 50) > 240)
+        case .center:
+            #expect(try await isGray(43))
+            #expect(try await isGray(45))
+            #expect(try await level(composed, x: 40) < 10)
+            #expect(try await level(composed, x: 48) > 240)
+        }
     }
 
     @Test func aStarIsNotchedBetweenItsPoints() async throws {

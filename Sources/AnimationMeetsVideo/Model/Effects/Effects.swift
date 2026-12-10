@@ -49,7 +49,8 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
     /// Text and the shapes, which make graphic clips of their own (the
     /// browser's Generators tab), and what works on them in such a clip's
     /// stack: Stroke, Text Animator and Text Behavior, the only ones the
-    /// library lists.
+    /// library lists. Stroke works on any clip: with no shapes to follow
+    /// it strokes the edge of the picture's alpha (`AlphaStroke`).
     case shapes
     case mattes
     /// Corrects color: levels, curves-like tone, black and white.

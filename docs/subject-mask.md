@@ -176,6 +176,9 @@ again without ink (the stretch's name says so, as for fixes). Mattes
 are kept per file, so if any Subject Mask on a file has it off, the
 file is made without it, rather than two masks making it in turn.
 
+A Stroke below it outlines the subject it cuts out
+([graphic-layers.md](graphic-layers.md#strokes)).
+
 Its place in the stack counts: the matte is moved by the
 moves above it, as the footage is, and on an adjustment clip by the
 followed clip's own moves too.
