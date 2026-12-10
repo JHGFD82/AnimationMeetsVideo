@@ -165,6 +165,23 @@ struct FootageProcessingTests {
         #expect(pipeline.swapsApplied >= 2)
     }
 
+    /// The notice covers the clip the viewer shows: where the pointer
+    /// skims while it does, not only at the playhead. Skimming over a clip
+    /// just placed, with the playhead parked on another, showed other
+    /// clips' frames and no notice.
+    @Test func theNoticeFollowsASkim() {
+        let waiting = ProcessingSpan(
+            clipID: UUID(), range: CMTimeRange(start: seconds(25), end: seconds(265)), name: "Movie", poster: nil
+        )
+        // Parked on another clip: nothing.
+        #expect(ProcessingNotice.span(in: [waiting], playhead: seconds(4), skim: nil) == nil)
+        // Skimming over the clip waiting: it.
+        #expect(ProcessingNotice.span(in: [waiting], playhead: seconds(4), skim: seconds(30)) == waiting)
+        // Skimming elsewhere, with the playhead on it: what is shown is elsewhere.
+        #expect(ProcessingNotice.span(in: [waiting], playhead: seconds(30), skim: seconds(4)) == nil)
+        #expect(ProcessingNotice.span(in: [waiting], playhead: seconds(30), skim: nil) == waiting)
+    }
+
     @Test func aNestedTimelineWaitsWhileAnythingInItDoes() throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
