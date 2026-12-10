@@ -766,11 +766,12 @@ struct ViewerHandlesOverlay: View {
     }
 
     private func dragEnded() {
-        // A click on a Subject Mask's footage fixes it: Option adds the
-        // area, Shift the object, plain removes the area.
+        // A click on a Subject Mask's footage fixes it, as the brush
+        // paints: plain adds the area, Option removes it, Shift adds the
+        // object.
         if !book.didDrag, book.handle == SubjectFixHandles.area, let set = book.set as? SubjectFixHandles, let context = book.shown {
             let flags = NSEvent.modifierFlags
-            let kind: SubjectEdit.Kind = flags.contains(.shift) ? .object : flags.contains(.option) ? .add : .remove
+            let kind = SubjectFixHandles.clickKind(shift: flags.contains(.shift), option: flags.contains(.option))
             if let edit = set.click(at: mapping.toFrame(book.startView), kind: kind, context) {
                 let edited = edit.applied(to: context.clip)
                 source.project.wrappedValue.editClip(context.clip.id, in: source.timelineID) { $0 = edited }

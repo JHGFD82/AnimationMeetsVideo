@@ -29,4 +29,25 @@ enum SubjectBrush {
     static func smaller(than size: Double) -> Double {
         held(min(size - 1, size / 1.25))
     }
+
+    /// What a stroke does to the mask: adds what it covers to the subject,
+    /// or takes it away into the background. Add is the default; Option
+    /// held as a stroke starts gives the other.
+    enum Mode: String, CaseIterable, Identifiable, Sendable {
+        case add, remove
+
+        var id: Self { self }
+
+        /// The other way, as Option turns it.
+        var flipped: Mode { self == .add ? .remove : .add }
+
+        /// The fix a stroke in this mode makes.
+        var kind: SubjectEdit.Kind { self == .add ? .brushIn : .brushOut }
+
+        var name: String { self == .add ? "Add to Mask" : "Remove from Mask" }
+
+        /// The circle with a plus or a minus, as the viewer's rail and the
+        /// brush's pointer show it.
+        var systemImage: String { self == .add ? "plus.circle" : "minus.circle" }
+    }
 }

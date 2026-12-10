@@ -61,7 +61,7 @@ never holds more than one picture.
 
 For footage without outlines, Snap to Ink off (below) takes the ink
 away: the watershed is over steps in brightness alone, and no outline
-goes with the subject, nor with an Option-click's area.
+goes with the subject, nor with a click's added area.
 
 Where the colors can't tell the two apart (a dark room at night), no frame
 is trusted, and each keeps Vision's mask, snapped (`unsure`). Lengths are
@@ -234,8 +234,10 @@ movie.
 ## Click to fix
 
 With a Subject Mask selected in the effects panel and Show Handles on,
-a click in the viewer makes the flat area under it the background; an
-Option-click makes it, and its outline, the subject; a Shift-click
+a click in the viewer makes the flat area under it, and its outline,
+the subject; an Option-click makes it the background, as the brush adds
+unless Option turns it (`SubjectFixHandles.clickKind`; until the brush's
+change a plain click removed and Option added); a Shift-click
 (macOS 27) makes the whole thing under it the subject, as macOS's click
 to segment finds it (`SubjectDetector.object`). A flat area is the
 pixels joined to the one clicked without crossing an outline or a
@@ -264,10 +266,15 @@ the whole scene is made again in the background with it.
 
 The keys and VoiceOver fix at the effect's **Fix Point**, a point
 control with a handle: the arrows move it, and a click moves it to
-where it was. VoiceOver's actions on it are Remove Area, Add Area and
-Add Object at Fix Point; the effect's section in the panel has them as
-buttons, says how far its mattes are made at the playhead, counts its
-fixes, and takes them away (Remove Fixes Here, Remove All).
+where it was. VoiceOver's actions on it are Remove Area, Add Area,
+Add Object, Add to Mask and Remove from Mask at Fix Point (the last two
+a dab of the brush's size). The effect's section in the panel says how
+far its mattes are made at the playhead and holds three controls, cut
+down from eight buttons that didn't say which way the brush went:
+**Paint in Viewer**, which picks the brush; **Fix at Fix Point**, a menu
+of those same fixes, each naming the click that does it in the viewer;
+and, once there are fixes, a menu that counts them ("3 Fixes") and takes
+them away (Remove Fixes Here, Remove All Fixes).
 
 Since mattes are kept per file, not per project, two projects fixing
 the same footage differently make its scenes again in turn.
@@ -278,12 +285,30 @@ What a click can't reach (a flat area that runs on into the
 background, a part Vision and the colors both miss), the brush paints.
 The viewer's rail has it beside the pen; the effect's section has Paint
 in Viewer, which picks it with the effect selected. With a clip's
-Subject Mask selected in the effects panel, a stroke over the picture
-makes what it covers the background; with Option held as it starts,
-the subject. A circle the brush's size follows the pointer, and the
-stroke shows as it is painted, red going out and green coming in.
-On an adjustment clip a stroke, as a click, is a fix to the footage
-its Follows picks.
+Subject Mask selected in the effects panel, **a stroke over the picture
+adds what it covers to the mask**: it makes it the subject. Beside the
+brush in the rail under the viewer are **⊕ and ⊖** (`plus.circle`,
+`minus.circle`): ⊕, picked to begin with, adds; ⊖ makes strokes take
+what they cover away into the background. **Option held as a stroke
+starts turns it the other way**, whichever is picked, and the lit
+circle in the rail swaps while Option is held, so it always shows what
+a stroke started now would do (`ViewerCanvasState.brushPaints`). The
+choice lasts for the session; each launch starts on ⊕. A circle the
+brush's size follows the pointer with a plus or a minus at its middle,
+and the stroke shows as it is painted, green adding and red removing,
+as Matte Over Picture tints red what is cut. On an adjustment clip a
+stroke, as a click, is a fix to the footage its Follows picks.
+
+**The brush paints only where the matte shows**: with the effect's View
+on Matte or Matte Over Picture. On Result what a stroke changes can't
+be seen, so no circle follows the pointer and a press paints nothing;
+a chip over the picture says the matte is hidden and offers **Show
+Matte Over Picture**, which sets the View (an edit, undone like any).
+Since the View renders and exports as shown, it isn't changed without
+that click: set it back to Result when done.
+
+Click to fix with the arrow goes the same way: a click adds, an
+Option-click removes. ⊕ and ⊖ are the brush's alone.
 
 Each stroke is a fix (`SubjectFix`, kind `brushOut` or `brushIn`) to the
 frame of the footage shown, saved with the others: its points as
@@ -318,7 +343,9 @@ viewer is the active panel: they claim the keys from the panels'
 monitors then (`KeyClaim`). With the timeline, or any other panel,
 active they move the loop region's ends as always. The rail's slider
 sets it too, as does VoiceOver's adjusting of the brush. From the keys,
-Brush Out and Brush In at the Fix Point lay a dab of its size there.
+Add to Mask and Remove from Mask at the Fix Point lay a dab of its size
+there (in the section's Fix at Fix Point menu as Add a Brush Dab and
+Remove a Brush Dab).
 
 ## Hard frames
 
@@ -341,7 +368,8 @@ made the path adds nothing, as the effect cuts nothing.
 `SubjectMaskerTests` draws its own shots and stands in for Vision;
 `SubjectSteadyingTests` steadies drawn mattes, and `SubjectPlateTests`
 learns a drawn set. `SubjectBrushTests` checks what a stroke covers and
-settles, and the size keys; `SubjectBrushKeyTests` (`UI_EVENTS=1`)
+settles, the size keys, and the brush adding unless ⊖ or Option turns
+it; `SubjectBrushKeyTests` (`UI_EVENTS=1`)
 presses [ and ] with the viewer active and with the timeline.
 `SubjectMaskEffectTests` cuts with mattes written straight to the
 store, and adds a path; `SubjectMaskMakerTests` checks what is wanted, and makes a real

@@ -9,6 +9,15 @@ import Testing
 /// maker does with them.
 @MainActor
 @Suite struct SubjectFixTests {
+    /// A click adds, as the brush does; Option removes; Shift adds the
+    /// object, whatever else is held.
+    @Test func aClickAddsUnlessOptionIsHeld() {
+        #expect(SubjectFixHandles.clickKind(shift: false, option: false) == .add)
+        #expect(SubjectFixHandles.clickKind(shift: false, option: true) == .remove)
+        #expect(SubjectFixHandles.clickKind(shift: true, option: false) == .object)
+        #expect(SubjectFixHandles.clickKind(shift: true, option: true) == .object)
+    }
+
     private func store() -> SubjectMaskStore {
         SubjectMaskStore(root: FileManager.default.temporaryDirectory.appending(path: "amv-subject-fix-\(UUID().uuidString)"))
     }

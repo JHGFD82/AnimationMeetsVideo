@@ -2,9 +2,10 @@ import CoreMedia
 import SwiftUI
 
 /// Under a Subject Mask's controls (docs/subject-mask.md): how far its
-/// mattes are made where the playhead is, the fixes at its Fix Point as
-/// buttons (the keys' way to what a click or the brush in the viewer
-/// does), the brush, and its fixes, which can be taken away.
+/// mattes are made where the playhead is, Paint in Viewer, which picks the
+/// brush, the fixes at its Fix Point in one menu (the keys' way to what a
+/// click or the brush in the viewer does), and its fixes counted in a menu
+/// that takes them away.
 struct SubjectMaskSection: View {
     /// What it says of the mattes at the playhead.
     let status: String
@@ -45,8 +46,8 @@ struct SubjectMaskSection: View {
     }
 
     private var kinds: [SubjectEdit.Kind] {
-        if #available(macOS 27, *) { return [.remove, .add, .object] }
-        return [.remove, .add]
+        if #available(macOS 27, *) { return [.add, .remove, .object] }
+        return [.add, .remove]
     }
 
     var body: some View {
@@ -64,33 +65,30 @@ struct SubjectMaskSection: View {
             .foregroundStyle(Design.textTertiary)
             .accessibilityElement(children: .combine)
             HStack(spacing: 6) {
-                ForEach(kinds, id: \.self) { kind in
-                    Button(SubjectFixHandles.name(of: kind)) { onFix(kind) }
-                        .help(Self.help(kind))
-                }
-            }
-            .disabled(!canFix)
-            HStack(spacing: 6) {
                 if let onBrush {
                     Button("Paint in Viewer", action: onBrush)
-                        .help("Pick the viewer's brush, to paint roughly over what is wrong: the drawing's lines set the edges")
+                        .help("Pick the viewer's brush, to paint roughly over what is wrong: the drawing's lines set the edges. It adds to the mask; Option or ⊖ under the viewer removes.")
                 }
-                ForEach([SubjectEdit.Kind.brushOut, .brushIn], id: \.self) { kind in
-                    Button(SubjectFixHandles.name(of: kind)) { onFix(kind) }
-                        .help(Self.help(kind))
-                        .disabled(!canFix)
+                Menu("Fix at Fix Point") {
+                    ForEach(kinds, id: \.self) { kind in
+                        Button(Self.title(kind)) { onFix(kind) }
+                    }
+                    Divider()
+                    ForEach([SubjectEdit.Kind.brushIn, .brushOut], id: \.self) { kind in
+                        Button(Self.title(kind)) { onFix(kind) }
+                    }
                 }
-            }
-            if fixCount > 0 {
-                HStack(spacing: 6) {
-                    Text(fixCount == 1 ? "1 fix" : "\(fixCount) fixes")
-                        .font(Design.Typeface.micro)
-                        .foregroundStyle(Design.textTertiary)
-                    Button("Remove Fixes Here", action: onRemoveFixesHere)
-                        .disabled(fixesHere == 0)
-                        .help("Take away the fixes to the frame at the playhead")
-                    Button("Remove All", action: onRemoveAllFixes)
-                        .help("Take away every fix of this Subject Mask")
+                .fixedSize()
+                .disabled(!canFix)
+                .help("Fix the matte at the effect's Fix Point, as a click or the brush in the viewer does there: the keys' way to them")
+                if fixCount > 0 {
+                    Menu(fixCount == 1 ? "1 Fix" : "\(fixCount) Fixes") {
+                        Button("Remove Fixes Here", action: onRemoveFixesHere)
+                            .disabled(fixesHere == 0)
+                        Button("Remove All Fixes", action: onRemoveAllFixes)
+                    }
+                    .fixedSize()
+                    .help("This Subject Mask's fixes, \(fixesHere) of them on the frame at the playhead: take those or all of them away")
                 }
             }
             if !hardFrames.isEmpty {
@@ -138,13 +136,15 @@ struct SubjectMaskSection: View {
         }
     }
 
-    private static func help(_ kind: SubjectEdit.Kind) -> String {
+    /// A fix's item in the Fix at Fix Point menu, saying what the viewer's
+    /// own way to it is.
+    static func title(_ kind: SubjectEdit.Kind) -> String {
         switch kind {
-        case .remove: "Make the flat area at the Fix Point the background, on every frame of this drawing (a click in the viewer does it where clicked)"
-        case .add: "Make the flat area at the Fix Point, and its outline, the subject (Option-click in the viewer)"
-        case .object: "Make the whole thing at the Fix Point the subject, as macOS finds it (Shift-click in the viewer)"
-        case .brushOut: "Make a dab the brush's size at the Fix Point the background, on every frame of this drawing (the brush in the viewer paints it)"
-        case .brushIn: "Make a dab the brush's size at the Fix Point the subject (Option with the brush in the viewer)"
+        case .add: "Add Area (Click)"
+        case .remove: "Remove Area (Option-Click)"
+        case .object: "Add Object (Shift-Click)"
+        case .brushIn: "Add a Brush Dab"
+        case .brushOut: "Remove a Brush Dab"
         }
     }
 }

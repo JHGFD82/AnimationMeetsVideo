@@ -22,6 +22,19 @@ final class ViewerCanvasState {
     /// A stroke of the brush is under way, which a pinch or a scroll
     /// leaves alone too.
     var isBrushPressed = false
+    /// What the brush's strokes do, picked with the ⊕ and ⊖ under the
+    /// viewer: add to the subject unless told otherwise.
+    var brushMode = SubjectBrush.Mode.add
+    /// Option is held in the viewer's window, which turns the brush the
+    /// other way for as long as it is (`brushPaints`).
+    var isBrushFlipped = false
+    /// Space is held over the picture: the canvas is a hand, which drags
+    /// the picture in the well, whatever the tool (`ViewerCanvas`).
+    var isHandHeld = false
+
+    /// What a stroke started now does: the mode picked, the other way
+    /// while Option is held.
+    var brushPaints: SubjectBrush.Mode { isBrushFlipped ? brushMode.flipped : brushMode }
     /// A drawn path's clip, selected in the timeline: the one place the
     /// viewer changes the selection, to what it has just made. Set by the
     /// surface that owns the selection while it is shown.

@@ -3,9 +3,11 @@ import CoreMedia
 import Foundation
 
 /// Click to fix a Subject Mask (docs/subject-mask.md): with the effect
-/// selected, a click in the viewer makes the flat area under it the
-/// background, an Option-click the subject, and a Shift-click the whole
-/// thing under it, as macOS's click to segment finds it. Its Fix Point
+/// selected, a click in the viewer makes the flat area under it, and its
+/// outline, the subject, an Option-click the background, and a
+/// Shift-click the whole thing under it the subject, as macOS's click to
+/// segment finds it: adding unless Option says otherwise, as the brush
+/// does. Its Fix Point
 /// (`PointControlHandles`) is where the same is done from the keys and
 /// VoiceOver.
 struct SubjectFixHandles: ViewerHandleSet {
@@ -35,6 +37,12 @@ struct SubjectFixHandles: ViewerHandleSet {
     func reset(_ handle: HandleID, _ context: HandleContext) -> HandleEdit? { nil }
     func refusal(for handle: HandleID, _ context: HandleContext) -> HandleRefusal? { nil }
 
+    /// What a click with these keys does: adds the area, as the brush
+    /// adds; with Option removes it; with Shift adds the object.
+    static func clickKind(shift: Bool, option: Bool) -> SubjectEdit.Kind {
+        shift ? .object : option ? .remove : .add
+    }
+
     /// A click at `point`, in the frame's pixels: the fix, with the Fix
     /// Point moved there to show where. Nil where there is no footage, or
     /// its matte isn't made yet.
@@ -49,9 +57,9 @@ struct SubjectFixHandles: ViewerHandleSet {
     /// What VoiceOver offers on the Fix Point: the fixes, at it; the
     /// brush's as a dab of its size there.
     func actions(_ context: HandleContext) -> [HandleAction] {
-        var kinds: [SubjectEdit.Kind] = [.remove, .add]
+        var kinds: [SubjectEdit.Kind] = [.add, .remove]
         if #available(macOS 27, *) { kinds.append(.object) }
-        kinds += [.brushOut, .brushIn]
+        kinds += [.brushIn, .brushOut]
         return kinds.map { kind in
             HandleAction(name: "\(Self.name(of: kind)) at Fix Point") { context in fixAtFixPoint(kind: kind, context) }
         }
@@ -70,8 +78,8 @@ struct SubjectFixHandles: ViewerHandleSet {
         case .remove: "Remove Area"
         case .add: "Add Area"
         case .object: "Add Object"
-        case .brushOut: "Brush Out"
-        case .brushIn: "Brush In"
+        case .brushOut: "Remove from Mask"
+        case .brushIn: "Add to Mask"
         }
     }
 

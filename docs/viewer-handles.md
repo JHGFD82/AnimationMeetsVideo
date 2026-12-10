@@ -195,8 +195,9 @@ scroll during a drag is ignored.
   dimmed when the control its drag writes is driven, and a press on it
   gives the same notice the panel's field does
   (`ProjectState.Refusal.drivenKeyframes`).
-- Starting playback mid-drag (Space) ends the drag as letting go would,
-  and the handles go.
+- Starting playback mid-drag (Space, which plays during a drag rather
+  than being the hand) ends the drag as letting go would, and the
+  handles go.
 
 ### The loupe
 
@@ -444,6 +445,43 @@ They act on the viewer in the window that has the keys.
   the zoom is the timeline picture's.
 - Handles, their zones and the readout keep their size in points at any
   zoom, so zooming in makes a small clip's handles easier to tell apart.
+
+### Space
+
+Built. **Space plays or pauses from anywhere in the editor's window**:
+the browser, the timeline, the inspector or the viewer, whichever has
+the keys. `ViewerCanvas` takes it for its window (`ViewerSpaceKey`, a
+local monitor, so it is heard before any focused view's own use of it,
+as a list's), given `onPlay` by `ViewerPanel`, which plays the skimmed
+clip while one is skimmed, else the timeline. It is left alone:
+
+- while text is typed (a field, the script editor): Space is a space;
+- while a button or segmented control reached with Tab has the keys,
+  which Space presses (`isForFocusedControl`, as every panel's key
+  monitor does);
+- while a view has claimed Space (`KeyClaim`; the Scene Splitter does
+  while open), and behind a draft card or a sheet;
+- with Command, Control or Option held;
+- during a press of the pen, which moves the point being placed with it
+  ([pen-tool.md](pen-tool.md)).
+
+**Held with the pointer over the picture, Space is the hand**, whatever
+the tool (arrow, pen or brush): the pointer is an open hand, and a drag
+moves the picture in the well as a two-finger scroll does (a closed
+hand). It is the hand only while the timeline's picture is paused there
+and no drag is under way; playing, Space pauses at once, and during a
+handle's drag it plays, which ends the drag. Over the picture Space
+plays as it comes up rather than as it goes down, and only for a tap:
+let go within 0.3 s (`ViewerSpaceKey.tapTime`) with no drag between.
+Held longer, or dragged, it plays nothing. The pointer counts as over
+the picture by where the window says it is as Space goes down
+(`mouseLocationOutsideOfEventStream`), so no hover has to have been
+seen first. If the window stops being the key window while Space is
+down, the hand ends, without playing.
+
+The play button under the picture has no Space shortcut of its own: a
+shortcut on a button lost Space to whatever view had the keys, and
+always played, so the hand couldn't be told from it.
 
 ## The framework
 
@@ -885,6 +923,13 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   Tab and the arrows, the keys going back to the playhead after Escape;
   the pointer over each zone; the anchor's hover text; scrolling both
   ways, and the chips appearing and going.
+- `ViewerSpaceKeyTests` with `EventHarness` (`UI_EVENTS=1`): Space away
+  from the picture playing as it goes down, and once; a tap over the
+  picture playing as it comes up; held over it and dragged moving the
+  picture with the arrow, the brush and the pen, drawing and playing
+  nothing; held still past a tap playing nothing; typed in a text field,
+  a space. The harness's window reports the pointer where its last mouse
+  event was, since its events don't move the real one.
 - `HeldDragFollowTests` and `StructureKeyTests`: a Transform added
   mid-drag keeps the key, and the held frame is drawn with it.
 - `ViewerPanelTrackingTests`: the panel's body still isn't invalidated
@@ -953,9 +998,9 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
 - **Snapping** to the frame's middle and edges, and guides.
 - **Motion paths**: a keyframed Position drawn as a path with its
   keyframes as handles.
-- **A hand tool** of its own, and Space-drag to scroll the viewer with
-  the arrow (the pen's Space is a hand: [pen-tool.md](pen-tool.md)),
-  zooming with a mouse's wheel, and a menu of zoom sizes.
+- **A hand tool** of its own (Space held over the picture is the hand
+  for every tool: [Space](#space)), zooming with a mouse's wheel, and a
+  menu of zoom sizes.
 - **Crop and corner pin** handles.
 - Shape and text tools; the pen and free paths are in
   [pen-tool.md](pen-tool.md).

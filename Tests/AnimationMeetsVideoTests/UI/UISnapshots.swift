@@ -1299,23 +1299,62 @@ struct UISnapshots {
         )
     }
 
-    /// The Brush picked in the viewer's rail, its size beside the tools.
+    /// The Brush picked in the viewer's rail, with ⊕ and ⊖ and its size
+    /// beside the tools: adding, as it starts, and with Option held, when
+    /// ⊖ is lit instead.
     @Test func subjectBrushRail() throws {
-        let state = ViewerCanvasState()
-        state.pick(.brush)
+        let adding = ViewerCanvasState()
+        adding.pick(.brush)
+        let flipped = ViewerCanvasState()
+        flipped.pick(.brush)
+        flipped.isBrushFlipped = true
         let kept = UserDefaults.standard.object(forKey: Preferences.subjectBrushSize)
         defer { UserDefaults.standard.set(kept, forKey: Preferences.subjectBrushSize) }
         SubjectBrush.size = 40
-        try SnapshotSupport.render(
+        func rail(_ state: ViewerCanvasState) -> some View {
             ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
                 .padding(.horizontal, Design.Space.rail)
                 .padding(.vertical, Design.Space.close)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .rail(.raised)
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 4) { rail(adding); rail(flipped) }
                 .background(Design.Surface.base.color)
                 .preferredColorScheme(.dark),
-            "subject-brush-rail", size: CGSize(width: 460, height: 40)
+            "subject-brush-rail", size: CGSize(width: 520, height: 84)
         )
+    }
+
+    /// The brush over a Subject Mask whose View shows the Result, where
+    /// what it paints can't be seen: no circle, and the chip offering to
+    /// show the matte instead.
+    @Test func subjectBrushOnResult() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: timelineID)
+        let shape = try #require(added)
+        let mask = Effect(kind: .subjectMask)
+        project.editClip(shape.clipID, in: timelineID) { $0.effects.append(mask) }
+        let frameSize = try #require(project.timeline(id: timelineID)).frameSize
+        let selection = TimelineSelection(timelineID: timelineID, layerID: shape.layerID, timelineClipID: shape.clipID)
+        let effects = EffectsPanelState()
+        effects.select(effect: mask.id)
+        let state = ViewerCanvasState()
+        state.pick(.brush)
+        let view = ZStack {
+            Design.Surface.well.color
+            ViewerCanvas(
+                framing: ViewerFraming(), frameSize: frameSize, playback: PlaybackModel(),
+                handles: ViewerHandlesSource(
+                    project: .constant(project), timelineID: timelineID, selection: selection,
+                    effectsState: effects, playhead: PlayheadState(), state: state
+                )
+            )
+        }
+        .environment(ProjectState(project))
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "subject-brush-on-result", size: CGSize(width: 640, height: 360))
     }
 
     /// The Tape Scrubber picked in the viewer's rail, its dial beside the
@@ -3241,8 +3280,8 @@ struct UISnapshots {
 
     /// A Subject Mask's section in the effects panel, three ways: its
     /// mattes being found, found with fixes made, and not found yet, when
-    /// the fix buttons are off. The brush's row: Paint in Viewer, and its
-    /// dabs at the Fix Point, off with the rest.
+    /// the Fix at Fix Point menu is off. One row: Paint in Viewer, the menu
+    /// of fixes at the Fix Point, and the fixes counted in a menu.
     @Test func subjectMaskSection() throws {
         func section(_ status: String, working: Bool, canFix: Bool, fixes: Int, here: Int) -> SubjectMaskSection {
             // The found one has frames worth a look: ten, eight listed.
@@ -3260,7 +3299,7 @@ struct UISnapshots {
         let view = VStack(alignment: .leading, spacing: 12) {
             section("Finding the subject in E12.mkv: 40%. Nothing is cut here until it is found.", working: true, canFix: false, fixes: 0, here: 0)
             section(
-                "Found for this frame. With Show Handles on, click in the viewer to make an area the background; Option-click to add one.",
+                "Found for this frame. With Show Handles on, click in the viewer to add an area to the subject; Option-click to remove one.",
                 working: false, canFix: true, fixes: 3, here: 1
             )
             section("Not found for this frame yet. Nothing is cut here until it is.", working: false, canFix: false, fixes: 0, here: 0)
