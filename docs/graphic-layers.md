@@ -218,8 +218,10 @@ anything with an outline can be stroked, however often:
   So a rectangle with a fill and a stroke, followed by a Stroke, has a
   stroke around its stroke; another Stroke goes around that one. Text
   (step 3) has the same outlines, so an outside stroke on text is one
-  Stroke effect. A mask, Matte, key or Blending step changes what the
-  shapes cover, so their outlines end there.
+  Stroke effect. A mask, Matte, key or Blending step, or a look that
+  reads beside each pixel, changes what the shapes cover, so their
+  outlines end there (`EffectKind.endsShapeOutlines`): a Stroke after a
+  Chroma Key on a shape follows what the key left, not the shape.
 - **With no shapes to follow** (on footage, or after one of those steps)
   the Stroke effect strokes the edge of what the picture covers: its
   alpha, as a Subject Mask, Path Mask, Matte or key cut it, or the
@@ -228,6 +230,12 @@ anything with an outline can be stroked, however often:
   Edge says, after Offset grows or shrinks it; so its corners are round
   whatever the Join, and Cap and Dash do nothing. A gradient lies over
   the frame. On opaque footage with no cut, the edge is the frame's.
+  The stroke is as opaque as the edge it is on: each pixel's alpha and
+  the rings grown and shrunk from it are taken as nested shares of the
+  pixel, and the stroke covers the share between its rings, over the
+  picture where they overlap and beside it where they don't. Round an
+  edge at half opacity the stroke is at half; across a feathered edge
+  it is the hard stroke feathered as the edge is, so it ramps with it.
 
 - **Free paths** (built). A Path effect: a closed flag and a list of
   vertices, each a point with an in and an out tangent, in pixels from

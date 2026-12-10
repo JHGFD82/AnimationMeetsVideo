@@ -1026,11 +1026,11 @@ struct Drawing {
                 let frame = CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
                 if look.kind.readsBesidePixels {
                     settleOpacity()
-                    drawShapes()
-                    edges = []
-                } else {
-                    drawShapes()
                 }
+                drawShapes()
+                // A key changes what the shapes cover: a Stroke below
+                // follows the alpha it leaves.
+                if look.kind.endsShapeOutlines { edges = [] }
                 // A package's other pictures: its input, and the picture
                 // before the step Against names. One not set is transparent;
                 // one set but not to be had (a missing file, a step not above

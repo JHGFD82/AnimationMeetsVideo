@@ -217,6 +217,11 @@ struct EffectKind: RawRepresentable, Hashable, Identifiable, Sendable {
     /// settled first, and a Stroke below it has no outline to follow.
     var readsBesidePixels: Bool { definition.readsBesidePixels }
 
+    /// Whether, as a look, it changes what the shapes above it cover, so
+    /// a Stroke below follows the picture's alpha, not their outlines:
+    /// keys and masks, and whatever reads beside each pixel.
+    var endsShapeOutlines: Bool { readsBesidePixels || category == .keying }
+
     /// Whether it replaces the picture with one it makes, rather than
     /// changing the one that reaches it.
     var generates: Bool { definition.generates }
