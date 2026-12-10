@@ -33,7 +33,14 @@ never holds more than one picture.
    frames. A trusted frame keeps Vision's mask but for its edge, 8 pixels
    each way, which colors and ink settle, and gaps surely of the
    background's color (between hair and arm), which are opened. Any other
-   frame is masked by color alone (`repaired`).
+   frame is masked by color alone (`repaired`), but kept to what Vision
+   found in it, if anything (`SubjectMasker.anchored`): the colors alone
+   took in dark furniture beside dark hair, and cut eye whites and the
+   inside of a mouth, which the palette hadn't seen, out of a face turned
+   to the camera. So what they add beyond Vision's matte stays only where
+   it joins it along 30 pixels of edge or more, as the rest of a subject
+   Vision cut short does, not by a thread; and holes they open inside it
+   are filled, unless surely of the background's color.
 4. **Snap** (`InkSnap`). What is still unknown is a watershed from both
    sides over ink and steps in brightness. The outline goes with the
    subject.
@@ -56,7 +63,10 @@ steadies the mattes as they come (`SubjectSteadying`):
   to the next. Within a drawing (`SubjectMaskMaker.Drawings`), such a
   run of frames takes the side most of them were cut on. A run going on
   from the drawing before keeps the side it had there, so a still
-  background keeps its side across new drawings. Where the picture
+  background keeps its side across new drawings, but only from a drawing
+  as sure as this one (fixed, then agreed, then repaired, then unsure):
+  carried from repaired drawings into agreed ones, the furniture the
+  colors took in stayed in for the whole shot. Where the picture
   changes (a mouth that moves while the rest holds), the run ends and
   the frame keeps the engine's own.
 - A drawing the person fixed is voted on alone, not carried over.
@@ -67,9 +77,9 @@ On that shot, pixels flipping where the picture stayed the same fell
 from 0.32 of a frame, summed over the shot, to 0.0014 (what is left is
 flecks cleared in one frame and not the next, beside parts that move);
 the steadied mattes differ from the engine's by 0.35% of a frame at the
-median. A mistake most of a run's frames make is now made steadily, not
-now and then: furniture the engine takes for the subject in most frames
-stays in, for a fix to take out. Steadying holds a drawing's mattes until
+median. A mistake most of a run's frames make is made steadily, not now
+and then, for a fix to take out; one made only in less sure drawings
+ends where a surer one starts. Steadying holds a drawing's mattes until
 its last frame is made, and takes about 0.04 s a frame
 (M4 Pro, 1080p, release).
 
@@ -218,8 +228,14 @@ it is patched before its scene is made again.
 `SubjectMaskBenchmark` runs real frames from a folder, which the footage's
 rights keep out of the repository:
 `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc -enable-testing --filter SubjectMaskBenchmark`.
-The folder's layout is in the suite's comment. It scores the engine's
-mattes before they are steadied.
+The folder's layout is in the suite's comment. It scores the mattes as
+the maker keeps them, steadied, and every shot's flicker, so a shot with
+no masks drawn for it is scored too. The shot above, turned to frames
+as the maker decodes them, scored 0.0011 before repaired frames were
+kept to Vision's matte and carried only from surer drawings, and 0.0030
+after: what was added is one change,
+at the frame Vision's matte comes to be trusted, where a drawer handle
+the repaired frames took in goes. Part of it is Vision's own there.
 
 ## Building it
 

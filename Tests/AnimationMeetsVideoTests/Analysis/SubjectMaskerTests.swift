@@ -13,6 +13,11 @@ struct SubjectMaskerTests {
         /// Columns of the box the background shows through.
         var gap: Range<Int>?
         var fill: [UInt8] = [40, 40, 200]
+        /// Columns of a small thing of the box's color, high in the
+        /// frame, which is the background's.
+        var prop: Range<Int>?
+
+        static let propRows = 15..<40
 
         static let rows = 60..<200
         static let gapRows = 100..<150
@@ -29,7 +34,8 @@ struct SubjectMaskerTests {
                 for x in 0..<width {
                     let inside = isSubject(x, y)
                     let outline = inside && !(isSubject(x - 1, y) && isSubject(x + 1, y) && isSubject(x, y - 1) && isSubject(x, y + 1))
-                    pixels += outline ? [20, 20, 20] : inside ? fill : [140, 130, 60]
+                    let isProp = prop?.contains(x) == true && Self.propRows.contains(y)
+                    pixels += outline ? [20, 20, 20] : inside || isProp ? fill : [140, 130, 60]
                     pixels.append(255)
                 }
             }
@@ -79,6 +85,50 @@ struct SubjectMaskerTests {
             let overlap = frames[index].matte.overlap(with: scenes[index].matte)
             #expect(overlap > 0.98)
         }
+    }
+
+    /// A frame Vision cut short is repaired from the colors, but only
+    /// where they reach from what Vision found: something of the
+    /// subject's color elsewhere, which Vision never takes in, stays out.
+    @Test func aRepairedFrameKeepsToWhatVisionFound() {
+        let scenes = [100, 120, 140, 160].map { Scene(box: $0..<($0 + 120), prop: 400..<425) }
+        var found = scenes.map { Optional($0.matte) }
+        // Only the left third of the box.
+        found[2] = Self.matte { x, y in x < 180 && scenes[2].isSubject(x, y) }
+        let frames = masked(scenes, found: found)
+        #expect(frames[2].outcome == .repaired)
+        let prop = (Scene.propRows.lowerBound * Self.width + 400)..<(Scene.propRows.lowerBound * Self.width + 425)
+        #expect(prop.allSatisfy { frames[2].matte.values[$0 + 5 * Self.width] == 0 })
+        #expect(frames[2].matte.overlap(with: scenes[2].matte) > 0.98)
+    }
+
+    /// What anchoring a repaired matte to Vision's keeps: areas joining
+    /// it broadly, not by a thread, and holes inside it filled unless
+    /// surely the background's.
+    @Test func anchoringKeepsWhatTouchesVisionsMatte() {
+        let width = Self.width, height = Self.height
+        let found = Self.matte { (100..<200).contains($0) && (60..<200).contains($1) }
+        let far = { (x: Int, y: Int) in (300..<340).contains(x) && (60..<100).contains(y) }
+        let beside = { (x: Int, y: Int) in (200..<230).contains(x) && (100..<140).contains(y) }
+        let hole = { (x: Int, y: Int) in (120..<140).contains(x) && (100..<120).contains(y) }
+        let gap = { (x: Int, y: Int) in (160..<180).contains(x) && (100..<120).contains(y) }
+        let edge = { (x: Int, y: Int) in x < 30 && (0..<30).contains(y) }
+        // Joined by a thread two pixels thick.
+        let threaded = { (x: Int, y: Int) in ((200..<260).contains(x) && (180..<182).contains(y)) || ((260..<290).contains(x) && (170..<195).contains(y)) }
+        let colors = Self.matte { (found.values[$1 * width + $0] > 127 || far($0, $1) || beside($0, $1) || edge($0, $1) || threaded($0, $1)) && !hole($0, $1) && !gap($0, $1) }
+        // The gap's colors are surely the background's; the hole's can't tell.
+        var likelihoods = [UInt8](repeating: 128, count: width * height)
+        for y in 0..<height { for x in 0..<width where gap(x, y) { likelihoods[y * width + x] = 0 } }
+        let picture = SubjectPicture(width: width, height: height, pixels: [UInt8](repeating: 0, count: width * height * 4))
+        let anchored = SubjectMasker.anchored(colors, to: found, likelihoods: likelihoods, picture: picture)
+        func at(_ x: Int, _ y: Int) -> Bool { anchored.values[y * width + x] > 127 }
+        #expect(!at(320, 80), "far from Vision's matte")
+        #expect(!at(10, 10), "far from it, though at the frame's edge")
+        #expect(at(215, 120), "joining it along its side")
+        #expect(!at(275, 180) && !at(230, 181), "joining it by a thread")
+        #expect(at(130, 110), "a hole the colors can't tell")
+        #expect(!at(170, 110), "a gap surely the background's")
+        #expect(at(150, 150))
     }
 
     @Test func masksNothingOnceTheSubjectHasLeft() {

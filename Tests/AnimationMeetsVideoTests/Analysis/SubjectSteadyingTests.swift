@@ -80,6 +80,18 @@ struct SubjectSteadyingTests {
         #expect(steadied[2] == without)
     }
 
+    /// A drawing repaired from colors doesn't carry what it got wrong into
+    /// one Vision is trusted in; one Vision is trusted in carries into a
+    /// repaired one.
+    @Test func onlyASureDrawingCarriesIntoTheNext() {
+        let picture = Self.picture()
+        let with = Self.matte { Self.body($0, $1) || Self.prop($0, $1) }, without = Self.matte(Self.body)
+        var steadied = Self.steady([(0, with, picture, .repaired), (1, without, picture, .agreed)])
+        #expect(steadied[1] == without)
+        steadied = Self.steady([(0, with, picture, .agreed), (1, without, picture, .repaired)])
+        #expect(steadied[1] == with)
+    }
+
     /// A drawing the person fixed is as they fixed it, not as the drawing
     /// before had it.
     @Test func aFixedDrawingIsNotCarriedOver() {
