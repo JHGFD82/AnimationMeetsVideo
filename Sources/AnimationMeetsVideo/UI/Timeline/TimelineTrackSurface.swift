@@ -233,7 +233,12 @@ struct TimelineRulerLane: View {
         let viewport = parent.viewport(width: width)
         TimelineRuler(duration: parent.timeline.duration, frameRate: parent.timeline.frameRate, viewport: viewport)
             .frame(width: viewport.width, height: parent.rulerHeight)
-            .overlay(alignment: .bottom) { RenderStatusStrip(viewport: viewport) }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 1) {
+                    CopyStatusStrip(viewport: viewport)
+                    RenderStatusStrip(viewport: viewport)
+                }
+            }
             .rubberBandStretch(model.zoomBand)
             .rubberBandScroll(model.scrollBand, length: model.trackAreaWidth)
             .clipped()

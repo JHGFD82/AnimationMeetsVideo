@@ -389,6 +389,21 @@ after that works on the copy.
   original, and is built again once the copy is made, waiting for a
   pause. Background renders wait until every wanted copy is made or has
   failed (`ViewerCopies.isSettled`), so they aren't drawn twice.
+  Scrubbing a long-GOP original is slow, and the viewer kept the last
+  frame it drew, often another clip's, on screen meanwhile. So while
+  the playhead is on a clip still waiting for its copy
+  (`ViewerCopies.unmade`, mapped to the timeline's clips by
+  `FootageProcessing`; a nested timeline's clip while anything in it
+  waits), the viewer is covered by a notice naming it and how far its
+  copy is (`ProcessingNotice`), over the clip's first frame read once
+  from the original, blurred and darkened to 40% so it can't pass for
+  the picture (black until it is read). That frame is held in memory
+  only while the clip waits and dropped once its copy is made
+  (`ProcessingPosters`). And a violet strip above
+  the render strip marks those clips on the ruler (`CopyStatusStrip`),
+  each going as its copy is made. Not while playing: the original plays
+  in order, and copying waits for the pause. A long video held back for
+  agreement isn't marked, since nothing is being copied for it.
 - **Export.** A movie export first makes every copy its timeline needs
   that is still missing (`ViewerCopies.makeAll`), at once and even
   while playing. The progress bar shows the copying, then starts again

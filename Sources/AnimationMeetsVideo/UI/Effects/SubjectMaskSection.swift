@@ -73,7 +73,7 @@ struct SubjectMaskSection: View {
             HStack(spacing: 6) {
                 if let onBrush {
                     Button("Paint in Viewer", action: onBrush)
-                        .help("Pick the viewer's brush, to paint over what is wrong")
+                        .help("Pick the viewer's brush, to paint roughly over what is wrong: the drawing's lines set the edges")
                 }
                 ForEach([SubjectEdit.Kind.brushOut, .brushIn], id: \.self) { kind in
                     Button(SubjectFixHandles.name(of: kind)) { onFix(kind) }

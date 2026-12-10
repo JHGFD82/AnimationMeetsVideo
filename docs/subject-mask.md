@@ -147,6 +147,13 @@ night, an action shot and black hair on a dark arena. Known faults:
   against a dark cabinet edge) is not taken back: the two are one area
   that ends too far out. The brush settles it.
 - With no trusted frames, narrow gaps between locks of hair stay filled.
+- A character who barely moves through the shot is learned by the
+  still-background plate as background, so where Vision misses part of
+  them (a cap's back, a shadowed neck) the colors can't add it back. A
+  still subject and a still background look the same to the plate, and
+  letting the colors past it brings the background's speckle back
+  everywhere else. The brush settles it, and since such shots hold
+  their drawings, a stroke carries to every frame of that drawing.
 - What is drawn over the characters (an impact star) is part of the mask.
 - A gap Vision fills in every frame lowers every frame's agreement with
   the colors. A few percent of the subject, as between hair and arm, is
@@ -283,11 +290,26 @@ frame of the footage shown, saved with the others: its points as
 fractions of the footage from its top left, and its radius as a
 fraction of the footage's height (`SubjectStroke`), placed through the
 clip's whole stack as a click is (`SubjectFixAiming.stroke`). Like a
-click it holds for every frame of its drawing, what it covers is
-settled exactly, with no outline found for it, and the frame is then
+click it holds for every frame of its drawing, and the frame is then
 trusted and teaches the frames round it; its frames are patched at
 once and the scene made again. Remove Fixes Here takes strokes away
 with the clicks.
+
+A stroke marks a rough area, not an exact selection: the drawing's
+lines decide its edges, so it needn't be painted exactly
+(`SubjectFixing.brushed`). Lines and changes of color cut the stroke
+into pieces of flat areas. A piece its middle, half its radius, passes
+over is meant; one only its rim reaches lies across a line from what was
+painted and is left to the engine. A meant area the stroke covers half
+or more of is taken whole, out to its lines; one that runs on well past
+the stroke, as a flat color running into the background, is taken only
+where covered, as before. Painting in takes the outline round what it
+takes; painting out takes lines inside the stroke only between meant
+pieces, so it stops at the outline of a figure its rim went over. A
+stroke whose middle crosses several things, two figures and the gap
+between them, takes them all. Fixes name the version of these rules
+(`SubjectFixing.brushRules`), so a change to them makes again, and
+renders again, only what holds strokes.
 
 The size is the stroke's width in the timeline frame's pixels, 2 to
 400, kept between launches (`SubjectBrush`). [ makes it smaller and ]

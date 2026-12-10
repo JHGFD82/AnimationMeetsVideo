@@ -59,6 +59,9 @@ struct ViewerPanel: View {
                     framing: framing, frameSize: frameSize, playback: playback, handles: handles,
                     showsOtherPicture: isSkimming || trimPreview.isActive
                 )
+                // On black over the picture while the clip at the
+                // playhead is still being copied, not its stale frame.
+                ProcessingNotice(playback: playback)
                 ViewerFramingChips(framing: framing)
                 SubjectMaskProgress()
                 if !hasContent {

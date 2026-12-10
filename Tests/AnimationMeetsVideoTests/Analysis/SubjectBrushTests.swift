@@ -34,6 +34,84 @@ struct SubjectBrushTests {
         #expect(labels[10 * 100 + 10] == InkSnap.unknown)
     }
 
+    /// A 540-square frame of flat gray with drawn figures: discs of skin
+    /// at `centers`, `radius` across, each in a black outline 2 px thick.
+    private func drawing(_ centers: [SIMD2<Double>], radius: Double = 60) -> SubjectPicture {
+        let size = 540
+        var pixels = [UInt8](repeating: 0, count: size * size * 4)
+        for y in 0..<size {
+            for x in 0..<size {
+                let p = SIMD2(Double(x) + 0.5, Double(y) + 0.5)
+                let d = centers.map { (($0 - p) * ($0 - p)).sum().squareRoot() }.min() ?? .infinity
+                // Blue, green, red.
+                let bgr: (UInt8, UInt8, UInt8) = d < radius - 2 ? (150, 180, 230) : d < radius ? (10, 10, 10) : (190, 190, 190)
+                let i = (y * size + x) * 4
+                pixels[i] = bgr.0
+                pixels[i + 1] = bgr.1
+                pixels[i + 2] = bgr.2
+                pixels[i + 3] = 255
+            }
+        }
+        return SubjectPicture(width: size, height: size, pixels: pixels)
+    }
+
+    private func label(_ kind: SubjectEdit.Kind, _ points: [SIMD2<Double>], radius: Double, on picture: SubjectPicture) -> [UInt8] {
+        let stroke = SubjectStroke(points: points.map { $0 / 540 }, radius: radius / 540)
+        let edit = SubjectEdit(x: stroke.points[0].x, y: stroke.points[0].y, kind: kind, stroke: stroke)
+        return SubjectFixing.labels([edit], picture: picture, lines: InkSnap.lines(of: picture))
+    }
+
+    /// Painting in a figure roughly takes it whole, out to and with its
+    /// outline, though the stroke stops short of it; what the stroke's
+    /// rim reaches across the outline is left to the engine.
+    @Test func paintingInTakesTheFigureUpToItsLines() {
+        let picture = drawing([SIMD2(270, 270)])
+        // Across the disc, its rim over the outline on the right.
+        let labels = label(.brushIn, [SIMD2(230, 270), SIMD2(300, 270)], radius: 36, on: picture)
+        func at(_ x: Int, _ y: Int) -> UInt8 { labels[y * 540 + x] }
+        #expect(at(270, 270) == InkSnap.subject)
+        #expect(at(270, 220) == InkSnap.subject, "inside, past the stroke")
+        #expect(at(270, 211) == InkSnap.subject, "the outline")
+        #expect(at(333, 270) == InkSnap.unknown, "the rim's reach past the outline")
+        #expect(at(270, 150) == InkSnap.unknown)
+    }
+
+    /// Painting out the background beside a figure leaves the figure,
+    /// and its outline, though the stroke's rim went over them; the
+    /// background is taken only where covered, as it runs on.
+    @Test func paintingOutStopsAtTheFiguresLines() {
+        let picture = drawing([SIMD2(270, 270)])
+        let labels = label(.brushOut, [SIMD2(360, 200), SIMD2(360, 340)], radius: 40, on: picture)
+        func at(_ x: Int, _ y: Int) -> UInt8 { labels[y * 540 + x] }
+        #expect(at(360, 270) == InkSnap.background)
+        #expect(at(326, 270) == InkSnap.unknown, "the figure under the rim")
+        #expect(at(329, 270) == InkSnap.unknown, "its outline")
+        #expect(at(360, 120) == InkSnap.unknown, "background past the stroke")
+    }
+
+    /// A stroke whose middle crosses two figures takes both, and the
+    /// background it crosses between them, but not past the stroke.
+    @Test func aStrokeAcrossTwoFiguresTakesBoth() {
+        let picture = drawing([SIMD2(170, 270), SIMD2(370, 270)], radius: 70)
+        let labels = label(.brushIn, [SIMD2(130, 270), SIMD2(410, 270)], radius: 45, on: picture)
+        func at(_ x: Int, _ y: Int) -> UInt8 { labels[y * 540 + x] }
+        #expect(at(170, 220) == InkSnap.subject)
+        #expect(at(370, 220) == InkSnap.subject)
+        #expect(at(270, 270) == InkSnap.subject, "between them")
+        #expect(at(270, 330) == InkSnap.unknown, "between them, past the stroke")
+    }
+
+    /// A stroke's rules are part of what names its fixes, for the store
+    /// and renders, so a change to them makes those again; a click's
+    /// name doesn't carry them.
+    @Test func strokesNameTheirRules() {
+        let id = UUID()
+        let click = SubjectFix(assetID: id, frame: 1, x: 0.5, y: 0.5, kind: .remove)
+        let stroke = SubjectFix(assetID: id, frame: 1, x: 0.5, y: 0.5, kind: .brushIn, stroke: SubjectStroke(points: [SIMD2(0.5, 0.5)], radius: 0.1))
+        #expect(SubjectFix.text([stroke]).hasSuffix("/r\(SubjectFixing.brushRules)"))
+        #expect(!SubjectFix.text([click]).contains("/r"))
+    }
+
     /// ] makes the brush a quarter larger, and at least a pixel; [ undoes
     /// it; both stop at the ends of its sizes.
     @Test func theSizeKeysStepThroughSizes() {

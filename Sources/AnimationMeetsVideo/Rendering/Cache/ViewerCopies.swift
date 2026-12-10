@@ -235,8 +235,23 @@ final class ViewerCopies {
         }
     }
 
-    @ObservationIgnored private var records: [Record] = []
-    @ObservationIgnored private var wanted: [Wanted] = []
+    @ObservationIgnored private var records: [Record] = [] { didSet { noteUnmade() } }
+    @ObservationIgnored private var wanted: [Wanted] = [] { didSet { noteUnmade() } }
+
+    /// The stretches wanted that no copy holds yet: their clips are drawn
+    /// from the original until it is made, which can show a stale frame
+    /// while scrubbing, so the viewer says so and the timeline marks them.
+    /// Empty for a manager that doesn't make its package's copies.
+    private(set) var unmade: [Wanted] = []
+    /// Called when `unmade` changes.
+    @ObservationIgnored var onUnmadeChanged: (() -> Void)?
+
+    private func noteUnmade() {
+        let now = isOwner ? missing : []
+        guard now != unmade else { return }
+        unmade = now
+        onUnmadeChanged?()
+    }
     /// Assets the person agreed to copy whole, scenes or not.
     @ObservationIgnored private var wholeCopiesAllowed: Set<UUID> = []
     /// The project `wanted` was last taken from, to take it again when an
