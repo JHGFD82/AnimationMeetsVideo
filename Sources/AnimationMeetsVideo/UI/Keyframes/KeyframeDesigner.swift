@@ -52,6 +52,11 @@ struct KeyframeDesigner: View {
     static let sidebarWidth: CGFloat = 290
 
     var body: some View {
+        // Tab goes from value to value within this panel.
+        panelContent.numericFieldTabOrder()
+    }
+
+    @ViewBuilder private var panelContent: some View {
         if let found = hud.project.clipAndLayer(key.clipID, in: key.timelineID), let timeline = hud.project.timeline(id: key.timelineID) {
             let clip = found.clip
             let targets = hud.project.keyframingTargets(in: clip)

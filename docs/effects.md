@@ -670,6 +670,11 @@ lower or raise it. A press without a drag still opens the field for typing.
   with limits (a percent, say) stops at them, and dragging
   back turns it at once, however far the drag went on past
   (`ValueDragTrack`).
+- **Tab** in an open value enters what was typed and opens the next
+  value in the same panel, along the row and then down, so Position X
+  goes on to Position Y; **Shift-Tab** opens the one before
+  (`NumericFieldTabOrder`). Past the last, Tab goes on to the next
+  control as before.
 - The viewer follows the drag live. Letting go saves it as one undo step.
   On an animated control it sets the keyframe at the playhead, as typing
   does. Escape during a drag puts the value back. A field that goes away

@@ -69,6 +69,11 @@ struct InspectorPanel: View {
     }
 
     var body: some View {
+        // Tab goes from value to value within this panel.
+        panelContent.numericFieldTabOrder()
+    }
+
+    @ViewBuilder private var panelContent: some View {
         VStack(spacing: 0) {
             if info == nil {
                 ContentUnavailableView(
