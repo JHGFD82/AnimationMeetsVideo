@@ -229,6 +229,14 @@ every step. So, as Final Cut and Premiere scrub:
   seconds, which lets the player land on a nearby keyframe. Slower moves
   (an arrow key held, a slow drag hunting for a frame) and a move on its
   own after a rest (a click in the ruler, a step) stay exact.
+- **A rough seek that strays isn't shown.** Past where a timeline's top
+  layer ends, AVFoundation landed every rough seek on that layer's last
+  frame, seconds outside the tolerance (seen with ProRes, the viewer's
+  copies): a flash of another clip at every move. A frame farther from
+  the seek and the latest move than the tolerance allows is dropped
+  (`isFarFromWhereSent`), the last picture stays, and from then on that
+  item's seeks are all exact, the latest move first; exact seeks into
+  ProRes are quick enough to scrub with.
 - **It lands exactly once they rest.** 100 ms after the last rough move,
   the player is seeked exactly where it stopped; only then does the
   frame settle (drawn again at full size under Auto, and prerolled 250 ms

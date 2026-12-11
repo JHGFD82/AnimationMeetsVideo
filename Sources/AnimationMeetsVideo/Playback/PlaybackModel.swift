@@ -338,6 +338,7 @@ final class PlaybackModel {
             fadesNextFrame = false
             return
         }
+        if isFarFromWhereSent(time) { return }
         // A kept frame is on screen; the player shows the playhead's once
         // it lands there.
         if showsKept { return }
@@ -408,6 +409,7 @@ final class PlaybackModel {
         }
         // An invalid time seeks nowhere and leaves the item undrawn.
         let time = time.isNumeric ? time : currentTime
+        roughSeek = nil
         _ = await item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         capture.arm(at: time)
         player.replaceCurrentItem(with: item)
@@ -530,6 +532,7 @@ final class PlaybackModel {
         if !playing, !isSeeking, !playerIsSkimmed, !playerIsRough { currentTime = player.currentTime() }
         isPlaying = playing
         display.isPlaying = playing
+        if playing { roughSeek = nil }
         // The loop turns back only playing forward (see `shuttle`).
         loop.playingChanged(playing && player.rate >= 0)
         if !playing { shuttleRate = 1 }
@@ -618,6 +621,46 @@ final class PlaybackModel {
     @ObservationIgnored private var playerIsRough = false
     /// The exact seek waiting for rough moves to stop.
     @ObservationIgnored private var landing: Task<Void, Never>?
+    /// The last rough seek sent: where to, and how far off it may land.
+    @ObservationIgnored private var roughSeek: (target: CMTime, tolerance: Double)?
+    /// An item whose rough seeks landed far off (`isFarFromWhereSent`):
+    /// its seeks are all exact. On a timeline whose top layer ends early,
+    /// every rough seek past the end landed on that layer's last frame,
+    /// so a drag showed nothing new until it rested; exact seeks into the
+    /// viewer's ProRes copies are quick enough to scrub with.
+    @ObservationIgnored private weak var roughSeeksStray: AVPlayerItem?
+    /// A frame from a stray rough seek was dropped while a seek was under
+    /// way: once the queue is done, the latest move is sought exactly.
+    @ObservationIgnored private var droppedWhileSeeking = false
+
+    /// Whether a paused frame at `time` is from far off where the player
+    /// was sent, and so isn't shown: the last picture stays.
+    ///
+    /// A seek allowed to land near its target (a rough one, while the
+    /// moves go fast) past where a timeline's top layer ends landed
+    /// instead on that layer's last frame, seconds outside its tolerance:
+    /// on screen a flash of another clip on every move. Seen with ProRes,
+    /// the viewer's copies, and not with small H.264 clips; AVFoundation's
+    /// doing, so it is watched for rather than avoided. A rough seek
+    /// landing far is followed by an exact one to the latest move.
+    private func isFarFromWhereSent(_ time: CMTime) -> Bool {
+        guard let rough = roughSeek else { return false }
+        let frame = frameRate > 0 ? 1 / frameRate : 1.0 / 24
+        let slack = rough.tolerance + 2 * frame
+        let nearSeek = abs(time.seconds - rough.target.seconds) <= slack
+        let nearMove = lastTarget.map { abs(time.seconds - $0.seconds) <= slack } ?? false
+        guard !nearSeek, !nearMove else { return false }
+        // Rough seeks don't land near here: this item's seeks go exact,
+        // and the latest move is sought again, unless a seek is under way,
+        // which goes there anyway.
+        roughSeeksStray = player.currentItem
+        if isSeeking {
+            droppedWhileSeeking = true
+        } else if let lastTarget {
+            show(lastTarget, exact: true)
+        }
+        return true
+    }
 
     /// Scrub-friendly seek: only one seek is ever in flight, and a newer
     /// target replaces any that was queued behind it, so dragging the
@@ -766,11 +809,20 @@ final class PlaybackModel {
         var landedRoughly = false
         while let target = pendingSeek {
             pendingSeek = nil
-            let tolerance = CMTime(seconds: pendingTolerance, preferredTimescale: 600)
-            landedRoughly = pendingTolerance > 0
+            let seconds = player.currentItem != nil && player.currentItem === roughSeeksStray ? 0 : pendingTolerance
+            let tolerance = CMTime(seconds: seconds, preferredTimescale: 600)
+            landedRoughly = seconds > 0
+            roughSeek = landedRoughly ? (target, seconds) : nil
             _ = await player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance)
         }
         isSeeking = false
+        if droppedWhileSeeking {
+            droppedWhileSeeking = false
+            if landedRoughly, let lastTarget {
+                show(lastTarget, exact: true)
+                return
+            }
+        }
         if skimTime == nil { playerIsSkimmed = false }
         // Near where it was sent: it lands exactly once the moves rest,
         // and settles then. Unless the rough seeks were let go meanwhile
@@ -803,6 +855,8 @@ final class PlaybackModel {
         landing?.cancel()
         landing = nil
         playerIsRough = false
+        roughSeek = nil
+        droppedWhileSeeking = false
         showsKept = false
         pacing.reset()
     }
