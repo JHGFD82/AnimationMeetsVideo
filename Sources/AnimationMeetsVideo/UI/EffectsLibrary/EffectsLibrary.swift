@@ -88,14 +88,17 @@ struct EffectsLibrary: View {
         do { try presets.trash(preset.url, undoManager: undoManager) } catch { permanentDeletion = preset }
     }
 
-    /// Puts a preset's effects on the selected clip, below its stacks; a
-    /// note saying why not when no clip is selected or it has nowhere to
-    /// put them.
+    /// Puts a preset's effects on the selected clip, or each of the clips
+    /// picked together, below its stacks; a note saying why not when no
+    /// clip is selected or none has anywhere to put them.
     private func applyToSelectedClip(_ preset: EffectPreset) {
-        guard let selection else {
+        guard let clips = state.clipsToAddTo(selection: selection, in: timelineID) else {
             return RefusalNotice.shared.tell("Select a clip on the timeline to apply \u{201C}\(preset.name)\u{201D} to.")
         }
-        guard !project.paste(preset.bundle, ontoClip: selection.timelineClipID, in: selection.timelineID).isEmpty else {
+        var edited = project
+        let pasted = clips.all.reduce(0) { count, id in count + edited.paste(preset.bundle, ontoClip: id, in: timelineID).count }
+        if pasted > 0 { project = edited }
+        guard pasted > 0 else {
             RefusalNotice.shared.tellUnlessJustTold("The selected clip can't take any of \u{201C}\(preset.name)\u{201D}'s effects: a sound clip takes only sound effects, and a picture only those for pictures.")
             return
         }

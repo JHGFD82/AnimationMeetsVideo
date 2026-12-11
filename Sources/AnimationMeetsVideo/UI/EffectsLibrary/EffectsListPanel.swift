@@ -145,20 +145,22 @@ struct EffectsListPanel: View {
     /// Designer (Keyframe Designer… in an effect's ⋯ menu).
     static var kinds: [EffectKind] { EffectKind.all.filter { (!$0.drawsShape || $0 == .waveform) && !$0.isKeyframing } }
 
-    /// Adds to the selected clip; a note saying why not when none is
-    /// selected or it can't take the effect.
+    /// Adds to the selected clip, or to each of the clips picked together;
+    /// a note saying why not when none is selected or none can take the
+    /// effect.
     private func addToSelectedClip(_ kind: EffectKind) {
         // One from outside the app is approved before it can draw.
         if let waiting = Self.waitingForApproval(kind) {
             NewEffectPackagePrompt.shared.askApproval(for: waiting) { addToSelectedClip(kind) }
             return
         }
-        let clipID = selection.flatMap { $0.timelineID == timelineID ? $0.timelineClipID : nil }
-        guard let clipID, let id = project.addEffect(kind, toClip: clipID, in: timelineID) else {
-            RefusalNotice.shared.tellUnlessJustTold(RefusalReason.addingEffect(kind, toClip: clipID, in: timelineID, of: project))
+        let clips = state.clipsToAddTo(selection: selection, in: timelineID)
+        let added = clips.map { project.addEffect(kind, toClips: $0.all, in: timelineID) } ?? [:]
+        guard !added.isEmpty else {
+            RefusalNotice.shared.tellUnlessJustTold(RefusalReason.addingEffect(kind, toClip: clips?.lead, in: timelineID, of: project))
             return
         }
-        state.select(effect: id)
+        if let id = clips.flatMap({ added[$0.lead] }) { state.select(effect: id) }
     }
 }
 

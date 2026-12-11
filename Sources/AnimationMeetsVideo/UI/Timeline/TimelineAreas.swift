@@ -607,28 +607,20 @@ extension TimelineView {
                         onTrimPreview: trimPreview,
                         onApplyJointEdit: { clipID, edit in host.dispatch(TimelineAction.applyJointEdit(layer: layer.id, clip: clipID, edit)) },
                         onSetTransitionDuration: { clipID, edge, duration in host.dispatch(TimelineAction.setTransitionDuration(layer: layer.id, clip: clipID, edge, duration)) },
+                        // Dropped on a clip picked with others, an effect or
+                        // preset goes on them all.
                         onAddEffect: { clipID, kind in
-                            host.dispatch(TimelineAction.editProject { $0.addEffect(kind, toClip: clipID, in: timelineID) })
+                            let ids = clipsActedOn(clipID)
+                            host.dispatch(TimelineAction.editProject { $0.addEffect(kind, toClips: ids, in: timelineID) })
                         },
                         onApplyPreset: { clipID, presetID in
                             guard let preset = try? PresetStore.read(PresetStore.fileURL(presetID)) else { return }
-                            host.dispatch(TimelineAction.editProject { $0.paste(preset.bundle, ontoClip: clipID, in: timelineID) })
-                        },
-                        onPasteEffects: { clipID in
-                            let clipboard = EditorClipboard.shared
                             let ids = clipsActedOn(clipID)
                             host.dispatch(TimelineAction.editProject { project in
-                                // Effects are added to what each clip has; its
-                                // time and shutter are replaced if different.
-                                for id in ids {
-                                    guard let clip = project.clipAndLayer(id, in: timelineID)?.clip,
-                                          project.hasEffectStack(clip) || project.playsAudio(clip)
-                                    else { continue }
-                                    if let bundle = clipboard.effects { project.paste(bundle, ontoClip: id, in: timelineID) }
-                                    if let source = clipboard.clip?.clip { project.pasteTimeAndShutter(of: source, ontoClip: id, in: timelineID) }
-                                }
+                                for id in ids { project.paste(preset.bundle, ontoClip: id, in: timelineID) }
                             })
                         },
+                        onPasteEffects: { clipID in pasteEffects(onto: clipsActedOn(clipID)) },
                         onClipboard: { clipID, command in clipboard(command, layerID: layer.id, clipID: clipID) },
                         onCopyClip: { clipID, start, target, kind in copyClip(clipID, from: layer.id, to: start, onto: target, newLayer: kind) },
                         onDropFiles: { urls, time in host.dropFiles(urls, onLayer: layer.id, at: time, kind: layer.kind) },

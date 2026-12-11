@@ -790,7 +790,8 @@ keys. A clip block with effects shows a small badge with the count.
 - **Copy and paste** work on the effects selected in the panel, from the
   keys, the effect's menu or the Edit menu (see timeline.md, "Copy, paste
   and duplicate"). Pasting onto a clip adds them below the selected
-  effect, or at the bottom of the stack. **Paste Effects** in a clip's
+  effect, or at the bottom of the stack. With only effects copied, ⌘V on
+  the timeline pastes them onto the clips selected there. **Paste Effects** in a clip's
   menu on the timeline works from the clip copied last (there is no Copy
   Effects: copying the clip brings its effects): its effects are **added**
   to the clip's own, below them, while its **time** (speed, frame
@@ -818,6 +819,36 @@ keys. A clip block with effects shows a small badge with the count.
   own `formatVersion`, and is read just as strictly. One that can't be read
   shows in the browser with the same message and path, and isn't used; it
   never stops anything else from loading.
+
+### Several clips at once
+
+With clips picked together on the timeline (see timeline.md, "Selecting
+several clips"), the panel shows one of them, the one clicked last (or
+the earliest on the topmost layer), under a banner saying how many are
+being edited (`PickedClipsBanner`, `EffectsPanelState.pickedClips`). What
+is done in the panel goes to every one of them, as one edit
+(`MatchingEffects.swift`):
+
+- **Effects are matched**, not shared: each clip keeps its own. An effect
+  matches the one of the same kind in the same stack with as many of that
+  kind above it (the second Blur matches the second Blur), and a control
+  matches by kind the same way. A clip with no match is left as it is.
+- **What changed** goes over, and only that: a control dragged, typed,
+  reset or keyframed takes the same value and keyframes on each match,
+  keyframes kept the same distance from the start of each clip's footage,
+  as a paste keeps them; turning an effect off or on, and a control added
+  or taken away, too. Values not touched stay each clip's own, so clips
+  that differed keep their differences. A control a Keyframing effect
+  drives on another clip is left to it.
+- **Adding** an effect, from the panel, the library or a drop on the
+  stack, adds one to each clip that can take it; **pasting** effects or a
+  preset puts them on each; **deleting** or **duplicating** an effect does
+  the same to its matches. Moving an effect within the stack, its input,
+  Against and renaming stay with the clip shown.
+- The clip's own rows go to all of them too: **Time** (each with a speed
+  takes the same change, as from the timeline's menu), the **anchor
+  point**, **Shutter**, and **volume** and **pan** (where it has sound).
+- Clips open in the motion designer are left out.
 
 ### Paste changes
 

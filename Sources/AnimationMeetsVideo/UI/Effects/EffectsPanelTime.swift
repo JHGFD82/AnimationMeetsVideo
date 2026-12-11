@@ -17,8 +17,17 @@ extension EffectsPanel {
         return hasMedia(clip)
     }
 
+    /// Edits the clip's time; with clips picked together, each of the
+    /// others with a speed takes the same change, as the timeline's Speed
+    /// menu gives it them, as one edit.
     private func editTime(_ c: RowContext, _ change: @escaping (inout ClipTime) -> Void) {
-        project.editTime(ofClip: c.clip.id, in: timelineID, layer: c.layer.id, change)
+        var edited = project
+        edited.editTime(ofClip: c.clip.id, in: timelineID, layer: c.layer.id, change)
+        for id in otherPickedClips {
+            guard let (clip, layer) = edited.clipAndLayer(id, in: timelineID), hasSpeed(clip) else { continue }
+            edited.editTime(ofClip: id, in: timelineID, layer: layer.id, change)
+        }
+        project = edited
     }
 
     private func frames(_ time: CMTime, in c: RowContext) -> Double {

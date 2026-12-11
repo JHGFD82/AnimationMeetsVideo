@@ -111,16 +111,32 @@ struct EffectsPanel: View {
 
     var timeline: Timeline? { project.timeline(id: timelineID) }
 
-    private var selectedClip: TimelineClip? {
-        guard let selection, selection.timelineID == timelineID else { return nil }
-        return project.clipAndLayer(selection.timelineClipID, in: timelineID)?.clip
+    /// The clip the panel shows: the one selected, or of the clips picked
+    /// together, the one leading them (`EffectsPanelState.pickedClips`).
+    var selectedClip: TimelineClip? {
+        guard let id = shownClipID else { return nil }
+        return project.clipAndLayer(id, in: timelineID)?.clip
     }
 
-    /// Whether the selected clip is open in the motion designer, which
-    /// alone may change it meanwhile.
+    private var shownClipID: UUID? {
+        if let selection { return selection.timelineID == timelineID ? selection.timelineClipID : nil }
+        guard let picked = state.pickedClips, picked.timelineID == timelineID else { return nil }
+        return picked.lead
+    }
+
+    /// The clips picked together besides the one shown, which its edits
+    /// go to as well; none with one clip selected. Clips open in the
+    /// motion designer are left out: nothing else may change them.
+    var otherPickedClips: Set<UUID> {
+        guard selection == nil, let picked = state.pickedClips, picked.timelineID == timelineID else { return [] }
+        return picked.ids.subtracting([picked.lead]).subtracting(projectState?.lockedClipIDs ?? [])
+    }
+
+    /// Whether the shown clip is open in the motion designer, which alone
+    /// may change it meanwhile.
     private var isLocked: Bool {
-        guard let selection, selection.timelineID == timelineID else { return false }
-        return projectState?.lockedClipIDs.contains(selection.timelineClipID) == true
+        guard let id = shownClipID else { return false }
+        return projectState?.lockedClipIDs.contains(id) == true
     }
 
     var body: some View {
@@ -164,6 +180,9 @@ struct EffectsPanel: View {
         .onChange(of: selection) { _, _ in
             state.clear()
             renamingEffectID = nil
+        }
+        .onChange(of: shownClipID) { _, _ in
+            if selection == nil { state.clear() }
         }
         // Refreshed when the playhead stops, or the stack changes.
         .background { ThumbnailLoader(playhead: playhead, request: thumbnailRequest(at:), load: loadThumbnails) }
@@ -230,6 +249,9 @@ struct EffectsPanel: View {
             )
 
             VStack(spacing: 0) {
+                if let picked = state.pickedClips, selection == nil {
+                    PickedClipsBanner(count: picked.ids.count, shownName: project.clipName(clip.id, in: timelineID))
+                }
                 HStack(spacing: 0) {
                     Text("Stack")
                         .font(Design.Typeface.micro)
@@ -466,12 +488,32 @@ struct EffectsPanel: View {
 
     // MARK: Editing
 
+    /// Edits the clip's own settings; with clips picked together, its
+    /// anchor point, shutter, volume and pan go to the others too
+    /// (`bringClipChange`), as one edit.
     func editClip(_ id: UUID, _ change: (inout TimelineClip) -> Void) {
-        project.editClip(id, in: timelineID, change)
+        let others = otherPickedClips
+        guard !others.isEmpty, let before = project.clipAndLayer(id, in: timelineID)?.clip else {
+            return project.editClip(id, in: timelineID, change)
+        }
+        var edited = project
+        edited.editClip(id, in: timelineID, change)
+        edited.bringClipChange(ofClip: id, from: before, toClips: others, in: timelineID)
+        project = edited
     }
 
+    /// Edits one of the clip's effects; with clips picked together, what
+    /// changed goes to the matching effect of each of the others
+    /// (`bringEffectChange`), as one edit.
     func editEffect(_ id: UUID, in clip: TimelineClip, _ change: (inout Effect) -> Void) {
-        project.editEffect(id, ofClip: clip.id, in: timelineID, change)
+        let others = otherPickedClips
+        guard !others.isEmpty, let before = project.clipAndLayer(clip.id, in: timelineID)?.clip.effect(id: id) else {
+            return project.editEffect(id, ofClip: clip.id, in: timelineID, change)
+        }
+        var edited = project
+        edited.editEffect(id, ofClip: clip.id, in: timelineID, change)
+        edited.bringEffectChange(id, ofClip: clip.id, from: before, toClips: others, in: timelineID)
+        project = edited
     }
 
     func editControl(_ id: UUID, of effect: Effect, in clip: TimelineClip, _ change: (inout EffectControl) -> Void) {
@@ -480,16 +522,23 @@ struct EffectsPanel: View {
         }
     }
 
+    /// Adds an effect to the clip, and to the others picked with it.
     private func addEffect(_ kind: EffectKind, to clip: TimelineClip) {
-        if let id = project.addEffect(kind, toClip: clip.id, in: timelineID) {
-            state.select(effect: id)
-        }
+        let added = project.addEffect(kind, toClips: otherPickedClips.union([clip.id]), in: timelineID)
+        if let id = added[clip.id] { state.select(effect: id) }
     }
 
+    /// Duplicates the effect, and its match on each clip picked with this
+    /// one.
     func duplicate(_ effect: Effect, in clip: TimelineClip) {
-        if let id = project.duplicateEffect(effect.id, ofClip: clip.id, in: timelineID) {
-            state.select(effect: id)
+        var edited = project
+        for other in otherPickedClips {
+            guard let match = edited.clipAndLayer(other, in: timelineID)?.clip.effect(matching: effect.id, of: clip) else { continue }
+            _ = edited.duplicateEffect(match.id, ofClip: other, in: timelineID)
         }
+        let id = edited.duplicateEffect(effect.id, ofClip: clip.id, in: timelineID)
+        project = edited
+        if let id { state.select(effect: id) }
     }
 
     func copy(_ effect: Effect, from clip: TimelineClip) {
@@ -500,7 +549,8 @@ struct EffectsPanel: View {
         EditorClipboard.shared.copy(effects: project.bundle(ofEffects: Set(effects.map(\.id)), fromClip: clip.id, in: timelineID))
     }
 
-    /// Pastes the copied effects below `effect`, or at the end of the stack.
+    /// Pastes the copied effects below `effect`, or at the end of the
+    /// stack; on the clips picked with it, at the end of theirs.
     func paste(in clip: TimelineClip, below effect: Effect?) {
         guard let bundle = EditorClipboard.shared.effects else { return }
         // Below the effect when the first copied one goes in its stack.
@@ -510,7 +560,11 @@ struct EffectsPanel: View {
             else { return nil }
             return clip[keyPath: stack].index(of: effect.id).map { $0 + 1 }
         }
-        if let last = shownLast(project.paste(bundle, ontoClip: clip.id, in: timelineID, at: index), of: clip) {
+        var edited = project
+        let pasted = edited.paste(bundle, ontoClip: clip.id, in: timelineID, at: index)
+        for other in otherPickedClips { edited.paste(bundle, ontoClip: other, in: timelineID) }
+        project = edited
+        if let last = shownLast(pasted, of: clip) {
             state.select(effect: last)
         }
     }
@@ -544,9 +598,11 @@ struct EffectsPanel: View {
             } else if let added = payload.effect {
                 // One of the other stack goes at the end of its own.
                 let at = added.kind.isAudio == isAudio ? index : nil
-                if let id = project.addEffect(added.kind, toClip: clip.id, in: timelineID, at: at) {
-                    state.select(effect: id)
-                }
+                var edited = project
+                edited.addEffect(added.kind, toClips: otherPickedClips, in: timelineID)
+                let id = edited.addEffect(added.kind, toClip: clip.id, in: timelineID, at: at)
+                project = edited
+                if let id { state.select(effect: id) }
             } else if let preset = payload.preset {
                 _ = applyPreset(preset.presetID, to: clip, at: index)
             }
@@ -582,7 +638,11 @@ struct EffectsPanel: View {
 
     private func applyPreset(_ id: String, to clip: TimelineClip, at index: Int?) -> Bool {
         guard let preset = try? PresetStore.read(PresetStore.fileURL(id)) else { return false }
-        guard let last = shownLast(project.paste(preset.bundle, ontoClip: clip.id, in: timelineID, at: index), of: clip) else { return false }
+        var edited = project
+        for other in otherPickedClips { edited.paste(preset.bundle, ontoClip: other, in: timelineID) }
+        let pasted = edited.paste(preset.bundle, ontoClip: clip.id, in: timelineID, at: index)
+        project = edited
+        guard let last = shownLast(pasted, of: clip) else { return false }
         state.select(effect: last)
         return true
     }
@@ -605,9 +665,14 @@ struct EffectsPanel: View {
         }
     }
 
+    /// Removes the effect, and its match on each clip picked with this one.
     func delete(_ effect: Effect, from clip: TimelineClip) {
-        project.removeEffect(effect.id, fromClip: clip.id, in: timelineID)
-        if state.selectedEffectID == effect.id { state.clear() }
+        delete([effect], from: clip)
+    }
+
+    func delete(_ effects: [Effect], from clip: TimelineClip) {
+        project.removeEffects(effects.map(\.id), fromClip: clip.id, andMatchesOn: otherPickedClips, in: timelineID)
+        if let selected = state.selectedEffectID, effects.contains(where: { $0.id == selected }) { state.clear() }
     }
 
     /// The panel's effects and their listed controls, top to bottom, which
@@ -627,11 +692,9 @@ struct EffectsPanel: View {
     /// Removes every picked effect and control, as one edit; a drawing
     /// stays, its picked controls going.
     private func deletePickedRows(in clip: TimelineClip) {
+        delete(pickedEffects(of: clip), from: clip)
         for effect in clip.effects + clip.audioEffects {
-            if state.isPicked(effect.id), !clip.isDrawing(effect.id) {
-                project.removeEffect(effect.id, fromClip: clip.id, in: timelineID)
-                continue
-            }
+            if state.isPicked(effect.id), !clip.isDrawing(effect.id) { continue }
             let controls = effect.controls.map(\.id).filter(state.isPicked)
             if !controls.isEmpty {
                 editEffect(effect.id, in: clip) { effect in for id in controls { effect.removeControl(id) } }
@@ -680,7 +743,7 @@ struct EffectsPanel: View {
         return EditMenuActions(
             cut: copiesKeyframes ? { if copyPickedKeyframes(of: clip) { keyframes.deletePicked() } } : onEffect { effects in
                 copy(effects, from: clip)
-                for effect in effects { self.delete(effect, from: clip) }
+                self.delete(effects, from: clip)
             },
             copy: copiesKeyframes ? { _ = copyPickedKeyframes(of: clip) } : onEffect { copy($0, from: clip) },
             paste: pastesKeyframes ? { _ = pasteCopiedKeyframes(on: clip) } : canPaste ? { paste(in: clip, below: effect) } : nil,

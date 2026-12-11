@@ -282,6 +282,15 @@ struct TimelineView: View {
         return marks
     }
 
+    /// The clips picked together, for the effects panel: led by the one
+    /// clicked last, or else the earliest on the topmost layer.
+    private var pickedClips: EffectsPanelState.PickedClips? {
+        guard groupSelection.count > 1 else { return nil }
+        let lead = selectionAnchor.flatMap { groupSelection.contains($0) ? $0 : nil }
+            ?? timeline.layers.lazy.compactMap { layer in layer.clips.first { groupSelection.contains($0.id) }?.id }.first
+        return lead.map { EffectsPanelState.PickedClips(timelineID: timelineID, ids: groupSelection, lead: $0) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Design.Space.step) {
@@ -290,6 +299,11 @@ struct TimelineView: View {
                     .foregroundStyle(Design.textPrimary)
                     // Scripts read the lasso's clips as the selection.
                     .onChange(of: groupSelection, initial: true) { _, picked in scriptWindow?.groupSelection = picked }
+                    // The effects panel shows one of the clips picked
+                    // together and edits them all.
+                    .onChange(of: pickedClips, initial: true) { _, picked in
+                        if effectsState.pickedClips != picked { effectsState.pickedClips = picked }
+                    }
                     // A parameter put in the timeline from the effects
                     // panel opens its layer's rows, so it shows.
                     .onChange(of: parameterRows) { old, new in
