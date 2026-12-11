@@ -162,9 +162,10 @@ struct NumericField: View {
         dragStart = start
         history?.beginGesture()
         projectState?.beginHold()
+        var track = ValueDragTrack(start: start)
         drag = ValueDragSession(
             onMove: { distance, flags in
-                let moved = ValueDrag.value(from: start, distance: distance, step: step, flags: flags, range: dragRange)
+                let moved = track.value(at: distance, step: step, flags: flags, range: dragRange)
                 dragged = moved
                 if let projectState {
                     projectState.hold { onCommit(moved) }

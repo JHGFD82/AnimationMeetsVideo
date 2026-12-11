@@ -32,6 +32,32 @@ enum ValueDrag {
     }
 }
 
+/// A drag's value as the pointer moves, held at the ends of its range. The
+/// pointer is held still while a value is dragged, so nothing stops it
+/// going on past an end (100%, say): the value stops there, and dragging
+/// back turns it at once, instead of only after the pointer has come back
+/// as far as it went over. Within the range it is `ValueDrag.value`.
+struct ValueDragTrack {
+    /// Where the value is measured from: where the drag began, or the end
+    /// it last reached.
+    private var origin: Double
+    /// The drag's distance when the value was at `origin`.
+    private var base = 0.0
+
+    init(start: Double) { origin = start }
+
+    /// The value with the pointer moved `distance` points in all since the
+    /// drag began.
+    mutating func value(at distance: Double, step: Double, flags: NSEvent.ModifierFlags, range: ClosedRange<Double>?) -> Double {
+        let moved = ValueDrag.value(from: origin, distance: distance - base, step: step, flags: flags, range: nil)
+        guard let range, !range.contains(moved) else { return moved }
+        let held = moved.clamped(between: range.lowerBound, and: range.upperBound)
+        origin = held
+        base = distance
+        return held
+    }
+}
+
 /// Which of Shift and Option sets a drag's pace: the one held first, until it
 /// is let go. Pressing the other meanwhile changes nothing, so Option held
 /// down for fine work isn't knocked into ten times as fast by a Shift

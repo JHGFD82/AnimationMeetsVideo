@@ -666,7 +666,10 @@ lower or raise it. A press without a drag still opens the field for typing.
   degree, a tenth of a stop or a decibel. **Shift** makes it ten steps,
   **Option** a tenth of one.
 - The pointer is hidden and held in place while dragging, so a drag can go
-  on past the edge of the screen, and reappears where it started.
+  on past the edge of the screen, and reappears where it started. A value
+  with limits (a percent, say) stops at them, and dragging
+  back turns it at once, however far the drag went on past
+  (`ValueDragTrack`).
 - The viewer follows the drag live. Letting go saves it as one undo step.
   On an animated control it sets the keyframe at the playhead, as typing
   does. Escape during a drag puts the value back. A field that goes away
