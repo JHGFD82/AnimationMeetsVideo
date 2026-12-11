@@ -782,7 +782,7 @@ struct ClipBlockView: View {
 
     /// A move of a clip picked with others: they all go by as much, as the
     /// dragged one snaps, and by as many layers up or down as it does.
-    /// Shift keeps them on their own.
+    /// Shift keeps them on their own; Option copies them there instead.
     private func groupMoveChanged(_ value: DragGesture.Value) {
         if !isLifted {
             isLifted = true
@@ -794,6 +794,8 @@ struct ClipBlockView: View {
             previewGroupMove(translation: value.translation.width, pointer: onOwnLayers ? nil : value.location, shownAt: value.location)
         }
         preview()
+        let copying = CopyDragCursor.update()
+        if isCopying != copying { isCopying = copying }
         autoScroll?.track(pointerX: value.location.x) {
             if !drag.isCancelledDrag { preview() }
         }
@@ -828,9 +830,19 @@ struct ClipBlockView: View {
         readout?.hide()
         sendSnapIndicator(nil)
         let shift = drag.groupMove.value?.shift
+        let copying = isCopying
+        if isCopying { isCopying = false }
+        CopyDragCursor.end()
         if let preview, preview.startOffset != model.clip.startOffset || shift != nil {
             let delta = CMTimeSubtract(preview.startOffset, model.clip.startOffset)
-            commitDrop { handlers.onMoveGroup(delta, shift) }
+            if copying {
+                // The clips themselves don't change: no edit of them to
+                // wait for.
+                handlers.onCopyGroup(delta, shift)
+                endDrop()
+            } else {
+                commitDrop { handlers.onMoveGroup(delta, shift) }
+            }
         } else {
             endDrop()
         }

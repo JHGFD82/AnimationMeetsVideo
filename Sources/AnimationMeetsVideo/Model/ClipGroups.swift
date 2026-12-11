@@ -69,6 +69,28 @@ extension EditingProject {
         return paste(group, in: timelineID, at: group.end)
     }
 
+    /// Copies of the clips, `delta` later (as far as `groupMoveDelta` lets
+    /// them go), each onto its own layer or with `shift` onto the layer
+    /// the shift takes its layer to: an Option-drag of clips picked
+    /// together, which leaves them where they are. Each lands as a pasted
+    /// clip does, making room on its layer. Returns the copies; none when
+    /// the drag went nowhere.
+    @discardableResult
+    mutating func copyClips(_ ids: Set<UUID>, in timelineID: UUID, by delta: CMTime, across shift: LayerShift? = nil) -> [(layerID: UUID, clipID: UUID)] {
+        guard let group = clipGroup(ids, in: timelineID), let timeline = timeline(id: timelineID) else { return [] }
+        let delta = groupMoveDelta(ids, in: timelineID, toward: delta)
+        let targets = shift.map { timeline.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
+        guard delta != .zero || !targets.isEmpty else { return [] }
+        var placed: [(layerID: UUID, clipID: UUID)] = []
+        for bundle in group.bundles {
+            let onto = targets[bundle.layerID] ?? bundle.layerID
+            if let copy = paste(bundle, in: timelineID, onto: onto, at: CMTimeAdd(bundle.clip.startOffset, delta)) {
+                placed.append(copy)
+            }
+        }
+        return placed
+    }
+
     /// Removes the clips from their layers, which stay.
     mutating func deleteClips(_ ids: Set<UUID>, in timelineID: UUID) {
         guard let tIndex = timelines.firstIndex(id: timelineID) else { return }

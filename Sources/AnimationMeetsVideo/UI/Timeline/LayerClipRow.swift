@@ -70,6 +70,8 @@ struct LayerClipRow: View {
     let onGroupMovePreview: (GroupMovePreview?) -> Void
     /// Moves the clips picked together by a time, and across layers.
     let onMoveGroup: (CMTime, LayerShift?) -> Bool
+    /// Copies the clips picked together by a time, and across layers.
+    var onCopyGroup: (CMTime, LayerShift?) -> Void = { _, _ in }
     /// Moves a clip, with those picked with it, up or down layers.
     let onMoveLayers: (UUID, Int) -> Void
     /// Goes into a nested timeline.
@@ -379,6 +381,7 @@ struct LayerClipRow: View {
             resolveGroupMove: resolveGroupMove,
             onGroupMovePreview: onGroupMovePreview,
             onMoveGroup: onMoveGroup,
+            onCopyGroup: onCopyGroup,
             onMoveLayers: { onMoveLayers(clip.id, $0) },
             onOpenNested: nestedOpener(for: clip),
             resolveMove: { start, pointer in resolveMove(clip, pointer, start) },

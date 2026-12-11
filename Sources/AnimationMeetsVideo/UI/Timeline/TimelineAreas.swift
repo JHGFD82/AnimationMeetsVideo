@@ -550,6 +550,7 @@ extension TimelineView {
                         resolveGroupMove: { resolveGroupMove($0, from: layer.id, pointer: $1) },
                         onGroupMovePreview: { groupMove = $0 },
                         onMoveGroup: { moveGroup(by: $0, across: $1) },
+                        onCopyGroup: { copyGroup(by: $0, across: $1) },
                         onMoveLayers: { moveAcrossLayers(clipsActedOn($0), by: $1) },
                         onOpenTimeline: openTimeline,
                         pixelsPerSecond: pixelsPerSecond,

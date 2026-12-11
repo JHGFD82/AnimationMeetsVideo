@@ -92,6 +92,9 @@ struct ClipBlockHandlers {
     /// Moves the clips picked together by a time, and across layers with a
     /// shift.
     var onMoveGroup: (CMTime, LayerShift?) -> Bool
+    /// Copies the clips picked together by a time, and across layers with
+    /// a shift, leaving them where they are: an Option-drag of them.
+    var onCopyGroup: (CMTime, LayerShift?) -> Void = { _, _ in }
     /// Moves the clip, or the clips picked together, a layer up (-1) or
     /// down (1).
     var onMoveLayers: (Int) -> Void = { _ in }

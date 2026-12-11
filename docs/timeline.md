@@ -1305,8 +1305,11 @@ The lasso's rectangle fades out when the button comes up.
   does; clips not picked that are in the way are pushed later. A song
   among them carries every clip attached to it, picked or not, since the
   music ties them (see "Following the music"); copying, deleting and the
-  rest still act only on what is picked. Option-dragging a group copies
-  nothing, and a group dragged past the last layer makes no new one.
+  rest still act only on what is picked. **Option-dragging** one of them
+  copies them all there instead and leaves them where they were
+  (`EditingProject.copyClips`): each copy lands as a pasted clip does,
+  making room on its layer, and the copies are picked together. A group
+  dragged past the last layer makes no new one.
 - Trimming and slipping still act on the one clip dragged.
 
 ## Going into a nested timeline
