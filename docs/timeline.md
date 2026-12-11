@@ -1264,8 +1264,10 @@ The lasso's rectangle fades out when the button comes up.
   section or lasso. (A click in empty space used to do nothing, so a
   selected clip stayed selected.) **⌘A** picks every clip of the timeline
   together, which is also how to do it without a pointer.
-- Clips picked together have no one clip for the Inspector and the effects
-  panel to show. What is done to one of them is done to them all: **Cut,
+- Clips picked together have no one clip for the Inspector to show. The
+  effects panel shows one of them, the one clicked last, and its edits go
+  to all of them (see [effects.md](effects.md), "Several clips at once").
+  What is done to one of them is done to them all: **Cut,
   Copy, Duplicate, Delete**, **Put Selection in New Timeline**, moving and
   nudging, **V**, ⌘B, and from the right-click menu of any of them
   **Delete Selection** (**Delete** on a clip alone), **Turn Off**, **Mute Sound**, **Detach Audio**, **Pass Through**, **Follow
@@ -1284,7 +1286,12 @@ The lasso's rectangle fades out when the button comes up.
   clips from one layer go back onto it in the timeline they came from, else
   onto one new layer made for them, and the clips after move right to make
   room. The pasted clips are picked together and the playhead moves to
-  their end. **Duplicate** pastes right after the group.
+  their end. **Duplicate** pastes right after the group. With only
+  effects copied (from the effects panel), **Paste** puts them on each of
+  the clips picked, or on the clip selected, as **Paste Effects** does.
+- An effect or preset dropped from the Effects Library on one of them,
+  or double-clicked in the library, goes on each of them that can take
+  it.
 - **Put Selection in New Timeline** (also on one clip's menu, as **Put in
   New Timeline**) takes the clips out into a new timeline named Nested 1,
   Nested 2 and so on, with the same frame size, rate and colors, their
@@ -1305,8 +1312,11 @@ The lasso's rectangle fades out when the button comes up.
   does; clips not picked that are in the way are pushed later. A song
   among them carries every clip attached to it, picked or not, since the
   music ties them (see "Following the music"); copying, deleting and the
-  rest still act only on what is picked. Option-dragging a group copies
-  nothing, and a group dragged past the last layer makes no new one.
+  rest still act only on what is picked. **Option-dragging** one of them
+  copies them all there instead and leaves them where they were
+  (`EditingProject.copyClips`): each copy lands as a pasted clip does,
+  making room on its layer, and the copies are picked together. A group
+  dragged past the last layer makes no new one.
 - Trimming and slipping still act on the one clip dragged.
 
 ## Going into a nested timeline

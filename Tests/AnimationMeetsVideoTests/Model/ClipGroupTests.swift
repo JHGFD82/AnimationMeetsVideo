@@ -73,6 +73,30 @@ import Testing
         #expect(starts(f.project, f.bottomLayer) == [t(12), t(60)])
     }
 
+    @Test func optionDraggingAGroupCopiesItThereAndLeavesTheClips() throws {
+        var f = try fixture()
+        let ids: Set<UUID> = [f.topClips[1], f.bottomClip]
+        let copies = f.project.copyClips(ids, in: f.timeline, by: t(100))
+        #expect(copies.count == 2)
+        #expect(Set(copies.map(\.clipID)).isDisjoint(with: ids))
+        #expect(starts(f.project, f.topLayer) == [t(0), t(24), t(124)])
+        #expect(starts(f.project, f.bottomLayer) == [t(12), t(112)])
+        // A drag that went nowhere copies nothing.
+        #expect(f.project.copyClips(ids, in: f.timeline, by: .zero).isEmpty)
+    }
+
+    @Test func optionDraggingAGroupAcrossLayersCopiesOntoTheLayersItReaches() throws {
+        var (f, above, _, _) = try layered()
+        let ids: Set<UUID> = [f.topClips[1], f.bottomClip]
+        let shift = try #require(f.project.timelines[0].layerShift(of: ids, with: f.topLayer, by: -1))
+        let copies = f.project.copyClips(ids, in: f.timeline, by: .zero, across: shift)
+        #expect(copies.count == 2)
+        #expect(starts(f.project, above) == [t(24)])
+        #expect(f.project.timelines[0].layer(id: f.topLayer)?.clips.count == 3)
+        // The originals stay where they were.
+        #expect(starts(f.project, f.bottomLayer) == [t(12)])
+    }
+
     @Test func deletingAGroupRemovesTheClipsAndKeepsTheLayers() throws {
         var f = try fixture()
         f.project.deleteClips([f.topClips[0], f.bottomClip], in: f.timeline)

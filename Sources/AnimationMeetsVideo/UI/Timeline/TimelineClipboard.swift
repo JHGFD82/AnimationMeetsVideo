@@ -21,12 +21,46 @@ extension TimelineView {
         return (selection.layerID, selection.timelineClipID)
     }
 
+    /// The clips Paste puts copied effects on: those picked together, or
+    /// the one selected.
+    private var clipsTakingEffects: Set<UUID> {
+        groupSelection.isEmpty ? Set(selectedClip.map { [$0.clipID] } ?? []) : groupSelection
+    }
+
+    /// Whether Paste puts copied effects on the selected clips: only
+    /// effects were copied, so there are no clips to paste.
+    private var pastesEffects: Bool {
+        let clipboard = EditorClipboard.shared
+        return clipboard.effects != nil && !clipboard.hasClips && !clipsTakingEffects.isEmpty
+    }
+
+    /// Paste Effects: the copied effects added to each of the clips that
+    /// has a stack for them, and a copied clip's time and shutter put in
+    /// place of theirs where different, as one edit.
+    func pasteEffects(onto ids: Set<UUID>) {
+        let clipboard = EditorClipboard.shared
+        let bundle = clipboard.effects, source = clipboard.clip?.clip
+        guard bundle != nil || source != nil else { return }
+        host.dispatch(.editProject { project in
+            for id in ids {
+                guard let clip = project.clipAndLayer(id, in: timelineID)?.clip,
+                      project.hasEffectStack(clip) || project.playsAudio(clip)
+                else { continue }
+                if let bundle { project.paste(bundle, ontoClip: id, in: timelineID) }
+                if let source { project.pasteTimeAndShutter(of: source, ontoClip: id, in: timelineID) }
+            }
+        })
+    }
+
     /// What the Edit menu does in this timeline. See `EditCommands`.
     var editActions: EditMenuActions {
         let clip = selectedClip
         let picked = !groupSelection.isEmpty
         let canPaste = EditorClipboard.shared.clip.map { project.canPaste($0, into: timelineID) }
             ?? EditorClipboard.shared.group.map { project.canPaste($0, into: timelineID) } ?? false
+        // With only effects copied, Paste puts them on the selected clips.
+        let pastesEffects = pastesEffects && lockedClipIDs.isDisjoint(with: clipsTakingEffects)
+        let effectTargets = clipsTakingEffects
         let hasSelection = selection?.timelineID == timelineID || selectedLayerID != nil || selectedSectionID != nil || picked
         let onClip = { (command: ClipboardCommand) -> (() -> Void)? in
             if picked { return { groupClipboard(command) } }
@@ -52,11 +86,12 @@ extension TimelineView {
         return EditMenuActions(
             cut: changesLocked ? nil : onClip(.cut),
             copy: onClip(.copy),
-            paste: pasteLeavesLocked ? { clipboard(.paste, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
+            paste: pastesEffects ? { pasteEffects(onto: effectTargets) }
+                : pasteLeavesLocked ? { clipboard(.paste, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
             duplicate: duplicateLeavesLocked ? onClip(.duplicate) : nil,
             delete: canDelete ? { _ = deleteSelection() } : nil,
             state: [timelineID, clip?.clipID, selectedLayerID, selectedSectionID, hasSelection, canPaste, groupSelection,
-                    changesLocked, pasteLeavesLocked, duplicateLeavesLocked, canDelete] as [AnyHashable?]
+                    changesLocked, pasteLeavesLocked, duplicateLeavesLocked, canDelete, pastesEffects] as [AnyHashable?]
         )
     }
 

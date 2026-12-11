@@ -1428,6 +1428,30 @@ struct UISnapshots {
         )
     }
 
+    /// The effects panel with two clips picked together: the banner saying
+    /// it edits both, over the stack of the one it shows.
+    @Test func pickedClipsEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        var ids: [UUID] = []
+        for name in ["Beach.mov", "Pier.mov"] {
+            let media = MediaClip(name: name, kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+            let added = project.importClip(media, intoTimeline: timelineID)
+            let clipID = try #require(added).clipID
+            project.editClip(clipID, in: timelineID) { $0.effects = [Effect(kind: .transform)] }
+            ids.append(clipID)
+        }
+        let state = EffectsPanelState()
+        state.pickedClips = EffectsPanelState.PickedClips(timelineID: timelineID, ids: Set(ids), lead: ids[0])
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID, selection: nil,
+                playheadTime: .zero, state: state, onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "picked-clips-effects-panel", size: CGSize(width: 520, height: 420)
+        )
+    }
+
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a
     /// compressor, then volume and pan.
     @Test func soundEffectsPanel() throws {

@@ -41,6 +41,31 @@ final class EffectsPanelState {
 
     var showUpTo: ShowUpTo?
 
+    /// Clips picked together on a timeline, which the panel shows one of,
+    /// `lead`, its edits going to the matching effects of all of them
+    /// (see docs/effects.md, "Several clips at once").
+    struct PickedClips: Equatable {
+        var timelineID: UUID
+        var ids: Set<UUID>
+        /// The one shown: the one clicked last, if it is among them.
+        var lead: UUID
+    }
+
+    /// Set by the timeline as its clips picked together change; nil with
+    /// fewer than two.
+    var pickedClips: PickedClips?
+
+    /// The clips something added from the library goes on: the one
+    /// selected, or the clips picked together, led by the one the panel
+    /// shows. Nil with none.
+    func clipsToAddTo(selection: TimelineSelection?, in timelineID: UUID) -> (lead: UUID, all: Set<UUID>)? {
+        if let selection {
+            return selection.timelineID == timelineID ? (selection.timelineClipID, [selection.timelineClipID]) : nil
+        }
+        guard let pickedClips, pickedClips.timelineID == timelineID else { return nil }
+        return (pickedClips.lead, pickedClips.ids)
+    }
+
     var hasSelection: Bool { selectedEffectID != nil || !keyframes.isEmpty }
 
     /// Whether more than one effect or control is picked.

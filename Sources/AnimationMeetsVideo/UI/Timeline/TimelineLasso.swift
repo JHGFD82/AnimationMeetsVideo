@@ -381,6 +381,17 @@ extension TimelineView {
         return moved
     }
 
+    /// Copies of the clips picked together, `delta` later and across
+    /// layers with `shift`, which are picked together in their place: an
+    /// Option-drag of them. The clips themselves stay.
+    func copyGroup(by delta: CMTime, across shift: LayerShift? = nil) {
+        let ids = groupSelection
+        var copies: [(layerID: UUID, clipID: UUID)] = []
+        host.dispatch(.editProject { copies = $0.copyClips(ids, in: timelineID, by: delta, across: shift) })
+        guard !copies.isEmpty else { return RefusalNotice.shared.tellUnlessJustTold(RefusalReason.paste) }
+        pick(Set(copies.map(\.clipID)))
+    }
+
     /// Moves the selected clips a layer up (-1) or down (1): ⌥↑ and ⌥↓, as
     /// in Premiere. False with none selected.
     func moveSelectionAcrossLayers(by layers: Int) -> Bool {
