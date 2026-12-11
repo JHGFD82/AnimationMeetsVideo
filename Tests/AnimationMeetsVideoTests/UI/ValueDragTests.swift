@@ -98,3 +98,31 @@ struct NumberWidthTests {
         #expect(width() == wider)
     }
 }
+
+/// A value dragged past an end of its range turns as soon as the drag does.
+struct ValueDragTrackTests {
+    @Test func dragsAsBeforeWithinTheRange() {
+        var track = ValueDragTrack(start: 10)
+        #expect(track.value(at: 5, step: 2, flags: [], range: 0...100) == 20)
+        #expect(track.value(at: -3, step: 2, flags: [], range: 0...100) == 4)
+    }
+
+    @Test func draggingBackFromPastTheTopTurnsAtOnce() {
+        var track = ValueDragTrack(start: 90)
+        #expect(track.value(at: 500, step: 1, flags: [], range: 0...100) == 100)
+        // 490 points back would have been needed before.
+        #expect(track.value(at: 495, step: 1, flags: [], range: 0...100) == 95)
+    }
+
+    @Test func draggingBackFromPastTheBottomTurnsAtOnce() {
+        var track = ValueDragTrack(start: 10)
+        #expect(track.value(at: -300, step: 1, flags: [], range: 0...100) == 0)
+        #expect(track.value(at: -298, step: 1, flags: [], range: 0...100) == 2)
+    }
+
+    @Test func aValueWithoutARangeGoesOnAndComesBackTheSameWay() {
+        var track = ValueDragTrack(start: 0)
+        #expect(track.value(at: 500, step: 1, flags: [], range: nil) == 500)
+        #expect(track.value(at: 495, step: 1, flags: [], range: nil) == 495)
+    }
+}

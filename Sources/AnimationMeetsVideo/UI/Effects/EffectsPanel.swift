@@ -124,6 +124,11 @@ struct EffectsPanel: View {
     }
 
     var body: some View {
+        // Tab goes from value to value within this panel.
+        panelContent.numericFieldTabOrder()
+    }
+
+    @ViewBuilder private var panelContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let clip = selectedClip, let timeline {
                 stack(of: clip, in: timeline)

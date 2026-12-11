@@ -76,8 +76,28 @@ struct NumericField: View {
     /// resize the row around it, and again taking it away.
     @State private var widest: CGFloat = 0
     @FocusState private var isFocused: Bool
+    @Environment(\.numericFieldTabOrder) private var tabOrder
+    @Environment(\.isEnabled) private var isEnabled
+    /// This field's place in `tabOrder`.
+    @State private var tabID = UUID()
 
     var body: some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                if isEnabled { tabOrder?.place(tabID, at: frame) } else { tabOrder?.remove(tabID) }
+            }
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled { tabOrder?.remove(tabID) }
+            }
+            .onDisappear { tabOrder?.remove(tabID) }
+            .onChange(of: tabOrder?.opening == tabID) { _, asked in
+                guard asked else { return }
+                tabOrder?.opening = nil
+                beginEditing()
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         if isEditing {
             TextField("", text: $draft)
                 .textFieldStyle(.plain)
@@ -94,6 +114,14 @@ struct NumericField: View {
                 .onAppear { isFocused = true }
                 .onSubmit { commit() }
                 .onExitCommand { isEditing = false }
+                // Tab, or Shift-Tab (which may come as a back tab), goes on
+                // to the next value rather than the next control.
+                .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in
+                    let backward = press.key != .tab || press.modifiers.contains(.shift)
+                    guard let tabOrder, tabOrder.move(from: tabID, backward: backward) else { return .ignored }
+                    commit()
+                    return .handled
+                }
                 .onChange(of: isFocused) { _, focused in
                     if !focused { commit() }
                 }
@@ -162,9 +190,10 @@ struct NumericField: View {
         dragStart = start
         history?.beginGesture()
         projectState?.beginHold()
+        var track = ValueDragTrack(start: start)
         drag = ValueDragSession(
             onMove: { distance, flags in
-                let moved = ValueDrag.value(from: start, distance: distance, step: step, flags: flags, range: dragRange)
+                let moved = track.value(at: distance, step: step, flags: flags, range: dragRange)
                 dragged = moved
                 if let projectState {
                     projectState.hold { onCommit(moved) }

@@ -41,6 +41,11 @@ struct ParameterRowHeaders: View {
     let time: CMTime
 
     var body: some View {
+        // Tab goes from value to value within this panel.
+        panelContent.numericFieldTabOrder()
+    }
+
+    @ViewBuilder private var panelContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(groups) { group in
                 let closed = isClosed(group.effectKey)
