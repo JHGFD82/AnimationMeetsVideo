@@ -391,7 +391,8 @@ after that works on the copy.
   failed (`ViewerCopies.isSettled`), so they aren't drawn twice.
   Scrubbing a long-GOP original is slow, and the viewer kept the last
   frame it drew, often another clip's, on screen meanwhile. So while
-  the playhead is on a clip the viewer doesn't draw from its copy yet,
+  the viewer shows a clip it doesn't draw from its copy yet (where the
+  pointer skims the timeline while it does, else at the playhead),
   the viewer is covered by a notice naming it and how far its copy is
   (`ProcessingNotice`). That is from the moment the viewer is asked to
   show the clip (`RenderScheduler.noteRequested`, which also starts its

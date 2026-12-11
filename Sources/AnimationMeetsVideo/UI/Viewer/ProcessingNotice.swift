@@ -1,21 +1,30 @@
+import CoreMedia
 import SwiftUI
 
 /// Over the viewer, on the clip's first frame blurred and darkened
-/// (`ProcessingPosters`; black until it is read), while the playhead is on
-/// a clip the viewer doesn't draw from its footage's ProRes copy yet
+/// (`ProcessingPosters`; black until it is read), while the viewer shows a
+/// clip it doesn't draw from its footage's ProRes copy yet
 /// (`RenderScheduler.processing`): until the copy is made and the viewer
 /// built with it, the clip is read from the original, which scrubs slowly
 /// and can leave another clip's frame on screen, so the picture is hidden
-/// rather than shown wrong. Not while playing, when
-/// the original plays in order and copying waits. A view of its own,
-/// since it follows the playhead (see `ViewerPanel`).
+/// rather than shown wrong. Where the pointer skims the timeline, while it
+/// does, else at the playhead: skimming over a clip just placed showed
+/// other clips' frames with the playhead parked elsewhere, and no notice.
+/// Not while playing, when the original plays in order and copying waits.
+/// A view of its own, since it follows the playhead (see `ViewerPanel`).
 struct ProcessingNotice: View {
     let playback: PlaybackModel
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
 
+    /// The span the notice covers the viewer for: the last at the time the
+    /// viewer shows, `skim` while skimming, else `playhead`.
+    static func span(in processing: [ProcessingSpan], playhead: CMTime, skim: CMTime?) -> ProcessingSpan? {
+        FootageProcessing.spans(processing, at: skim ?? playhead).last
+    }
+
     var body: some View {
         if let renderer, !renderer.processing.isEmpty, !playback.isPlaying,
-           let span = FootageProcessing.spans(renderer.processing, at: playback.currentTime).last {
+           let span = Self.span(in: renderer.processing, playhead: playback.currentTime, skim: playback.skimTime) {
             let note = renderer.viewerCopies.progressNote
             ProcessingNoticeCard(
                 // Made, and the viewer is built again with it.
