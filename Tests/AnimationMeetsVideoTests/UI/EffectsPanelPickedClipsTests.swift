@@ -74,6 +74,21 @@ struct EffectsPanelPickedClipsTests {
         #expect(f.clip(f.other).effects.isEmpty)
     }
 
+    @Test func anEffectsMenuActsOnTheEffectsPickedWithIt() throws {
+        let f = try fixture()
+        f.box.project.editClip(f.lead, in: f.timelineID) { $0.effects.append(Effect(kind: .color)) }
+        f.box.project.editClip(f.lead, in: f.timelineID) { $0.effects.append(Effect(kind: .blending)) }
+        let panel = f.panel()
+        let shown = try #require(panel.selectedClip)
+        let (transform, color, blending) = (shown.effects[0], shown.effects[1], shown.effects[2])
+        let order = panel.rowOrder(shown)
+        f.state.click(effect: transform.id, in: order, as: .only)
+        f.state.click(effect: color.id, in: order, as: .toggle)
+        #expect(panel.effectsActedOn(color, in: shown).map(\.id) == [transform.id, color.id])
+        // One not picked acts alone.
+        #expect(panel.effectsActedOn(blending, in: shown).map(\.id) == [blending.id])
+    }
+
     @Test func oneClipSelectedEditsOnlyThatClip() throws {
         let f = try fixture()
         let layerID = try #require(f.box.project.clipAndLayer(f.other, in: f.timelineID)?.layer.id)

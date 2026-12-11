@@ -685,8 +685,16 @@ struct EffectsPanel: View {
 
     /// The picked effects that can be copied, in stack order: not a shape
     /// or text clip's drawing.
-    private func pickedEffects(of clip: TimelineClip) -> [Effect] {
+    func pickedEffects(of clip: TimelineClip) -> [Effect] {
         (clip.effects + clip.audioEffects).filter { state.isPicked($0.id) && !clip.isDrawing($0.id) }
+    }
+
+    /// What an item of an effect's menu acts on: the effects picked with
+    /// it, or the effect alone.
+    func effectsActedOn(_ effect: Effect, in clip: TimelineClip) -> [Effect] {
+        guard state.picksSeveralRows, state.isPicked(effect.id) else { return [effect] }
+        let picked = pickedEffects(of: clip)
+        return picked.isEmpty ? [effect] : picked
     }
 
     /// Removes every picked effect and control, as one edit; a drawing

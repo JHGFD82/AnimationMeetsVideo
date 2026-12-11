@@ -789,7 +789,9 @@ keys. A clip block with effects shows a small badge with the count.
 
 - **Copy and paste** work on the effects selected in the panel, from the
   keys, the effect's menu or the Edit menu (see timeline.md, "Copy, paste
-  and duplicate"). Pasting onto a clip adds them below the selected
+  and duplicate"). With several effects picked (Command- or Shift-click),
+  the menu of any of them copies, duplicates, saves as a preset or
+  deletes them all, and says how many. Pasting onto a clip adds them below the selected
   effect, or at the bottom of the stack. With only effects copied, ⌘V on
   the timeline pastes them onto the clips selected there. **Paste Effects** in a clip's
   menu on the timeline works from the clip copied last (there is no Copy

@@ -242,9 +242,13 @@ extension EffectsPanel {
               : "What it reads besides the picture reaching it: its input, or the clip's own picture before an earlier effect")
     }
 
+    /// Duplicate, Copy, Save as Preset and Delete act on all the effects
+    /// picked with this one; the rest only on this one.
     @ViewBuilder
     private func effectMenu(_ effect: Effect, in clip: TimelineClip) -> some View {
-        Button("Duplicate") { duplicate(effect, in: clip) }
+        let actedOn = effectsActedOn(effect, in: clip)
+        let several = actedOn.count > 1
+        Button(several ? "Duplicate \(actedOn.count) Effects" : "Duplicate") { for effect in actedOn { duplicate(effect, in: clip) } }
             .keyboardShortcut("d", modifiers: .command)
         // A missing effect can be turned off, moved, copied and deleted,
         // but what it holds can't be read, so not changed.
@@ -278,15 +282,17 @@ extension EffectsPanel {
         }
         ParameterRowMenuItems(timelineID: timelineID, clip: clip, effectID: effect.id)
         Divider()
-        Button("Copy") { copy(effect, from: clip) }
+        Button(several ? "Copy \(actedOn.count) Effects" : "Copy") { copy(actedOn, from: clip) }
             .keyboardShortcut("c", modifiers: .command)
         Button("Paste") { paste(in: clip, below: effect) }
             .keyboardShortcut("v", modifiers: .command)
             .disabled(!EditorClipboard.shared.hasEffects)
-        Button("Save as Preset…") { askPresetName(for: [effect.id], in: clip, suggesting: effect.displayName) }
+        Button(several ? "Save \(actedOn.count) Effects as Preset…" : "Save as Preset…") {
+            askPresetName(for: Set(actedOn.map(\.id)), in: clip, suggesting: several ? "\(project.clipName(clip.id, in: timelineID)) look" : effect.displayName)
+        }
         Button("Save Whole Stack as Preset…") { askPresetName(for: nil, in: clip, suggesting: "\(project.clipName(clip.id, in: timelineID)) look") }
         Divider()
-        Button("Delete", role: .destructive) { delete(effect, from: clip) }
+        Button(several ? "Delete \(actedOn.count) Effects" : "Delete", role: .destructive) { delete(actedOn, from: clip) }
     }
 
     /// Keyframe Designer…, which opens the clip's designer on `control`, or
