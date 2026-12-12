@@ -120,6 +120,35 @@ final class ViewerDisplay {
             layer.add(transition, forKey: "swap")
         }
         layer.contents = buffer.map { CVPixelBufferGetIOSurface($0).map { $0.takeUnretainedValue() as Any } ?? $0 }
+        fit(layer)
+    }
+
+    /// Sets how `layer` shows the picture for its size now: called as the
+    /// picture changes and as the layer is sized (`bounds`, its size
+    /// from then on, when it is being given one).
+    func fit(_ layer: CALayer, bounds: CGSize? = nil) {
+        let size = buffer.map { CGSize(width: CVPixelBufferGetWidth($0), height: CVPixelBufferGetHeight($0)) } ?? .zero
+        let gravity = Self.gravity(showing: size, in: bounds ?? layer.bounds.size)
+        if layer.contentsGravity != gravity { layer.contentsGravity = gravity }
+    }
+
+    /// How a picture `picture` big is shown in a layer `bounds` big, which
+    /// the viewer sizes to the timeline's frame (`ViewerMapping`). The
+    /// compositor draws the whole frame into whatever size the player asks
+    /// for, and a Half or Quarter size has each side rounded to an even
+    /// pixel (`ComposedTimeline.reducedSize`), so its shape can be a pixel
+    /// off the frame's each way: it is stretched to fill the layer, so the
+    /// picture lands where the handles are drawn. Fitted inside instead, a
+    /// 320×181 timeline at Quarter (80×46) was drawn 1.6% narrower than its
+    /// box, its sides 8 points inside the handles at a 1000-point Fit. A
+    /// picture of another shape, a timeline's last before its frame size
+    /// changed, keeps its own shape until the new one comes.
+    nonisolated static func gravity(showing picture: CGSize, in bounds: CGSize) -> CALayerContentsGravity {
+        // With the picture's sides W·s + a and H·s + b, |a| and |b| at
+        // most 1, and the layer's k·W by k·H, the cross products differ by
+        // k(a·H − b·W), at most the layer's width and height together.
+        let skew = abs(picture.width * bounds.height - picture.height * bounds.width)
+        return skew <= bounds.width + bounds.height ? .resize : .resizeAspect
     }
 
     private func rebuildLink() {

@@ -82,11 +82,19 @@ struct ComposedTimeline: @unchecked Sendable {
         guard hasPictures else { return nil }
         let videoComposition = withoutRenders ? unrenderedVideoComposition ?? videoComposition : videoComposition
         guard let videoComposition, scale != 1 else { return videoComposition }
-        // Even sizes, which every pixel format accepts.
-        func even(_ value: CGFloat) -> CGFloat { max(2, (value * scale / 2).rounded() * 2) }
         return videoComposition.changing { configuration in
-            configuration.renderSize = CGSize(width: even(configuration.renderSize.width), height: even(configuration.renderSize.height))
+            configuration.renderSize = Self.reducedSize(configuration.renderSize, scale: scale)
         }
+    }
+
+    /// A frame `size` big drawn at `scale`: even sizes, which every pixel
+    /// format accepts. Each side is rounded on its own, so the picture can
+    /// be up to a pixel off the frame's shape each way; the compositor
+    /// stretches the whole frame into it all the same, and the viewer
+    /// stretches it back (`ViewerDisplay.gravity`).
+    static func reducedSize(_ size: CGSize, scale: Double) -> CGSize {
+        func even(_ value: CGFloat) -> CGFloat { max(2, (value * scale / 2).rounded() * 2) }
+        return CGSize(width: even(size.width), height: even(size.height))
     }
 }
 

@@ -23,6 +23,11 @@ size and scale into whatever size the player asks for, so the viewer can
 draw at full, half or quarter size (a quarter of the pixels per step) by
 swapping the player item's video composition for a scaled copy. Every
 picture, and every nested timeline, is drawn straight to that size.
+A reduced size has each side rounded to an even pixel, which every pixel
+format accepts, so it can be a pixel off the frame's shape each way (a
+320×181 timeline is 80×46 at Quarter, 1.6% narrower); the whole frame is
+drawn into it all the same, and the viewer stretches it back to the
+frame's box, so the picture lands under the handles drawn round it.
 
 Each stretch's instruction holds a tree (`DrawClip`): the clips of the
 timeline's layers from the top down, where a nested timeline is a group

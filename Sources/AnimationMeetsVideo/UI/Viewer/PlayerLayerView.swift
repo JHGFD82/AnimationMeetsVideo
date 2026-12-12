@@ -31,6 +31,8 @@ final class ViewerLayerHostView: NSView {
         self.viewerDisplay = viewerDisplay
         super.init(frame: .zero)
         wantsLayer = true
+        // Stretched to fill when it is the frame's shape: see
+        // `ViewerDisplay.gravity`.
         pictureLayer.contentsGravity = .resizeAspect
         // HDR timelines' frames carry values above 1.0.
         pictureLayer.preferredDynamicRange = .high
@@ -39,6 +41,11 @@ final class ViewerLayerHostView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        viewerDisplay.fit(pictureLayer, bounds: newSize)
     }
 
     override func viewDidMoveToWindow() {
