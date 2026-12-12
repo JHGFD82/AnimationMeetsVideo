@@ -923,8 +923,11 @@ struct Drawing {
         var kept: [UUID: CIImage] = [:]
         // Shapes not yet drawn, over the picture, bottom first.
         var shapes: [ShapeRendering.Paint] = []
-        // The edges of the shapes drawn so far, strokes included.
+        // The edges of the shapes drawn so far, strokes included; kept only
+        // when a Stroke step follows them, since working one out can take
+        // a union of many areas (a drawing's, text's).
         var edges: [ShapeRendering.Edge] = []
+        let keepsEdges = steps.contains { if case .outlineStroke = $0 { true } else { false } }
         // The outline of the last shape drawn, other than text, for text on
         // a path to follow where the moves since have put it.
         var pathOutline: ShapeRendering.Edge?
@@ -970,7 +973,7 @@ struct Drawing {
                 for paint in shape.paints {
                     shapes.append(ShapeRendering.Paint(area: paint.area, color: paint.color, gradient: paint.gradient, transform: frameToOutput))
                 }
-                edges.append(ShapeRendering.Edge(area: shape.edge, transform: frameToOutput))
+                if keepsEdges { edges.append(ShapeRendering.Edge(area: shape.edge, transform: frameToOutput)) }
             case .waveform(let wave):
                 // Drawn as a shape is, over the picture as the steps above
                 // left it; its marks are edges for a Stroke below.
