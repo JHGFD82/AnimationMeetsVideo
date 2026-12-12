@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes). Next: compositing order, then `ViewerMapping`; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: `ViewerMapping`; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -1061,6 +1061,28 @@ importing it as shapes, is held to the same measure
 checked against AppKit on 3,259 files by `SVGCorpusProbe`
 (`graphic-layers.md`, "SVG drawings").
 
+*Compositing order (2026-12-12), read and measured:* the stack's order,
+the anchor point, nested timelines, adjustment layers with their reach,
+and turned-off clips. Most of it was already held by tests
+(`TransformStackTests`, `BlendingTests`, `AdjustmentDrawingTests`,
+`NestedDrawingTests`, `DisabledClipTests`); read against `DrawTree`,
+`StackFolding` and `LayeredCompositor`, two places broke the list's
+order. An adjustment reaching down to a layer took a lower adjustment in
+its reach whole, with the layers past it (F168). An Opacity was held to
+the end of the stack past every look that doesn't read beside a pixel,
+which is the same picture only for a look that scales with alpha; seven
+of the shipped ones don't (F169, `CompositingOrderProbe`,
+`COMPOSITING_ORDER=1`, which also found the Color step's controls safe to
+let it wait). Added: a nested clip's scale and turn about an anchor off
+its middle, pushed into layers turning about their own anchors in a
+nested frame of another size, against the group drawn whole (edge pixels
+only; a 6 px wrong anchor moves 541), and an adjustment inside a
+pass-through timeline staying inside it. Layers had no way to be
+hidden, so the plan's "hidden layers" had nothing to check; at the
+owner's request a video layer can now be hidden (`78505a63`,
+`timeline.md`, "Hiding a layer"), through the same path as clips turned
+off (`withoutDisabledClips`), tested by `LayerHidingTests`.
+
 ### From a real project (2026-12-02)
 
 Found auditing the owner's project *Brilliant2Gainax Remaster* through
@@ -1536,6 +1558,8 @@ hold.
 | F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (edits too, since: `RetimedEdgesMeetTests`) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
 | F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
 | F167 | The Import panel offered SVG files, which failed as unreadable | 7 | import | 4 | reproduced (ImageIO finds no image in an SVG) | fixed | `aadf8a0c` · `SVGReaderTests`, `SVGDrawingTests` | nonblocking |
+| F168 | An adjustment reaching part of the way down adjusted the layers a lower adjustment in its reach held past it | 7 | rendering | 3 | reproduced (`AdjustmentDrawingTests.anAdjustmentReachingPastAnotherStopsAtItsOwnLayer`) | fixed | `37ef1fd9` · fails without (that test) | nonblocking |
+| F169 | An Opacity above a look was applied after it, so looks that don't scale with alpha drew a different picture | 7 | rendering | 3 | reproduced (`CompositingOrderProbe`: 7 shipped looks, up to 0.6) | fixed | `9baed786` · fails without (`CompositingOrderTests`) | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -4095,6 +4119,35 @@ drawing; `SVGCorpusProbe` (`SVG_CORPUS=<list or folder>`) compares 3,259
 files with AppKit's drawing, 3,025 within one level. *Left:* text,
 embedded images and filters in SVGs aren't drawn, and are named in the
 inspector.
+
+**F168 — *(fixed in `37ef1fd9`)* An adjustment reaching part of the
+way down adjusted layers past its reach.** *Expected (`effects.md`,
+"Reach"):* an adjustment set to reach down to a layer adjusts the layers
+down to it and no further. *Observed (2026-12-12, read in
+`DrawClip.assembled`, then drawn):* with A1 reaching down to V1 and A2,
+reaching every layer below, between them, A2 took V1 and V2 first, and
+A1 took A2 whole as a layer of its reach, V2 with it: a blue V2 came out
+gray (0.23, 0.23, 0.23) under A1's desaturation, where A2 alone left it
+(0.12, 0.23, 0.98). *Fixed (the owner's choice, of stopping at its layer
+or reaching through A2):* Below and Coverage are worked out per layer
+(`DrawClip.limited`): what A2 holds past A1's reach is drawn through A2
+into Below, and Coverage is V1 as A2 draws it, so the reach follows A2
+moving V1 (`anAdjustmentReachingPastAnotherFollowsWhereThatOneMovesItsLayers`).
+Without a lower adjustment in the way, nothing is drawn differently.
+
+**F169 — *(fixed in `9baed786`)* An Opacity above a look was applied
+after it.** *Expected (`effects.md`, "The idea: the list is the render
+order"):* Opacity 40% then a look is the look applied to the faded clip.
+*Observed (2026-12-12, `CompositingOrderProbe`):* `runStack` held the
+opacity to the end of the stack past any look that doesn't read beside
+a pixel, taking per-pixel looks to scale with alpha. Seven shipped looks
+at their defaults don't: Alpha Tools (0.60 off), Strobe (0.60), Static
+(0.57), Interference (0.54), Light Leak (0.40), Fractal Noise (0.11),
+Lens Flare (0.03), each setting alpha or adding light and noise where
+the clip is transparent. *Fixed:* the opacity is applied before every
+look, since a person's package can't be told apart; the Color step's
+controls, measured to match within 0.001, still let it wait.
+`CompositingOrderTests` holds all seven.
 
 ### Fixed early in the review: detail
 
