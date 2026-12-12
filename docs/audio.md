@@ -323,6 +323,16 @@ about 19 times and saying nothing, and an export stops and says why
 rather than stall. Slowed sound and sound at its
 own speed play from the file.
 
+Unlike footage ([rendering.md](rendering.md#prores-clip-copies-implemented)),
+sound isn't copied for speed. Measured on 10 minutes of 48 kHz stereo
+(2026-12-12, AVAssetReader, release build): AAC decodes the whole file
+in 0.5 to 0.7 s, 900 to 1,200 times real time, and a 0.1 s read starting
+mid-file takes 3.8 ms; from 24-bit CAF or AIFF, 0.13 s and 1.6 ms. Two
+milliseconds a seek, against 42 ms a frame at 24 fps, isn't worth a copy
+eleven times the size (172 MB against 15 MB), where a long-GOP video
+seek can cost a hundred times that. AIFF and CAF read alike; the copies
+are CAF, which has no 4 GB limit and keeps any channel layout.
+
 ## Meter
 
 The bar-chart button in the timeline's header shows a **meter** to the
