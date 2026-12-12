@@ -420,6 +420,15 @@ every other question it asks (a draft panel's, saving changes) has let
 the window or app go (`ExportWindow.stopExports`); a Cancel or Keep
 Editing there leaves them running.
 
+Every export writes a hidden partial file beside its destination and
+puts it in place only when it has finished (`ExportFile`), so one
+stopped or failed leaves the folder as it was. A failure says what to
+do (`ErrorAdvice`): writers often give only "The operation could not be
+completed" or a Core Audio status, so the destination is asked why
+before the partial file goes (`ExportFile.failure`): its disk taken
+away, read-only or all but full (under 32 MB free), or its folder
+closed to the app. `ExportFaultProbe` tries each on a disk image.
+
 With a target, the sound is mastered before the pictures are exported
 (`LoudnessMastering`), taking the first tenth of the progress bar.
 AVFoundation's audio mix has taps on its tracks but none on their sum,

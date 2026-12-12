@@ -102,6 +102,10 @@ Follow Google's change-description conventions for every commit.
   `TapFreeMixProbe` compares that with the taps' mix that playback
   hears, and writes `build/test-logs/tap-free-mix.tsv`; time it with
   `-c release -Xswiftc -enable-testing`.
+- How exports end on a full disk, a folder without permission, a disk
+  detached partway and a stop is tried by `EXPORT_FAULTS=1 swift test
+  --filter ExportFaultProbe`, run alone: it makes and attaches small
+  disk images (hidden from the Finder) and detaches one by force.
 - After a change to `Analysis/SubjectMask`, score it on real shots:
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is

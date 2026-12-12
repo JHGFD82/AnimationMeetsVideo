@@ -106,8 +106,9 @@ enum AudioExport {
             try ExportFile.finish(partial, at: url)
             return limiting ? LoudnessMastering.Report(measured: measured, gain: gain, rendered: rendered) : nil
         } catch {
+            let failure = ExportFile.failure(error, writingTo: url)
             try? FileManager.default.removeItem(at: partial)
-            throw error
+            throw error is CancellationError ? error : failure ?? error
         }
     }
 
@@ -210,6 +211,7 @@ enum AudioExport {
             try refuseUnconfirmedReplacements(of: files, in: folder, replacing: replacing)
             for (partial, url) in zip(partials, files) { try ExportFile.finish(partial, at: url) }
         } catch {
+            let failure = error is CancellationError ? nil : ExportFile.failure(error, writingTo: folder.appending(path: name))
             // Only what this export wrote: the folder may be one the person
             // picked, with other files in it. A stem already put in place is
             // whole, and stays.
@@ -217,7 +219,7 @@ enum AudioExport {
             if madeFolder, (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
                 try? FileManager.default.removeItem(at: folder)
             }
-            throw error
+            throw failure ?? error
         }
         return files
     }

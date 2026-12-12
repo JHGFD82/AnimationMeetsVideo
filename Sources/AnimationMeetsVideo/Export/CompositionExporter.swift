@@ -592,11 +592,13 @@ enum CompositionExporter {
             try await exportSession.export(to: partial, as: .mov)
             try ExportFile.finish(partial, at: url)
         } catch {
+            // Asked before the partial goes, which may be what filled the disk.
+            let failure = ExportFile.failure(error, writingTo: url)
             try? FileManager.default.removeItem(at: partial)
             if error is CancellationError || Task.isCancelled {
                 throw CancellationError()
             }
-            throw CompositionError.exportFailed(error.localizedDescription)
+            throw failure ?? CompositionError.exportFailed(error.localizedDescription)
         }
         return composed.cachedKeys.count
     }
