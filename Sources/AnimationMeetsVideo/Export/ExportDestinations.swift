@@ -17,10 +17,18 @@ enum ExportDestinations {
 
     /// Throws when `url` is a media file of `project`.
     static func refuseMediaFile(at url: URL, in project: EditingProject) throws {
-        guard let media = mediaFile(at: url, in: project) else { return }
-        throw CompositionError.exportFailed(
-            "\u{201C}\(url.lastPathComponent)\u{201D} is the file of \u{201C}\(media.name)\u{201D}, which the project uses. Export somewhere else, or under another name."
-        )
+        if let reason = mediaRefusal(at: url, in: project) { throw CompositionError.exportFailed(reason) }
+    }
+
+    /// Why an export can't save to `url`, a media file of `project`, or nil
+    /// when it isn't one. `project` is named when it isn't the one being
+    /// exported but another export's (F173).
+    static func mediaRefusal(at url: URL, in project: EditingProject, namingProject: Bool = false) -> String? {
+        guard let media = mediaFile(at: url, in: project) else { return nil }
+        let user = namingProject
+            ? "which \u{201C}\(project.name)\u{201D} uses, in an export under way or waiting"
+            : "which the project uses"
+        return "\u{201C}\(url.lastPathComponent)\u{201D} is the file of \u{201C}\(media.name)\u{201D}, \(user). Export somewhere else, or under another name."
     }
 
     private static func resolvedKey(_ url: URL) -> String {

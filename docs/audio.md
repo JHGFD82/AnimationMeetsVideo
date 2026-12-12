@@ -382,9 +382,15 @@ it as usual: the menus stay open for it, and each export keeps the
 format, loudness and movie tracks, and the project as it was, from when
 it was asked for, its package effects fitted when it starts to any
 effect package changed meanwhile. The name it suggests skips those of
-the exports under way or waiting, and a place one of them already saves
-to is refused, since each export clears its destination before writing
-(`ExportDestinations`). The window lists the export under way with its
+the exports under way or waiting. A place one of them writes is
+refused, a stem's file in a stems folder included, since each export
+replaces what is at its destination once it has finished; so is a media
+file the project or one of theirs reads, which an export would read
+while it is being replaced, or after (`ExportDestinations`,
+`ExportWindow.refusal`). Both are checked once the save panel closes,
+and the exporter checks the project's media files again as it starts.
+Places are compared without case, with links resolved in the folders
+above them. The window lists the export under way with its
 progress and those waiting, which run in turn and can be taken out with
 their remove buttons; the toolbar's progress is the one under way. Each
 export that ends adds a line saying how: saved (with Show in Finder),

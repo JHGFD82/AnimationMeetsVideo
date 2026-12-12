@@ -525,6 +525,82 @@ import Testing
         try await h.stopAll()
     }
 
+    // Where an export saves is checked at Export…, against every file an
+    // export under way or waiting writes, stems included, and every media
+    // file it or they read (code-review-notes.md, F172, F173).
+
+    /// A mix saved into a waiting stems export's folder under one of its
+    /// stems' names would be replaced by that stem, or refuse it; stems
+    /// over a waiting mix would replace the mix.
+    @Test func aMixAndAStemOfTheSameNameAreRefusedEitherWay() async throws {
+        let tone = try AudioMixSupport.tone(seconds: 1)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        let (project, _, _) = try AudioMixSupport.project(playing: tone)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-stems-mix-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let stem = try #require(AudioExport.stemFiles(project: project, timelineID: project.rootTimelineID, named: project.name, in: folder).first).url
+
+        let h = ExportQueueHarness()
+        h.add(job(of: project, as: .wavStems, to: folder))
+        h.export.format = .wavMix
+        h.answerSavePanel = { _ in stem }
+        h.run(project)
+        #expect(h.export.queue.isEmpty)
+        #expect(h.told.count == 1)
+        try await h.stopAll()
+
+        let other = ExportQueueHarness()
+        other.add(job(of: project, as: .wavMix, to: stem))
+        other.export.format = .wavStems
+        other.answerSavePanel = { _ in folder }
+        other.run(project)
+        #expect(other.export.queue.isEmpty)
+        #expect(other.told.count == 1)
+        try await other.stopAll()
+    }
+
+    /// A media file of the project is refused at Export…, not once the
+    /// job's turn comes, which may be after a long wait.
+    @Test func aMediaFileOfTheProjectIsRefusedBeforeItIsQueued() async throws {
+        let tone = try AudioMixSupport.tone(seconds: 1)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        let (project, _, _) = try AudioMixSupport.project(playing: tone)
+
+        let h = ExportQueueHarness()
+        h.export.format = .wavMix
+        h.answerSavePanel = { _ in tone }
+        h.run(project)
+        #expect(!h.export.isRunning)
+        #expect(h.exports.started.isEmpty)
+        #expect(h.told.count == 1)
+        try await h.stopAll()
+    }
+
+    /// A media file another export under way or waiting reads is refused:
+    /// replaced while that export reads it, or before its turn comes, it
+    /// would export what this one wrote.
+    @Test func aMediaFileAnotherExportReadsIsRefused() async throws {
+        let tone = try AudioMixSupport.tone(seconds: 1)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        let (project, _, _) = try AudioMixSupport.project(playing: tone)
+
+        let h = ExportQueueHarness()
+        let a = exportJob(to: "\(UUID().uuidString).mov", project: project)
+        h.add(a)
+        h.export.format = .wavMix
+        h.answerSavePanel = { _ in tone }
+        h.run(.empty)
+        #expect(h.export.queue.isEmpty)
+        #expect(h.told.count == 1)
+        try await h.stopAll()
+    }
+
+    private func job(of project: EditingProject, as format: ExportFormat, to url: URL) -> ExportWindow.Job {
+        ExportWindow.Job(
+            project: project, timelineID: project.rootTimelineID, timelineName: "Main", format: format,
+            loudness: .asMixed, audioTracks: .mix, destination: url
+        )
+    }
+
     @Test func theReplaceQuestionNamesTheFilesAndTheFolder() {
         let folder = URL(filePath: "/tmp/Cut Stems", directoryHint: .isDirectory)
         let one = ExportWindow.replaceStemsText([folder.appending(path: "Cut - Music 1.wav")], in: folder)

@@ -113,6 +113,26 @@ final class ExportWindow {
         all.allObjects.flatMap { [$0.current].compactMap { $0 } + $0.queue }.map(\.destination)
     }
 
+    /// Why an export of `project` can't save to `places` (`Job.places`), or
+    /// nil: one is a place an export under way or waiting writes, which
+    /// one of them would replace (F172), or a media file this project or
+    /// one of theirs reads, refused here rather than once the job's turn
+    /// comes (F173).
+    static func refusal(saving places: [URL], of project: EditingProject) -> String? {
+        let jobs = jobs(of: all.allObjects)
+        let taken = jobs.flatMap(\.places)
+        if let place = places.first(where: { ExportDestinations.conflict(for: $0, among: taken) != nil }) {
+            return "An export under way or waiting already saves to \u{201C}\(place.lastPathComponent)\u{201D}, and this one would replace it. Choose another name or place, or take that export out of the queue first."
+        }
+        for place in places {
+            if let refusal = ExportDestinations.mediaRefusal(at: place, in: project) { return refusal }
+            for job in jobs {
+                if let refusal = ExportDestinations.mediaRefusal(at: place, in: job.project, namingProject: true) { return refusal }
+            }
+        }
+        return nil
+    }
+
     /// The jobs `exports` have under way and queued, in the order they
     /// run, as the question about stopping them counts them.
     static func jobs(of exports: [ExportWindow]) -> [Job] {
@@ -265,6 +285,15 @@ final class ExportWindow {
         /// starts writing (`ViewerCopies.makeAll`), which it draws from.
         var copies: ViewerCopyIndex?
 
+        /// Every place the export writes: its destination, and for stems
+        /// each stem's file in that folder, named as the exporter names them.
+        var places: [URL] { Self.places(of: format, at: destination, project: project, timelineID: timelineID) }
+
+        static func places(of format: ExportFormat, at url: URL, project: EditingProject, timelineID: UUID) -> [URL] {
+            guard format == .wavStems else { return [url] }
+            return [url] + AudioExport.stemFiles(project: project, timelineID: timelineID, named: project.name, in: url).map(\.url)
+        }
+
         /// The project to export: as it was asked for, its package effects
         /// fitted to their packages as they are now
         /// (`EditingProject.fitPackageEffects`). A package changed while the
@@ -392,11 +421,9 @@ final class ExportWindow {
         let name = ExportDestinations.freeName(suggested, fileExtension: format.fileExtension, avoiding: Self.takenDestinations)
         guard let url = chooseDestination(name, format) else { return }
         // Read after the panel: exports may have ended while it was open.
-        if ExportDestinations.conflict(for: url, among: Self.takenDestinations) != nil {
-            tell(
-                "Couldn't Export",
-                "An export under way or waiting already saves to \u{201C}\(url.lastPathComponent)\u{201D}, and this one would replace it. Choose another name or place, or take that export out of the queue first."
-            )
+        let places = Job.places(of: format, at: url, project: project, timelineID: timelineID)
+        if let refusal = Self.refusal(saving: places, of: project) {
+            tell("Couldn't Export", refusal)
             return
         }
         // Stems go into a folder that may hold files of their names: ask
