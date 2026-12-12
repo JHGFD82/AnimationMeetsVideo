@@ -414,7 +414,11 @@ browser they go into the Clips list. Dropped on the timeline they go into
 the Clips list and onto the timeline whole: on a clip, onto that clip's
 layer at the drop time, landing as media from the browser would; in an
 area, onto a new layer of the area's kind, or of each file's own kind
-when the area's doesn't suit them all. Files of other kinds are refused.
+when the area's doesn't suit them all. Files of other kinds are refused. SVG
+files aren't media: each becomes a shape layer drawing it (see
+[graphic-layers.md](graphic-layers.md#svg-drawings)), at the playhead
+from Import… or a drop on the browser, and on the layer under the
+pointer from a drop on the timeline.
 If another timeline is opened while they import, they stay in the Clips
 list only.
 

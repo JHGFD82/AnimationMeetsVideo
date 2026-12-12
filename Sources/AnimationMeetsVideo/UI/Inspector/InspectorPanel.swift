@@ -378,7 +378,8 @@ extension InspectorPanel {
                         effect: effect, options: project.audioSourceOptions(current: effect.listensTo, in: timeline), onEdit: onEdit
                     )
                 }
-                if effect.kind.drawsShape {
+                // An SVG paints in its file's own colors.
+                if effect.kind.drawsShape, effect.kind != .svg {
                     PaintInspectorGroup(
                         effect: effect, title: named ? "\(effect.displayName) · Fill & Stroke" : "Fill & Stroke",
                         playhead: sourceNow, onEdit: onEdit, onSeek: onSeek

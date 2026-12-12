@@ -17,6 +17,14 @@ struct ShapeInspectorGroup: View {
     let onEdit: ((inout Effect) -> Void) -> Void
     let onSeek: (CMTime) -> Void
 
+    /// Where an SVG's drawing came from, and what of its file isn't drawn.
+    static func svgNote(_ art: VectorArt?) -> String {
+        guard let art else { return "Its drawing couldn't be read, so it draws nothing." }
+        let from = "Drawn from \u{201C}\(art.name)\u{201D} in its own colors."
+        guard !art.leftOut.isEmpty else { return from }
+        return from + " Not drawn: " + art.leftOut.joined(separator: ", ") + "."
+    }
+
     var body: some View {
         if effect.kind == .stroke {
             // A Stroke effect is all stroke, shown as a shape's is: its
@@ -39,6 +47,12 @@ struct ShapeInspectorGroup: View {
                     effect: effect, kinds: kinds, playhead: playhead, keyframing: effect.kind.animatesText,
                     onEdit: onEdit, onSeek: onSeek
                 )
+                if effect.kind == .svg {
+                    Text(Self.svgNote(effect.vector))
+                        .font(Design.Typeface.label)
+                        .foregroundStyle(Design.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !effect.enabled {
                     Text("Turned off in the effects panel, so it draws nothing.")
                         .font(Design.Typeface.label)

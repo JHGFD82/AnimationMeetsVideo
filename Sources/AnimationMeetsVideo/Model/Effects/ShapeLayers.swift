@@ -8,9 +8,14 @@ extension EffectKind {
     /// clip holding it) rather than going into another clip's stack, so
     /// none of them is in the Effects Library.
     static var generators: [EffectKind] {
-        let shapes = all.filter(\.drawsShape)
+        let shapes = all.filter(\.offeredAsGenerator)
         return shapes.filter { $0 == .text } + shapes.filter { $0 != .text }
     }
+
+    /// Whether a new one can be made from nothing, as a generator or a
+    /// new shape layer: every shape but SVG, whose drawing comes from a
+    /// file.
+    var offeredAsGenerator: Bool { drawsShape && self != .svg }
 }
 
 extension Effect {
@@ -51,6 +56,23 @@ extension Effect {
     }
 }
 
+extension Effect {
+    /// An SVG effect drawing `art`, as large as fits a frame `frame` big,
+    /// centered, its aspect kept, as a still is fitted.
+    static func svg(_ art: VectorArt, fittedTo frame: CGSize) -> Effect {
+        var effect = Effect(kind: .svg)
+        effect.name = art.name
+        effect.vector = art
+        let fit = min(frame.width / max(art.size.width, 1e-9), frame.height / max(art.size.height, 1e-9))
+        let size = [Double(art.size.width * fit), Double(art.size.height * fit)]
+        effect.changeControl(.shapeSize) { control in
+            control.number = AnimatedValue(ComponentValue(values: size))
+            control.linked = true
+        }
+        return effect
+    }
+}
+
 extension EditingProject {
     /// Whether `kind` can go into `clip`'s stack. Text and the shapes are
     /// generators, not effects: they only go into a graphic clip, the clip
@@ -66,9 +88,15 @@ extension EditingProject {
     /// A graphic clip from `start` lasting `duration` (at least a frame),
     /// holding one generator of `kind` sized to the frame.
     private func generatorClip(_ kind: EffectKind, in timeline: Timeline, from start: CMTime, duration: CMTime) -> TimelineClip {
-        let length = CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(duration, .down))
         var shape = Effect(kind: kind)
         shape.sizeShape(to: timeline.frameSize)
+        return graphicClip(holding: shape, in: timeline, from: start, duration: duration)
+    }
+
+    /// A graphic clip from `start` lasting `duration` (at least a frame),
+    /// holding `shape`.
+    private func graphicClip(holding shape: Effect, in timeline: Timeline, from start: CMTime, duration: CMTime) -> TimelineClip {
+        let length = CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(duration, .down))
         var clip = TimelineClip(
             source: .graphic, startOffset: timeline.frameAligned(start, .nearest),
             trimStart: .zero, trimEnd: length, streams: .video
@@ -89,8 +117,36 @@ extension EditingProject {
         from start: CMTime = .zero,
         duration: CMTime = MediaClip.stillLength
     ) -> (layerID: UUID, clipID: UUID)? {
-        guard kind.drawsShape, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
-        let clip = generatorClip(kind, in: timelines[tIndex], from: start, duration: duration)
+        guard kind.offeredAsGenerator, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
+        return insertGraphicLayer(generatorClip(kind, in: timelines[tIndex], from: start, duration: duration), at: index, in: tIndex)
+    }
+
+    /// Puts a new video layer at `index` (the top by default) holding a
+    /// clip that draws `art` from an SVG file, fitted to the frame, from
+    /// `start`, as long as a still (see docs/graphic-layers.md, "SVG").
+    mutating func addVectorLayer(
+        _ art: VectorArt, to timelineID: UUID, at index: Int = 0, from start: CMTime = .zero, duration: CMTime = MediaClip.stillLength
+    ) -> (layerID: UUID, clipID: UUID)? {
+        guard !art.isEmpty, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
+        let timeline = timelines[tIndex]
+        let clip = graphicClip(holding: .svg(art, fittedTo: timeline.frameSize), in: timeline, from: start, duration: duration)
+        return insertGraphicLayer(clip, at: index, in: tIndex)
+    }
+
+    /// Puts a clip drawing `art` on the layer `layerID` at `start`, as
+    /// `addGenerator` puts a shape: a layer that can't take it gets a new
+    /// video layer above it instead.
+    @discardableResult
+    mutating func addVectorArt(_ art: VectorArt, to timelineID: UUID, onLayer layerID: UUID, at start: CMTime) -> (layerID: UUID, clipID: UUID)? {
+        guard !art.isEmpty, let tIndex = timelines.firstIndex(id: timelineID),
+              let lIndex = timelines[tIndex].layers.firstIndex(id: layerID)
+        else { return nil }
+        let timeline = timelines[tIndex]
+        let clip = graphicClip(holding: .svg(art, fittedTo: timeline.frameSize), in: timeline, from: start, duration: MediaClip.stillLength)
+        return place(clip, onLayerAt: lIndex, in: tIndex, at: start) ?? insertGraphicLayer(clip, at: lIndex, in: tIndex)
+    }
+
+    private mutating func insertGraphicLayer(_ clip: TimelineClip, at index: Int, in tIndex: Int) -> (layerID: UUID, clipID: UUID) {
         let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
         timelines[tIndex].layers.insert(layer, clampedAt: index)
         return (layer.id, clip.id)
@@ -105,15 +161,20 @@ extension EditingProject {
     mutating func addGenerator(
         _ kind: EffectKind, to timelineID: UUID, onLayer layerID: UUID, at start: CMTime
     ) -> (layerID: UUID, clipID: UUID)? {
-        guard kind.drawsShape, let tIndex = timelines.firstIndex(id: timelineID),
+        guard kind.offeredAsGenerator, let tIndex = timelines.firstIndex(id: timelineID),
               let lIndex = timelines[tIndex].layers.firstIndex(id: layerID)
         else { return nil }
+        let clip = generatorClip(kind, in: timelines[tIndex], from: start, duration: MediaClip.stillLength)
+        return place(clip, onLayerAt: lIndex, in: tIndex, at: start) ?? addShapeLayer(kind, to: timelineID, at: lIndex, from: start)
+    }
+
+    /// Puts a graphic clip on the layer at `lIndex`, landing as a clip
+    /// moved there would; nil when the layer can't take it.
+    private mutating func place(_ clip: TimelineClip, onLayerAt lIndex: Int, in tIndex: Int, at start: CMTime) -> (layerID: UUID, clipID: UUID)? {
+        var clip = clip
         let timeline = timelines[tIndex]
-        var clip = generatorClip(kind, in: timeline, from: start, duration: MediaClip.stillLength)
         let layer = timeline.layers[lIndex]
-        guard self.layer(layer, accepts: clip) else {
-            return addShapeLayer(kind, to: timelineID, at: lIndex, from: start)
-        }
+        guard self.layer(layer, accepts: clip) else { return nil }
         var others = layer.clips
         let move = insertion(lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: start)
         others.makeRoom(for: move)

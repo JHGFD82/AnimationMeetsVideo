@@ -1,6 +1,7 @@
 import AppKit
 import CoreMedia
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct TimelineView: View {
     let project: EditingProject
@@ -438,6 +439,9 @@ struct TimelineView: View {
                         NewShapePopover { kind in
                             showingNewShape = false
                             addShapeLayer(kind)
+                        } onChooseSVG: {
+                            showingNewShape = false
+                            chooseSVG()
                         }
                     }
                 }
@@ -674,6 +678,30 @@ struct TimelineView: View {
     /// playhead, and selects its clip.
     func addShapeLayer(_ kind: EffectKind) {
         addGenerator(kind, onLayer: nil, at: playheadTime)
+    }
+
+    /// Asks for SVG files and puts a layer at the top for each, from the
+    /// playhead, drawing it (see docs/graphic-layers.md, "SVG"); selects the
+    /// last. On the next turn of the run loop, as the browser's Import… is,
+    /// so the popover's click is over before the panel runs.
+    func chooseSVG() {
+        DispatchQueue.main.async {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.svg]
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = false
+            guard panel.runModal() == .OK else { return }
+            let urls = panel.urls, start = playheadTime
+            Task {
+                let (arts, message) = await MediaImportFlow.readVectors(urls)
+                if let message { RefusalNotice.shared.tell(message) }
+                var created: (layerID: UUID, clipID: UUID)?
+                host.dispatch(.editProject { project in
+                    for art in arts { created = project.addVectorLayer(art, to: timelineID, from: start) ?? created }
+                })
+                select(created, at: start)
+            }
+        }
     }
 
     /// Makes a clip of a generator (text or a shape) at `start` and

@@ -7,8 +7,33 @@ import UniformTypeIdentifiers
 /// the package's `Media/` folder first when the project copies imports.
 @MainActor
 enum MediaImportFlow {
-    /// What can be imported: movies, sound and still images.
+    /// What can be imported: movies, sound and still images, SVG drawings
+    /// among them (which come in as shape layers, `vectorFiles`).
     static let contentTypes: [UTType] = [.movie, .audio, .image]
+
+    /// The SVG files among `urls`. They don't go into the library: ImageIO
+    /// can't read them, and they are drawn as outlines, so each becomes a
+    /// shape layer drawing it (see docs/graphic-layers.md, "SVG").
+    static func vectorFiles(_ urls: [URL]) -> [URL] {
+        urls.filter { $0.isFileURL && SVGReader.isSVG($0) }
+    }
+
+    /// Reads each SVG file in `urls`, off the main actor, in order: the
+    /// drawings read, and one message naming those that couldn't be, or
+    /// nil when all were.
+    static func readVectors(_ urls: [URL]) async -> (arts: [VectorArt], message: String?) {
+        let results = await Task.detached(priority: .userInitiated) {
+            urls.map { url in Result { try SVGReader.read(url) } }
+        }.value
+        var arts: [VectorArt] = [], failures: [String] = []
+        for (url, result) in zip(urls, results) {
+            switch result {
+            case .success(let art): arts.append(art)
+            case .failure(let error): failures.append("\(url.lastPathComponent): \(ErrorAdvice.sentence(for: error))")
+            }
+        }
+        return (arts, failureMessage(failures))
+    }
 
     /// The files among `urls` that can be imported.
     static func importable(_ urls: [URL]) -> [URL] {
@@ -55,8 +80,10 @@ enum MediaImportFlow {
         onError: (String) -> Void
     ) async -> [MediaClip] {
         var failures: [String] = []
+        // SVG files are made into shape layers by the caller, not imported.
+        let media = urls.filter { !SVGReader.isSVG($0) }
         let (urls, copying) = await convertMP3s(
-            in: urls, copying: copying, packageURL: packageURL, asking: convertingMP3, failures: &failures
+            in: media, copying: copying, packageURL: packageURL, asking: convertingMP3, failures: &failures
         )
         var claimedIDs = Set(project.wrappedValue.clips.map(\.id))
         var usedPaths = Set(project.wrappedValue.clips.compactMap { $0.url?.standardizedFileURL.resolvingSymlinksInPath().path })
@@ -178,7 +205,7 @@ enum MediaImportFlow {
         _ urls: [URL], packageURL: URL?, project: Binding<EditingProject>,
         imports: MediaImports? = nil, onError: (String) -> Void
     ) async -> [MediaClip]? {
-        let files = importable(urls)
+        let files = importable(urls).filter { !SVGReader.isSVG($0) }
         guard !files.isEmpty,
               let copying = filesToCopy(files, copy: project.wrappedValue.copiesMediaOnImport, packageURL: packageURL)
         else { return nil }

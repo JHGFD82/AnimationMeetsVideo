@@ -18,6 +18,8 @@ struct ShapeStep: Equatable, Sendable {
         /// A free path drawn with the pen, its points offset by `origin`
         /// (the middle of the frame plus the shape's Position).
         case path(FreePath, origin: CGPoint)
+        /// A drawing from an SVG file, stretched to fill `rect`.
+        case vector(VectorArt, rect: CGRect)
     }
 
     var outline: Outline
@@ -34,7 +36,7 @@ struct ShapeStep: Equatable, Sendable {
     /// is laid out on.
     var frame: CGRect
 
-    /// The shape of a Rectangle, Ellipse, Polygon, Star, Path or Text
+    /// The shape of a Rectangle, Ellipse, Polygon, Star, Path, SVG or Text
     /// effect at source time `time`, centered on `center` plus its
     /// Position. Nil when it has no size, is text with no words, or a path
     /// of fewer than two points. A shape with neither a fill nor a stroke draws nothing
@@ -74,6 +76,10 @@ struct ShapeStep: Equatable, Sendable {
             let path = control.freePath(at: time)
             guard path.vertices.count >= 2 else { return nil }
             outline = .path(path, origin: middle)
+        case .svg:
+            let size = values(.shapeSize)
+            guard let art = effect.vector, !art.isEmpty, size.count == 2, size[0] > 0, size[1] > 0 else { return nil }
+            outline = .vector(art, rect: CGRect(x: middle.x - size[0] / 2, y: middle.y - size[1] / 2, width: size[0], height: size[1]))
         case .text:
             guard let setting = TextOutline.Setting(effect, at: time) else { return nil }
             var text = TextOutline(setting: setting, center: middle, animators: animators.compactMap { TextOutline.Animator($0, at: time) })
@@ -130,6 +136,8 @@ struct ShapeStep: Equatable, Sendable {
             return text.path
         case .path(let path, let origin):
             return path.cgPath(origin: origin)
+        case .vector(let art, let rect):
+            return art.outline(into: rect)
         }
     }
 
@@ -146,6 +154,10 @@ struct ShapeStep: Equatable, Sendable {
     /// Text paints each group of letters drawn alike in its own colors and
     /// opacity, all the fills first, then the strokes.
     var paints: [(area: CGPath, color: [Double], gradient: GradientPaint?)] {
+        // A drawing paints in the file's own colors.
+        if case .vector(let art, let rect) = outline {
+            return art.paints(into: rect)
+        }
         if case .text(let text) = outline {
             let pieces = text.pieces(fill: fill, stroke: text.strokeColor)
             func faded(_ color: [Double], _ opacity: Double) -> [Double] {
@@ -198,8 +210,13 @@ struct ShapeStep: Equatable, Sendable {
     /// stroke's area when it has one.
     var edge: CGPath {
         let outline = path
-        // Text's strokes are its pieces'.
-        if case .text = self.outline { return paints.reduce(outline) { $0.union($1.area) } }
+        // Text's strokes are its pieces', and a drawing's edge is what it
+        // paints.
+        switch self.outline {
+        case .text: return paints.reduce(outline) { $0.union($1.area) }
+        case .vector: return paints.reduce(CGPath(rect: .null, transform: nil)) { $0.union($1.area) }
+        default: break
+        }
         guard let stroke else { return outline }
         return outline.union(stroke.area(around: outline))
     }
@@ -218,6 +235,8 @@ struct ShapeStep: Equatable, Sendable {
             text = outline.keyText
         case .path(let path, let origin):
             text = "h v\(path.closed ? "c" : "o") \(n(origin.x)),\(n(origin.y)) " + path.values.map(n).joined(separator: ",")
+        case .vector(let art, let box):
+            text = "h g\(art.fingerprint) \(rect(box))"
         }
         text += " f" + (fillGradient?.keyText ?? (fill ?? []).map(n).joined(separator: ","))
         text += " s" + (stroke?.keyText ?? "-")

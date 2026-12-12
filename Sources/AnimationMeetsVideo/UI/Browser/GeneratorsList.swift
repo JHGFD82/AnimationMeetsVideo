@@ -18,7 +18,7 @@ struct GeneratorDragPayload: Transferable {
     init?(url: URL) {
         guard url.scheme == Self.scheme,
               let kind = EffectKind(rawValue: String(url.absoluteString.dropFirst(Self.scheme.count + 1))),
-              kind.drawsShape
+              kind.offeredAsGenerator
         else { return nil }
         self.kind = kind
     }

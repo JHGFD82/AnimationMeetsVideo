@@ -7,7 +7,8 @@ settings, styled runs, kerning by hand and optical kerning, hyphenation,
 variable axes, animators and text on a path, set in the inspector);
 free paths (the Path effect, drawn and edited with the pen of
 [pen-tool.md](pen-tool.md)) are **built** too, also not yet tried in
-the running app; so are handles in the viewer for shapes, a text block's
+the running app, as are drawings imported from SVG files ([SVG
+drawings](#svg-drawings)); so are handles in the viewer for shapes, a text block's
 wrap width and a path's points (step 4), and gradients for the fills and
 strokes of shapes, text and the Stroke effect (step 2c, see
 [gradients.md](gradients.md)). Path operations, text on a path of its
@@ -182,8 +183,10 @@ and saving all work on shapes as they are.
   not to pixels, and it is drawn once, at the size it ends up, when a step
   needs pixels (Color, Blending, Matte) or the stack ends. A shape scaled
   to 800% is as sharp as one made that size. Opacity after a shape is
-  applied as it is drawn. Transitions and nested timelines still move the
-  drawn picture.
+  applied as it is drawn. A nested timeline's moves are pushed into it,
+  so its shapes stay as sharp, unless an effect inside depends on pixel
+  size (a blur), which stops the push there (see
+  [effects.md](effects.md)). Transitions still move the drawn picture.
 - **Render key.** A shape's step is part of the key, so changing a shape
   re-renders it, and moving the clip doesn't.
 
@@ -255,6 +258,65 @@ Still to come:
   offset paths as shapes of their own (a stroke's Offset is built), and
   **trim paths** (start, end and offset in percent, for
   drawing a line on).
+
+## SVG drawings
+
+An SVG file comes in as a shape layer that draws the file's own paths
+in its own colors: one **SVG** effect (`EffectKind.svg`) holding the
+drawing (`VectorArt`), read once and kept in the project. The file
+isn't kept, linked or watched; editing it later changes nothing, and
+importing it again makes a new layer.
+
+- **Where they come in.** Import… and a drop on the browser make a
+  layer per file at the playhead of the open timeline (the Import panel
+  offered SVG before, through images, and ImageIO couldn't read it:
+  F167). Dropped on the timeline, the first goes onto the layer under
+  the pointer at the drop time, or a new layer when that layer can't
+  take it, and the rest onto new layers. The shape button's New Shape
+  Layer menu has **SVG…**, which opens a panel for them. A file that
+  can't be read is named with the reason (not XML, not SVG, larger than
+  32 MB, more than 20,000 shapes, or drawing nothing that shows); the
+  others still come in. Each layer is five seconds, like a still.
+- **Reading** (`SVGReader`). Paths (every command, arcs made into
+  curves), rectangles with rounded corners, circles, ellipses, lines,
+  polylines and polygons; groups, nested `<svg>`, `<use>` and
+  `<symbol>` (a loop of them ends); every transform; style in
+  attributes, in `style` and in `<style>` sheets of simple selectors
+  (a tag, `.class`, `#id`, `tag.class`, `*`); fill and stroke colors
+  (every CSS form and name), their opacities and a group's, the fill
+  rule, stroke width, joins, caps, miter limit and dashes; `display` and
+  `visibility`. Linear and radial gradients are kept as laid out
+  (bounding-box or user units, `gradientTransform`, a focal point,
+  `spreadMethod`, stops inherited through `href`). Clipping paths cut
+  what they hold; a mask, by luminance or by alpha, cuts to its shapes
+  and shows them as its paint says: one shade fades what it masks, one
+  gradient becomes a gradient of its color. Reading is outlines, so
+  what it draws ends up as `VectorArt.Item`s: a path, a fill or stroke
+  color, and a gradient for either.
+- **Left out**, and named in the inspector ("Not drawn: …"): text,
+  embedded images and HTML, filters, blend modes, a mask whose shapes
+  show by different amounts (drawn showing fully), clipping or masks in
+  bounding-box units, and colors it didn't recognize (drawn black).
+  Patterns are drawn black.
+- **Controls.** Size and Position only, as an ellipse has (the drawing
+  is stretched to Size); Size starts as large as fits the frame with
+  the file's shape kept, linked. No Fill and Stroke group: its colors
+  are its own. The viewer's handles are an ellipse's. It isn't listed
+  among the Generators, and an SVG effect can't be added to a stack by
+  hand.
+- **Drawing.** Each fill and stroke is an area the compositor fills
+  (`ShapeStep.paints`), a gradient's laid out in the frame's pixels
+  (`VectorGradient.paint`), so an SVG stays as sharp as any shape at
+  any size. Its render key holds a fingerprint of the drawing
+  (`VectorArt.fingerprint`, FNV-1a, stable across launches) and its box.
+- **Checked against AppKit.** `SVGCorpusProbe`
+  (`SVG_CORPUS=<list file or folder>`) reads every file and draws it
+  beside `NSImage`'s drawing of it. On 3,259 files found on a Mac, 3,225
+  read (7 weren't XML, 27 draw nothing) in about 1 ms each, and 3,025
+  are within one level of AppKit's at 96 pixels. Most of the rest are
+  embedded images and Illustrator's hidden layers with visible children
+  (hidden, as the standard says), or AppKit's own differences (a style
+  sheet's `display:none` ignored, `mask-type:alpha` taken as luminance).
 
 ## Text
 
@@ -633,7 +695,11 @@ display's markup once was, is in [pen-tool.md](pen-tool.md).
   saved as the option's name like the other choices. A Path (`"path"`)
   writes its Path control's value as an array of vertices
   (`[x, y, inX, inY, outX, outY]`), so it can be read and edited by
-  hand, and `"closed": true` while it is closed. Loading stays strict.
+  hand, and `"closed": true` while it is closed. An SVG (`"svg"`) has
+  `"vector": {"name", "width", "height", "items": [{"d": <path data of
+  M, L, C and Z>, "fill"?, "evenOdd"?, "stroke"?, "fillGradient"?,
+  "strokeGradient"?}], "leftOut"?}`, the drawing on its own canvas.
+  Loading stays strict.
 - These are additions, so the format version stays the same: files
   without them read as before, and an older version of the app reports a
   file with them as invalid (strict loading names the unknown kind)
@@ -707,10 +773,17 @@ display's markup once was, is in [pen-tool.md](pen-tool.md).
    clip by clicking it in the viewer is left out
    ([viewer-handles.md](viewer-handles.md#not-in-this-plan)).
 5. **Stills as effect inputs**, so a PNG can be a Matte's input.
+6. **SVG import** (done). `SVGReader`, `VectorArt`, the SVG effect,
+   the three ways in, and saving. `SVGReaderTests` checks the canvas,
+   path data, inherited style, style sheets and `<use>`, what is named
+   as left out, gradients, clips and masks, refusals, saving and
+   fitting; `SVGDrawingTests` draws colors, a hole, a stroke, a gradient
+   and a mask, checks sharpness at 400% and the render key.
 
 ## Not in this plan
 
-- Importing SVG or PDF artwork as editable vectors. A PDF page could be
-  a still drawn at the size it ends up, later.
+- Editing an SVG's paths or colors in the app, and importing PDF
+  artwork. A PDF page could be a still drawn at the size it ends up,
+  later.
 - 3D text or extrusion.
 - Animated GIF and APNG playback; they show their first frame.

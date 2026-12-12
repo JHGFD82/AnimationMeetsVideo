@@ -605,6 +605,12 @@ struct TimelineEditorSurface<Library: View>: View {
     /// suit gives way to each file's own.
     fileprivate func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, kind: LayerKind?) {
         let timelineID = timelineID
+        // SVG files are drawn where they land, as shape layers, and don't
+        // go into the library (docs/graphic-layers.md, "SVG").
+        let vectors = MediaImportFlow.vectorFiles(urls)
+        if !vectors.isEmpty { dropVectors(vectors, onLayer: layerID, at: time) }
+        let urls = urls.filter { !vectors.contains($0) }
+        guard !urls.isEmpty else { return }
         Task {
             guard let imported = await MediaImportFlow.importDropped(
                 urls, packageURL: renderer?.packageURL, project: shown, imports: imports, onError: { dropError = $0 }
@@ -617,6 +623,28 @@ struct TimelineEditorSurface<Library: View>: View {
             if !place(pieces, onLayer: layerID, at: time, kind: kind), kind != nil {
                 place(pieces, onLayer: nil, at: time, kind: nil)
             }
+        }
+    }
+
+    /// Each SVG file read, as a clip drawing it at `time`: the first on
+    /// `layerID` where it can go there, the rest each on a new layer at the
+    /// top. The last made is selected.
+    private func dropVectors(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime) {
+        let timelineID = timelineID
+        Task {
+            let (arts, message) = await MediaImportFlow.readVectors(urls)
+            if let message { dropError = message }
+            guard (shownTimelineID ?? timelineID) == timelineID else { return }
+            var last: (layerID: UUID, clipID: UUID)?
+            for (index, art) in arts.enumerated() {
+                let made = if index == 0, let layerID {
+                    project.addVectorArt(art, to: timelineID, onLayer: layerID, at: time)
+                } else {
+                    project.addVectorLayer(art, to: timelineID, from: time)
+                }
+                last = made ?? last
+            }
+            if let last { selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID) }
         }
     }
 

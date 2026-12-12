@@ -16,6 +16,8 @@ extension EffectKind {
     static let star = EffectKind(builtIn: "star")
     /// A free path drawn with the pen (see docs/pen-tool.md).
     static let path = EffectKind(builtIn: "path")
+    /// A drawing read from an SVG file (`Effect.vector`).
+    static let svg = EffectKind(builtIn: "svg")
     /// Cuts the picture to a free path drawn with the pen: Swift, not a
     /// package, since a package's kernel takes numbers and a path is a
     /// drawing.
@@ -389,7 +391,7 @@ enum BuiltInEffects {
         "grain", "staticNoise", "fractalNoise", "cells", "dither", "interference", "blockGlitch",
         "displace", "liquid", "twirl", "wave", "kaleidoscope", "mirrorTile", "chromaticAberration",
         "flowSmear", "slitScan", "feedback",
-        "rectangle", "ellipse", "polygon", "star", "path", "text", "textAnimator", "textBehavior", "stroke", "waveform",
+        "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
         "equalizer", "compressor", "limiter", "voiceIsolation",
         "audioKeys", "beatKeys", "strobeKeys", "wiggler", "oscillator", "smoother", "looper", "timeStep", "overshoot", "expression",
     ]
@@ -432,6 +434,9 @@ enum BuiltInEffects {
         ),
         // Drawn with the pen; filled only once its path is closed.
         EffectDefinition(.path, "Path", .shapes, "pencil.tip", sections: EffectKind.shapeSections([.path, .shapePosition])),
+        // A drawing from an SVG file, stretched to its Size; its colors are
+        // the file's, so it has no Fill & Stroke of its own.
+        EffectDefinition(.svg, "SVG", .shapes, "photo.artframe", sections: [ControlSection("Shape", [.shapeSize, .shapePosition])]),
         // Cuts the picture to a path drawn with the pen, in the frame's
         // pixels at its place in the stack.
         EffectDefinition(

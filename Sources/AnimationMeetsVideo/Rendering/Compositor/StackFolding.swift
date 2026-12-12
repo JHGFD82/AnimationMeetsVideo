@@ -250,7 +250,7 @@ enum StackFolding {
                 guard amount > 0 else { continue }
                 flush()
                 steps.append(.matte(effect: effect.id, mode: take.matteMode, amount: amount))
-            case .rectangle, .ellipse, .polygon, .star, .path, .text:
+            case .rectangle, .ellipse, .polygon, .star, .path, .svg, .text:
                 // Drawn over what the steps above made of the picture, so
                 // they come first.
                 // Text takes the Text Animators and Behaviors directly below it.

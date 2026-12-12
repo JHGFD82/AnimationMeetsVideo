@@ -2,9 +2,11 @@ import SwiftUI
 
 /// The shapes a new shape layer can start with, from the shape button in
 /// the timeline's header: one row each, which adds the layer at the
-/// playhead (see docs/graphic-layers.md, "Shapes").
+/// playhead (see docs/graphic-layers.md, "Shapes"), and SVG…, which asks
+/// for SVG files and adds a layer drawing each ("SVG").
 struct NewShapePopover: View {
     let onAdd: (EffectKind) -> Void
+    let onChooseSVG: () -> Void
 
     var body: some View {
         PopoverFrame(width: Design.PopoverWidth.compact, spacing: 2) {
@@ -13,7 +15,7 @@ struct NewShapePopover: View {
                 .foregroundStyle(Design.textSecondary)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, Design.Space.tight)
-            ForEach(EffectKind.all.filter(\.drawsShape)) { kind in
+            ForEach(EffectKind.all.filter(\.offeredAsGenerator)) { kind in
                 Button {
                     onAdd(kind)
                 } label: {
@@ -28,6 +30,16 @@ struct NewShapePopover: View {
                       ? "Add a text layer at the playhead; type its words in the inspector"
                       : "Add a shape layer with a \(kind.name.lowercased()) at the playhead")
             }
+            Button {
+                onChooseSVG()
+            } label: {
+                Label("SVG\u{2026}", systemImage: EffectKind.svg.systemImage)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Choose SVG files; each becomes a shape layer at the playhead, drawn sharp at any size")
         }
     }
 }

@@ -244,6 +244,25 @@ struct BrowserPanel: View {
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
     }
 
+    /// SVG files don't go into the library: each becomes a layer at the top
+    /// of the active timeline, from the playhead, drawing it (see
+    /// docs/graphic-layers.md, "SVG"). The last one made is selected; those
+    /// that couldn't be read are named in one alert.
+    private func addVectorLayers(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let timelineID = activeTimelineID
+        let start = playhead?.actionTime ?? .zero
+        Task {
+            let (arts, message) = await MediaImportFlow.readVectors(urls)
+            if let message { importError = message }
+            var last: (layerID: UUID, clipID: UUID)?
+            for art in arts { last = project.addVectorLayer(art, to: timelineID, from: start) ?? last }
+            if let last, timelineID == activeTimelineID {
+                selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID)
+            }
+        }
+    }
+
     /// Puts timelines (or, with `range`, that stretch of the one timeline)
     /// on one new layer of the active one, back to back in the order given,
     /// as clips added together go, and selects the first clip it makes.
@@ -303,7 +322,10 @@ struct BrowserPanel: View {
             panel.isAccessoryViewDisclosed = true
         }
         guard panel.runModal() == .OK else { return }
-        let urls = panel.urls
+        let vectors = MediaImportFlow.vectorFiles(panel.urls)
+        addVectorLayers(vectors)
+        let urls = panel.urls.filter { !vectors.contains($0) }
+        guard !urls.isEmpty else { return }
         guard let copying = MediaImportFlow.filesToCopy(urls, copy: copyOption.state == .on, packageURL: packageURL) else { return }
         // At once, where the files show coming in (`ImportingClips`), not
         // only once they are in: a long file took its time with no sign.
@@ -321,6 +343,10 @@ struct BrowserPanel: View {
     /// Clips tab shows them coming in.
     private func importDropped(_ urls: [URL]) -> Bool {
         guard !MediaImportFlow.importable(urls).isEmpty else { return false }
+        let vectors = MediaImportFlow.vectorFiles(urls)
+        addVectorLayers(vectors)
+        let urls = urls.filter { !vectors.contains($0) }
+        guard !MediaImportFlow.importable(urls).isEmpty else { return true }
         tab = .clips
         Task {
             _ = await MediaImportFlow.importDropped(

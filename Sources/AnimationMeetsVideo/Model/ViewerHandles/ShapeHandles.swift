@@ -17,7 +17,7 @@ struct ShapeHandles: ViewerHandleSet {
     let effectID: UUID
 
     static func applies(to effect: Effect) -> Bool {
-        [EffectKind.rectangle, .ellipse, .polygon, .star, .text].contains(effect.kind)
+        [EffectKind.rectangle, .ellipse, .polygon, .star, .svg, .text].contains(effect.kind)
     }
 
     /// One of the handles.
@@ -89,7 +89,7 @@ struct ShapeHandles: ViewerHandleSet {
     private static func parts(of kind: EffectKind) -> [Part] {
         switch kind {
         case .rectangle: [.center, .width, .height, .size, .corners]
-        case .ellipse: [.center, .width, .height, .size]
+        case .ellipse, .svg: [.center, .width, .height, .size]
         case .polygon: [.center, .radius]
         case .star: [.center, .radius, .inner]
         default: [.center, .wrap]

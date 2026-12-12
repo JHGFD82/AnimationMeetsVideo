@@ -774,6 +774,151 @@ struct ProjectFile: Codable {
 
     /// A Text effect's words, the PostScript name of its font, and its
     /// styled runs.
+    /// An SVG effect's drawing (`VectorArt`): each area's outline as path
+    /// data, with its paint.
+    struct VectorEntry: Codable {
+        struct ItemEntry: Codable {
+            var d: String
+            var fill: [Double]?
+            var evenOdd: Bool?
+            var stroke: StrokeEntry?
+            var fillGradient: GradientEntry?
+            var strokeGradient: GradientEntry?
+        }
+
+        /// A `VectorGradient`: its place on the canvas, and each stop as
+        /// its color's four numbers and its location.
+        struct GradientEntry: Codable {
+            var radial: Bool?
+            var start: [Double]
+            var end: [Double]?
+            var axes: [Double]?
+            var focal: [Double]?
+            var spread: String?
+            var stops: [[Double]]
+
+            static let shape: JSONShape = .object(ShapeKit.object([
+                .optional("radial", .bool), .required("start", .numbers(count: 2)), .optional("end", .numbers(count: 2)),
+                .optional("axes", .numbers(count: 4)), .optional("focal", .numbers(count: 2)),
+                .optional("spread", .choice(GradientRepeat.allCases.map(\.rawValue), noun: "gradient repeat")),
+                .required("stops", .array(.numbers(count: 5))),
+            ]))
+
+            init(_ g: VectorGradient) {
+                radial = g.radial ? true : nil
+                start = [g.start.x, g.start.y].map { Double($0) }
+                end = g.radial ? nil : [g.end.x, g.end.y].map { Double($0) }
+                axes = g.radial ? [g.axes.a, g.axes.b, g.axes.c, g.axes.d].map { Double($0) } : nil
+                focal = g.radial ? [g.focal.x, g.focal.y].map { Double($0) } : nil
+                spread = g.spread == .hold ? nil : g.spread.rawValue
+                stops = g.stops.map { $0.color + [$0.location] }
+            }
+
+            func gradient() -> VectorGradient? {
+                let numbers = start + (end ?? []) + (axes ?? []) + (focal ?? []) + stops.flatMap { $0 }
+                guard numbers.allSatisfy({ $0.isFinite }), stops.count >= 2 else { return nil }
+                func point(_ v: [Double]?) -> CGPoint { v.map { CGPoint(x: $0[0], y: $0[1]) } ?? .zero }
+                let a = axes ?? [1, 0, 0, 1]
+                return VectorGradient(
+                    radial: radial ?? false, start: point(start), end: point(end),
+                    axes: CGAffineTransform(a: a[0], b: a[1], c: a[2], d: a[3], tx: 0, ty: 0), focal: point(focal),
+                    spread: spread.flatMap(GradientRepeat.init(rawValue:)) ?? .hold,
+                    stops: stops.map { PaintGradient.Stop(color: Array($0[0..<4]).map { min(1, max(0, $0)) }, location: min(1, max(0, $0[4]))) }
+                )
+            }
+        }
+
+        struct StrokeEntry: Codable {
+            var color: [Double]
+            var width: Double
+            var join: String
+            var cap: String
+            var miterLimit: Double?
+            var dashes: [Double]?
+            var dashOffset: Double?
+        }
+
+        var name: String
+        var width: Double
+        var height: Double
+        var items: [ItemEntry]
+        /// Absent when everything in the file was drawn.
+        var leftOut: [String]?
+
+        static let shape: JSONShape = {
+            let stroke = ShapeKit.object([
+                .required("color", .numbers(count: 4)), .required("width", .number),
+                .required("join", .choice(StrokeJoin.allCases.map(\.rawValue), noun: "stroke join")),
+                .required("cap", .choice(StrokeCap.allCases.map(\.rawValue), noun: "stroke cap")),
+                .optional("miterLimit", .number), .optional("dashes", .numbers(count: nil)), .optional("dashOffset", .number),
+            ])
+            let item = ShapeKit.object([
+                .required("d", .string), .optional("fill", .numbers(count: 4)), .optional("evenOdd", .bool),
+                .optional("stroke", .object(stroke)), .optional("fillGradient", GradientEntry.shape),
+                .optional("strokeGradient", GradientEntry.shape),
+            ])
+            return .object(ShapeKit.object([
+                .required("name", .string), .required("width", .number), .required("height", .number),
+                .required("items", .array(.object(item))), .optional("leftOut", .array(.string)),
+            ]))
+        }()
+
+        init(_ art: VectorArt) {
+            name = art.name
+            width = Double(art.size.width)
+            height = Double(art.size.height)
+            items = art.items.map { item in
+                ItemEntry(
+                    d: item.path.text, fill: item.fill, evenOdd: item.evenOdd ? true : nil,
+                    stroke: item.stroke.map { s in
+                        StrokeEntry(
+                            color: s.color, width: s.width, join: s.join.rawValue, cap: s.cap.rawValue,
+                            miterLimit: s.miterLimit == 4 ? nil : s.miterLimit, dashes: s.dashes.isEmpty ? nil : s.dashes,
+                            dashOffset: s.dashOffset == 0 ? nil : s.dashOffset
+                        )
+                    },
+                    fillGradient: item.fillGradient.map(GradientEntry.init), strokeGradient: item.strokeGradient.map(GradientEntry.init)
+                )
+            }
+            leftOut = art.leftOut.isEmpty ? nil : art.leftOut
+        }
+
+        /// The drawing, or an error naming what a hand edit broke: path data
+        /// the app didn't write, a number that isn't finite, a canvas with
+        /// no size, or more areas than a drawing may hold.
+        func art() throws -> VectorArt {
+            func bad(_ what: String) -> ProjectStoreError { .invalidFile("An SVG drawing (\u{201C}\(name)\u{201D}) has \(what).") }
+            guard width.isFinite, height.isFinite, width > 0, height > 0 else { throw bad("no size") }
+            guard items.count <= VectorArt.mostItems else { throw bad("more than \(VectorArt.mostItems) shapes") }
+            func color(_ values: [Double]) throws -> [Double] {
+                guard values.count == 4, values.allSatisfy({ $0.isFinite }) else { throw bad("a color that isn't four numbers") }
+                return values.map { min(1, max(0, $0)) }
+            }
+            let read = try items.map { entry -> VectorArt.Item in
+                guard let path = VectorPath(text: entry.d) else { throw bad("an outline that can't be read") }
+                var item = VectorArt.Item(path: path, fill: try entry.fill.map(color), evenOdd: entry.evenOdd ?? false)
+                for (saved, keyPath) in [(entry.fillGradient, \VectorArt.Item.fillGradient), (entry.strokeGradient, \VectorArt.Item.strokeGradient)] {
+                    guard let saved else { continue }
+                    guard let gradient = saved.gradient() else { throw bad("a gradient that can't be read") }
+                    item[keyPath: keyPath] = gradient
+                }
+                if let s = entry.stroke {
+                    let numbers = [s.width, s.miterLimit ?? 4, s.dashOffset ?? 0] + (s.dashes ?? [])
+                    guard numbers.allSatisfy({ $0.isFinite }), s.width >= 0, (s.dashes ?? []).allSatisfy({ $0 >= 0 }) else {
+                        throw bad("a stroke with a number out of range")
+                    }
+                    item.stroke = VectorArt.Stroke(
+                        color: try color(s.color), width: s.width, join: StrokeJoin(rawValue: s.join) ?? .miter,
+                        cap: StrokeCap(rawValue: s.cap) ?? .butt, miterLimit: max(1, s.miterLimit ?? 4),
+                        dashes: s.dashes ?? [], dashOffset: s.dashOffset ?? 0
+                    )
+                }
+                return item
+            }
+            return VectorArt(name: name, size: CGSize(width: width, height: height), items: read, leftOut: leftOut ?? [])
+        }
+    }
+
     struct TextEntry: Codable {
         var string: String
         var font: String
@@ -987,6 +1132,8 @@ struct ProjectFile: Codable {
         var keyframing: KeyframingEntry?
         /// For a Text effect, its words and font.
         var text: TextEntry?
+        /// For an SVG effect, its drawing.
+        var vector: VectorEntry?
         /// For an Expression, its Python code.
         var expression: String?
         /// For a Waveform, the layer or clip it listens to; neither for the
@@ -1007,7 +1154,7 @@ struct ProjectFile: Codable {
         var saved: JSONValue?
 
         private enum CodingKeys: String, CodingKey {
-            case id, kind, name, enabled, movesAnchor, against, input, keyframing, text, expression, listensToLayer, listensToClip
+            case id, kind, name, enabled, movesAnchor, against, input, keyframing, text, vector, expression, listensToLayer, listensToClip
             case pasteChanges, subjectFixes, inputName, againstName, controls
         }
 
@@ -1032,6 +1179,7 @@ struct ProjectFile: Codable {
             input = effect.kind.takesInput ? effect.input.map(InputEntry.init) : nil
             keyframing = effect.keyframing.map(KeyframingEntry.init)
             text = effect.kind == .text ? effect.text.map(TextEntry.init) : nil
+            vector = effect.kind == .svg ? effect.vector.map(VectorEntry.init) : nil
             expression = effect.kind == .expression ? effect.expression ?? "" : nil
             if effect.kind == .waveform {
                 switch effect.listensTo {
@@ -1069,6 +1217,10 @@ struct ProjectFile: Codable {
             input = try container.decodeIfPresent(InputEntry.self, forKey: .input)
             keyframing = try container.decodeIfPresent(KeyframingEntry.self, forKey: .keyframing)
             text = try container.decodeIfPresent(TextEntry.self, forKey: .text)
+            vector = try container.decodeIfPresent(VectorEntry.self, forKey: .vector)
+            // Checked as it is read, so a broken drawing is reported with
+            // the file rather than drawing nothing.
+            _ = try vector?.art()
             expression = try container.decodeIfPresent(String.self, forKey: .expression)
             listensToLayer = try container.decodeIfPresent(UUID.self, forKey: .listensToLayer)
             listensToClip = try container.decodeIfPresent(UUID.self, forKey: .listensToClip)
@@ -1100,6 +1252,7 @@ struct ProjectFile: Codable {
             try container.encodeIfPresent(input, forKey: .input)
             try container.encodeIfPresent(keyframing, forKey: .keyframing)
             try container.encodeIfPresent(text, forKey: .text)
+            try container.encodeIfPresent(vector, forKey: .vector)
             try container.encodeIfPresent(expression, forKey: .expression)
             try container.encodeIfPresent(listensToLayer, forKey: .listensToLayer)
             try container.encodeIfPresent(listensToClip, forKey: .listensToClip)
@@ -1137,6 +1290,7 @@ struct ProjectFile: Codable {
             effect.input = input?.input
             if kind.isKeyframing { effect.keyframing = keyframing?.setup ?? KeyframingSetup() }
             if kind == .text { effect.text = text?.content ?? TextContent() }
+            if kind == .svg { effect.vector = try? vector?.art() }
             if kind == .expression { effect.expression = expression ?? "" }
             if kind == .waveform { effect.listensTo = listensToLayer.map { .layer($0) } ?? listensToClip.map { .clip($0) } ?? .mix }
             effect.pasteChanges = (pasteChanges ?? []).compactMap(\.change)
@@ -1480,6 +1634,7 @@ extension ProjectFile {
             }
             if kind.isKeyframing { fields.append(.optional("keyframing", .object(keyframingShape(for: kind)))) }
             if kind == .expression { fields.append(.optional("expression", .string)) }
+            if kind == .svg { fields.append(.optional("vector", VectorEntry.shape)) }
             if kind == .subjectMask { fields.append(.optional("subjectFixes", .array(SubjectFixEntry.shape))) }
             if kind == .waveform { fields += [.optional("listensToLayer", .uuid), .optional("listensToClip", .uuid)] }
             if kind == .text {

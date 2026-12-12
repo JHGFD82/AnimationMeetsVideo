@@ -1134,6 +1134,31 @@ struct UISnapshots {
         )
     }
 
+    /// The inspector for an imported SVG: its Size and Position, no Fill
+    /// & Stroke, and the note naming the file and what it doesn't draw.
+    @Test func svgInspector() throws {
+        let art = try SVGReader.read(Data(#"""
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+              <rect width="200" height="100" fill="#3366cc"/>
+              <text x="10" y="50">Title</text>
+              <image href="photo.png" width="20" height="20"/>
+            </svg>
+            """#.utf8), name: "Logo")
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let added = project.addVectorLayer(art, to: t)
+        let shape = try #require(added)
+        let clip = try #require(project.clipAndLayer(shape.clipID, in: t)?.clip)
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: t,
+                selection: TimelineSelection(timelineID: t, layerID: shape.layerID, timelineClipID: shape.clipID),
+                info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "svg-inspector", size: CGSize(width: 340, height: 520)
+        )
+    }
+
     /// The inspector for a rectangle followed by a Stroke effect, its color
     /// on and moved out 12 pixels: the Stroke effect's group shows its
     /// color, then Width, Edge, Offset, Join, Cap and Dash, as a shape's
@@ -2925,11 +2950,11 @@ struct UISnapshots {
     }
 
     /// The shape button's popover: a row for each shape a new layer can
-    /// start with.
+    /// start with, then SVG… for a drawing from a file.
     @Test func newShapePopover() throws {
         try SnapshotSupport.render(
-            NewShapePopover(onAdd: { _ in }).background(Design.Surface.overlay.color),
-            "new-shape-popover", size: CGSize(width: 200, height: 150)
+            NewShapePopover(onAdd: { _ in }, onChooseSVG: {}).background(Design.Surface.overlay.color),
+            "new-shape-popover", size: CGSize(width: 200, height: 230)
         )
     }
 

@@ -555,6 +555,9 @@ struct Effect: Identifiable, Equatable, Sendable {
     var keyframing: KeyframingSetup?
     /// For a Text effect: its words and font (nil for every other kind).
     var text: TextContent?
+    /// For an SVG effect: the drawing read from its file (nil for every
+    /// other kind, and for one whose drawing was never read).
+    var vector: VectorArt?
     /// For an Expression: its Python code (nil for every other kind), kept
     /// in the project file so undo, copying and presets carry it.
     var expression: String?
