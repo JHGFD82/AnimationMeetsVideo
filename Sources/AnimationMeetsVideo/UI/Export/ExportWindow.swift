@@ -426,6 +426,13 @@ final class ExportWindow {
             tell("Couldn't Export", refusal)
             return
         }
+        // A missing font or file is said now, not when the job's turn comes.
+        do {
+            try ExportPreflight.check(project, timelineID: timelineID)
+        } catch {
+            tell("Couldn't Export", ErrorAdvice.sentence(for: error))
+            return
+        }
         // Stems go into a folder that may hold files of their names: ask
         // before replacing any (code-review-notes.md, F72). The exporter
         // refuses to replace any other, such as one arriving while the job
@@ -501,6 +508,9 @@ final class ExportWindow {
             let outcome: Outcome
             do {
                 var job = job
+                // Files can go while a job waits: checked again before
+                // its copies and mattes, which can take minutes (F177).
+                try ExportPreflight.check(job.projectToExport, timelineID: job.timelineID)
                 // A movie is drawn from the ProRes copies of its clips
                 // (D14): those still missing are made first, at once, and
                 // the bar shows them before the export itself.

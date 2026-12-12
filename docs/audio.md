@@ -427,7 +427,10 @@ do (`ErrorAdvice`): writers often give only "The operation could not be
 completed" or a Core Audio status, so the destination is asked why
 before the partial file goes (`ExportFile.failure`): its disk taken
 away, read-only or all but full (under 32 MB free), or its folder
-closed to the app. `ExportFaultProbe` tries each on a disk image.
+closed to the app. `ExportFaultProbe` tries each on a disk image. A
+missing font or media file is said at Export…, and checked again when
+the job's turn comes, before a movie's clip copies and mattes are made
+(`ExportPreflight`), rather than after them.
 
 With a target, the sound is mastered before the pictures are exported
 (`LoudnessMastering`), taking the first tenth of the progress bar.

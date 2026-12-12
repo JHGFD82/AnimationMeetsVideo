@@ -594,6 +594,46 @@ import Testing
         try await h.stopAll()
     }
 
+    /// A timeline with a file missing is refused at Export…, not after
+    /// its turn and its clip copies (code-review-notes.md, F177).
+    @Test func aMissingFileIsSaidAtExport() async throws {
+        let tone = try AudioMixSupport.tone(seconds: 1)
+        let (project, _, _) = try AudioMixSupport.project(playing: tone)
+        try FileManager.default.removeItem(at: tone)
+
+        let h = ExportQueueHarness()
+        h.export.format = .wavMix
+        h.answerSavePanel = { _ in FileManager.default.temporaryDirectory.appending(path: "amv-\(UUID().uuidString).wav") }
+        h.run(project)
+        #expect(!h.export.isRunning)
+        #expect(h.told.count == 1)
+    }
+
+    /// A file gone while its job waited ends the job as it starts, before
+    /// the export (and a movie's copies) begins.
+    @Test func aFileGoneWhileWaitingEndsTheJobBeforeItsExport() async throws {
+        let tone = try AudioMixSupport.tone(seconds: 1)
+        defer { try? FileManager.default.removeItem(at: tone) }
+        let (project, _, _) = try AudioMixSupport.project(playing: tone)
+
+        let h = ExportQueueHarness()
+        let a = exportJob(to: "\(UUID().uuidString).mov")
+        let b = exportJob(as: .wavMix, to: "\(UUID().uuidString).wav", project: project)
+        h.add(a)
+        h.add(b)
+        try await h.settle { h.exports.hasStarted(a.id) }
+        try FileManager.default.removeItem(at: tone)
+        h.exports.finish(a.id)
+        try await h.settle { !h.export.isRunning }
+
+        #expect(h.exports.started.map(\.id) == [a.id])
+        guard case .failed(let message)? = h.export.outcomes.last?.outcome else {
+            Issue.record("the waiting job didn't fail: \(String(describing: h.export.outcomes.last))")
+            return
+        }
+        #expect(message.contains("Tone"))
+    }
+
     private func job(of project: EditingProject, as format: ExportFormat, to url: URL) -> ExportWindow.Job {
         ExportWindow.Job(
             project: project, timelineID: project.rootTimelineID, timelineName: "Main", format: format,
