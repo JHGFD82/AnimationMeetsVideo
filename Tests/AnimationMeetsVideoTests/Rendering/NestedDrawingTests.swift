@@ -153,6 +153,68 @@ import Testing
         #expect(harness.pixel(pushed, x: 1, y: 1).x < 0.02 && harness.pixel(pushed, x: 8, y: 4).x > 0.1)
     }
 
+    @Test func pushingScaleAndTurnAboutAnAnchorGivesTheSamePicture() throws {
+        // A 64×32 frame; inside, a 32×32 nested timeline fitted into it,
+        // whose two layers each turn about an anchor of their own. The
+        // nested clip scales 150% and turns 30° about an anchor off its
+        // middle. Pushed into its layers or drawn whole and then moved,
+        // the picture is the same but for resampling at the edges.
+        let outer = CGSize(width: 64, height: 32), inner = CGSize(width: 32, height: 32)
+        var harness = CompositorHarness(size: outer)
+        try harness.addPicture(track: 1) { x, y in SIMD4(Float(x), Float(y), 0.5, 1) }
+        try harness.addPicture(track: 2) { x, y in x + y < 0.8 ? SIMD4(0.9, 0.9, 0.2, 1) : SIMD4(0, 0, 0, 0) }
+        var grow = Effect(kind: .transform, controls: [EffectControl(kind: .scale)])
+        grow.controls[0].number = AnimatedValue(ComponentValue(values: [150, 150]))
+        func drawn(pushing: Bool) throws -> [SIMD4<Float>] {
+            var top = CompositorHarness.clip(track: 2, effects: [turn(20)], frame: inner)
+            top.stack.anchorPoint = AnimatedValue(Vector2(x: -6, y: -4))
+            var bottom = CompositorHarness.clip(track: 1, effects: [turn(-10)], frame: inner)
+            bottom.stack.anchorPoint = AnimatedValue(Vector2(x: 5, y: 3))
+            var nested = CompositorHarness.group(
+                [top, bottom], effects: [grow, turn(30)], frame: outer, nestedFrame: inner,
+                toOuter: CGAffineTransform(translationX: 16, y: 0), pushesTransforms: pushing
+            )
+            nested.stack.anchorPoint = AnimatedValue(Vector2(x: 8, y: -5))
+            return try harness.draw([nested])
+        }
+        let pushed = try drawn(pushing: true), whole = try drawn(pushing: false)
+        var differing = 0, worst: Float = 0
+        for y in 0..<32 {
+            for x in 0..<64 {
+                let a = harness.pixel(pushed, x: x, y: y), b = harness.pixel(whole, x: x, y: y)
+                let gap = max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z), abs(a.w - b.w))
+                worst = max(worst, gap)
+                if gap > 0.1 { differing += 1 }
+            }
+        }
+        // Only edge pixels may differ, and by part of a pixel's coverage;
+        // a wrong anchor would move whole regions.
+        #expect(differing < 40, "\(differing) pixels differ, worst \(worst)")
+        // And something was drawn where both put it.
+        #expect(harness.pixel(pushed, x: 32, y: 16).w > 0.9)
+    }
+
+    @Test func anAdjustmentInsideAPassThroughTimelineReachesOnlyItsLayers() throws {
+        var harness = CompositorHarness()
+        // Inside, red over the left half under an adjustment reaching
+        // every layer below it; outside, under the nested clip, blue.
+        try harness.addPicture(track: 1) { x, _ in x < 0.5 ? SIMD4(0.9, 0.1, 0.1, 1) : SIMD4(0, 0, 0, 0) }
+        try harness.addSolid(track: 2, SIMD4(0.1, 0.2, 0.9, 1))
+        var gray = Effect(kind: .color, controls: [EffectControl(kind: .saturation)])
+        gray.controls[0].number = AnimatedValue(ComponentValue(values: [0]))
+        let frame = try harness.draw([
+            CompositorHarness.group(
+                DrawClip.assembled([CompositorHarness.adjustment(effects: [gray]), CompositorHarness.clip(track: 1)]),
+                passThrough: true
+            ),
+            CompositorHarness.clip(track: 2),
+        ])
+        let left = harness.pixel(frame, x: 3, y: 4), right = harness.pixel(frame, x: 12, y: 4)
+        #expect(abs(left.x - left.z) < 0.02, "\(left)")
+        // The blue of the timeline it is placed in isn't reached.
+        #expect(close(right, SIMD4(0.1, 0.2, 0.9, 1)), "\(right)")
+    }
+
     @Test func aTurnedNestedTimelineIsLimitedToItsOwnFrame() throws {
         var harness = CompositorHarness(size: CGSize(width: 32, height: 16))
         try harness.addSolid(track: 1, SIMD4(0.9, 0.9, 0.9, 1))
