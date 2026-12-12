@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples). Next: graphics, then the rest of the plan's list; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes). Next: compositing order, then `ViewerMapping`; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -1041,6 +1041,26 @@ encoding barely touches (ProRes 422 HQ or 4444, larger in
 faster draft export. Not yet tried: real footage (D7), and sizes above
 320×180.
 
+*Graphics (2026-12-11), measured:* shapes, free paths, text and nested
+timelines stay as sharp scaled up as made at that size, in the viewer at
+Full and Half and in a ProRes 4444 export. `GraphicsProbe`
+(`GRAPHICS_PROBE=1`) draws each white on black in a 320×180 timeline,
+made at its size and made 4× smaller then scaled 400% by a Transform,
+and counts the middle row's part-covered pixels (5–95 %) against its
+edges: a rectangle, a path and a nested timeline holding one have 2 for
+2 edges every way, text ("IHI") 6 for 6. Two are soft at 400%, as
+`effects.md` says they will be: a nested timeline holding a blur, even
+at radius 0, isn't pushed into, so its picture is enlarged (14), and a
+still is a picture (14, 8 at Half). Missing fonts stop export and are
+already tested (`TextTests`); gradients and waveforms are drawn through
+the same vector path as shapes. `graphic-layers.md` still said nested
+timelines moved the drawn picture, from before the push; corrected.
+Checking that SVG artwork stays as sharp found F167, and the fix,
+importing it as shapes, is held to the same measure
+(`SVGDrawingTests.aDrawingScaledUpIsAsSharpAsOneMadeThatBig`) and
+checked against AppKit on 3,259 files by `SVGCorpusProbe`
+(`graphic-layers.md`, "SVG drawings").
+
 ### From a real project (2026-12-02)
 
 Found auditing the owner's project *Brilliant2Gainax Remaster* through
@@ -1515,6 +1535,7 @@ hold.
 | F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report) | `b52372d1`, `82410f7a`, `c5a81684` (PR #95) · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
 | F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (edits too, since: `RetimedEdgesMeetTests`) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
 | F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
+| F167 | The Import panel offered SVG files, which failed as unreadable | 7 | import | 4 | reproduced (ImageIO finds no image in an SVG) | fixed | `aadf8a0c` · `SVGReaderTests`, `SVGDrawingTests` | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -4058,6 +4079,22 @@ its pixels and fails with the spare footage placed one-to-one.
 timeline joins too, now that it plays at its speed (`NestedTime`,
 `RetimedNestedTimelineTests`). *Left:* the joint's
 sound past a retimed clip's ends was built, not listened to.
+
+**F167 — *(fixed in `aadf8a0c`)* The Import panel offered SVG files,
+which failed as unreadable.** *Expected:* a file the Import panel lets
+you pick comes in. *Observed (2026-12-11, the graphics check):* the
+panel's types include `.image`, which takes in `.svg`, and
+`MediaImportFlow.importable` accepted it, but ImageIO finds no image in
+an SVG (`CGImageSourceGetCount` 0), so each failed in the Import Failed
+alert as unreadable. *Fixed:* an SVG is read into a shape layer that
+draws its paths in its own colors (`SVGReader`, `VectorArt`, the SVG
+effect), from Import…, a drop on the browser or the timeline, and New
+Shape Layer > SVG… (`graphic-layers.md`, "SVG drawings").
+`SVGReaderTests` and `SVGDrawingTests` check reading, saving and
+drawing; `SVGCorpusProbe` (`SVG_CORPUS=<list or folder>`) compares 3,259
+files with AppKit's drawing, 3,025 within one level. *Left:* text,
+embedded images and filters in SVGs aren't drawn, and are named in the
+inspector.
 
 ### Fixed early in the review: detail
 
