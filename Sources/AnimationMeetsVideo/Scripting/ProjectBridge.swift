@@ -156,6 +156,7 @@ actor ProjectBridge {
             "name": .string(working.displayName(of: layer, in: timeline)),
             "kind": .string(layer.kind.rawValue),
             "adjustment": .bool(layer.isAdjustment),
+            "hidden": .bool(layer.isHidden),
             "clips": .array(layer.clips.map { clip in
                 [JSONValue(clip.id), ScriptTime.json(clip.startOffset), ScriptTime.json(clip.endOffset)]
             }),

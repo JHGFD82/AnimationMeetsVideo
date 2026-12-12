@@ -483,6 +483,27 @@ private struct Sandbox {
         #expect(!plainJSON.contains("adjustment") && !plainJSON.contains("reach"))
     }
 
+    @Test func roundTripKeepsHiddenLayers() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, _) = sandbox.makeProject()
+        let t = project.rootTimelineID
+        let layerID = project.timeline(id: t)!.layers[0].id
+        project.setLayerHidden(true, layerID, in: t)
+
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let json = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+        #expect(json.contains("\"hidden\" : true"))
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.timeline(id: t)?.layer(id: layerID)?.isHidden == true)
+
+        // Shown layers write nothing.
+        project.setLayerHidden(false, layerID, in: t)
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let shownJSON = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+        #expect(!shownJSON.contains("\"hidden\""))
+    }
+
     @Test func roundTripKeepsMusicAttachments() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }

@@ -77,6 +77,11 @@ struct TimelineLayer: Identifiable, Equatable {
     /// stacks are applied to the layers below. See docs/effects.md,
     /// "Adjustment layers". The layer is a video layer in every other way.
     var isAdjustment = false
+    /// Hidden, a video or adjustment layer plays as if every clip on it
+    /// were turned off: its pictures, and the sound linked to them, are
+    /// left out of the viewer and exports, and its clips keep their own
+    /// settings. Sound and Music layers aren't hidden.
+    var isHidden = false
     /// Set on Main's Music layers shown in another timeline (see
     /// `EditingProject.subscript(musicIn:)`); nil on a timeline's own.
     var shared: SharedMusic?
@@ -192,10 +197,28 @@ extension Timeline {
 }
 
 extension Timeline {
-    /// The same timeline without its disabled clips, which play as gaps.
+    /// The same timeline without its disabled clips, or the clips of its
+    /// hidden layers, which play as gaps. A hidden layer stays, so an
+    /// adjustment reaching down to it still stops there.
     func withoutDisabledClips() -> Timeline {
         var copy = self
-        for layer in copy.layers.indices { copy.layers[layer].clips.removeAll { !$0.enabled } }
+        for layer in copy.layers.indices {
+            if copy.layers[layer].isHidden {
+                copy.layers[layer].clips.removeAll()
+            } else {
+                copy.layers[layer].clips.removeAll { !$0.enabled }
+            }
+        }
         return copy
     }
+}
+
+extension TimelineLayer {
+    /// Whether `clip`, on this layer, plays: turned on, on a layer that
+    /// isn't hidden.
+    func plays(_ clip: TimelineClip) -> Bool { clip.enabled && !isHidden }
+
+    /// Whether the layer can be hidden: a video layer, adjustment layers
+    /// included.
+    var canHide: Bool { kind == .video }
 }

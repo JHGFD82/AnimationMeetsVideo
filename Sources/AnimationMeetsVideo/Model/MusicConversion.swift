@@ -104,8 +104,8 @@ extension EditingProject {
         case .contained:
             let uses = musicUses(of: holder.id)
             guard uses.count == 1, uses[0].path.root == rootTimelineID, uses[0].path.clips.count == 1,
-                  let (clip, _) = clipAndLayer(uses[0].path.clips[0], in: rootTimelineID),
-                  clip.streams == .videoAndAudio, soundIsHeard(clip), clip.volume == AnimatedValue(0.0), clip.pan == AnimatedValue(0.0),
+                  let (clip, layer) = clipAndLayer(uses[0].path.clips[0], in: rootTimelineID),
+                  clip.streams == .videoAndAudio, layer.plays(clip), soundIsHeard(clip), clip.volume == AnimatedValue(0.0), clip.pan == AnimatedValue(0.0),
                   clip.audioEffects.isEmpty, clip.transitionIn == nil, clip.transitionOut == nil
             else { return false }
             for l in music.indices {

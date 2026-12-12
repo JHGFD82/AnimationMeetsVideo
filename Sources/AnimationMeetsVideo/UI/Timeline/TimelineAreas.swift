@@ -301,7 +301,10 @@ extension TimelineView {
                             host.dispatch(TimelineAction.editProject { $0.setColor(color, ofClips: ids, in: timelineID) })
                         },
                         onPickColor: { pickColor(ofLayer: layer.id) },
-                        onClear: { clearLayer(layer.id) }
+                        onClear: { clearLayer(layer.id) },
+                        onToggleHidden: {
+                            host.dispatch(TimelineAction.editProject { $0.setLayerHidden(!layer.isHidden, layer.id, in: timelineID) })
+                        }
                     )
                     .equatable()
                     if let joint = block.joint {

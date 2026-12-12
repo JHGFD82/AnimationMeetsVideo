@@ -412,6 +412,8 @@ private struct Describer {
         let edit: ClipEdit
         if old.customName != new.customName {
             edit = ClipEdit(template: "Rename Layer to %@", what: "rename-layer")
+        } else if old.isHidden != new.isHidden {
+            edit = ClipEdit(template: new.isHidden ? "Hide %@" : "Show %@", what: new.isHidden ? "hide-layer" : "show-layer")
         } else if old.audioEffects != new.audioEffects {
             edit = effectsEdit(old.audioEffects, new.audioEffects, stack: "layer-sound-effects")
         } else if old.volume != new.volume {

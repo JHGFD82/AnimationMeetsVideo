@@ -138,7 +138,8 @@ extension ProjectStore {
                         volume: layerEntry.volume?.property(default: 0.0) { AudioLevel.clamped($0) } ?? AnimatedValue(0.0),
                         pan: layerEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                         audioEffects: (layerEntry.audioEffects ?? []).compactMap(\.effect).filter(\.kind.isAudio),
-                        isAdjustment: layerEntry.adjustment ?? false
+                        isAdjustment: layerEntry.adjustment ?? false,
+                        isHidden: (layerEntry.hidden ?? false) && (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
                     )
                 },
                 frameSize: CGSize(width: entry.width, height: entry.height),

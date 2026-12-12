@@ -1190,6 +1190,24 @@ The timeline keeps its length when the clip that is off is the last one.
 VoiceOver reads it as turned off and has Turn on / Turn off among its
 actions.
 
+### Hiding a layer
+
+A video layer's header has an eye (**Hide Layer** / **Show Layer** in its
+menu, and among its VoiceOver actions). A hidden layer plays as if every
+clip on it were turned off: its pictures, and the sound linked to them,
+are left out of the viewer, renders and exports
+(`Timeline.withoutDisabledClips`), and its clips are faded in the
+timeline, but each keeps its own switch, so showing the layer again
+plays them as they were. The eye is struck through in the accent color
+while it is hidden, and VoiceOver reads the layer as hidden. It is one
+undoable edit ("Hide “Video 1”"), saved as `hidden: true` on the layer.
+An adjustment layer can be hidden too, and adjusts nothing while it is;
+a hidden layer an adjustment reaches down to still stops its reach.
+The viewer's handles and the pen don't act on a hidden layer's clips,
+and Waveform and Audio Keys don't hear them. Sound and Music layers
+have no eye: their sound has a volume of its own. Scripts read it as
+`layer.is_hidden`.
+
 ## Copy, paste and duplicate
 
 The Edit menu's **Cut** (⌘X), **Copy** (⌘C), **Paste** (⌘V),

@@ -278,7 +278,7 @@ enum SubjectFixAiming {
     ) -> TimelineClip? {
         guard let index = timeline.layers.firstIndex(where: { $0.clips.contains { $0.id == adjustment.id } }) else { return nil }
         var reached: [TimelineClip] = []
-        for layer in timeline.layers[(index + 1)...] where layer.kind == .video {
+        for layer in timeline.layers[(index + 1)...] where layer.kind == .video && !layer.isHidden {
             if let clip = layer.clips.first(where: { clip in
                 guard clip.enabled, clip.streams != .audio, time >= clip.startOffset, time < clip.endOffset,
                       case .media(let id) = clip.source

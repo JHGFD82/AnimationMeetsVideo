@@ -467,6 +467,9 @@ struct LayerClipRow: View {
                 // and nothing glides twice.
                 .animation(Design.Motion.respecting(Design.Motion.glide), value: placeInTime(of: clip))
                 .zIndex(liftedClipID == clip.id ? 1 : 0)
+                // A hidden layer's clips are faded, as a turned-off clip
+                // is, though their own look says nothing changed.
+                .opacity(layer.isHidden ? 0.4 : 1)
             }
             // Transitions joining two clips sit over the cut, on top of both.
             ForEach(clips) { clip in

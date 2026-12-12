@@ -3174,6 +3174,27 @@ struct UISnapshots {
         try SnapshotSupport.render(editor, "disabled-clip", size: CGSize(width: 1500, height: 900))
     }
 
+    /// Two shape layers, the upper one hidden: its header's eye struck
+    /// through and its name dimmed, its clip faded; the lower one's eye
+    /// open.
+    @Test func hiddenLayer() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let ten = CMTime(value: 10, timescale: 1)
+        let below = project.addShapeLayer(.ellipse, to: t, duration: ten)
+        let above = project.addShapeLayer(.rectangle, to: t, duration: ten)
+        _ = try #require(below)
+        let hidden = try #require(above)
+        project.setLayerHidden(true, hidden.layerID, in: t)
+        UserDefaults.standard.set(420.0, forKey: Preferences.timelineHeight)
+        defer { UserDefaults.standard.removeObject(forKey: Preferences.timelineHeight) }
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        try SnapshotSupport.render(editor, "hidden-layer", size: CGSize(width: 1500, height: 900))
+    }
+
     /// Two videos with sound, the upper one's muted: its speaker badge is
     /// struck through.
     @Test func mutedClip() throws {

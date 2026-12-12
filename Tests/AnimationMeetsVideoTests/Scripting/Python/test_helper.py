@@ -117,7 +117,7 @@ class FakeApp:
         if method == "timeline":
             return self.timeline
         if method == "layer":
-            return {"name": "Video 1", "kind": "video", "adjustment": False,
+            return {"name": "Video 1", "kind": "video", "adjustment": False, "hidden": False,
                     "clips": [[cid, c["start"], c["end"]] for cid, c in self.clips.items()]}
         if method == "clip":
             if args["clip"] not in self.clips:

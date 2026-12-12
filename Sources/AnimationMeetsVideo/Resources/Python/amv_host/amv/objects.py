@@ -202,6 +202,11 @@ class Layer(_Proxy):
         return self._read()["adjustment"]
 
     @property
+    def is_hidden(self):
+        """True for a hidden video layer, whose clips play as gaps."""
+        return self._read()["hidden"]
+
+    @property
     def clips(self):
         return [Clip(self._key[0], clip[0]) for clip in self._read()["clips"]]
 

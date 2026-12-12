@@ -300,6 +300,15 @@ struct EditingProject: Identifiable, Equatable {
         updateLayer(layerID, in: timelineID) { $0.customName = name }
     }
 
+    /// Hides or shows a video layer (see `TimelineLayer.isHidden`); other
+    /// layers are left as they are.
+    mutating func setLayerHidden(_ hidden: Bool, _ layerID: UUID, in timelineID: UUID) {
+        updateLayer(layerID, in: timelineID) { layer in
+            guard layer.canHide else { return }
+            layer.isHidden = hidden
+        }
+    }
+
     // Arranging layers is the timeline's own business; see `Timeline`.
 
     mutating func deleteLayer(_ layerID: UUID, in timelineID: UUID) {

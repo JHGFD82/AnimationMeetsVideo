@@ -138,7 +138,7 @@ struct ViewerHandlesOverlay: View {
               let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
               let timeline = project.timeline(id: source.timelineID),
               let found = project.clipAndLayer(selection.timelineClipID, in: source.timelineID),
-              found.clip.enabled, time >= found.clip.startOffset, time < found.clip.endOffset
+              found.layer.plays(found.clip), time >= found.clip.startOffset, time < found.clip.endOffset
         else { return nil }
         let original = found.clip, layer = found.layer
         let sets = ViewerHandleSets.active(

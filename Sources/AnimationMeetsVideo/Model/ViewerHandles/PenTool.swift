@@ -70,8 +70,8 @@ enum PenTool {
     /// or not a path.
     static func locate(_ target: PenTarget, in project: EditingProject, _ setting: Setting) -> PathHandles.Located? {
         guard let timeline = project.timeline(id: setting.timelineID),
-              let clip = project.clipAndLayer(target.clipID, in: setting.timelineID)?.clip,
-              clip.enabled, setting.time >= clip.startOffset, setting.time < clip.endOffset
+              let found = project.clipAndLayer(target.clipID, in: setting.timelineID), found.layer.plays(found.clip),
+              case let clip = found.clip, setting.time >= clip.startOffset, setting.time < clip.endOffset
         else { return nil }
         let context = HandleContext(
             clip: clip, sourceTime: clip.shownSourceTime(atTimelineTime: setting.time, frame: timeline.frameDuration), frameSize: timeline.frameSize,
@@ -413,7 +413,7 @@ enum PenTool {
         let selected = setting.selection.flatMap { selection -> (clip: TimelineClip, layer: TimelineLayer)? in
             guard selection.timelineID == setting.timelineID,
                   let found = project.clipAndLayer(selection.timelineClipID, in: setting.timelineID),
-                  found.clip.enabled, setting.time >= found.clip.startOffset, setting.time < found.clip.endOffset
+                  found.layer.plays(found.clip), setting.time >= found.clip.startOffset, setting.time < found.clip.endOffset
             else { return nil }
             return found
         }

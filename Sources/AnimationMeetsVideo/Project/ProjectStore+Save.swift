@@ -215,7 +215,8 @@ extension ProjectStore {
                             ? ProjectFile.PropertyEntry(layer.pan) { $0 } : nil,
                         audioEffects: layer.kind.isAudio && !layer.audioEffects.isEmpty
                             ? layer.audioEffects.map(ProjectFile.EffectEntry.init) : nil,
-                        adjustment: layer.isAdjustment ? true : nil
+                        adjustment: layer.isAdjustment ? true : nil,
+                        hidden: layer.isHidden && layer.canHide ? true : nil
                     )
                 },
                 sections: timeline.sections.isEmpty ? nil : timeline.sections.map { section in

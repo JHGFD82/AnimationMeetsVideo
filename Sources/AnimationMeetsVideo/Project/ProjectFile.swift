@@ -1354,6 +1354,8 @@ struct ProjectFile: Codable {
         /// before each adjustment clip had a reach of its own: read into
         /// the layer's clips, and never written.
         var reach: UUID?
+        /// True for a hidden video layer; absent otherwise.
+        var hidden: Bool?
     }
 
     struct TimelineEntry: Codable {
@@ -1774,7 +1776,7 @@ extension ProjectFile {
             .required("kind", .choice(LayerKind.allCases.map(\.rawValue), noun: "layer kind")),
             .required("clips", .array(clip)), .optional("volume", property(.number)), .optional("pan", property(.number)),
             .optional("audioEffects", audioEffects),
-            .optional("adjustment", .bool), .optional("reach", .uuid),
+            .optional("adjustment", .bool), .optional("reach", .uuid), .optional("hidden", .bool),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),

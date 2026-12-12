@@ -43,6 +43,8 @@ struct LayerHeaderRow: View {
     var onPickColor: () -> Void = {}
     /// Clear Layer: every clip deleted, the layer kept.
     var onClear: () -> Void = {}
+    /// Hide Layer and Show Layer, for a video layer (`TimelineLayer.canHide`).
+    var onToggleHidden: () -> Void = {}
 
     @State private var isEditingName = false
     @State private var draftName: String = ""
@@ -92,13 +94,26 @@ struct LayerHeaderRow: View {
             } else {
                 Text(displayName)
                     .font(Design.Typeface.label)
-                    .foregroundStyle(Design.textPrimary)
+                    .foregroundStyle(layer.isHidden ? Design.textTertiary : Design.textPrimary)
                     .lineLimit(1)
                     .onTapGesture(count: 2) {
                         beginRename()
                     }
             }
             Spacer(minLength: 0)
+            if layer.canHide {
+                Button(action: onToggleHidden) {
+                    Image(systemName: layer.isHidden ? "eye.slash" : "eye")
+                        .font(Design.Typeface.label)
+                        .foregroundStyle(layer.isHidden ? Design.accent : Design.textTertiary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(layer.isHidden ? "Show layer: its clips play again" : "Hide layer: its clips play as gaps")
+                .accessibilityLabel("Hide \(displayName)")
+                .accessibilityValue(layer.isHidden ? "Hidden" : "Shown")
+            }
             if let isAudioExpanded {
                 Button(action: onToggleAudio) {
                     Image(systemName: "waveform")
@@ -149,6 +164,10 @@ struct LayerHeaderRow: View {
                 .disabled(!canMoveUp)
             Button("Move Layer Down") { onMove(1) }
                 .disabled(!canMoveDown)
+            if layer.canHide {
+                Divider()
+                Button(layer.isHidden ? "Show Layer" : "Hide Layer", action: onToggleHidden)
+            }
             if let isAudioExpanded {
                 Divider()
                 Button(isAudioExpanded ? "Hide Linked Audio" : "Show Linked Audio", action: onToggleAudio)
@@ -169,7 +188,7 @@ struct LayerHeaderRow: View {
         // A group, so its buttons stay reachable inside it, with the
         // layer's own actions on the group.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Layer \(number), \(displayName)")
+        .accessibilityLabel("Layer \(number), \(displayName)\(layer.isHidden ? ", hidden" : "")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction { onSelect() }
         .accessibilityActions {
@@ -178,6 +197,7 @@ struct LayerHeaderRow: View {
             Button("Rename layer") {
                 beginRename()
             }
+            if layer.canHide { Button(layer.isHidden ? "Show layer" : "Hide layer", action: onToggleHidden) }
             if !layer.clips.isEmpty {
                 Button("Choose color for its clips…", action: onPickColor)
                 Button("Use default color for its clips") { onSetColor(nil) }

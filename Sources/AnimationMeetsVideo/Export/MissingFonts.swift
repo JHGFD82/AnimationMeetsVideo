@@ -12,7 +12,7 @@ extension EditingProject {
         func visit(_ id: UUID) {
             guard visited.insert(id).inserted, let timeline = timeline(id: id) else { return }
             for layer in timeline.layers {
-                for clip in layer.clips where clip.enabled {
+                for clip in layer.clips where layer.plays(clip) {
                     if case .timeline(let nested) = clip.source { visit(nested) }
                     for effect in clip.effects where effect.kind == .text && effect.enabled {
                         guard let content = effect.text else { continue }

@@ -128,7 +128,7 @@ struct SubjectBrushOverlay: View {
               let selection = source.selection, selection.timelineID == source.timelineID,
               let effectID = source.effectsState.selectedEffectID,
               let found = project.clipAndLayer(selection.timelineClipID, in: source.timelineID),
-              found.clip.enabled, time >= found.clip.startOffset, time < found.clip.endOffset,
+              found.layer.plays(found.clip), time >= found.clip.startOffset, time < found.clip.endOffset,
               let effect = found.clip.effect(id: effectID), effect.kind == .subjectMask
         else { return nil }
         let ready = SubjectFixAiming.aim(

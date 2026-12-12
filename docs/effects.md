@@ -260,7 +260,9 @@ For each frame, each clip goes through:
    frame, centered (as 100% scale is today). A nested timeline is drawn
    first, on its own (see below).
 3. **Stack**: each enabled effect, top to bottom, and within it each
-   enabled control that isn't at its default.
+   enabled control that isn't at its default. A clip turned off, or on a hidden
+   layer, isn't drawn at all (see
+   [timeline.md](timeline.md#hiding-a-layer)).
 4. **Transition**: the clip's transitions, if any. They aren't effects:
    they are pinned below the stack. A dissolve fades the stack's result, a
    wipe crops it in frame coordinates, and a film dissolve keys on it or on
