@@ -244,6 +244,23 @@ extension DrawClip {
         return below
     }
 
+    /// Of `clips` (one timeline's, top first, as `assembled` left them),
+    /// those on layers `keeps` takes, and each adjustment among them with
+    /// only the clips it took from such layers; one left with none is
+    /// dropped. An adjustment reaching part of the way down takes a lower
+    /// adjustment whole, with layers past its own reach: this splits what
+    /// it reaches from what it doesn't (F168).
+    static func limited(_ clips: [DrawClip], to keeps: (UUID) -> Bool) -> [DrawClip] {
+        clips.compactMap { clip in
+            guard case .adjustment(var adjustment) = clip.content else { return keeps(clip.layerID) ? clip : nil }
+            adjustment.reached = limited(adjustment.reached, to: keeps)
+            guard !adjustment.reached.isEmpty else { return nil }
+            var copy = clip
+            copy.content = .adjustment(adjustment)
+            return copy
+        }
+    }
+
     /// Every picture drawn from a track in it, top first.
     var leaves: [(clip: DrawClip, media: MediaDraw)] {
         switch content {

@@ -204,6 +204,58 @@ import Testing
         #expect(close(harness.pixel(frame, x: 8, y: 4), harness.pixel(direct, x: 8, y: 4)))
     }
 
+    @Test func anAdjustmentReachingPastAnotherStopsAtItsOwnLayer() throws {
+        var harness = CompositorHarness()
+        // Top to bottom: an adjustment reaching down to the red layer,
+        // another reaching every layer below it, the red layer over the
+        // left half, and a blue layer under everything.
+        try harness.addPicture(track: 1) { x, _ in x < 0.5 ? SIMD4(0.9, 0.1, 0.1, 1) : SIMD4(0, 0, 0, 0) }
+        try harness.addSolid(track: 2, SIMD4(0.1, 0.2, 0.9, 1))
+        let lower = UUID(), red = UUID(), blue = UUID()
+        var inner = CompositorHarness.adjustment(effects: [gain(1.2)])
+        inner.layerID = lower
+        let frame = try harness.draw([
+            CompositorHarness.adjustment(effects: [desaturate()], reaching: [lower, red]),
+            inner,
+            CompositorHarness.clip(track: 1, layer: red),
+            CompositorHarness.clip(track: 2, layer: blue),
+        ])
+        let alone = try harness.draw([inner, CompositorHarness.clip(track: 1, layer: red), CompositorHarness.clip(track: 2, layer: blue)])
+        let left = harness.pixel(frame, x: 3, y: 4), right = harness.pixel(frame, x: 12, y: 4)
+        // Where the red layer is, gray.
+        #expect(abs(left.x - left.z) < 0.02)
+        // The blue layer is past the top adjustment's reach: only the lower
+        // one adjusts it.
+        let expected = harness.pixel(alone, x: 12, y: 4)
+        #expect(close(right, expected), "\(right) against \(expected)")
+    }
+
+    @Test func anAdjustmentReachingPastAnotherFollowsWhereThatOneMovesItsLayers() throws {
+        var harness = CompositorHarness()
+        // The red layer on the left half, a blue one on the right; the
+        // lower adjustment moves both half a frame right, so the red
+        // lands on the right half and the blue off the frame.
+        try harness.addPicture(track: 1) { x, _ in x < 0.5 ? SIMD4(0.9, 0.1, 0.1, 1) : SIMD4(0, 0, 0, 0) }
+        try harness.addPicture(track: 2) { x, _ in x < 0.5 ? SIMD4(0, 0, 0, 0) : SIMD4(0.1, 0.2, 0.9, 1) }
+        var move = Effect(kind: .transform, controls: [EffectControl(kind: .position)])
+        move.controls[0].number = AnimatedValue(ComponentValue(values: [8, 0]))
+        let lower = UUID(), red = UUID(), blue = UUID()
+        var inner = CompositorHarness.adjustment(effects: [move])
+        inner.layerID = lower
+        let frame = try harness.draw([
+            CompositorHarness.adjustment(effects: [desaturate()], reaching: [lower, red]),
+            inner,
+            CompositorHarness.clip(track: 1, layer: red),
+            CompositorHarness.clip(track: 2, layer: blue),
+        ])
+        // Where the red was moved to, gray: the reach is the red layer
+        // as the lower adjustment drew it, not where it started.
+        let right = harness.pixel(frame, x: 12, y: 4)
+        #expect(right.w > 0.95 && abs(right.x - right.z) < 0.02, "\(right)")
+        let left = harness.pixel(frame, x: 3, y: 4)
+        #expect(left.w < 0.05, "\(left)")
+    }
+
     @Test func anAdjustmentThatReachesNothingChangesNothing() throws {
         var harness = CompositorHarness()
         try harness.addSolid(track: 1, SIMD4(0.55, 0.4, 0.3, 1))

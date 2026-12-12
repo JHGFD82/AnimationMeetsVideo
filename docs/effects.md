@@ -534,6 +534,11 @@ layer can reach different depths.
   layer is deleted, the reach goes back to All Layers Below. If the chosen
   layer is moved above the adjustment layer, the adjustment reaches nothing
   and is dimmed with a note.
+- **Reach stops at its layer through another adjustment.** An adjustment
+  layer within the reach is reached like any other, but only for the
+  layers inside the reach: one reaching further down still adjusts those
+  past it alone. The reached layers are taken as that lower adjustment
+  draws them, so if it moves them, the reach moves with them.
 - In the timeline, each adjustment clip draws a box over its own time that
   reaches down over the layers it adjusts, brighter while the clip is
   selected. One that reaches nothing gets a dashed outline around the clip

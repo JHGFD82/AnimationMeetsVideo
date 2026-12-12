@@ -832,6 +832,12 @@ struct Drawing {
     ///    the whole frame when it reaches every layer below.
     /// 5. Result: Below mixed toward Adjusted by Coverage.
     ///
+    /// A lower adjustment it reaches holds the layers it reaches in turn,
+    /// some of them past this one's reach. Those are drawn, through that
+    /// adjustment, into Below rather than With's share, and Coverage is
+    /// only the layers this one reaches, as that adjustment draws them
+    /// (`DrawClip.limited`), so it stops at its own layer (F168).
+    ///
     /// Inside a pass-through nested timeline it reaches no further than that
     /// timeline's own layers, so only they are adjusted, and drawn over
     /// `output` as they are.
@@ -877,9 +883,20 @@ struct Drawing {
             }
             return adjusted.composited(over: output)
         }
+        // Below, with whatever a lower adjustment holds past the reach.
+        var below = output
+        var reachedAlone = adjustment.reached
+        if !adjustment.reachesAll {
+            let inReach = { (layer: UUID) in adjustment.reachedLayerIDs.contains(layer) }
+            let past = DrawClip.limited(adjustment.reached, to: { !inReach($0) })
+            if !past.isEmpty {
+                below = draw(past, frame: frameSize, over: output, outer: outer)
+                reachedAlone = DrawClip.limited(adjustment.reached, to: inReach)
+            }
+        }
         var coverage = adjustment.reachesAll
             ? CIImage(color: .white).cropped(to: bounds)
-            : draw(adjustment.reached, frame: frameSize, over: .empty(), outer: outer)
+            : draw(reachedAlone, frame: frameSize, over: .empty(), outer: outer)
         if var visible = transition?.visibleRect {
             visible = visible.applying(outer.matrix)
             coverage = coverage.cropped(to: CGRect(
@@ -891,7 +908,7 @@ struct Drawing {
             coverage = coverage.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))])
         }
         return adjusted.applyingFilter("CIBlendWithAlphaMask", parameters: [
-            kCIInputBackgroundImageKey: output,
+            kCIInputBackgroundImageKey: below,
             kCIInputMaskImageKey: coverage,
         ]).cropped(to: bounds.union(output.extent.isInfinite ? bounds : output.extent))
     }
