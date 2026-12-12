@@ -324,6 +324,33 @@ struct UISnapshots {
         )
     }
 
+    /// The sync dialog for a sound file whose original left no reference,
+    /// so it asks, with the warning that a replacement can't be undone.
+    @Test func replaceMediaSheet() async throws {
+        let original = try AudioMixSupport.tone(seconds: 2)
+        let candidate = try AudioMixSupport.tone(frequency: 330, seconds: 2)
+        defer {
+            try? FileManager.default.removeItem(at: original)
+            try? FileManager.default.removeItem(at: candidate)
+        }
+        var asset = try await MediaImporter.importClip(at: original, packageURL: nil)
+        asset.name = "Opening Theme"
+        let used = [CMTimeRange(start: .zero, duration: CMTime(seconds: 1, preferredTimescale: 600))]
+        let analysis = try await MediaReplacer.analyze(
+            candidate: candidate, replacing: asset, reference: nil,
+            originalScores: .failure(.notCaptured), usedRanges: used, packageURL: nil
+        )
+        let session = ReplacementSession(asset: asset, candidate: candidate, isReview: false)
+        session.offset = analysis.proposedOffset
+        session.phase = .ready(analysis)
+        try SnapshotSupport.render(
+            ReplaceMediaSheet(session: session, controller: MediaReplacementController())
+                .background(Design.Surface.floating.color)
+                .preferredColorScheme(.dark),
+            "replace-media-sheet", size: CGSize(width: 560, height: 640)
+        )
+    }
+
     /// The start sheet with three recent projects, two of one name in
     /// different folders.
     @Test func projectStart() throws {

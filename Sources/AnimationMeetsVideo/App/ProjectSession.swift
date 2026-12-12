@@ -87,6 +87,7 @@ final class ProjectSession {
         history = ProjectHistory(project: initial)
         ProjectWindows.shared.register(self)
         history.changeLanded = { [weak self] in self?.changeLanded() }
+        replacement.history = history
     }
 
     var project: EditingProject {

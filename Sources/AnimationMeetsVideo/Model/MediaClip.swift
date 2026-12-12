@@ -44,6 +44,22 @@ struct MediaClip: Identifiable, Equatable {
     /// is there now.
     var referenceForgotten = false
 
+    /// Takes `other`'s file and what replacing it set (`replaceMedia`),
+    /// keeping this asset's name and everything made from it.
+    mutating func takeFile(of other: MediaClip) {
+        url = other.url
+        kind = other.kind
+        duration = other.duration
+        frameRate = other.frameRate
+        colorSpace = other.colorSpace
+        codecName = other.codecName
+        hasAudio = other.hasAudio
+        acceptedStamp = other.acceptedStamp
+        alignmentOffset = other.alignmentOffset
+        previousPaths = other.previousPaths
+        originalDuration = other.originalDuration
+    }
+
     /// True once the asset points at a file other than the one it was
     /// imported with, or at the same file realigned after it changed.
     var wasReplaced: Bool { !previousPaths.isEmpty || alignmentOffset != .zero }

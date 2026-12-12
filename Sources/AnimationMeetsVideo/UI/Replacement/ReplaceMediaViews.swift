@@ -31,16 +31,6 @@ struct ReplaceMediaMenuItems: View {
         Button("Replace Media from Folder…") { replaceFromFolder() }
         Button("Forget Original…") { forgetOriginal() }
             .disabled(clip.referenceForgotten)
-        if !clip.previousPaths.isEmpty {
-            Menu("Use Earlier File") {
-                ForEach(Array(clip.previousPaths.reversed()), id: \.self) { path in
-                    Button(path) {
-                        controller.useEarlierFile(assetID: clip.id, path: path, context: makeContext())
-                    }
-                    .disabled(!FileManager.default.fileExists(atPath: path))
-                }
-            }
-        }
     }
 
     private func forgetOriginal() {
@@ -214,6 +204,7 @@ private struct ReplaceMediaDetails: View {
 
             Groove()
             syncSection
+            SheetCallout(.warning, MediaReplacementController.finalWarning)
         } actions: {
             ReplaceMediaCancelButtons(session: session, controller: controller)
             Button(session.isReview ? "Accept" : "Replace") { controller.confirm(session) }

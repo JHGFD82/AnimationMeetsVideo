@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import Testing
 @testable import AnimationMeetsVideo
@@ -211,6 +212,43 @@ private final class Harness {
         #expect(h.project.clips.first?.url == new)
         h.redo()
         #expect(h.project.clips.first?.url == new)
+    }
+
+    /// Replacing media can't be undone (media-replacement.md): it is no
+    /// step of its own, and undoing or redoing the edits around it keeps
+    /// the replaced file, its length and its alignment.
+    @Test func undoKeepsAReplacedFile() {
+        let h = Harness()
+        let media = MediaClip(
+            name: "Clip", kind: .video, url: URL(fileURLWithPath: "/Footage/draft.mov"),
+            duration: .init(seconds: 5, preferredTimescale: 600),
+            frameRate: 24, colorSpace: .rec709, codecName: "Stub"
+        )
+        h.edit { $0.addMedia(media) }
+        h.edit { $0.name = "Edited" }
+
+        var final = media
+        final.url = URL(fileURLWithPath: "/Footage/final.mov")
+        final.duration = .init(seconds: 6, preferredTimescale: 600)
+        let offset = CMTime(seconds: 1, preferredTimescale: 600)
+        var replaced = h.project
+        replaced.replaceMedia(id: media.id, with: final, offset: offset)
+        h.history.adoptReplacement(of: media.id, in: replaced)
+        h.project = replaced
+        h.history.projectDidChange(h.project)
+
+        h.undo()
+        #expect(h.project.name == "Untitled Project")
+        #expect(h.project.clips.first?.url == final.url)
+        #expect(h.project.clips.first?.duration == final.duration)
+        #expect(h.project.clips.first?.alignmentOffset == offset)
+        h.undo()
+        #expect(h.project.clips.isEmpty)
+        h.redo()
+        #expect(h.project.clips.first?.url == final.url)
+        h.redo()
+        #expect(h.project.name == "Edited")
+        #expect(h.project.clips.first?.url == final.url)
     }
 
     /// Saving after every change listens for edits landing: each edit, a

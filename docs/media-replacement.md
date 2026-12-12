@@ -21,10 +21,19 @@ through its new copies.
   the asset ID, never to a file path.
 - Replacing media changes only the file behind the asset. Nothing that
   refers to the asset needs to change.
-- The asset records its previous file paths. These are only paths, no files
-  are copied, so a person can point the asset back at an earlier file
-  (**Use Earlier File** in the clip's context menu). The usual comparison
-  and sync check still run.
+- The asset records its previous file paths, only paths, no files
+  copied, as the record that it was replaced (`wasReplaced`). They aren't
+  offered back: replacing is one way.
+- **Replacing can't be undone.** It is no undo step, and undoing or
+  redoing the edits around it keeps the new file, its length and its
+  alignment (`ProjectHistory.adoptReplacement`, kept in each restored
+  snapshot as a save's moves are). The open panels that start a
+  replacement say so, since a file that matches is replaced without a
+  dialog, and so does the sync dialog. To go back, replace the file
+  again with the earlier one, through the same checks. One way also
+  keeps the project from offering files it no longer guards, such as an
+  earlier file an export could be saved over (code-review-notes.md,
+  F174).
 - The person is responsible for choosing the right footage. The app compares
   the old and new file, adjusts what it safely can, and flags the rest.
 
@@ -195,8 +204,8 @@ when they finish, and a reading of a path the asset no longer uses is
 ignored.
 
 Until the change is reviewed, playback and export keep using the file as it
-is on disk, at the old offset. Accepting is an ordinary edit, so undoing it
-flags the file again.
+is on disk, at the old offset. Accepting is final, as a replacement is:
+undo keeps the accepted state.
 
 Checking is by polling rather than by file-system events, so that a file
 replaced by renaming over it is noticed too.

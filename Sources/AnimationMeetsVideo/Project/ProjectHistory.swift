@@ -22,6 +22,10 @@ final class ProjectHistory {
     /// before a move still hold the old place; restoring one applies these.
     private var mediaMoves: [UUID: [MediaMove]] = [:]
 
+    /// Each asset's media as its last replacement left it. Replacing can't
+    /// be undone (media-replacement.md): restoring a snapshot keeps it.
+    private var replacedMedia: [UUID: MediaClip] = [:]
+
     private struct MediaMove {
         var from: URL
         var to: URL
@@ -57,6 +61,7 @@ final class ProjectHistory {
         lastRecordedAt = nil
         lastRecordedIdentity = nil
         mediaMoves = [:]
+        replacedMedia = [:]
         undoManager?.removeAllActions()
     }
 
@@ -243,11 +248,23 @@ final class ProjectHistory {
         }
     }
 
-    /// `snapshot` with every asset at the place saves have moved its file to.
+    /// Takes on the replacement of `assetID`'s file in `replaced`, without
+    /// recording an edit; undo and redo keep it from then on, whichever
+    /// step they restore, as they keep a save's moves. Apply the same
+    /// replacement to the live project.
+    func adoptReplacement(of assetID: UUID, in replaced: EditingProject) {
+        guard let media = replaced.mediaClip(id: assetID) else { return }
+        replacedMedia[assetID] = media
+        if let index = baseline.clips.firstIndex(id: assetID) { baseline.clips[index].takeFile(of: media) }
+    }
+
+    /// `snapshot` with every replaced asset's file as replacing left it,
+    /// at the place saves have moved it to.
     private func relocated(_ snapshot: EditingProject) -> EditingProject {
-        guard !mediaMoves.isEmpty else { return snapshot }
+        guard !mediaMoves.isEmpty || !replacedMedia.isEmpty else { return snapshot }
         var project = snapshot
         for index in project.clips.indices {
+            if let media = replacedMedia[project.clips[index].id] { project.clips[index].takeFile(of: media) }
             for move in mediaMoves[project.clips[index].id] ?? [] where project.clips[index].url == move.from {
                 project.clips[index].url = move.to
                 project.clips[index].acceptedStamp = move.stamp

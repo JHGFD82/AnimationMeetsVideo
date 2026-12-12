@@ -95,6 +95,10 @@ final class MediaReplacementController {
     /// Assets whose file has gone missing or can't be read since it was opened.
     private(set) var missingMedia: Set<UUID> = []
 
+    /// The project's undo history, which takes each replacement on
+    /// without a step: replacing can't be undone (media-replacement.md).
+    @ObservationIgnored weak var history: ProjectHistory?
+
     @ObservationIgnored private var queue: [Request] = []
     @ObservationIgnored private var context: Context?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -243,6 +247,11 @@ final class MediaReplacementController {
         }
     }
 
+    /// Said wherever a replacement starts (the open panels) and before it
+    /// is confirmed (the sync dialog): it can't be undone, and files that
+    /// match need no confirming, so the panel may be the only warning.
+    static let finalWarning = "A replacement can't be undone: Undo leaves the new file in place. To go back, replace it again with the earlier file."
+
     /// Compares each file with its asset and replaces those that need no
     /// questions; the rest open the sync dialog one at a time.
     func start(_ requests: [Request], context: Context) {
@@ -293,7 +302,7 @@ final class MediaReplacementController {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "Choose the file to use for \u{201C}\(clip.name)\u{201D}."
+        panel.message = "Choose the file to use for \u{201C}\(clip.name)\u{201D}. \(Self.finalWarning)"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         start([.init(assetID: clip.id, url: url)], context: context)
     }
@@ -305,7 +314,7 @@ final class MediaReplacementController {
         panel.allowsMultipleSelection = false
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
-        panel.message = "Choose a folder. Files are matched to the project's media by name."
+        panel.message = "Choose a folder. Files are matched to the project's media by name. \(Self.finalWarning)"
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
         var found: [URL] = []
@@ -390,12 +399,6 @@ final class MediaReplacementController {
         processNext()
     }
 
-    /// Points an asset back at a file it used before. The usual comparison
-    /// and sync check still happen.
-    func useEarlierFile(assetID: UUID, path: String, context: Context) {
-        start([Request(assetID: assetID, url: URL(fileURLWithPath: path))], context: context)
-    }
-
     private func processNext() {
         guard let context else { return }
         guard !queue.isEmpty else {
@@ -466,7 +469,10 @@ final class MediaReplacementController {
         FootageAspects.shared.invalidate()
         WaveformCache.shared.invalidateAll()
         SpectrogramStore.shared.invalidateAll()
-        context.project.wrappedValue.replaceMedia(id: assetID, with: analysis.replacement, offset: offset)
+        var project = context.project.wrappedValue
+        project.replaceMedia(id: assetID, with: analysis.replacement, offset: offset)
+        history?.adoptReplacement(of: assetID, in: project)
+        context.project.wrappedValue = project
         changedMedia.remove(assetID)
         replaced += 1
     }
