@@ -10,7 +10,7 @@ captured and fixed on 2026-12-01; the owner's decisions D3 to
 D12 are recorded and built, but for release gates that wait for phase
 12; phase 6 started as a recorded exception to the plan's order;
 phase 7 started on 2026-12-01, once the checkpoint was done, and
-phases 8 to 12 haven't. Many findings
+phase 8 on 2026-12-12; phases 9 to 12 haven't. Many findings
 are still open: being reviewed is not being resolved. Where each phase
 stands is under "Where each phase stands"; the ledger and the detail
 after it hold the open findings, and those fixed, accepted or no longer
@@ -108,7 +108,8 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; the viewer's handles on the drawn pixels, but a Half or Quarter picture letterboxed inside its box, F170, fixed); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
-| 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
+| 8. Audio and export | Partial, started 2026-12-12 | Checks taken in triage order, data safety first. Done: destinations (an export over the project's media is refused, by path, which is what a finished export replaces; two exports to one place through a linked folder weren't told apart, F171, fixed; a mix and a stem of one name, F172, fixed; media files refused only once the job's turn came, and never another export's, F173, fixed; the project package can't be picked for a movie or mix, and a save leaves files it doesn't know). Next: stopping an export, a full disk, a destination without permission or removed mid-export; then the composition, each output reopened, editing while an export runs, missing media and fonts before export, and the sound. Real music by ear waits on D7 | F174, F175 |
+| 9 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
 
@@ -202,6 +203,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
+| F174 | An export can be saved over an earlier file of a replaced media item, which the project keeps to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | decision | | nonblocking |
+| F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
 
 ## Open findings: detail and next action
@@ -1100,6 +1103,47 @@ middle, all agree; the box moved 2 px fails each. The screen's side had
 one gap: a Half or Quarter picture, its sides rounded to even pixels,
 was fitted inside the box rather than filling it (F170).
 
+### Phase 8
+
+*Destinations (2026-12-12), read and tested:* every exporter writes
+beside its destination and swaps the finished file in
+(`ExportFile.finish`), so what an export can harm is whatever is at that
+path. The project's media is refused there, compared by path with links
+resolved and without case (`ExportDestinations.mediaFile`, F72), which
+is the right test: an export to a hard link of the footage replaces the
+link and leaves the footage, and one to a link to it is refused, which
+is only stricter. The project package can't be picked for a movie or a
+mix, since the save panel adds the file type to the name, and the
+package's own files are in folders the panel doesn't open; a save
+writes its own files and leaves others (`ProjectStore.save`). Another
+export's file was guarded by path as spelled, which a linked folder got
+past (F171); a stems export's files weren't among the places guarded
+at all (F172, the gap `loose-ends.md` listed); and the media check ran
+only when the job's turn came, for its own project only (F173). Fixed,
+all three are checked at Export… (`ExportWindow.refusal`), and the
+exporter still checks its project's files as it starts. Left: places
+compared without case on a case-sensitive volume, kept by choice
+(`loose-ends.md`), and two findings below.
+
+**F174 — An export can be saved over an earlier file of a replaced
+media item.** *Expected (plan, phase 8, "Destinations"):* an export
+can't write over a source media file. *Observed (read):* after Replace
+Media the item keeps the files it used to point at
+(`MediaClip.previousPaths`), offered in the Replace sheet to point it
+back; `refuseMediaFile` checks only the file the item uses now, so an
+export saved over an earlier one, Replace confirmed in the save panel,
+removes the way back to the person's footage. *Decision (the owner's):*
+refuse those too, as the media files are; or keep it, since the
+project no longer reads them and the panel asked.
+
+**F175 — A stems folder can be a project package.** *Observed (read,
+not tried on screen):* the stems save panel sets no file type, so a
+folder named as a project package beside it ("Cut.amv") is picked once
+the panel's Replace is confirmed, and the stems are written inside the
+package, where a save leaves them and Finder doesn't show them. Nothing
+is lost. *Next:* try it in the panel; refuse a folder that is a package
+(`URLResourceKey.isPackageKey`).
+
 ### From a real project (2026-12-02)
 
 Found auditing the owner's project *Brilliant2Gainax Remaster* through
@@ -1577,6 +1621,9 @@ hold.
 | F167 | The Import panel offered SVG files, which failed as unreadable | 7 | import | 4 | reproduced (ImageIO finds no image in an SVG) | fixed | `aadf8a0c` · `SVGReaderTests`, `SVGDrawingTests` | nonblocking |
 | F168 | An adjustment reaching part of the way down adjusted the layers a lower adjustment in its reach held past it | 7 | rendering | 3 | reproduced (`AdjustmentDrawingTests.anAdjustmentReachingPastAnotherStopsAtItsOwnLayer`) | fixed | `37ef1fd9` · fails without (that test) | nonblocking |
 | F169 | An Opacity above a look was applied after it, so looks that don't scale with alpha drew a different picture | 7 | rendering | 3 | reproduced (`CompositingOrderProbe`: 7 shipped looks, up to 0.6) | fixed | `9baed786` · fails without (`CompositingOrderTests`) | nonblocking |
+| F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
+| F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
+| F173 | A destination that is a media file was refused only when the job's turn came, and a media file of another export's project not at all | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMediaFileOfTheProjectIsRefusedBeforeItIsQueued`, `aMediaFileAnotherExportReadsIsRefused`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F170 | At Half and Quarter the viewer's picture was fitted inside the box the handles are drawn round, narrower or shorter for frame sizes the even rounding bends | 7 | viewer | 4 | code-verified (the layer's `.resizeAspect` against `reducedSize`: 320×181 at Quarter is 80×46, 1.6% narrower) | fixed | `e62abe39` · `ViewerDisplayGravityTests` | nonblocking |
 
 ### Phase 1
@@ -4183,6 +4230,42 @@ stretched to fill when its shape is within what the rounding explains
 timeline's last picture shown until a new frame size's first arrives
 isn't distorted. Not seen on screen; `ViewerDisplayGravityTests` holds
 the rule against `ComposedTimeline.reducedSize`, which it shares.
+
+### Phase 8
+
+**F171 — *(fixed in `fe5ce8e7`)* One place through a linked folder
+wasn't the same place.** *Expected (`audio.md`, the export queue):* a
+place an export under way or waiting saves to is refused, since the one
+finishing second replaces the first's file. *Observed (2026-12-12,
+reproduced):* `ExportDestinations.conflict` compared paths as spelled,
+symlinks left unresolved because a file not yet written resolves
+differently from one that exists; the same file reached through a
+linked folder, or `/tmp` beside `/private/tmp`, was let in, and with no
+file there yet the save panel asked nothing. *Fixed:* links are
+resolved in the nearest folder above that exists, the rest appended as
+spelled, so a destination not yet written and a stem in a folder not
+yet made compare alike.
+
+**F172 — *(fixed in `e1b3daef`)* A mix and a stem of one name.**
+*Observed (listed in `loose-ends.md`, reproduced 2026-12-12):* a stems
+export's destination is its folder, so a WAV Mix saved in it as one of
+its stems ("Name - Layer.wav") was let in, and replaced by the stem when
+the stems finished after it; the other way, stems into a folder holding
+a waiting mix's place replaced the mix, the stems export asking only
+about files already there. *Fixed:* each job lists the places it writes
+(`ExportWindow.Job.places`: for stems, each stem's file as
+`AudioExport.stemFiles` names it), and Export… checks a new export's
+places against all of them.
+
+**F173 — *(fixed in `e1b3daef`)* Media files refused late, or not at
+all.** *Observed (reproduced 2026-12-12):* a destination that is one of
+the project's media files was refused by the exporter as it started, so
+a queued export was accepted and failed when its turn came, perhaps
+long after; and a media file of another export's project, under way or
+waiting, wasn't refused, so this export could replace it while that one
+read it, or before it started. *Fixed:* Export… refuses both, the other
+project named; the exporter still checks as it starts, since the files
+can change while a job waits.
 
 ### Fixed early in the review: detail
 
