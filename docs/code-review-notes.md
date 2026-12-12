@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
-| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; `ViewerMapping` not yet read); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: `ViewerMapping`; real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
+| 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; the viewer's handles on the drawn pixels, but a Half or Quarter picture letterboxed inside its box, F170, fixed); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -905,7 +905,8 @@ from the decoder's color next to the lines, and an export clamps them to
 the black they are. Sharpen and Unsharp Mask at their defaults put a light
 edge on the orange beside each line, 7.8 and 10.4 levels high (about 4%),
 one or two pixels wide: what sharpening does, and small. `ViewerMapping`,
-handles against the compositor's pixels, not yet read.
+handles against the compositor's pixels: read and measured 2026-12-12,
+below.
 
 *Effect packages (2026-12-01), read and checked against the docs:* all 77
 that ship (blur 9, correction 13, keying 10, light 8, stylize 12, recolor 8,
@@ -1082,6 +1083,22 @@ hidden, so the plan's "hidden layers" had nothing to check; at the
 owner's request a video layer can now be hidden (`78505a63`,
 `timeline.md`, "Hiding a layer"), through the same path as clips turned
 off (`withoutDisabledClips`), tested by `LayerHidingTests`.
+
+*The viewer's handles against the drawn pixels (2026-12-12), read and
+measured:* the picture (`FramedPicture`) and the handles (`ViewerCanvas`)
+are laid out from one `ViewerMapping` in one well, so they agree on the
+screen; what was left was whether the box `TransformHandles` puts round
+a clip is where the compositor draws it. The two share the picture's
+shown size (`MediaTrackCache.orientedSize`, pixel shape and turn applied
+since F155), the fitting (`CGAffineTransform.fitting`) and the fold of
+the Transforms (`StackFolding`); a still's kept size is rounded to whole
+pixels, under half a frame pixel. `HandlesOverDrawnPictureTests` draws
+real frames and checks every pixel clear of the box's edges: footage in
+a square frame, footage turned in its track, a shape and a square nested
+timeline, each moved, scaled unevenly and turned about an anchor off its
+middle, all agree; the box moved 2 px fails each. The screen's side had
+one gap: a Half or Quarter picture, its sides rounded to even pixels,
+was fitted inside the box rather than filling it (F170).
 
 ### From a real project (2026-12-02)
 
@@ -1560,6 +1577,7 @@ hold.
 | F167 | The Import panel offered SVG files, which failed as unreadable | 7 | import | 4 | reproduced (ImageIO finds no image in an SVG) | fixed | `aadf8a0c` · `SVGReaderTests`, `SVGDrawingTests` | nonblocking |
 | F168 | An adjustment reaching part of the way down adjusted the layers a lower adjustment in its reach held past it | 7 | rendering | 3 | reproduced (`AdjustmentDrawingTests.anAdjustmentReachingPastAnotherStopsAtItsOwnLayer`) | fixed | `37ef1fd9` · fails without (that test) | nonblocking |
 | F169 | An Opacity above a look was applied after it, so looks that don't scale with alpha drew a different picture | 7 | rendering | 3 | reproduced (`CompositingOrderProbe`: 7 shipped looks, up to 0.6) | fixed | `9baed786` · fails without (`CompositingOrderTests`) | nonblocking |
+| F170 | At Half and Quarter the viewer's picture was fitted inside the box the handles are drawn round, narrower or shorter for frame sizes the even rounding bends | 7 | viewer | 4 | code-verified (the layer's `.resizeAspect` against `reducedSize`: 320×181 at Quarter is 80×46, 1.6% narrower) | fixed | `e62abe39` · `ViewerDisplayGravityTests` | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -4148,6 +4166,23 @@ the clip is transparent. *Fixed:* the opacity is applied before every
 look, since a person's package can't be told apart; the Color step's
 controls, measured to match within 0.001, still let it wait.
 `CompositingOrderTests` holds all seven.
+
+**F170 — *(fixed in `e62abe39`)* A reduced picture didn't fill the
+handles' box.** *Expected (`viewer-handles.md`; plan, phase 7,
+"Geometry"):* the handles sit on the pixels the viewer shows.
+*Observed (2026-12-12, read and worked out):* at Half and Quarter the
+player draws at the frame size times the scale with each side rounded
+to an even pixel, and the compositor stretches the whole frame into
+that; the viewer's layer then showed it `.resizeAspect` in a box the
+frame's shape, so the rounding's bend came back as bars. A 320×181
+timeline at Quarter (80×46) was 1.6% narrower than its box, its sides 8
+points inside the handles at a 1000-point Fit; 2048×858 at Half 0.23%;
+1920×1080 and other even sizes nothing. *Fixed:* the picture is
+stretched to fill when its shape is within what the rounding explains
+(`ViewerDisplay.gravity`), and fitted as before otherwise, so a
+timeline's last picture shown until a new frame size's first arrives
+isn't distorted. Not seen on screen; `ViewerDisplayGravityTests` holds
+the rule against `ComposedTimeline.reducedSize`, which it shares.
 
 ### Fixed early in the review: detail
 
