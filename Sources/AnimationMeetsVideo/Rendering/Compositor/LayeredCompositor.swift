@@ -1038,15 +1038,15 @@ struct Drawing {
                     picture = graded
                 }
             case .look(let look):
-                // A color look works pixel by pixel, so the opacity can wait;
-                // one that moves pixels needs it settled first, as Displace
-                // does to read an earlier picture. Shapes above it are drawn
-                // first, to be part of the picture it changes.
+                // The opacity above is settled first: even a look that works
+                // pixel by pixel needn't scale with alpha (Alpha Tools sets
+                // it, Strobe and Light Leak add light where there is none),
+                // and a package's kernel can't be told apart (F169). Shapes
+                // above it are drawn first, to be part of the picture it
+                // changes.
                 let canvas = canvasRect(of: frameSize)
                 let frame = CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
-                if look.kind.readsBesidePixels {
-                    settleOpacity()
-                }
+                settleOpacity()
                 drawShapes()
                 // A key changes what the shapes cover: a Stroke below
                 // follows the alpha it leaves.
