@@ -29,8 +29,11 @@ enum ExportDestinations {
 
     /// The destination in `taken` that is the same place as `url`, or nil.
     /// Paths are compared without case, as the Mac's volumes are by
-    /// default. Symlinks aren't resolved: `resolvingSymlinksInPath` treats
-    /// a file that exists differently from one not written yet.
+    /// default, and with links resolved in the folders above that exist,
+    /// so a place spelled through a linked folder is still the same one
+    /// (F171). The file itself isn't resolved: it is usually not written
+    /// yet, and an export replaces a link there rather than what it
+    /// points at.
     static func conflict(for url: URL, among taken: [URL]) -> URL? {
         let wanted = key(url)
         return taken.first { key($0) == wanted }
@@ -55,6 +58,15 @@ enum ExportDestinations {
     }
 
     private static func key(_ url: URL) -> String {
-        url.standardizedFileURL.path.lowercased()
+        let url = url.standardizedFileURL
+        // A stem's folder may not be made yet: resolve the nearest one that is.
+        var folder = url.deletingLastPathComponent()
+        var below = [url.lastPathComponent]
+        while !FileManager.default.fileExists(atPath: folder.path), folder.pathComponents.count > 1 {
+            below.insert(folder.lastPathComponent, at: 0)
+            folder = folder.deletingLastPathComponent()
+        }
+        let resolved = below.reduce(folder.resolvingSymlinksInPath()) { $0.appending(path: $1) }
+        return resolved.path.lowercased()
     }
 }
