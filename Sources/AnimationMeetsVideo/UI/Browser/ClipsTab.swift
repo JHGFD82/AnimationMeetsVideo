@@ -510,7 +510,7 @@ struct ClipsTab: View {
             analysis: analysis, replacement: replacement, actions: actions
         )
         .equatable()
-        .contextMenu { menu(for: entry, snapshot: snapshot) }
+        .contextMenu { DeferredMenu { menu(for: entry, snapshot: snapshot) } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityName(entry, isUsed: isUsed, picked: picked))
         .accessibilityValue(isSelected ? "selected" : "")
@@ -658,13 +658,15 @@ struct ClipsTab: View {
             pickWhole(clip.id, flags: ClickKeys.current)
         }
         .contextMenu {
-            Button("Add Whole Clip to Timeline") {
-                addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
+            DeferredMenu {
+                Button("Add Whole Clip to Timeline") {
+                    addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
+                }
+                Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
+                findAllButton([findQuery(for: clip)])
+                keywordMenu([wholePiece(of: clip)])
+                assetMenu(clip)
             }
-            Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
-            findAllButton([findQuery(for: clip)])
-            keywordMenu([wholePiece(of: clip)])
-            assetMenu(clip)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
@@ -798,7 +800,7 @@ struct ClipsTab: View {
             skim: skim, isKeywordTarget: isKeywordDropTarget(entry.id), actions: rowActions
         )
         .equatable()
-        .contextMenu { menu(for: entry, snapshot: snapshot) }
+        .contextMenu { DeferredMenu { menu(for: entry, snapshot: snapshot) } }
         // The title line is the clip for VoiceOver; the pictures add nothing.
         .accessibilityHidden(true)
     }
@@ -1014,7 +1016,8 @@ struct ClipsTab: View {
         }
         if case .scene(_, let sceneID) = entry.id {
             Button("Merge with Previous Scene") { mergeScenes([sceneID], assetID: assetID, scenes: scenes) }
-                .disabled(ClipsTabModel.cutsToRemove([sceneID], in: scenes).isEmpty)
+                // Only the first scene has no cut before it.
+                .disabled(scenes.first?.id == sceneID)
         }
     }
 
