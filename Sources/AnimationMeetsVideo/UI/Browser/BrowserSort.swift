@@ -11,6 +11,9 @@ enum BrowserSort: String, CaseIterable, Identifiable {
     case duration
     /// Video, then stills, then sound, each by name.
     case kind
+    /// Clips with keywords first, by their first keyword, then by name;
+    /// those with none after, by name.
+    case keywords
 
     var id: Self { self }
 
@@ -20,6 +23,7 @@ enum BrowserSort: String, CaseIterable, Identifiable {
         case .name: "Name"
         case .duration: "Duration"
         case .kind: "Kind"
+        case .keywords: "Keywords"
         }
     }
 
@@ -37,12 +41,24 @@ enum BrowserSort: String, CaseIterable, Identifiable {
             case .audio: 2
             }
         }
+        // Keywords are kept in name order, so the first is the first.
+        func byKeyword(_ a: MediaClip, _ b: MediaClip) -> Bool? {
+            switch (a.keywords.first?.name, b.keywords.first?.name) {
+            case (nil, nil): return nil
+            case (nil, _): return false
+            case (_, nil): return true
+            case (let x?, let y?):
+                let order = x.localizedStandardCompare(y)
+                return order == .orderedSame ? nil : order == .orderedAscending
+            }
+        }
         return clips.sorted { a, b in
             let decided: Bool? = switch self {
             case .added: nil
             case .name: byName(a, b)
             case .duration: a.duration == b.duration ? nil : a.duration > b.duration
             case .kind: rank(a.kind) == rank(b.kind) ? byName(a, b) : rank(a.kind) < rank(b.kind)
+            case .keywords: byKeyword(a, b) ?? byName(a, b)
             }
             return decided ?? ((added[a.id] ?? 0) < (added[b.id] ?? 0))
         }

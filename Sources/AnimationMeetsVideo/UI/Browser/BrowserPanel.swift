@@ -58,6 +58,9 @@ struct BrowserPanel: View {
     @State private var showingSettings = false
     /// Footage from Show in Clips Browser, for the Clips tab to pick.
     @State private var revealing: MediaPiece?
+    /// What the Clips tab's filter bar lets through, kept while the window
+    /// is open, across switching tabs.
+    @State private var keywordFilter = KeywordFilter()
     /// A tab no longer offered (Presets moved to the Effects Library)
     /// doesn't read as a `BrowserTab`, so it opens on Clips.
     @AppStorage(Preferences.browserTab) private var tab = BrowserTab.clips
@@ -100,7 +103,7 @@ struct BrowserPanel: View {
                     ClipsTab(
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
-                        revealing: $revealing, onImport: importMedia
+                        revealing: $revealing, onImport: importMedia, keywordFilter: $keywordFilter
                     )
                 }
             case .timelines: timelinesList

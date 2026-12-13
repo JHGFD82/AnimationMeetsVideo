@@ -37,7 +37,7 @@ struct FilmstripRow: View, Equatable {
     var body: some View {
         FilmstripStrip(
             layout: layout, row: row, isSelected: isSelected, range: range, handles: handles, used: used, durationText: durationText,
-            picture: cellView
+            keywords: entry.keywordThreads, picture: cellView
         ) {
             if let detection {
                 SceneDetectionBar(analysis: detection, clip: entry.clip)
@@ -81,6 +81,9 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
     var used: [SecondsSpan] = []
     /// The duration, shown on the first row only.
     var durationText: String?
+    /// Where the clip's keywords are, drawn as threads in their colors
+    /// along the top (`KeywordThread`).
+    var keywords: [KeywordThread] = []
     let picture: (FilmstripLayout.Cell) -> Picture
     @ViewBuilder var top: () -> Top
 
@@ -137,6 +140,16 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
     /// The used lines and the range's shading, in this row's part of them.
     @ViewBuilder
     private var overlays: some View {
+        // Under the selection's outline, one under another; past three
+        // they would cover the picture, and the title names them all.
+        ForEach(Array(keywords.prefix(Self.threadsShown).enumerated()), id: \.offset) { index, thread in
+            ForEach(Array(spans(of: thread.spans).enumerated()), id: \.offset) { _, span in
+                Rectangle()
+                    .fill(Design.keywordColor(thread.name))
+                    .frame(width: max(span.width, 2), height: Self.threadWidth)
+                    .offset(x: span.minX, y: 2 + CGFloat(index) * (Self.threadWidth + 1))
+            }
+        }
         ForEach(Array(usedSpans.enumerated()), id: \.offset) { _, span in
             Rectangle()
                 .fill(Design.statusDanger)
@@ -157,9 +170,15 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
     }
 
     /// The used stretches' parts in this row.
-    private var usedSpans: [CGRect] {
-        used.flatMap { layout.spans(from: $0.start, to: $0.end) }.filter { abs($0.minY - rowTop) < 0.5 }
+    private var usedSpans: [CGRect] { spans(of: used) }
+
+    /// The parts of `stretches` in this row.
+    private func spans(of stretches: [SecondsSpan]) -> [CGRect] {
+        stretches.flatMap { layout.spans(from: $0.start, to: $0.end) }.filter { abs($0.minY - rowTop) < 0.5 }
     }
+
+    private static var threadsShown: Int { 3 }
+    private static var threadWidth: CGFloat { 3 }
 
     /// A grip on an end, kept inside the row so one at the strip's own edge
     /// shows whole.

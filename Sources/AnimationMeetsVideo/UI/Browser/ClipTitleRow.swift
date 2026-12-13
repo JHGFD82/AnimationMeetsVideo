@@ -22,6 +22,8 @@ final class ClipRowActions {
         case rename
         case removeFromProject
         case findAll
+        /// Opens the keyword editor on the clip, or the selection it is in.
+        case editKeywords
         case setRenaming(Bool)
         case commitName(String)
     }
@@ -80,6 +82,10 @@ struct ClipTitleRow: View, Equatable {
                 assetName
                     .font(Design.Typeface.label)
                     .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
+                let keywords = entry.keywordNames
+                if !keywords.isEmpty {
+                    KeywordNames(names: keywords)
+                }
                 if case .asset = entry.id {
                     // Detection shows its progress across the strip instead.
                     AssetStatusLine(analysis: analysis, replacement: replacement, clip: entry.clip, stripShowsDetection: true)

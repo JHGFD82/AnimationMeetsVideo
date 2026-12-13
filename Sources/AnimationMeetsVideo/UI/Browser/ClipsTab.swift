@@ -74,6 +74,9 @@ struct ClipsTab: View {
     /// Told what is picked each time the person picks something, for the
     /// event tests, which can't see the tab's own state.
     var onPicked: ((BrowserSelection<BrowserItemID>) -> Void)? = nil
+    /// What the filter bar lets through, kept by the browser so it outlasts
+    /// switching tabs; without one the tab keeps its own.
+    var keywordFilter: Binding<KeywordFilter>? = nil
 
     @AppStorage(Preferences.thumbnailInterval) private var interval = ThumbnailInterval.all
     @AppStorage(Preferences.thumbnailSize) private var thumbnailSize = ThumbnailSize.medium
@@ -116,6 +119,9 @@ struct ClipsTab: View {
     @Environment(UsesFinder.self) private var finder: UsesFinder?
     /// Removing media the timelines use, waiting to be agreed to.
     @State private var pendingRemoval: RemovalRequest?
+    @State private var ownFilter = KeywordFilter()
+    /// What the open keyword editor puts keywords on; nil while it is shut.
+    @State private var keywordTargets: [MediaPiece]?
     /// Where the window keeps the range last picked of each clip, so it
     /// outlasts the tab; absent where nothing is kept (previews, tests).
     @Environment(\.timelineViewMemory) private var viewMemory
@@ -145,13 +151,30 @@ struct ClipsTab: View {
     @MainActor
     private final class Memos {
         let snapshot = Memo<ClipsTabModel.SnapshotKey, Snapshot>()
+        /// The snapshot with only what the filter lets through.
+        let filtered = Memo<FilterKey, Snapshot>()
         let used = Memo<ClipsTabModel.UsedKey, [UUID: [CMTimeRange]]>()
         let lines = Memo<ClipsTabModel.LinesKey, [Line]>()
     }
 
+    private struct FilterKey: Equatable {
+        var revision: Int
+        var filter: KeywordFilter
+    }
+
+    private var filter: Binding<KeywordFilter> { keywordFilter ?? $ownFilter }
+
+    /// What is listed, as the project is now, with only the clips the
+    /// filter lets through.
+    private func makeSnapshot() -> Snapshot {
+        let full = makeFullSnapshot()
+        let key = FilterKey(revision: memos.snapshot.revision, filter: filter.wrappedValue)
+        return memos.filtered.value(for: key) { ClipsTabModel.filtered(full, by: key.filter) }
+    }
+
     /// Everything listed, as the project is now: worked out again only when
     /// the media, the sort, the sensitivity or the scores changed.
-    private func makeSnapshot() -> Snapshot {
+    private func makeFullSnapshot() -> Snapshot {
         let project = project
         let key = ClipsTabModel.SnapshotKey(
             clips: project.clips, sort: sort, defaultSensitivity: project.defaultSensitivity, tracks: analysis.tracks
@@ -165,7 +188,7 @@ struct ClipsTab: View {
 
     /// The snapshot the list last drew, for clicks, drags and VoiceOver
     /// between redraws.
-    private var drawnSnapshot: Snapshot { memos.snapshot.latest ?? makeSnapshot() }
+    private var drawnSnapshot: Snapshot { memos.filtered.latest ?? makeSnapshot() }
 
     private func lines(_ snapshot: Snapshot) -> [Line] {
         let project = project
@@ -174,7 +197,7 @@ struct ClipsTab: View {
             ClipsTabModel.usedRanges(of: project.clips, in: project)
         }
         let key = ClipsTabModel.LinesKey(
-            snapshotRevision: memos.snapshot.revision, usedRevision: memos.used.revision,
+            snapshotRevision: memos.filtered.revision, usedRevision: memos.used.revision,
             width: width, interval: interval, thumbnailSize: thumbnailSize, collapsed: collapsed,
             // Read here so a shape arriving redraws the list.
             aspectsRevision: FootageAspects.shared.revision
@@ -205,12 +228,19 @@ struct ClipsTab: View {
 
     var body: some View {
         let snapshot = makeSnapshot()
+        VStack(spacing: 0) {
+            filterBar(snapshot)
+            list(snapshot)
+        }
+    }
+
+    private func list(_ snapshot: Snapshot) -> some View {
         let order = snapshot.order
         let picked = interaction.picked
-        let _ = pointRowActions()
+        pointRowActions()
         let lines = lines(snapshot)
         let rules = ClipsTabModel.rules(of: lines)
-        ScrollViewReader { scroller in
+        return ScrollViewReader { scroller in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
@@ -248,6 +278,17 @@ struct ClipsTab: View {
                     interaction.picked.clear()
                 }
             }
+            .overlay {
+                if filter.wrappedValue.isActive, snapshot.entries.isEmpty {
+                    ContentUnavailableView {
+                        Label("No clips match", systemImage: "tag")
+                    } description: {
+                        Text("No clip has every keyword picked and the text searched for.")
+                    } actions: {
+                        Button("Show All") { filter.wrappedValue.clear() }
+                    }
+                }
+            }
             .background {
                 if let skim {
                     PlayFollower(line: { playingLine(skim) }, scroll: { line in
@@ -269,7 +310,7 @@ struct ClipsTab: View {
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, .delete, .deleteForward, "i", "o", "e"]) { press in
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, .delete, .deleteForward, "i", "o", "e", "k"]) { press in
             handleKey(press, snapshot: snapshot) ? .handled : .ignored
         }
         // Delete and Select All in the Edit menu, while the browser is the
@@ -278,7 +319,7 @@ struct ClipsTab: View {
             delete: { if !removeSelection(snapshot) { refuseRemovingScenes() } },
             // What is shown: a collapsed video's scenes stay out.
             selectAll: { interaction.picked.selectAll(in: ClipsTabModel.shownOrder(snapshot, collapsed: collapsed)) },
-            state: [AnyHashable(picked.revision), AnyHashable(memos.snapshot.revision), AnyHashable(collapsed)]
+            state: [AnyHashable(picked.revision), AnyHashable(memos.filtered.revision), AnyHashable(collapsed)]
         ))
         // Leaving the browser gives the viewer back to the timeline; so does
         // leaving it from the keyboard. Without skimming, a frame clicked
@@ -299,9 +340,12 @@ struct ClipsTab: View {
         }
         // Clips gone, or made shorter (a replacement file), since their
         // ranges were picked: whenever what is listed is worked out again.
-        .onChange(of: memos.snapshot.revision) { _, _ in
+        .onChange(of: memos.filtered.revision) { _, _ in
             interaction.picked.keep(only: order)
             ClipsTabModel.keepRanges(&interaction.picked, snapshot: snapshot)
+            // A keyword renamed or taken off every clip can't stay picked.
+            let names = project.keywordNames
+            if filter.wrappedValue.keywordCount > 0 { filter.wrappedValue.keep(only: names) }
         }
         // The ranges picked before, of this project: as the tab opens, and
         // as the window's project opens, which reads them from its package.
@@ -339,6 +383,10 @@ struct ClipsTab: View {
     private func reveal(_ piece: MediaPiece) {
         // Scenes hidden under their heading are shown to be picked.
         collapsed.remove(piece.assetID)
+        // So are clips the filter hides: the filter goes.
+        if filter.wrappedValue.isActive, makeSnapshot().listed[piece.assetID] == nil {
+            filter.wrappedValue.clear()
+        }
         guard let first = interaction.revealSelection(for: piece, snapshot: makeSnapshot()) else { return }
         pendingScroll = first
     }
@@ -390,6 +438,8 @@ struct ClipsTab: View {
             if entry.sceneNumber != nil || !removeFromProject([entry.clip.id]) { refuseRemovingScenes() }
         case .findAll:
             findAll(findQuery(for: entry))
+        case .editKeywords:
+            editKeywords(ClipsTabModel.keywordTargets(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot))
         case .setRenaming(let editing):
             renamingAsset = editing ? entry.clip.id : nil
         case .commitName(let name):
@@ -426,11 +476,14 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Rename") { actions.perform(.rename, entry) }
         .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
         .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
+        .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
     }
 
     private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, picked: BrowserSelection<BrowserItemID>) -> String {
         var parts = [entry.sceneNumber.map { "Scene \($0) of \(entry.clip.name)" } ?? entry.clip.name, ClipsTabModel.durationText(entry)]
         if isUsed { parts.append("used in a timeline") }
+        let keywords = entry.keywordNames
+        if !keywords.isEmpty { parts.append("keywords \(keywords.joined(separator: ", "))") }
         if let range = picked.range, range.item == entry.id {
             parts.append("range \(ClipsTabModel.timecode(range.start, entry)) to \(ClipsTabModel.timecode(range.end, entry))")
         }
@@ -455,7 +508,7 @@ struct ClipsTab: View {
     private func lineView(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
         switch line {
         case .heading(let clip, let count):
-            heading(clip, sceneCount: count)
+            heading(clip, sceneCount: count, shown: snapshot.listed[clip.id]?.count ?? count)
                 .padding(.top, Design.Space.group)
         case .title(let entry, let isUsed):
             title(entry, isUsed: isUsed, picked: picked, snapshot: snapshot)
@@ -484,7 +537,7 @@ struct ClipsTab: View {
 
     /// A video's name over its scenes: not a clip itself, but where the
     /// video's own menu is.
-    private func heading(_ clip: MediaClip, sceneCount: Int) -> some View {
+    private func heading(_ clip: MediaClip, sceneCount: Int, shown: Int) -> some View {
         let isOpen = !collapsed.contains(clip.id)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
@@ -497,9 +550,13 @@ struct ClipsTab: View {
                 assetName(clip, isSelected: nil)
                     .font(Design.Typeface.label.weight(.semibold))
                     .foregroundStyle(Design.textPrimary)
-                Text(sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes")
+                Text(shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes")
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)
+            }
+            let keywords = clip.keywordNames(in: clip.wholeRange)
+            if !keywords.isEmpty {
+                KeywordNames(names: keywords)
             }
             AssetStatusLine(analysis: analysis, replacement: replacement, clip: clip)
         }
@@ -511,6 +568,7 @@ struct ClipsTab: View {
             }
             Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
             findAllButton([findQuery(for: clip)])
+            keywordMenu([wholePiece(of: clip)])
             assetMenu(clip)
         }
         .accessibilityElement(children: .combine)
@@ -523,6 +581,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Rename") { renamingAsset = clip.id }
         .accessibilityAction(named: "Remove from Project") { if !removeFromProject([clip.id]) { refuseRemovingScenes() } }
         .accessibilityAction(named: "Find All") { findAll(findQuery(for: clip)) }
+        .accessibilityAction(named: "Edit Keywords") { editKeywords([wholePiece(of: clip)]) }
     }
 
     private func toggleScenes(of assetID: UUID) {
@@ -654,6 +713,11 @@ struct ClipsTab: View {
         // and I and O are the field's, not the list's (as in the
         // Timelines tab).
         guard renamingAsset == nil else { return false }
+        if press.key == "k" {
+            guard press.modifiers == .command else { return false }
+            editKeywords(ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot))
+            return true
+        }
         // The arrows move through what is shown, past hidden scenes.
         var shown = snapshot
         shown.order = ClipsTabModel.shownOrder(snapshot, collapsed: collapsed)
@@ -682,6 +746,7 @@ struct ClipsTab: View {
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked))
         }
         findAllButton(ids.compactMap { snapshot.byID[$0] }.map(findQuery(for:)))
+        keywordMenu(ClipsTabModel.keywordTargets(from: entry.id, picked: picked, snapshot: snapshot))
         if ids.count == 1 {
             switch entry.id {
             case .asset:
@@ -787,6 +852,86 @@ struct ClipsTab: View {
             Button("Merge with Previous Scene") { mergeScenes([sceneID], assetID: assetID, scenes: scenes) }
                 .disabled(ClipsTabModel.cutsToRemove([sceneID], in: scenes).isEmpty)
         }
+    }
+
+    // MARK: - Keywords
+
+    private func filterBar(_ snapshot: Snapshot) -> some View {
+        let full = memos.snapshot.latest ?? snapshot
+        return KeywordFilterBar(
+            filter: filter, names: project.keywordNames, counts: ClipsTabModel.keywordCounts(full),
+            shownCount: snapshot.entries.count, totalCount: full.entries.count,
+            canEdit: !ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot).isEmpty,
+            isEditing: Binding(
+                get: { keywordTargets != nil },
+                set: { open in
+                    keywordTargets = open ? ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: drawnSnapshot) : nil
+                }
+            ),
+            onRename: { name, newName in project.renameKeyword(name, to: newName) },
+            onDelete: { name in project.deleteKeyword(name) },
+            editor: keywordEditor
+        )
+    }
+
+    @ViewBuilder
+    private func keywordEditor() -> some View {
+        if let targets = keywordTargets {
+            KeywordEditor(
+                subject: keywordSubject(targets), keywords: keywordStates(targets),
+                onAdd: { names in
+                    // One edit, so one undo, however many were typed.
+                    var edited = project
+                    for name in names { edited.addKeyword(name, to: targets) }
+                    project = edited
+                },
+                onRemove: { name in project.removeKeyword(name, from: targets) }
+            )
+        }
+    }
+
+    private func keywordMenu(_ targets: [MediaPiece]) -> some View {
+        KeywordMenu(
+            keywords: keywordStates(targets),
+            onSet: { name, on in
+                if on { project.addKeyword(name, to: targets) } else { project.removeKeyword(name, from: targets) }
+            },
+            onEdit: { editKeywords(targets) },
+            onRemoveAll: { project.removeAllKeywords(from: targets) }
+        )
+    }
+
+    /// Every keyword in the project, with how much of `targets` has it.
+    private func keywordStates(_ targets: [MediaPiece]) -> [(name: String, coverage: KeywordCoverage)] {
+        let project = project
+        return project.keywordNames.map { ($0, KeywordCoverage($0, on: targets, in: project)) }
+    }
+
+    /// Opens the keyword editor on `targets`, once the menu it may have
+    /// been chosen from has gone.
+    private func editKeywords(_ targets: [MediaPiece]) {
+        guard !targets.isEmpty else {
+            RefusalNotice.shared.tell("Select clips, scenes or a range in the browser to give them keywords.")
+            return
+        }
+        DispatchQueue.main.async { keywordTargets = targets }
+    }
+
+    /// What the editor's title says the keywords go on.
+    private func keywordSubject(_ targets: [MediaPiece]) -> String {
+        guard targets.count == 1, let piece = targets.first, let clip = project.mediaClip(id: piece.assetID) else {
+            return "\(targets.count) clips"
+        }
+        let range = CMTimeRange(start: piece.start, end: piece.end)
+        if range == clip.wholeRange { return clip.name }
+        if let number = drawnSnapshot.entriesByAsset[clip.id]?.first(where: { $0.timeRange == range })?.sceneNumber {
+            return "Scene \(number) of \(clip.name)"
+        }
+        return "part of \(clip.name)"
+    }
+
+    private func wholePiece(of clip: MediaClip) -> MediaPiece {
+        MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)
     }
 
     // MARK: - Editing

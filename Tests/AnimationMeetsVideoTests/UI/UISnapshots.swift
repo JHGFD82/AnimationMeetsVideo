@@ -595,6 +595,81 @@ struct UISnapshots {
         )
     }
 
+    /// The Clips tab with keywords: a video's scenes, the second with
+    /// "jump" on part of it, "park" on the whole video, and a song with
+    /// "music", as filmstrips a second a thumbnail, under the filter bar.
+    @Test func clipsTabKeywords() async throws {
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-keywords-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await writeMovie(to: movie, segments: [(90, 24), (200, 24), (120, 24), (230, 24)])
+        var footage = MediaClip(
+            name: "Skate.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        var scores = [UInt8](repeating: 2, count: 96)
+        scores[0] = 0
+        for frame in [48] { scores[frame] = 200 }
+        let track = ChangeScoreTrack(timescale: 24, times: (0..<96).map(Int64.init), scores: scores)
+        footage.addKeyword("park")
+        footage.addKeyword("jump", to: CMTimeRange(start: CMTime(value: 60, timescale: 24), end: CMTime(value: 84, timescale: 24)))
+        footage.addKeyword("slow motion", to: CMTimeRange(start: CMTime(value: 2, timescale: 1), end: CMTime(value: 4, timescale: 1)))
+        var song = try SnapshotSupport.clickSong(named: "clips-tab-keywords-song", seconds: 6)
+        song.addKeyword("music")
+        var project = EditingProject.empty
+        project.addMedia(footage)
+        project.addMedia(song)
+        let access = ProjectAccess()
+        access.value = project
+        let analysis = AssetAnalysis()
+        let stamp = try #require(FileStamp(url: movie))
+        analysis.reset(tracks: [footage.id: track], sources: AnalysisSources(scores: [footage.id: stamp]))
+
+        let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-keywords"))
+        defaults.set(ThumbnailInterval.oneSecond.rawValue, forKey: Preferences.thumbnailInterval)
+        defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
+        let size = CGSize(width: 300, height: 420)
+        try await SnapshotSupport.render(
+            ClipsTab(
+                access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: analysis,
+                replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
+            )
+            .defaultAppStorage(defaults)
+            .frame(width: size.width, height: size.height)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "clips-tab-keywords", size: size, settle: .seconds(2)
+        )
+    }
+
+    /// The filter bar with two keywords picked, over the keyword editor for
+    /// two clips, one keyword on both, one on one.
+    @Test func keywordFilterAndEditor() throws {
+        var filter = KeywordFilter()
+        filter.toggle("jump")
+        filter.toggle("park")
+        filter.text = "ska"
+        let names = ["drone", "jump", "music", "park", "slow motion"]
+        let counts = [Keywords.key("drone"): 2, Keywords.key("jump"): 1, Keywords.key("music"): 1, Keywords.key("park"): 3, Keywords.key("slow motion"): 2, "": 4]
+        let size = CGSize(width: 300, height: 400)
+        try SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 16) {
+                KeywordFilterBar(
+                    filter: .constant(filter), names: names, counts: counts, shownCount: 1, totalCount: 9, canEdit: true,
+                    isEditing: .constant(false), onRename: { _, _ in }, onDelete: { _ in }, editor: { EmptyView() }
+                )
+                KeywordEditor(
+                    subject: "2 clips",
+                    keywords: [("drone", .none), ("jump", .some), ("music", .none), ("park", .all), ("slow motion", .none)],
+                    onAdd: { _ in }, onRemove: { _ in }
+                )
+            }
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "keyword-filter-and-editor", size: size
+        )
+    }
+
     /// A filmstrip's handles: a clip selected whole, over two rows, above a
     /// range of one.
     @Test func filmstripHandles() async throws {

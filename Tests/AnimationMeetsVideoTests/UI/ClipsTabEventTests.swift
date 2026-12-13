@@ -77,6 +77,27 @@ struct ClipsTabEventTests {
         #expect(picks.value.range == nil)
     }
 
+    /// Command-K, with a clip picked, opens the keyword editor over the
+    /// filter bar: the keyboard path to keywords.
+    @Test func commandKOpensTheKeywordEditor() async throws {
+        let (project, clip) = project()
+        let picks = Picks()
+        let harness = try await harness(project, picks: picks)
+        let strip = try stripFrame(in: harness)
+        func popoverShown() -> Bool {
+            NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        }
+
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await harness.settle(pastDoubleClick)
+        #expect(picks.value.items == [.asset(clip.id)])
+        #expect(!popoverShown())
+        harness.key(code: 40, characters: "k", flags: .command)
+        try await harness.settle(500)
+        #expect(popoverShown(), "\(harness.delivered)")
+        harness.escape()
+    }
+
     /// The edges of a clip selected whole drag in to pick part of it.
     @Test func draggingASelectedClipsEdgeShortensTheSelection() async throws {
         let (project, clip) = project()

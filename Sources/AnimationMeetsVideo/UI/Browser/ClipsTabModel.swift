@@ -18,6 +18,9 @@ enum ClipsTabModel {
         var byID: [BrowserItemID: BrowserEntry] = [:]
         /// Each asset's clips, in browser order: the asset alone, or its scenes.
         var entriesByAsset: [UUID: [BrowserEntry]] = [:]
+        /// Each asset's clips that are drawn: all of them, or those the
+        /// filter lets through (`filtered`).
+        var listed: [UUID: [BrowserEntry]] = [:]
         /// Only for videos whose scenes are found.
         var coverage: [UUID: SceneCoverage] = [:]
 
@@ -230,6 +233,7 @@ enum ClipsTabModel {
         snapshot.order = snapshot.entries.map(\.id)
         snapshot.byID = Dictionary(snapshot.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         snapshot.entriesByAsset = Dictionary(grouping: snapshot.entries, by: \.clip.id)
+        snapshot.listed = snapshot.entriesByAsset
         return snapshot
     }
 
@@ -278,7 +282,7 @@ enum ClipsTabModel {
                 lines.append(.heading(clip, sceneCount: coverage.scenes.count))
                 if collapsed.contains(clip.id) { continue }
             }
-            for entry in snapshot.entriesByAsset[clip.id] ?? [] {
+            for entry in snapshot.listed[clip.id] ?? [] {
                 if gridWidth != nil {
                     let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
                     run.append(GridCell(entry: entry, layout: layout(entry), used: usedHere))

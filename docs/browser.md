@@ -167,8 +167,12 @@ No rule tops a list; the well's shading does.
 **Sort by**, at the top of the browser's view options, orders the clips
 (`BrowserSort`, remembered between launches): **Date Added** (as imported,
 the default), **Name** (as the Finder sorts, so "Shot 2" before "Shot 10"),
-**Duration** (the longest first) or **Kind** (video, then stills, then
-sound, each by name). A video's scenes stay in source order under it.
+**Duration** (the longest first), **Kind** (video, then stills, then
+sound, each by name) or **Keywords** (clips with keywords first, by their
+first keyword; see [keywords.md](keywords.md)). A video's scenes stay in
+source order under it. Over the list, a filter bar searches names and
+keywords and shows only clips with the keywords picked
+([keywords.md](keywords.md#filtering)).
 Sorted by name, the Timelines tab lists each level of its tree by name
 too, the main timeline still first; the other orders leave timelines as
 they were made.

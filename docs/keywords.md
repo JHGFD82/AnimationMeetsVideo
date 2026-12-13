@@ -1,0 +1,167 @@
+# Keywords
+
+Status: **built and tested; seen in snapshots, not yet tried on screen.**
+Built in `Model/ClipKeywords.swift` (the model), `UI/Browser/KeywordFilter.swift`
+(filtering and what an edit acts on), `KeywordFilterBar`, `KeywordEditor`,
+`KeywordMenu` and `KeywordChip` in `UI/Browser/`, and
+`UI/Design/KeywordColors.swift`. Decisions the request didn't settle are
+under [Decisions made here](#decisions-made-here).
+
+Keywords tag clips in the browser's Clips tab so they can be found again:
+a whole file, one of its scenes, or a range picked in a filmstrip, one at
+a time or a selection at once. The tab can then be filtered to the clips
+with some keywords, searched, and sorted by keyword.
+
+## What a keyword is on
+
+A keyword belongs to an **asset** (`MediaClip.keywords`) and covers either
+all of it or **stretches of its original time**, the time the browser's
+scenes and ranges are measured in. Putting one on:
+
+- a clip listed whole (a still, a sound, a video whose scenes aren't
+  found) puts it on all of the asset;
+- a **scene** puts it on the scene's stretch;
+- a **range** picked in a filmstrip puts it on that range.
+
+Because keywords are kept as time and not by scene, they outlast the
+scenes: merging two scenes, splitting one, or finding scenes again
+leaves every keyword where it was, and each scene shows the keywords on
+any of it.
+
+Stretches of one keyword join where they overlap or touch, and a keyword
+that comes to cover the whole asset (within half a frame of each end)
+is kept as on all of it. Taking a keyword off part of where it is leaves
+the rest: "crowd" on a whole 20-second clip, taken off seconds 5 to 10,
+is on 0–5 and 10–20. A clip has a keyword when the keyword is on more
+than half a frame of it; a sliver less than that is never put on.
+
+Names are tidied (spaces trimmed and runs of them made one, at most 60
+characters) and compared without case or accents: "Beach" and "beach"
+are one keyword, spelled as it was first typed in the project.
+Timelines take no keywords.
+
+Keywords are edits like any other: undoable, named in Edit > Undo
+("Edit Keywords of Skate.mov", "Edit Keywords of 3 Clips"), and saved in
+`project.json` (see [Saved](#saved)).
+
+## Putting keywords on
+
+What an edit acts on is the same everywhere: the range picked, else every
+clip selected (a whole asset taking its scenes with it), as Add to
+Timeline is (`ClipsTabModel.keywordTargets`).
+
+- **Keywords ▸** in every clip's menu, and in a video's heading for the
+  whole video: each keyword in the project, checked when everything the
+  menu acts on has it. Choosing one puts it on or takes it off all of
+  them; one on only some reads "(on some)", and choosing it puts it on
+  the rest. Then **Edit Keywords…** and, when any is on them, **Remove
+  All Keywords**.
+- **The keyword editor**, a popover from the tag button in the filter
+  bar, from **Edit Keywords…**, or **⌘K** with the browser holding the
+  keyboard. Its title says what it edits ("Keywords for Scene 3 of
+  Skate.mov", "for 3 clips", "for part of Skate.mov"). Type a keyword
+  and press Return; several go on at once between commas, as one edit.
+  Under the field, **On these clips** lists the keywords on them, a
+  dashed outline for one on only some (a click puts it on the rest), and
+  a cross to take one off. **Others in this project** lists the rest,
+  narrowed to what is being typed; a click puts one on. With nothing
+  picked the tag button is off and ⌘K says to select something first.
+
+## Seeing them
+
+- **Under a clip's name**, and under a video's heading for every keyword
+  anywhere in it: each keyword's name after a dot in its color.
+- **Threads on the filmstrips**: each keyword is a 3-point line in its
+  color across the top of the strip, under just the stretch it covers,
+  one under another for up to three keywords (the name line lists them
+  all). So a range tagged inside a long clip shows where it is.
+- **Colors** are the keyword's own, worked out from its name
+  (`Design.keywordColor`): the same in every window and launch, and the
+  same in the filter bar, the editor and the threads. Six hues from the
+  bar color presets, leaving out the red of the used line and the blue of
+  the selection. Colors repeat once there are more than six keywords;
+  the names always say which is which, so color is never all there is.
+
+## Filtering
+
+The **filter bar** over the Clips tab holds:
+
+- a **search field** ("Name or keyword") matching clip names, "Scene 3",
+  and keyword names, as the Finder's search does (no case, part of a
+  word);
+- the tag button for the keyword editor;
+- a **chip for each keyword** in the project, with how many clips listed
+  have it. A click picks it: only clips with it are shown. Picking more
+  shows clips with **all** of them; with two or more picked, a switch
+  under the chips changes that to **any**. **No keywords**, there while
+  some clip has none, shows only those, and drops the keywords picked.
+  A chip's menu has **Rename Keyword…** (every clip's keyword takes the
+  new name; a name already used joins the two) and **Remove from All
+  Clips**. Past three rows the chips scroll.
+- While filtering, "4 of 18 clips shown" and **Show All**.
+
+What is filtered out is gone from the list as a hidden scene is: the
+arrow keys and Select All pass over it, and it drops out of the
+selection. A video with some scenes shown keeps its heading, which says
+"2 of 12 scenes". Remove from Project still reads the video's whole
+list of scenes, so picking every scene shown of a filtered video
+doesn't remove the video. **Show in Clips Browser** for a clip the
+filter hides clears the filter to show it. With nothing let through the
+list says so, with Show All.
+
+The filter lasts while the window is open, across switching browser
+tabs (`BrowserPanel` keeps it), and isn't saved with the project.
+
+## Sorting
+
+**Keywords** in the view options' **Sort by**: clips with keywords first,
+by their first keyword in name order and then by name; those with none
+after, by name. A video's scenes stay in source order under it.
+
+## Saved
+
+Each asset in `project.json` may have `keywords`, in name order, left out
+when it has none:
+
+```json
+"keywords": [
+  { "name": "jump", "ranges": [{ "start": "1001/24000s", "end": "5005/24000s" }] },
+  { "name": "Night" }
+]
+```
+
+No `ranges` means the whole asset. The format version stays 2: older
+builds refuse the unknown field rather than drop it. Loading tidies each
+keyword as if typed, so a hand-edited name or a backwards span is left
+out rather than refusing the project.
+
+## VoiceOver and keyboard
+
+- A clip reads its keywords after its name and duration ("Scene 2 of
+  Skate.mov, 2:00, keywords jump, park"), and has an **Edit Keywords**
+  action, as a video's heading does.
+- Filter chips read their name and count, and on or off; their menu's
+  commands are actions too. The editor's chips read "Add drone", "Remove
+  jump", and "jump, on some of these clips".
+- ⌘K is the keyboard path to the editor, whose field takes the keyboard
+  as it opens.
+
+## Decisions made here
+
+- **In the browser, not on timeline clips.** Keywords say what footage
+  is, to find it again, so they live with the media; a timeline clip
+  playing tagged footage doesn't show them.
+- **Keyword ranges, as Final Cut Pro has them**, rather than a list of
+  tags per asset and per scene, so tagging a range works and scenes found
+  again keep their keywords.
+- **A clip is shown when it has any of a keyword**, not all of it: a
+  two-second range tagged inside a ten-minute clip shows the clip, with
+  its thread saying where.
+- **⌘K**, as Final Cut Pro's Keyword Editor. Final Cut's Control-1 to 9
+  shortcuts for the first nine keywords aren't here yet.
+
+## Not done yet
+
+- Keywords aren't reachable from Python scripting (`ProjectBridge`).
+- Keyword collections in a sidebar, and saved filters ("smart
+  collections"), aren't planned.

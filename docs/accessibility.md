@@ -301,6 +301,11 @@ control with the keyboard keeps Space to press it.
   lamps as a button that clears them.
 - **Browser scenes** read as one line each (number, whether a hand-set
   boundary starts it, start and length), without their thumbnails.
+- **Keywords** (see [keywords.md](keywords.md)): a browser clip reads
+  its keywords after its name and has an Edit Keywords action; filter
+  chips read their name, count and on or off, with Rename Keyword and
+  Remove from All Clips as actions; ⌘K opens the keyword editor. A
+  keyword's color is decoration: its name is always beside it.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes a layer at the playhead, and actions add
   one there or to the selected text or shape clip, as dragging would.
