@@ -40,6 +40,10 @@ final class ClipRowActions {
     var isEditingInfo: (UUID) -> Bool = { _ in false }
     /// The series named in the project, for the info editor to offer.
     var seriesNames: () -> [String] = { [] }
+    /// Whether the pointer is over a button in a file's line (its info
+    /// button, a video's disclosure triangle), whose press mustn't change
+    /// the selection: the info editor opens on every file selected.
+    var isOverRowButton = false
     var pressBegan: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> Bool = { _, _, _, _ in false }
     var pressed: (FilmstripPress, BrowserEntry, FilmstripLayout) -> Void = { _, _, _ in }
     var dragText: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> (text: String, image: NSImage)? = { _, _, _, _ in nil }
@@ -93,10 +97,13 @@ struct ClipTitleRow: View, Equatable {
                 // A whole asset's name renames it, as in the Finder: a
                 // click on it once it is selected.
                 HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-                    assetName
-                        .font(Design.Typeface.label)
-                        .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
-                    MediaInfoLabel(info: entry.clip.info)
+                    HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
+                        assetName
+                            .font(Design.Typeface.label)
+                            .foregroundStyle(Design.textPrimary)
+                        MediaInfoLabel(info: entry.clip.info)
+                    }
+                    .fileNameBox(isSelected: isSelected)
                     infoButton
                 }
                 let keywords = entry.keywordNames
@@ -109,6 +116,8 @@ struct ClipTitleRow: View, Equatable {
                 }
             }
         }
+        // The whole line takes a click, not only the name's text.
+        .frame(maxWidth: .infinity, alignment: .leading)
         // On the press, with the keys held, as a strip takes it: a tap
         // gesture lost Command and Shift, and quick clicks.
         .onMouseDown { _ in actions.perform(.mouseDown, entry) }
@@ -127,6 +136,7 @@ struct ClipTitleRow: View, Equatable {
             seriesNames: { [actions] in actions.seriesNames() },
             onCommit: { [actions, entry] name, info in actions.perform(.commitInfo(name: name, info: info), entry) }
         )
+        .onHover { [actions] in actions.isOverRowButton = $0 }
         .fixedSize()
         .layoutPriority(1)
     }

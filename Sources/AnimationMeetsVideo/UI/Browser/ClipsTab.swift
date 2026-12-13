@@ -458,7 +458,8 @@ struct ClipsTab: View {
         case .mouseDown:
             clipPress.claim()
             focused = true
-            interaction.click(entry.id, flags: NSApp.currentEvent?.modifierFlags ?? [], order: drawnSnapshot.order)
+            guard !rowActions.isOverRowButton else { return }
+            interaction.click(entry.id, flags: ClickKeys.current, order: drawnSnapshot.order)
         case .addToTimeline:
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
         case .skimForward:
@@ -614,11 +615,15 @@ struct ClipsTab: View {
                     help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)"
                 ) { toggleScenes(of: clip.id) }
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                // Renamed from its menu, so a click on it only picks.
-                assetName(clip, isSelected: nil)
-                    .font(Design.Typeface.label.weight(.semibold))
-                    .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
-                MediaInfoLabel(info: clip.info)
+                .onHover { rowActions.isOverRowButton = $0 }
+                HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
+                    // Renamed from its menu, so a click on it only picks.
+                    assetName(clip, isSelected: nil)
+                        .font(Design.Typeface.label.weight(.semibold))
+                        .foregroundStyle(Design.textPrimary)
+                    MediaInfoLabel(info: clip.info)
+                }
+                .fileNameBox(isSelected: isSelected)
                 FileInfoButton(
                     clip: clip,
                     isPresented: Binding(get: { infoAsset == clip.id }, set: { infoAsset = $0 ? clip.id : nil }),
@@ -626,6 +631,7 @@ struct ClipsTab: View {
                     onCommit: { name, info in project.setNameAndInfo(ofAsset: clip.id, name: name, info: info) }
                 )
                 .fixedSize()
+                .onHover { rowActions.isOverRowButton = $0 }
                 Text(shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes")
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)
@@ -637,8 +643,14 @@ struct ClipsTab: View {
             AssetStatusLine(analysis: analysis, replacement: replacement, clip: clip)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture { pickWhole(clip.id) }
+        // On the press, with the keys held, as a clip's line takes it: a
+        // tap gesture lost Command and Shift, and quick clicks.
+        .onMouseDown { _ in
+            clipPress.claim()
+            focused = true
+            guard !rowActions.isOverRowButton else { return }
+            pickWhole(clip.id, flags: ClickKeys.current)
+        }
         .contextMenu {
             Button("Add Whole Clip to Timeline") {
                 addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
@@ -651,7 +663,7 @@ struct ClipsTab: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
         .accessibilityValue(isOpen ? "scenes shown" : "scenes hidden")
-        .accessibilityAction(named: "Select Whole File") { pickWhole(clip.id) }
+        .accessibilityAction(named: "Select Whole File") { pickWhole(clip.id, flags: []) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
             addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
@@ -711,12 +723,8 @@ struct ClipsTab: View {
 
     /// A click on a video's name: picks every scene of it listed, as
     /// `BrowserSelection.clickAll` takes the keys held.
-    private func pickWhole(_ assetID: UUID) {
-        clipPress.claim()
-        focused = true
+    private func pickWhole(_ assetID: UUID, flags: NSEvent.ModifierFlags) {
         let snapshot = drawnSnapshot
-        // Heard after the button comes up, so the press's own keys.
-        let flags = ClickKeys.current
         interaction.picked.clickAll(
             snapshot.listed[assetID]?.map(\.id) ?? [],
             adding: flags.contains(.command), extending: flags.contains(.shift), in: snapshot.order

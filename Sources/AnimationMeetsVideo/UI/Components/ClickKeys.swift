@@ -24,7 +24,7 @@ enum ClickKeys {
             // Local monitors run on the main thread.
             nonisolated(unsafe) let event = event
             MainActor.assumeIsolated {
-                record.note(event.type, flags: event.modifierFlags, at: ProcessInfo.processInfo.systemUptime)
+                record.note(event.type, flags: event.modifierFlags, clickCount: event.clickCount, at: ProcessInfo.processInfo.systemUptime)
             }
             return event
         }
@@ -39,6 +39,9 @@ enum ClickKeys {
     /// telling whether a click being heard began with a press something
     /// else took (`PressClaim`).
     static var pressNumber: Int { record.presses }
+
+    /// The latest left press's click count: 2 for a double-click's second.
+    static var clickCount: Int { record.clickCount }
 }
 
 /// The press something in a list took itself, as a clip's strip or title
@@ -75,14 +78,17 @@ struct PressRecord {
     private var isDown = false
     /// How many left presses were noted.
     private(set) var presses = 0
+    /// The last press's click count.
+    private(set) var clickCount = 1
     /// When the button last came up, in seconds.
     private var releasedAt: TimeInterval = -.infinity
 
     /// Notes a left press or release at `now`.
-    mutating func note(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags, at now: TimeInterval) {
+    mutating func note(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags, clickCount: Int = 1, at now: TimeInterval) {
         switch type {
         case .leftMouseDown:
             pressed = flags.intersection(.deviceIndependentFlagsMask)
+            self.clickCount = clickCount
             isDown = true
             presses += 1
         case .leftMouseUp:

@@ -52,11 +52,13 @@ before it moved) opens on Clips.
   [scene-cuts.md](scene-cuts.md)) under it, in source order. A
   **disclosure triangle** beside the video's name (or Hide Scenes and
   Show Scenes in its menu, and for VoiceOver) hides its scenes, leaving
-  the heading. A click on the video's name selects the whole file,
+  the heading. A click on the video's name (anywhere on its line but
+  its triangle and info button) selects the whole file,
   every scene of it listed, open or hidden (Command-click adds it to
   what is selected or takes it out, Shift-click extends the run to it),
-  and the name turns the selection's color while the whole file is
-  selected; VoiceOver has a Select Whole File action. Hiding a video's
+  and the name is set in a blue box while the whole file is
+  selected, as a file's name is while it is (`fileNameBox`, which also
+  gives the name room around it to click); VoiceOver has a Select Whole File action. Hiding a video's
   scenes keeps them selected when all of them were, and drops a part of
   them, which nothing would show; the arrow keys pass over hidden
   scenes, Select All takes them in, and Show in Clips Browser opens the
@@ -309,7 +311,10 @@ the browser shows another tab (`BrowserSkimEnding`).
 
 ## Selecting
 
-- **Click** selects the whole clip. The one clip selected has a **handle
+- **Click** selects the whole clip: on its strip, or anywhere on its
+  title's line. A whole file selected has its name in a **blue box**
+  (`fileNameBox`), drawn past the name a little each way, so a selection
+  shows at a glance and the name is an easy place to click. The one clip selected has a **handle
   at its left and right edge**: dragging one in selects a range of the
   clip, from the other edge. Several clips selected together have none.
 - **Renaming** a clip works as in the Finder: a click on the name of a
