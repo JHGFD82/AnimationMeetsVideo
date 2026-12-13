@@ -61,6 +61,8 @@ extension ProjectStore {
             clip.previousPaths = asset.previousPaths ?? []
             clip.referenceForgotten = asset.referenceForgotten ?? false
             clip.skipsSceneDetection = asset.skipsSceneDetection ?? false
+            clip.keywords = []
+            for keyword in asset.keywords ?? [] { keyword.apply(to: &clip) }
             clip.acceptedStamp = asset.fileStamp ?? FileStamp(url: url)
             importedClips[asset.id] = clip
             orderedIDs.append(asset.id)

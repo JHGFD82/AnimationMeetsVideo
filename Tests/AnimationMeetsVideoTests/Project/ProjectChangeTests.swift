@@ -31,6 +31,20 @@ import Testing
         step(before, change)?.name
     }
 
+    @Test func namesKeywordEditsOnOneOrManyClips() {
+        var project = EditingProject.empty
+        let a = Self.media(), b = Self.media("B-roll")
+        project.clips = [a, b]
+        let whole = { (clip: MediaClip) in MediaPiece(assetID: clip.id, start: .zero, end: clip.duration) }
+        #expect(name(project) { $0.addKeyword("beach", to: [whole(a)]) } == "Edit Keywords of Interview")
+        #expect(name(project) { $0.addKeyword("beach", to: [whole(a), whole(b)]) } == "Edit Keywords of 2 Clips")
+        // Renaming as well is not only keywords.
+        #expect(name(project) {
+            $0.addKeyword("beach", to: [whole(a)])
+            $0.renameMedia(a.id, to: "Talk")
+        } == "Rename Interview to \u{201C}Talk\u{201D}")
+    }
+
     @Test func nothingChangedHasNoStep() {
         let project = EditingProject.empty
         #expect(ProjectChange.step(from: project, to: project) == nil)

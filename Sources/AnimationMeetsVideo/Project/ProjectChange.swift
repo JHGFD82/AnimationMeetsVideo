@@ -441,6 +441,16 @@ private struct Describer {
             let name = removed.count == 1 ? "Remove \(fileLabel(removed[0]))" : "Remove \(removed.count) Files"
             return Found(name: name, what: "remove-media", ids: removed.map(\.id))
         }
+        // Keywords go on many clips at once, so the step names them all.
+        let changed = after.compactMap { new in before.first(where: { $0.id == new.id }).flatMap { $0 != new ? ($0, new) : nil } }
+        if !changed.isEmpty, changed.allSatisfy({ old, new in
+            var keywordless = new
+            keywordless.keywords = old.keywords
+            return keywordless == old
+        }) {
+            let name = changed.count == 1 ? "Edit Keywords of \(fileLabel(changed[0].0))" : "Edit Keywords of \(changed.count) Clips"
+            return Found(name: name, what: "keywords", ids: changed.map(\.1.id))
+        }
         for new in after {
             guard let old = before.first(where: { $0.id == new.id }), old != new else { continue }
             let label = fileLabel(old)

@@ -1493,6 +1493,36 @@ struct ProjectFile: Codable {
         }
     }
 
+    /// A keyword on an asset (`ClipKeyword`).
+    struct KeywordEntry: Codable {
+        struct Span: Codable {
+            var start: TimeEntry
+            var end: TimeEntry
+        }
+
+        var name: String
+        /// Absent when it is on the whole asset.
+        var ranges: [Span]?
+
+        init(_ keyword: ClipKeyword) {
+            name = keyword.name
+            ranges = keyword.ranges?.map { Span(start: TimeEntry($0.start), end: TimeEntry($0.end)) }
+        }
+
+        /// Puts the keyword on `clip`, where it was saved, tidied as one
+        /// typed would be: a hand-edited name or span that isn't one is
+        /// left out rather than refusing the file.
+        func apply(to clip: inout MediaClip) {
+            guard let ranges else {
+                clip.addKeyword(name)
+                return
+            }
+            for span in ranges where span.end.time > span.start.time {
+                clip.addKeyword(name, to: CMTimeRange(start: span.start.time, end: span.end.time))
+            }
+        }
+    }
+
     struct AssetEntry: Codable {
         var id: UUID
         var name: String
@@ -1515,6 +1545,8 @@ struct ProjectFile: Codable {
         var referenceForgotten: Bool?
         /// Absent unless the asset's scenes are not to be detected.
         var skipsSceneDetection: Bool?
+        /// The person's keywords, in name order; absent while it has none.
+        var keywords: [KeywordEntry]?
         /// What the file was when last saved (a `MediaKind` name, its
         /// length, rate, codec, `ProjectColorSpace` name and whether it
         /// has sound), so an asset whose file can't be opened stays in the
@@ -1819,6 +1851,10 @@ extension ProjectFile {
             .optional("fileStamp", .object(object([.required("byteCount", .integer), .optional("modified", .number)]))),
             .optional("referenceForgotten", .bool),
             .optional("skipsSceneDetection", .bool),
+            .optional("keywords", .array(.object(object([
+                .required("name", .string),
+                .optional("ranges", .array(.object(object([.required("start", .time), .required("end", .time)])))),
+            ])))),
             .optional("kind", .choice(MediaKind.allCases.map(\.rawValue), noun: "media kind")), .optional("duration", .time),
             .optional("frameRate", .number), .optional("codec", .string),
             .optional("colorSpace", .choice(ProjectColorSpace.allCases.map(\.rawValue), noun: "color space")),

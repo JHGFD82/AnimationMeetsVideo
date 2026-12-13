@@ -252,6 +252,7 @@ extension ProjectStore {
                     fileStamp: clip.acceptedStamp,
                     referenceForgotten: clip.referenceForgotten ? true : nil,
                     skipsSceneDetection: clip.skipsSceneDetection ? true : nil,
+                    keywords: clip.keywords.isEmpty ? nil : clip.keywords.map(ProjectFile.KeywordEntry.init),
                     kind: clip.kind.rawValue,
                     duration: ProjectFile.TimeEntry(clip.duration),
                     frameRate: clip.frameRate,

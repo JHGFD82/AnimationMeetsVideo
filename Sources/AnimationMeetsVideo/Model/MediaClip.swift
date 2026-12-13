@@ -43,6 +43,9 @@ struct MediaClip: Identifiable, Equatable {
     /// is deleted at the next save and not captured again from whatever file
     /// is there now.
     var referenceForgotten = false
+    /// The person's keywords, by name, each on all of the asset or on
+    /// stretches of its original time (`ClipKeywords.swift`).
+    var keywords: [ClipKeyword] = []
 
     /// Takes `other`'s file and what replacing it set (`replaceMedia`),
     /// keeping this asset's name and everything made from it.
