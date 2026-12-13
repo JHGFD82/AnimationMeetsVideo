@@ -72,6 +72,10 @@ import Testing
         edit.series = .set("Show")
         let name = name(project) { $0.editInfo(ofAssets: [a.id, b.id], edit) }
         #expect(name == "Edit Info of 2 Files")
+        // Renaming them together, from the info editor, is that too.
+        var rename = MediaInfoBulkEdit()
+        rename.name = .set("Pilot")
+        #expect(self.name(project) { $0.editInfo(ofAssets: [a.id, b.id], rename) } == "Edit Info of 2 Files")
     }
 
     @Test func namesEditingInfo() {

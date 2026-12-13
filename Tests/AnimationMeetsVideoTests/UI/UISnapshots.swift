@@ -692,13 +692,53 @@ struct UISnapshots {
                     replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
                 )
                 .frame(height: 440)
-                MediaInfoEditor(name: footage.name, info: footage.info, seriesNames: ["Night Shift"], onCommit: { _, _ in })
+                MediaInfoEditor(clips: [footage], seriesNames: ["Night Shift"], onCommit: { _, _ in })
             }
             .defaultAppStorage(defaults)
             .frame(width: size.width, height: size.height, alignment: .top)
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark),
             "clips-tab-file-info", size: size, settle: .seconds(2)
+        )
+    }
+
+    /// A file's name selected, in its blue box, over one not selected;
+    /// under them the info editor open on three files whose season is
+    /// shared and whose names, episodes, series and descriptions differ,
+    /// each of those a grey "-".
+    @Test func infoEditorForSeveralFiles() async throws {
+        func clip(_ name: String, _ info: MediaInfo) -> MediaClip {
+            var clip = MediaClip(
+                name: name, kind: .audio, url: URL(filePath: "/nonexistent/\(name).caf"), duration: CMTime(value: 3, timescale: 1),
+                frameRate: 0, colorSpace: .rec709, codecName: "PCM"
+            )
+            clip.info = info
+            return clip
+        }
+        let clips = [
+            clip("Ranma ½ (2024)", MediaInfo(series: "Ranma ½", season: 1, episode: 1, summary: "A cold splash")),
+            clip("Ranma ½ (2024)", MediaInfo(season: 1, episode: 2)),
+            clip("Extra", MediaInfo(season: 1, episode: 3)),
+        ]
+        func row(_ clip: MediaClip, selected: Bool) -> some View {
+            ClipTitleRow(
+                entry: BrowserEntry(id: .asset(clip.id), clip: clip, start: .zero, duration: clip.duration),
+                isSelected: selected, nameIsSelected: selected, isRenaming: false, isEditingInfo: false,
+                analysis: AssetAnalysis(), replacement: MediaReplacementController(), actions: ClipRowActions()
+            )
+        }
+        let size = CGSize(width: 320, height: 620)
+        try await SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 12) {
+                row(clips[0], selected: true)
+                row(clips[2], selected: false)
+                MediaInfoEditor(clips: clips, seriesNames: ["Ranma ½"], onCommit: { _, _ in })
+            }
+            .padding(16)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "info-editor-several-files", size: size, settle: .seconds(1)
         )
     }
 

@@ -30,7 +30,7 @@ final class ClipRowActions {
         /// selected with others of other files, theirs (`BulkInfoEditor`).
         case editInfo
         case setEditingInfo(Bool)
-        case commitInfo(name: String, info: MediaInfo)
+        case commitInfo(ids: [UUID], edit: MediaInfoBulkEdit)
     }
 
     var perform: (Action, BrowserEntry) -> Void = { _, _ in }
@@ -40,6 +40,9 @@ final class ClipRowActions {
     var isEditingInfo: (UUID) -> Bool = { _ in false }
     /// The series named in the project, for the info editor to offer.
     var seriesNames: () -> [String] = { [] }
+    /// The files a file's info editor opens on: it alone, or every file
+    /// selected when it is one of them.
+    var infoClips: (UUID) -> [MediaClip] = { _ in [] }
     /// Whether the pointer is over a button in a file's line (its info
     /// button, a video's disclosure triangle), whose press mustn't change
     /// the selection: the info editor opens on every file selected.
@@ -133,8 +136,9 @@ struct ClipTitleRow: View, Equatable {
                 get: { [actions] in actions.isEditingInfo(clipID) },
                 set: { [actions, entry] open in actions.perform(.setEditingInfo(open), entry) }
             ),
+            clips: { [actions] in actions.infoClips(clipID) },
             seriesNames: { [actions] in actions.seriesNames() },
-            onCommit: { [actions, entry] name, info in actions.perform(.commitInfo(name: name, info: info), entry) }
+            onCommit: { [actions, entry] ids, edit in actions.perform(.commitInfo(ids: ids, edit: edit), entry) }
         )
         .onHover { [actions] in actions.isOverRowButton = $0 }
         .fixedSize()

@@ -426,6 +426,7 @@ struct ClipsTab: View {
         rowActions.isRenaming = { renamingAsset == $0 }
         rowActions.isEditingInfo = { infoAsset == $0 }
         rowActions.seriesNames = { project.seriesNames }
+        rowActions.infoClips = { infoClips(for: $0) }
         rowActions.pressBegan = { entry, layout, point, flags in
             clipPress.claim()
             focused = true
@@ -487,8 +488,8 @@ struct ClipsTab: View {
             if assets.count > 1 { editInfo(ofAssets: assets) } else { editInfo(of: entry.clip.id) }
         case .setEditingInfo(let open):
             infoAsset = open ? entry.clip.id : nil
-        case .commitInfo(let name, let info):
-            project.setNameAndInfo(ofAsset: entry.clip.id, name: name, info: info)
+        case .commitInfo(let ids, let edit):
+            project.editInfo(ofAssets: ids, edit)
         }
     }
 
@@ -627,8 +628,9 @@ struct ClipsTab: View {
                 FileInfoButton(
                     clip: clip,
                     isPresented: Binding(get: { infoAsset == clip.id }, set: { infoAsset = $0 ? clip.id : nil }),
+                    clips: { infoClips(for: clip.id) },
                     seriesNames: { project.seriesNames },
-                    onCommit: { name, info in project.setNameAndInfo(ofAsset: clip.id, name: name, info: info) }
+                    onCommit: { ids, edit in project.editInfo(ofAssets: ids, edit) }
                 )
                 .fixedSize()
                 .onHover { rowActions.isOverRowButton = $0 }
@@ -1122,6 +1124,13 @@ struct ClipsTab: View {
             return "Scene \(number) of \(clip.name)"
         }
         return "part of \(clip.name)"
+    }
+
+    /// The files an info button opens its editor on (`assetsForInfo`).
+    private func infoClips(for assetID: UUID) -> [MediaClip] {
+        let current = project
+        return ClipsTabModel.assetsForInfo(ofAsset: assetID, picked: interaction.picked, snapshot: drawnSnapshot)
+            .compactMap { current.mediaClip(id: $0) }
     }
 
     /// Opens the info editor beside the asset's name, once the menu it

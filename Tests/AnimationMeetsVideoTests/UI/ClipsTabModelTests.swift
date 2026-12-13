@@ -171,6 +171,22 @@ enum ClipsTabFixtures {
         #expect(none.clips.map(\.id) == [other.id, loose.id])
     }
 
+    /// A file's info button opens the editor on every file selected when
+    /// the file is one of them, a video counting by any scene of it, and
+    /// on the file alone when it isn't.
+    @Test func anInfoButtonOpensOnTheSelectionItIsIn() {
+        let video = F.clip("Video", seconds: 20)
+        let song = F.clip("Song", .audio, seconds: 20, frameRate: 0)
+        let other = F.clip("Other", .audio, seconds: 20, frameRate: 0)
+        let snapshot = F.snapshot([video, song, other], found: [video.id: F.coverage(cuts: [0, 10], end: 20)])
+        var picked = BrowserSelection<BrowserItemID>()
+        picked.click(.asset(song.id))
+        picked.commandClick(snapshot.listed[video.id]?.last?.id ?? .asset(video.id))
+        #expect(ClipsTabModel.assetsForInfo(ofAsset: video.id, picked: picked, snapshot: snapshot) == [video.id, song.id])
+        #expect(ClipsTabModel.assetsForInfo(ofAsset: song.id, picked: picked, snapshot: snapshot) == [video.id, song.id])
+        #expect(ClipsTabModel.assetsForInfo(ofAsset: other.id, picked: picked, snapshot: snapshot) == [other.id])
+    }
+
     /// A video picked whole stays picked as its scenes are collapsed under
     /// its name, which shows it picked; a part of one, hidden, is let go.
     @Test func aWholeVideoStaysPickedWhenCollapsed() {

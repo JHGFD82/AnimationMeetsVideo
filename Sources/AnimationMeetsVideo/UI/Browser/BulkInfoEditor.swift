@@ -8,8 +8,9 @@ struct BulkInfoTarget: Identifiable {
 
 /// Sets the series and season of several files at once, and can number
 /// their episodes in the order they are listed, or read each one's season
-/// and episode from its name. A field shows what the files share, or
-/// "Mixed"; one left as it was keeps each file's own. Nothing changes
+/// and episode from its name. A field shows what the files share, or a
+/// grey "-" where they differ; one left as it was keeps each file's own,
+/// and one erased clears it for all of them. Nothing changes
 /// until Apply, and then as one edit, so one undo. See docs/file-info.md.
 struct BulkInfoEditor: View {
     /// The files, in browser order, which numbering follows.
@@ -27,20 +28,15 @@ struct BulkInfoEditor: View {
     @State private var firstEpisode = "1"
     private let sharedSeries: String
     private let sharedSeason: String
-    private let seriesMixed: Bool
-    private let seasonMixed: Bool
 
     init(clips: [MediaClip], seriesNames: [String], onApply: @escaping (MediaInfoBulkEdit) -> Void, onReadNames: @escaping () -> Void) {
         self.clips = clips
         self.seriesNames = seriesNames
         self.onApply = onApply
         self.onReadNames = onReadNames
-        let allSeries = Set(clips.map { $0.info.series.map(MediaInfo.seriesKey) })
-        let allSeasons = Set(clips.map(\.info.season))
-        seriesMixed = allSeries.count > 1
-        seasonMixed = allSeasons.count > 1
-        sharedSeries = seriesMixed ? "" : clips.first?.info.series ?? ""
-        sharedSeason = seasonMixed ? "" : clips.first?.info.season.map(String.init) ?? ""
+        let shared = MediaInfoTexts(sharedBy: clips)
+        sharedSeries = shared.series
+        sharedSeason = shared.season
         _series = State(initialValue: sharedSeries)
         _season = State(initialValue: sharedSeason)
     }
@@ -56,8 +52,8 @@ struct BulkInfoEditor: View {
     /// `edit`, worked out from the fields' text, for tests.
     nonisolated static func edit(series: String, season: String, sharedSeries: String, sharedSeason: String, firstEpisode: String?) -> MediaInfoBulkEdit {
         var edit = MediaInfoBulkEdit()
-        if series != sharedSeries { edit.series = .set(MediaInfo.text(series)) }
-        if season != sharedSeason { edit.season = .set(MediaInfo.number(from: season)) }
+        edit.series = MediaInfoBulkEdit.textField(series, shared: sharedSeries)
+        edit.season = MediaInfoBulkEdit.numberField(season, shared: sharedSeason)
         if let firstEpisode { edit.episodesFrom = MediaInfo.number(from: firstEpisode) ?? 1 }
         return edit
     }
@@ -69,17 +65,18 @@ struct BulkInfoEditor: View {
     var body: some View {
         SheetFrame(
             title: "Info for \(clips.count) Files",
-            subtitle: "A field left as it is keeps each file's own."
+            subtitle: "A field left as it is keeps each file's own; a \"-\" erased clears it for all of them."
         ) {
             SheetSection("Series") {
-                SeriesField(text: $series, names: seriesNames, prompt: seriesMixed ? "Mixed" : "None")
+                SeriesField(text: $series, names: seriesNames, shared: sharedSeries)
                     .textFieldStyle(.roundedBorder)
                 HStack(spacing: Design.Space.step) {
                     Text("Season")
                         .font(Design.Typeface.label)
                         .foregroundStyle(Design.textSecondary)
                         .accessibilityHidden(true)
-                    TextField("Season", text: $season, prompt: Text(seasonMixed ? "Mixed" : "None"))
+                    TextField("Season", text: $season, prompt: Text("None"))
+                        .mixedTone(season, shared: sharedSeason)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 80)
                         .accessibilityHint("A whole number; leave empty for none")

@@ -415,6 +415,13 @@ enum ClipsTabModel {
         return picked.dragged(from: id, in: snapshot.order).map(\.assetID).filter { seen.insert($0).inserted }
     }
 
+    /// The files the info button of `assetID` opens its editor on: every
+    /// file with a clip selected when one of its own is, else it alone.
+    static func assetsForInfo(ofAsset assetID: UUID, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> [UUID] {
+        guard let item = snapshot.entriesByAsset[assetID]?.first(where: { picked.contains($0.id) })?.id else { return [assetID] }
+        return assetsForInfo(from: item, picked: picked, snapshot: snapshot)
+    }
+
     /// `snapshot.order` without the scenes hidden under a collapsed
     /// heading: what the arrow keys move through and Select All picks.
     static func shownOrder(_ snapshot: Snapshot, collapsed: Set<UUID>) -> [BrowserItemID] {

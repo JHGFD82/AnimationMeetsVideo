@@ -124,6 +124,50 @@ import Testing
         #expect(cleared.season == .set(nil))
     }
 
+    /// Open on several files, a field shows what they share or the mixed
+    /// mark; left as it opened it changes nothing, typed in it sets every
+    /// file, and erased it clears every file, but for the name, which a
+    /// file always keeps.
+    @Test func infoFieldsOfSeveralFilesKeepSetOrClearEachField() {
+        var a = Self.clip("Ranma.mov"), b = Self.clip("Ranma.mov"), c = Self.clip("Extra.mov")
+        a.info = MediaInfo(series: "Ranma", season: 1, episode: 1, summary: "Splash")
+        b.info = MediaInfo(season: 1, episode: 2, order: 4)
+        c.info = MediaInfo(season: 1, episode: 3)
+        let mark = MediaInfoBulkEdit.mixedMark
+        let shared = MediaInfoTexts(sharedBy: [a, b, c])
+        #expect(shared == MediaInfoTexts(name: mark, series: mark, season: "1", episode: mark, order: mark, summary: mark))
+        #expect(MediaInfoTexts(sharedBy: [a, b]).name == "Ranma.mov")
+        #expect(shared.edit(from: shared).changesNothing)
+
+        var texts = shared
+        texts.name = "Ranma ½ (2024)"
+        texts.series = "Ranma ½"
+        texts.episode = ""
+        texts.order = ""
+        let edit = texts.edit(from: shared)
+        #expect(edit.season == .keep)
+        #expect(edit.summary == .keep)
+        var project = EditingProject.empty
+        project.clips = [a, b, c]
+        project.editInfo(ofAssets: [a.id, b.id, c.id], edit)
+        for clip in [a, b, c] {
+            let now = project.mediaClip(id: clip.id)
+            #expect(now?.name == "Ranma ½ (2024)")
+            #expect(now?.info.series == "Ranma ½")
+            #expect(now?.info.season == 1)
+            #expect(now?.info.episode == nil)
+            #expect(now?.info.order == nil)
+            #expect(now?.info.summary == clip.info.summary)
+        }
+
+        // A name erased keeps each file's own.
+        var blank = MediaInfoTexts(sharedBy: [a, c])
+        let opened = blank
+        blank.name = ""
+        project.editInfo(ofAssets: [a.id, c.id], blank.edit(from: opened))
+        #expect(project.mediaClip(id: c.id)?.name == "Ranma ½ (2024)")
+    }
+
     @Test func detectingEpisodesKeepsASeriesAlreadySet() {
         var project = EditingProject.empty
         var named = Self.clip("show.s01e02.mkv")

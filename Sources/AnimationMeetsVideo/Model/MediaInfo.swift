@@ -150,12 +150,44 @@ struct MediaInfoBulkEdit: Equatable, Sendable {
         case set(Value?)
     }
 
+    /// What a field of several files' info shows while they differ, set
+    /// in a lighter tone; left as it is, each file keeps its own value.
+    static let mixedMark = "-"
+
+    /// A new name for every file; never none, so a blank one keeps theirs.
+    var name: Field<String> = .keep
     var series: Field<String> = .keep
     var season: Field<Int> = .keep
-    /// Numbers their episodes from this, in the order given, one apart.
+    var episode: Field<Int> = .keep
+    var order: Field<Int> = .keep
+    var summary: Field<String> = .keep
+    /// Numbers their episodes from this, in the order given, one apart,
+    /// in place of `episode`.
     var episodesFrom: Int?
 
-    var changesNothing: Bool { series == .keep && season == .keep && episodesFrom == nil }
+    var changesNothing: Bool {
+        name == .keep && series == .keep && season == .keep && episode == .keep && order == .keep && summary == .keep
+            && episodesFrom == nil
+    }
+
+    /// What a field's text, opened as `shared`, asks for: nothing while
+    /// it is as it opened (the mixed mark among them), none once emptied,
+    /// else the text.
+    static func textField(_ typed: String, shared: String) -> Field<String> {
+        typed == shared ? .keep : .set(MediaInfo.text(typed))
+    }
+
+    /// As `textField`, for a whole number: anything but one is none.
+    static func numberField(_ typed: String, shared: String) -> Field<Int> {
+        typed == shared ? .keep : .set(MediaInfo.number(from: typed))
+    }
+
+    /// What a field of `values` opens showing: theirs while they agree
+    /// (empty for none), else the mixed mark.
+    static func shared<Value: Equatable>(_ values: [Value?], text: (Value) -> String) -> String {
+        guard let first = values.first, values.allSatisfy({ $0 == first }) else { return mixedMark }
+        return first.map(text) ?? ""
+    }
 }
 
 extension EditingProject {
@@ -173,16 +205,23 @@ extension EditingProject {
     }
 
     /// Applies `edit` to the assets `ids`, in that order (which numbering
-    /// episodes follows), as one edit. Only real changes are made, so an
+    /// episodes follows), as one edit, the name included: the info
+    /// editor's one path, for a file alone or several. Only real changes are made, so an
     /// edit that changes nothing leaves no step to undo.
     mutating func editInfo(ofAssets ids: [UUID], _ edit: MediaInfoBulkEdit) {
         for (position, id) in ids.enumerated() {
             guard let index = clips.firstIndex(id: id) else { continue }
             var info = clips[index].info
+            var clip = clips[index]
+            if case .set(let name?) = edit.name, let name = MediaInfo.text(name) { clip.name = name }
             if case .set(let series) = edit.series { info.series = MediaInfo.text(series) }
             if case .set(let season) = edit.season { info.season = season }
+            if case .set(let episode) = edit.episode { info.episode = episode }
             if let first = edit.episodesFrom { info.episode = first + position }
-            if info != clips[index].info { clips[index].info = info }
+            if case .set(let order) = edit.order { info.order = order }
+            if case .set(let summary) = edit.summary { info.summary = MediaInfo.text(summary) }
+            clip.info = info
+            if clip != clips[index] { clips[index] = clip }
         }
     }
 
@@ -214,5 +253,52 @@ extension EditingProject {
             if seen[key] == nil { seen[key] = series }
         }
         return seen.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+}
+
+/// The info editor's fields as text, for one file or several edited
+/// together: each the files' shared value, or `MediaInfoBulkEdit.mixedMark`
+/// where they differ.
+struct MediaInfoTexts: Equatable, Sendable {
+    var name = ""
+    var series = ""
+    var season = ""
+    var episode = ""
+    var order = ""
+    var summary = ""
+
+    /// What the fields open showing for `clips`.
+    init(sharedBy clips: [MediaClip]) {
+        typealias Edit = MediaInfoBulkEdit
+        name = Edit.shared(clips.map(\.name)) { $0 }
+        series = Edit.shared(clips.map(\.info.series)) { $0 }
+        season = Edit.shared(clips.map(\.info.season)) { String($0) }
+        episode = Edit.shared(clips.map(\.info.episode)) { String($0) }
+        order = Edit.shared(clips.map(\.info.order)) { String($0) }
+        summary = Edit.shared(clips.map(\.info.summary)) { $0 }
+    }
+
+    init(name: String = "", series: String = "", season: String = "", episode: String = "", order: String = "", summary: String = "") {
+        self.name = name
+        self.series = series
+        self.season = season
+        self.episode = episode
+        self.order = order
+        self.summary = summary
+    }
+
+    /// The edit these fields make of files that opened as `shared`: a
+    /// field as it opened changes nothing, one emptied clears it for
+    /// every file (but the name, which a file always has), and one typed
+    /// in sets it for every file.
+    func edit(from shared: MediaInfoTexts) -> MediaInfoBulkEdit {
+        var edit = MediaInfoBulkEdit()
+        edit.name = MediaInfoBulkEdit.textField(name, shared: shared.name)
+        edit.series = MediaInfoBulkEdit.textField(series, shared: shared.series)
+        edit.season = MediaInfoBulkEdit.numberField(season, shared: shared.season)
+        edit.episode = MediaInfoBulkEdit.numberField(episode, shared: shared.episode)
+        edit.order = MediaInfoBulkEdit.numberField(order, shared: shared.order)
+        edit.summary = MediaInfoBulkEdit.textField(summary, shared: shared.summary)
+        return edit
     }
 }

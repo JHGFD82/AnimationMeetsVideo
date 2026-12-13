@@ -1,13 +1,16 @@
 import SwiftUI
 
 /// The small button beside a file's name in the Clips tab that opens its
-/// info editor, a popover under it. See docs/file-info.md.
+/// info editor, a popover under it: on the file alone, or on every file
+/// selected when it is one of them. See docs/file-info.md.
 struct FileInfoButton: View {
     let clip: MediaClip
     @Binding var isPresented: Bool
+    /// The files to open on, in browser order; asked as it opens.
+    let clips: () -> [MediaClip]
     /// The series named in the project, to pick from; asked as it opens.
     let seriesNames: () -> [String]
-    let onCommit: (_ name: String, _ info: MediaInfo) -> Void
+    let onCommit: (_ ids: [UUID], _ edit: MediaInfoBulkEdit) -> Void
 
     var body: some View {
         Button {
@@ -16,10 +19,10 @@ struct FileInfoButton: View {
             Image(systemName: "info.circle")
         }
         .buttonStyle(InfoGlyphStyle())
-        .help("Rename \(clip.name), or set its series, season, episode or description")
+        .help("Rename \(clip.name), or set its series, season, episode or description; with other files selected, theirs too")
         .accessibilityLabel("Info for \(clip.name)")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            MediaInfoEditor(name: clip.name, info: clip.info, seriesNames: seriesNames(), onCommit: onCommit)
+            MediaInfoEditor(clips: clips(), seriesNames: seriesNames(), onCommit: onCommit)
         }
     }
 }
@@ -61,12 +64,14 @@ struct MediaInfoLabel: View {
 struct SeriesField: View {
     @Binding var text: String
     let names: [String]
-    /// What the empty field says: "None", or "Mixed" over several files.
-    var prompt = "None"
+    /// What the files opened showing, to set the mixed mark in a lighter
+    /// tone (`MixedTone`).
+    var shared = ""
 
     var body: some View {
         HStack(spacing: Design.Space.tight) {
-            TextField("Series", text: $text, prompt: Text(prompt))
+            TextField("Series", text: $text, prompt: Text("None"))
+                .mixedTone(text, shared: shared)
                 .accessibilityHint(names.isEmpty ? "The series' name; leave empty for none" : "The series' name, or pick one with the button after it")
             if !names.isEmpty {
                 Menu {
@@ -116,61 +121,82 @@ private struct InfoGlyphStyle: ButtonStyle {
 /// name ("S01E02"). Return or Done keeps the changes, and so does
 /// clicking away; Escape puts them back. All of it is one edit, so one
 /// undo.
+///
+/// Open on several files, it edits them together: a field shows what
+/// they share, or a grey "-" where they differ. A field left as it
+/// opened keeps each file's own; one typed in sets it for all of them,
+/// and one emptied clears it for all of them (`MediaInfoTexts`).
 struct MediaInfoEditor: View {
-    let name: String
-    let info: MediaInfo
+    /// The files, in browser order: one, or every file selected with it.
+    let clips: [MediaClip]
     /// The series named in the project, to pick from.
     var seriesNames: [String] = []
-    let onCommit: (_ name: String, _ info: MediaInfo) -> Void
+    let onCommit: (_ ids: [UUID], _ edit: MediaInfoBulkEdit) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var draftName = ""
-    @State private var series = ""
-    @State private var season = ""
-    @State private var episode = ""
-    @State private var order = ""
-    @State private var summary = ""
+    private let shared: MediaInfoTexts
+    @State private var texts = MediaInfoTexts()
     /// Set once kept or put back, so closing doesn't keep it again.
     @State private var finished = false
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case name, series, season, episode, order, summary }
 
+    init(clips: [MediaClip], seriesNames: [String] = [], onCommit: @escaping (_ ids: [UUID], _ edit: MediaInfoBulkEdit) -> Void) {
+        self.clips = clips
+        self.seriesNames = seriesNames
+        self.onCommit = onCommit
+        shared = MediaInfoTexts(sharedBy: clips)
+    }
+
+    private var isSeveral: Bool { clips.count > 1 }
+
     var body: some View {
         PopoverFrame(spacing: Design.Space.group) {
-            Text("Info")
+            Text(isSeveral ? "Info for \(clips.count) Files" : "Info")
                 .font(Design.Typeface.groupTitle)
                 .foregroundStyle(Design.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             row("Name") {
-                TextField("Name", text: $draftName)
+                TextField("Name", text: $texts.name)
+                    .mixedTone(texts.name, shared: shared.name)
                     .focused($focus, equals: .name)
             }
             row("Series") {
-                SeriesField(text: $series, names: seriesNames)
+                SeriesField(text: $texts.series, names: seriesNames, shared: shared.series)
                     .focused($focus, equals: .series)
             }
             VStack(alignment: .leading, spacing: Design.Space.tight) {
                 HStack(spacing: Design.Space.group) {
-                    row("Season") { numberField("Season", text: $season, field: .season) }
-                    row("Episode") { numberField("Episode", text: $episode, field: .episode) }
+                    row("Season") { numberField("Season", text: $texts.season, shared: shared.season, field: .season) }
+                    row("Episode") { numberField("Episode", text: $texts.episode, shared: shared.episode, field: .episode) }
                 }
-                let detected = MediaInfo.detected(fromName: draftName)
-                Button("Fill from Name") { fill(from: detected) }
-                    .controlSize(.small)
-                    .disabled(detected == nil)
-                    .help(detected == nil
-                        ? "The name has no season and episode, such as S01E02 or 1x02"
-                        : "Set the season and episode, and the series if empty, from the name")
+                // One name to read; several are read from their menu.
+                if !isSeveral {
+                    let detected = MediaInfo.detected(fromName: texts.name)
+                    Button("Fill from Name") { fill(from: detected) }
+                        .controlSize(.small)
+                        .disabled(detected == nil)
+                        .help(detected == nil
+                            ? "The name has no season and episode, such as S01E02 or 1x02"
+                            : "Set the season and episode, and the series if empty, from the name")
+                }
             }
             row("Description") {
-                TextField("Description", text: $summary, prompt: Text("What happens in it"), axis: .vertical)
+                TextField("Description", text: $texts.summary, prompt: Text("What happens in it"), axis: .vertical)
                     .lineLimit(1...3)
+                    .mixedTone(texts.summary, shared: shared.summary)
                     .focused($focus, equals: .summary)
             }
             VStack(alignment: .leading, spacing: Design.Space.tight) {
-                row("Order") { numberField("Order", text: $order, field: .order) }
+                row("Order") { numberField("Order", text: $texts.order, shared: shared.order, field: .order) }
                 Text("For films in a series, or anything without episodes. Sort by Series lists by these numbers.")
+                    .font(Design.Typeface.micro)
+                    .foregroundStyle(Design.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if isSeveral {
+                Text("A \"-\" keeps each file's own; typed over, it sets all of them, and erased, it clears them.")
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -186,12 +212,7 @@ struct MediaInfoEditor: View {
         .onSubmit(keep)
         .onExitCommand(perform: cancel)
         .onAppear {
-            draftName = name
-            series = info.series ?? ""
-            summary = info.summary ?? ""
-            season = info.season.map(String.init) ?? ""
-            episode = info.episode.map(String.init) ?? ""
-            order = info.order.map(String.init) ?? ""
+            texts = shared
             focus = .name
         }
         // Clicking away keeps what was typed, as renaming in place does.
@@ -208,29 +229,19 @@ struct MediaInfoEditor: View {
         }
     }
 
-    private func numberField(_ title: String, text: Binding<String>, field: Field) -> some View {
+    private func numberField(_ title: String, text: Binding<String>, shared: String, field: Field) -> some View {
         TextField(title, text: text, prompt: Text("None"))
+            .mixedTone(text.wrappedValue, shared: shared)
             .focused($focus, equals: field)
             .accessibilityHint("A whole number; leave empty for none")
-    }
-
-    /// The info as typed: a field that isn't a number is none.
-    private var draftInfo: MediaInfo {
-        MediaInfo(
-            series: series,
-            season: MediaInfo.number(from: season),
-            episode: MediaInfo.number(from: episode),
-            order: MediaInfo.number(from: order),
-            summary: summary
-        )
     }
 
     /// What the name says, into the fields; a series typed already stays.
     private func fill(from detected: MediaInfo?) {
         guard let detected else { return }
-        season = detected.season.map(String.init) ?? season
-        episode = detected.episode.map(String.init) ?? episode
-        if MediaInfo.text(series) == nil, let name = detected.series { series = name }
+        texts.season = detected.season.map(String.init) ?? texts.season
+        texts.episode = detected.episode.map(String.init) ?? texts.episode
+        if MediaInfo.text(texts.series) == nil, let name = detected.series { texts.series = name }
     }
 
     private func keep() {
@@ -246,6 +257,17 @@ struct MediaInfoEditor: View {
     private func commit() {
         guard !finished else { return }
         finished = true
-        onCommit(draftName, draftInfo)
+        let edit = texts.edit(from: shared)
+        if !edit.changesNothing { onCommit(clips.map(\.id), edit) }
+    }
+}
+
+extension View {
+    /// The mixed mark (`MediaInfoBulkEdit.mixedMark`) in a lighter tone
+    /// while a field of several files still shows it, so it reads as
+    /// "they differ" rather than as a value.
+    func mixedTone(_ text: String, shared: String) -> some View {
+        let isMark = shared == MediaInfoBulkEdit.mixedMark && text == shared
+        return foregroundStyle(isMark ? Design.textTertiary : Design.textPrimary)
     }
 }

@@ -32,11 +32,30 @@ then list the files in that order, grouped by series and season.
   popover with nothing changed makes no edit.
 - **Edit Info…** in the file's menu (under Rename) opens the same
   popover, and VoiceOver has an **Edit Info** action on the file.
+- Pressing the info button never changes what is selected: the press
+  is kept from the file's line, which would otherwise pick the file
+  alone (`ClipRowActions.isOverRowButton`, set while the pointer is over
+  the button).
 
 ## Editing several files
 
 Select files as anywhere in the browser (Command- and Shift-click,
-Command-A, or a click on a series' or season's heading, below). With
+Command-A, or a click on a series' or season's heading, below).
+
+The **info button** of a file that is selected with others opens its
+popover on all of them (`ClipsTabModel.assetsForInfo(ofAsset:)`), titled
+"Info for N Files", with every field: Name, Series, Season, Episode,
+Description and Order (`MediaInfoTexts`). Each field shows what the
+files share, or a grey **-** where they differ
+(`MediaInfoBulkEdit.mixedMark`). A field left as it opened keeps each
+file's own value; one typed in sets that value on every file; one
+erased clears that field on every file, except the name, which a file
+always keeps (erased, each keeps its own). Fill from Name is left out,
+since there are several names; Read Episodes from Names in the menu
+reads them all. Done, Return or clicking away makes it one edit, named
+"Edit Info of N Files".
+
+With
 clips of more than one file selected, the menu has **Edit Info of N
 Files…** and **Read Episodes from Names**; VoiceOver's Edit Info on one
 of them does the same as the first. A scene selected counts as its file.
@@ -44,9 +63,9 @@ of them does the same as the first. A scene selected counts as its file.
 **Edit Info of N Files…** opens a sheet (`BulkInfoEditor`):
 
 - **Series**, with the same pull-down of the project's series, and
-  **Season**. Each shows what the files share, or "Mixed" (or "None")
-  when they don't. A field left as it opened keeps each file's own;
-  one changed sets it on every file, and one emptied clears it.
+  **Season**. Each shows what the files share, or a grey **-** when they
+  differ. A field left as it opened keeps each file's own; one changed
+  sets it on every file, and one emptied (the "-" erased) clears it.
 - **Number them in list order, from** *n*: gives the files episodes
   *n*, *n* + 1, … in the order the browser lists them.
 - **Read from Names** reads each file's name at once (below), saying how
