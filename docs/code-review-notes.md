@@ -102,7 +102,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F139 |
 | 2. Architecture and maintainability | Complete | | F31, F32, F34, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
-| Owner's decisions D3–D14 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided and built on 2026-12-04 | F121 |
+| Owner's decisions D3–D15 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided and built on 2026-12-04, D15 (decoded copies of compressed sound) on 2026-12-12 | F121 |
 | Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
@@ -1468,6 +1468,21 @@ review, not claims that the code meets them; each says what is done.
   name the copies read (phase 7's note on keys), and phase 6's check
   that a copy build stopped partway leaves no copy that looks finished
   now guards export, not only the viewer.
+- **D15. Compressed sound plays from decoded copies.** *Decided by the
+  owner (2026-12-12), done* (`48cc0574`, merged to main 2026-12-12). Asked
+  whether sound should be copied as footage is (D14), the review
+  measured the copy faster (a read starting in 1.7 ms against AAC's
+  3.8 ms; a whole file decoded about 4 times faster) but judged the gain
+  too small to need it; the owner chose to copy it all, keeping decoding
+  time for effects and pictures, a sound copy being about 2% of its
+  picture's ProRes copy. Every clip of compressed sound plays from a
+  24-bit CAF of its file (`DecodedSoundCopies`): exports only from it,
+  the viewer from it once made in the background, and sped-up sound
+  waits for it as F147 had it. Design in `docs/audio.md`; tested in
+  `DecodedSoundCopiesTests`. Consequences for the review: F146's
+  fallback for codecs that can't be written is left to the viewer
+  before a copy is made, and phase 8's sound checks read copies, not
+  the files, wherever sound is compressed.
 
 ## Phase records
 

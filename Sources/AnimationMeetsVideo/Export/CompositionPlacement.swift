@@ -18,8 +18,8 @@ struct MediaTrackInfo: @unchecked Sendable {
     /// How many channels its sound has; 0 without sound.
     var audioChannels = 0
     /// Whether its sound is stored as linear PCM rather than compressed
-    /// (AAC, ALAC, Opus, AC-3...): sped up, compressed sound plays from a
-    /// decoded copy (`DecodedSoundCopies`).
+    /// (AAC, ALAC, Opus, AC-3...): compressed sound plays from a decoded
+    /// copy (`DecodedSoundCopies`).
     var audioIsLinearPCM = false
     /// From a decoded frame's pixels to the picture as shown: stretched to
     /// the shape its pixels have when they aren't square

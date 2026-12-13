@@ -1,8 +1,13 @@
 import AVFoundation
 import Foundation
 
-/// Decoded copies of compressed sound, which a clip played faster than its
-/// source reads instead of the file. Sped up, sound that has to be decoded
+/// Decoded copies of compressed sound, which every clip of compressed sound
+/// plays from, so that decoding it isn't done again each time a timeline
+/// plays, scrubs or exports: the time is kept for effects and pictures,
+/// and a copy costs little room beside the clips' ProRes copies (D14). An
+/// export reads only copies, made first if need be; the viewer reads the
+/// file until a copy is made, and has it made meanwhile (`prepare`), but
+/// sped-up sound it reads only from a copy, since sped up, sound that has to be decoded
 /// as it is read (AAC, ALAC, Opus, AC-3...) stalls an offline read of the
 /// composition for good, from a speed that falls with the file's sample
 /// rate: an export of 8 kHz AAC from about 5.5 times, of 48 kHz AAC
@@ -36,6 +41,40 @@ enum DecodedSoundCopies {
             }
         }
         return try await MediaTrackCache.shared.info(for: destination)
+    }
+
+    /// The copy's track info for `info`'s file if it is already made, made
+    /// nothing; nil for sound that is linear PCM, or a copy not made yet.
+    static func existing(for info: MediaTrackInfo) async -> MediaTrackInfo? {
+        guard !info.audioIsLinearPCM, info.audio != nil, let name = cacheName(for: info.asset.url) else { return nil }
+        let destination = StereoProxies.folder.appending(path: name)
+        guard FileManager.default.fileExists(atPath: destination.path) else { return nil }
+        return try? await MediaTrackCache.shared.info(for: destination)
+    }
+
+    /// Has `info`'s copy made in the background, unless it is made or under
+    /// way: what the viewer asks for a file it reads meanwhile, so its next
+    /// build plays from the copy.
+    static func prepare(for info: MediaTrackInfo) {
+        guard !info.audioIsLinearPCM, info.audio != nil, let name = cacheName(for: info.asset.url),
+              !FileManager.default.fileExists(atPath: StereoProxies.folder.appending(path: name).path),
+              making.insert(name) else { return }
+        let handed = HandedOver(value: info)
+        Task.detached(priority: .utility) {
+            _ = try? await decoded(for: handed.value)
+            making.remove(name)
+        }
+    }
+
+    /// The copies being made in the background, by name.
+    private static let making = NameSet()
+
+    private final class NameSet: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: Set<String> = []
+        /// False when `name` is already in.
+        func insert(_ name: String) -> Bool { lock.withLock { names.insert(name).inserted } }
+        func remove(_ name: String) { lock.withLock { _ = names.remove(name) } }
     }
 
     /// Whether a placement of `info`'s sound plays any of it faster than

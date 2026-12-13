@@ -299,47 +299,48 @@ encode), the clip's own file goes on instead, at its own speed; the
 track's tap silences everything after the clip's sound, so it isn't
 heard. Undrained, such a clip slowed lost far more than its tail: its
 read could end anywhere in its last stretch, all but 60 ms of a clip at
-3.125% (F146). Playback loses nothing either way. MP3 isn't imported
+3.125% (F146). Playback loses nothing either way. Such a file is
+compressed, so an export reads it from its decoded copy (below), which
+is linear PCM; the clip's own file goes on only in the viewer, before
+the copy is made. MP3 isn't imported
 at all ([browser.md](browser.md#from-the-finder)).
 
-Sound played faster than its source from a file that isn't linear PCM
-(AAC, ALAC, Opus, AC-3, AMR...) plays from a **decoded copy** of the
-file instead (`DecodedSoundCopies`): read from the file itself, an
-export stalled for good, from a speed that falls with the file's sample
-rate, about 5.5 times at 8 kHz and 25 times at 48 kHz, changing pitch
-or keeping it (F147 in `code-review-notes.md`). Played from the file,
-the viewer doesn't stall but goes silent after a buffer's worth, from
-about 19 times at any rate, with the playhead running on. Linear PCM
-never stalled or went silent, at any speed or rate tried, so any
-speed-up plays from the copy, not only those above a measured speed. The copy is the whole
-file's sound as 24-bit CAF at its own rate, with its channels and their
-layout, made once when a clip first plays it sped up and kept beside
-the stereo copies (see [Pan](#pan)), named for the file's path, size
-and modification date; a panned mono clip plays from its stereo copy,
-which is linear PCM already. Made in the viewer, it can hold up the
-timeline's first build after the speed is set by as long as decoding
-the file takes. Without it the viewer plays the file, silent past
-about 19 times and saying nothing, and an export stops and says why
-rather than stall. Slowed sound and sound at its
-own speed play from the file.
+Sound from a file that isn't linear PCM (AAC, ALAC, Opus, AC-3,
+AMR...) plays from a **decoded copy** of the file (`DecodedSoundCopies`),
+as footage plays from ProRes copies
+([rendering.md](rendering.md#prores-clip-copies-implemented)): decoded
+once, it isn't decoded again each time the timeline plays, scrubs or
+exports, which keeps that time for effects and pictures. Measured
+2026-12-12 (AVAssetReader, release build, generated files): on 10
+minutes of 48 kHz stereo, AAC decodes in 0.5 to 0.7 s against 0.14 s
+from the copy, and a read starting mid-file takes 3.8 ms against
+1.7 ms. The copy is about 410 MB for a 24-minute episode, against
+about 21 GB for its picture's ProRes copy.
 
-Unlike footage ([rendering.md](rendering.md#prores-clip-copies-implemented)),
-sound at its own speed isn't copied. Measured 2026-12-12 (AVAssetReader,
-release build, generated files): on 10 minutes of 48 kHz stereo, AAC
-decodes the whole file in 0.5 to 0.7 s (about 1,000 times real time)
-against 0.14 s from 24-bit CAF or AIFF, and a read starting mid-file
-takes 3.8 ms against 1.7 ms. Uncompressed is faster, but by about 2 ms a
-seek, a twentieth of a frame at 24 fps, and decoding a track as it plays
-takes about a thousandth of the time. Footage is where the time goes:
-one 1080p H.264 frame at a seek, keyframes 120 frames apart, takes 33 ms
-typically and 144 ms at worst, three frames and more, against 9 ms and
-26 ms from its ProRes copy. A sound copy would cost little room beside
-those (about 410 MB for a 24-minute episode, against about 21 GB of
-ProRes), so the case against copying all sound isn't its size but that
-nothing measured needs it: the compressed sound that has misbehaved is
-sound played faster or slower, which is copied or handled already
-(F146, F147). AIFF and CAF read alike; the copies made are CAF, which
-has no 4 GB limit and keeps any channel layout.
+- **An export** reads compressed sound only from its copy, made first
+  if need be, at any speed. Without it, it stops and says why.
+- **The viewer** reads the file until the copy is made, and has it made
+  in the background (`DecodedSoundCopies.prepare`), so opening a
+  project isn't held up decoding every file; its next build plays from
+  the copy. Sound played faster than its source is the exception: the
+  viewer waits for its copy, as read from the file it fails. An export
+  of it stalled for good, from a speed that falls with the file's
+  sample rate, about 5.5 times at 8 kHz and 25 times at 48 kHz,
+  changing pitch or keeping it (F147 in `code-review-notes.md`), and
+  played it goes silent after a buffer's worth from about 19 times at
+  any rate, the playhead running on. Linear PCM never stalled or went
+  silent, at any speed or rate tried. Made in the viewer, that copy can
+  hold up the timeline's first build after the speed is set by as long
+  as decoding the file takes; without it the viewer plays the file,
+  silent past about 19 times.
+
+The copy is the whole file's sound as 24-bit CAF at its own rate, with
+its channels and their layout, kept beside the stereo copies (see
+[Pan](#pan)) in the user's Caches folder, named for the file's path,
+size and modification date, so a changed file gets a new one. A panned
+mono clip plays from its stereo copy, which is linear PCM already. CAF
+rather than AIFF: they read alike, and CAF has no 4 GB limit and keeps
+any channel layout.
 
 ## Meter
 

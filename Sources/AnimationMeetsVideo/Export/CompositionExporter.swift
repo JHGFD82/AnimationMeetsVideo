@@ -169,18 +169,33 @@ enum CompositionExporter {
                     } lost: { reason in
                         "is mono, and the stereo copy its pan needs couldn\u{2019}t be made (\(reason)). Export again, or center its pan."
                     }
-                } else if host.pitch != nil, placement.includesAudio, info.audio != nil, !info.audioIsLinearPCM,
-                          DecodedSoundCopies.playsFaster(placement, within: info.audioRange) {
-                    // Compressed sound sped up stalls a read of the mix
-                    // for good (F147), and played goes silent from about
-                    // 19 times; decoded, neither. Without the copy the
-                    // viewer plays the file, silent that fast, there being
-                    // nothing better to play; an export would stall, so it
-                    // stops with why.
-                    audioInfo = try await Self.soundCopy(of: info, forPreview: forPreview) {
-                        try await DecodedSoundCopies.decoded(for: info)
-                    } lost: { reason in
-                        "plays sped up, and the decoded copy that needs couldn\u{2019}t be made (\(reason)). Export again, or play it at its own speed."
+                } else if placement.includesAudio, info.audio != nil, !info.audioIsLinearPCM {
+                    // Compressed sound plays from its decoded copy, so it
+                    // isn't decoded again on every pass (DecodedSoundCopies).
+                    // Sped up, it must: it stalls a read of the mix for
+                    // good (F147), and played goes silent from about 19
+                    // times; decoded, neither.
+                    let spedUp = host.pitch != nil && DecodedSoundCopies.playsFaster(placement, within: info.audioRange)
+                    if forPreview, !spedUp {
+                        // The file plays well meanwhile: the viewer reads
+                        // it until the copy, made in the background, is
+                        // there for its next build.
+                        if let copy = await DecodedSoundCopies.existing(for: info) {
+                            audioInfo = copy
+                        } else {
+                            DecodedSoundCopies.prepare(for: info)
+                        }
+                    } else {
+                        // Without the copy the viewer plays the file, silent
+                        // that fast, there being nothing better to play; an
+                        // export stops with why, sped up as it would stall.
+                        audioInfo = try await Self.soundCopy(of: info, forPreview: forPreview) {
+                            try await DecodedSoundCopies.decoded(for: info)
+                        } lost: { reason in
+                            spedUp
+                                ? "plays sped up, and the decoded copy that needs couldn\u{2019}t be made (\(reason)). Export again, or play it at its own speed."
+                                : "is compressed, and the decoded copy it plays from couldn\u{2019}t be made (\(reason)). Export again."
+                        }
                     }
                 }
                 if let sourceVideo = info.video, placement.includesVideo {
