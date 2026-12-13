@@ -93,6 +93,13 @@ Pan is a row under volume in the effects panel and in the inspector's
 **Sound** and **Layer sound** groups, with its own graph editor. The
 timeline shows volume only.
 
+Sound with more than two channels is mixed down to stereo as ITU-R
+BS.775 says: left and right whole, center into both and each surround
+into its side at −3 dB (0.707), and the LFE channel left out. Measured
+on a 5.1 file (L R C LFE Ls Rs) through a WAV Mix
+(`SoundOutputTests.surroundIsMixedDownByAStatedRule`); AVFoundation
+does it, so the viewer hears the same.
+
 A mono file's composition track reaches the audio tap as one channel,
 which the mix then plays on both sides, and a tap can't add a channel. So
 mono sound played through any pan that is off center plays from a stereo
