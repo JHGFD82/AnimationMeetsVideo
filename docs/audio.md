@@ -324,14 +324,22 @@ rather than stall. Slowed sound and sound at its
 own speed play from the file.
 
 Unlike footage ([rendering.md](rendering.md#prores-clip-copies-implemented)),
-sound isn't copied for speed. Measured on 10 minutes of 48 kHz stereo
-(2026-12-12, AVAssetReader, release build): AAC decodes the whole file
-in 0.5 to 0.7 s, 900 to 1,200 times real time, and a 0.1 s read starting
-mid-file takes 3.8 ms; from 24-bit CAF or AIFF, 0.13 s and 1.6 ms. Two
-milliseconds a seek, against 42 ms a frame at 24 fps, isn't worth a copy
-eleven times the size (172 MB against 15 MB), where a long-GOP video
-seek can cost a hundred times that. AIFF and CAF read alike; the copies
-are CAF, which has no 4 GB limit and keeps any channel layout.
+sound at its own speed isn't copied. Measured 2026-12-12 (AVAssetReader,
+release build, generated files): on 10 minutes of 48 kHz stereo, AAC
+decodes the whole file in 0.5 to 0.7 s (about 1,000 times real time)
+against 0.14 s from 24-bit CAF or AIFF, and a read starting mid-file
+takes 3.8 ms against 1.7 ms. Uncompressed is faster, but by about 2 ms a
+seek, a twentieth of a frame at 24 fps, and decoding a track as it plays
+takes about a thousandth of the time. Footage is where the time goes:
+one 1080p H.264 frame at a seek, keyframes 120 frames apart, takes 33 ms
+typically and 144 ms at worst, three frames and more, against 9 ms and
+26 ms from its ProRes copy. A sound copy would cost little room beside
+those (about 410 MB for a 24-minute episode, against about 21 GB of
+ProRes), so the case against copying all sound isn't its size but that
+nothing measured needs it: the compressed sound that has misbehaved is
+sound played faster or slower, which is copied or handled already
+(F146, F147). AIFF and CAF read alike; the copies made are CAF, which
+has no 4 GB limit and keeps any channel layout.
 
 ## Meter
 
