@@ -1523,23 +1523,30 @@ struct ProjectFile: Codable {
         }
     }
 
-    /// A `MediaInfo`, each number absent while unset.
+    /// A `MediaInfo`, each field absent while unset.
     struct InfoEntry: Codable, Equatable {
+        var series: String?
         var season: Int?
         var episode: Int?
         var order: Int?
+        /// `MediaInfo.summary`.
+        var description: String?
 
         init(_ info: MediaInfo) {
+            series = info.series
             season = info.season
             episode = info.episode
             order = info.order
+            description = info.summary
         }
 
         /// Negative numbers, which the editor can't make, are left out
-        /// rather than refusing the file.
+        /// rather than refusing the file, and blank text is none.
         var info: MediaInfo {
             func valid(_ number: Int?) -> Int? { number.flatMap { $0 >= 0 ? $0 : nil } }
-            return MediaInfo(season: valid(season), episode: valid(episode), order: valid(order))
+            return MediaInfo(
+                series: series, season: valid(season), episode: valid(episode), order: valid(order), summary: description
+            )
         }
     }
 
@@ -1881,7 +1888,10 @@ extension ProjectFile {
                 .required("name", .string),
                 .optional("ranges", .array(.object(object([.required("start", .time), .required("end", .time)])))),
             ])))),
-            .optional("info", .object(object([.optional("season", .integer), .optional("episode", .integer), .optional("order", .integer)]))),
+            .optional("info", .object(object([
+                .optional("series", .string), .optional("season", .integer), .optional("episode", .integer),
+                .optional("order", .integer), .optional("description", .string),
+            ]))),
             .optional("kind", .choice(MediaKind.allCases.map(\.rawValue), noun: "media kind")), .optional("duration", .time),
             .optional("frameRate", .number), .optional("codec", .string),
             .optional("colorSpace", .choice(ProjectColorSpace.allCases.map(\.rawValue), noun: "color space")),

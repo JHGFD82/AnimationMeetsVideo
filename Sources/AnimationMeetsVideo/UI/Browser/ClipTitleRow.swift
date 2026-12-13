@@ -26,7 +26,8 @@ final class ClipRowActions {
         case editKeywords
         case setRenaming(Bool)
         case commitName(String)
-        /// Opens the file's info editor (`MediaInfoEditor`).
+        /// Opens the file's info editor (`MediaInfoEditor`), or for a clip
+        /// selected with others of other files, theirs (`BulkInfoEditor`).
         case editInfo
         case setEditingInfo(Bool)
         case commitInfo(name: String, info: MediaInfo)
@@ -37,6 +38,8 @@ final class ClipRowActions {
     var isRenaming: (UUID) -> Bool = { _ in false }
     /// Whether the asset's info editor is open.
     var isEditingInfo: (UUID) -> Bool = { _ in false }
+    /// The series named in the project, for the info editor to offer.
+    var seriesNames: () -> [String] = { [] }
     var pressBegan: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> Bool = { _, _, _, _ in false }
     var pressed: (FilmstripPress, BrowserEntry, FilmstripLayout) -> Void = { _, _, _ in }
     var dragText: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> (text: String, image: NSImage)? = { _, _, _, _ in nil }
@@ -121,6 +124,7 @@ struct ClipTitleRow: View, Equatable {
                 get: { [actions] in actions.isEditingInfo(clipID) },
                 set: { [actions, entry] open in actions.perform(.setEditingInfo(open), entry) }
             ),
+            seriesNames: { [actions] in actions.seriesNames() },
             onCommit: { [actions, entry] name, info in actions.perform(.commitInfo(name: name, info: info), entry) }
         )
         .fixedSize()

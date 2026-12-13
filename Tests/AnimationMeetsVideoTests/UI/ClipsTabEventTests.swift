@@ -76,6 +76,36 @@ struct ClipsTabEventTests {
         #expect(picks.value.range == nil)
     }
 
+    /// Sorted by series, a click on a series' heading picks every file in
+    /// it, and they stay picked: the list's own click, for picking nothing,
+    /// mustn't hear the same click once it's clear it wasn't a double one.
+    /// SwiftUI's text has no view to find, so the click steps up from the
+    /// first clip's thumbnail, past its title, until it lands on the
+    /// heading.
+    @Test func aClickOnASeriesHeadingSelectsItsFiles() async throws {
+        var (project, first) = project()
+        var second = first
+        second.id = UUID()
+        second.name = "Second.mov"
+        project.addMedia(second)
+        project.editInfo(ofAssets: [first.id, second.id], MediaInfoBulkEdit(series: .set("Show"), episodesFrom: 1))
+        let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-events"))
+        defaults.set(BrowserSort.episode.rawValue, forKey: Preferences.browserSort)
+        defer { defaults.removeObject(forKey: Preferences.browserSort) }
+        let picks = Picks()
+        let harness = try await harness(project, picks: picks)
+        let strip = try stripFrame(in: harness)
+        let both: Set<BrowserItemID> = [.asset(first.id), .asset(second.id)]
+
+        var y = strip.minY - 24
+        while picks.value.items != both, y > strip.minY - 110 {
+            try await harness.click(at: CGPoint(x: strip.minX + 20, y: y))
+            try await harness.settle(pastDoubleClick)
+            y -= 6
+        }
+        #expect(picks.value.items == both, "picked counts \(picks.counts); \(harness.delivered)")
+    }
+
     /// Command-K, with a clip picked, opens the keyword editor over the
     /// filter bar: the keyboard path to keywords.
     @Test func commandKOpensTheKeywordEditor() async throws {

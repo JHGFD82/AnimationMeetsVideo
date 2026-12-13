@@ -64,6 +64,16 @@ import Testing
         #expect(name(project) { $0.removeKeywordFromAllClips("beach") } == "Edit Keywords of Interview")
     }
 
+    @Test func namesEditingInfoOfSeveralFiles() {
+        var project = EditingProject.empty
+        let a = Self.media("a"), b = Self.media("b")
+        project.clips = [a, b]
+        var edit = MediaInfoBulkEdit()
+        edit.series = .set("Show")
+        let name = name(project) { $0.editInfo(ofAssets: [a.id, b.id], edit) }
+        #expect(name == "Edit Info of 2 Files")
+    }
+
     @Test func namesEditingInfo() {
         var project = EditingProject.empty
         let a = Self.media()

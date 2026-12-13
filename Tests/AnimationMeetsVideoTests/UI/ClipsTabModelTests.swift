@@ -78,6 +78,7 @@ enum ClipsTabFixtures {
         }
         let kinds = lines.map { line -> String in
             switch line {
+            case .group: "group"
             case .heading: "heading"
             case .title: "title"
             case .strip: "strip"
@@ -95,6 +96,48 @@ enum ClipsTabFixtures {
         #expect(ClipsTabModel.lineID(of: firstScene, in: lines) == lines[1].id)
         #expect(lines[1].startsEntry)
         #expect(!lines[2].startsEntry)
+    }
+
+    /// Sorted by series, each series' name heads its files, and each of its
+    /// seasons heads its own; files in no series come last under a heading
+    /// of their own. A rule sits over each series, not between it and its
+    /// first season.
+    @Test func sortedBySeriesClipsSitUnderSeriesAndSeasonHeadings() throws {
+        func info(_ clip: MediaClip, _ info: MediaInfo) -> MediaClip {
+            var clip = clip
+            clip.info = info
+            return clip
+        }
+        let s1e1 = info(F.clip("a", .audio, frameRate: 0), MediaInfo(series: "Show", season: 1, episode: 1))
+        let s1e2 = info(F.clip("b", .audio, frameRate: 0), MediaInfo(series: "show", season: 1, episode: 2))
+        let s2e1 = info(F.clip("c", .audio, frameRate: 0), MediaInfo(series: "Show", season: 2, episode: 1))
+        let other = info(F.clip("d", .audio, frameRate: 0), MediaInfo(series: "Other"))
+        let loose = F.clip("e", .audio, frameRate: 0)
+        let snapshot = ClipsTabModel.makeSnapshot(clips: [loose, s2e1, other, s1e2, s1e1], sort: .episode, tracks: [:]) { _, _ in nil }
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:]) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+        }
+        let groups = lines.compactMap { line -> ClipsTabModel.GroupHeading? in
+            if case .group(let group) = line { return group }
+            return nil
+        }
+        #expect(groups.map(\.title) == ["Other", "Show", "S01", "S02", "Not in a Series"])
+        #expect(groups[1].assetIDs == [s1e1.id, s1e2.id, s2e1.id])
+        #expect(groups[2].assetIDs == [s1e1.id, s1e2.id])
+        #expect(groups[4].assetIDs == [loose.id])
+        let rules = ClipsTabModel.rules(of: lines)
+        #expect(rules[.group(groups[1].key)] == .above)
+        #expect(rules[.group(groups[2].key)] == nil)
+        // A heading's click picks its files.
+        let picked = ClipsTabModel.items(under: groups[2], snapshot: snapshot, collapsed: [])
+        #expect(picked == [.asset(s1e1.id), .asset(s1e2.id)])
+
+        // With no series anywhere, nothing is grouped.
+        let plain = ClipsTabModel.makeSnapshot(clips: [loose], sort: .episode, tracks: [:]) { _, _ in nil }
+        let plainLines = ClipsTabModel.lines(snapshot: plain, used: [:]) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+        }
+        #expect(!plainLines.contains { $0.isGroup })
     }
 
     /// In filmstrips a rule parts each clip from the one before, but never
@@ -149,6 +192,7 @@ enum ClipsTabFixtures {
         }
         let kinds = lines.map { line -> String in
             switch line {
+            case .group: "group"
             case .heading: "heading"
             case .title: "title"
             case .strip: "strip"
@@ -178,6 +222,7 @@ enum ClipsTabFixtures {
         }
         let rows = lines.map { line -> String in
             switch line {
+            case .group: "group"
             case .heading: "heading"
             case .grid(let cells): "\(cells.count)"
             default: "other"

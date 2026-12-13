@@ -40,6 +40,19 @@ import Testing
         #expect(names == ["Two", "Ten", "Finale", "Sequel", "B-roll"])
     }
 
+    @Test func seriesOrderPutsEachSeriesTogetherFirst() {
+        var zebra = clip("Zebra 1", .video, seconds: 5)
+        zebra.info = MediaInfo(series: "Zebra", season: 1, episode: 1)
+        var alpha2 = clip("Alpha 2", .video, seconds: 5)
+        alpha2.info = MediaInfo(series: "Alpha", season: 1, episode: 2)
+        var alpha1 = clip("Alpha 1", .video, seconds: 5)
+        alpha1.info = MediaInfo(series: "alpha", season: 1, episode: 1)
+        var loose = clip("Loose", .video, seconds: 5)
+        loose.info = MediaInfo(season: 1, episode: 1)
+        let names = BrowserSort.episode.ordered([loose, zebra, alpha2, alpha1]).map(\.name)
+        #expect(names == ["Alpha 1", "Alpha 2", "Zebra 1", "Loose"])
+    }
+
     @Test func timelinesSortByNameUnderMainFirst() {
         var project = EditingProject.empty
         let size = CGSize(width: 1920, height: 1080)

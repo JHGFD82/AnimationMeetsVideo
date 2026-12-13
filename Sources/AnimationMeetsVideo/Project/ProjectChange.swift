@@ -496,6 +496,12 @@ private struct Describer {
             let name = removed.count == 1 ? "Remove \(fileLabel(removed[0]))" : "Remove \(removed.count) Files"
             return Found(name: name, what: "remove-media", ids: removed.map(\.id))
         }
+        // The info editor for several files, or reading episodes from
+        // their names, edits many at once.
+        let infoChanged = after.filter { new in before.first { $0.id == new.id }.map { $0.info != new.info } ?? false }
+        if infoChanged.count > 1 {
+            return Found(name: "Edit Info of \(infoChanged.count) Files", what: "media-info", ids: infoChanged.map(\.id))
+        }
         for new in after {
             guard let old = before.first(where: { $0.id == new.id }), old != new else { continue }
             let label = fileLabel(old)

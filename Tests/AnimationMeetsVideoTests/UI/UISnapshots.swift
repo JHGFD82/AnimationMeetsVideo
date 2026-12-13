@@ -641,10 +641,12 @@ struct UISnapshots {
         )
     }
 
-    /// The Clips tab sorted by Episode: a song set as S1 E1, a video
-    /// split in scenes as S1 E2 (its info by the heading's name), a song
-    /// numbered #3 only, and one with nothing set last, each name with its
-    /// info button; and under it the info editor for the video.
+    /// The Clips tab sorted by Series: under "Night Shift" and its "S01",
+    /// a song as S01 E01 with a short description and a video split in
+    /// scenes as S01 E02 (its info by the heading's name) with one too long
+    /// to fit; under "Not in a Series", a song numbered #3 only and one
+    /// with nothing set; each name with its info button. Under it the
+    /// info editor for the video.
     @Test func clipsTabFileInfo() async throws {
         let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-info-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: movie) }
@@ -653,14 +655,17 @@ struct UISnapshots {
             name: "The Long Night.mov", kind: .video, url: movie, duration: CMTime(value: 2, timescale: 1),
             frameRate: 24, colorSpace: .rec709, codecName: "H.264"
         )
-        footage.info = MediaInfo(season: 1, episode: 2)
+        footage.info = MediaInfo(
+            series: "Night Shift", season: 1, episode: 2,
+            summary: "The power goes out across the whole hospital and nobody can find the generator"
+        )
         var scores = [UInt8](repeating: 2, count: 48)
         scores[0] = 0
         scores[24] = 200
         let track = ChangeScoreTrack(timescale: 24, times: (0..<48).map(Int64.init), scores: scores)
         var pilot = try SnapshotSupport.clickSong(named: "clips-tab-info-pilot", seconds: 3)
         pilot.name = "Pilot"
-        pilot.info = MediaInfo(season: 1, episode: 1)
+        pilot.info = MediaInfo(series: "Night Shift", season: 1, episode: 1, summary: "First night")
         var film = try SnapshotSupport.clickSong(named: "clips-tab-info-film", seconds: 3)
         film.name = "Part Three"
         film.info = MediaInfo(order: 3)
@@ -678,7 +683,7 @@ struct UISnapshots {
         defaults.set(ThumbnailInterval.oneSecond.rawValue, forKey: Preferences.thumbnailInterval)
         defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
         defaults.set(BrowserSort.episode.rawValue, forKey: Preferences.browserSort)
-        let size = CGSize(width: 300, height: 760)
+        let size = CGSize(width: 300, height: 900)
         try await SnapshotSupport.render(
             VStack(alignment: .leading, spacing: 16) {
                 ClipsTab(
@@ -686,13 +691,38 @@ struct UISnapshots {
                     replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
                 )
                 .frame(height: 440)
-                MediaInfoEditor(name: footage.name, info: footage.info, onCommit: { _, _ in })
+                MediaInfoEditor(name: footage.name, info: footage.info, seriesNames: ["Night Shift"], onCommit: { _, _ in })
             }
             .defaultAppStorage(defaults)
             .frame(width: size.width, height: size.height, alignment: .top)
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark),
             "clips-tab-file-info", size: size, settle: .seconds(2)
+        )
+    }
+
+    /// The info editor for three files: two in one series and one in
+    /// none, so the series reads "Mixed"; seasons all 1; numbering on; two
+    /// of the names have a season and episode to read.
+    @Test func bulkInfoEditor() throws {
+        func clip(_ name: String, _ info: MediaInfo) -> MediaClip {
+            var clip = MediaClip(name: name, kind: .video, url: nil, duration: CMTime(value: 5, timescale: 1),
+                                 frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+            clip.info = info
+            return clip
+        }
+        let clips = [
+            clip("Night.Shift.S01E01.mov", MediaInfo(series: "Night Shift", season: 1)),
+            clip("Night.Shift.S01E02.mov", MediaInfo(series: "Night Shift", season: 1)),
+            clip("Extras.mov", MediaInfo(season: 1)),
+        ]
+        let size = CGSize(width: 460, height: 360)
+        try SnapshotSupport.render(
+            BulkInfoEditor(clips: clips, seriesNames: ["Day Shift", "Night Shift"], onApply: { _ in }, onReadNames: {})
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .background(Design.Surface.base.color)
+                .preferredColorScheme(.dark),
+            "bulk-info-editor", size: size
         )
     }
 

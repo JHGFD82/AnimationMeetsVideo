@@ -103,6 +103,8 @@ struct ClipsTab: View {
     @State private var renamingAsset: UUID?
     /// The asset whose info editor is open, beside its name.
     @State private var infoAsset: UUID?
+    /// The files the info editor for several is open on.
+    @State private var bulkInfo: BulkInfoTarget?
     /// Videos whose scenes are hidden under their heading's triangle,
     /// remembered with the window's view state.
     @State private var collapsed: Set<UUID> = []
@@ -379,6 +381,14 @@ struct ClipsTab: View {
             onPicked?(interaction.picked)
         }
         .removalConfirmation($pendingRemoval, finder: finder)
+        .sheet(item: $bulkInfo) { target in
+            let current = project
+            BulkInfoEditor(
+                clips: target.assetIDs.compactMap { current.mediaClip(id: $0) }, seriesNames: current.seriesNames,
+                onApply: { edit in project.editInfo(ofAssets: target.assetIDs, edit) },
+                onReadNames: { readEpisodes(fromNamesOf: target.assetIDs) }
+            )
+        }
         .sheet(item: $sensitivityTarget) { target in
             SensitivitySheet(project: access.binding, target: target, track: analysis.tracks[target.assetID])
         }
@@ -408,6 +418,7 @@ struct ClipsTab: View {
         rowActions.perform = { action, entry in perform(action, on: entry) }
         rowActions.isRenaming = { renamingAsset == $0 }
         rowActions.isEditingInfo = { infoAsset == $0 }
+        rowActions.seriesNames = { project.seriesNames }
         rowActions.pressBegan = { entry, layout, point, flags in
             clipPress.claim()
             focused = true
@@ -464,7 +475,8 @@ struct ClipsTab: View {
         case .commitName(let name):
             project.renameMedia(entry.clip.id, to: name)
         case .editInfo:
-            editInfo(of: entry.clip.id)
+            let assets = ClipsTabModel.assetsForInfo(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot)
+            if assets.count > 1 { editInfo(ofAssets: assets) } else { editInfo(of: entry.clip.id) }
         case .setEditingInfo(let open):
             infoAsset = open ? entry.clip.id : nil
         case .commitInfo(let name, let info):
@@ -508,7 +520,10 @@ struct ClipsTab: View {
 
     private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, picked: BrowserSelection<BrowserItemID>) -> String {
         var parts = [entry.sceneNumber.map { "Scene \($0) of \(entry.clip.name)" } ?? entry.clip.name]
-        if entry.sceneNumber == nil, let info = entry.clip.info.spokenLabel { parts.append(info) }
+        if entry.sceneNumber == nil {
+            if let info = entry.clip.info.spokenLabel { parts.append(info) }
+            if let summary = entry.clip.info.summary { parts.append(summary) }
+        }
         parts.append(ClipsTabModel.durationText(entry))
         if isUsed { parts.append("used in a timeline") }
         let keywords = entry.keywordNames
@@ -536,6 +551,10 @@ struct ClipsTab: View {
     @ViewBuilder
     private func lineView(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
         switch line {
+        case .group(let group):
+            groupHeading(group, snapshot: snapshot)
+                .padding(.top, group.level == .series ? Design.Space.group : Design.Space.step)
+                .padding(.bottom, Design.Space.tight)
         case .heading(let clip, let count):
             heading(clip, sceneCount: count, shown: snapshot.listed[clip.id]?.count ?? count)
                 .padding(.top, Design.Space.group)
@@ -583,6 +602,7 @@ struct ClipsTab: View {
                 FileInfoButton(
                     clip: clip,
                     isPresented: Binding(get: { infoAsset == clip.id }, set: { infoAsset = $0 ? clip.id : nil }),
+                    seriesNames: { project.seriesNames },
                     onCommit: { name, info in project.setNameAndInfo(ofAsset: clip.id, name: name, info: info) }
                 )
                 .fixedSize()
@@ -619,6 +639,53 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Remove from Project") { if !removeFromProject([clip.id]) { refuseRemovingScenes() } }
         .accessibilityAction(named: "Find All") { findAll(findQuery(for: clip)) }
         .accessibilityAction(named: "Edit Keywords") { editKeywords([wholePiece(of: clip)]) }
+    }
+
+    /// A series' name, or a season of it, over its files when sorted by
+    /// series. A click picks every file under it, ready for the info
+    /// editor, keywords or a timeline.
+    private func groupHeading(_ group: ClipsTabModel.GroupHeading, snapshot: Snapshot) -> some View {
+        let count = group.assetIDs.count
+        let countText = count == 1 ? "1 file" : "\(count) files"
+        let isSeries = group.level == .series
+        let named = isSeries ? group.title : "\(group.title) of \(snapshot.clips.first { $0.id == group.assetIDs.first }?.info.series ?? "")"
+        return Button {
+            focused = true
+            interaction.picked.selectAll(in: ClipsTabModel.items(under: group, snapshot: drawnSnapshot, collapsed: collapsed))
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Design.Space.step) {
+                Text(group.title)
+                    .font(isSeries ? Design.Typeface.groupTitle : Design.Typeface.label.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(isSeries ? Design.textPrimary : Design.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(countText)
+                    .font(Design.Typeface.micro)
+                    .foregroundStyle(Design.textTertiary)
+                    .fixedSize()
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Select the \(countText) in \(named)")
+        .contextMenu {
+            Button("Select \(countText.capitalized)") {
+                interaction.picked.selectAll(in: ClipsTabModel.items(under: group, snapshot: drawnSnapshot, collapsed: collapsed))
+            }
+            Divider()
+            Button(count > 1 ? "Edit Info of \(countText.capitalized)…" : "Edit Info…") {
+                if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
+            }
+            Button("Read Episodes from Names") { readEpisodes(fromNamesOf: group.assetIDs) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(named), \(countText)")
+        .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityHint("Selects its files")
+        .accessibilityAction(named: "Edit Info") {
+            if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
+        }
     }
 
     private func toggleScenes(of assetID: UUID) {
@@ -803,6 +870,12 @@ struct ClipsTab: View {
                     Button("Merge Selected Scenes") { mergeScenes(Set(sceneIDs), assetID: entry.clip.id, scenes: scenes) }
                 }
             }
+            let infoAssets = ClipsTabModel.assetsForInfo(from: entry.id, picked: picked, snapshot: snapshot)
+            if infoAssets.count > 1 {
+                Divider()
+                Button("Edit Info of \(infoAssets.count) Files…") { editInfo(ofAssets: infoAssets) }
+                Button("Read Episodes from Names") { readEpisodes(fromNamesOf: infoAssets) }
+            }
             let assets = picked.contains(entry.id) ? ClipsTabModel.wholeAssetsPicked(snapshot: snapshot, picked: picked) : []
             if !assets.isEmpty {
                 Divider()
@@ -817,6 +890,8 @@ struct ClipsTab: View {
     private func assetMenu(_ clip: MediaClip) -> some View {
         Button("Rename") { renamingAsset = clip.id }
         Button("Edit Info…") { editInfo(of: clip.id) }
+        Button("Read Episode from Name") { readEpisodes(fromNamesOf: [clip.id]) }
+            .disabled(MediaInfo.detected(fromName: clip.name) == nil)
         if clip.kind == .video {
             Divider()
             Button("Split Scenes…") {
@@ -1010,6 +1085,25 @@ struct ClipsTab: View {
     /// may have been chosen from has gone.
     private func editInfo(of assetID: UUID) {
         DispatchQueue.main.async { infoAsset = assetID }
+    }
+
+    /// Opens the info editor for several files, once the menu it may
+    /// have been chosen from has gone.
+    private func editInfo(ofAssets ids: [UUID]) {
+        DispatchQueue.main.async { bulkInfo = BulkInfoTarget(assetIDs: ids) }
+    }
+
+    /// Reads each file's season and episode, and its series where it has
+    /// none, from its name, as one edit; a note when no name has them.
+    private func readEpisodes(fromNamesOf ids: [UUID]) {
+        var edited = project
+        guard edited.detectEpisodes(inAssets: ids) > 0 else {
+            RefusalNotice.shared.tell(ids.count == 1
+                ? "The name has no season and episode, such as S01E02 or 1x02."
+                : "No name has a season and episode, such as S01E02 or 1x02.")
+            return
+        }
+        project = edited
     }
 
     private func wholePiece(of clip: MediaClip) -> MediaPiece {

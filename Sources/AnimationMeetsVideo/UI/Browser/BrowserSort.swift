@@ -14,8 +14,10 @@ enum BrowserSort: String, CaseIterable, Identifiable {
     /// Clips with keywords first, by their first keyword, then by name;
     /// those with none after, by name.
     case keywords
-    /// By season, episode and place in the order (`MediaInfo`), then by
-    /// name; clips with none of them set after, by name.
+    /// By series, then season, episode and place in the order
+    /// (`MediaInfo`), then by name; clips with none of them set after, by
+    /// name. The Clips tab groups them under each series and season.
+    /// Saved as "episode", its name before series were.
     case episode
 
     var id: Self { self }
@@ -27,7 +29,7 @@ enum BrowserSort: String, CaseIterable, Identifiable {
         case .duration: "Duration"
         case .kind: "Kind"
         case .keywords: "Keywords"
-        case .episode: "Episode"
+        case .episode: "Series"
         }
     }
 

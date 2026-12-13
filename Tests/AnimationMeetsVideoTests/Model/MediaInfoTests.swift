@@ -6,11 +6,14 @@ import Testing
 @Suite struct MediaInfoTests {
     @Test func labels() {
         #expect(MediaInfo().label == nil)
-        #expect(MediaInfo(season: 2, episode: 5).label == "S2 E5")
-        #expect(MediaInfo(episode: 5).label == "E5")
-        #expect(MediaInfo(season: 2).label == "S2")
+        #expect(MediaInfo(season: 2, episode: 5).label == "S02 E05")
+        #expect(MediaInfo(episode: 5).label == "E05")
+        #expect(MediaInfo(season: 2).label == "S02")
+        #expect(MediaInfo(season: 12, episode: 104).label == "S12 E104")
         #expect(MediaInfo(order: 3).label == "#3")
-        #expect(MediaInfo(season: 1, episode: 4, order: 9).label == "S1 E4 · #9")
+        #expect(MediaInfo(season: 1, episode: 4, order: 9).label == "S01 E04 · #9")
+        // The series and description show elsewhere: not in the label.
+        #expect(MediaInfo(series: "Show", summary: "Pilot").label == nil)
         #expect(MediaInfo(season: 2, episode: 5).spokenLabel == "season 2, episode 5")
     }
 
@@ -35,6 +38,114 @@ import Testing
         #expect(MediaInfo.precedes(MediaInfo(order: 1), MediaInfo()) == true)
         #expect(MediaInfo.precedes(MediaInfo(), MediaInfo(order: 1)) == false)
         #expect(MediaInfo.precedes(s1e2, s1e2) == nil)
+    }
+
+    @Test func textIsTidiedAndBlankIsNone() {
+        let info = MediaInfo(series: "  The   Show ", summary: "  A  long\nday ")
+        #expect(info.series == "The Show")
+        #expect(info.summary == "A long day")
+        #expect(MediaInfo(series: "   ", summary: "").isEmpty)
+    }
+
+    @Test func seriesComesFirstAndGroupsWhateverItsCase() {
+        let a1 = MediaInfo(series: "Alpha", season: 2, episode: 1)
+        let b1 = MediaInfo(series: "beta", season: 1, episode: 1)
+        let none = MediaInfo(season: 1, episode: 1)
+        #expect(MediaInfo.precedes(a1, b1) == true)
+        // A file in a series before any in none, whatever their numbers.
+        #expect(MediaInfo.precedes(b1, none) == true)
+        #expect(MediaInfo.precedes(none, a1) == false)
+        #expect(MediaInfo.precedes(MediaInfo(series: "alpha", season: 1), MediaInfo(series: "Alpha", season: 2)) == true)
+    }
+
+    @Test(arguments: [
+        ("The.Office.S02E05.720p.mkv", "The Office", 2, 5),
+        ("Breaking_Bad_s1e7.mp4", "Breaking Bad", 1, 7),
+        ("Show Name - S01 E02 - Title.mov", "Show Name", 1, 2),
+        ("Doctor Who 3x10.avi", "Doctor Who", 3, 10),
+        ("Cosmos Season 1 Episode 13.mov", "Cosmos", 1, 13),
+        ("Twin Peaks [S03.E08].mkv", "Twin Peaks", 3, 8),
+    ])
+    func readsSeasonAndEpisodeFromNames(name: String, series: String, season: Int, episode: Int) {
+        let found = MediaInfo.detected(fromName: name)
+        #expect(found?.series == series)
+        #expect(found?.season == season)
+        #expect(found?.episode == episode)
+    }
+
+    @Test func namesWithoutEpisodesReadAsNone() {
+        #expect(MediaInfo.detected(fromName: "Holiday 1920x1080.mov") == nil)
+        #expect(MediaInfo.detected(fromName: "Interview.mov") == nil)
+        #expect(MediaInfo.detected(fromName: "Classes2024.mov") == nil)
+        // Numbers alone have no series before them.
+        let bare = MediaInfo.detected(fromName: "S01E03.mov")
+        #expect(bare == MediaInfo(season: 1, episode: 3))
+    }
+
+    private static func clip(_ name: String) -> MediaClip {
+        MediaClip(name: name, kind: .video, url: nil, duration: CMTime(seconds: 5, preferredTimescale: 600),
+                  frameRate: 24, colorSpace: .rec709, codecName: "Stub")
+    }
+
+    @Test func bulkEditSetsWhatChangedAndNumbersEpisodesInOrder() {
+        var project = EditingProject.empty
+        var a = Self.clip("a.mov")
+        let b0 = Self.clip("b.mov"), c = Self.clip("c.mov")
+        var b = b0
+        a.info = MediaInfo(series: "Old", season: 4, summary: "Keeps this")
+        b.info = MediaInfo(season: 5)
+        project.clips = [a, b, c]
+        var edit = MediaInfoBulkEdit()
+        edit.series = .set("New Show")
+        edit.episodesFrom = 3
+        project.editInfo(ofAssets: [c.id, a.id, b.id], edit)
+        #expect(project.mediaClip(id: c.id)?.info == MediaInfo(series: "New Show", episode: 3))
+        #expect(project.mediaClip(id: a.id)?.info == MediaInfo(series: "New Show", season: 4, episode: 4, summary: "Keeps this"))
+        #expect(project.mediaClip(id: b.id)?.info == MediaInfo(series: "New Show", season: 5, episode: 5))
+
+        var clear = MediaInfoBulkEdit()
+        clear.season = .set(nil)
+        clear.series = .set("")
+        project.editInfo(ofAssets: [a.id, b.id], clear)
+        #expect(project.mediaClip(id: a.id)?.info == MediaInfo(episode: 4, summary: "Keeps this"))
+        #expect(project.mediaClip(id: b.id)?.info == MediaInfo(episode: 5))
+    }
+
+    @Test func bulkEditorKeepsFieldsLeftAsTheyOpened() {
+        let untouched = BulkInfoEditor.edit(series: "Show", season: "", sharedSeries: "Show", sharedSeason: "", firstEpisode: nil)
+        #expect(untouched.changesNothing)
+        let typed = BulkInfoEditor.edit(series: "Other", season: "2", sharedSeries: "Show", sharedSeason: "", firstEpisode: "x")
+        #expect(typed.series == .set("Other"))
+        #expect(typed.season == .set(2))
+        // A first episode that isn't a number starts at 1.
+        #expect(typed.episodesFrom == 1)
+        let cleared = BulkInfoEditor.edit(series: "", season: "", sharedSeries: "Show", sharedSeason: "3", firstEpisode: nil)
+        #expect(cleared.series == .set(nil))
+        #expect(cleared.season == .set(nil))
+    }
+
+    @Test func detectingEpisodesKeepsASeriesAlreadySet() {
+        var project = EditingProject.empty
+        var named = Self.clip("show.s01e02.mkv")
+        named.info = MediaInfo(series: "My Show", summary: "Kept")
+        let fresh = Self.clip("Other Show 2x05.mov")
+        let plain = Self.clip("Interview.mov")
+        project.clips = [named, fresh, plain]
+        #expect(project.detectEpisodes(inAssets: [named.id, fresh.id, plain.id]) == 2)
+        #expect(project.mediaClip(id: named.id)?.info == MediaInfo(series: "My Show", season: 1, episode: 2, summary: "Kept"))
+        #expect(project.mediaClip(id: fresh.id)?.info == MediaInfo(series: "Other Show", season: 2, episode: 5))
+        #expect(project.mediaClip(id: plain.id)?.info.isEmpty == true)
+        #expect(project.seriesNames == ["My Show", "Other Show"])
+    }
+
+    @Test func seriesNamesAreEachOnceAsFirstSpelled() {
+        var project = EditingProject.empty
+        var a = Self.clip("a"), b = Self.clip("b"), c = Self.clip("c")
+        a.info.series = "the office"
+        b.info.series = "The Office"
+        c.info.series = "Archer"
+        project.clips = [a, b, c]
+        #expect(project.seriesNames == ["Archer", "the office"])
     }
 
     @Test func setNameAndInfoIsOneEditAndKeepsABlankName() {

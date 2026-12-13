@@ -23,6 +23,9 @@ enum ClipsTabModel {
         var listed: [UUID: [BrowserEntry]] = [:]
         /// Only for videos whose scenes are found.
         var coverage: [UUID: SceneCoverage] = [:]
+        /// Whether the lines group the clips under their series and
+        /// season (`seriesGroups`): when sorted by series.
+        var groupsBySeries = false
 
         func scenes(of assetID: UUID) -> [SceneRange] { coverage[assetID]?.scenes ?? [] }
     }
@@ -61,6 +64,8 @@ enum ClipsTabModel {
     }
 
     enum LineID: Hashable {
+        /// A series' or season's heading, by `GroupHeading.key`.
+        case group(String)
         case heading(UUID)
         case title(BrowserItemID)
         case strip(BrowserItemID, row: Int, rowCount: Int)
@@ -82,6 +87,19 @@ enum ClipsTabModel {
         var columnWidth: CGFloat { max(layout.cellSize.width, ClipsTabModel.minimumColumnWidth) }
     }
 
+    /// A heading over the files of one series, or of one season of it,
+    /// when the tab is sorted by series.
+    struct GroupHeading: Equatable {
+        enum Level: Equatable { case series, season }
+        /// Its line's ID: the series' key, and the season's number.
+        var key: String
+        /// The series' name, "Not in a Series", or "S01".
+        var title: String
+        var level: Level
+        /// The files under it, in browser order.
+        var assetIDs: [UUID]
+    }
+
     /// The least room across a clip side by side takes (`GridCell.columnWidth`).
     static let minimumColumnWidth: CGFloat = 56
 
@@ -91,6 +109,7 @@ enum ClipsTabModel {
     /// has an ID of its own, so a recycled line never shows another clip's
     /// title or pictures.
     enum Line: Identifiable, Equatable {
+        case group(GroupHeading)
         case heading(MediaClip, sceneCount: Int)
         case title(BrowserEntry, isUsed: Bool)
         case strip(BrowserEntry, FilmstripLayout, row: Int, used: [SecondsSpan])
@@ -99,6 +118,7 @@ enum ClipsTabModel {
 
         var id: LineID {
             switch self {
+            case .group(let group): .group(group.key)
             case .heading(let clip, _): .heading(clip.id)
             case .title(let entry, _): Self.titleID(of: entry.id)
             case .strip(let entry, let layout, let row, _): .strip(entry.id, row: row, rowCount: layout.rowCount)
@@ -110,8 +130,17 @@ enum ClipsTabModel {
 
         static func titleID(of item: BrowserItemID) -> LineID { .title(item) }
 
+        /// A video's name over its scenes, or a series' or season's
+        /// heading: what a rule over the next clip would part from it.
         var isHeading: Bool {
-            if case .heading = self { return true }
+            switch self {
+            case .heading, .group: true
+            default: false
+            }
+        }
+
+        var isGroup: Bool {
+            if case .group = self { return true }
             return false
         }
 
@@ -151,7 +180,7 @@ enum ClipsTabModel {
             switch line {
             case .strip(let entry, let layout, let row, _): entry.id == item && layout.position(atSeconds: seconds).row == row
             case .grid(let cells): cells.contains { $0.entry.id == item }
-            case .heading, .title, .note: false
+            case .group, .heading, .title, .note: false
             }
         }?.id
     }
@@ -192,8 +221,11 @@ enum ClipsTabModel {
             let previous = index > 0 ? lines[index - 1] : nil
             let next = index + 1 < lines.count ? lines[index + 1] : nil
             switch line {
+            case .group(let group):
+                // A season starts under its series' heading, with no rule.
+                if let previous, !(group.level == .season && previous.isGroup) { rules[line.id] = .above }
             case .heading:
-                if previous != nil { rules[line.id] = .above }
+                if let previous, !previous.isGroup { rules[line.id] = .above }
             case .title, .strip:
                 if line.startsEntry, let previous, !previous.isHeading { rules[line.id] = .above }
             case .grid:
@@ -215,6 +247,7 @@ enum ClipsTabModel {
     ) -> Snapshot {
         var snapshot = Snapshot()
         snapshot.clips = sort.ordered(clips)
+        snapshot.groupsBySeries = sort == .episode
         for clip in snapshot.clips {
             guard clip.kind == .video, !clip.skipsSceneDetection, let track = tracks[clip.id],
                   let found = coverage(clip, track)
@@ -276,7 +309,12 @@ enum ClipsTabModel {
             if !row.isEmpty { lines.append(.grid(row)) }
             run = []
         }
+        let groups = snapshot.groupsBySeries ? seriesGroups(of: snapshot.clips.filter { snapshot.listed[$0.id] != nil }) : [:]
         for clip in snapshot.clips {
+            if let headings = groups[clip.id] {
+                endRun()
+                lines += headings.map(Line.group)
+            }
             if let coverage = snapshot.coverage[clip.id] {
                 endRun()
                 lines.append(.heading(clip, sceneCount: coverage.scenes.count))
@@ -305,6 +343,58 @@ enum ClipsTabModel {
         }
         endRun()
         return lines
+    }
+
+    /// The headings to put before each of `clips`, already in series order
+    /// (`BrowserSort.episode`): a series' name before its first file, then
+    /// "S01" before the first of each season of it. Files in no series
+    /// come last, under "Not in a Series", without seasons. None at all
+    /// while no file is in a series, so the list reads as it did.
+    static func seriesGroups(of clips: [MediaClip]) -> [UUID: [GroupHeading]] {
+        guard clips.contains(where: { $0.info.series != nil }) else { return [:] }
+        // Each heading, by the file it goes before; files join the open ones.
+        var placed: [(before: UUID, heading: GroupHeading)] = []
+        var openSeries: Int?, openSeason: Int?
+        var seriesKey: String??, season: Int??
+        for clip in clips {
+            let key = clip.info.series.map(MediaInfo.seriesKey)
+            if seriesKey != .some(key) {
+                seriesKey = .some(key)
+                season = nil
+                openSeason = nil
+                let title = clip.info.series ?? "Not in a Series"
+                placed.append((clip.id, GroupHeading(key: "series:\(key ?? "")", title: title, level: .series, assetIDs: [])))
+                openSeries = placed.count - 1
+            }
+            if key != nil, season != .some(clip.info.season) {
+                season = .some(clip.info.season)
+                if let number = clip.info.season {
+                    placed.append((clip.id, GroupHeading(
+                        key: "season:\(key ?? "")\u{1F}\(number)", title: MediaInfo.seasonLabel(number), level: .season, assetIDs: []
+                    )))
+                    openSeason = placed.count - 1
+                } else {
+                    openSeason = nil
+                }
+            }
+            if let openSeries { placed[openSeries].heading.assetIDs.append(clip.id) }
+            if let openSeason { placed[openSeason].heading.assetIDs.append(clip.id) }
+        }
+        return Dictionary(grouping: placed, by: \.before).mapValues { $0.map(\.heading) }
+    }
+
+    /// The clips under `group` that are shown, in browser order: what
+    /// clicking its heading picks.
+    static func items(under group: GroupHeading, snapshot: Snapshot, collapsed: Set<UUID>) -> [BrowserItemID] {
+        let assets = Set(group.assetIDs)
+        return shownOrder(snapshot, collapsed: collapsed).filter { assets.contains($0.assetID) }
+    }
+
+    /// The files the info editor works on from `id`: every file with a clip
+    /// selected when `id` is selected, else its own, in browser order.
+    static func assetsForInfo(from id: BrowserItemID, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> [UUID] {
+        var seen = Set<UUID>()
+        return picked.dragged(from: id, in: snapshot.order).map(\.assetID).filter { seen.insert($0).inserted }
     }
 
     /// `snapshot.order` without the scenes hidden under a collapsed

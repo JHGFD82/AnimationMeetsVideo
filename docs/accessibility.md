@@ -303,7 +303,12 @@ control with the keyboard keeps Space to press it.
   boundary starts it, start and length), without their thumbnails.
 - **File info** (see [file-info.md](file-info.md)): a browser file reads
   its season, episode and order after its name and has an Edit Info
-  action, the keyboard path to its labelled info button.
+  action, the keyboard path to its labelled info button; on a file
+  selected with others of other files, it opens the editor for all of
+  them. A series' or season's heading, when sorted by series, is one
+  header button read with its file count ("Show, 3 files"), which
+  selects its files, with an Edit Info action for them all. The series
+  list beside the Series field is a labelled pull-down.
 - **Keywords** (see [keywords.md](keywords.md)): a browser clip reads
   its keywords after its name and has an Edit Keywords action; the
   keyword list's rows read their name and count, filter when pressed,
