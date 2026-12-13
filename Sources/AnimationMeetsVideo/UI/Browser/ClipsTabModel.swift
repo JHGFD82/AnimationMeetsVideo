@@ -363,6 +363,12 @@ enum ClipsTabModel {
         return inSeries + clips.filter { $0.info.series == nil }
     }
 
+    /// Whether `clip` is listed under its season's heading ("S01"),
+    /// which says its season already.
+    static func isUnderSeason(_ clip: MediaClip, snapshot: Snapshot) -> Bool {
+        snapshot.groupsBySeries && clip.info.series != nil && clip.info.season != nil
+    }
+
     /// The headings to put before each of `clips`, already in series order
     /// (`groupedBySeries`): a series' name before its first file, then
     /// "S01" before the first of each season of it. Files in no series

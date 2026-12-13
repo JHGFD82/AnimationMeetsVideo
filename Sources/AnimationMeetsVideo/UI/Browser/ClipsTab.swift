@@ -506,6 +506,7 @@ struct ClipsTab: View {
             entry: entry, isSelected: isSelected, nameIsSelected: isSelected && picked.range == nil,
             isRenaming: entry.sceneNumber == nil && renamingAsset == entry.clip.id,
             isEditingInfo: entry.sceneNumber == nil && infoAsset == entry.clip.id,
+            isUnderSeason: ClipsTabModel.isUnderSeason(entry.clip, snapshot: snapshot),
             analysis: analysis, replacement: replacement, actions: actions
         )
         .equatable()
@@ -622,7 +623,10 @@ struct ClipsTab: View {
                     assetName(clip, isSelected: nil)
                         .font(Design.Typeface.label.weight(.semibold))
                         .foregroundStyle(Design.textPrimary)
-                    MediaInfoLabel(info: clip.info)
+                    MediaInfoLabel(
+                        info: clip.info, showsSeason: !ClipsTabModel.isUnderSeason(clip, snapshot: drawnSnapshot),
+                        showsEpisode: clip.hasGivenName
+                    )
                 }
                 .fileNameBox(isSelected: isSelected)
                 FileInfoButton(
@@ -647,7 +651,7 @@ struct ClipsTab: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // On the press, with the keys held, as a clip's line takes it: a
         // tap gesture lost Command and Shift, and quick clicks.
-        .onMouseDown { _ in
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in
             clipPress.claim()
             focused = true
             guard !rowActions.isOverRowButton else { return }

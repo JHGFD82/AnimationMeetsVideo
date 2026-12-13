@@ -27,5 +27,5 @@ extension View {
 
 enum FileNameBox {
     /// How far the box reaches past the name on each side.
-    static let inset = CGSize(width: 6, height: 3)
+    static let inset = CGSize(width: 8, height: 4)
 }

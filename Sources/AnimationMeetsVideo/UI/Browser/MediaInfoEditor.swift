@@ -33,11 +33,16 @@ struct FileInfoButton: View {
 /// VoiceOver reads them with the name. Gives way before the name does.
 struct MediaInfoLabel: View {
     let info: MediaInfo
+    /// Off under a season's heading, which shows it already.
+    var showsSeason = true
+    /// Off when the name is the episode, standing in for none.
+    var showsEpisode = true
 
     var body: some View {
-        if info.label != nil || info.summary != nil {
+        let label = info.label(showingSeason: showsSeason, showingEpisode: showsEpisode)
+        if label != nil || info.summary != nil {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-                if let label = info.label {
+                if let label {
                     Text(label)
                         .font(Design.Typeface.micro.monospacedDigit())
                         .foregroundStyle(Design.textSecondary)

@@ -71,6 +71,8 @@ struct ClipTitleRow: View, Equatable {
     let nameIsSelected: Bool
     let isRenaming: Bool
     let isEditingInfo: Bool
+    /// Under its season's heading, which shows the season already.
+    var isUnderSeason = false
     let analysis: AssetAnalysis
     let replacement: MediaReplacementController
     let actions: ClipRowActions
@@ -79,7 +81,7 @@ struct ClipTitleRow: View, Equatable {
         MainActor.assumeIsolated {
             lhs.entry == rhs.entry && lhs.isSelected == rhs.isSelected
                 && lhs.nameIsSelected == rhs.nameIsSelected && lhs.isRenaming == rhs.isRenaming
-                && lhs.isEditingInfo == rhs.isEditingInfo
+                && lhs.isEditingInfo == rhs.isEditingInfo && lhs.isUnderSeason == rhs.isUnderSeason
                 && lhs.analysis === rhs.analysis && lhs.replacement === rhs.replacement && lhs.actions === rhs.actions
         }
     }
@@ -104,7 +106,7 @@ struct ClipTitleRow: View, Equatable {
                         assetName
                             .font(Design.Typeface.label)
                             .foregroundStyle(Design.textPrimary)
-                        MediaInfoLabel(info: entry.clip.info)
+                        MediaInfoLabel(info: entry.clip.info, showsSeason: !isUnderSeason, showsEpisode: entry.clip.hasGivenName)
                     }
                     .fileNameBox(isSelected: isSelected)
                     infoButton
@@ -123,8 +125,12 @@ struct ClipTitleRow: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .leading)
         // On the press, with the keys held, as a strip takes it: a tap
         // gesture lost Command and Shift, and quick clicks.
-        .onMouseDown { _ in actions.perform(.mouseDown, entry) }
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in actions.perform(.mouseDown, entry) }
     }
+
+    /// How far past a file's line a click still takes it: into the room
+    /// between lines, so a name is easy to hit.
+    static let clickOutset = CGSize(width: 0, height: 6)
 
     /// Opens the file's name and info for editing, as Edit Info in its
     /// menu does.

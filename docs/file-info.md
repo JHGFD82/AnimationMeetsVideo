@@ -102,8 +102,12 @@ After the name, a short label in secondary ink: **S02 E05**, **E05**,
 each season and episode at least two digits; then the description, in
 tertiary ink on one line, cut short with an ellipsis when there isn't room
 (it gives way before the name does; the whole of it shows as a tooltip).
-Nothing while none is set. VoiceOver reads the numbers as "season 2,
-episode 5, number 3" after the name, then the description.
+Nothing while none is set. Under a season's heading (the list grouped
+by series) the season is left out, since the heading shows it, so
+**E05**; and on a file whose name is its episode, standing in for
+none, the episode is left out too. VoiceOver reads the numbers in full,
+as "season 2, episode 5, number 3", after the name, then the
+description.
 
 ## Sorting and grouping by it
 

@@ -314,7 +314,8 @@ the browser shows another tab (`BrowserSkimEnding`).
 - **Click** selects the whole clip: on its strip, or anywhere on its
   title's line. A whole file selected has its name in a **blue box**
   (`fileNameBox`), drawn past the name a little each way, so a selection
-  shows at a glance and the name is an easy place to click. The one clip selected has a **handle
+  shows at a glance; a click takes the file a few points past its line
+  too, into the room between lines (`onMouseDown(outset:)`). The one clip selected has a **handle
   at its left and right edge**: dragging one in selects a range of the
   clip, from the other edge. Several clips selected together have none.
 - **Renaming** a clip works as in the Finder: a click on the name of a

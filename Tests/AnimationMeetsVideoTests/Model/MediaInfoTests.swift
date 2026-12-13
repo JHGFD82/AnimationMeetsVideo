@@ -173,6 +173,16 @@ import Testing
         #expect(MediaInfoTexts(sharedBy: [project.mediaClip(id: a.id)].compactMap { $0 }).name == "")
     }
 
+    /// Under a season's heading the label leaves the season out, and with
+    /// the episode standing in for the name it leaves the episode out.
+    @Test func labelsLeaveOutWhatIsShownElsewhere() {
+        let info = MediaInfo(season: 1, episode: 5, order: 2)
+        #expect(info.label == "S01 E05 · #2")
+        #expect(info.label(showingSeason: false) == "E05 · #2")
+        #expect(info.label(showingSeason: false, showingEpisode: false) == "#2")
+        #expect(MediaInfo(season: 1).label(showingSeason: false) == nil)
+    }
+
     @Test func detectingEpisodesKeepsASeriesAlreadySet() {
         var project = EditingProject.empty
         var named = Self.clip("show.s01e02.mkv")

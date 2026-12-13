@@ -30,9 +30,16 @@ struct MediaInfo: Equatable, Hashable {
     /// A short label for the browser: "S02 E05", "E05", "S02", "#3", or
     /// "S02 E05 · #3"; nil while no number is set. The series shows in
     /// its group's heading, and the description beside this.
-    var label: String? {
+    var label: String? { label() }
+
+    /// `label`, leaving out the season where a heading already shows it
+    /// (the Clips tab grouped by series), or the episode where the name
+    /// already says it ("Episode 5", standing in for none).
+    func label(showingSeason: Bool = true, showingEpisode: Bool = true) -> String? {
         var parts: [String] = []
-        let seriesPart = [season.map(Self.seasonLabel), episode.map(Self.episodeLabel)].compactMap { $0 }.joined(separator: " ")
+        let seriesPart = [
+            showingSeason ? season.map(Self.seasonLabel) : nil, showingEpisode ? episode.map(Self.episodeLabel) : nil,
+        ].compactMap { $0 }.joined(separator: " ")
         if !seriesPart.isEmpty { parts.append(seriesPart) }
         if let order { parts.append("#\(order)") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

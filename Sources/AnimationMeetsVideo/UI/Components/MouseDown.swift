@@ -15,12 +15,17 @@ extension View {
     /// app's current event, which isn't always the press: events sent
     /// straight to the app, as the event tests send them, don't change it,
     /// so no press was ever heard there.
-    func onMouseDown(perform action: @escaping (_ clickCount: Int) -> Void) -> some View {
-        modifier(MouseDownAction(action: action))
+    ///
+    /// `outset` reaches past the view's frame on each side, for a larger
+    /// place to click than what is drawn (a file's line, into the room
+    /// between it and the next).
+    func onMouseDown(outset: CGSize = .zero, perform action: @escaping (_ clickCount: Int) -> Void) -> some View {
+        modifier(MouseDownAction(outset: outset, action: action))
     }
 }
 
 private struct MouseDownAction: ViewModifier {
+    let outset: CGSize
     let action: (_ clickCount: Int) -> Void
     /// The press last acted on, so each is acted on once, not at each
     /// step of a drag.
@@ -28,7 +33,7 @@ private struct MouseDownAction: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contentShape(Rectangle())
+            .contentShape(OutsetRectangle(outset: outset))
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0).onChanged { _ in
                     let press = ClickKeys.pressNumber
@@ -37,5 +42,15 @@ private struct MouseDownAction: ViewModifier {
                     action(ClickKeys.clickCount)
                 }
             )
+    }
+}
+
+/// The view's frame grown by `outset` on each side, so a click just
+/// outside what is drawn still lands.
+private struct OutsetRectangle: Shape {
+    let outset: CGSize
+
+    func path(in rect: CGRect) -> Path {
+        Path(rect.insetBy(dx: -outset.width, dy: -outset.height))
     }
 }
