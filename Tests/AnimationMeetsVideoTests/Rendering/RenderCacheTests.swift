@@ -355,6 +355,25 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         #expect(cache.file(for: "new") == nil)
     }
 
+    @Test func pruningDeletesRendersNotKeptAndLeavesPartials() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-prune-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let cache = RenderCache(packageURL: root)
+        for key in ["used", "unused"] {
+            try Data(count: 10).write(to: try cache.partialURL(for: key))
+            try cache.finish(key)
+        }
+        let writing = try cache.partialURL(for: "writing")
+        try Data(count: 10).write(to: writing)
+
+        cache.prune(keeping: ["used"])
+
+        #expect(cache.file(for: "used") != nil)
+        #expect(cache.file(for: "unused") == nil)
+        #expect(FileManager.default.fileExists(atPath: writing.path))
+    }
+
     @Test func leftoverPartialsAreRemoved() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-partial-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -477,6 +496,82 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         #expect(started.value == 1)
         #expect(scheduler.finishedCount == 0)
         #expect(scheduler.pending.isEmpty)
+    }
+
+    /// Renders are kept while the project, or the step one undo goes back
+    /// to, uses them; the rest of the folder goes, once every timeline's
+    /// renders are known.
+    @Test func rendersTwoStepsBackAreDeletedAndTheLastStepsKept() async throws {
+        let sandbox = try await RenderSandbox()
+        defer { sandbox.cleanUp() }
+        let (project, top, _) = try sandbox.stackedProject()
+        let t = project.rootTimelineID
+        let history = ProjectHistory(project: project)
+        let scheduler = RenderScheduler()
+        scheduler.idleSeconds = 60
+        scheduler.history = history
+        scheduler.packageURL = sandbox.packageURL
+        let cache = try #require(scheduler.cache)
+        func store(_ key: String) throws {
+            try Data(count: 10).write(to: try cache.partialURL(for: key))
+            try cache.finish(key)
+        }
+        func plan(_ key: String) -> [RenderSegment] {
+            [RenderSegment(range: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), key: key, needsRender: true, clipIDs: [])]
+        }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
+        let opened = try #require(composed.segments.first(where: \.needsRender)?.key)
+        try store(opened)
+        try store("nothing uses this")
+
+        // Opening: once every timeline is planned, what none uses goes.
+        scheduler.update(project: project, timelineID: t, segments: composed.segments)
+        try await waitUntil("an unused render to be deleted") { cache.file(for: "nothing uses this") == nil }
+        #expect(cache.file(for: opened) != nil)
+
+        var edited = project
+        var now = Date()
+        func step(_ percent: Double) {
+            edited.setOpacity(percent, ofClip: top.clipID, in: t)
+            now += 5
+            history.projectDidChange(edited, now: now)
+        }
+        step(50)
+        try store("first edit")
+        scheduler.update(project: edited, timelineID: t, segments: plan("first edit"))
+        step(25)
+        try store("second edit")
+        scheduler.update(project: edited, timelineID: t, segments: plan("second edit"))
+        try await waitUntil("the render two steps back to be deleted") { cache.file(for: opened) == nil }
+        #expect(cache.file(for: "first edit") != nil)
+        #expect(cache.file(for: "second edit") != nil)
+
+        // A drag's plans aren't steps: the one before stays.
+        history.beginGesture(quietly: true)
+        try store("dragging")
+        scheduler.update(project: edited, timelineID: t, segments: plan("dragging"))
+        try store("stray")
+        scheduler.update(project: edited, timelineID: t, segments: plan("dragging"))
+        try await waitUntil("a stray render to be deleted") { cache.file(for: "stray") == nil }
+        #expect(cache.file(for: "first edit") != nil)
+        #expect(cache.file(for: "second edit") != nil)
+        #expect(cache.file(for: "dragging") != nil)
+    }
+
+    /// Each timeline keeps its last two steps' renders, and the survey
+    /// fills in only timelines no viewer has planned.
+    @Test func aTimelineKeepsItsLastTwoStepsAndASurveyDoesntReplaceAPlan() {
+        let use = RenderUse.of(package: URL(filePath: "/nonexistent/\(UUID().uuidString).amv"))
+        let t = UUID()
+        use.plan(["a"], timelineID: t, landed: true, step: 1)
+        use.plan(["b"], timelineID: t, landed: true, step: 2)
+        use.plan(["c"], timelineID: t, landed: true, step: 3)
+        #expect(use.kept == ["b", "c"])
+        // A survey arriving after a viewer's plan doesn't replace it.
+        use.surveyed(["old"], timelineID: t)
+        let other = UUID()
+        use.surveyed(["other"], timelineID: other)
+        #expect(use.kept == ["b", "c", "other"])
     }
 
     @Test func pendingRendersStartAtThePlayhead() {

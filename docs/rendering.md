@@ -526,7 +526,8 @@ after that works on the copy.
   film-dissolve state), in the structure the clips are nested in, plus the
   frame size, rate and color space. Where the
   piece sits in the timeline is left out, so moving clips keeps their
-  renders, and old renders stay until evicted, so undo finds them again.
+  renders, and those of the step one undo (or redo) goes back to are
+  kept, so undo finds them again.
   `RenderSegment.formatVersion` is bumped when drawing changes in a way the
   key can't see. Effects add their settings to the key through the resolved
   steps. An adjustment clip's key holds the clips it reaches, nested under
@@ -544,6 +545,22 @@ after that works on the copy.
   renamed when done; leftovers are deleted when the project opens. The
   folder is capped at 20 GB and evicts least recently used first (playing
   a render counts as using it), never a render the current timeline uses.
+- **Pruning.** Renders neither the project nor its last step uses are
+  deleted, without asking (`RenderUse`, `RenderCache.prune`). Each
+  timeline keeps the plan of the project as its latest step left it and
+  the plan of the step before (`ProjectHistory.stepsRegistered` tells
+  them apart; a change merged into the last step isn't a new one), plus
+  the latest plan of a drag still under way, whose plans aren't steps.
+  Windows of one package share these, as each plans only the timeline it
+  shows. Show Up to Here plans nothing, which leaves a timeline's plans
+  as they were. Timelines no window has shown are planned once when the
+  package opens, after its copies and mattes are made, since keys read
+  them; nothing is pruned until then, nor at all while the package is
+  open if one can't be planned (missing footage, say), nor during an
+  export. A timeline's plans are kept as long as the package is open,
+  even after it is deleted or no longer shown, and a timeline edited
+  through one nested in it keeps its old plan until it is shown again:
+  both keep more than needed, never less. The 20 GB cap still applies.
 - **Playback.** When the viewer's composition is built, each piece with a
   render plays it from its own track instead of compositing the layers.
   Renders play through the same compositor at the viewer's quality, which

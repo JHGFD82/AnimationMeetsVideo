@@ -312,6 +312,8 @@ struct EditorView: View {
                 }
             }
             motionDesign.history = history
+            // Renders neither this step nor the one before uses are deleted.
+            renderer.history = history
             motionDesign.playback = playback
             motionDesign.onOpen = { [playback] in playback.player.pause() }
             motionDesign.sceneTracks = { [analysis] in analysis.tracks }

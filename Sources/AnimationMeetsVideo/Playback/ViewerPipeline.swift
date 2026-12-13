@@ -65,7 +65,9 @@ protocol ViewerPlayer: AnyObject {
 @MainActor
 protocol ViewerRenderer: AnyObject {
     var cache: RenderCache? { get }
-    func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment])
+    /// The plan of the viewer's latest build; nil when it plans nothing
+    /// (Show Up to Here).
+    func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]?)
     /// The viewer was asked to show `timelineID` of `project`, before it
     /// is built: footage new to it is copied, and marked, from now.
     func noteRequested(project: EditingProject, timelineID: UUID)
@@ -533,7 +535,7 @@ final class ViewerPipeline {
             startedGeneration = generation
             player.clearItem()
             buildError = nil
-            renderer?.update(project: source.renderProject, timelineID: source.timelineID, segments: [])
+            renderer?.update(project: source.renderProject, timelineID: source.timelineID, segments: source.isPartial ? nil : [])
             phase = .idle
             advance()
             return
@@ -672,7 +674,7 @@ final class ViewerPipeline {
         let source = request.source
         renderer?.update(
             project: source.renderProject, timelineID: source.timelineID,
-            segments: source.isPartial ? [] : built.composed.segments
+            segments: source.isPartial ? nil : built.composed.segments
         )
         guard request.swapsItem else {
             buildError = nil

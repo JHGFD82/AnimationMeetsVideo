@@ -98,6 +98,17 @@ struct RenderCache: Sendable {
         }
     }
 
+    /// Deletes every finished render whose key isn't in `keeping`: those
+    /// neither the project nor its last undo step uses (`RenderUse`).
+    /// Partial renders are left to the render writing them.
+    func prune(keeping: Set<String>) {
+        guard isInPackage, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasSuffix(".mov") && !name.hasSuffix(".partial.mov") {
+            guard !keeping.contains(String(name.dropLast(".mov".count))) else { continue }
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+    }
+
     /// Deletes partial renders left by a render that never finished.
     func removePartials(except active: String? = nil) {
         guard isInPackage, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }

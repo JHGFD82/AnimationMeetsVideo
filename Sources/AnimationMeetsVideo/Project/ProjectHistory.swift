@@ -316,7 +316,18 @@ final class ProjectHistory {
         return true
     }
 
+    /// How many steps have been registered, undoing and redoing included:
+    /// it changes each time the project moves to another step, and not
+    /// when a change merges into the last. Pruning the render cache keeps
+    /// what the step before used (`RenderUse`).
+    private(set) var stepsRegistered = 0
+
+    /// Whether changes are held back by a gesture or session, so the
+    /// project as it is now isn't a step yet.
+    var isHoldingChanges: Bool { isInGesture || isInSession }
+
     private func registerUndo(restoring snapshot: EditingProject, name: String?) {
+        stepsRegistered += 1
         undoManager?.registerUndo(withTarget: self) { history in
             MainActor.assumeIsolated { history.apply(snapshot, name: name) }
         }

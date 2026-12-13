@@ -113,9 +113,18 @@ final class RenderScheduler {
             rendered = []
             failed = [:]
             isForced = false
+            survey?.cancel()
+            survey = nil
             if let packageURL { RenderCache(packageURL: packageURL).removePartials() }
         }
     }
+
+    /// The project's undo history, whose steps decide which renders are
+    /// still used (`RenderUse`); without it nothing is pruned.
+    @ObservationIgnored weak var history: ProjectHistory?
+    /// Plans every timeline of the package once, so pruning knows the
+    /// renders of those no window has shown.
+    @ObservationIgnored private var survey: Task<Void, Never>?
 
     var cache: RenderCache? { packageURL.map(RenderCache.init(packageURL:)) }
 
@@ -156,24 +165,91 @@ final class RenderScheduler {
     /// quiet, until it is all rendered or something is edited or played.
     private(set) var isForced = false
 
-    /// Takes the plan from the viewer's latest build of `project`.
-    func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]) {
+    /// Takes the plan from the viewer's latest build of `project`; nil
+    /// when the viewer plans nothing (Show Up to Here), which says nothing
+    /// of the renders the timeline uses.
+    func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]?) {
         viewerCopies.update(project: project)
         subjectMasks.update(project: project)
         self.project = project
         self.timelineID = timelineID
         asked = (project, timelineID)
         noteProcessing()
-        self.segments = segments
+        self.segments = segments ?? []
         planVersion += 1
         exportBuild = nil
         if let cache {
-            rendered = Set(segments.filter { $0.needsRender && cache.file(for: $0.key) != nil }.map(\.key))
+            rendered = Set(self.segments.filter { $0.needsRender && cache.file(for: $0.key) != nil }.map(\.key))
         }
         if let active, !pending.contains(where: { $0.key == active.key }) {
             job?.cancel()
         }
+        if let segments, let packageURL, let history {
+            RenderUse.of(package: packageURL).plan(
+                Self.keys(of: segments), timelineID: timelineID,
+                landed: !history.isHoldingChanges, step: history.stepsRegistered
+            )
+            prune()
+        }
         startWorkerIfNeeded()
+    }
+
+    private static func keys(of segments: [RenderSegment]) -> Set<String> {
+        Set(segments.filter(\.needsRender).map(\.key))
+    }
+
+    /// Deletes the renders neither the project nor its last undo step
+    /// uses, once every timeline's are known; not during an export, which
+    /// may read one of a timeline being edited.
+    private func prune() {
+        guard let packageURL, let cache, history != nil, !isExporting else { return }
+        let use = RenderUse.of(package: packageURL)
+        switch use.survey {
+        case .done: break
+        case .notStarted: return startSurvey(of: use)
+        case .running, .failed: return
+        }
+        var keeping = use.kept
+        if let active { keeping.insert(active.key) }
+        // Here, as `evict` is, not in a task: one that ran late would keep
+        // an older plan's renders and delete a newer one's.
+        cache.prune(keeping: keeping)
+    }
+
+    private func startSurvey(of use: RenderUse) {
+        use.survey = .running
+        survey = Task { [weak self] in
+            guard let self else { return use.survey = .notStarted }
+            await self.plan(everyTimelineInto: use)
+            self.survey = nil
+            if use.survey == .done { self.prune() }
+        }
+    }
+
+    /// Plans each timeline of the project as the viewer would, into `use`.
+    private func plan(everyTimelineInto use: RenderUse) async {
+        // Keys say which copies and mattes are read, so like renders the
+        // survey waits until they are made.
+        while !Task.isCancelled, !(viewerCopies.isSettled && subjectMasks.isSettled) {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        guard !Task.isCancelled, let project else { return use.survey = .notStarted }
+        let copies = viewerCopies.index
+        for timeline in project.timelines {
+            do {
+                let composed = try await CompositionExporter.buildComposedTimeline(
+                    for: project, timelineID: timeline.id, forPreview: true, viewerCopies: copies
+                )
+                use.surveyed(Self.keys(of: composed.segments), timelineID: timeline.id)
+            } catch CompositionError.emptyTimeline {
+                use.surveyed([], timelineID: timeline.id)
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return use.survey = .notStarted }
+                NSLog("Not pruning renders: couldn't plan a timeline (%@)", ErrorAdvice.chain(of: error))
+                return use.survey = .failed
+            }
+        }
+        use.survey = .done
     }
 
     /// An edit or scrub: stops the render in progress and restarts the wait.
