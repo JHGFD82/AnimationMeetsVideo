@@ -45,6 +45,25 @@ import Testing
         } == "Rename Interview to \u{201C}Talk\u{201D}")
     }
 
+    @Test func namesKeywordsMadeDeletedAndRenamed() {
+        var project = EditingProject.empty
+        let a = Self.media()
+        project.clips = [a]
+        let whole = MediaPiece(assetID: a.id, start: .zero, end: a.duration)
+        #expect(name(project) { $0.createKeyword("drone") } == "New Keyword \u{201C}drone\u{201D}")
+        project.createKeyword("drone")
+        project.addKeyword("beach", to: [whole])
+        #expect(name(project) { $0.deleteKeyword("drone") } == "Delete Keyword \u{201C}drone\u{201D}")
+        #expect(name(project) { $0.deleteKeyword("beach") } == "Delete Keyword \u{201C}beach\u{201D}")
+        #expect(name(project) { $0.renameKeyword("drone", to: "aerial") } == "Rename Keyword \u{201C}drone\u{201D} to \u{201C}aerial\u{201D}")
+        // Renamed onto one the clip has: the two join.
+        #expect(name(project) {
+            $0.addKeyword("drone", to: [whole])
+            $0.renameKeyword("beach", to: "drone")
+        } != nil)
+        #expect(name(project) { $0.removeKeywordFromAllClips("beach") } == "Edit Keywords of Interview")
+    }
+
     @Test func nothingChangedHasNoStep() {
         let project = EditingProject.empty
         #expect(ProjectChange.step(from: project, to: project) == nil)

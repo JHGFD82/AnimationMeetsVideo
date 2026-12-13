@@ -171,6 +171,9 @@ extension ProjectStore {
             canvasMargin: file.canvasMargin ?? EditingProject.defaultCanvasMargin,
             jointAudioCrossfade: file.jointAudioCrossfade.flatMap(AudioCrossfade.init(rawValue:)) ?? .sCurve
         )
+        // The list as saved, tidied as if typed, and whatever the clips
+        // have that it doesn't (a project saved before it was kept).
+        for name in (file.keywords ?? []) + project.keywordNames { project.createKeyword(name) }
         // A timeline holding itself is refused here rather than only when
         // drawn (code-review-notes.md, F50).
         if let looped = project.timelineContainingItself() {

@@ -1575,6 +1575,9 @@ struct ProjectFile: Codable {
     var canvasMargin: Double?
     /// An `AudioCrossfade` name; absent while it is the default S-curve.
     var jointAudioCrossfade: String?
+    /// Every keyword in the project, sorted, those on no clip included;
+    /// absent while it has none.
+    var keywords: [String]?
     var assets: [AssetEntry]
     var timelines: [TimelineEntry]
 }
@@ -1865,6 +1868,7 @@ extension ProjectFile {
             .required("rootTimelineID", .uuid), .optional("defaultSensitivity", .number),
             .optional("copiesMediaOnImport", .bool), .optional("makesViewerCopies", .bool), .optional("canvasMargin", .number),
             .optional("jointAudioCrossfade", .choice(AudioCrossfade.allCases.map(\.rawValue), noun: "audio crossfade")),
+            .optional("keywords", .array(.string)),
             .required("assets", .array(asset)), .required("timelines", .array(timeline)),
         ]))
     }

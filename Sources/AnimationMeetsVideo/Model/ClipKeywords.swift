@@ -137,10 +137,11 @@ extension MediaClip {
 }
 
 extension EditingProject {
-    /// Every keyword in the project, each once, sorted.
+    /// Every keyword in the project, each once, sorted: those in its list
+    /// and any on a clip (a project saved before the list was kept).
     var keywordNames: [String] {
         var seen = Set<String>()
-        let names = clips.flatMap(\.keywords).map(\.name).filter { seen.insert(Keywords.key($0)).inserted }
+        let names = (keywordList + clips.flatMap(\.keywords).map(\.name)).filter { seen.insert(Keywords.key($0)).inserted }
         return Keywords.sorted(names)
     }
 
@@ -151,14 +152,27 @@ extension EditingProject {
         return keywordNames.first { Keywords.key($0) == key } ?? tidy
     }
 
+    /// Makes keyword `name`, on no clip yet, to be put on clips later.
+    /// Returns it as the project spells it; nil for an empty name.
+    @discardableResult
+    mutating func createKeyword(_ name: String) -> String? {
+        guard let name = spelling(ofKeyword: name) else { return nil }
+        listKeyword(name)
+        return name
+    }
+
     /// Puts `name` on each piece: an asset's whole time, a scene's or a
-    /// picked range. Timelines take no keywords.
+    /// picked range. Timelines take no keywords. A new name joins the
+    /// project's list.
     mutating func addKeyword(_ name: String, to pieces: [MediaPiece]) {
         guard let name = spelling(ofKeyword: name) else { return }
+        guard pieces.contains(where: { !$0.isTimeline && mediaClip(id: $0.assetID) != nil }) else { return }
+        listKeyword(name)
         editKeywords(of: pieces) { clip, range in clip.addKeyword(name, to: range) }
     }
 
     /// Takes `name` off each piece, leaving it where the pieces don't reach.
+    /// It stays in the project's list.
     mutating func removeKeyword(_ name: String, from pieces: [MediaPiece]) {
         editKeywords(of: pieces) { clip, range in clip.removeKeyword(name, from: range) }
     }
@@ -170,18 +184,36 @@ extension EditingProject {
         }
     }
 
-    /// Renames keyword `name` on every asset, joining it with another
-    /// already called `newName`.
+    /// Takes keyword `name` off every asset, keeping it in the list.
+    mutating func removeKeywordFromAllClips(_ name: String) {
+        for index in clips.indices { clips[index].removeKeyword(name) }
+    }
+
+    /// Renames keyword `name` on every asset and in the list, joining it
+    /// with another already called `newName`.
     mutating func renameKeyword(_ name: String, to newName: String) {
-        guard Keywords.tidy(newName) != nil else { return }
+        guard let newName = Keywords.tidy(newName) else { return }
         for index in clips.indices where clips[index].keyword(named: name) != nil {
             clips[index].renameKeyword(name, to: newName)
         }
+        let key = Keywords.key(name)
+        keywordList.removeAll { Keywords.key($0) == key }
+        listKeyword(newName)
     }
 
-    /// Takes keyword `name` off every asset.
+    /// Takes keyword `name` out of the project: off every asset, and out
+    /// of the list.
     mutating func deleteKeyword(_ name: String) {
-        for index in clips.indices { clips[index].removeKeyword(name) }
+        removeKeywordFromAllClips(name)
+        let key = Keywords.key(name)
+        keywordList.removeAll { Keywords.key($0) == key }
+    }
+
+    /// Adds `name` to the list unless a spelling of it is there.
+    private mutating func listKeyword(_ name: String) {
+        let key = Keywords.key(name)
+        guard !keywordList.contains(where: { Keywords.key($0) == key }) else { return }
+        keywordList = Keywords.sorted(keywordList + [name])
     }
 
     private mutating func editKeywords(of pieces: [MediaPiece], _ edit: (inout MediaClip, CMTimeRange) -> Void) {

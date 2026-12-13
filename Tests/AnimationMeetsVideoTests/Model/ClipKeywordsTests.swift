@@ -98,4 +98,33 @@ import Testing
         project.deleteKeyword("shore")
         #expect(project.keywordNames.isEmpty)
     }
+
+    @Test func keywordsMadeOnNoClipStayUntilDeleted() {
+        var project = EditingProject.empty
+        let a = Self.clip()
+        project.addMedia(a)
+        #expect(project.createKeyword("  drone ") == "drone")
+        #expect(project.createKeyword("DRONE") == "drone")
+        #expect(project.keywordNames == ["drone"])
+        #expect(project.clips[0].keywords.isEmpty)
+
+        // Tagging adds to the list; taking it off every clip keeps it there.
+        let whole = MediaPiece(assetID: a.id, start: .zero, end: a.duration)
+        project.addKeyword("beach", to: [whole])
+        #expect(project.keywordList == ["beach", "drone"])
+        project.removeKeywordFromAllClips("beach")
+        #expect(project.keywordNames == ["beach", "drone"])
+
+        // Nothing to put it on makes nothing.
+        let before = project
+        project.addKeyword("ghost", to: [MediaPiece(assetID: UUID(), start: .zero, end: Self.s(1))])
+        #expect(project == before)
+
+        project.renameKeyword("drone", to: "aerial")
+        #expect(project.keywordNames == ["aerial", "beach"])
+        project.addKeyword("aerial", to: [whole])
+        project.deleteKeyword("aerial")
+        #expect(project.keywordNames == ["beach"])
+        #expect(project.clips[0].keywords.isEmpty)
+    }
 }

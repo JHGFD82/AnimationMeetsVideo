@@ -1589,6 +1589,17 @@ private struct Sandbox {
         let keywords = loaded.project.mediaClip(id: assetID)?.keywords
         #expect(keywords == [ClipKeyword(name: "jump", ranges: [jump]), ClipKeyword(name: "Night", ranges: nil)])
     }
+
+    @Test func keywordsOnNoClipSurviveSaveAndLoad() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, _) = sandbox.makeProject()
+        project.createKeyword("drone")
+        project.createKeyword("aerial")
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.keywordList == ["aerial", "drone"])
+    }
 }
 
 @Suite struct ForgetOriginalTests {

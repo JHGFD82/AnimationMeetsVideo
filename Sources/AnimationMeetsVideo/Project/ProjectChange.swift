@@ -96,6 +96,9 @@ private struct Describer {
         if before.timelines != after.timelines {
             return timelinesChange(before, after)
         }
+        if let found = keywordChange(before, after) {
+            return found
+        }
         if before.clips != after.clips {
             return mediaChange(before.clips, after.clips)
         }
@@ -440,6 +443,44 @@ private struct Describer {
         return Found(name: edit.name(for: label), what: edit.what, ids: [new.id] + edit.ids)
     }
 
+    // MARK: Keywords
+
+    /// An edit to nothing but keywords: made, deleted or renamed in the
+    /// browser's list, or put on and taken off clips, many at once.
+    private func keywordChange(_ before: EditingProject, _ after: EditingProject) -> Found? {
+        func keywordless(_ project: EditingProject) -> EditingProject {
+            var copy = project
+            copy.keywordList = []
+            for index in copy.clips.indices { copy.clips[index].keywords = [] }
+            return copy
+        }
+        guard before != after, keywordless(before) == keywordless(after) else { return nil }
+        let oldNames = before.keywordNames, newNames = after.keywordNames
+        let gone = oldNames.filter { !newNames.contains($0) }
+        let added = newNames.filter { !oldNames.contains($0) }
+        let changed = after.clips.filter { new in before.mediaClip(id: new.id)?.keywords != new.keywords }
+        // Keywords a clip has now that it didn't have just so: what a
+        // keyword renamed onto another joined.
+        let grown = changed.flatMap { new in
+            new.keywords.filter { keyword in before.mediaClip(id: new.id)?.keywords.contains(keyword) != true }.map(\.name)
+        }
+        if gone.count == 1, let target = added.first ?? grown.first, added.count <= 1 {
+            return Found(name: "Rename Keyword \(quoted(gone[0])) to \(quoted(target))", what: "rename-keyword", ids: [])
+        }
+        if !gone.isEmpty, added.isEmpty {
+            let name = gone.count == 1 ? "Delete Keyword \(quoted(gone[0]))" : "Delete \(gone.count) Keywords"
+            return Found(name: name, what: "delete-keyword", ids: [])
+        }
+        if !added.isEmpty, changed.isEmpty {
+            let name = added.count == 1 ? "New Keyword \(quoted(added[0]))" : "New Keywords"
+            return Found(name: name, what: "new-keyword", ids: [])
+        }
+        let name = changed.count == 1
+            ? "Edit Keywords of \(fileLabel(before.mediaClip(id: changed[0].id) ?? changed[0]))"
+            : changed.isEmpty ? "Edit Keywords" : "Edit Keywords of \(changed.count) Clips"
+        return Found(name: name, what: "keywords", ids: changed.map(\.id))
+    }
+
     // MARK: Media
 
     private func mediaChange(_ before: [MediaClip], _ after: [MediaClip]) -> Found {
@@ -454,16 +495,6 @@ private struct Describer {
         if !removed.isEmpty {
             let name = removed.count == 1 ? "Remove \(fileLabel(removed[0]))" : "Remove \(removed.count) Files"
             return Found(name: name, what: "remove-media", ids: removed.map(\.id))
-        }
-        // Keywords go on many clips at once, so the step names them all.
-        let changed = after.compactMap { new in before.first(where: { $0.id == new.id }).flatMap { $0 != new ? ($0, new) : nil } }
-        if !changed.isEmpty, changed.allSatisfy({ old, new in
-            var keywordless = new
-            keywordless.keywords = old.keywords
-            return keywordless == old
-        }) {
-            let name = changed.count == 1 ? "Edit Keywords of \(fileLabel(changed[0].0))" : "Edit Keywords of \(changed.count) Clips"
-            return Found(name: name, what: "keywords", ids: changed.map(\.1.id))
         }
         for new in after {
             guard let old = before.first(where: { $0.id == new.id }), old != new else { continue }
