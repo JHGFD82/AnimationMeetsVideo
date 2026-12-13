@@ -139,16 +139,16 @@ struct DecodedSoundCopiesTests {
             .filter { !$0.lastPathComponent.hasPrefix("silence-") }
     }
 
-    /// Sped up from a compressed file, a clip plays from the copy; slowed,
-    /// at its own speed, or from linear PCM, from its file.
+    /// From a compressed file, an export reads a clip's sound from the
+    /// copy at any speed; from linear PCM, from its file.
     @Test(arguments: [
         ("sped up, from AAC", 400.0, true, true),
         ("sped up changing pitch, from AAC", -400.0, true, true),
-        ("slowed, from AAC", 50.0, true, false),
-        ("at its own speed, from AAC", 100.0, true, false),
+        ("slowed, from AAC", 50.0, true, true),
+        ("at its own speed, from AAC", 100.0, true, true),
         ("sped up, from linear PCM", 400.0, false, false),
     ])
-    func onlySpedUpCompressedSoundPlaysFromACopy(_ name: String, speed: Double, compressed: Bool, copied: Bool) async throws {
+    func compressedSoundPlaysFromACopy(_ name: String, speed: Double, compressed: Bool, copied: Bool) async throws {
         let directory = try Self.directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = compressed
@@ -165,6 +165,27 @@ struct DecodedSoundCopiesTests {
         #expect(!sources.isEmpty)
         let copy = StereoProxies.folder.appending(path: try #require(DecodedSoundCopies.cacheName(for: url))).standardizedFileURL
         #expect(sources.allSatisfy { $0 == (copied ? copy : url.standardizedFileURL) }, "\(sources)")
+    }
+
+    /// The viewer doesn't wait for the copy of sound at its own speed: it
+    /// reads the file, has the copy made, and its next build plays from it.
+    @Test func theViewerReadsTheFileUntilItsCopyIsMade() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = try Self.tone(seconds: 4, in: directory)
+        defer { Self.removeCopy(of: url) }
+        let sound = ExportReachTests.Sound(tone: 4, to: 1, speed: 100)
+        var project = try await ExportReachTests.project(ExportReachTests.Case(name: "viewer", sounds: [sound], heard: []), in: directory)
+        let index = try #require(project.clips.firstIndex { $0.name == "Sound 0" })
+        project.clips[index].url = url
+        let copy = StereoProxies.folder.appending(path: try #require(DecodedSoundCopies.cacheName(for: url))).standardizedFileURL
+
+        let first = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID, forPreview: true)
+        #expect(Self.sources(of: first).allSatisfy { $0 == url.standardizedFileURL })
+        try await waitUntil("the copy to be made", limit: .seconds(30)) { FileManager.default.fileExists(atPath: copy.path) }
+        let next = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID, forPreview: true)
+        let sources = Self.sources(of: next)
+        #expect(!sources.isEmpty && sources.allSatisfy { $0 == copy }, "\(sources)")
     }
 
     /// Without its copy, an export of sped-up compressed sound would stall:
