@@ -171,6 +171,28 @@ enum ClipsTabFixtures {
         #expect(none.clips.map(\.id) == [other.id, loose.id])
     }
 
+    /// A video picked whole stays picked as its scenes are collapsed under
+    /// its name, which shows it picked; a part of one, hidden, is let go.
+    @Test func aWholeVideoStaysPickedWhenCollapsed() {
+        let whole = F.clip("Whole", seconds: 20)
+        let part = F.clip("Part", seconds: 20)
+        let snapshot = F.snapshot([whole, part], found: [
+            whole.id: F.coverage(cuts: [0, 10], end: 20), part.id: F.coverage(cuts: [0, 10], end: 20),
+        ])
+        let wholeScenes = snapshot.listed[whole.id]?.map(\.id) ?? []
+        let partScenes = snapshot.listed[part.id]?.map(\.id) ?? []
+        #expect(wholeScenes.count == 2)
+        var picked = BrowserSelection<BrowserItemID>()
+        picked.clickAll(wholeScenes, adding: false, extending: false, in: snapshot.order)
+        picked.commandClick(partScenes[0])
+        #expect(ClipsTabModel.isWhollyPicked(whole.id, snapshot: snapshot, picked: picked))
+        #expect(!ClipsTabModel.isWhollyPicked(part.id, snapshot: snapshot, picked: picked))
+
+        picked.keep(only: ClipsTabModel.keptWhenCollapsing(snapshot, collapsed: [whole.id, part.id], picked: picked))
+        #expect(picked.items == Set(wholeScenes))
+        #expect(ClipsTabModel.isWhollyPicked(whole.id, snapshot: snapshot, picked: picked))
+    }
+
     /// In filmstrips a rule parts each clip from the one before, but never
     /// a video's name from its first scene, nor tops the list.
     @Test func filmstripRulesPartClipsButNotAHeadingFromItsScenes() {

@@ -334,8 +334,8 @@ struct ClipsTab: View {
         // active panel (see `EditCommands`).
         .focusedSceneValueUnlessDrafting(\.browserEditActions, EditMenuActions(
             delete: { if !removeSelection(snapshot) { refuseRemovingScenes() } },
-            // What is shown: a collapsed video's scenes stay out.
-            selectAll: { interaction.picked.selectAll(in: ClipsTabModel.shownOrder(snapshot, collapsed: collapsed)) },
+            // Every clip listed: a collapsed video whole, under its name.
+            selectAll: { interaction.picked.selectAll(in: snapshot.order) },
             state: [AnyHashable(picked.revision), AnyHashable(memos.filtered.revision), AnyHashable(collapsed)]
         ))
         // Leaving the browser gives the viewer back to the timeline; so does
@@ -371,9 +371,10 @@ struct ClipsTab: View {
             interaction.picked.remember(viewMemory?.browser.clipRanges ?? [:])
             ClipsTabModel.keepRanges(&interaction.picked, snapshot: snapshot)
         }
-        // Scenes hidden can't stay picked, where nothing shows them.
+        // Scenes hidden can't stay picked, where nothing shows them,
+        // unless the whole video is, which its name shows.
         .onChange(of: collapsed) { _, collapsed in
-            interaction.picked.keep(only: ClipsTabModel.shownOrder(drawnSnapshot, collapsed: collapsed))
+            interaction.picked.keep(only: ClipsTabModel.keptWhenCollapsing(drawnSnapshot, collapsed: collapsed, picked: interaction.picked))
             viewMemory?.updateBrowser { $0.collapsedClips = collapsed }
         }
         // Only what the person picks: a scene renamed by an edit dropping
@@ -569,7 +570,10 @@ struct ClipsTab: View {
                 .padding(.top, group.level == .series ? Design.Space.group : Design.Space.step)
                 .padding(.bottom, Design.Space.tight)
         case .heading(let clip, let count):
-            heading(clip, sceneCount: count, shown: snapshot.listed[clip.id]?.count ?? count)
+            heading(
+                clip, sceneCount: count, shown: snapshot.listed[clip.id]?.count ?? count,
+                isSelected: ClipsTabModel.isWhollyPicked(clip.id, snapshot: snapshot, picked: picked)
+            )
                 .padding(.top, Design.Space.group)
         case .title(let entry, let isUsed):
             title(entry, isUsed: isUsed, picked: picked, snapshot: snapshot)
@@ -597,8 +601,11 @@ struct ClipsTab: View {
     }
 
     /// A video's name over its scenes: not a clip itself, but where the
-    /// video's own menu is.
-    private func heading(_ clip: MediaClip, sceneCount: Int, shown: Int) -> some View {
+    /// video's own menu is. A click on it picks the whole file, every
+    /// scene listed, shown or collapsed: with Command beside what is
+    /// picked, with Shift the run to it. Its name is in the selection's
+    /// color while the whole file is picked.
+    private func heading(_ clip: MediaClip, sceneCount: Int, shown: Int, isSelected: Bool) -> some View {
         let isOpen = !collapsed.contains(clip.id)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
@@ -607,10 +614,10 @@ struct ClipsTab: View {
                     help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)"
                 ) { toggleScenes(of: clip.id) }
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                // Not a clip, so never selected: renamed from its menu.
+                // Renamed from its menu, so a click on it only picks.
                 assetName(clip, isSelected: nil)
                     .font(Design.Typeface.label.weight(.semibold))
-                    .foregroundStyle(Design.textPrimary)
+                    .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
                 MediaInfoLabel(info: clip.info)
                 FileInfoButton(
                     clip: clip,
@@ -631,6 +638,7 @@ struct ClipsTab: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .onTapGesture { pickWhole(clip.id) }
         .contextMenu {
             Button("Add Whole Clip to Timeline") {
                 addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
@@ -641,8 +649,9 @@ struct ClipsTab: View {
             assetMenu(clip)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
         .accessibilityValue(isOpen ? "scenes shown" : "scenes hidden")
+        .accessibilityAction(named: "Select Whole File") { pickWhole(clip.id) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
             addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
@@ -698,6 +707,20 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Edit Info") {
             if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
         }
+    }
+
+    /// A click on a video's name: picks every scene of it listed, as
+    /// `BrowserSelection.clickAll` takes the keys held.
+    private func pickWhole(_ assetID: UUID) {
+        clipPress.claim()
+        focused = true
+        let snapshot = drawnSnapshot
+        // Heard after the button comes up, so the press's own keys.
+        let flags = ClickKeys.current
+        interaction.picked.clickAll(
+            snapshot.listed[assetID]?.map(\.id) ?? [],
+            adding: flags.contains(.command), extending: flags.contains(.shift), in: snapshot.order
+        )
     }
 
     private func toggleScenes(of assetID: UUID) {

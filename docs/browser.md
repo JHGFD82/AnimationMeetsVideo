@@ -52,8 +52,14 @@ before it moved) opens on Clips.
   [scene-cuts.md](scene-cuts.md)) under it, in source order. A
   **disclosure triangle** beside the video's name (or Hide Scenes and
   Show Scenes in its menu, and for VoiceOver) hides its scenes, leaving
-  the heading; hidden scenes drop out of the selection, the arrow keys
-  and Select All pass over them, and Show in Clips Browser opens the
+  the heading. A click on the video's name selects the whole file,
+  every scene of it listed, open or hidden (Command-click adds it to
+  what is selected or takes it out, Shift-click extends the run to it),
+  and the name turns the selection's color while the whole file is
+  selected; VoiceOver has a Select Whole File action. Hiding a video's
+  scenes keeps them selected when all of them were, and drops a part of
+  them, which nothing would show; the arrow keys pass over hidden
+  scenes, Select All takes them in, and Show in Clips Browser opens the
   video again. Which videos are closed is remembered with the window's
   view state, as the Timelines tab's triangles are. Finding
   scenes again shows the whole clip until they are found. Audio files are

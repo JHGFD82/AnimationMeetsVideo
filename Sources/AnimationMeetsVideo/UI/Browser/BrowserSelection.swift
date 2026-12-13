@@ -81,6 +81,27 @@ struct BrowserSelection<ID: Hashable>: Equatable {
         items = Set(order[min(from, to)...max(from, to)])
     }
 
+    /// A click on what stands for several items at once (a video's name,
+    /// for its scenes), `ids` in browser order: Command adds them all, or
+    /// takes them all out when all were in; Shift selects the run from the
+    /// anchor to the far end of them; a plain click selects them alone.
+    /// Whole, either way.
+    mutating func clickAll(_ ids: [ID], adding: Bool, extending: Bool, in order: [ID]) {
+        guard let first = ids.first, let last = ids.last else { return }
+        revision += 1
+        leaveRange()
+        if adding {
+            if ids.allSatisfy(items.contains) { items.subtract(ids) } else { items.formUnion(ids) }
+            anchor = first
+        } else if extending, let anchor, let from = order.firstIndex(of: anchor),
+                  let low = order.firstIndex(of: first), let high = order.firstIndex(of: last) {
+            items = Set(order[min(from, low)...max(from, high)])
+        } else {
+            items = Set(ids)
+            anchor = first
+        }
+    }
+
     /// A press on `id` that is dragging media before it was let go, as a
     /// quick click can when the pointer is already on its way to the next
     /// item. One not selected joins the selection as the click would have

@@ -427,6 +427,25 @@ enum ClipsTabModel {
         collapsed.contains(item.assetID) && snapshot.coverage[item.assetID] != nil
     }
 
+    /// What stays picked as `collapsed` changes: what is shown, and the
+    /// scenes hidden under a heading only when every one of that video's
+    /// listed scenes is picked, so a whole file stays picked under its
+    /// name while a part of one, which nothing would show, is let go.
+    static func keptWhenCollapsing(
+        _ snapshot: Snapshot, collapsed: Set<UUID>, picked: BrowserSelection<BrowserItemID>
+    ) -> [BrowserItemID] {
+        snapshot.order.filter { item in
+            !isHidden(item, snapshot: snapshot, collapsed: collapsed) || isWhollyPicked(item.assetID, snapshot: snapshot, picked: picked)
+        }
+    }
+
+    /// Whether every clip listed of `assetID` is picked whole: what shows
+    /// a video's name as selected, collapsed or not.
+    static func isWhollyPicked(_ assetID: UUID, snapshot: Snapshot, picked: BrowserSelection<BrowserItemID>) -> Bool {
+        guard picked.range == nil, let listed = snapshot.listed[assetID], !listed.isEmpty else { return false }
+        return listed.allSatisfy { picked.contains($0.id) }
+    }
+
     // MARK: - Picks
 
     /// The assets the selection takes in whole, in browser order: each one

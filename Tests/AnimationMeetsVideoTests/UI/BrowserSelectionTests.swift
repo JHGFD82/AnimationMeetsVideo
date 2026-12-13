@@ -21,6 +21,30 @@ import Testing
         #expect(selection.items == ["d"])
     }
 
+    /// A video's name stands for all its scenes: a plain click picks them
+    /// alone, Command adds them or takes them all out, and Shift runs from
+    /// the last click to their far end, so several collapsed files can be
+    /// picked at once.
+    @Test func clickingAllOfSeveralItemsPicksThemAsOne() {
+        var selection = BrowserSelection<String>()
+        selection.click("a")
+        selection.clickAll(["c", "d"], adding: false, extending: false, in: order)
+        #expect(selection.items == ["c", "d"])
+        #expect(selection.anchor == "c")
+        selection.clickAll(["a", "b"], adding: true, extending: false, in: order)
+        #expect(selection.items == ["a", "b", "c", "d"])
+        selection.clickAll(["c", "d"], adding: true, extending: false, in: order)
+        #expect(selection.items == ["a", "b"])
+        // From "c", the anchor the last Command-click left, to the far
+        // end of "d" and "e".
+        selection.clickAll(["d", "e"], adding: false, extending: true, in: order)
+        #expect(selection.items == ["c", "d", "e"])
+        // Back toward the start, from an anchor after them.
+        selection.click("e")
+        selection.clickAll(["b", "c"], adding: false, extending: true, in: order)
+        #expect(selection.items == ["b", "c", "d", "e"])
+    }
+
     @Test func joiningForADragKeepsTheSelectionWithCommandOrShift() {
         var adding = BrowserSelection<String>()
         adding.click("b")
