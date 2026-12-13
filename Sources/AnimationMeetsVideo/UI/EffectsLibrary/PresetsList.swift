@@ -26,7 +26,25 @@ final class PresetsModel {
     }
 
     func reload() {
+        reading?.cancel()
         library = PresetStore.load(from: folder)
+    }
+
+    /// The read under way of `reloadInBackground`.
+    private var reading: Task<Void, Never>?
+
+    /// Reads the folder again off the main thread, for the app coming
+    /// forward: read there, parsing every preset held up the first
+    /// moments after switching back to the app (a scroll begun then
+    /// stuttered). What is listed meanwhile stays.
+    func reloadInBackground() {
+        reading?.cancel()
+        let folder = folder
+        reading = Task {
+            let read = await Task.detached(priority: .utility) { PresetStore.load(from: folder) }.value
+            guard !Task.isCancelled else { return }
+            library = read
+        }
     }
 
     /// Gives `preset` the name typed, trimmed; an empty or unchanged one

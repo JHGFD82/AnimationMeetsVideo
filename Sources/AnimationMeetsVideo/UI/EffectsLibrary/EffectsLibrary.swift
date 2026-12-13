@@ -68,7 +68,7 @@ struct EffectsLibrary: View {
         }
         .messageAlert("Preset Problem", message: $problem)
         .onReceive(NotificationCenter.default.publisher(for: .presetsChanged)) { _ in presets.reload() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in presets.reload() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in presets.reloadInBackground() }
     }
 
     private func beginRenaming(_ preset: EffectPreset) {
