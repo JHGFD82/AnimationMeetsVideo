@@ -12,8 +12,8 @@ import Testing
 /// is read back: every white frame must be the numbered frame meant, on the
 /// timeline frame meant, and every click within half a frame of its white
 /// frame (the plan's bound), and within 2 ms (sound keeps its timing to the
-/// sample; a frame of 60 fps is 16.7 ms). Read back with AVFoundation; an
-/// independent prober (ffprobe) isn't on the reviewing Mac.
+/// sample; a frame of 60 fps is 16.7 ms). Read back with AVFoundation;
+/// ffprobe, an independent prober, reads exports in `ExportOutputTests`.
 ///
 /// `REVIEW_SYNC_LONG=1` also places the pair just before ten minutes on a
 /// 24 fps timeline, for drift; it exports ten minutes, so it is slow.

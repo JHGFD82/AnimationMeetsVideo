@@ -667,7 +667,12 @@ after that works on the copy.
   [ProRes clip copies](#prores-clip-copies-implemented)): footage
   deeper than 8 bits or HDR is copied as 422 HQ, and footage with
   transparency as 4444. Background rendering waits while an
-  export runs.
+  export runs. A ProRes 4444 export is written opaque, as the viewer
+  shows the timeline: what nothing covers is black (or the timeline's
+  background), and transparency is blended onto it, so its alpha
+  channel is full throughout. Its 4444 is for color detail, not for
+  carrying transparency to another app (`ExportOutputTests`;
+  code-review-notes.md, F178).
 - **Indicators.** A thin strip along the bottom of the ruler shows each
   piece as needing a render (orange), rendering (filling in green),
   rendered (green) or failed (red); stretches that need no render show nothing. Each clip
