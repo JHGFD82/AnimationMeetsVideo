@@ -63,6 +63,7 @@ extension ProjectStore {
             clip.skipsSceneDetection = asset.skipsSceneDetection ?? false
             clip.keywords = []
             for keyword in asset.keywords ?? [] { keyword.apply(to: &clip) }
+            clip.info = asset.info?.info ?? MediaInfo()
             clip.acceptedStamp = asset.fileStamp ?? FileStamp(url: url)
             importedClips[asset.id] = clip
             orderedIDs.append(asset.id)

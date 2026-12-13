@@ -641,6 +641,61 @@ struct UISnapshots {
         )
     }
 
+    /// The Clips tab sorted by Episode: a song set as S1 E1, a video
+    /// split in scenes as S1 E2 (its info by the heading's name), a song
+    /// numbered #3 only, and one with nothing set last, each name with its
+    /// info button; and under it the info editor for the video.
+    @Test func clipsTabFileInfo() async throws {
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-info-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await writeMovie(to: movie, segments: [(90, 24), (200, 24)])
+        var footage = MediaClip(
+            name: "The Long Night.mov", kind: .video, url: movie, duration: CMTime(value: 2, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        footage.info = MediaInfo(season: 1, episode: 2)
+        var scores = [UInt8](repeating: 2, count: 48)
+        scores[0] = 0
+        scores[24] = 200
+        let track = ChangeScoreTrack(timescale: 24, times: (0..<48).map(Int64.init), scores: scores)
+        var pilot = try SnapshotSupport.clickSong(named: "clips-tab-info-pilot", seconds: 3)
+        pilot.name = "Pilot"
+        pilot.info = MediaInfo(season: 1, episode: 1)
+        var film = try SnapshotSupport.clickSong(named: "clips-tab-info-film", seconds: 3)
+        film.name = "Part Three"
+        film.info = MediaInfo(order: 3)
+        var extra = try SnapshotSupport.clickSong(named: "clips-tab-info-extra", seconds: 3)
+        extra.name = "Behind the Scenes"
+        var project = EditingProject.empty
+        for clip in [extra, footage, film, pilot] { project.addMedia(clip) }
+        let access = ProjectAccess()
+        access.value = project
+        let analysis = AssetAnalysis()
+        let stamp = try #require(FileStamp(url: movie))
+        analysis.reset(tracks: [footage.id: track], sources: AnalysisSources(scores: [footage.id: stamp]))
+
+        let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-info"))
+        defaults.set(ThumbnailInterval.oneSecond.rawValue, forKey: Preferences.thumbnailInterval)
+        defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
+        defaults.set(BrowserSort.episode.rawValue, forKey: Preferences.browserSort)
+        let size = CGSize(width: 300, height: 760)
+        try await SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 16) {
+                ClipsTab(
+                    access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: analysis,
+                    replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
+                )
+                .frame(height: 440)
+                MediaInfoEditor(name: footage.name, info: footage.info, onCommit: { _, _ in })
+            }
+            .defaultAppStorage(defaults)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "clips-tab-file-info", size: size, settle: .seconds(2)
+        )
+    }
+
     /// The filter bar with two keywords picked, over the keyword list
     /// (with a keyword on no clip, and the clips with none), over the
     /// keyword editor for two clips, one keyword on both, one on one.

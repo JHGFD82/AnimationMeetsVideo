@@ -26,11 +26,17 @@ final class ClipRowActions {
         case editKeywords
         case setRenaming(Bool)
         case commitName(String)
+        /// Opens the file's info editor (`MediaInfoEditor`).
+        case editInfo
+        case setEditingInfo(Bool)
+        case commitInfo(name: String, info: MediaInfo)
     }
 
     var perform: (Action, BrowserEntry) -> Void = { _, _ in }
     /// Whether the asset's name is being edited.
     var isRenaming: (UUID) -> Bool = { _ in false }
+    /// Whether the asset's info editor is open.
+    var isEditingInfo: (UUID) -> Bool = { _ in false }
     var pressBegan: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> Bool = { _, _, _, _ in false }
     var pressed: (FilmstripPress, BrowserEntry, FilmstripLayout) -> Void = { _, _, _ in }
     var dragText: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> (text: String, image: NSImage)? = { _, _, _, _ in nil }
@@ -54,6 +60,7 @@ struct ClipTitleRow: View, Equatable {
     /// asset's name renames it, as in the Finder.
     let nameIsSelected: Bool
     let isRenaming: Bool
+    let isEditingInfo: Bool
     let analysis: AssetAnalysis
     let replacement: MediaReplacementController
     let actions: ClipRowActions
@@ -62,6 +69,7 @@ struct ClipTitleRow: View, Equatable {
         MainActor.assumeIsolated {
             lhs.entry == rhs.entry && lhs.isSelected == rhs.isSelected
                 && lhs.nameIsSelected == rhs.nameIsSelected && lhs.isRenaming == rhs.isRenaming
+                && lhs.isEditingInfo == rhs.isEditingInfo
                 && lhs.analysis === rhs.analysis && lhs.replacement === rhs.replacement && lhs.actions === rhs.actions
         }
     }
@@ -81,9 +89,13 @@ struct ClipTitleRow: View, Equatable {
             VStack(alignment: .leading, spacing: 2) {
                 // A whole asset's name renames it, as in the Finder: a
                 // click on it once it is selected.
-                assetName
-                    .font(Design.Typeface.label)
-                    .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
+                HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
+                    assetName
+                        .font(Design.Typeface.label)
+                        .foregroundStyle(isSelected ? Design.accent : Design.textPrimary)
+                    MediaInfoLabel(info: entry.clip.info)
+                    infoButton
+                }
                 let keywords = entry.keywordNames
                 if !keywords.isEmpty {
                     KeywordNames(names: keywords)
@@ -97,6 +109,22 @@ struct ClipTitleRow: View, Equatable {
         // On the press, with the keys held, as a strip takes it: a tap
         // gesture lost Command and Shift, and quick clicks.
         .onMouseDown { _ in actions.perform(.mouseDown, entry) }
+    }
+
+    /// Opens the file's name and info for editing, as Edit Info in its
+    /// menu does.
+    private var infoButton: some View {
+        let clipID = entry.clip.id
+        return FileInfoButton(
+            clip: entry.clip,
+            isPresented: Binding(
+                get: { [actions] in actions.isEditingInfo(clipID) },
+                set: { [actions, entry] open in actions.perform(.setEditingInfo(open), entry) }
+            ),
+            onCommit: { [actions, entry] name, info in actions.perform(.commitInfo(name: name, info: info), entry) }
+        )
+        .fixedSize()
+        .layoutPriority(1)
     }
 
     /// The asset's name, edited in place while it is being renamed.

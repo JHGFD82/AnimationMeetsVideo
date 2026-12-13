@@ -101,6 +101,8 @@ struct ClipsTab: View {
     @State private var clipPress = PressClaim()
     /// The asset whose name is being edited, in its title or heading.
     @State private var renamingAsset: UUID?
+    /// The asset whose info editor is open, beside its name.
+    @State private var infoAsset: UUID?
     /// Videos whose scenes are hidden under their heading's triangle,
     /// remembered with the window's view state.
     @State private var collapsed: Set<UUID> = []
@@ -405,6 +407,7 @@ struct ClipsTab: View {
     private func pointRowActions() {
         rowActions.perform = { action, entry in perform(action, on: entry) }
         rowActions.isRenaming = { renamingAsset == $0 }
+        rowActions.isEditingInfo = { infoAsset == $0 }
         rowActions.pressBegan = { entry, layout, point, flags in
             clipPress.claim()
             focused = true
@@ -460,6 +463,12 @@ struct ClipsTab: View {
             renamingAsset = editing ? entry.clip.id : nil
         case .commitName(let name):
             project.renameMedia(entry.clip.id, to: name)
+        case .editInfo:
+            editInfo(of: entry.clip.id)
+        case .setEditingInfo(let open):
+            infoAsset = open ? entry.clip.id : nil
+        case .commitInfo(let name, let info):
+            project.setNameAndInfo(ofAsset: entry.clip.id, name: name, info: info)
         }
     }
 
@@ -475,6 +484,7 @@ struct ClipsTab: View {
         return ClipTitleRow(
             entry: entry, isSelected: isSelected, nameIsSelected: isSelected && picked.range == nil,
             isRenaming: entry.sceneNumber == nil && renamingAsset == entry.clip.id,
+            isEditingInfo: entry.sceneNumber == nil && infoAsset == entry.clip.id,
             analysis: analysis, replacement: replacement, actions: actions
         )
         .equatable()
@@ -490,13 +500,16 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Set Range Start") { actions.perform(.setRangeStart, entry) }
         .accessibilityAction(named: "Set Range End") { actions.perform(.setRangeEnd, entry) }
         .accessibilityAction(named: "Rename") { actions.perform(.rename, entry) }
+        .accessibilityAction(named: "Edit Info") { actions.perform(.editInfo, entry) }
         .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
         .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
         .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
     }
 
     private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, picked: BrowserSelection<BrowserItemID>) -> String {
-        var parts = [entry.sceneNumber.map { "Scene \($0) of \(entry.clip.name)" } ?? entry.clip.name, ClipsTabModel.durationText(entry)]
+        var parts = [entry.sceneNumber.map { "Scene \($0) of \(entry.clip.name)" } ?? entry.clip.name]
+        if entry.sceneNumber == nil, let info = entry.clip.info.spokenLabel { parts.append(info) }
+        parts.append(ClipsTabModel.durationText(entry))
         if isUsed { parts.append("used in a timeline") }
         let keywords = entry.keywordNames
         if !keywords.isEmpty { parts.append("keywords \(keywords.joined(separator: ", "))") }
@@ -566,6 +579,13 @@ struct ClipsTab: View {
                 assetName(clip, isSelected: nil)
                     .font(Design.Typeface.label.weight(.semibold))
                     .foregroundStyle(Design.textPrimary)
+                MediaInfoLabel(info: clip.info)
+                FileInfoButton(
+                    clip: clip,
+                    isPresented: Binding(get: { infoAsset == clip.id }, set: { infoAsset = $0 ? clip.id : nil }),
+                    onCommit: { name, info in project.setNameAndInfo(ofAsset: clip.id, name: name, info: info) }
+                )
+                .fixedSize()
                 Text(shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes")
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)
@@ -595,6 +615,7 @@ struct ClipsTab: View {
             addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
         }
         .accessibilityAction(named: "Rename") { renamingAsset = clip.id }
+        .accessibilityAction(named: "Edit Info") { editInfo(of: clip.id) }
         .accessibilityAction(named: "Remove from Project") { if !removeFromProject([clip.id]) { refuseRemovingScenes() } }
         .accessibilityAction(named: "Find All") { findAll(findQuery(for: clip)) }
         .accessibilityAction(named: "Edit Keywords") { editKeywords([wholePiece(of: clip)]) }
@@ -795,6 +816,7 @@ struct ClipsTab: View {
     @ViewBuilder
     private func assetMenu(_ clip: MediaClip) -> some View {
         Button("Rename") { renamingAsset = clip.id }
+        Button("Edit Info…") { editInfo(of: clip.id) }
         if clip.kind == .video {
             Divider()
             Button("Split Scenes…") {
@@ -982,6 +1004,12 @@ struct ClipsTab: View {
             return "Scene \(number) of \(clip.name)"
         }
         return "part of \(clip.name)"
+    }
+
+    /// Opens the info editor beside the asset's name, once the menu it
+    /// may have been chosen from has gone.
+    private func editInfo(of assetID: UUID) {
+        DispatchQueue.main.async { infoAsset = assetID }
     }
 
     private func wholePiece(of clip: MediaClip) -> MediaPiece {

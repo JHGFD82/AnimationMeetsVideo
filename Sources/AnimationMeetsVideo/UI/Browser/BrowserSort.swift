@@ -14,6 +14,9 @@ enum BrowserSort: String, CaseIterable, Identifiable {
     /// Clips with keywords first, by their first keyword, then by name;
     /// those with none after, by name.
     case keywords
+    /// By season, episode and place in the order (`MediaInfo`), then by
+    /// name; clips with none of them set after, by name.
+    case episode
 
     var id: Self { self }
 
@@ -24,6 +27,7 @@ enum BrowserSort: String, CaseIterable, Identifiable {
         case .duration: "Duration"
         case .kind: "Kind"
         case .keywords: "Keywords"
+        case .episode: "Episode"
         }
     }
 
@@ -59,6 +63,7 @@ enum BrowserSort: String, CaseIterable, Identifiable {
             case .duration: a.duration == b.duration ? nil : a.duration > b.duration
             case .kind: rank(a.kind) == rank(b.kind) ? byName(a, b) : rank(a.kind) < rank(b.kind)
             case .keywords: byKeyword(a, b) ?? byName(a, b)
+            case .episode: MediaInfo.precedes(a.info, b.info) ?? byName(a, b)
             }
             return decided ?? ((added[a.id] ?? 0) < (added[b.id] ?? 0))
         }

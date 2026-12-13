@@ -46,6 +46,9 @@ struct MediaClip: Identifiable, Equatable {
     /// The person's keywords, by name, each on all of the asset or on
     /// stretches of its original time (`ClipKeywords.swift`).
     var keywords: [ClipKeyword] = []
+    /// Its season, episode and place in an order, which the person sets
+    /// (`MediaInfo.swift`). Kept when the file is replaced.
+    var info = MediaInfo()
 
     /// Takes `other`'s file and what replacing it set (`replaceMedia`),
     /// keeping this asset's name and everything made from it.

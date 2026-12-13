@@ -64,6 +64,17 @@ import Testing
         #expect(name(project) { $0.removeKeywordFromAllClips("beach") } == "Edit Keywords of Interview")
     }
 
+    @Test func namesEditingInfo() {
+        var project = EditingProject.empty
+        let a = Self.media()
+        project.clips = [a]
+        let name = name(project) { $0.setNameAndInfo(ofAsset: a.id, name: "Pilot", info: MediaInfo(season: 1, episode: 1)) }
+        #expect(name == "Edit Info of Interview")
+        // Closing the editor with nothing changed leaves no step.
+        let none = step(project) { $0.setNameAndInfo(ofAsset: a.id, name: "Interview", info: MediaInfo()) }
+        #expect(none == nil)
+    }
+
     @Test func nothingChangedHasNoStep() {
         let project = EditingProject.empty
         #expect(ProjectChange.step(from: project, to: project) == nil)

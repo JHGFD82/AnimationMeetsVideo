@@ -43,7 +43,9 @@ before it moved) opens on Clips.
   are being found (shortened to "Detecting", then the bar alone, when a
   single small thumbnail has no room). Once they are found the clip is
   **replaced by its scenes**: the video's name becomes a heading with its
-  scene count and its own menu (Add Whole Clip to Timeline, Rename, Split
+  scene count, its info button (ⓘ, renaming it and setting its season,
+  episode or order, see [file-info.md](file-info.md)) and its own menu
+  (Add Whole Clip to Timeline, Rename, Edit Info…, Split
   Scenes, Cut Sensitivity, Find Scenes Again, Don't Detect Scenes,
   replacing the file), and **each scene
   is a clip** of its own (a "virtual clip", as in
@@ -168,8 +170,10 @@ No rule tops a list; the well's shading does.
 (`BrowserSort`, remembered between launches): **Date Added** (as imported,
 the default), **Name** (as the Finder sorts, so "Shot 2" before "Shot 10"),
 **Duration** (the longest first), **Kind** (video, then stills, then
-sound, each by name) or **Keywords** (clips with keywords first, by their
-first keyword; see [keywords.md](keywords.md)). A video's scenes stay in
+sound, each by name), **Keywords** (clips with keywords first, by their
+first keyword; see [keywords.md](keywords.md)) or **Episode** (by season,
+episode and order, those with none last; see [file-info.md](file-info.md)).
+A video's scenes stay in
 source order under it. Over the list, a filter bar searches names and
 keywords and shows only clips with the keywords picked
 ([keywords.md](keywords.md#filtering)).

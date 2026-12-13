@@ -25,6 +25,21 @@ import Testing
         #expect(names(.kind) == ["Shot 2", "Shot 10", "Poster", "Song"])
     }
 
+    @Test func episodeOrder() {
+        var s2e1 = clip("Finale", .video, seconds: 5)
+        s2e1.info = MediaInfo(season: 2, episode: 1)
+        var s1e10 = clip("Ten", .video, seconds: 5)
+        s1e10.info = MediaInfo(season: 1, episode: 10)
+        var s1e2 = clip("Two", .video, seconds: 5)
+        s1e2.info = MediaInfo(season: 1, episode: 2)
+        var film = clip("Sequel", .video, seconds: 5)
+        film.info = MediaInfo(order: 2)
+        let extra = clip("B-roll", .video, seconds: 5)
+        let names = BrowserSort.episode.ordered([extra, s2e1, film, s1e10, s1e2]).map(\.name)
+        // Numbered first, missing numbers after; none at all last, by name.
+        #expect(names == ["Two", "Ten", "Finale", "Sequel", "B-roll"])
+    }
+
     @Test func timelinesSortByNameUnderMainFirst() {
         var project = EditingProject.empty
         let size = CGSize(width: 1920, height: 1080)

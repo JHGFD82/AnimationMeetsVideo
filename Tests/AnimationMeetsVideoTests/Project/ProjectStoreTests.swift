@@ -1571,6 +1571,24 @@ private struct Sandbox {
     }
 }
 
+@Suite struct MediaInfoPersistenceTests {
+    @Test func infoSurvivesSaveAndLoadAndIsOmittedWhenUnset() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, assetID) = sandbox.makeProject()
+
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(!(try String(contentsOf: sandbox.projectJSON, encoding: .utf8)).contains("\"info\""))
+
+        project.setNameAndInfo(ofAsset: assetID, name: "Pilot", info: MediaInfo(season: 1, episode: 3, order: 7))
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        let clip = loaded.project.mediaClip(id: assetID)
+        #expect(clip?.name == "Pilot")
+        #expect(clip?.info == MediaInfo(season: 1, episode: 3, order: 7))
+    }
+}
+
 @Suite struct KeywordPersistenceTests {
     @Test func keywordsSurviveSaveAndLoadAndAreOmittedWithNone() async throws {
         let sandbox = try Sandbox()

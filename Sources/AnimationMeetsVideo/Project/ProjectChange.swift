@@ -499,6 +499,8 @@ private struct Describer {
         for new in after {
             guard let old = before.first(where: { $0.id == new.id }), old != new else { continue }
             let label = fileLabel(old)
+            // The info editor renames too, in the same step.
+            if old.info != new.info { return Found(name: "Edit Info of \(label)", what: "media-info", ids: [new.id]) }
             if old.name != new.name {
                 return Found(name: "Rename \(label) to \(quoted(new.name))", what: "rename-media", ids: [new.id])
             }

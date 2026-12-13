@@ -1523,6 +1523,26 @@ struct ProjectFile: Codable {
         }
     }
 
+    /// A `MediaInfo`, each number absent while unset.
+    struct InfoEntry: Codable, Equatable {
+        var season: Int?
+        var episode: Int?
+        var order: Int?
+
+        init(_ info: MediaInfo) {
+            season = info.season
+            episode = info.episode
+            order = info.order
+        }
+
+        /// Negative numbers, which the editor can't make, are left out
+        /// rather than refusing the file.
+        var info: MediaInfo {
+            func valid(_ number: Int?) -> Int? { number.flatMap { $0 >= 0 ? $0 : nil } }
+            return MediaInfo(season: valid(season), episode: valid(episode), order: valid(order))
+        }
+    }
+
     struct AssetEntry: Codable {
         var id: UUID
         var name: String
@@ -1547,6 +1567,9 @@ struct ProjectFile: Codable {
         var skipsSceneDetection: Bool?
         /// The person's keywords, in name order; absent while it has none.
         var keywords: [KeywordEntry]?
+        /// Its season, episode and place in an order; absent while none
+        /// is set.
+        var info: InfoEntry?
         /// What the file was when last saved (a `MediaKind` name, its
         /// length, rate, codec, `ProjectColorSpace` name and whether it
         /// has sound), so an asset whose file can't be opened stays in the
@@ -1858,6 +1881,7 @@ extension ProjectFile {
                 .required("name", .string),
                 .optional("ranges", .array(.object(object([.required("start", .time), .required("end", .time)])))),
             ])))),
+            .optional("info", .object(object([.optional("season", .integer), .optional("episode", .integer), .optional("order", .integer)]))),
             .optional("kind", .choice(MediaKind.allCases.map(\.rawValue), noun: "media kind")), .optional("duration", .time),
             .optional("frameRate", .number), .optional("codec", .string),
             .optional("colorSpace", .choice(ProjectColorSpace.allCases.map(\.rawValue), noun: "color space")),
