@@ -174,8 +174,10 @@ the default), **Name** (as the Finder sorts, so "Shot 2" before "Shot 10"),
 **Duration** (the longest first), **Kind** (video, then stills, then
 sound, each by name), **Keywords** (clips with keywords first, by their
 first keyword; see [keywords.md](keywords.md)) or **Series** (by series, then
-season, episode and order, under a heading for each series and season,
-those with none last; see [file-info.md](file-info.md)).
+season, episode and order, those with none last by name; see
+[file-info.md](file-info.md)). Whatever the order, once any file is in
+a series the files of each series are gathered at the top under its
+name, set in, the rest after them in the order chosen.
 A video's scenes stay in
 source order under it. Over the list, a filter bar searches names and
 keywords and shows only clips with the keywords picked

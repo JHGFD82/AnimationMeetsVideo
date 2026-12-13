@@ -93,11 +93,18 @@ then as imported. Like every order, it leaves a video's scenes in source
 order under it. Series names match whatever their case and accents, so
 "the office" and "The Office" are one series.
 
-Sorted so, once any file is in a series, the list puts a heading over
-each series (its name, then how many files) and, under it, over each of
-its seasons ("S01"); files in no series come last under **Not in a
-Series**, without season headings (`ClipsTabModel.seriesGroups`). With no
-file in a series there are no headings. A rule runs over each series'
+Whatever the order chosen, once any file is in a series, the list
+gathers each series' files together at the top
+(`ClipsTabModel.groupedBySeries`): the series by name, each one's files
+in season, episode and order, ties in the order chosen. It puts a
+heading over each series (its name, then how many files) and, under it,
+over each of its seasons ("S01"); files in no series come last under
+**Not in a Series**, in the order chosen, without season headings
+(`ClipsTabModel.seriesGroups`). Everything under a series' heading, its
+seasons' headings and files, is set in from it, so the series reads as
+the top of the hierarchy. Sorting by Series differs only in putting
+the files in no series by name. With no file in a series there are no
+headings and nothing is set in. A rule runs over each series'
 heading, not between it and its first season. A click on a heading
 selects every file under it that is shown, ready for the info sheet,
 keywords or a timeline; its menu has Select, Edit Info of N Files… and

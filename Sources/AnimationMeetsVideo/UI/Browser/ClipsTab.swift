@@ -214,7 +214,7 @@ struct ClipsTab: View {
             ClipsTabModel.lines(
                 snapshot: snapshot, used: used, collapsed: key.collapsed,
                 // One thumbnail a clip: the clips sit side by side.
-                gridWidth: key.interval == .all ? key.width - Self.padding * 2 : nil,
+                gridWidth: key.interval == .all ? contentWidth(snapshot) : nil,
                 layoutProvider: layout(of:)
             )
         }
@@ -229,7 +229,13 @@ struct ClipsTab: View {
     }
 
     private func layout(of entry: BrowserEntry) -> FilmstripLayout {
-        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry), width: width - Self.padding * 2)
+        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry), width: contentWidth(drawnSnapshot))
+    }
+
+    /// The room across for clips: the list's, less the indent under a
+    /// series' heading when the files are grouped by series.
+    private func contentWidth(_ snapshot: Snapshot) -> CGFloat {
+        width - Self.padding * 2 - (snapshot.groupsBySeries ? ClipsTabModel.seriesIndent : 0)
     }
 
     // MARK: - Body
@@ -547,9 +553,16 @@ struct ClipsTab: View {
         )
     }
 
-    /// One line of the list, with the room around it.
-    @ViewBuilder
+    /// One line of the list, with the room around it: set in under its
+    /// series' heading when the files are grouped by series.
     private func lineView(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
+        let isSeriesHeading = if case .group(let group) = line { group.level == .series } else { false }
+        return lineContent(line, picked: picked, snapshot: snapshot)
+            .padding(.leading, snapshot.groupsBySeries && !isSeriesHeading ? ClipsTabModel.seriesIndent : 0)
+    }
+
+    @ViewBuilder
+    private func lineContent(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
         switch line {
         case .group(let group):
             groupHeading(group, snapshot: snapshot)
@@ -641,8 +654,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Edit Keywords") { editKeywords([wholePiece(of: clip)]) }
     }
 
-    /// A series' name, or a season of it, over its files when sorted by
-    /// series. A click picks every file under it, ready for the info
+    /// A series' name, or a season of it, over its files. A click picks every file under it, ready for the info
     /// editor, keywords or a timeline.
     private func groupHeading(_ group: ClipsTabModel.GroupHeading, snapshot: Snapshot) -> some View {
         let count = group.assetIDs.count

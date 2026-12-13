@@ -305,7 +305,7 @@ control with the keyboard keeps Space to press it.
   its season, episode and order after its name and has an Edit Info
   action, the keyboard path to its labelled info button; on a file
   selected with others of other files, it opens the editor for all of
-  them. A series' or season's heading, when sorted by series, is one
+  them. A series' or season's heading is one
   header button read with its file count ("Show, 3 files"), which
   selects its files, with an Edit Info action for them all. The series
   list beside the Series field is a labelled pull-down.

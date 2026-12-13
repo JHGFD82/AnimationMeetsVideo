@@ -641,7 +641,8 @@ struct UISnapshots {
         )
     }
 
-    /// The Clips tab sorted by Series: under "Night Shift" and its "S01",
+    /// The Clips tab sorted by date added, which still gathers the
+    /// series at the top, its files set in: under "Night Shift" and its "S01",
     /// a song as S01 E01 with a short description and a video split in
     /// scenes as S01 E02 (its info by the heading's name) with one too long
     /// to fit; under "Not in a Series", a song numbered #3 only and one
@@ -682,7 +683,7 @@ struct UISnapshots {
         let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-info"))
         defaults.set(ThumbnailInterval.oneSecond.rawValue, forKey: Preferences.thumbnailInterval)
         defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
-        defaults.set(BrowserSort.episode.rawValue, forKey: Preferences.browserSort)
+        defaults.set(BrowserSort.added.rawValue, forKey: Preferences.browserSort)
         let size = CGSize(width: 300, height: 900)
         try await SnapshotSupport.render(
             VStack(alignment: .leading, spacing: 16) {

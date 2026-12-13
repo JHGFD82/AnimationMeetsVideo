@@ -16,7 +16,9 @@ enum BrowserSort: String, CaseIterable, Identifiable {
     case keywords
     /// By series, then season, episode and place in the order
     /// (`MediaInfo`), then by name; clips with none of them set after, by
-    /// name. The Clips tab groups them under each series and season.
+    /// name. Whatever the order, the Clips tab brings each series'
+    /// files together under its name (`ClipsTabModel.groupedBySeries`);
+    /// this one also puts the files in no series by name.
     /// Saved as "episode", its name before series were.
     case episode
 

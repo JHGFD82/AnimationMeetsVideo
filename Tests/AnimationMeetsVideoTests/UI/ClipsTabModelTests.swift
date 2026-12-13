@@ -140,6 +140,37 @@ enum ClipsTabFixtures {
         #expect(!plainLines.contains { $0.isGroup })
     }
 
+    /// Whatever the order chosen, the files of a series come together
+    /// under its name at the top, in episode order however they were
+    /// added; the rest follow in the order chosen, under a heading.
+    @Test func seriesGatherUnderTheirNameInEveryOrder() {
+        func info(_ clip: MediaClip, _ info: MediaInfo) -> MediaClip {
+            var clip = clip
+            clip.info = info
+            return clip
+        }
+        let loose = F.clip("a", .audio, frameRate: 0)
+        let e2 = info(F.clip("b", .audio, frameRate: 0), MediaInfo(series: "Show", season: 1, episode: 2))
+        let other = F.clip("c", .audio, frameRate: 0)
+        let e1 = info(F.clip("d", .audio, frameRate: 0), MediaInfo(series: "Show", season: 1, episode: 1))
+        for sort in [BrowserSort.added, .name, .duration, .kind] {
+            let snapshot = ClipsTabModel.makeSnapshot(clips: [loose, e2, other, e1], sort: sort, tracks: [:]) { _, _ in nil }
+            #expect(snapshot.groupsBySeries)
+            #expect(snapshot.clips.map(\.id) == [e1.id, e2.id, loose.id, other.id], "\(sort)")
+            let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:]) {
+                FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+            }
+            let titles = lines.compactMap { line -> String? in
+                if case .group(let group) = line { return group.title }
+                return nil
+            }
+            #expect(titles == ["Show", "S01", "Not in a Series"])
+        }
+        let none = ClipsTabModel.makeSnapshot(clips: [other, loose], sort: .added, tracks: [:]) { _, _ in nil }
+        #expect(!none.groupsBySeries)
+        #expect(none.clips.map(\.id) == [other.id, loose.id])
+    }
+
     /// In filmstrips a rule parts each clip from the one before, but never
     /// a video's name from its first scene, nor tops the list.
     @Test func filmstripRulesPartClipsButNotAHeadingFromItsScenes() {

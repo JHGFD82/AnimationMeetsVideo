@@ -246,8 +246,8 @@ enum ClipsTabModel {
         coverage: (MediaClip, ChangeScoreTrack) -> SceneCoverage?
     ) -> Snapshot {
         var snapshot = Snapshot()
-        snapshot.clips = sort.ordered(clips)
-        snapshot.groupsBySeries = sort == .episode
+        snapshot.clips = groupedBySeries(sort.ordered(clips))
+        snapshot.groupsBySeries = snapshot.clips.contains { $0.info.series != nil }
         for clip in snapshot.clips {
             guard clip.kind == .video, !clip.skipsSceneDetection, let track = tracks[clip.id],
                   let found = coverage(clip, track)
@@ -345,8 +345,26 @@ enum ClipsTabModel {
         return lines
     }
 
+    /// How far the files under a series heading, and its seasons, sit in
+    /// from it, so the series reads as the top of the list's hierarchy.
+    static let seriesIndent: CGFloat = 12
+
+    /// `clips`, in the order chosen, with every file of a series brought
+    /// together: the series first, by name, each file of one in season,
+    /// episode and place in the order (`MediaInfo.precedes`), ties kept
+    /// in the order chosen; then the files in no series, in the order
+    /// chosen. Unchanged while no file is in a series.
+    static func groupedBySeries(_ clips: [MediaClip]) -> [MediaClip] {
+        guard clips.contains(where: { $0.info.series != nil }) else { return clips }
+        let rank = Dictionary(uniqueKeysWithValues: clips.enumerated().map { ($0.element.id, $0.offset) })
+        let inSeries = clips.filter { $0.info.series != nil }.sorted { a, b in
+            MediaInfo.precedes(a.info, b.info) ?? ((rank[a.id] ?? 0) < (rank[b.id] ?? 0))
+        }
+        return inSeries + clips.filter { $0.info.series == nil }
+    }
+
     /// The headings to put before each of `clips`, already in series order
-    /// (`BrowserSort.episode`): a series' name before its first file, then
+    /// (`groupedBySeries`): a series' name before its first file, then
     /// "S01" before the first of each season of it. Files in no series
     /// come last, under "Not in a Series", without seasons. None at all
     /// while no file is in a series, so the list reads as it did.
