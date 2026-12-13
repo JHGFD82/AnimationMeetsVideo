@@ -19,11 +19,12 @@ import Testing
 
     private func state(
         _ timeline: Timeline, clips: Set<UUID> = [], canDelete: Bool = false, at time: Double? = 0,
-        zoom: Double = 0, fitted: Bool = true, locked: Set<UUID> = [], loop: LoopRegion? = nil
+        zoom: Double = 0, fitted: Bool = true, locked: Set<UUID> = [], loop: LoopRegion? = nil, freezable: Set<UUID> = []
     ) -> TimelineMenuState {
         TimelineMenuState.make(
             timeline: timeline, selection: .init(clips: clips, canDelete: canDelete),
-            parkedAt: time.map { seconds($0) }, zoomFraction: zoom, isFitted: fitted, locked: locked, loop: loop
+            parkedAt: time.map { seconds($0) }, zoomFraction: zoom, isFitted: fitted, locked: locked, loop: loop,
+            freezable: freezable
         )
     }
 
@@ -123,5 +124,20 @@ import Testing
         #expect(fitted.canZoomIn && !fitted.canZoomOut)
         let closest = state(timeline, zoom: 1, fitted: false)
         #expect(!closest.canZoomIn && closest.canZoomOut)
+    }
+
+    /// Add Freeze Frame: a clip of video at the playhead, from its first
+    /// frame up to its end; the selected one when clips are selected; not
+    /// one open in the motion designer.
+    @Test func freezeFrameNeedsVideoAtThePlayhead() throws {
+        let (timeline, clip) = try timeline(clipAt: 2)
+        #expect(state(timeline, at: 2, freezable: [clip]).canFreezeFrame)
+        #expect(state(timeline, at: 11.9, freezable: [clip]).canFreezeFrame)
+        #expect(!state(timeline, at: 1, freezable: [clip]).canFreezeFrame)
+        #expect(!state(timeline, at: 12, freezable: [clip]).canFreezeFrame)
+        #expect(!state(timeline, at: 5).canFreezeFrame)
+        #expect(!state(timeline, clips: [UUID()], at: 5, freezable: [clip]).canFreezeFrame)
+        #expect(!state(timeline, at: 5, locked: [clip], freezable: [clip]).canFreezeFrame)
+        #expect(state(timeline, at: nil, freezable: [clip]).canFreezeFrame)
     }
 }

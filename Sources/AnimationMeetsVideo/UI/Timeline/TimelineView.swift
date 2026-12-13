@@ -41,6 +41,8 @@ struct TimelineView: View {
     @State var recorder = AudioRecorder()
     @State var showingRecord = false
     @State var recordError: String?
+    /// Why the last Add Freeze Frame failed, shown in an alert.
+    @State var freezeFrameError: String?
     /// The timeline the take in progress was started in, which it lands
     /// in wherever the view has gone since.
     @State var recordingTimelineID: UUID?
@@ -508,10 +510,11 @@ struct TimelineView: View {
             TimelineMenuStatePublisher(
                 timeline: timeline, selection: menuSelection, playhead: playhead, playback: playback,
                 viewportModel: viewportModel, viewport: { currentViewport },
-                locked: projectState?.lockedClipIDs ?? []
+                locked: projectState?.lockedClipIDs ?? [], freezable: freezableClipIDs
             )
         }
         .focusedSceneValueUnlessDrafting(\.timelineEditActions, editActions)
+        .messageAlert("The Freeze Frame Wasn’t Added", message: $freezeFrameError)
         .environment(autoScroll)
         // Again whenever the timeline changes: the closures read its
         // length, through this view's copy of it.

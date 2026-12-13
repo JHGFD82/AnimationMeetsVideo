@@ -35,6 +35,7 @@ struct KeyboardShortcutsView: View {
         Group(title: "Editing clips", shortcuts: [
             Shortcut(keys: "⌘B", does: "Split the selected clips at the playhead"),
             Shortcut(keys: "⇧⌘B", does: "Split every clip at the playhead"),
+            Shortcut(keys: "⌥F", does: "Hold the frame at the playhead for 2 seconds (Add Freeze Frame)"),
             Shortcut(keys: ", .", does: "Nudge the selection a frame; ten with ⇧"),
             Shortcut(keys: "⌥↑ ⌥↓", does: "Move the selected clips up or down a layer"),
             Shortcut(keys: ", . ⌥, ⌥.", does: "With the retime tool: retime the selected clip's end a frame, or with ⌥ its start; ten with ⇧"),

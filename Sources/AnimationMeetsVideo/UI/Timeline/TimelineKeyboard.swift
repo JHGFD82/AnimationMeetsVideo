@@ -216,6 +216,7 @@ extension TimelineView {
             nextEdit: { _ = jumpToEdit(forward: true) },
             splitAtPlayhead: { _ = splitAtPlayhead() },
             splitAllAtPlayhead: { _ = splitAtPlayhead(everyClip: true) },
+            addFreezeFrame: { _ = addFreezeFrame() },
             nudge: { _ = nudgeSelection(byFrames: $0) },
             deleteSelection: { _ = deleteSelection() },
             toggleEnabled: { toggleSelectedClipsEnabled() },

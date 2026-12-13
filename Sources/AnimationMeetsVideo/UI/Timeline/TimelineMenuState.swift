@@ -14,6 +14,10 @@ struct TimelineMenuState: Equatable {
     var hasNextEdit = false
     var canSplit = false
     var canSplitAll = false
+    /// Add Freeze Frame: a clip of video footage is at the playhead (a
+    /// selected one, when clips are selected), as
+    /// `EditingProject.freezeFrameTarget` looks for.
+    var canFreezeFrame = false
     var canNudgeEarlier = false
     var canNudgeLater = false
     var canDelete = false
@@ -56,10 +60,13 @@ struct TimelineMenuState: Equatable {
     /// nil, with no time to go by, offers every playhead item. `locked`
     /// are clips the motion designer has open, which nothing here may
     /// change (`ProjectState.lockedClipIDs`): an item that would touch one
-    /// isn't offered. `loop` is the timeline's loop region.
+    /// isn't offered. `loop` is the timeline's loop region. `freezable`
+    /// are the clips that play video footage, which a freeze frame can be
+    /// made from.
     static func make(
         timeline: Timeline, selection: Selection, parkedAt time: CMTime?,
-        zoomFraction: Double, isFitted: Bool, locked: Set<UUID> = [], loop: LoopRegion? = nil
+        zoomFraction: Double, isFitted: Bool, locked: Set<UUID> = [], loop: LoopRegion? = nil,
+        freezable: Set<UUID> = []
     ) -> TimelineMenuState {
         var state = TimelineMenuState()
         let hasLength = timeline.duration > .zero
@@ -82,6 +89,10 @@ struct TimelineMenuState: Equatable {
             state.hasNextEdit = edges.contains { $0 > now }
             state.canSplit = canSplit(timeline.clipsToSplit(at: now, selected: selection.clips, everyClip: false))
             state.canSplitAll = canSplit(timeline.clipsToSplit(at: now, selected: selection.clips, everyClip: true))
+            state.canFreezeFrame = clips.contains { clip in
+                freezable.contains(clip.id) && !locked.contains(clip.id) && clip.startOffset <= now && now < clip.endOffset
+                    && (selection.clips.isEmpty || selection.clips.contains(clip.id))
+            }
             state.canSetLoopStart = timeline.loopSettingStart(of: loop, to: now) != nil
             state.canSetLoopEnd = timeline.loopSettingEnd(of: loop, to: now) != nil
         } else {
@@ -91,6 +102,7 @@ struct TimelineMenuState: Equatable {
             state.hasNextEdit = hasLength
             state.canSplit = clips.contains { !locked.contains($0.id) }
             state.canSplitAll = state.canSplit
+            state.canFreezeFrame = !freezable.subtracting(locked).isEmpty
             state.canSetLoopStart = hasLength
             state.canSetLoopEnd = hasLength
         }
@@ -145,6 +157,8 @@ struct TimelineMenuStatePublisher: View {
     let viewport: () -> TimelineViewport
     /// Clips open in the motion designer, which no item may touch.
     let locked: Set<UUID>
+    /// Clips of video footage, which Add Freeze Frame can act on.
+    var freezable: Set<UUID> = []
 
     /// How often the playing time is checked: once a frame, at most 60.
     private var playingChecksPerSecond: Double { min(60, max(1, timeline.frameRate)) }
@@ -164,7 +178,7 @@ struct TimelineMenuStatePublisher: View {
             timeline: timeline, selection: selection, parkedAt: time,
             zoomFraction: viewport().zoomFraction,
             isFitted: viewportModel.zoomedPixelsPerSecond == nil,
-            locked: locked, loop: playback.loop.region
+            locked: locked, loop: playback.loop.region, freezable: freezable
         )
         return Color.clear
             .frame(width: 0, height: 0)
