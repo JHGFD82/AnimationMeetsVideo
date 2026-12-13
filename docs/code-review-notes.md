@@ -1234,6 +1234,25 @@ already allows for (unlike F161's four, which were its own). Severity
 recurs, count only the test's own taps (mark by tap context, not
 thread), or gate the suite to run alone.
 
+**F181 — *(open)* The allocation test counted a fade's curve.** In the
+commit hook's run for the keyword list (`run-20261213-001037.log`),
+`theTapsMixingAllocatesNothing` counted 1062 allocations and as many
+frees over about 545 buffers on the threads its own taps mark as mixing,
+every one at `TransitionCurve.segment(containingTime:)`+208, under
+`TransitionCurve.value(at:)` and `AudioFade.gain(at:)`. The whole-suite
+runs just before and after it on the same code passed, and the test
+alone passed three times. Unlike F161's four (once a process) and F180's
+overflow (other suites' taps), these are about two a buffer on its own
+threads, so a fade's curve read on the audio thread allocated each time
+for the length of that run. +208 is in `points.lastIndex { … }`, a
+generic call a debug build doesn't specialize. *Inferred, not shown:*
+what allocated was the unspecialized call's closure or witness, and only
+in runs where that path is reached cold; not seen in a release build.
+Severity 2: a sound fade could allocate on the audio thread. *Left:* a
+reproduction, then finding the segment with a plain loop over `points`
+(as F161 suggests for the bounds), and timing `TapTimingProbe` in a
+release build.
+
 **F175 — A stems folder can be a project package.** *Observed (read,
 not tried on screen):* the stems save panel sets no file type, so a
 folder named as a project package beside it ("Cut.amv") is picked once
