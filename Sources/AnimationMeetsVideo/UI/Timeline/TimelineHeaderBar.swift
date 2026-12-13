@@ -240,7 +240,7 @@ struct TimelineSettingsSheet: View {
                             .accessibilityLabel("Preview background color")
                     }
                 }
-                SheetNote("The background is only shown in the viewer, to see what is transparent. Exports are drawn over black.")
+                SheetNote("The background is only shown in the viewer, to see what is transparent. Exports are drawn over black, unless a ProRes 4444 export keeps transparency.")
             }
         } actions: {
             Button("Cancel") { isPresented = false }

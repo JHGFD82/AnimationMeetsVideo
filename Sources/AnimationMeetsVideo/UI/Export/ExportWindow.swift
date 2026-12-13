@@ -278,6 +278,9 @@ final class ExportWindow {
         let loudness: LoudnessTarget
         let audioTracks: ExportAudioTracks
         let destination: URL
+        /// Whether the movie keeps transparency; only a ProRes 4444 one
+        /// does (`CompositionExporter.keepsTransparency`).
+        var keepsTransparency = false
         /// For stems, the files already in the destination folder that the
         /// person agreed to replace; the export replaces no others.
         var replacing: [URL] = []
@@ -457,6 +460,9 @@ final class ExportWindow {
             loudness: defaults.string(forKey: Preferences.exportLoudness).flatMap { LoudnessTarget(rawValue: $0) } ?? .asMixed,
             audioTracks: defaults.string(forKey: Preferences.exportAudioTracks).flatMap { ExportAudioTracks(rawValue: $0) } ?? .mix,
             destination: url,
+            keepsTransparency: CompositionExporter.keepsTransparency(
+                preset: format.movie ?? .proRes422, asked: defaults.bool(forKey: Preferences.exportKeepsTransparency)
+            ),
             replacing: replacing
         )
         // What runs now decides start or queue (`add`); what ran when
@@ -546,7 +552,8 @@ final class ExportWindow {
         case .proRes422, .proRes4444:
             try await CompositionExporter.export(
                 project: project, timelineID: job.timelineID, preset: job.format.movie ?? .proRes422,
-                loudness: job.loudness, audioTracks: job.audioTracks, to: url, cache: cache, viewerCopies: job.copies,
+                loudness: job.loudness, audioTracks: job.audioTracks, transparency: job.keepsTransparency,
+                to: url, cache: cache, viewerCopies: job.copies,
                 progress: progress, onMastered: { report.value = $0 }
             )
         case .wavMix:

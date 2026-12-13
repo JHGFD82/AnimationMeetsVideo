@@ -667,12 +667,22 @@ after that works on the copy.
   [ProRes clip copies](#prores-clip-copies-implemented)): footage
   deeper than 8 bits or HDR is copied as 422 HQ, and footage with
   transparency as 4444. Background rendering waits while an
-  export runs. A ProRes 4444 export is written opaque, as the viewer
-  shows the timeline: what nothing covers is black (or the timeline's
-  background), and transparency is blended onto it, so its alpha
-  channel is full throughout. Its 4444 is for color detail, not for
-  carrying transparency to another app (`ExportOutputTests`;
-  code-review-notes.md, F178).
+  export runs.
+- **Transparency in export.** An export keeps transparency if and only
+  if it is ProRes 4444 and **Keep transparency** is checked in the
+  Export window (`CompositionExporter.keepsTransparency`; the checkbox
+  is off unless turned on, and only offered for ProRes 4444). Then the
+  frame is drawn over clear: what nothing covers, a gap between clips
+  included, has alpha 0, and a picture at half opacity keeps its own
+  color at half alpha. The alpha is written straight, not
+  premultiplied, as ProRes 4444 is read by other apps: Core Image's
+  premultiplied color is unpremultiplied before the encoder, which
+  stores what it is given and ignores a buffer's alpha-mode tag.
+  Otherwise, and always in ProRes 422, which has no alpha, the frame is
+  drawn over black, transparency blended onto it, as the viewer shows
+  it (the viewer's preview background is never exported). Checked by
+  `ExportOutputTests`, read back with ffmpeg (code-review-notes.md,
+  F178).
 - **Indicators.** A thin strip along the bottom of the ruler shows each
   piece as needing a render (orange), rendering (filling in green),
   rendered (green) or failed (red); stretches that need no render show nothing. Each clip

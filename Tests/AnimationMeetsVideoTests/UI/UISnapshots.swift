@@ -485,6 +485,11 @@ struct UISnapshots {
         blocked.timelineName = "Main"
         blocked.pasteChangeCount = 2
         try SnapshotSupport.render(ExportView(export: blocked), "export-window-blocked", size: CGSize(width: 460, height: 380))
+        // ProRes 4444, where Keep Transparency can be chosen.
+        let alpha = ExportWindow()
+        alpha.timelineName = "Main"
+        alpha.format = .proRes4444
+        try SnapshotSupport.render(ExportView(export: alpha), "export-window-4444", size: CGSize(width: 460, height: 380))
         let finished = ExportWindow()
         finished.timelineName = "Main"
         finished.format = .wavMix

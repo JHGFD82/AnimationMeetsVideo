@@ -402,7 +402,8 @@ extension CompositionExporter {
     }
 
     /// The per-stretch drawing instructions. Gaps are stretches with
-    /// nothing to draw, which render black, or `background` in the viewer.
+    /// nothing to draw, which render black, or `background` in the viewer,
+    /// or transparent with `keepsTransparency`.
     static func buildVideoComposition(
         plan: [PlannedRange],
         hasPictures: Bool,
@@ -414,6 +415,7 @@ extension CompositionExporter {
         meter: RenderMeter?,
         options: DrawingOptions?,
         background: [Double]? = nil,
+        keepsTransparency: Bool = false,
         mattes: MatteMapSet = MatteMapSet()
     ) -> AVVideoComposition? {
         guard hasPictures else { return nil }
@@ -432,7 +434,8 @@ extension CompositionExporter {
                 LayeredInstruction(
                     timeRange: planned.range, clips: planned.clips, passthrough: planned.passthrough ?? kCMPersistentTrackID_Invalid,
                     renderSize: renderSize, colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options,
-                    background: forPreview ? background : nil, decodedOnly: planned.decodedOnly, mattes: mattes
+                    background: forPreview ? background : nil, keepsTransparency: keepsTransparency && !forPreview,
+                    decodedOnly: planned.decodedOnly, mattes: mattes
                 )
             },
             renderSize: renderSize

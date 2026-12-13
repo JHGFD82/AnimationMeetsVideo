@@ -81,7 +81,8 @@ enum CompositionExporter {
         options: DrawingOptions? = nil,
         cache: RenderCache? = nil,
         viewerCopies: ViewerCopyIndex? = nil,
-        lasting: CMTime? = nil
+        lasting: CMTime? = nil,
+        keepsTransparency: Bool = false
     ) async throws -> ComposedTimeline {
         // Slivers of gap between clips (a retimed clip's end can't be found
         // closer than a few microseconds) would draw black frames.
@@ -369,6 +370,7 @@ enum CompositionExporter {
             meter: meter,
             options: options,
             background: timeline.previewBackground,
+            keepsTransparency: keepsTransparency,
             mattes: mattes
         )
         // The same timeline drawing every stretch from its clips, which the
@@ -385,6 +387,7 @@ enum CompositionExporter {
             meter: meter,
             options: options,
             background: timeline.previewBackground,
+            keepsTransparency: keepsTransparency,
             mattes: mattes
         )
         return ComposedTimeline(
@@ -516,6 +519,7 @@ enum CompositionExporter {
         preset: ProResPreset,
         loudness: LoudnessTarget = .asMixed,
         audioTracks: ExportAudioTracks = .mix,
+        transparency: Bool = false,
         to url: URL,
         cache: RenderCache? = nil,
         viewerCopies: ViewerCopyIndex? = nil,
@@ -524,7 +528,8 @@ enum CompositionExporter {
     ) async throws -> Int {
         try ExportDestinations.refuseMediaFile(at: url, in: project)
         let composed = try await buildComposedTimeline(
-            for: project, timelineID: timelineID, cache: preset.reusesRenders ? cache : nil, viewerCopies: viewerCopies
+            for: project, timelineID: timelineID, cache: preset.reusesRenders ? cache : nil, viewerCopies: viewerCopies,
+            keepsTransparency: keepsTransparency(preset: preset, asked: transparency)
         )
         let curves = MixCurves(MixCurves.of(project))
         let mastered = try await LoudnessMastering.master(
@@ -601,6 +606,14 @@ enum CompositionExporter {
             throw failure ?? CompositionError.exportFailed(error.localizedDescription)
         }
         return composed.cachedKeys.count
+    }
+
+    /// Whether an export keeps transparency: if and only if it is ProRes
+    /// 4444 and keeping it was asked for. Otherwise, and in ProRes 422,
+    /// which has no alpha, what nothing covers is black and transparency
+    /// is blended onto it, as the viewer shows it.
+    static func keepsTransparency(preset: ProResPreset, asked: Bool) -> Bool {
+        asked && preset == .proRes4444
     }
 
     /// The range an export writes when `composition` doesn't end on a

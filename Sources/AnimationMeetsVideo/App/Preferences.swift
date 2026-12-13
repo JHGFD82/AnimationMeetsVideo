@@ -121,6 +121,10 @@ enum Preferences {
     /// Whether movie exports carry each layer's stem after the mix
     /// (`ExportAudioTracks`).
     static let exportAudioTracks = "exportAudioTracks"
+    /// Whether a ProRes 4444 export keeps transparency, rather than being
+    /// drawn over black (`CompositionExporter.keepsTransparency`). Off
+    /// unless turned on; other formats ignore it.
+    static let exportKeepsTransparency = "exportKeepsTransparency"
     /// The `LoudnessTarget` exports are delivered at.
     static let exportLoudness = "exportLoudness"
     static let browserTab = "browserTab"

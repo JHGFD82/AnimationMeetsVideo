@@ -126,33 +126,79 @@ import Testing
         #expect(abs(length(audio) - length(video)) <= 1.0 / 48_000, "sound \(length(audio)) s, picture \(length(video)) s")
     }
 
-    /// A ProRes 4444 export is written opaque, as the viewer shows the
-    /// timeline: black where nothing is placed, a half-transparent picture
-    /// blended onto black, its alpha channel full throughout (rendering.md;
-    /// whether it should keep transparency is code-review-notes.md, F178).
-    /// A gray picture at half its size, then at half opacity, read back
-    /// with ffmpeg.
-    @Test(.enabled(if: ExportOutputTests.ffmpeg != nil))
-    func aProRes4444IsWrittenOpaque() async throws {
-        var values: [Double: (middle: [UInt8], corner: [UInt8])] = [:]
-        for opacity in [100.0, 50.0] {
-            var fixture = try DrawingFixture()
-            defer { fixture.cleanUp() }
-            let shape = try await fixture.addClip(luma: 200, frames: 24)
-            fixture.setTransform([(.scale, [50, 50])], ofClip: shape.clipID)
-            // Its own stack: setting opacity replaces the Transform.
-            if opacity < 100 { fixture.project.setOpacity(opacity, ofClip: shape.clipID, in: fixture.timelineID) }
-            let url = fixture.directory.appending(path: "alpha.mov")
-            try await CompositionExporter.export(project: fixture.project, timelineID: fixture.timelineID, preset: .proRes4444, to: url)
-            let rgba = try Self.firstFrameRGBA(url)
-            let pixel = { (x: Int, y: Int) in Array(rgba[(y * 128 + x) * 4 ..< (y * 128 + x) * 4 + 4]) }
-            values[opacity] = (pixel(64, 36), pixel(2, 2))
-            print("ExportOutputTests 4444 at \(opacity)%: middle RGBA \(pixel(64, 36)), corner RGBA \(pixel(2, 2)); ffprobe \(try Self.probe(url).first { $0["codec_type"] as? String == "video" }?.filter { ["pix_fmt", "profile", "codec_tag_string"].contains($0.key) } ?? [:])")
+    /// The first frame of an export of a gray picture (200) at half its
+    /// size in the middle, at `opacity`, placed from `from` (a frame),
+    /// read back with ffmpeg: RGBA in the middle and in a corner, which
+    /// nothing covers.
+    private static func pixels(
+        _ preset: ProResPreset, transparency: Bool, opacity: Double, from: Int = 0
+    ) async throws -> (middle: [UInt8], corner: [UInt8]) {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let picture = try await fixture.addClip(luma: 200, frames: 24)
+        fixture.setTransform([(.scale, [50, 50])], ofClip: picture.clipID)
+        // Its own stack: setting opacity replaces the Transform.
+        if opacity < 100 { fixture.project.setOpacity(opacity, ofClip: picture.clipID, in: fixture.timelineID) }
+        if from > 0 {
+            let root = try #require(fixture.project.timelines.firstIndex(id: fixture.timelineID))
+            let layer = try #require(fixture.project.timelines[root].layers.firstIndex(id: picture.layerID))
+            fixture.project.timelines[root].layers[layer].clips[0].startOffset = CMTime(value: Int64(from), timescale: 24)
         }
-        let full = try #require(values[100]), half = try #require(values[50])
+        let url = fixture.directory.appending(path: "alpha.mov")
+        try await CompositionExporter.export(
+            project: fixture.project, timelineID: fixture.timelineID, preset: preset, transparency: transparency, to: url
+        )
+        let rgba = try firstFrameRGBA(url)
+        let pixel = { (x: Int, y: Int) in Array(rgba[(y * 128 + x) * 4 ..< (y * 128 + x) * 4 + 4]) }
+        let video = try probe(url).first { $0["codec_type"] as? String == "video" }?["pix_fmt"] ?? "?"
+        print("ExportOutputTests \(preset.rawValue), transparency \(transparency), \(opacity)% from frame \(from): middle RGBA \(pixel(64, 36)), corner RGBA \(pixel(2, 2)), \(video)")
+        return (pixel(64, 36), pixel(2, 2))
+    }
+
+    /// Transparency is kept if and only if the export is ProRes 4444 and
+    /// keeping it was asked for (`CompositionExporter.keepsTransparency`).
+    @Test func transparencyIsKeptOnlyIn4444WhenAsked() {
+        #expect(CompositionExporter.keepsTransparency(preset: .proRes4444, asked: true))
+        #expect(!CompositionExporter.keepsTransparency(preset: .proRes4444, asked: false))
+        #expect(!CompositionExporter.keepsTransparency(preset: .proRes422, asked: true))
+        #expect(!CompositionExporter.keepsTransparency(preset: .proRes422, asked: false))
+    }
+
+    /// Without being asked, a ProRes 4444 export is opaque, as the viewer
+    /// shows the timeline: black where nothing is, half opacity blended
+    /// onto black, alpha full throughout.
+    @Test(.enabled(if: ExportOutputTests.ffmpeg != nil))
+    func aProRes4444IsOpaqueUnlessAsked() async throws {
+        let full = try await Self.pixels(.proRes4444, transparency: false, opacity: 100)
+        let half = try await Self.pixels(.proRes4444, transparency: false, opacity: 50)
         #expect(full.corner == [0, 0, 0, 255], "nothing placed is opaque black")
         #expect(abs(Int(full.middle[0]) - 200) <= 4 && full.middle[3] == 255)
         #expect(abs(Int(half.middle[0]) - 100) <= 4 && half.middle[3] == 255, "half opacity is blended onto black")
+    }
+
+    /// Asked, a ProRes 4444 export keeps transparency: nothing placed,
+    /// in a frame's margin or a whole gap, is clear, and a picture at half
+    /// opacity is half alpha with its own color, straight (not
+    /// premultiplied), as ProRes 4444 stores it and ffmpeg reads it.
+    @Test(.enabled(if: ExportOutputTests.ffmpeg != nil))
+    func aProRes4444KeepsTransparencyWhenAsked() async throws {
+        let full = try await Self.pixels(.proRes4444, transparency: true, opacity: 100)
+        let half = try await Self.pixels(.proRes4444, transparency: true, opacity: 50)
+        let gap = try await Self.pixels(.proRes4444, transparency: true, opacity: 100, from: 6)
+        #expect(full.corner[3] == 0, "nothing placed is transparent")
+        #expect(abs(Int(full.middle[0]) - 200) <= 4 && full.middle[3] == 255)
+        #expect(abs(Int(half.middle[3]) - 128) <= 3, "half opacity is half alpha")
+        #expect(abs(Int(half.middle[0]) - 200) <= 6, "straight: the color isn't darkened by its alpha")
+        #expect(gap.middle[3] == 0 && gap.corner[3] == 0, "a gap is transparent")
+    }
+
+    /// ProRes 422 has no alpha: asked to keep transparency, it is drawn
+    /// over black all the same.
+    @Test(.enabled(if: ExportOutputTests.ffmpeg != nil))
+    func aProRes422IgnoresTransparency() async throws {
+        let half = try await Self.pixels(.proRes422, transparency: true, opacity: 50)
+        #expect(half.middle[3] == 255)
+        #expect(abs(Int(half.middle[0]) - 100) <= 4, "half opacity is blended onto black")
     }
 
     /// The first frame as ffmpeg decodes it, 8-bit RGBA, 128×72.

@@ -8,6 +8,7 @@ struct ExportView: View {
     @Bindable var export: ExportWindow
     @AppStorage(Preferences.exportLoudness) private var loudness = LoudnessTarget.asMixed
     @AppStorage(Preferences.exportAudioTracks) private var audioTracks = ExportAudioTracks.mix
+    @AppStorage(Preferences.exportKeepsTransparency) private var keepsTransparency = false
 
     var body: some View {
         // The menus are for the next export; one under way or queued keeps
@@ -32,7 +33,15 @@ struct ExportView: View {
                     .labelsHidden()
                     .fixedSize()
                 }
-                SheetNote(Self.note(for: export.format))
+                if export.format.movie != nil {
+                    SheetRow("Transparency") {
+                        Toggle("Keep transparency", isOn: $keepsTransparency)
+                            .toggleStyle(.checkbox)
+                            .disabled(export.format != .proRes4444)
+                            .help("Leave what nothing covers transparent, and transparent pictures as they are, instead of over black. ProRes 4444 only")
+                    }
+                }
+                SheetNote(Self.note(for: export.format, keepsTransparency: keepsTransparency))
             }
             SheetSection("Sound") {
                 SheetRow("Loudness") {
@@ -203,10 +212,12 @@ struct ExportView: View {
         }
     }
 
-    static func note(for format: ExportFormat) -> String {
+    static func note(for format: ExportFormat, keepsTransparency: Bool = false) -> String {
         switch format {
-        case .proRes422: "Reuses the stretches already rendered in the background."
-        case .proRes4444: "Composites everything from the sources."
+        case .proRes422: "Reuses the stretches already rendered in the background. Drawn over black: ProRes 422 has no transparency."
+        case .proRes4444 where keepsTransparency:
+            "Composites everything from the sources, keeping transparency: what nothing covers is left transparent."
+        case .proRes4444: "Composites everything from the sources, over black."
         case .wavMix: "The sound alone, as one stereo file."
         case .wavStems: "A file for each layer with sound, in a new folder."
         }

@@ -39,6 +39,10 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// drawn over transparency and then over this color, so it shows where
     /// export shows black, never blending with the clips. Nil over black.
     let background: [Double]?
+    /// Whether the frame is left over transparency, neither black nor a
+    /// background under it: a ProRes 4444 export asked to keep
+    /// transparency (`CompositionExporter.keepsTransparency`).
+    let keepsTransparency: Bool
     /// Tracks asked of the player though nothing in the stretch draws them,
     /// so their decoding runs on through it. A stretch played from its
     /// render asks for the footage the stretch after it draws: decoding
@@ -53,14 +57,16 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         timeRange: CMTimeRange, clips: [DrawClip], passthrough: CMPersistentTrackID = kCMPersistentTrackID_Invalid,
         renderSize: CGSize, colorSpace: ProjectColorSpace, canvasMargin: Double = EditingProject.defaultCanvasMargin,
         meter: RenderMeter? = nil, options: DrawingOptions? = nil, capture: SourceCapture? = nil,
-        keeping: ClipPictureCache.Keeping = .trails, background: [Double]? = nil,
+        keeping: ClipPictureCache.Keeping = .trails, background: [Double]? = nil, keepsTransparency: Bool = false,
         decodedOnly: [CMPersistentTrackID] = [], mattes: MatteMapSet = MatteMapSet()
     ) {
         self.timeRange = timeRange
         self.clips = clips
         self.background = background
-        // A picture passed through as it is would cover the background.
-        passthroughTrackID = background == nil ? passthrough : kCMPersistentTrackID_Invalid
+        self.keepsTransparency = keepsTransparency
+        // A picture passed through as it is would cover the background,
+        // and a gap's blank frame the transparency.
+        passthroughTrackID = background == nil && !keepsTransparency ? passthrough : kCMPersistentTrackID_Invalid
         self.renderSize = renderSize
         self.colorSpace = colorSpace
         self.canvasMargin = canvasMargin
@@ -79,7 +85,7 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         LayeredInstruction(
             timeRange: timeRange, clips: clips, passthrough: passthroughTrackID, renderSize: renderSize,
             colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options, capture: capture,
-            keeping: keeping ?? self.keeping, background: background, decodedOnly: decodedOnly,
+            keeping: keeping ?? self.keeping, background: background, keepsTransparency: keepsTransparency, decodedOnly: decodedOnly,
             mattes: mattes
         )
     }
@@ -258,7 +264,11 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             ) {
                 request.sourceFrame(byTrackID: $0)
             }
-            context.render(image, to: output, bounds: CGRect(origin: .zero, size: size), colorSpace: nil)
+            // Core Image's color is premultiplied, and the encoder stores
+            // what it is given; ProRes 4444's alpha is straight, as other
+            // apps read it, so a frame keeping transparency is written so.
+            let written = instruction.keepsTransparency ? image.unpremultiplyingAlpha() : image
+            context.render(written, to: output, bounds: CGRect(origin: .zero, size: size), colorSpace: nil)
             instruction.colorSpace.attach(to: output)
             // A playing frame is measured against how long it is on screen,
             // and the viewer draws later ones more or less by that.
@@ -311,6 +321,10 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             mattes: instruction.mattes,
             source: frame
         )
+        if instruction.keepsTransparency {
+            let clear = CIImage(color: .clear).cropped(to: bounds)
+            return drawing.draw(instruction.clips, frame: renderSize, over: clear, outer: .identity).cropped(to: bounds)
+        }
         guard let rgb = instruction.background, rgb.count == 3 else {
             let black = CIImage(color: .black).cropped(to: bounds)
             return drawing.draw(instruction.clips, frame: renderSize, over: black, outer: .identity).cropped(to: bounds)
