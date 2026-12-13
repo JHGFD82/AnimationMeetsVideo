@@ -27,9 +27,9 @@ struct FilmstripMouseView: NSViewRepresentable {
     /// The press at a point, with the keys held: true to track a range.
     var onDown: (CGPoint, NSEvent.ModifierFlags) -> Bool
     var onPress: (FilmstripPress) -> Void
-    /// The payload for a drag starting at a point, with the picture that
-    /// follows the pointer; nil not to drag.
-    var dragText: (CGPoint) -> (text: String, image: NSImage)?
+    /// The payload for a drag starting at a point, pressed with the keys
+    /// given, with the picture that follows the pointer; nil not to drag.
+    var dragText: (CGPoint, NSEvent.ModifierFlags) -> (text: String, image: NSImage)?
     /// Whether a point is on a range's handle, which shows the resize
     /// cursor.
     var isOnHandle: (CGPoint) -> Bool = { _ in false }
@@ -126,7 +126,7 @@ struct FilmstripMouseView: NSViewRepresentable {
                 configuration?.onPress(.track(point))
                 return
             }
-            guard !dragging, moved, let drag = configuration?.dragText(downPoint) else { return }
+            guard !dragging, moved, let drag = configuration?.dragText(downPoint, downFlags) else { return }
             dragging = true
             let item = NSPasteboardItem()
             item.setString(drag.text, forType: .string)

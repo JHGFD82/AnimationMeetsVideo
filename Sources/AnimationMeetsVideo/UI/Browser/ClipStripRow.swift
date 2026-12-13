@@ -57,7 +57,7 @@ struct ClipStripRow: View, Equatable {
                 rowOffset: CGFloat(row) * layout.rowPitch,
                 onDown: { [actions, entry, layout] point, flags in actions.pressBegan(entry, layout, point, flags) },
                 onPress: { [actions, entry, layout] press in actions.pressed(press, entry, layout) },
-                dragText: { [actions, entry, layout] point in actions.dragText(entry, layout, point) },
+                dragText: { [actions, entry, layout] point, flags in actions.dragText(entry, layout, point, flags) },
                 isOnHandle: { [actions, entry, layout] point in actions.isOnHandle(entry, layout, point) },
                 onHover: { [actions, entry, layout] point in actions.hover(entry, layout, point) },
                 onKeyword: { [actions, entry] event in actions.keyword(event, entry) }

@@ -172,19 +172,30 @@ import Testing
 
     // MARK: - Dragging
 
-    @Test func aCommandDragOfAClipNotSelectedPicksItAloneAndCarriesIt() {
+    /// A quick Command-click that slips into a drag keeps what was picked
+    /// before, adding the clip as the click would have, and carries it all.
+    @Test func aCommandDragOfAClipNotSelectedAddsItAndCarriesTheSelection() {
         var interaction = ClipsTabInteraction()
         interaction.picked.click(entry(0).id)
-        interaction.pickForDrag(entry: entry(2), layout: layout, at: CGPoint(x: 10, y: 5))
-        #expect(interaction.picked.items == [entry(2).id])
-        #expect(interaction.draggedPieces(entry: entry(2), layout: layout, at: CGPoint(x: 10, y: 5), snapshot: snapshot) == [entry(2).piece()])
+        interaction.pickForDrag(entry: entry(2), layout: layout, at: CGPoint(x: 10, y: 5), flags: .command, order: snapshot.order)
+        #expect(interaction.picked.items == [entry(0).id, entry(2).id])
+        #expect(interaction.cursor == entry(2).id)
+        let pieces = interaction.draggedPieces(entry: entry(2), layout: layout, at: CGPoint(x: 10, y: 5), snapshot: snapshot)
+        #expect(pieces == [entry(0).piece(), entry(2).piece()])
+    }
+
+    @Test func aShiftDragOfAClipNotSelectedExtendsTheRunToIt() {
+        var interaction = ClipsTabInteraction()
+        interaction.picked.click(entry(0).id)
+        interaction.pickForDrag(entry: entry(2), layout: layout, at: CGPoint(x: 10, y: 5), flags: .shift, order: snapshot.order)
+        #expect(interaction.picked.ordered(in: snapshot.order) == [entry(0).id, entry(1).id, entry(2).id])
     }
 
     @Test func aDragFromInsideARangeCarriesTheRange() {
         var interaction = ClipsTabInteraction()
         let scene = entry(1)
         interaction.picked.setRange(of: scene.id, from: 2, to: 6, duration: scene.seconds)
-        interaction.pickForDrag(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5))
+        interaction.pickForDrag(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5), flags: [], order: snapshot.order)
         #expect(interaction.picked.range != nil)
         #expect(interaction.draggedPieces(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5), snapshot: snapshot) == [scene.piece(from: 2, to: 6)])
     }
@@ -196,9 +207,10 @@ import Testing
         let scene = entry(1)
         interaction.picked.setRange(of: scene.id, from: 2, to: 6, duration: scene.seconds)
         interaction.picked.click(entry(0).id)
-        interaction.pickForDrag(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5))
+        interaction.pickForDrag(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5), flags: .command, order: snapshot.order)
         #expect(interaction.picked.range == nil)
-        #expect(interaction.draggedPieces(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5), snapshot: snapshot) == [scene.piece()])
+        let pieces = interaction.draggedPieces(entry: scene, layout: layout, at: CGPoint(x: 60, y: 5), snapshot: snapshot)
+        #expect(pieces == [entry(0).piece(), scene.piece()])
     }
 
     /// A click on another clip and back on this one picks its range again.

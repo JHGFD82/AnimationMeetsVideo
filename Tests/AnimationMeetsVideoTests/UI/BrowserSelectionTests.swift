@@ -21,6 +21,43 @@ import Testing
         #expect(selection.items == ["d"])
     }
 
+    @Test func joiningForADragKeepsTheSelectionWithCommandOrShift() {
+        var adding = BrowserSelection<String>()
+        adding.click("b")
+        adding.joinForDrag("d", adding: true, extending: false, in: order)
+        #expect(adding.items == ["b", "d"])
+
+        var extending = BrowserSelection<String>()
+        extending.click("b")
+        extending.joinForDrag("d", adding: false, extending: true, in: order)
+        #expect(extending.ordered(in: order) == ["b", "c", "d"])
+
+        var plain = BrowserSelection<String>()
+        plain.click("b")
+        plain.joinForDrag("d", adding: false, extending: false, in: order)
+        #expect(plain.items == ["d"])
+    }
+
+    /// A drag from an item already selected never takes it out, as a
+    /// Command-click on it would.
+    @Test func joiningForADragLeavesAnItemAlreadySelected() {
+        var selection = BrowserSelection<String>()
+        selection.click("b")
+        selection.commandClick("d")
+        selection.joinForDrag("d", adding: true, extending: false, in: order)
+        #expect(selection.items == ["b", "d"])
+    }
+
+    /// Whole, not the range the item remembers.
+    @Test func joiningForADragTakesTheWholeItem() {
+        var selection = BrowserSelection<String>()
+        selection.setRange(of: "d", from: 1, to: 2, duration: 5)
+        selection.click("b")
+        selection.joinForDrag("d", adding: true, extending: false, in: order)
+        #expect(selection.range == nil)
+        #expect(selection.items == ["b", "d"])
+    }
+
     @Test func shiftClickSelectsTheRunFromTheLastClickInBrowserOrder() {
         var selection = BrowserSelection<String>()
         selection.click("d")

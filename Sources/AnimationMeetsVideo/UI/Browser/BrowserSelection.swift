@@ -81,6 +81,24 @@ struct BrowserSelection<ID: Hashable>: Equatable {
         items = Set(order[min(from, to)...max(from, to)])
     }
 
+    /// A press on `id` that is dragging media before it was let go, as a
+    /// quick click can when the pointer is already on its way to the next
+    /// item. One not selected joins the selection as the click would have
+    /// put it, `adding` (Command) taking it in beside the rest and
+    /// `extending` (Shift) the run to it, so the drag carries them all, as
+    /// the Finder does; a plain press picks it alone. Whole, either way:
+    /// never the range it remembers. One already selected is left as it is.
+    mutating func joinForDrag(_ id: ID, adding: Bool, extending: Bool, in order: [ID]) {
+        guard !items.contains(id) else { return }
+        if adding {
+            commandClick(id)
+        } else if extending, anchor.map(order.contains) == true {
+            shiftClick(id, in: order)
+        } else {
+            click(id, restoring: false)
+        }
+    }
+
     /// Whether a plain press on `id`, at `seconds` into it, drags media
     /// once it moves: on an item selected whole, or inside its range. A
     /// press anywhere else picks a range of the item instead.

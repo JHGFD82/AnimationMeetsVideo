@@ -414,7 +414,7 @@ struct ClipsTab: View {
             let effect = interaction.pressed(press, entry: entry, layout: layout, order: drawnSnapshot.order, skimming: skimming)
             if case .skim(let entry, let seconds) = effect { skim(entry, at: seconds) }
         }
-        rowActions.dragText = { entry, layout, point in dragText(entry, layout: layout, at: point) }
+        rowActions.dragText = { entry, layout, point, flags in dragText(entry, layout: layout, at: point, flags: flags) }
         rowActions.isOnHandle = { entry, layout, point in interaction.picked.handle(of: entry.id, at: point, in: layout) != nil }
         rowActions.hover = { entry, layout, point in
             if skimming, let point { skim(entry, at: layout.seconds(at: point)) }
@@ -668,10 +668,12 @@ struct ClipsTab: View {
 
     /// What a drag from `point` carries (see
     /// `ClipsTabInteraction.draggedPieces`), with its picture.
-    private func dragText(_ entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint) -> (text: String, image: NSImage)? {
+    private func dragText(
+        _ entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags
+    ) -> (text: String, image: NSImage)? {
         // Dragged to the timeline, the viewer goes back to showing it.
         skim?.end()
-        interaction.pickForDrag(entry: entry, layout: layout, at: point)
+        interaction.pickForDrag(entry: entry, layout: layout, at: point, flags: flags, order: drawnSnapshot.order)
         let pieces = interaction.draggedPieces(entry: entry, layout: layout, at: point, snapshot: drawnSnapshot)
         guard let first = pieces.first, let clip = project.mediaClip(id: first.assetID) else { return nil }
         let image = BrowserDragImage.make(

@@ -308,7 +308,11 @@ the browser shows another tab (`BrowserSkimEnding`).
 - **Clicking off the clips** (between or below them) selects nothing.
   **Double-clicking** there, or on the empty tab of a project with no
   media, opens the import dialog.
-- **Command-click** adds a clip to the selection or takes it out.
+- **Command-click** adds a clip to the selection or takes it out. A
+  quick Command-click that slips into a drag before it is let go still
+  adds the clip, keeping the rest, and the drag carries them all, as in
+  the Finder; a Shift-press that drags extends the run the same way
+  (`BrowserSelection.joinForDrag`).
 - **Shift-click** selects every clip from the last one clicked to this one,
   in browser order.
 - **Dragging across a clip that isn't selected** selects a **range** of
@@ -378,7 +382,8 @@ selected when the timeline it went into is the one being edited.
 - **Dragging** a selected clip drags the **whole clip**, wherever on it
   the drag starts, along with every other selected clip. A clip that
   isn't selected has to be clicked first; dragging it picks a range (see
-  "Selecting"). Only the timeline takes a drag: one let go anywhere else
+  "Selecting"). Command- or Shift-dragging one adds it to the selection
+  instead, as the click would have, and drags the lot. Only the timeline takes a drag: one let go anywhere else
   adds nothing.
 - **Dragging from inside a range** (its middle, not its handles) drags only
   that range.

@@ -130,14 +130,20 @@ struct ClipsTabInteraction {
 
     // MARK: - Dragging
 
-    /// Settles what a drag from `point` carries before it is worked out: a
-    /// clip not selected is picked alone, unless the drag starts inside its
-    /// range. Only a press with Command or Shift gets this far on a clip
-    /// not selected, since any other press on one picks a range instead
-    /// (`pressBegan`).
-    mutating func pickForDrag(entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint) {
+    /// Settles what a drag from `point`, pressed with `flags`, carries
+    /// before it is worked out: a clip not selected joins the selection as
+    /// a Command- or Shift-click would have put it, unless the drag starts
+    /// inside its range. Only a press with Command or Shift gets this far
+    /// on a clip not selected, since any other press on one picks a range
+    /// instead (`pressBegan`), and a quick Command-click that slips a few
+    /// points is one of those: it must not drop what was picked before.
+    mutating func pickForDrag(
+        entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags, order: [BrowserItemID]
+    ) {
         if let range = picked.range, range.item == entry.id, range.contains(layout.seconds(at: point)) { return }
-        if !picked.contains(entry.id) { picked.click(entry.id, restoring: false) }
+        guard !picked.contains(entry.id) else { return }
+        picked.joinForDrag(entry.id, adding: flags.contains(.command), extending: flags.contains(.shift), in: order)
+        cursor = entry.id
     }
 
     /// What a drag from `point` carries: the range when it starts inside

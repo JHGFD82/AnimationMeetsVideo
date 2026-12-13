@@ -305,7 +305,7 @@ struct TimelineFilmstrips: View {
                 rowOffset: rowTop,
                 onDown: { point, flags in pressBegan(timeline, layout: layout, at: point, flags: flags) },
                 onPress: { press in pressed(press, timeline: timeline, preview: preview, layout: layout) },
-                dragText: { point in dragText(timeline, preview: preview, layout: layout, at: point) },
+                dragText: { point, flags in dragText(timeline, preview: preview, layout: layout, at: point, flags: flags) },
                 isOnHandle: { point in picked.handle(of: timeline.id, at: point, in: layout) != nil },
                 onHover: { point in
                     guard let point else {
@@ -329,7 +329,7 @@ struct TimelineFilmstrips: View {
     /// follows the pointer is the first one's frame there once made, else a
     /// tile of the nested clips' colour, with the count as for clips.
     private func dragText(
-        _ timeline: Timeline, preview: TimelinePreview?, layout: FilmstripLayout, at point: CGPoint
+        _ timeline: Timeline, preview: TimelinePreview?, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags
     ) -> (text: String, image: NSImage)? {
         // Dragged to the timeline, the viewer goes back to showing it.
         skim?.end()
@@ -339,7 +339,12 @@ struct TimelineFilmstrips: View {
             start = CMTime(seconds: range.start, preferredTimescale: 600)
             payload = MediaDragPayload.beginDrag([.timeline(timeline.id, from: start, to: CMTime(seconds: range.end, preferredTimescale: 600))])
         } else {
-            if !picked.contains(timeline.id) { picked.click(timeline.id, restoring: false) }
+            if !picked.contains(timeline.id) {
+                // A quick Command- or Shift-click that slipped keeps what
+                // was picked before, as in the Clips tab.
+                picked.joinForDrag(timeline.id, adding: flags.contains(.command), extending: flags.contains(.shift), in: order)
+                cursor = timeline.id
+            }
             payload = TimelinesList.dragPayload(from: timeline.id, picked: picked, order: order, in: project)
         }
         guard !payload.pieces.isEmpty else { return nil }

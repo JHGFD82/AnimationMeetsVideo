@@ -33,7 +33,7 @@ final class ClipRowActions {
     var isRenaming: (UUID) -> Bool = { _ in false }
     var pressBegan: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> Bool = { _, _, _, _ in false }
     var pressed: (FilmstripPress, BrowserEntry, FilmstripLayout) -> Void = { _, _, _ in }
-    var dragText: (BrowserEntry, FilmstripLayout, CGPoint) -> (text: String, image: NSImage)? = { _, _, _ in nil }
+    var dragText: (BrowserEntry, FilmstripLayout, CGPoint, NSEvent.ModifierFlags) -> (text: String, image: NSImage)? = { _, _, _, _ in nil }
     var isOnHandle: (BrowserEntry, FilmstripLayout, CGPoint) -> Bool = { _, _, _ in false }
     var hover: (BrowserEntry, FilmstripLayout, CGPoint?) -> Void = { _, _, _ in }
     /// A keyword dragged over the clip's strip, and dropped on it.
