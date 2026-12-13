@@ -52,7 +52,9 @@ enum LoudnessTarget: String, CaseIterable, Identifiable, Sendable {
 /// composition's tracks for the export. See docs/audio.md, "Loudness on
 /// export".
 enum LoudnessMastering {
-    /// Where peaks are held, in dBFS.
+    /// Where peaks are held, in dBTP: true peak, between samples too, as
+    /// streaming services ask, and with room for a lossy encode or a
+    /// converter at an event (F179, code-review-notes.md).
     static let ceiling = -1.0
     /// The mix is read at this rate, in stereo.
     static let sampleRate = 48_000.0
@@ -66,7 +68,7 @@ enum LoudnessMastering {
         /// The gain applied, in dB.
         var gain: Double
         /// What it came out at: its integrated loudness, in LUFS, and its
-        /// loudest sample, in dBFS.
+        /// true peak, in dBTP.
         var result: Double = Loudness.silence
         var peak: Double = -.infinity
         /// The most the limiter held a peak down, in dB; 0 when it never
@@ -77,7 +79,7 @@ enum LoudnessMastering {
             self.measured = measured
             self.gain = gain
             result = rendered.output.integrated
-            peak = rendered.output.peak > 0 ? 20 * log10(Double(rendered.output.peak)) : -.infinity
+            peak = rendered.truePeak
             limiting = rendered.limiting
         }
 
@@ -87,6 +89,16 @@ enum LoudnessMastering {
             self.result = result
             self.peak = peak
             self.limiting = limiting
+        }
+
+        /// The loudness it was aimed at, in LUFS.
+        var target: Double { measured + gain }
+
+        /// How far under its target it came out, in LU, when the limiting
+        /// it needed left it audibly short; nil when it reached it.
+        var shortfall: Double? {
+            let short = target - result
+            return result.isFinite && short >= 0.5 ? short : nil
         }
 
         /// A sentence or two for the person who exported.
@@ -100,15 +112,19 @@ enum LoudnessMastering {
             } else {
                 text += " Its peaks needed no limiting."
             }
-            text += " The loudest peak is \(number(peak)) dBFS."
+            if let shortfall {
+                text += " That is \(NumericExpression.format(shortfall, maxFractionDigits: 1)) LU under the target of \(number(target)) LUFS: holding its peaks under \(number(LoudnessMastering.ceiling)) dBTP left it quieter. Bringing its sharpest peaks down in the mix would let it reach the target."
+            }
+            text += " The loudest true peak is \(number(peak)) dBTP."
             return text
         }
     }
 
-    /// What a render wrote: its loudness and peak, and the most the limiter
-    /// held a peak down, in dB.
+    /// What a render wrote: its loudness, its true peak in dBTP, and the
+    /// most the limiter held a peak down, in dB.
     struct Rendered: Sendable {
         var output: LoudnessMeasurement
+        var truePeak: Double
         var limiting: Double
     }
 
@@ -148,7 +164,8 @@ enum LoudnessMastering {
 
     /// Renders the mix to a file at `url`, a 32-bit float CAF unless
     /// `fileSettings` says otherwise: gained by `gain` dB, then, `limiting`,
-    /// through a peak limiter that holds it under `ceiling`. The limiter
+    /// through a true-peak limiter that holds it under `ceiling` dBTP
+    /// (`TruePeakLimiter`). The limiter
     /// looks ahead, so its first moments are dropped and its last flushed
     /// out, keeping the sound in step with the picture. Unlimited, it is
     /// the mix as it is, and samples past full scale clip in a file that
@@ -162,18 +179,11 @@ enum LoudnessMastering {
         let mix = try await TapFreeMix.prepare(composed, curves: curves, sampleRate: sampleRate)
         return try await SampleReading.run { isCancelled in
             var written = LoudnessMeasurement(sampleRate: sampleRate, channels: 2)
-            // The loudest sample into the limiter; it holds full scale.
-            var loudestIn: Float = 0
+            var truePeak = TruePeakMeter(channels: 2)
             guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
-                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)),
-                  let limiter = AudioEffectUnit(effectID: UUID(), kind: .limiter, format: format.streamDescription.pointee, maxFrames: chunk)
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk))
             else { throw CompositionError.exportFailed("The sound couldn't be limited.") }
-            var settings = Effect(kind: .limiter)
-            if let release = settings.controls.firstIndex(where: { $0.kind == .limiterRelease }) {
-                // As long as the limiter allows, so held peaks don't pump.
-                settings.controls[release].setComponent(0, to: ControlKind.limiterRelease.range!.upperBound, at: .zero)
-            }
-            limiter.apply(settings, at: .zero)
+            let limiter = TruePeakLimiter(ceiling: ceiling, sampleRate: sampleRate)
             // The buffers keep channels apart, but a file holds them
             // interleaved; saying so keeps Core Audio from logging that it
             // ignored the buffers' layout.
@@ -182,33 +192,28 @@ enum LoudnessMastering {
             let file = try AVAudioFile(
                 forWriting: url, settings: fileSettings.value ?? floatFile, commonFormat: .pcmFormatFloat32, interleaved: false
             )
-            // Into the limiter, which holds peaks at full scale, a little
-            // louder than wanted, and out again under the ceiling.
-            let into = Float(pow(10, (gain - (limiting ? ceiling : 0)) / 20))
-            let out = limiting ? Float(pow(10, ceiling / 20)) : 1
-            var toSkip = limiting ? Int((limiter.latency * sampleRate).rounded()) : 0
+            let into = Float(pow(10, gain / 20))
+            var toSkip = limiting ? limiter.latency : 0
             let latencyFrames = toSkip
 
             func push(_ frames: Int, fill: (UnsafeMutablePointer<Float>, Int) -> Void) throws {
                 let channels = buffer.floatChannelData!
                 for channel in 0..<2 {
                     fill(channels[channel], channel)
-                    for frame in 0..<frames {
-                        channels[channel][frame] *= into
-                        loudestIn = max(loudestIn, abs(channels[channel][frame]))
-                    }
+                    for frame in 0..<frames { channels[channel][frame] *= into }
                 }
                 buffer.frameLength = AVAudioFrameCount(frames)
-                if limiting { limiter.process(buffer.mutableAudioBufferList, frames: frames) }
+                if limiting { limiter.process([channels[0], channels[1]], frames: frames) }
                 let skipped = min(toSkip, frames)
                 toSkip -= skipped
                 guard frames > skipped else { return }
                 for channel in 0..<2 {
                     let data = channels[channel]
-                    for frame in skipped..<frames { data[frame - skipped] = data[frame] * out }
+                    for frame in skipped..<frames { data[frame - skipped] = data[frame] }
                 }
                 buffer.frameLength = AVAudioFrameCount(frames - skipped)
                 written.add(planar: [UnsafePointer(channels[0]), UnsafePointer(channels[1])], frames: frames - skipped)
+                truePeak.add([UnsafePointer(channels[0]), UnsafePointer(channels[1])], frames: frames - skipped)
                 try file.write(from: buffer)
             }
 
@@ -224,8 +229,8 @@ enum LoudnessMastering {
                 try push(frames) { destination, _ in destination.update(repeating: 0, count: frames) }
                 flushed -= frames
             }
-            let over = limiting && loudestIn > 1 ? 20 * log10(Double(loudestIn)) : 0
-            return Rendered(output: written, limiting: over)
+            truePeak.finish()
+            return Rendered(output: written, truePeak: truePeak.decibels, limiting: limiting ? limiter.reduction : 0)
         }
     }
 
