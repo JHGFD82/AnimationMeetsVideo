@@ -7,6 +7,16 @@ documents they belong to; delete this file when it is empty.
 
 ## Known gaps
 
+- **Keywords not yet tried in the running app.** The Clips tab's
+  keywords ([keywords.md](keywords.md), merged December 2026 as
+  bfc4ea65) were checked in snapshots (`UISnapshots/clipsTabKeywords`,
+  `keywordFilterAndEditor`) and Command-K with real events
+  (`ClipsTabEventTests`), but not on screen. To look at: the Keywords
+  submenu's checkmarks in a context menu, the keyword editor popover
+  opening from a menu item (it waits a turn of the run loop for the
+  menu to close), and the filter chips scrolling past three rows.
+  Keywords also aren't in Python scripting yet (`ProjectBridge`).
+
 - **Sound renders that come out wrong only on CI.** Three tests that
   read the mix offline failed once each on a loaded runner, while the
   same commits passed elsewhere: `ScrubAudioTests`
