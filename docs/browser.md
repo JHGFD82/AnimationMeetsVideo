@@ -94,8 +94,10 @@ before it moved) opens on Clips.
   for its layers and clips, sharing the timelines it embeds, and
   **Delete Timeline** (see "Removing").
 
-  **Layout**, in the view options under Sort by (`TimelinesLayout`,
-  remembered between launches), shows the tab one of two ways:
+  **Layout**, in the view options under Sort by while this tab is open
+  (`TimelinesLayout`, remembered between launches; the other tabs have
+  nothing to nest, so they don't offer it), shows the tab one of two
+  ways:
   - **Filmstrips** (the default, `TimelineFilmstrips`): each timeline is a
     filmstrip as a clip is, in the tree's order read top to bottom, its
     name, **Open** mark and settings above it and its duration on its

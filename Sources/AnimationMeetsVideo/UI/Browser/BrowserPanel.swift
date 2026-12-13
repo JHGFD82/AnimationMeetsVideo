@@ -152,13 +152,16 @@ struct BrowserPanel: View {
             }
             .pickerStyle(.menu)
             .help("The order of the clips, and of the timelines when sorted by name")
-            Picker("Timelines", selection: $timelinesLayout) {
-                ForEach(TimelinesLayout.allCases) { layout in
-                    Text(layout.title).tag(layout)
+            // Only timelines nest, so only their tab offers the tree.
+            if tab == .timelines {
+                Picker("Timelines", selection: $timelinesLayout) {
+                    ForEach(TimelinesLayout.allCases) { layout in
+                        Text(layout.title).tag(layout)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .help("Show the Timelines tab as filmstrips to skim, or as the tree of what embeds what, with names, durations and settings")
             }
-            .pickerStyle(.segmented)
-            .help("Show the Timelines tab as filmstrips to skim, or as the tree of what embeds what, with names, durations and settings")
             VStack(alignment: .leading, spacing: Design.Space.tight) {
                 HStack {
                     Text("Time per thumbnail")
