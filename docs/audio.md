@@ -5,7 +5,7 @@ and Music layers, sound effects (EQ, Compressor, Limiter, Voice
 Isolation) on clips and on those layers, fades and crossfades under
 transitions, all applied in playback and export, scrubbing by grains
 and like tape, a meter of the whole mix with its short-term loudness,
-exports mastered to a loudness target with peaks held under −1 dBFS, a
+exports mastered to a loudness target with true peaks held under −1 dBTP, a
 choice of output devices, and takes recorded from inputs and other apps.
 Writing and placing a take are tested; capturing from a device or an
 app needs the system's permission prompts, so it isn't, and has not yet
@@ -92,6 +92,13 @@ panned left on a layer panned right comes out quieter on both sides.
 Pan is a row under volume in the effects panel and in the inspector's
 **Sound** and **Layer sound** groups, with its own graph editor. The
 timeline shows volume only.
+
+Sound with more than two channels is mixed down to stereo as ITU-R
+BS.775 says: left and right whole, center into both and each surround
+into its side at −3 dB (0.707), and the LFE channel left out. Measured
+on a 5.1 file (L R C LFE Ls Rs) through a WAV Mix
+(`SoundOutputTests.surroundIsMixedDownByAStatedRule`); AVFoundation
+does it, so the viewer hears the same.
 
 A mono file's composition track reaches the audio tap as one channel,
 which the mix then plays on both sides, and a tap can't add a channel. So
@@ -451,12 +458,22 @@ twice, in stereo float at 48 kHz, off the cooperative pool
 
 1. Once to measure its integrated loudness (`LoudnessMeasurement`).
 2. Once to render it to a temporary CAF file: gained by the difference
-   from the target, pushed 1 dB into Apple's peak limiter
-   (`AUPeakLimiter`, as an `AudioEffectUnit`, with its longest release
-   so held peaks don't pump) and brought 1 dB down again, so peaks are
-   held under **−1 dBFS**. The limiter looks ahead by about 2 ms; that
-   much is dropped from the start and flushed out at the end, so the
-   sound stays in step with the picture.
+   from the target, through the app's true-peak limiter
+   (`TruePeakLimiter`, `Export/TruePeak.swift`), which holds the sound's
+   **true peak under −1 dBTP**: its peaks between samples too, read four
+   times oversampled as ITU-R BS.1770 reads them, by a windowed sinc of
+   12 taps each side. The ceiling is the one streaming services ask
+   for, and it leaves room for what rebuilds the wave between samples:
+   a platform's AAC or Opus encode, and an event's sample-rate
+   converters and DACs, where a peak over full scale clips audibly on
+   a large system (F179). It looks 2 ms ahead of each sample: the gain
+   a sample needs is the least any sample in the window ahead needs,
+   eased back up over 0.3 s after a peak, then averaged over the
+   window, so it is fully down by each peak, from the very first
+   sample, with no step. The sound is delayed by the look-ahead and
+   the interpolation's 12 samples; that much is dropped from the start
+   and flushed out at the end, so the sound stays in step with the
+   picture.
 
 The file's sound then replaces the composition's audio tracks and the
 export runs without an audio mix. The render measures what it writes, and
@@ -465,12 +482,18 @@ Finder; the window comes back for it if it was closed, as closing it
 leaves the export running) also says what mastering did: what the mix
 measured, how far it was raised or lowered and to what, how far the
 limiter held peaks down (with a warning past 6 dB, where it can be
-heard), and the loudest peak (`LoudnessMastering.Report`). WAV Mix
-exports report the same. A mix with nothing in it, or nothing
-above R128's −70 LUFS gate, is exported as mixed. The ceiling is on
-samples, not true peak: sound between samples can go a little over it.
-Heavy limiting, when a quiet mix with sharp peaks is raised a long way,
-leaves the result a little under the target.
+heard), and the loudest true peak, in dBTP (`LoudnessMastering.Report`).
+WAV Mix exports report the same. A mix with nothing in it, or nothing
+above R128's −70 LUFS gate, is exported as mixed. Limiting takes
+loudness away, so heavy limiting, when a quiet mix with sharp peaks is
+raised a long way, leaves the result under the target; 0.5 LU short
+or more, the note says how far, and that bringing the sharpest peaks
+down in the mix would let it reach the target (`Report.shortfall`).
+Measured on a worst case (2 ms bursts at a quarter of the sample rate,
+each sample 45° from a crest, over a quiet bed, mastered to −14 LUFS):
+true peak −1.05 dBTP, where holding only samples, as before, let it
+reach +1.6 dBTP; and −21.3 LUFS, 7.3 LU short, which the note says
+(`SoundOutputTests`, `TruePeakTests`). As Mixed is never limited.
 
 ## Scrubbing
 
@@ -708,6 +731,5 @@ dropped on load.
   them from the library onto a layer.
 - A meter per layer, and a meter reading while scrubbing or paused.
 - Integrated loudness of the timeline in the editor, and loudness range.
-- A true-peak ceiling.
 - Surround (5.1) sound: there is no surround panning to fill its channels.
 - Names on a movie's stem tracks.

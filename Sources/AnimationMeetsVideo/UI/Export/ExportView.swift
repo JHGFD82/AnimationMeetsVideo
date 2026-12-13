@@ -206,9 +206,9 @@ struct ExportView: View {
     private var soundNote: String {
         switch export.format {
         case .wavStems: "Stems aren't mastered, so together they add up to the mix as mixed."
-        case .wavMix: "Peaks are held under −1 dBFS when a loudness is set."
+        case .wavMix: "True peaks are held under −1 dBTP when a loudness is set."
         case .proRes422, .proRes4444:
-            "Peaks are held under −1 dBFS when a loudness is set. Mix and Stems adds a track for each layer with sound after the mix, unmastered."
+            "True peaks are held under −1 dBTP when a loudness is set. Mix and Stems adds a track for each layer with sound after the mix, unmastered."
         }
     }
 

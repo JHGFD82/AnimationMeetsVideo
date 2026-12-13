@@ -124,11 +124,13 @@ import Testing
         #expect(worst < 1e-5)
     }
 
-    /// Mastered, the mix's samples stay under the ceiling (−1 dBFS); its
-    /// true peak, between them, can go over. Bursts at a quarter of the
-    /// rate, phased so each sample falls 45° from a crest, over a quiet
-    /// bed, mastered to −14 LUFS so the limiter holds them.
-    @Test func aMasteredMixsTruePeakIsMeasured() async throws {
+    /// Mastered, the mix's true peak, between samples too, stays under the
+    /// ceiling (−1 dBTP), read by this test's own oversampler; before F179
+    /// only samples were held, and this worst case reached +1.6 dBTP.
+    /// Bursts at a quarter of the rate, phased so each sample falls 45°
+    /// from a crest, over a quiet bed, mastered to −14 LUFS. Held down this
+    /// hard it falls short of its target, and the report says so.
+    @Test func aMasteredMixsTruePeakIsHeld() async throws {
         let directory = try Self.directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         // Short and sparse, so the loudness is mostly the bed's and
@@ -147,8 +149,11 @@ import Testing
         let samplePeak = out.flatMap { $0 }.map { abs(Double($0)) }.max() ?? 0
         let truePeak = out.map(Self.truePeak).max() ?? 0
         print("SoundOutputTests mastered to −14 LUFS: \(String(describing: report)); sample peak \(String(format: "%.2f", 20 * log10(samplePeak))) dBFS, true peak \(String(format: "%.2f", 20 * log10(truePeak))) dBTP")
-        #expect((report?.limiting ?? 0) > 0, "the limiter held nothing")
-        #expect(20 * log10(samplePeak) <= LoudnessMastering.ceiling + 0.01)
+        let mastered = try #require(report)
+        #expect(mastered.limiting > 0, "the limiter held nothing")
+        #expect(20 * log10(truePeak) <= LoudnessMastering.ceiling + 0.02)
+        #expect(abs(mastered.peak - 20 * log10(truePeak)) < 0.1, "the report's true peak is the file's")
+        #expect(mastered.shortfall != nil && mastered.summary.contains("under the target"))
     }
 
     /// The largest magnitude of `samples` four times oversampled, as

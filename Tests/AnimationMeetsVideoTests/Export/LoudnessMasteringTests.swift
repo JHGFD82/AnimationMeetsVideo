@@ -81,11 +81,16 @@ import Testing
 
     @Test func theReportReads() {
         let gentle = LoudnessMastering.Report(measured: -22.34, gain: 8.34, result: -14, peak: -1, limiting: 2.1)
-        #expect(gentle.summary == "The mix measured −22.3 LUFS and was raised 8.3 dB to −14 LUFS. The limiter held its peaks down by up to 2.1 dB. The loudest peak is −1 dBFS.")
+        #expect(gentle.summary == "The mix measured −22.3 LUFS and was raised 8.3 dB to −14 LUFS. The limiter held its peaks down by up to 2.1 dB. The loudest true peak is −1 dBTP.")
         let hard = LoudnessMastering.Report(measured: -30, gain: 16, result: -14.4, peak: -1, limiting: 9)
         #expect(hard.summary.contains("which can be heard"))
         let down = LoudnessMastering.Report(measured: -9, gain: -5, result: -14, peak: -4.2, limiting: 0)
-        #expect(down.summary == "The mix measured −9 LUFS and was lowered 5 dB to −14 LUFS. Its peaks needed no limiting. The loudest peak is −4.2 dBFS.")
+        #expect(down.summary == "The mix measured −9 LUFS and was lowered 5 dB to −14 LUFS. Its peaks needed no limiting. The loudest true peak is −4.2 dBTP.")
+        #expect(hard.shortfall == nil, "0.4 LU short isn't told")
+        // Limited hard enough to fall audibly short of its target (F179).
+        let short = LoudnessMastering.Report(measured: -20.4, gain: 6.4, result: -19.5, peak: -1, limiting: 3.7)
+        #expect(abs((short.shortfall ?? 0) - 5.5) < 1e-9)
+        #expect(short.summary == "The mix measured −20.4 LUFS and was raised 6.4 dB to −19.5 LUFS. The limiter held its peaks down by up to 3.7 dB. That is 5.5 LU under the target of −14 LUFS: holding its peaks under −1 dBTP left it quieter. Bringing its sharpest peaks down in the mix would let it reach the target. The loudest true peak is −1 dBTP.")
     }
 
     @Test func aMasteredWAVReportsToo() async throws {
