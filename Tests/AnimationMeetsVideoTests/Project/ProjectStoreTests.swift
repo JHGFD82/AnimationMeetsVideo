@@ -1588,6 +1588,16 @@ private struct Sandbox {
         let clip = loaded.project.mediaClip(id: assetID)
         #expect(clip?.name == "Pilot")
         #expect(clip?.info == info)
+
+        // A name cleared stays cleared: the episode stands in for it
+        // without being saved as the name.
+        var cleared = MediaInfoBulkEdit()
+        cleared.name = .set(nil)
+        project.editInfo(ofAssets: [assetID], cleared)
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let reloaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(reloaded.project.mediaClip(id: assetID)?.givenName == "")
+        #expect(reloaded.project.mediaClip(id: assetID)?.name == "Episode 3")
     }
 }
 

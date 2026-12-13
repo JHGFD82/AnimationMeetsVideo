@@ -28,7 +28,11 @@ then list the files in that order, grouped by series and season.
 - **Return** or **Done** keeps the changes, and so does clicking away;
   **Escape** or **Cancel** puts them back. Name and info change in one
   edit, so one undo, named "Edit Info of …" (a rename alone, made in
-  place, stays "Rename …"). A blank name keeps the old one. Closing the
+  place, stays "Rename …"). A blank name **clears** it: a file with no
+  name is called by its episode ("Episode 5"), or **Untitled** with none
+  (`MediaClip.name`, standing in for `givenName`, which is what is
+  saved, empty), and the empty field says which. Renaming in place
+  can't clear it; an empty name there keeps the old one. Closing the
   popover with nothing changed makes no edit.
 - **Edit Info…** in the file's menu (under Rename) opens the same
   popover, and VoiceOver has an **Edit Info** action on the file.
@@ -49,8 +53,8 @@ Description and Order (`MediaInfoTexts`). Each field shows what the
 files share, or a grey **-** where they differ
 (`MediaInfoBulkEdit.mixedMark`). A field left as it opened keeps each
 file's own value; one typed in sets that value on every file; one
-erased clears that field on every file, except the name, which a file
-always keeps (erased, each keeps its own). Fill from Name is left out,
+erased clears that field on every file, the name too (each is then
+called by its episode, or Untitled). Fill from Name is left out,
 since there are several names; Read Episodes from Names in the menu
 reads them all. Done, Return or clicking away makes it one edit, named
 "Edit Info of N Files".

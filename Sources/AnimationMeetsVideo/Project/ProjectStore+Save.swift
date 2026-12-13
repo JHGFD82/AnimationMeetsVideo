@@ -243,7 +243,7 @@ extension ProjectStore {
             assets: urlClips.map { clip in
                 ProjectFile.AssetEntry(
                     id: clip.id,
-                    name: clip.name,
+                    name: clip.givenName,
                     path: relativePath(for: clip.url!),
                     sceneEdits: clip.sceneEdits == SceneEdits() ? nil : ProjectFile.SceneEditsEntry(clip.sceneEdits),
                     beatMap: clip.beatMap.isEmpty ? nil : ProjectFile.BeatMapEntry(clip.beatMap),

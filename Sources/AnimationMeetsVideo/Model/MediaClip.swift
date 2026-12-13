@@ -3,7 +3,9 @@ import Foundation
 
 struct MediaClip: Identifiable, Equatable {
     var id = UUID()
-    var name: String
+    /// The name the person gave it, as saved; empty once they clear it,
+    /// when `name` stands in for it.
+    var givenName: String
     var kind: MediaKind
     var url: URL?
     var duration: CMTime
@@ -49,6 +51,21 @@ struct MediaClip: Identifiable, Equatable {
     /// Its season, episode and place in an order, which the person sets
     /// (`MediaInfo.swift`). Kept when the file is replaced.
     var info = MediaInfo()
+
+    /// What the asset is called everywhere: its given name, or with none
+    /// its episode ("Episode 5"), or "Untitled". Setting it gives it.
+    var name: String {
+        get { givenName.isEmpty ? Self.standInName(for: info) : givenName }
+        set { givenName = newValue }
+    }
+
+    /// Whether the person gave it a name, rather than `name` standing in.
+    var hasGivenName: Bool { !givenName.isEmpty }
+
+    /// What an asset with no name is called: its episode, or "Untitled".
+    static func standInName(for info: MediaInfo) -> String {
+        info.episode.map { "Episode \($0)" } ?? "Untitled"
+    }
 
     /// Takes `other`'s file and what replacing it set (`replaceMedia`),
     /// keeping this asset's name and everything made from it.
@@ -115,5 +132,24 @@ enum ProjectColorSpace: String, CaseIterable, Identifiable {
         case .rec709: false
         case .rec2020PQ, .rec2020HLG: true
         }
+    }
+}
+
+extension MediaClip {
+    /// As the memberwise initializer, taking the given name as `name`.
+    /// In an extension, so the memberwise one stays too.
+    init(
+        id: UUID = UUID(), name: String, kind: MediaKind, url: URL? = nil, duration: CMTime, frameRate: Double,
+        colorSpace: ProjectColorSpace, codecName: String, hasAudio: Bool = false, sceneEdits: SceneEdits = SceneEdits(),
+        skipsSceneDetection: Bool = false, beatMap: BeatMap = BeatMap(), alignmentOffset: CMTime = .zero,
+        previousPaths: [String] = [], acceptedStamp: FileStamp? = nil, originalDuration: CMTime? = nil,
+        referenceForgotten: Bool = false, keywords: [ClipKeyword] = [], info: MediaInfo = MediaInfo()
+    ) {
+        self.init(
+            id: id, givenName: name, kind: kind, url: url, duration: duration, frameRate: frameRate, colorSpace: colorSpace,
+            codecName: codecName, hasAudio: hasAudio, sceneEdits: sceneEdits, skipsSceneDetection: skipsSceneDetection,
+            beatMap: beatMap, alignmentOffset: alignmentOffset, previousPaths: previousPaths, acceptedStamp: acceptedStamp,
+            originalDuration: originalDuration, referenceForgotten: referenceForgotten, keywords: keywords, info: info
+        )
     }
 }

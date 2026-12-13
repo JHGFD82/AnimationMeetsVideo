@@ -160,12 +160,17 @@ import Testing
             #expect(now?.info.summary == clip.info.summary)
         }
 
-        // A name erased keeps each file's own.
+        // A name erased is cleared: each file is then called by its
+        // episode, or "Untitled" with none, and opens with an empty name.
         var blank = MediaInfoTexts(sharedBy: [a, c])
         let opened = blank
         blank.name = ""
         project.editInfo(ofAssets: [a.id, c.id], blank.edit(from: opened))
-        #expect(project.mediaClip(id: c.id)?.name == "Ranma ½ (2024)")
+        #expect(project.mediaClip(id: c.id)?.givenName == "")
+        #expect(project.mediaClip(id: c.id)?.name == "Untitled")
+        // Its episode was cleared above too.
+        #expect(project.mediaClip(id: a.id)?.name == "Untitled")
+        #expect(MediaInfoTexts(sharedBy: [project.mediaClip(id: a.id)].compactMap { $0 }).name == "")
     }
 
     @Test func detectingEpisodesKeepsASeriesAlreadySet() {

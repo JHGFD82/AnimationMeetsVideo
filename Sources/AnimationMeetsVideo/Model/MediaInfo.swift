@@ -154,7 +154,8 @@ struct MediaInfoBulkEdit: Equatable, Sendable {
     /// in a lighter tone; left as it is, each file keeps its own value.
     static let mixedMark = "-"
 
-    /// A new name for every file; never none, so a blank one keeps theirs.
+    /// A new name for every file; none clears it, and the file is then
+    /// called by its episode, or "Untitled" (`MediaClip.name`).
     var name: Field<String> = .keep
     var series: Field<String> = .keep
     var season: Field<Int> = .keep
@@ -213,7 +214,7 @@ extension EditingProject {
             guard let index = clips.firstIndex(id: id) else { continue }
             var info = clips[index].info
             var clip = clips[index]
-            if case .set(let name?) = edit.name, let name = MediaInfo.text(name) { clip.name = name }
+            if case .set(let name) = edit.name { clip.givenName = MediaInfo.text(name) ?? "" }
             if case .set(let series) = edit.series { info.series = MediaInfo.text(series) }
             if case .set(let season) = edit.season { info.season = season }
             if case .set(let episode) = edit.episode { info.episode = episode }
@@ -270,7 +271,8 @@ struct MediaInfoTexts: Equatable, Sendable {
     /// What the fields open showing for `clips`.
     init(sharedBy clips: [MediaClip]) {
         typealias Edit = MediaInfoBulkEdit
-        name = Edit.shared(clips.map(\.name)) { $0 }
+        // The names given: one stood in for (an episode's) opens empty.
+        name = Edit.shared(clips.map(\.givenName)) { $0 }
         series = Edit.shared(clips.map(\.info.series)) { $0 }
         season = Edit.shared(clips.map(\.info.season)) { String($0) }
         episode = Edit.shared(clips.map(\.info.episode)) { String($0) }
@@ -289,8 +291,8 @@ struct MediaInfoTexts: Equatable, Sendable {
 
     /// The edit these fields make of files that opened as `shared`: a
     /// field as it opened changes nothing, one emptied clears it for
-    /// every file (but the name, which a file always has), and one typed
-    /// in sets it for every file.
+    /// every file (a name cleared is stood in for by the episode), and
+    /// one typed in sets it for every file.
     func edit(from shared: MediaInfoTexts) -> MediaInfoBulkEdit {
         var edit = MediaInfoBulkEdit()
         edit.name = MediaInfoBulkEdit.textField(name, shared: shared.name)

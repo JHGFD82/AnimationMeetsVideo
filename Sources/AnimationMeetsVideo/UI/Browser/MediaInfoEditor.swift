@@ -151,6 +151,11 @@ struct MediaInfoEditor: View {
 
     private var isSeveral: Bool { clips.count > 1 }
 
+    /// What an empty name field says: what the file would be called.
+    private var namePrompt: String {
+        isSeveral ? "Each file's episode, or Untitled" : MediaClip.standInName(for: MediaInfo(episode: MediaInfo.number(from: texts.episode)))
+    }
+
     var body: some View {
         PopoverFrame(spacing: Design.Space.group) {
             Text(isSeveral ? "Info for \(clips.count) Files" : "Info")
@@ -158,7 +163,8 @@ struct MediaInfoEditor: View {
                 .foregroundStyle(Design.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             row("Name") {
-                TextField("Name", text: $texts.name)
+                // Empty, a file is called by its episode, or "Untitled".
+                TextField("Name", text: $texts.name, prompt: Text(namePrompt))
                     .mixedTone(texts.name, shared: shared.name)
                     .focused($focus, equals: .name)
             }
@@ -196,7 +202,7 @@ struct MediaInfoEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if isSeveral {
-                Text("A \"-\" keeps each file's own; typed over, it sets all of them, and erased, it clears them.")
+                Text("A \"-\" keeps each file's own; typed over, it sets all of them, and erased, it clears them. A file with no name is called by its episode, or Untitled.")
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
