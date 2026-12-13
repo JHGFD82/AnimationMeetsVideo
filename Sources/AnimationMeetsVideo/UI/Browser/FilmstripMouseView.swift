@@ -35,10 +35,16 @@ struct FilmstripMouseView: NSViewRepresentable {
     var isOnHandle: (CGPoint) -> Bool = { _ in false }
     /// The pointer over the strip, nil once it leaves.
     var onHover: (CGPoint?) -> Void = { _ in }
+    /// A keyword dragged over the strip and dropped on it; nil where
+    /// strips take no keywords.
+    var onKeyword: ((KeywordDropEvent) -> Void)?
 
     func makeNSView(context: Context) -> MouseView {
         let view = MouseView()
         view.configuration = self
+        // Only the keyword type: files from the Finder go on to the
+        // browser under it, which imports them.
+        if onKeyword != nil { view.registerForDraggedTypes([KeywordDrag.type]) }
         return view
     }
 
@@ -152,6 +158,28 @@ struct FilmstripMouseView: NSViewRepresentable {
 
         func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
             .copy
+        }
+
+        // MARK: Keywords dropped
+
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            guard let onKeyword = configuration?.onKeyword, KeywordDrag.name(in: sender.draggingPasteboard) != nil else { return [] }
+            onKeyword(.entered)
+            return .copy
+        }
+
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+            configuration?.onKeyword != nil && KeywordDrag.name(in: sender.draggingPasteboard) != nil ? .copy : []
+        }
+
+        override func draggingExited(_ sender: NSDraggingInfo?) {
+            configuration?.onKeyword?(.exited)
+        }
+
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            guard let onKeyword = configuration?.onKeyword, let name = KeywordDrag.name(in: sender.draggingPasteboard) else { return false }
+            onKeyword(.dropped(name))
+            return true
         }
 
         /// Over a layer the media would fit on, the layer draws it where it

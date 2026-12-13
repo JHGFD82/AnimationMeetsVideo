@@ -2,15 +2,26 @@
 
 Status: **built and tested; seen in snapshots, not yet tried on screen.**
 Built in `Model/ClipKeywords.swift` (the model), `UI/Browser/KeywordFilter.swift`
-(filtering and what an edit acts on), `KeywordFilterBar`, `KeywordEditor`,
-`KeywordMenu` and `KeywordChip` in `UI/Browser/`, and
-`UI/Design/KeywordColors.swift`. Decisions the request didn't settle are
+(filtering and what an edit acts on), `KeywordFilterBar`, `KeywordShelf`
+(the keyword list), `KeywordDrag`, `KeywordEditor`, `KeywordMenu` and
+`KeywordChip` in `UI/Browser/`, and `UI/Design/KeywordColors.swift`. Decisions the request didn't settle are
 under [Decisions made here](#decisions-made-here).
 
 Keywords tag clips in the browser's Clips tab so they can be found again:
 a whole file, one of its scenes, or a range picked in a filmstrip, one at
-a time or a selection at once. The tab can then be filtered to the clips
-with some keywords, searched, and sorted by keyword.
+a time or a selection at once. Keywords can also be made ahead, on no
+clip, in the **keyword list**, and dragged from there onto clips. The tab
+can be filtered to the clips with some keywords, searched, and sorted by
+keyword.
+
+## The project's keywords
+
+The project keeps a list of its keywords (`EditingProject.keywordList`),
+those on no clip included. A keyword joins it when it is made in the
+keyword list or first put on a clip, and stays, whether or not any clip
+has it, until it is **deleted**: taking it off every clip leaves it in
+the list with a count of 0. Deleting a keyword takes it off every clip
+too. Projects saved before the list was kept read it from their clips.
 
 ## What a keyword is on
 
@@ -41,11 +52,58 @@ are one keyword, spelled as it was first typed in the project.
 Timelines take no keywords.
 
 Keywords are edits like any other: undoable, named in Edit > Undo
-("Edit Keywords of Skate.mov", "Edit Keywords of 3 Clips"), and saved in
-`project.json` (see [Saved](#saved)).
+("New Keyword “drone”", "Delete Keyword “drone”", "Rename Keyword “drone”
+to “aerial”", "Edit Keywords of Skate.mov", "Edit Keywords of 3 Clips"),
+and saved in `project.json` (see [Saved](#saved)).
+
+## The keyword list
+
+The **tag button** at the right of the filter bar opens the keyword list
+under it, between the bar and the clips, and closes it again; whether it
+is open is remembered between launches. It is a panel in the browser
+rather than a floating window, so it stays put beside the clips it is
+dragged onto and can't be lost behind the window.
+
+```
+Keywords                                  +
+▮ drone                              0    ⊖
+▮ jump                               1    ⊖
+▮ park                               3    ⊖
+  No keywords                        4
+Click a keyword to show only its clips. Drag it onto a clip to tag the
+clip, or the range picked in it.
+```
+
+- **+** opens a field: type a keyword and press Return to make it, on no
+  clip; several between commas make several, as one edit. Escape, or
+  leaving the field empty, puts it away.
+- **Each keyword** is its tag and how many clips listed have it. A
+  **click** shows only the clips with it, as a filter (see
+  [Filtering](#filtering)); a click again stops. Over the tag the
+  pointer is an open hand.
+- **Dragging** a keyword onto a clip's filmstrip puts it on the clip:
+  on the **range picked** in that clip if it has one, else on **all of
+  the clip** (a scene's stretch, for a scene). It goes on that clip only,
+  whatever else is selected. The strip under the pointer is outlined in
+  the accent color while the keyword is over it. The drag carries the
+  app's own pasteboard type (`KeywordDrag`), which only the strips take,
+  so a keyword can't be dropped as text into a field, or onto the
+  browser, which imports files dropped on it.
+- **⊖** deletes the keyword: out of the list and off every clip,
+  undoably.
+- Each keyword's menu, and its VoiceOver actions: **Show Only Its
+  Clips**, **Add to Selected Clips** (the keyboard path for dragging:
+  it goes on what is picked, as the Keywords menu does), **Rename
+  Keyword…** (every clip's keyword takes the new name; a name already
+  used joins the two), **Remove from All Clips** (it stays in the list)
+  and **Delete Keyword**.
+- **No keywords**, there while some clip has none, shows only those.
+- Past about seven rows the list scrolls. With no keywords yet it says
+  to add one with + and drag it onto clips.
 
 ## Putting keywords on
 
+Besides dragging from the keyword list, keywords go on what is picked.
 What an edit acts on is the same everywhere: the range picked, else every
 clip selected (a whole asset taking its scenes with it), as Add to
 Timeline is (`ClipsTabModel.keywordTargets`).
@@ -56,8 +114,8 @@ Timeline is (`ClipsTabModel.keywordTargets`).
   them; one on only some reads "(on some)", and choosing it puts it on
   the rest. Then **Edit Keywords…** and, when any is on them, **Remove
   All Keywords**.
-- **The keyword editor**, a popover from the tag button in the filter
-  bar, from **Edit Keywords…**, or **⌘K** with the browser holding the
+- **The keyword editor**, a popover under the search field, from
+  **Edit Keywords…**, or **⌘K** with the browser holding the
   keyboard. Its title says what it edits ("Keywords for Scene 3 of
   Skate.mov", "for 3 clips", "for part of Skate.mov"). Type a keyword
   and press Return; several go on at once between commas, as one edit.
@@ -65,7 +123,7 @@ Timeline is (`ClipsTabModel.keywordTargets`).
   dashed outline for one on only some (a click puts it on the rest), and
   a cross to take one off. **Others in this project** lists the rest,
   narrowed to what is being typed; a click puts one on. With nothing
-  picked the tag button is off and ⌘K says to select something first.
+  picked ⌘K says to select something first.
 
 ## Seeing them
 
@@ -89,16 +147,13 @@ The **filter bar** over the Clips tab holds:
 - a **search field** ("Name or keyword") matching clip names, "Scene 3",
   and keyword names, as the Finder's search does (no case, part of a
   word);
-- the tag button for the keyword editor;
-- a **chip for each keyword** in the project, with how many clips listed
-  have it. A click picks it: only clips with it are shown. Picking more
-  shows clips with **all** of them; with two or more picked, a switch
-  under the chips changes that to **any**. **No keywords**, there while
-  some clip has none, shows only those, and drops the keywords picked.
-  A chip's menu has **Rename Keyword…** (every clip's keyword takes the
-  new name; a name already used joins the two) and **Remove from All
-  Clips**. Past three rows the chips scroll.
-- While filtering, "4 of 18 clips shown" and **Show All**.
+- the tag button for the keyword list, lit while it is open;
+- while keywords are picked in the list, their tags, each with a cross
+  to drop it (so what is filtered shows with the list shut). Picking
+  more than one shows clips with **all** of them; a switch under the
+  tags changes that to **any**. **No keywords** shows only clips with
+  none, and drops the keywords picked;
+- while filtering, "4 of 18 clips shown" and **Show All**.
 
 What is filtered out is gone from the list as a hidden scene is: the
 arrow keys and Select All pass over it, and it drops out of the
@@ -120,8 +175,15 @@ after, by name. A video's scenes stay in source order under it.
 
 ## Saved
 
-Each asset in `project.json` may have `keywords`, in name order, left out
-when it has none:
+The project's keywords, those on no clip included, are a top-level
+`keywords` list of names, sorted, left out while there are none:
+
+```json
+"keywords": ["drone", "jump", "Night"]
+```
+
+Each asset in `project.json` may have `keywords` too, where they are on
+it, in name order, left out when it has none:
 
 ```json
 "keywords": [
@@ -140,8 +202,10 @@ out rather than refusing the project.
 - A clip reads its keywords after its name and duration ("Scene 2 of
   Skate.mov, 2:00, keywords jump, park"), and has an **Edit Keywords**
   action, as a video's heading does.
-- Filter chips read their name and count, and on or off; their menu's
-  commands are actions too. The editor's chips read "Add drone", "Remove
+- The keyword list's rows read their name and count, and whether only
+  their clips are shown; pressing one filters, and their menu's commands
+  are actions too, **Add to Selected Clips** standing for dragging. The
+  tag button reads "Keywords", on or off, and + "New Keyword". The editor's chips read "Add drone", "Remove
   jump", and "jump, on some of these clips".
 - ⌘K is the keyboard path to the editor, whose field takes the keyboard
   as it opens.
@@ -157,6 +221,11 @@ out rather than refusing the project.
 - **A clip is shown when it has any of a keyword**, not all of it: a
   two-second range tagged inside a ten-minute clip shows the clip, with
   its thread saying where.
+- **The keyword list is a panel in the browser**, not a floating HUD:
+  a HUD would cover the clips it is dragged onto, and could be left
+  behind another window.
+- **A dropped keyword goes on the clip it lands on**, not on the whole
+  selection: that clip's range if one is picked in it, else all of it.
 - **⌘K**, as Final Cut Pro's Keyword Editor. Final Cut's Control-1 to 9
   shortcuts for the first nine keywords aren't here yet.
 

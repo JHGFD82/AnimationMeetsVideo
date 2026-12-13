@@ -32,8 +32,7 @@ struct ClipsTabEventTests {
         return (project, clip)
     }
 
-    private func harness(_ project: EditingProject, picks: Picks) async throws -> EventHarness {
-        let access = ProjectAccess()
+    private func harness(_ project: EditingProject, picks: Picks, access: ProjectAccess = ProjectAccess()) async throws -> EventHarness {
         access.value = project
         let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-events"))
         defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
@@ -96,6 +95,44 @@ struct ClipsTabEventTests {
         try await harness.settle(500)
         #expect(popoverShown(), "\(harness.delivered)")
         harness.escape()
+    }
+
+    /// A keyword dragged from the keyword list onto a strip goes on all of
+    /// the clip; onto a clip with a range picked, on only the range. The
+    /// drag is handed to the strip's view as AppKit would hand it.
+    @Test func aKeywordDroppedOnAStripTagsTheClipOrItsRange() async throws {
+        let (project, clip) = project()
+        let picks = Picks()
+        let access = ProjectAccess()
+        let harness = try await harness(project, picks: picks, access: access)
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let root = try #require(harness.window.contentView)
+        let target = try #require(all(root).first { $0 is FilmstripMouseView.MouseView })
+        func drop(_ name: String) -> Bool {
+            let drag = FakeDraggingInfo(name, type: KeywordDrag.type, in: harness.window)
+            #expect(target.draggingEntered(drag) == .copy)
+            return target.performDragOperation(drag)
+        }
+
+        // Text from elsewhere isn't a keyword.
+        let text = FakeDraggingInfo("beach", type: .string, in: harness.window)
+        #expect(target.draggingEntered(text) == [])
+
+        #expect(drop("beach"))
+        try await harness.settle(100)
+        #expect(access.value.mediaClip(id: clip.id)?.keywords == [ClipKeyword(name: "beach", ranges: nil)])
+
+        let strip = try stripFrame(in: harness)
+        let from = CGPoint(x: strip.minX + 10, y: strip.midY), to = CGPoint(x: strip.minX + 60, y: strip.midY)
+        try await harness.press(at: from, dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(pastDoubleClick)
+        let range = try #require(picks.value.range)
+        #expect(drop("jump"))
+        try await harness.settle(100)
+        let jump = try #require(access.value.mediaClip(id: clip.id)?.keyword(named: "jump")?.ranges)
+        #expect(jump.count == 1)
+        #expect(abs(jump[0].start.seconds - range.start) < 0.01 && abs(jump[0].end.seconds - range.end) < 0.01)
     }
 
     /// The edges of a clip selected whole drag in to pick part of it.

@@ -14,7 +14,9 @@ documents they belong to; delete this file when it is empty.
   (`ClipsTabEventTests`), but not on screen. To look at: the Keywords
   submenu's checkmarks in a context menu, the keyword editor popover
   opening from a menu item (it waits a turn of the run loop for the
-  menu to close), and the filter chips scrolling past three rows.
+  menu to close), the keyword list scrolling past seven rows, and
+  dragging a keyword from the list onto a strip with the mouse (the
+  drop is tested by handing the strip a drag, not by a real one).
   Keywords also aren't in Python scripting yet (`ProjectBridge`).
 
 - **Sound renders that come out wrong only on CI.** Three tests that

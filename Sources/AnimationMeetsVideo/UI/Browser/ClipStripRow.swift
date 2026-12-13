@@ -19,13 +19,15 @@ struct ClipStripRow: View, Equatable {
     /// For the first row of a video shown whole (see `FilmstripRow`).
     let detection: AssetAnalysis?
     let skim: BrowserSkim?
+    /// Whether a keyword being dragged is over the clip.
+    var isKeywordTarget = false
     let actions: ClipRowActions
 
     nonisolated static func == (lhs: ClipStripRow, rhs: ClipStripRow) -> Bool {
         MainActor.assumeIsolated {
             lhs.entry == rhs.entry && lhs.layout == rhs.layout && lhs.row == rhs.row && lhs.isSelected == rhs.isSelected
                 && lhs.range == rhs.range && lhs.handles == rhs.handles && lhs.used == rhs.used && lhs.detection === rhs.detection
-                && lhs.skim === rhs.skim && lhs.actions === rhs.actions
+                && lhs.skim === rhs.skim && lhs.isKeywordTarget == rhs.isKeywordTarget && lhs.actions === rhs.actions
         }
     }
 
@@ -42,13 +44,23 @@ struct ClipStripRow: View, Equatable {
             }
         }
         .overlay {
+            // Where a keyword dragged here lands: the range picked, or all.
+            if isKeywordTarget {
+                RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
+                    .fill(Design.accent.opacity(0.18))
+                    .strokeBorder(Design.accent, lineWidth: 2)
+                    .decorative()
+            }
+        }
+        .overlay {
             FilmstripMouseView(
                 rowOffset: CGFloat(row) * layout.rowPitch,
                 onDown: { [actions, entry, layout] point, flags in actions.pressBegan(entry, layout, point, flags) },
                 onPress: { [actions, entry, layout] press in actions.pressed(press, entry, layout) },
                 dragText: { [actions, entry, layout] point in actions.dragText(entry, layout, point) },
                 isOnHandle: { [actions, entry, layout] point in actions.isOnHandle(entry, layout, point) },
-                onHover: { [actions, entry, layout] point in actions.hover(entry, layout, point) }
+                onHover: { [actions, entry, layout] point in actions.hover(entry, layout, point) },
+                onKeyword: { [actions, entry] event in actions.keyword(event, entry) }
             )
         }
     }

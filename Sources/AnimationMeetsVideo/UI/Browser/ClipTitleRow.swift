@@ -36,6 +36,8 @@ final class ClipRowActions {
     var dragText: (BrowserEntry, FilmstripLayout, CGPoint) -> (text: String, image: NSImage)? = { _, _, _ in nil }
     var isOnHandle: (BrowserEntry, FilmstripLayout, CGPoint) -> Bool = { _, _, _ in false }
     var hover: (BrowserEntry, FilmstripLayout, CGPoint?) -> Void = { _, _, _ in }
+    /// A keyword dragged over the clip's strip, and dropped on it.
+    var keyword: (KeywordDropEvent, BrowserEntry) -> Void = { _, _ in }
 }
 
 /// A clip's title in the Clips tab: a scene's number in a badge laid over

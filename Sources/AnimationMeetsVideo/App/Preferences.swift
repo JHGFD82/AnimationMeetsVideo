@@ -130,6 +130,8 @@ enum Preferences {
     static let browserTab = "browserTab"
     /// The order of the browser's clips and timelines (`BrowserSort`).
     static let browserSort = "browserSort"
+    /// Whether the Clips tab's keyword list is open under its filter bar.
+    static let browserShowsKeywords = "browserShowsKeywords"
     /// A `TimelinesLayout` raw value: how the browser's Timelines tab is
     /// laid out.
     static let timelinesLayout = "timelinesLayout"

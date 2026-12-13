@@ -85,6 +85,8 @@ struct ClipsTab: View {
     @AppStorage(Preferences.browserSkimming) private var skimming = true
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
     @AppStorage(Preferences.browserSort) private var sort = BrowserSort.added
+    /// Whether the keyword list is open under the filter bar.
+    @AppStorage(Preferences.browserShowsKeywords) private var showsKeywords = false
     /// What is picked, where the arrow keys move from, and the range being
     /// dragged out.
     @State private var interaction = ClipsTabInteraction()
@@ -122,6 +124,8 @@ struct ClipsTab: View {
     @State private var ownFilter = KeywordFilter()
     /// What the open keyword editor puts keywords on; nil while it is shut.
     @State private var keywordTargets: [MediaPiece]?
+    /// The clip a keyword being dragged is over.
+    @State private var keywordDropTarget: BrowserItemID?
     /// Where the window keeps the range last picked of each clip, so it
     /// outlasts the tab; absent where nothing is kept (previews, tests).
     @Environment(\.timelineViewMemory) private var viewMemory
@@ -230,6 +234,9 @@ struct ClipsTab: View {
         let snapshot = makeSnapshot()
         VStack(spacing: 0) {
             filterBar(snapshot)
+            if showsKeywords {
+                keywordShelf(snapshot)
+            }
             list(snapshot)
         }
     }
@@ -411,6 +418,15 @@ struct ClipsTab: View {
         rowActions.isOnHandle = { entry, layout, point in interaction.picked.handle(of: entry.id, at: point, in: layout) != nil }
         rowActions.hover = { entry, layout, point in
             if skimming, let point { skim(entry, at: layout.seconds(at: point)) }
+        }
+        rowActions.keyword = { event, entry in
+            switch event {
+            case .entered: keywordDropTarget = entry.id
+            case .exited: if keywordDropTarget == entry.id { keywordDropTarget = nil }
+            case .dropped(let name):
+                keywordDropTarget = nil
+                dropKeyword(name, on: entry)
+            }
         }
     }
 
@@ -642,7 +658,7 @@ struct ClipsTab: View {
             handles: picked.handled(entry.id, duration: layout.duration),
             used: used,
             detection: row == 0 && entry.id == .asset(entry.clip.id) ? analysis : nil,
-            skim: skim, actions: rowActions
+            skim: skim, isKeywordTarget: keywordDropTarget == entry.id, actions: rowActions
         )
         .equatable()
         .contextMenu { menu(for: entry, snapshot: snapshot) }
@@ -859,19 +875,46 @@ struct ClipsTab: View {
     private func filterBar(_ snapshot: Snapshot) -> some View {
         let full = memos.snapshot.latest ?? snapshot
         return KeywordFilterBar(
-            filter: filter, names: project.keywordNames, counts: ClipsTabModel.keywordCounts(full),
+            filter: filter, names: project.keywordNames,
             shownCount: snapshot.entries.count, totalCount: full.entries.count,
-            canEdit: !ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot).isEmpty,
+            showsKeywords: $showsKeywords,
             isEditing: Binding(
                 get: { keywordTargets != nil },
                 set: { open in
                     keywordTargets = open ? ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: drawnSnapshot) : nil
                 }
             ),
-            onRename: { name, newName in project.renameKeyword(name, to: newName) },
-            onDelete: { name in project.deleteKeyword(name) },
             editor: keywordEditor
         )
+    }
+
+    /// The keyword list under the filter bar.
+    private func keywordShelf(_ snapshot: Snapshot) -> some View {
+        let full = memos.snapshot.latest ?? snapshot
+        let targets = ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot)
+        return KeywordShelf(
+            names: project.keywordNames, counts: ClipsTabModel.keywordCounts(full), filter: filter,
+            canApply: !targets.isEmpty,
+            onCreate: { names in
+                var edited = project
+                for name in names { edited.createKeyword(name) }
+                project = edited
+            },
+            onApply: { name in
+                project.addKeyword(name, to: ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: drawnSnapshot))
+            },
+            onRename: { name, newName in project.renameKeyword(name, to: newName) },
+            onRemoveFromClips: { name in project.removeKeywordFromAllClips(name) },
+            onDelete: { name in project.deleteKeyword(name) }
+        )
+    }
+
+    /// A keyword dropped on a clip's strip: on the range picked in it, or
+    /// on all of it (a scene's stretch, for a scene).
+    private func dropKeyword(_ name: String, on entry: BrowserEntry) {
+        let range = interaction.picked.range.flatMap { $0.item == entry.id ? $0 : nil }
+        let piece = range.map { entry.piece(from: $0.start, to: $0.end) } ?? entry.piece()
+        project.addKeyword(name, to: [piece])
     }
 
     @ViewBuilder

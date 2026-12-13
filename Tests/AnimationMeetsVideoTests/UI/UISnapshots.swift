@@ -641,27 +641,33 @@ struct UISnapshots {
         )
     }
 
-    /// The filter bar with two keywords picked, over the keyword editor for
-    /// two clips, one keyword on both, one on one.
+    /// The filter bar with two keywords picked, over the keyword list
+    /// (with a keyword on no clip, and the clips with none), over the
+    /// keyword editor for two clips, one keyword on both, one on one.
     @Test func keywordFilterAndEditor() throws {
         var filter = KeywordFilter()
         filter.toggle("jump")
         filter.toggle("park")
         filter.text = "ska"
         let names = ["drone", "jump", "music", "park", "slow motion"]
-        let counts = [Keywords.key("drone"): 2, Keywords.key("jump"): 1, Keywords.key("music"): 1, Keywords.key("park"): 3, Keywords.key("slow motion"): 2, "": 4]
-        let size = CGSize(width: 300, height: 400)
+        let counts = [Keywords.key("jump"): 1, Keywords.key("music"): 1, Keywords.key("park"): 3, Keywords.key("slow motion"): 2, "": 4]
+        let size = CGSize(width: 300, height: 640)
         try SnapshotSupport.render(
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 0) {
                 KeywordFilterBar(
-                    filter: .constant(filter), names: names, counts: counts, shownCount: 1, totalCount: 9, canEdit: true,
-                    isEditing: .constant(false), onRename: { _, _ in }, onDelete: { _ in }, editor: { EmptyView() }
+                    filter: .constant(filter), names: names, shownCount: 1, totalCount: 9,
+                    showsKeywords: .constant(true), isEditing: .constant(false), editor: { EmptyView() }
+                )
+                KeywordShelf(
+                    names: names, counts: counts, filter: .constant(filter), canApply: true,
+                    onCreate: { _ in }, onApply: { _ in }, onRename: { _, _ in }, onRemoveFromClips: { _ in }, onDelete: { _ in }
                 )
                 KeywordEditor(
                     subject: "2 clips",
                     keywords: [("drone", .none), ("jump", .some), ("music", .none), ("park", .all), ("slow motion", .none)],
                     onAdd: { _ in }, onRemove: { _ in }
                 )
+                .padding(.top, 16)
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .background(Design.Surface.base.color)
