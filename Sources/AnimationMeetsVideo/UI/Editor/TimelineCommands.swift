@@ -20,6 +20,10 @@ struct TimelineActions {
     /// none is selected), and every clip there.
     var splitAtPlayhead: () -> Void
     var splitAllAtPlayhead: () -> Void
+    /// Holds the frame at the playhead of the clip of video there for a
+    /// while, pushing the rest of the clip later (see
+    /// `EditingProject.insertFreezeFrame`).
+    var addFreezeFrame: () -> Void
     /// Moves the selected clip a number of frames, earlier when negative.
     var nudge: (Int) -> Void
     var deleteSelection: () -> Void
@@ -150,6 +154,9 @@ struct TimelineCommands: Commands {
             Button("Split All Clips at Playhead") { actions?.splitAllAtPlayhead() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(!offers(\.canSplitAll))
+            Button("Add Freeze Frame") { actions?.addFreezeFrame() }
+                .keyboardShortcut("f", modifiers: .option)
+                .disabled(!offers(\.canFreezeFrame))
             Button("Nudge Clip Earlier  ,") { actions?.nudge(-1) }
                 .disabled(!offers(\.canNudgeEarlier))
             Button("Nudge Clip Later  .") { actions?.nudge(1) }

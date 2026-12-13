@@ -1141,6 +1141,48 @@ its own, `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`
 (about 45 s): beside the rest of the suite, reading its compositions
 stalled (code-review-notes.md, F138).
 
+## Freeze frames
+
+**Built** (`EditingProject.freezeFrameTarget` and `insertFreezeFrame` in
+`Model/FreezeFrames.swift`, `FreezeFrameCapture` in `Project/`). Timeline >
+Add Freeze Frame (⌥F, as in Final Cut) holds the frame at the playhead
+for 2 seconds:
+
+- **Which clip.** A clip playing video footage at the playhead's frame,
+  from its first frame up to its end: among the selected clips when any
+  are selected (as Split at the playhead picks), otherwise the one on the
+  topmost layer. Sound, stills, shapes, adjustments and nested timelines
+  can't be frozen, nor a clip open in the motion designer.
+- **Which frame.** The one the timeline shows there
+  (`shownSourceTime`, see [Which source frame a timeline frame
+  shows](#which-source-frame-a-timeline-frame-shows)), so a retimed or
+  backwards clip freezes the picture on screen, read from the asset's
+  file at its alignment offset.
+- **A still.** The frame is written to a PNG, 16 bits a channel, in the
+  footage's own encoding (Rec. 709, PQ or HLG), and imported as a still
+  ([graphic-layers.md](graphic-layers.md#stills)), so it draws, exports,
+  trims and is replaced as any still. It is named for its asset and the
+  moment, "interview Freeze 00.01.02.03.png", and kept in the package's
+  `Media/`, or for a project not saved yet in
+  `~/Pictures/Animation Meets Video/Freeze Frames`, as recordings are
+  kept in `~/Music`. The image generator tags SDR frames with CoreMedia's
+  own Rec. 709 space, whose curve isn't CoreGraphics'; the values are
+  kept as they are and tagged as the timeline's encoding, since the
+  compositor draws encoded values. Converting them drew a frame at 45 as
+  64. HDR frames are read with the generator matching the source; that
+  path has no test with HDR footage yet.
+- **Where it goes.** At the playhead on the clip's layer. The clip is
+  split there (unless that is its first frame) and everything from there
+  on the layer moves 2 s later, to whole frames, so the clip carries on
+  after the freeze. Other layers don't move.
+- **What it keeps.** The clip's effects, anchor point, shutter, color and
+  whether it is on, each keyframed value held at its value at that frame,
+  so nothing animated moves while the frame is held. No sound, speed,
+  transitions or music attachment: a still has none.
+- **Undo** names it "Add Freeze Frame to …". The frame is read before the
+  edit is made; if the clip has moved or gone by then, nothing is added,
+  the picture is deleted and an alert says so.
+
 ## Following the music
 
 Music layers are the same in every timeline, and footage in a nested

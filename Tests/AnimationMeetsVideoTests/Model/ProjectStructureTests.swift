@@ -106,7 +106,7 @@ import Testing
         func actions(_ project: EditingProject, snapping: Bool = true, tool: TimelineTool = .arrow) -> TimelineActions {
             TimelineActions(
                 togglePlayback: {}, shuttle: { _ in }, pause: {}, step: { _ in }, goToStart: {}, goToEnd: {}, previousEdit: {}, nextEdit: {},
-                splitAtPlayhead: {}, splitAllAtPlayhead: {}, nudge: { _ in }, deleteSelection: {}, toggleEnabled: {}, isSnapping: snapping, toggleSnapping: {},
+                splitAtPlayhead: {}, splitAllAtPlayhead: {}, addFreezeFrame: {}, nudge: { _ in }, deleteSelection: {}, toggleEnabled: {}, isSnapping: snapping, toggleSnapping: {},
                 toggleLoop: {}, setLoopStart: {}, setLoopEnd: {}, removeLoop: {},
                 tool: tool, setTool: { _ in }, zoomIn: {}, zoomOut: {}, zoomToFit: {}, renderNow: nil,
                 timelineID: t, structure: project.structure
