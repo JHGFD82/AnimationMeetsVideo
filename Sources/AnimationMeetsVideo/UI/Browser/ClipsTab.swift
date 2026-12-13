@@ -658,7 +658,7 @@ struct ClipsTab: View {
             handles: picked.handled(entry.id, duration: layout.duration),
             used: used,
             detection: row == 0 && entry.id == .asset(entry.clip.id) ? analysis : nil,
-            skim: skim, isKeywordTarget: keywordDropTarget == entry.id, actions: rowActions
+            skim: skim, isKeywordTarget: isKeywordDropTarget(entry.id), actions: rowActions
         )
         .equatable()
         .contextMenu { menu(for: entry, snapshot: snapshot) }
@@ -911,12 +911,21 @@ struct ClipsTab: View {
         )
     }
 
-    /// A keyword dropped on a clip's strip: on the range picked in it, or
-    /// on all of it (a scene's stretch, for a scene).
+    /// A keyword dropped on a clip's strip: on the range picked in it;
+    /// else, when the clip is one of several selected, on all of them;
+    /// else on all of the clip (a scene's stretch, for a scene). What the
+    /// clip's menu acts on, as Add to Timeline.
     private func dropKeyword(_ name: String, on entry: BrowserEntry) {
-        let range = interaction.picked.range.flatMap { $0.item == entry.id ? $0 : nil }
-        let piece = range.map { entry.piece(from: $0.start, to: $0.end) } ?? entry.piece()
-        project.addKeyword(name, to: [piece])
+        project.addKeyword(name, to: ClipsTabModel.keywordTargets(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot))
+    }
+
+    /// Whether a keyword dragged over the list would go on `id`: the clip
+    /// under it, and every clip selected with it.
+    private func isKeywordDropTarget(_ id: BrowserItemID) -> Bool {
+        guard let target = keywordDropTarget else { return false }
+        if target == id { return true }
+        let picked = interaction.picked
+        return picked.range == nil && picked.contains(target) && picked.contains(id)
     }
 
     @ViewBuilder

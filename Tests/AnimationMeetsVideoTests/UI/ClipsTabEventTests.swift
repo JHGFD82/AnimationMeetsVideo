@@ -135,6 +135,56 @@ struct ClipsTabEventTests {
         #expect(abs(jump[0].start.seconds - range.start) < 0.01 && abs(jump[0].end.seconds - range.end) < 0.01)
     }
 
+    /// A keyword dropped on one of several clips selected goes on them
+    /// all; dropped on a clip outside the selection, on that one only.
+    @Test func aKeywordDroppedOnASelectionTagsEveryClipInIt() async throws {
+        func clip(_ name: String) -> MediaClip {
+            MediaClip(
+                name: name, kind: .video, url: URL(filePath: "/nonexistent/amv-\(name)"),
+                duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            )
+        }
+        let clips = [clip("A.mov"), clip("B.mov"), clip("C.mov")]
+        var project = EditingProject.empty
+        for clip in clips { project.addMedia(clip) }
+        let picks = Picks()
+        let access = ProjectAccess()
+        let harness = try await harness(project, picks: picks, access: access)
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let root = try #require(harness.window.contentView)
+        // In the order drawn: by where they sit, across then down.
+        let strips = all(root).filter { $0 is FilmstripMouseView.MouseView }.sorted { a, b in
+            let fa = a.convert(a.bounds, to: nil), fb = b.convert(b.bounds, to: nil)
+            return fa.maxY != fb.maxY ? fa.maxY > fb.maxY : fa.minX < fb.minX
+        }
+        try #require(strips.count == 3)
+        func frame(_ view: NSView) -> CGRect {
+            let rect = view.convert(view.bounds, to: nil)
+            return CGRect(x: rect.minX, y: harness.window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+        }
+        func drop(_ name: String, on view: NSView) {
+            let drag = FakeDraggingInfo(name, type: KeywordDrag.type, in: harness.window)
+            _ = view.draggingEntered(drag)
+            _ = view.performDragOperation(drag)
+        }
+        func names(_ index: Int) -> [String] { access.value.mediaClip(id: clips[index].id)?.keywords.map(\.name) ?? [] }
+
+        // A and B selected.
+        try await harness.click(at: CGPoint(x: frame(strips[0]).midX, y: frame(strips[0]).midY))
+        try await harness.settle(pastDoubleClick)
+        try await harness.click(at: CGPoint(x: frame(strips[1]).midX, y: frame(strips[1]).midY), flags: .command)
+        try await harness.settle(pastDoubleClick)
+        #expect(picks.value.items == [.asset(clips[0].id), .asset(clips[1].id)])
+
+        drop("park", on: strips[1])
+        try await harness.settle(100)
+        #expect(names(0) == ["park"] && names(1) == ["park"] && names(2).isEmpty)
+
+        drop("night", on: strips[2])
+        try await harness.settle(100)
+        #expect(names(0) == ["park"] && names(2) == ["night"])
+    }
+
     /// The edges of a clip selected whole drag in to pick part of it.
     @Test func draggingASelectedClipsEdgeShortensTheSelection() async throws {
         let (project, clip) = project()

@@ -81,11 +81,13 @@ clip, or the range picked in it.
   **click** shows only the clips with it, as a filter (see
   [Filtering](#filtering)); a click again stops. Over the tag the
   pointer is an open hand.
-- **Dragging** a keyword onto a clip's filmstrip puts it on the clip:
-  on the **range picked** in that clip if it has one, else on **all of
-  the clip** (a scene's stretch, for a scene). It goes on that clip only,
-  whatever else is selected. The strip under the pointer is outlined in
-  the accent color while the keyword is over it. The drag carries the
+- **Dragging** a keyword onto a clip's filmstrip puts it on what the
+  clip's menu would act on: the **range picked** in that clip if it has
+  one; else, when the clip is one of **several selected**, on **all of
+  them** (a video selected whole with its scenes); else on **all of the
+  clip** (a scene's stretch, for a scene). Dropped on a clip outside the
+  selection, it goes on that clip alone. While the keyword is over a
+  clip, every strip it would go on is outlined in the accent color. The drag carries the
   app's own pasteboard type (`KeywordDrag`), which only the strips take,
   so a keyword can't be dropped as text into a field, or onto the
   browser, which imports files dropped on it.
@@ -224,8 +226,10 @@ out rather than refusing the project.
 - **The keyword list is a panel in the browser**, not a floating HUD:
   a HUD would cover the clips it is dragged onto, and could be left
   behind another window.
-- **A dropped keyword goes on the clip it lands on**, not on the whole
-  selection: that clip's range if one is picked in it, else all of it.
+- **A dropped keyword goes on what the clip's menu acts on**: the range
+  picked in it, else the whole selection when the clip is in it, else
+  the clip. Dropping on a clip outside the selection tags only that
+  clip, so a stray drop doesn't tag everything selected.
 - **⌘K**, as Final Cut Pro's Keyword Editor. Final Cut's Control-1 to 9
   shortcuts for the first nine keywords aren't here yet.
 
