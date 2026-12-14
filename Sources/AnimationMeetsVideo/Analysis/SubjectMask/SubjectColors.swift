@@ -36,7 +36,26 @@ struct SubjectColors: Sendable {
                 if surelyIn[i] != 0 { inside[bin] += 1 } else { outside[bin] += 1 }
             }
         }
-        counts = (0..<Self.binCount).compactMap { bin in
+        counts = Self.counts(inside: inside, outside: outside)
+    }
+
+    /// Counts the pixels of `picture` that `inside` and `outside` mark,
+    /// as they are, with no margin: for a small area, such as what a
+    /// brush stroke painted in (`SubjectMasker.carried`), which a margin
+    /// would leave nothing of.
+    init(_ picture: SubjectPicture, inside isInside: [Bool], outside isOutside: [Bool]) {
+        var inside = [Int32](repeating: 0, count: Self.binCount), outside = inside
+        picture.pixels.withUnsafeBufferPointer { pixels in
+            for i in 0..<min(isInside.count, isOutside.count) where isInside[i] || isOutside[i] {
+                let bin = Self.bin(blue: pixels[i * 4], green: pixels[i * 4 + 1], red: pixels[i * 4 + 2])
+                if isInside[i] { inside[bin] += 1 } else { outside[bin] += 1 }
+            }
+        }
+        counts = Self.counts(inside: inside, outside: outside)
+    }
+
+    private static func counts(inside: [Int32], outside: [Int32]) -> [Count] {
+        (0..<binCount).compactMap { bin in
             inside[bin] == 0 && outside[bin] == 0 ? nil : Count(bin: Int32(bin), inside: inside[bin], outside: outside[bin])
         }
     }

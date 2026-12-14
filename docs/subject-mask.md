@@ -336,6 +336,24 @@ trusted and teaches the frames round it; its frames are patched at
 once and the scene made again. Remove Fixes Here takes strokes away
 with the clicks.
 
+**What is painted in carries to the drawings round it**
+(`SubjectMasker.carried`). Teaching by the shot's colors alone wasn't
+enough: a frame Vision is trusted in keeps Vision's matte but for its
+edge, and opens what is surely the background's color, so on a singer
+over gray bokeh the gray microphone, the eyes' sparkles and streaks of
+a pale costume, painted in on one drawing, were cut again on the next,
+and the person painted the same things drawing after drawing. Now each
+frame not fixed takes from the nearest frame painted in before it and
+after it, within a second, what is near where the strokes painted (60
+pixels round, a drawing or two's movement) and of the colors painted,
+against the colors of the background round them there; specks are
+dropped, and what is taken must join the rest of the subject. Inside
+Vision's matte it fills what the colors opened; beyond it, only what
+ends within 40 pixels of it, as a tip does: the camera moves between
+drawings, and where a sleeve was painted in, background of its color
+can come to lie beside the hair (on that shot, a gray patch 190 pixels
+wide, which this keeps out). Painting out isn't carried, nor clicks.
+
 A stroke marks a rough area, not an exact selection: the drawing's
 lines decide its edges, so it needn't be painted exactly
 (`SubjectFixing.brushed`). Lines and changes of color cut the stroke

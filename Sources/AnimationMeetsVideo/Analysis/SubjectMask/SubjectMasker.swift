@@ -33,6 +33,16 @@ struct SubjectMasker: Sendable {
         /// What the person's fixes settle (`SubjectFixing.labels`), for a
         /// frame they fixed.
         var fixed: [UInt8]?
+        /// What their brush painted in, for a frame they painted in, to
+        /// carry to the frames round it (`carried`).
+        var brushed: Brushed?
+    }
+
+    /// What the brush painted into a frame: where, and its colors against
+    /// those of the background round it.
+    private struct Brushed: Sendable {
+        var pixels: [Int32]
+        var colors: SubjectColors
     }
 
     /// The least agreement at which a frame's matte is trusted.
@@ -53,6 +63,10 @@ struct SubjectMasker: Sendable {
     /// How far past Vision's matte, for a frame 1080 high, a tip it rounded
     /// off may reach and still be taken back (`tips`).
     static let tip = 40
+    /// How far, for a frame 1080 high, what the brush painted in may have
+    /// moved by a frame it is carried to (`carried`) and still be found
+    /// there: a drawing or two's movement.
+    static let carriedReach = 60
 
     private var surveys: [Survey] = []
     /// The shot's still background (`SubjectPlate`), from the survey.
@@ -77,13 +91,23 @@ struct SubjectMasker: Sendable {
             let picture = try picture(index)
             var found = detect(picture)
             var fixed: [UInt8]?
+            var brushed: Brushed?
             if let frameEdits = edits[index], !frameEdits.isEmpty {
-                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: InkSnap.lines(of: picture, usesInk: usesInk), segment: segment)
+                let lines = InkSnap.lines(of: picture, usesInk: usesInk)
+                let labels = SubjectFixing.labels(frameEdits, picture: picture, lines: lines, segment: segment)
                 let empty = SubjectMatte(width: picture.width, height: picture.height, values: .init(repeating: 0, count: picture.width * picture.height))
-                found = SubjectFixing.applying(labels, to: found ?? empty)
+                let matte = SubjectFixing.applying(labels, to: found ?? empty)
+                let painted = frameEdits.filter { $0.kind == .brushIn }
+                if !painted.isEmpty {
+                    // What the strokes painted in and a later fix didn't take out.
+                    let strokes = SubjectFixing.labels(painted, picture: picture, lines: lines, segment: segment)
+                    let inside = zip(strokes, labels).map { $0 == InkSnap.subject && $1 == InkSnap.subject }
+                    brushed = Self.brushed(inside, matte: matte, picture: picture)
+                }
+                found = matte
                 fixed = labels
             }
-            surveys.append(Survey(found: found, colors: found.map { SubjectColors(picture, matte: $0) }, fixed: fixed))
+            surveys.append(Survey(found: found, colors: found.map { SubjectColors(picture, matte: $0) }, fixed: fixed, brushed: brushed))
             if plate == nil { plate = SubjectPlate(width: picture.width, height: picture.height) }
             plate?.add(picture, found: found)
         }
@@ -93,6 +117,77 @@ struct SubjectMasker: Sendable {
 
     /// The frames the person fixed.
     var fixedFrames: [Int] { surveys.indices.filter { surveys[$0].fixed != nil } }
+
+    /// What `inside`, the pixels the brush painted into a frame whose
+    /// matte, fixed, is `matte`, is to carry: the pixels, and their colors
+    /// against the background's as far round them as they are carried.
+    private static func brushed(_ inside: [Bool], matte: SubjectMatte, picture: SubjectPicture) -> Brushed? {
+        let pixels = inside.indices.filter { inside[$0] }.map { Int32($0) }
+        guard !pixels.isEmpty else { return nil }
+        let width = picture.width, height = picture.height
+        let zone = PlaneFilter.highest(inside.map { $0 ? 255 : 0 }, width: width, height: height, reach: picture.scaled(carriedReach))
+        // Clear of the matte's edge, which may be on the wrong side of it.
+        let near = matte.grown(by: picture.scaled(3)).values
+        let outside = zone.indices.map { zone[$0] != 0 && near[$0] == 0 }
+        return Brushed(pixels: pixels, colors: SubjectColors(picture, inside: inside, outside: outside))
+    }
+
+    /// What the brush painted into the frames round frame `index` that
+    /// is in it too: the person painted in what the engine misses (a
+    /// microphone, the sparkles in an eye, a sleeve at the frame's edge),
+    /// and it misses them in the next drawing as in the last. The nearest
+    /// frame painted in before it and after it, within a second, say
+    /// where (as far round as `carriedReach`) and in what colors, against
+    /// those of the background round them there. Nil when none is near.
+    /// Only for frames not fixed: a fix settles its own.
+    private func carried(into index: Int, picture: SubjectPicture, lines: InkSnap.Lines) -> [Bool]? {
+        let width = picture.width, height = picture.height, count = width * height
+        let before = surveys.indices[..<index].last { surveys[$0].brushed != nil }
+        let after = surveys.indices[(index + 1)...].first { surveys[$0].brushed != nil }
+        let sources = [before, after].compactMap { $0 }
+            .filter { abs($0 - index) <= Self.judgedWithin }
+            .compactMap { surveys[$0].brushed }
+        guard !sources.isEmpty else { return nil }
+        var painted = [UInt8](repeating: 0, count: count)
+        for source in sources {
+            for i in source.pixels where Int(i) < count { painted[Int(i)] = 255 }
+        }
+        let zone = PlaneFilter.highest(painted, width: width, height: height, reach: picture.scaled(Self.carriedReach))
+        let likelihoods = SubjectPalette(sources.map(\.colors)).likelihoods(of: picture)
+        var labels = (0..<count).map { i in
+            zone[i] != 0 && likelihoods[i] >= 204 && lines.ink[i] < InkSnap.inked ? InkSnap.subject : InkSnap.unknown
+        }
+        let speck = picture.scaled(3)
+        Regions.forget(smallerThan: speck * speck, in: &labels, width: width, height: height)
+        return labels.map { $0 == InkSnap.subject }
+    }
+
+    /// The areas of `carried` that join `subject`, the rest of what the
+    /// frame takes to be the subject, across an outline at most: what
+    /// the brush painted in was part of the subject, so an area of its
+    /// colors standing apart from it is something else. Beyond `found`,
+    /// Vision's matte of the frame, only what ends within `tip` of it, as
+    /// a tip does: the camera moves between drawings, and where a sleeve
+    /// was painted in, the background of the sleeve's color can come to
+    /// lie beside the hair. Inside it, what the colors opened (a
+    /// microphone or an eye's sparkle of the background's gray) is filled.
+    private static func joining(_ carried: [Bool], to subject: [Bool], found: SubjectMatte?, picture: SubjectPicture) -> [Bool] {
+        let width = picture.width, height = picture.height
+        let rest = zip(subject, carried).map { $0 && !$1 ? UInt8(255) : 0 }
+        let near = PlaneFilter.highest(rest, width: width, height: height, reach: picture.scaled(6))
+        var joined = [Bool](repeating: false, count: carried.count)
+        for area in Regions.areas(of: carried, width: width, height: height) where area.contains(where: { near[$0] != 0 }) {
+            for i in area { joined[i] = true }
+        }
+        guard let found, found.width == width, found.height == height, found.values.contains(where: { $0 > 127 }) else { return joined }
+        let inside = found.grown(by: picture.scaled(8)).values
+        let ends = found.grown(by: picture.scaled(tip)).values
+        let beyond = joined.indices.map { joined[$0] && inside[$0] == 0 }
+        for area in Regions.areas(of: beyond, width: width, height: height) where area.contains(where: { ends[$0] == 0 }) {
+            for i in area { joined[i] = false }
+        }
+        return joined
+    }
 
     /// Finds the frames to trust: those the rest agree with. Starting from
     /// every frame, each round leaves out those that don't fit, whose
@@ -138,9 +233,26 @@ struct SubjectMasker: Sendable {
             let held = zip(fixed, labels).map { $0 == InkSnap.unknown ? $1 : $0 }
             return SubjectFixing.applying(fixed, to: InkSnap.settled(held, lines: lines, width: width, height: height))
         }
+        let carried = fixed == nil ? self.carried(into: index, picture: picture, lines: lines) : nil
+        /// `labels` with what is carried into the frame that joins the
+        /// rest of the subject, and that, to put back once settled.
+        func carrying(into labels: inout [UInt8]) -> [Bool]? {
+            guard let carried else { return nil }
+            let subject = labels.indices.map { labels[$0] == InkSnap.subject || (found?.values[$0] ?? 0) > 127 }
+            let joined = Self.joining(carried, to: subject, found: found, picture: picture)
+            for i in labels.indices where joined[i] { labels[i] = InkSnap.subject }
+            return joined
+        }
+        func keeping(_ joined: [Bool]?, in matte: SubjectMatte) -> SubjectMatte {
+            guard let joined else { return matte }
+            var kept = matte
+            for i in kept.values.indices where joined[i] { kept.values[i] = 255 }
+            return kept
+        }
         guard !trustedFrames.isEmpty else {
-            let labels = found.map { Self.labels(from: $0, picture: picture) } ?? Array(repeating: InkSnap.background, count: width * height)
-            return Frame(matte: settled(labels), outcome: fixed == nil ? .unsure : .fixed, agreement: agreements[index])
+            var labels = found.map { Self.labels(from: $0, picture: picture) } ?? Array(repeating: InkSnap.background, count: width * height)
+            let joined = carrying(into: &labels)
+            return Frame(matte: keeping(joined, in: settled(labels)), outcome: fixed == nil ? .unsure : .fixed, agreement: agreements[index])
         }
         let nearest = trustedFrames.sorted { abs($0 - index) < abs($1 - index) }.prefix(Self.references)
         let likelihoods = SubjectPalette(nearest.compactMap { surveys[$0].colors }).likelihoods(of: picture)
@@ -170,6 +282,9 @@ struct SubjectMasker: Sendable {
             }
             Self.openGaps(in: &labels, likelihoods: likelihoods, picture: picture)
         }
+        // After the gaps are opened: a sparkle of the background's color
+        // the person painted in stays in.
+        let joined = carrying(into: &labels)
         var matte = settled(labels)
         if !agrees, let found {
             matte = Self.anchored(matte, to: found, likelihoods: likelihoods, picture: picture)
@@ -180,6 +295,9 @@ struct SubjectMasker: Sendable {
         if fixed == nil, let plate {
             matte = plate.removing(from: matte, picture: picture)
         }
+        // Neither kept to Vision's matte nor taken out as still background:
+        // the person said it is the subject.
+        matte = keeping(joined, in: matte)
         return Frame(
             matte: matte,
             outcome: fixed != nil ? .fixed : agrees ? .agreed : .repaired, agreement: agreements[index]

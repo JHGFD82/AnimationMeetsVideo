@@ -17,13 +17,23 @@ struct SubjectMaskerTests {
         /// Columns of a small thing of the box's color, high in the
         /// frame, which is the background's.
         var prop: Range<Int>?
+        /// Columns of an arm of another color held out from the box's
+        /// side, part of the subject, which Vision misses.
+        var arm: Range<Int>?
+        var armFill: [UInt8] = [150, 150, 150]
+        /// Columns of a thing of the arm's color below it, apart from the
+        /// subject, which is the background's.
+        var patch: Range<Int>?
 
         static let propRows = 15..<40
+        static let armRows = 120..<140
+        static let patchRows = 150..<165
 
         static let rows = 60..<200
         static let gapRows = 100..<150
 
         func isSubject(_ x: Int, _ y: Int) -> Bool {
+            if arm?.contains(x) == true, Self.armRows.contains(y) { return true }
             guard let box, box.contains(x), Self.rows.contains(y) else { return false }
             return !(gap?.contains(x) == true && Self.gapRows.contains(y))
         }
@@ -36,7 +46,9 @@ struct SubjectMaskerTests {
                     let inside = isSubject(x, y)
                     let outline = inside && !(isSubject(x - 1, y) && isSubject(x + 1, y) && isSubject(x, y - 1) && isSubject(x, y + 1))
                     let isProp = prop?.contains(x) == true && Self.propRows.contains(y)
-                    pixels += outline ? [20, 20, 20] : inside || isProp ? fill : background
+                    let isArm = arm?.contains(x) == true && Self.armRows.contains(y)
+                    let isPatch = patch?.contains(x) == true && Self.patchRows.contains(y)
+                    pixels += outline ? [20, 20, 20] : isArm || isPatch ? armFill : inside || isProp ? fill : background
                     pixels.append(255)
                 }
             }
@@ -280,6 +292,36 @@ struct SubjectMaskerTests {
         for (frame, scene) in zip(frames, scenes) {
             let overlap = frame.matte.overlap(with: scene.matte)
             #expect(overlap > 0.98)
+        }
+    }
+
+    /// A short arm Vision misses in every frame, painted in on one: the
+    /// frames round it take it in too, as it joins the subject and ends
+    /// near Vision's matte, as a tip, but not a thing of its color
+    /// standing apart.
+    @Test func whatIsPaintedInIsCarriedToTheFramesRoundIt() {
+        let scenes = [0, 4, 8].map { shift in
+            Scene(box: (100 + shift)..<(240 + shift), arm: (240 + shift)..<(248 + shift), patch: (253 + shift)..<(268 + shift))
+        }
+        let found = scenes.map { scene in Self.matte { x, y in scene.box!.contains(x) && Scene.rows.contains(y) } }
+        let stroke = SubjectStroke(
+            points: [SIMD2(241.0 / Double(Self.width), 130.0 / Double(Self.height)), SIMD2(247.0 / Double(Self.width), 130.0 / Double(Self.height))],
+            radius: 8.0 / Double(Self.height)
+        )
+        let paint = SubjectEdit(x: stroke.points[0].x, y: stroke.points[0].y, kind: .brushIn, stroke: stroke)
+        func has(_ frame: SubjectMasker.Frame, _ x: Int, _ y: Int) -> Bool { frame.matte.values[y * Self.width + x] > 127 }
+
+        let unpainted = masked(scenes, found: found)
+        #expect(!has(unpainted[1], 248, 130))
+
+        let frames = masked(scenes, found: found, edits: [0: [paint]])
+        #expect(frames[0].outcome == .fixed)
+        #expect(has(frames[0], 244, 130))
+        for (frame, shift) in zip(frames.dropFirst(), [4, 8]) {
+            #expect(frame.outcome != .fixed)
+            #expect(has(frame, 244 + shift, 130))
+            #expect(has(frame, 246 + shift, 124))
+            #expect(!has(frame, 260 + shift, 157))
         }
     }
 

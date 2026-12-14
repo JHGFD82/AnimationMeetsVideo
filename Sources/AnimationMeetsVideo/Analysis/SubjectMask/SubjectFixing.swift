@@ -105,7 +105,9 @@ enum SubjectFixing {
 
     /// Bumped when what a stroke settles (`brushed`) changes, so the
     /// stretches holding strokes are made again (`SubjectFix.text`).
-    static let brushRules = 2
+    /// 3: what is painted in carried to the frames round it
+    /// (`SubjectMasker.carried`).
+    static let brushRules = 3
 
     /// What a brush stroke settles: a rough area, not an exact selection,
     /// with the drawing's lines deciding its edges. The stroke is cut
