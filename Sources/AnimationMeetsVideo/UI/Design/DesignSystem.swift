@@ -230,6 +230,12 @@ enum Design {
         static let panelTitle = Font.system(size: 12, weight: .semibold)
         /// A group heading inside a panel or sheet.
         static let groupTitle = Font.system(size: 11, weight: .semibold)
+        /// A series' name over its files in the Clips tab: the top of the
+        /// list's hierarchy, a size over its seasons.
+        static let seriesTitle = Font.system(size: 14, weight: .semibold)
+        /// A season's heading ("S01") under its series, a size over the
+        /// files' names (`label`) under it.
+        static let seasonTitle = Font.system(size: 12, weight: .semibold).monospacedDigit()
         static let body = Font.system(size: 12)
         static let bodyEmphasis = Font.system(size: 12, weight: .medium)
         static let label = Font.system(size: 11)

@@ -97,28 +97,14 @@ struct ClipTitleRow: View, Equatable {
     }
 
     private var assetTitle: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-            VStack(alignment: .leading, spacing: 2) {
-                // A whole asset's name renames it, as in the Finder: a
-                // click on it once it is selected.
-                HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-                    HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-                        assetName
-                            .font(Design.Typeface.label)
-                            .foregroundStyle(Design.textPrimary)
-                        MediaInfoLabel(info: entry.clip.info, showsSeason: !isUnderSeason, showsEpisode: entry.clip.hasGivenName)
-                    }
-                    .fileNameBox(isSelected: isSelected)
-                    infoButton
-                }
-                let keywords = entry.keywordNames
-                if !keywords.isEmpty {
-                    KeywordNames(names: keywords)
-                }
-                if case .asset = entry.id {
-                    // Detection shows its progress across the strip instead.
-                    AssetStatusLine(analysis: analysis, replacement: replacement, clip: entry.clip, stripShowsDetection: true)
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            FileNameLine(
+                clip: entry.clip, keywords: entry.keywordNames, isSelected: isSelected, isUnderSeason: isUnderSeason,
+                name: { assetName.font(Design.Typeface.label) }, infoButton: { infoButton }
+            )
+            if case .asset = entry.id {
+                // Detection shows its progress across the strip instead.
+                AssetStatusLine(analysis: analysis, replacement: replacement, clip: entry.clip, stripShowsDetection: true)
             }
         }
         // The whole line takes a click, not only the name's text.

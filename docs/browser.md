@@ -43,7 +43,8 @@ before it moved) opens on Clips.
   are being found (shortened to "Detecting", then the bar alone, when a
   single small thumbnail has no room). Once they are found the clip is
   **replaced by its scenes**: the video's name becomes a heading with its
-  scene count, its info button (ⓘ, renaming it and setting its season,
+  info button at the line's far end, its description just before it
+  (VoiceOver reads the scene count as its value), its info button (ⓘ, renaming it and setting its season,
   episode or order, see [file-info.md](file-info.md)) and its own menu
   (Add Whole Clip to Timeline, Rename, Edit Info…, Split
   Scenes, Cut Sensitivity, Find Scenes Again, Don't Detect Scenes,

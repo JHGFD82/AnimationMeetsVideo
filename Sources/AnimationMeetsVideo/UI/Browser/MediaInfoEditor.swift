@@ -28,9 +28,9 @@ struct FileInfoButton: View {
 }
 
 /// A file's season, episode and order beside its name ("S02 E05",
-/// "#3"), then its description, cut short with an ellipsis where there's
-/// no room (the whole of it in a tooltip); nothing while none is set.
-/// VoiceOver reads them with the name. Gives way before the name does.
+/// "#3"); nothing while none is set. VoiceOver reads them in full with
+/// the name. Its description goes at the line's far end
+/// (`MediaSummaryLabel`).
 struct MediaInfoLabel: View {
     let info: MediaInfo
     /// Off under a season's heading, which shows it already.
@@ -39,27 +39,32 @@ struct MediaInfoLabel: View {
     var showsEpisode = true
 
     var body: some View {
-        let label = info.label(showingSeason: showsSeason, showingEpisode: showsEpisode)
-        if label != nil || info.summary != nil {
-            HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-                if let label {
-                    Text(label)
-                        .font(Design.Typeface.micro.monospacedDigit())
-                        .foregroundStyle(Design.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .accessibilityLabel(info.spokenLabel ?? label)
-                }
-                if let summary = info.summary {
-                    Text(summary)
-                        .font(Design.Typeface.micro)
-                        .foregroundStyle(Design.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(summary)
-                }
-            }
-            .layoutPriority(-1)
+        if let label = info.label(showingSeason: showsSeason, showingEpisode: showsEpisode) {
+            Text(label)
+                .font(Design.Typeface.micro.monospacedDigit())
+                .foregroundStyle(Design.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel(info.spokenLabel ?? label)
+        }
+    }
+}
+
+/// A file's description, set right-aligned at the end of its name's line,
+/// just before its info button, cut short with an ellipsis where there's
+/// no room (the whole of it in a tooltip). Gives way before the name does.
+struct MediaSummaryLabel: View {
+    let summary: String?
+
+    var body: some View {
+        if let summary {
+            Text(summary)
+                .font(Design.Typeface.micro)
+                .foregroundStyle(Design.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(summary)
+                .layoutPriority(-1)
         }
     }
 }

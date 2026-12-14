@@ -99,9 +99,11 @@ once are one edit.
 
 After the name, a short label in secondary ink: **S02 E05**, **E05**,
 **S02**, **#3**, or **S02 E05 · #3** with both (`MediaInfo.label`),
-each season and episode at least two digits; then the description, in
-tertiary ink on one line, cut short with an ellipsis when there isn't room
-(it gives way before the name does; the whole of it shows as a tooltip).
+each season and episode at least two digits. The description goes at
+the far end of the name's line, right-aligned just before the info
+button, which is last on the line (`FileNameLine`): tertiary ink on one
+line, cut short with an ellipsis when there isn't room (it gives way
+before the name does; the whole of it shows as a tooltip).
 Nothing while none is set. Under a season's heading (the list grouped
 by series) the season is left out, since the heading shows it, so
 **E05**; and on a file whose name is its episode, standing in for
@@ -129,7 +131,11 @@ over each of its seasons ("S01"); files in no series come last under
 **Not in a Series**, in the order chosen, without season headings
 (`ClipsTabModel.seriesGroups`). Everything under a series' heading, its
 seasons' headings and files, is set in from it, so the series reads as
-the top of the hierarchy. Sorting by Series differs only in putting
+the top of the hierarchy, and the sizes step down with it: the series'
+name largest (`Design.Typeface.seriesTitle`), its seasons a size under
+in the same primary ink (`seasonTitle`), the files' names under those,
+each season close under its series' name and over its first file.
+Sorting by Series differs only in putting
 the files in no series by name. With no file in a series there are no
 headings and nothing is set in. A rule runs over each series'
 heading, not between it and its first season. A click on a heading

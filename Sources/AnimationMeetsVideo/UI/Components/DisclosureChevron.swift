@@ -4,6 +4,8 @@ import SwiftUI
 /// a layer's volume, the timelines a timeline embeds. It points right
 /// while closed and turns down to open, at the glyph size `Design` keeps
 /// for disclosure chevrons, in a 12-point square that all takes the click.
+/// Under the pointer it brightens on a faint rounded fill, as an icon
+/// button does; the fill reaches past the square without moving the row.
 ///
 /// VoiceOver reads `label` as a button whose value is shown or hidden.
 struct DisclosureChevron: View {
@@ -23,10 +25,36 @@ struct DisclosureChevron: View {
                 .frame(width: 12, height: 12)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Design.textSecondary)
+        .buttonStyle(ChevronStyle())
         .help(help ?? (isExpanded ? "Hide \(label)" : "Show \(label)"))
         .accessibilityLabel(label)
         .accessibilityValue(isExpanded ? "Shown" : "Hidden")
+    }
+
+    /// How far the hover fill reaches past the chevron's square.
+    static let hoverOutset: CGFloat = 3
+
+    private struct ChevronStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            ChevronBody(configuration: configuration)
+        }
+    }
+
+    private struct ChevronBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var isHovered = false
+
+        var body: some View {
+            let isLit = isHovered || configuration.isPressed
+            configuration.label
+                .foregroundStyle(isLit ? Design.textPrimary : Design.textSecondary)
+                .background {
+                    RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
+                        .fill(configuration.isPressed ? Color.black.opacity(0.25) : isHovered ? Color.white.opacity(0.1) : .clear)
+                        .padding(-DisclosureChevron.hoverOutset)
+                }
+                .onHover { isHovered = $0 }
+                .editorAnimation(Design.Motion.select, value: isHovered)
+        }
     }
 }

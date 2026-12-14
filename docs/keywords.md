@@ -129,8 +129,10 @@ Timeline is (`ClipsTabModel.keywordTargets`).
 
 ## Seeing them
 
-- **Under a clip's name**, and under a video's heading for every keyword
-  anywhere in it: each keyword's name after a dot in its color.
+- **After a clip's name**, on its line, and after a video's name on its
+  heading for every keyword anywhere in it: a dot in each keyword's
+  color (`KeywordDots`), its name in the dot's tooltip and read by
+  VoiceOver.
 - **Threads on the filmstrips**: each keyword is a 3-point line in its
   color across the top of the strip, under just the stretch it covers,
   one under another for up to three keywords (the name line lists them
@@ -140,7 +142,8 @@ Timeline is (`ClipsTabModel.keywordTargets`).
   same in the filter bar, the editor and the threads. Six hues from the
   bar color presets, leaving out the red of the used line and the blue of
   the selection. Colors repeat once there are more than six keywords;
-  the names always say which is which, so color is never all there is.
+  a dot's tooltip, the editor and VoiceOver say which is which, so color
+  is never all there is.
 
 ## Filtering
 
@@ -159,8 +162,8 @@ The **filter bar** over the Clips tab holds:
 
 What is filtered out is gone from the list as a hidden scene is: the
 arrow keys and Select All pass over it, and it drops out of the
-selection. A video with some scenes shown keeps its heading, which says
-"2 of 12 scenes". Remove from Project still reads the video's whole
+selection. A video with some scenes shown keeps its heading, which VoiceOver
+reads as "2 of 12 scenes". Remove from Project still reads the video's whole
 list of scenes, so picking every scene shown of a filtered video
 doesn't remove the video. **Show in Clips Browser** for a clip the
 filter hides clears the filter to show it. With nothing let through the

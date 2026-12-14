@@ -68,28 +68,32 @@ struct KeywordChip: View {
     static let notch: CGFloat = 3
 }
 
-/// A clip's keywords under its name in the Clips tab: each a dot in its
-/// color, matching its thread on the filmstrip, and its name. On one line,
-/// cut short where the room ends.
-struct KeywordNames: View {
+/// A clip's keywords on its name's line in the Clips tab, after the
+/// name: a dot in each one's color, matching its thread on the
+/// filmstrip, centered on the name's text. The name is in each dot's
+/// tooltip and in what VoiceOver reads, since colors repeat.
+struct KeywordDots: View {
     let names: [String]
 
     var body: some View {
-        HStack(spacing: Design.Space.close) {
+        HStack(spacing: 3) {
             ForEach(names, id: \.self) { name in
-                HStack(spacing: 3) {
-                    Circle()
-                        .fill(Design.keywordColor(name))
-                        .frame(width: 5, height: 5)
-                    Text(name)
-                        .font(Design.Typeface.micro)
-                        .foregroundStyle(Design.textSecondary)
-                }
-                .fixedSize()
+                Circle()
+                    .fill(Design.keywordColor(name))
+                    .frame(width: KeywordDots.diameter, height: KeywordDots.diameter)
+                    // A little room around each, to point at for its name.
+                    .padding(1)
+                    .contentShape(Rectangle())
+                    .help(name)
             }
         }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
+        .fixedSize()
+        // On the name's line: the dots' middle at the middle of an 11
+        // point name's capitals, as the disclosure chevron sits.
+        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(names.count == 1 ? "keyword \(names[0])" : "keywords \(names.joined(separator: ", "))")
     }
+
+    static let diameter: CGFloat = 6
 }

@@ -261,7 +261,7 @@ struct ClipsTab: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
-                        lineView(line, picked: picked, snapshot: snapshot)
+                        lineView(line, rule: rules[line.id], picked: picked, snapshot: snapshot)
                             .ruled(rules[line.id])
                     }
                     if let imports {
@@ -559,19 +559,26 @@ struct ClipsTab: View {
 
     /// One line of the list, with the room around it: set in under its
     /// series' heading when the files are grouped by series.
-    private func lineView(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
+    private func lineView(
+        _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
+    ) -> some View {
         let isSeriesHeading = if case .group(let group) = line { group.level == .series } else { false }
-        return lineContent(line, picked: picked, snapshot: snapshot)
+        return lineContent(line, rule: rule, picked: picked, snapshot: snapshot)
             .padding(.leading, snapshot.groupsBySeries && !isSeriesHeading ? ClipsTabModel.seriesIndent : 0)
     }
 
     @ViewBuilder
-    private func lineContent(_ line: Line, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
+    private func lineContent(
+        _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
+    ) -> some View {
         switch line {
         case .group(let group):
+            // A series stands well clear of what is over it; a season
+            // sits close under its series' name (where it has no rule)
+            // and close over its first file, and further from the file
+            // of the season before.
             groupHeading(group, snapshot: snapshot)
-                .padding(.top, group.level == .series ? Design.Space.group : Design.Space.step)
-                .padding(.bottom, Design.Space.tight)
+                .padding(.top, group.level == .series ? Design.Space.rail : rule == nil ? Design.Space.close : Design.Space.group)
         case .heading(let clip, let count):
             heading(
                 clip, sceneCount: count, shown: snapshot.listed[clip.id]?.count ?? count,
@@ -610,43 +617,38 @@ struct ClipsTab: View {
     /// color while the whole file is picked.
     private func heading(_ clip: MediaClip, sceneCount: Int, shown: Int, isSelected: Bool) -> some View {
         let isOpen = !collapsed.contains(clip.id)
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-                DisclosureChevron(
-                    isExpanded: isOpen, label: "Scenes of \(clip.name)",
-                    help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)"
-                ) { toggleScenes(of: clip.id) }
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                .onHover { rowActions.isOverRowButton = $0 }
-                HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
+        let count: String = shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes"
+        let scenesValue = count + (isOpen ? ", shown" : ", hidden")
+        // The chevron stands apart from the name, clear of the box set
+        // around the name while it is selected; what goes under the name
+        // lines up with it, not with the chevron.
+        return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
+            DisclosureChevron(
+                isExpanded: isOpen, label: "Scenes of \(clip.name)",
+                help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)"
+            ) { toggleScenes(of: clip.id) }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            .onHover { rowActions.isOverRowButton = $0 }
+            VStack(alignment: .leading, spacing: 2) {
+                FileNameLine(
+                    clip: clip, keywords: clip.keywordNames(in: clip.wholeRange), isSelected: isSelected,
+                    isUnderSeason: ClipsTabModel.isUnderSeason(clip, snapshot: drawnSnapshot),
                     // Renamed from its menu, so a click on it only picks.
-                    assetName(clip, isSelected: nil)
-                        .font(Design.Typeface.label.weight(.semibold))
-                        .foregroundStyle(Design.textPrimary)
-                    MediaInfoLabel(
-                        info: clip.info, showsSeason: !ClipsTabModel.isUnderSeason(clip, snapshot: drawnSnapshot),
-                        showsEpisode: clip.hasGivenName
-                    )
-                }
-                .fileNameBox(isSelected: isSelected)
-                FileInfoButton(
-                    clip: clip,
-                    isPresented: Binding(get: { infoAsset == clip.id }, set: { infoAsset = $0 ? clip.id : nil }),
-                    clips: { infoClips(for: clip.id) },
-                    seriesNames: { project.seriesNames },
-                    onCommit: { ids, edit in project.editInfo(ofAssets: ids, edit) }
+                    name: { assetName(clip, isSelected: nil).font(Design.Typeface.label.weight(.semibold)) },
+                    infoButton: {
+                        FileInfoButton(
+                            clip: clip,
+                            isPresented: Binding(get: { infoAsset == clip.id }, set: { infoAsset = $0 ? clip.id : nil }),
+                            clips: { infoClips(for: clip.id) },
+                            seriesNames: { project.seriesNames },
+                            onCommit: { ids, edit in project.editInfo(ofAssets: ids, edit) }
+                        )
+                        .fixedSize()
+                        .onHover { rowActions.isOverRowButton = $0 }
+                    }
                 )
-                .fixedSize()
-                .onHover { rowActions.isOverRowButton = $0 }
-                Text(shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes")
-                    .font(Design.Typeface.micro)
-                    .foregroundStyle(Design.textTertiary)
+                AssetStatusLine(analysis: analysis, replacement: replacement, clip: clip)
             }
-            let keywords = clip.keywordNames(in: clip.wholeRange)
-            if !keywords.isEmpty {
-                KeywordNames(names: keywords)
-            }
-            AssetStatusLine(analysis: analysis, replacement: replacement, clip: clip)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // On the press, with the keys held, as a clip's line takes it: a
@@ -670,7 +672,8 @@ struct ClipsTab: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
-        .accessibilityValue(isOpen ? "scenes shown" : "scenes hidden")
+        // The count isn't on screen; VoiceOver still says it.
+        .accessibilityValue(scenesValue)
         .accessibilityAction(named: "Select Whole File") { pickWhole(clip.id, flags: []) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
@@ -695,9 +698,10 @@ struct ClipsTab: View {
             interaction.picked.selectAll(in: ClipsTabModel.items(under: group, snapshot: drawnSnapshot, collapsed: collapsed))
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.step) {
+                // Series, season, then file, each a size down.
                 Text(group.title)
-                    .font(isSeries ? Design.Typeface.groupTitle : Design.Typeface.label.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isSeries ? Design.textPrimary : Design.textSecondary)
+                    .font(isSeries ? Design.Typeface.seriesTitle : Design.Typeface.seasonTitle)
+                    .foregroundStyle(Design.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(countText)
