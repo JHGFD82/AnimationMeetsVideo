@@ -869,7 +869,12 @@ struct ClipsTab: View {
         // A name being edited keeps its keys: Delete, Return, the arrows
         // and I and O are the field's, not the list's (as in the
         // Timelines tab).
-        guard renamingAsset == nil else { return false }
+        // So do the popovers over the list, and any field typed in:
+        // SwiftUI hands this handler the presses of a popover's fields
+        // too, and E in the info editor's put the clip in the timeline.
+        guard renamingAsset == nil, infoAsset == nil, keywordTargets == nil,
+              !(NSApp.keyWindow?.firstResponder is NSText)
+        else { return false }
         if press.key == "k" {
             guard press.modifiers == .command else { return false }
             editKeywords(ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot))

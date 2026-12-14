@@ -127,6 +127,59 @@ struct ClipsTabEventTests {
         harness.escape()
     }
 
+    /// Letters typed into the info popover's fields are the field's: E
+    /// put the clip in the timeline instead of into the description, since
+    /// the list's keys hear presses from the popover over it.
+    @Test func typingInTheInfoEditorLeavesTheTimelineAlone() async throws {
+        let (project, clip) = project()
+        let picks = Picks()
+        let access = ProjectAccess()
+        let harness = try await harness(project, picks: picks, access: access)
+        let strip = try stripFrame(in: harness)
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await harness.settle(pastDoubleClick)
+        #expect(picks.value.items == [.asset(clip.id)])
+
+        // The info button beside the clip's name, above its strip: SwiftUI
+        // draws it with no view of its own to find, and builds no
+        // accessibility tree here, so the line is felt along for it.
+        func popoverWindow() -> NSWindow? {
+            NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        }
+        var opened: NSWindow?
+        search: for y in stride(from: strip.minY - 4, through: max(strip.minY - 40, 0), by: -6) {
+            for x in stride(from: strip.minX, through: strip.maxX, by: 6) {
+                harness.mouse(.leftMouseDown, at: CGPoint(x: x, y: y))
+                harness.mouse(.leftMouseUp, at: CGPoint(x: x, y: y))
+                try await harness.settle(30)
+                if let window = popoverWindow() { opened = window; break search }
+            }
+        }
+        try await harness.settle(300)
+        let popover = try #require(opened ?? popoverWindow(), "no info button found above the strip at \(strip)")
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let popoverRoot = try #require(popover.contentView)
+        let fields = all(popoverRoot).compactMap { $0 as? NSTextField }
+        let prompt = "What happens in it"
+        let fieldFound = fields.first { $0.placeholderString == prompt || $0.placeholderAttributedString?.string == prompt }
+        let field = try #require(fieldFound, "fields: \(fields.map { $0.placeholderString ?? $0.placeholderAttributedString?.string ?? "-" })")
+        popover.makeKey()
+        #expect(popover.makeFirstResponder(field))
+        try await harness.settle(200)
+
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: popover.windowNumber, context: nil, characters: "e", charactersIgnoringModifiers: "e",
+            isARepeat: false, keyCode: 14
+        ))
+        NSApp.sendEvent(event)
+        try await harness.settle(300)
+        let timeline = try #require(access.value.timeline(id: access.value.rootTimelineID))
+        #expect(timeline.layers.allSatisfy { $0.clips.isEmpty }, "the timeline has \(timeline.layers.map(\.clips.count)) clips")
+        #expect(field.stringValue == "e")
+        popover.close()
+    }
+
     /// A keyword dragged from the keyword list onto a strip goes on all of
     /// the clip; onto a clip with a range picked, on only the range. The
     /// drag is handed to the strip's view as AppKit would hand it.
