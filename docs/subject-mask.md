@@ -164,6 +164,13 @@ night, an action shot and black hair on a dark arena. Known faults:
   everywhere else. The brush settles it, and since such shots hold
   their drawings, a stroke carries to every frame of that drawing.
 - What is drawn over the characters (an impact star) is part of the mask.
+- A highlight of the background's color inside the subject (the white
+  sparkle in an eye, in a shot whose glow and bokeh are white) is cut
+  as a hole in a repaired frame: a hole is filled only where its colors
+  are not surely the background's. The brush settles it.
+- A shot that dissolves in from another is one scene with it, so the
+  other shot's frames are masked with it; judged by their neighbors
+  (above), they teach only the frames within a second of it.
 - A gap Vision fills in every frame lowers every frame's agreement with
   the colors. A few percent of the subject, as between hair and arm, is
   opened; one of a tenth or more leaves no frame trusted, so every frame
