@@ -55,7 +55,9 @@ final class SubjectMaskStore: Sendable {
     /// Vision's matte (`SubjectMasker.anchored`). 5: the still background
     /// taken out (`SubjectPlate`). 6: tips Vision rounds off taken back,
     /// and their points drawn on (`SubjectMasker.tips`, `pointed`).
-    static let engineVersion = 6
+    /// 7: frames judged by the frames near them, not the whole shot's
+    /// (`SubjectMasker.judgedWithin`).
+    static let engineVersion = 7
 
     /// The folder of `url`'s mattes as the file is now; nil when it can't
     /// be read.

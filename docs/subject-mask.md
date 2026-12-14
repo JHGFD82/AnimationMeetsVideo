@@ -25,11 +25,20 @@ never holds more than one picture.
    the subject (`SubjectDetector`; every instance it finds, so two
    characters are one mask), and the frame is counted by color, inside
    and outside (`SubjectColors`).
-2. **Judge.** Starting from all frames, those whose mask the others'
-   colors don't agree with (an overlap under 0.94) are left out, and the
-   colors counted again, up to four times. What remains is trusted. Bad
-   frames must not teach: Vision dropping dark hair makes dark hair the
-   background's color.
+2. **Judge.** Starting from all frames, those whose mask the colors of
+   the others within a second of it don't agree with (an overlap under
+   0.94) are left out, and the colors counted again, up to four times.
+   What remains is trusted. Bad frames must not teach: Vision dropping
+   dark hair makes dark hair the background's color. The others are
+   those near it, not the whole shot's, because a camera pulling back
+   changes what is the background's color: in a shot zooming out from a
+   close-up of a singer to her in a spotlight, the dark hair filling the
+   close-ups is the color of the wall behind her at the end. Judged by
+   the whole shot, none of the last 50 frames was trusted (0.48), and
+   repaired from the close-ups' colors they took in her arm's shadow on
+   the wall; judged by their neighbors, they agree (0.95) and keep
+   Vision's matte. Frames are judged eight at a time, against the frames
+   within a second of the eight's middle.
 3. **Matte.** Each frame's palette comes from its 12 nearest trusted
    frames. A trusted frame keeps Vision's mask but for its edge, 8 pixels
    each way, which colors and ink settle, and gaps surely of the

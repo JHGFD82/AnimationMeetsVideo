@@ -13,6 +13,7 @@ struct SubjectMaskerTests {
         /// Columns of the box the background shows through.
         var gap: Range<Int>?
         var fill: [UInt8] = [40, 40, 200]
+        var background: [UInt8] = [140, 130, 60]
         /// Columns of a small thing of the box's color, high in the
         /// frame, which is the background's.
         var prop: Range<Int>?
@@ -35,7 +36,7 @@ struct SubjectMaskerTests {
                     let inside = isSubject(x, y)
                     let outline = inside && !(isSubject(x - 1, y) && isSubject(x + 1, y) && isSubject(x, y - 1) && isSubject(x, y + 1))
                     let isProp = prop?.contains(x) == true && Self.propRows.contains(y)
-                    pixels += outline ? [20, 20, 20] : inside || isProp ? fill : [140, 130, 60]
+                    pixels += outline ? [20, 20, 20] : inside || isProp ? fill : background
                     pixels.append(255)
                 }
             }
@@ -85,6 +86,28 @@ struct SubjectMaskerTests {
             let overlap = frames[index].matte.overlap(with: scenes[index].matte)
             #expect(overlap > 0.98)
         }
+    }
+
+    /// A shot whose camera pulls back: the color filling the frame as the
+    /// subject at first is the background behind it later (dark hair,
+    /// then a dark wall). Judged against the whole shot, the later frames
+    /// fail the earlier ones' colors; judged against their neighbors,
+    /// they are trusted, but for those just after the change, whose
+    /// neighbors are still the earlier frames' as much as their own.
+    @Test func judgesEachFrameByTheFramesNearIt() {
+        let purple: [UInt8] = [160, 40, 120], yellow: [UInt8] = [60, 200, 220]
+        let close = (0..<50).map { Scene(box: 20 + $0 % 3..<460, fill: purple, background: [200, 200, 200]) }
+        let wide = (0..<30).map { Scene(box: 200 + $0 % 3..<280, fill: yellow, background: purple) }
+        let scenes = close + wide
+        let pictures = scenes.map(\.picture)
+        var asked = 0
+        let masker = SubjectMasker(frameCount: scenes.count, picture: { pictures[$0] }, detect: { _ in
+            defer { asked += 1 }
+            return scenes[asked].matte
+        })
+        let trusted = Set(masker.trustedFrames)
+        #expect(trusted.isSuperset(of: 0..<50))
+        #expect(trusted.isSuperset(of: 66..<80))
     }
 
     /// A frame Vision cut short is repaired from the colors, but only

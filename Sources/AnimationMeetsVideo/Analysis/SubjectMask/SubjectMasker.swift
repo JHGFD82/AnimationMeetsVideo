@@ -37,6 +37,13 @@ struct SubjectMasker: Sendable {
 
     /// The least agreement at which a frame's matte is trusted.
     static let trusted = 0.94
+    /// How far each way, in frames, the frames a frame is judged against
+    /// reach (`judge`): a second of footage, within which a moving
+    /// camera's background holds its colors.
+    static let judgedWithin = 24
+    /// How many frames side by side are judged against one palette, so
+    /// the judging costs a palette per block, not per frame.
+    static let judgedInBlocks = 8
     /// How many of the nearest trusted frames a frame's palette is from:
     /// footage animated "on threes" holds each drawing three frames.
     static let references = 12
@@ -95,10 +102,20 @@ struct SubjectMasker: Sendable {
         let fixed = Set(fixedFrames)
         var kept = detected
         agreements = Array(repeating: 0, count: surveys.count)
+        let block = Self.judgedInBlocks
         for _ in 0..<4 {
-            let palette = SubjectPalette(kept.compactMap { surveys[$0].colors })
-            for index in detected {
-                agreements[index] = surveys[index].colors.map(palette.agreement) ?? 0
+            // Judged by the frames near each, not the whole shot's: a shot
+            // that zooms or pans out changes its background's colors as
+            // it goes, and the most frames' colors would fail the rest.
+            for start in stride(from: 0, to: surveys.count, by: block) {
+                let middle = start + block / 2
+                let near = kept.filter { abs($0 - middle) <= Self.judgedWithin }
+                let members = detected.filter { $0 >= start && $0 < start + block }
+                guard !members.isEmpty else { continue }
+                let palette = SubjectPalette(near.compactMap { surveys[$0].colors })
+                for index in members {
+                    agreements[index] = near.isEmpty ? 0 : surveys[index].colors.map(palette.agreement) ?? 0
+                }
             }
             let fitting = detected.filter { agreements[$0] >= Self.trusted || fixed.contains($0) }
             if fitting == kept { break }
