@@ -1272,7 +1272,7 @@ is lost. *Next:* try it in the panel; refuse a folder that is a package
 ### Phase 9
 
 *The Mac.* Phase 1's numbers are from an M4 Pro on macOS 26.7.3; these
-are from a MacBook with an M2 Max (12 cores, 64 GB) on macOS 27.2.1,
+are from a Mac Studio with an M2 Max (12 cores, 64 GB) on macOS 27.2.1,
 plugged in. So the baseline commit (`4387fb11`) was built and run here
 too, old and new in turn, twice, release builds; only those compare.
 
