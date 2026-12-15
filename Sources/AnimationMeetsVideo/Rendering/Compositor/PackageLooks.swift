@@ -150,7 +150,14 @@ enum PackageLookRenderer {
         guard let kernel = PackageKernels.kernel(for: package) else { return encoded }
         let spaceIndex = Float(space.gradingSpaceIndex)
         let read = { (image: CIImage) in package.linear ? LinearLight.toLinear(image, space: spaceIndex) : image }
-        let picture = read(encoded)
+        // A repeated look reads this picture on every pass. A frame Core
+        // Image draws in tiles works out again, for each tile of each
+        // pass, all of what reaches it that the pass reads, so after
+        // another repeated look the work multiplied: seconds a frame and
+        // 18 GB (F186 in docs/code-review-notes.md). Drawn first, it is
+        // only read. Not after every pass too: at 4K that was far slower.
+        let picture = package.repeats == nil ? read(encoded)
+            : DrawnPicture.drawn(read(encoded), within: canvas) ?? read(encoded)
         let frameDuration = moments.map { $0.frameDuration.seconds > 0 ? $0.frameDuration : CMTime(value: 1, timescale: 24) }
             ?? CMTime(value: 1, timescale: 24)
         var values = Values(

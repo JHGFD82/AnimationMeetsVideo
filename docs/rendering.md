@@ -489,6 +489,20 @@ after that works on the copy.
     deleted;
   - a project saved with the old setting opens.
 
+## Looks that repeat (implemented)
+
+A look whose package draws several passes (`repeat` in its
+`effect.json`: Glow, Long Shadow, Light Rays, the blurs and others) reads
+the picture reaching it on every pass. That picture is drawn into memory
+first (`DrawnPicture`, half floats, as Core Image works), so the passes
+read it instead of working it out. Without that, a frame large enough for
+Core Image to draw in tiles worked out every earlier look again for each
+tile of each pass: Long Shadow then Light Rays took 10.8 s a frame at 4K,
+now 0.49 s. It costs a single look at most about 1 ms at 1080p. Drawing
+each pass into memory too was tried and is far slower at 4K.
+`RepeatedLooksTests` holds it; `LimitsProbe` (`LIMITS_PROBE=1`) measures
+it.
+
 ## Render cache (implemented)
 
 - **Segments, not clips.** Every build of the timeline splits it where any
