@@ -313,14 +313,19 @@ struct ClipBlockView: View {
             // The outline, and the bevel inside it: lit along the top,
             // shaded along the bottom, so a clip reads as a block sitting
             // in the track rather than as a coloured rectangle painted on
-            // it. One overlay for both, so one layer.
+            // it.
             .overlay {
                 ZStack {
                     shape.strokeBorder(
                         isDropTarget ? Design.accent : model.isSelected ? Design.textOnColor.opacity(0.95) : tone.opacity(0.85),
                         lineWidth: isDropTarget ? 2 : model.isSelected ? 1.5 : 1
                     )
-                    shape.strokeBorder(Design.bevelEdgeStrong, lineWidth: 1)
+                    // The gradient cut to the rim, not the rim stroked with
+                    // the gradient: that is shaded on the CPU over the whole
+                    // block, again at each new width, which was a third of
+                    // the time a zoom took with 300 clips (F185 in
+                    // docs/code-review-notes.md).
+                    Design.bevelEdgeStrong.mask { shape.strokeBorder(.white, lineWidth: 1) }
                 }
             }
             // Only a selected or picked-up clip casts a shadow, drawn from
