@@ -169,6 +169,9 @@ final class RenderScheduler {
     /// when the viewer plans nothing (Show Up to Here), which says nothing
     /// of the renders the timeline uses.
     func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]?) {
+        // Asked again at each build: it costs a look at the disk.
+        for key in unfitted { failed[key] = nil }
+        unfitted = []
         viewerCopies.update(project: project)
         subjectMasks.update(project: project)
         self.project = project
@@ -268,6 +271,16 @@ final class RenderScheduler {
         isForced = true
         startWorkerIfNeeded()
     }
+
+    /// The renders not made because the disk is too full (`CacheSpace`),
+    /// marked failed until the next build or Render Now.
+    @ObservationIgnored private var unfitted: Set<String> = []
+    /// The bytes free on the disk a folder is on; stood in for by tests.
+    @ObservationIgnored var freeSpace: (URL) -> Int64? = CacheSpace.free(at:)
+
+    /// Whether the last look at the disk left renders or copies unmade.
+    var isShortOfSpace: Bool { viewerCopies.isShortOfSpace || rendersAreShortOfSpace }
+    private var rendersAreShortOfSpace = false
 
     /// Whether `renderNow` has anything to do.
     var canRenderNow: Bool { packageURL != nil && segments.contains { $0.needsRender && !rendered.contains($0.key) } }
@@ -405,6 +418,17 @@ final class RenderScheduler {
             // so too for subject mattes, without which nothing is cut.
             guard isIdle, viewerCopies.isSettled, subjectMasks.isSettled else {
                 try? await Task.sleep(for: .milliseconds(250))
+                continue
+            }
+            // A render is at most `RenderSegment.maxFrames` frames, far
+            // less than the reserve, so one look before each is enough.
+            let hasRoom = (packageURL.flatMap(freeSpace) ?? .max) > CacheSpace.reserve
+            if rendersAreShortOfSpace == hasRoom { rendersAreShortOfSpace = !hasRoom }
+            guard hasRoom else {
+                for segment in pending {
+                    unfitted.insert(segment.key)
+                    failed[segment.key] = ErrorAdvice.sentence(for: CacheSpace.shortage())
+                }
                 continue
             }
             let version = planVersion

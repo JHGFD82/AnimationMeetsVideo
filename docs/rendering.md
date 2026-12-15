@@ -459,6 +459,18 @@ after that works on the copy.
   space they take. With the project open in more than one window, the
   first window's editor makes and deletes copies and the others only
   read its index.
+- **Room on the disk.** Copies and background renders are written to the
+  disk the project is saved on, and leave 2 GB of it free
+  (`CacheSpace.reserve`), so a save always has room. A copy looks as it
+  starts and every 24 frames, and one that would go under is stopped and
+  deleted; its clips are read from the original, and it is tried again
+  after an edit only once the disk has room for about the size it would
+  take whole. A background render looks before it starts, and the
+  stretches still to do show as failed (red) until the next build or
+  Render Now finds room. The editor says so in a note
+  (`RenderScheduler.isShortOfSpace`). An export doesn't stop for the
+  reserve, but makes no copy that goes under it. Sound copies and Subject
+  Mask mattes, far smaller, don't look.
 - **Cost.** ProRes 422 at 1080p is about 1 GB a minute and 4K about
   four times that, so a project's copies can take far more space than
   its originals. Copying whole scenes rather than whole files limits

@@ -391,6 +391,41 @@ import Testing
         withExtendedLifetime(second) {}
     }
 
+    /// A copy stops while the disk still has its reserve free, is said to
+    /// want room, and isn't started again by every edit, only once there
+    /// is room for the whole of it (F182: copies filled the disk, and the
+    /// project's saves failed).
+    @Test func aCopyTheDiskHasNoRoomForWaitsUntilItHas() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 90, frames: 120)
+        // Room as the copy starts, none from the next look on.
+        let free = FreeSpaceStub([CacheSpace.reserve + 1, CacheSpace.reserve])
+        let copies = ViewerCopies()
+        copies.freeSpace = { _ in free.next() }
+        copies.packageURL = fixture.directory
+        copies.update(project: fixture.project)
+        try await waitUntil("the copy to stop") { copies.progressNote == nil }
+        #expect(copies.isShortOfSpace)
+        #expect(copies.index.isEmpty)
+        #expect(ViewerCopies.bytes(in: fixture.directory) == 0)
+        // Its clips are read from the original, and nothing waits for it.
+        #expect(copies.isSettled)
+
+        // An edit with the disk as full starts nothing.
+        fixture.project.name = "Edited"
+        copies.update(project: fixture.project)
+        #expect(copies.progressNote == nil)
+        #expect(copies.isShortOfSpace)
+
+        free.set(CacheSpace.reserve * 2)
+        copies.update(project: fixture.project)
+        #expect(!copies.isShortOfSpace)
+        try await waitUntil("the copy to be made") { copies.progressNote == nil }
+        #expect(!copies.index.isEmpty)
+        copies.packageURL = nil
+    }
+
     /// The index is a file in the package anyone can edit. A record naming
     /// "../../.." as its copy deleted the folder the project is in once
     /// the copy counted as unused; one with times no CMTime holds trapped.
@@ -430,4 +465,14 @@ import Testing
         let loaded = try await ProjectStore.load(from: package).project
         #expect(loaded.rootTimelineID == fixture.project.rootTimelineID)
     }
+}
+
+/// Free bytes as a test says: each of a list in turn, the last one then
+/// for good.
+final class FreeSpaceStub: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Int64]
+    init(_ values: [Int64]) { self.values = values }
+    func next() -> Int64 { lock.withLock { values.count > 1 ? values.removeFirst() : values[0] } }
+    func set(_ value: Int64) { lock.withLock { values = [value] } }
 }

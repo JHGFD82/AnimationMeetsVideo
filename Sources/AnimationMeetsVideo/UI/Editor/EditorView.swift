@@ -290,6 +290,11 @@ struct EditorView: View {
         .onChange(of: longVideoQuestions, initial: true) { _, videos in
             longVideoPrompt.ask(about: videos) { choice, videos in answerLongVideos(choice, videos) }
         }
+        .onChange(of: renderer.isShortOfSpace) { _, isShort in
+            if isShort {
+                RefusalNotice.shared.tell("The disk the project is on is almost full, so its clips and effects aren\u{2019}t being prepared for smooth playback. Free some space to let that go on.")
+            }
+        }
         .onAppear {
             scriptWindow?.playhead = { [playback] in playback.currentTime }
             let live = liveProject

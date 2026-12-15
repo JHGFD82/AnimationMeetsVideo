@@ -102,6 +102,16 @@ final class ViewerCopies {
     /// doesn't make its package's copies.
     private(set) var awaitingAgreement: [UUID] = []
 
+    /// Whether a wanted copy was stopped, or isn't started, because the
+    /// disk is too full for it (`CacheSpace`): its clips are read from the
+    /// original meanwhile. The editor says so.
+    private(set) var isShortOfSpace = false
+    /// The copies stopped for want of room and about how many bytes each
+    /// takes whole, so none is tried again until it would fit.
+    @ObservationIgnored private var tooLarge: [(want: Wanted, bytes: Int64)] = []
+    /// The bytes free on the disk a folder is on; stood in for by tests.
+    @ObservationIgnored var freeSpace: @Sendable (URL) -> Int64? = CacheSpace.free(at:)
+
     /// How long, in seconds, a copy of a whole video with no detected
     /// scenes may be before it waits to be agreed to: about 3 GB of ProRes
     /// 422 at 1080p, and far more at 4K.
@@ -314,9 +324,23 @@ final class ViewerCopies {
             if !held.contains(want.assetID) { held.append(want.assetID) }
             return false
         }
+        leaveOutWhatWontFit()
         // Another window's manager doesn't copy, so it has nothing to ask.
         if !isOwner { held = [] }
         if held != awaitingAgreement { awaitingAgreement = held }
+    }
+
+    /// Takes the copies that ran out of room out of what is wanted, until
+    /// the disk has room for them.
+    private func leaveOutWhatWontFit() {
+        guard !tooLarge.isEmpty, let packageURL else {
+            if isShortOfSpace { isShortOfSpace = false }
+            return
+        }
+        let room = freeSpace(packageURL).map { $0 - CacheSpace.reserve } ?? .max
+        tooLarge.removeAll { $0.bytes <= room || !wanted.contains($0.want) }
+        wanted.removeAll { want in tooLarge.contains { $0.want == want } }
+        if isShortOfSpace != !tooLarge.isEmpty { isShortOfSpace = !tooLarge.isEmpty }
     }
 
     /// Playing stops the copy being made, unless an export waits for it;
@@ -444,13 +468,18 @@ final class ViewerCopies {
         let name = "\(UUID().uuidString).mov"
         progressNote = (next.name, 0)
         making = next
+        let freeSpace = freeSpace
         job = Task { [weak self] in
             let made: Record?
+            var whole: Int64?
             do {
                 guard let stamp = FileStamp(url: next.original) else { throw CancellationError() }
                 try ProjectStore.makeFolder(folder, inPackage: package)
                 let destination = folder.appending(path: name)
-                let offset = try await Self.copy(next.original, range: next.range, to: destination) { fraction in
+                let offset = try await Self.copy(
+                    next.original, range: next.range, to: destination,
+                    hasRoom: { (freeSpace(folder) ?? .max) > CacheSpace.reserve }
+                ) { fraction in
                     Task { @MainActor in
                         self?.progressNote?.progress = fraction
                         self?.onProgress?(fraction)
@@ -465,6 +494,11 @@ final class ViewerCopies {
                     endValue: next.range.end.value, endTimescale: next.range.end.timescale
                 )
             } catch {
+                if let short = error as? OutOfRoom {
+                    whole = short.wholeBytes
+                } else if !(error is CancellationError) {
+                    NSLog("Couldn't copy a clip to ProRes: %@", ErrorAdvice.chain(of: error))
+                }
                 try? FileManager.default.removeItem(at: folder.appending(path: name))
                 made = nil
             }
@@ -486,7 +520,13 @@ final class ViewerCopies {
                 self.refresh()
             } else if made == nil, !Task.isCancelled {
                 // A file that can't be copied isn't tried again until the
-                // project changes what it uses.
+                // project changes what it uses, and one there was no room
+                // for not until there is.
+                if let whole {
+                    self.tooLarge.removeAll { $0.want == next }
+                    self.tooLarge.append((next, whole))
+                    self.isShortOfSpace = true
+                }
                 self.wanted.removeAll { $0 == next }
                 self.startIfNeeded()
             } else {
@@ -563,11 +603,15 @@ final class ViewerCopies {
     /// Copies `range` of `original`'s picture to `destination`, ProRes at
     /// the original's size and frame times less the first frame's, which
     /// it returns, then reads the copy back and throws unless its frames,
-    /// plus that, are at the times written.
+    /// plus that, are at the times written. Throws `OutOfRoom` once
+    /// `hasRoom`, asked as it starts and every second or so of footage,
+    /// says no.
     @discardableResult
     nonisolated static func copy(
-        _ original: URL, range: CMTimeRange, to destination: URL, progress: @escaping @Sendable (Double) -> Void
+        _ original: URL, range: CMTimeRange, to destination: URL, hasRoom: @Sendable () -> Bool = { true },
+        progress: @escaping @Sendable (Double) -> Void
     ) async throws -> CMTime {
+        guard hasRoom() else { throw OutOfRoom(wholeBytes: 1) }
         let asset = MediaFile.asset(at: original)
         guard let track = try await asset.loadTracks(withMediaType: .video).first,
               let format = try await track.load(.formatDescriptions).first
@@ -632,6 +676,12 @@ final class ViewerCopies {
                 if written.isEmpty { writer.startSession(atSourceTime: time) }
                 guard input.append(sample) else { throw writer.error ?? CancellationError() }
                 written.append(time)
+                if written.count.isMultiple(of: Self.framesBetweenSpaceChecks), !hasRoom() {
+                    // About what it would take whole, from what it has so far.
+                    let bytes = Double((try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? Int) ?? 0)
+                    let done = min(1, max(0.001, (time.seconds - range.start.seconds) / length))
+                    throw OutOfRoom(wholeBytes: max(1, Int64(bytes / done)))
+                }
                 progress(min(1, (time.seconds - range.start.seconds) / length))
             }
             guard reader.status == .completed, !written.isEmpty else { throw reader.error ?? CancellationError() }
@@ -651,6 +701,16 @@ final class ViewerCopies {
         else { throw CancellationError() }
         return offset
     }
+
+    /// A copy stopped to leave the disk its reserve (`CacheSpace`), and
+    /// about how many bytes it would take whole.
+    struct OutOfRoom: Error {
+        var wholeBytes: Int64
+    }
+
+    /// A 4K frame of 422 HQ is under 5 MB, so far less than the reserve is
+    /// written between two checks.
+    nonisolated private static let framesBetweenSpaceChecks = 24
 
     /// The presentation times of the frames of `url`'s picture, in order.
     nonisolated static func frameTimes(of url: URL) async throws -> [CMTime] {

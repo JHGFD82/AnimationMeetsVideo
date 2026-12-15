@@ -14,56 +14,6 @@ import Testing
 ///     EXPORT_FAULTS=1 swift test --filter ExportFaultProbe
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["EXPORT_FAULTS"] != nil))
 struct ExportFaultProbe {
-    /// A disk image of `megabytes`, attached in /Volumes as a disk is, so
-    /// its folder goes when it is taken away.
-    private final class Disk {
-        let image: URL
-        let mount: URL
-        private(set) var attached = false
-
-        init(megabytes: Int) throws {
-            let base = FileManager.default.temporaryDirectory.appending(path: "amv-fault-\(UUID().uuidString)", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-            image = base.appending(path: "disk.dmg")
-            let name = "AMVFault-\(UUID().uuidString.prefix(8))"
-            try Self.hdiutil(["create", "-size", "\(megabytes)m", "-fs", "HFS+", "-volname", name, "-type", "UDIF", image.path])
-            try Self.hdiutil(["attach", "-nobrowse", image.path])
-            mount = URL(filePath: "/Volumes/\(name)", directoryHint: .isDirectory)
-            attached = true
-        }
-
-        func detach() throws {
-            guard attached else { return }
-            try Self.hdiutil(["detach", "-force", mount.path])
-            attached = false
-        }
-
-        deinit {
-            try? detach()
-            try? FileManager.default.removeItem(at: image.deletingLastPathComponent())
-        }
-
-        /// What the export left in the disk's top folder, the volume's
-        /// own hidden folders aside.
-        var leftOver: [String] {
-            let own: Set = [".fseventsd", ".Trashes", ".Spotlight-V100", ".TemporaryItems", ".DS_Store"]
-            return ((try? FileManager.default.contentsOfDirectory(atPath: mount.path)) ?? []).filter { !own.contains($0) }
-        }
-
-        static func hdiutil(_ arguments: [String]) throws {
-            let process = Process()
-            process.executableURL = URL(filePath: "/usr/bin/hdiutil")
-            process.arguments = arguments
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else {
-                throw CompositionError.exportFailed("hdiutil \(arguments.first ?? "") ended with \(process.terminationStatus)")
-            }
-        }
-    }
-
     private final class Progress: @unchecked Sendable {
         private let lock = NSLock()
         private var fraction = 0.0
@@ -106,7 +56,7 @@ struct ExportFaultProbe {
         let (project, tone) = try project(seconds: 60)
         defer { try? FileManager.default.removeItem(at: tone) }
         for movie in [true, false] {
-            let disk = try Disk(megabytes: 4)
+            let disk = try FaultDisk(megabytes: 4)
             let url = disk.mount.appending(path: movie ? "Cut.mov" : "Cut.wav")
             do {
                 if movie {
@@ -126,7 +76,7 @@ struct ExportFaultProbe {
     @Test func aFolderItCantWriteToSaysSoAndLeavesNothing() async throws {
         let (project, tone) = try project(seconds: 2)
         defer { try? FileManager.default.removeItem(at: tone) }
-        let disk = try Disk(megabytes: 32)
+        let disk = try FaultDisk(megabytes: 32)
         let folder = disk.mount.appending(path: "Locked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
@@ -153,7 +103,7 @@ struct ExportFaultProbe {
     @Test func aDiskTakenAwayEndsTheExportAndSaysSo() async throws {
         let (project, still) = try movieProject(seconds: 600)
         defer { try? FileManager.default.removeItem(at: still) }
-        let disk = try Disk(megabytes: 2048)
+        let disk = try FaultDisk(megabytes: 2048)
         let url = disk.mount.appending(path: "Cut.mov")
         let progress = Progress()
         let export = Task {
@@ -188,7 +138,7 @@ struct ExportFaultProbe {
             try? FileManager.default.removeItem(at: still)
             try? FileManager.default.removeItem(at: tone)
         }
-        let disk = try Disk(megabytes: 2048)
+        let disk = try FaultDisk(megabytes: 2048)
         for movie in [true, false] {
             let url = disk.mount.appending(path: movie ? "Cut.mov" : "Cut.wav")
             let progress = Progress()
