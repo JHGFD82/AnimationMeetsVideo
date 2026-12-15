@@ -106,6 +106,13 @@ Follow Google's change-description conventions for every commit.
   detached partway and a stop is tried by `EXPORT_FAULTS=1 swift test
   --filter ExportFaultProbe`, run alone: it makes and attaches small
   disk images (hidden from the Finder) and detaches one by force.
+- Performance is measured in release builds, against an older commit
+  built on the same Mac: `DENSE_BENCHMARK=1` and `AMV_PROJECT=<package>`
+  for `DenseProjectBenchmark` (opening, saving, undo, exports),
+  `UI_BENCHMARK=all` for `UIResponsivenessBenchmark`, which takes the
+  focus. `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
+  frames, and `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up;
+  run each alone.
 - After a change to `Analysis/SubjectMask`, score it on real shots:
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is
