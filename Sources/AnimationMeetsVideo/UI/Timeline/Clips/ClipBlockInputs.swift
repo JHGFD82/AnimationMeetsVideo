@@ -71,7 +71,7 @@ struct ClipBlockModel: Equatable {
 /// What a clip block does: the closures its gestures, drops, menus and
 /// VoiceOver actions call. Not compared, so a block that isn't drawn again
 /// keeps the gestures it installed when it last was; they reach these
-/// through `LiveClipHandlers`, which its row fills anew every time it is
+/// through `LiveClipHandlers`, which its row renews every time it is
 /// drawn, so they always act with what the row last saw. A closure here
 /// must not hold anything the row doesn't redraw for (see
 /// `LayerClipRow.==`): what it needs beyond that it reads as it runs,
@@ -222,16 +222,40 @@ struct ClipBlockHandlers {
 }
 
 /// A clip block's handlers in a box that stays the same for the clip's
-/// life in its row: the row puts the handlers it has just made in it each
-/// time it is drawn, and the block reads them from it when a gesture or
-/// menu item runs, so a block that wasn't drawn again still acts with the
-/// row's latest closures. Writing it doesn't redraw anything.
+/// life in its row: the row puts in it how to make them each time it is
+/// drawn, and the block reads them from it when a gesture or menu item
+/// runs, so a block that wasn't drawn again still acts with what the row
+/// last saw. Writing it doesn't redraw anything.
+///
+/// They are made when first read, not as the row is drawn: each of their
+/// closures holds a copy of the row, and making and letting go of them for
+/// every clip was a sixth of an arrow key's nudge on a layer of hundreds
+/// (F187 in docs/code-review-notes.md), when only the clip under the
+/// pointer ever runs any.
 @MainActor
 final class LiveClipHandlers {
-    var current: ClipBlockHandlers
+    /// Which optional actions the handlers have, known without making them.
+    private(set) var offered: ClipBlockHandlers.Offered
+    private var make: () -> ClipBlockHandlers
+    private var made: ClipBlockHandlers?
 
-    init(_ handlers: ClipBlockHandlers) {
-        current = handlers
+    init(offering offered: ClipBlockHandlers.Offered, _ make: @escaping () -> ClipBlockHandlers) {
+        self.offered = offered
+        self.make = make
+    }
+
+    var current: ClipBlockHandlers {
+        if let made { return made }
+        let handlers = make()
+        assert(handlers.offered == offered, "The row says it offers other actions than its handlers have")
+        made = handlers
+        return handlers
+    }
+
+    func replace(offering offered: ClipBlockHandlers.Offered, _ make: @escaping () -> ClipBlockHandlers) {
+        self.offered = offered
+        self.make = make
+        made = nil
     }
 }
 
@@ -240,13 +264,15 @@ final class LiveClipHandlers {
 final class LiveClipHandlerStore {
     private var boxes: [UUID: LiveClipHandlers] = [:]
 
-    /// The clip's box, holding `handlers` from now on.
-    func box(for clipID: UUID, holding handlers: ClipBlockHandlers) -> LiveClipHandlers {
+    /// The clip's box, making its handlers with `make` from now on.
+    func box(
+        for clipID: UUID, offering offered: ClipBlockHandlers.Offered, _ make: @escaping () -> ClipBlockHandlers
+    ) -> LiveClipHandlers {
         if let box = boxes[clipID] {
-            box.current = handlers
+            box.replace(offering: offered, make)
             return box
         }
-        let box = LiveClipHandlers(handlers)
+        let box = LiveClipHandlers(offering: offered, make)
         boxes[clipID] = box
         return box
     }

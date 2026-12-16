@@ -60,6 +60,30 @@ struct ClipBlockEqualityTests {
         #expect(called == ["new"])
     }
 
+    /// Drawing a row of hundreds of clips makes no handlers; a block's
+    /// first action makes its own, once, until the row is drawn again.
+    @Test func handlersAreMadeOnceWhenFirstUsed() {
+        let store = LiveClipHandlerStore()
+        let model = model()
+        var made: [String] = []
+        let offered = ClipBlockHandlers.inert().offered
+        func draw(_ name: String) -> ClipBlockView {
+            ClipBlockView(model: model, handlers: store.box(for: model.clip.id, offering: offered) {
+                made.append(name)
+                return .inert()
+            })
+        }
+        let first = draw("first")
+        #expect(first == draw("second"))
+        #expect(made.isEmpty)
+        first.handlers.onSelect()
+        first.handlers.onDragging(true)
+        #expect(made == ["second"])
+        _ = draw("third")
+        first.handlers.onSelect()
+        #expect(made == ["second", "third"])
+    }
+
     @Test func boxesOfClipsGoneFromTheRowAreLetGo() {
         let store = LiveClipHandlerStore()
         let gone = UUID(), kept = UUID()

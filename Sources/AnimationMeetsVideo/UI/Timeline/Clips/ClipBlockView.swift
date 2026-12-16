@@ -18,13 +18,13 @@ struct ClipBlockView: View {
     /// Read as the block acts, not as it is drawn: see `ClipBlockHandlers`.
     private let live: LiveClipHandlers
     /// Which optional actions there were when this value was made, which
-    /// `==` compares; `live` already holds the newest handlers by then.
+    /// `==` compares; `live` already has the newest handlers by then.
     private let offered: ClipBlockHandlers.Offered
 
     init(model: ClipBlockModel, handlers: LiveClipHandlers) {
         self.model = model
         live = handlers
-        offered = handlers.current.offered
+        offered = handlers.offered
     }
 
     var handlers: ClipBlockHandlers { live.current }

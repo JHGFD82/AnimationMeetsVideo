@@ -370,10 +370,30 @@ struct LayerClipRow: View {
         return false
     }
 
-    /// What a clip's block does. Made anew each time the row is drawn and
-    /// put in the clip's `LiveClipHandlers`, which the block reads as it
-    /// acts, so these act with what the row last saw even when the block
-    /// itself wasn't drawn again.
+    /// Which of the optional actions `blockHandlers(for:)` gives a clip,
+    /// worked out without making them: every clip needs this each time the
+    /// row is drawn, and almost none needs the handlers.
+    private func offered(for clip: TimelineClip) -> ClipBlockHandlers.Offered {
+        ClipBlockHandlers.Offered(
+            openNested: nestedOpener(for: clip) != nil,
+            beatMatch: beatMatchAction(for: clip) != nil,
+            removeBeats: removeBeatsAction(for: clip) != nil,
+            attachToMusic: tiesToMusic,
+            setMusicPoint: tiesToMusic,
+            motionDesign: offersMotionDesign(for: clip),
+            conformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)) != nil
+        )
+    }
+
+    /// Songs and clips that play backwards don't open in the motion designer.
+    private func offersMotionDesign(for clip: TimelineClip) -> Bool {
+        layer.kind != .music && !clip.isReversed
+    }
+
+    /// What a clip's block does, made when the block first acts after the
+    /// row is drawn (`LiveClipHandlers`), from the row as it was then, so
+    /// these act with what the row last saw even when the block itself
+    /// wasn't drawn again.
     private func blockHandlers(for clip: TimelineClip) -> ClipBlockHandlers {
         ClipBlockHandlers(
             onToggleInGroup: { onToggleGroup(clip.id) },
@@ -437,7 +457,7 @@ struct LayerClipRow: View {
             onRemoveBeats: removeBeatsAction(for: clip),
             onAttachToMusic: !tiesToMusic ? nil : { onAttachToMusic(clip.id, nil) },
             onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
-            onMotionDesign: layer.kind == .music || clip.isReversed ? nil : { onMotionDesign(clip.id) },
+            onMotionDesign: !offersMotionDesign(for: clip) ? nil : { onMotionDesign(clip.id) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
@@ -451,11 +471,13 @@ struct LayerClipRow: View {
 
     var body: some View {
         let clips = shownClips
+        // One copy of the row for every clip's handlers to be made from.
+        let makeHandlers = blockHandlers
         ZStack(alignment: .topLeading) {
             ForEach(clips) { clip in
                 ClipBlockView(
                     model: blockModel(for: clip),
-                    handlers: handlerStore.box(for: clip.id, holding: blockHandlers(for: clip))
+                    handlers: handlerStore.box(for: clip.id, offering: offered(for: clip)) { makeHandlers(clip) }
                 )
                 .equatable()
                 .offset(x: shiftX(of: clip), y: shiftY(of: clip))
