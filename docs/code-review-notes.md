@@ -208,7 +208,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F180 | `AudioThreadAllocationTests` counted 2252 allocations, past the 2049 stacks it keeps, in one whole-suite run | 8 | tests | 1 | seen once (`run-20261212-203800.log`), not reproduced alone (3 runs) or in the next whole run | open | — | nonblocking |
 | F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in one whole-suite run | 8 | performance | 2 | seen once (`run-20261213-001037.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F187 | Nudging a clip rebuilds its whole row: 118 ms a key press with 320 clips (about 15% less since `7f323f94`), and most steps 5 to 15% slower than at phase 1 | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | open | | nonblocking |
-| F188 | In the first seconds after a project opens, a drag stalls up to 135 ms; not at phase 1 | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | open | | nonblocking |
+| F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | decision | | nonblocking |
 | F189 | Stepping frames zoomed in stalls 55 to 100 ms as the timeline scrolls, as at phase 1 | 9 | performance | 4 | reproduced (`busy-zoomed-in-step-frame`, every run) | open | | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` can miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | open | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
@@ -1328,8 +1328,17 @@ scenarios before it, so something an earlier scenario leaves counts.
 drag. Waiting 3 s after opening, it stalls (131 and 135 ms, 2 runs of 2);
 waiting 10 s, it doesn't (6 and 7 ms, 2 of 2), same build. The time is in
 the steps' `Task.yield()`, where other main-actor work runs, with
-`ClipBlockView` bodies drawn again. *Next:* find which late work it is,
-so that the first seconds after opening are smooth too.
+`ClipBlockView` bodies drawn again. 
+*Mostly fixed in `6fb76ed8`.* The first render plan redrew all 321 clip
+blocks: a block made its clip's progress cell as it was first drawn, from
+the whole plan, and so watched it. And what the analysis finds redrew the
+whole editor. That step takes at most 39 ms now, from 131 and 135 (three
+whole runs, release). *Left:* when a video's scenes are found, the
+browser's Clips tab lists them in place of its one strip, once a video,
+which takes 69 to 90 ms; with the browser on its Timelines tab nothing
+passes 44. It is SwiftUI making and laying out the new strips. *Next:* the
+owner's choice: accept one such pause a video, or list the scenes only
+once a drag is let go.
 
 **F189 — Zoomed in, stepping stalls as the timeline scrolls.**
 *Observed:* 55 to 100 ms every twelfth step or so, with a median of 5;
