@@ -29,6 +29,11 @@ final class ViewerFraming {
 
     /// The mapping for a well of `wellSize` showing a frame of `frameSize`.
     func mapping(frameSize: CGSize, wellSize: CGSize, backingScale: Double) -> ViewerMapping {
+        // Read whether or not they are for this frame: a view is drawn
+        // again only for what it read, and one that read neither at Fit
+        // mapped its presses as before the first zoom (F192 in
+        // docs/code-review-notes.md).
+        let (zoom, center) = (zoom, center)
         let same = self.frameSize == frameSize
         return ViewerMapping(
             frameSize: frameSize, wellSize: wellSize, backingScale: backingScale, fitMargin: fitMargin,
