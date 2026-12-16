@@ -33,12 +33,15 @@ enum DecodedSoundCopies {
         guard !info.audioIsLinearPCM, let track = info.audio else { return nil }
         guard let name = cacheName(for: info.asset.url) else { return nil }
         let destination = StereoProxies.folder.appending(path: name)
+        // Before looking for it, so it isn't deleted once found.
+        SoundCopyStore.shared.markUsed(name)
         if !FileManager.default.fileExists(atPath: destination.path) {
             let source = HandedOver(value: (info.asset, track, info.audioRange))
             try await SampleReading.run { isCancelled in
                 let (asset, track, range) = source.value
                 try write(asset: asset, track: track, range: range, to: destination, isCancelled: isCancelled)
             }
+            SoundCopyStore.shared.evict()
         }
         return try await MediaTrackCache.shared.info(for: destination)
     }
@@ -48,6 +51,7 @@ enum DecodedSoundCopies {
     static func existing(for info: MediaTrackInfo) async -> MediaTrackInfo? {
         guard !info.audioIsLinearPCM, info.audio != nil, let name = cacheName(for: info.asset.url) else { return nil }
         let destination = StereoProxies.folder.appending(path: name)
+        SoundCopyStore.shared.markUsed(name)
         guard FileManager.default.fileExists(atPath: destination.path) else { return nil }
         return try? await MediaTrackCache.shared.info(for: destination)
     }
