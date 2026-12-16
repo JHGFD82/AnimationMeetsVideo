@@ -193,8 +193,33 @@ struct ViewerPanel: View {
         return true
     }
 
-    /// Auto shows the size it's drawing at while that isn't full.
+    /// The size the frames fit in memory at, when that is smaller than the
+    /// quality asks for ("1/4").
+    private var sizeForMemory: String? {
+        playback.memoryScale < playback.level.scale ? "1/\(Int((1 / playback.memoryScale).rounded()))" : nil
+    }
+
+    /// Auto shows the size it's drawing at while that isn't full, over the
+    /// room beside the menu, so nothing moves as it changes in playback.
+    /// The size for memory stays as it is for a timeline, and has a place.
     private var qualityMenu: some View {
+        HStack(spacing: 4) {
+            if let sizeForMemory {
+                Text(sizeForMemory)
+                    .font(Design.Typeface.numericSmall)
+                    .foregroundStyle(Design.statusWarning)
+                    .accessibilityLabel("Drawn at \(sizeForMemory) size to fit in memory")
+            }
+            qualityPicker
+        }
+        .help(
+            sizeForMemory != nil
+                ? "Viewer quality. This timeline's frames need more memory at full size than this Mac can spare, so the viewer draws them smaller."
+                : "Viewer quality. Smaller sizes play complex timelines smoothly; Auto draws full size when paused and steps down only while playback can't keep up."
+        )
+    }
+
+    private var qualityPicker: some View {
         Picker(selection: Binding(get: { playback.quality }, set: { playback.quality = $0 })) {
             ForEach(PreviewQuality.allCases) { quality in
                 Text(quality.label).tag(quality)
@@ -206,14 +231,13 @@ struct ViewerPanel: View {
         .labelsHidden()
         .fixedSize()
         .overlay(alignment: .leading) {
-            if playback.quality == .auto, playback.level != .full {
+            if sizeForMemory == nil, playback.quality == .auto, playback.level != .full {
                 Text(playback.level.label)
                     .font(Design.Typeface.numericSmall)
                     .foregroundStyle(Design.statusWarning)
                     .offset(x: -18)
             }
         }
-        .help("Viewer quality. Smaller sizes play complex timelines smoothly; Auto draws full size when paused and steps down only while playback can't keep up.")
     }
 }
 

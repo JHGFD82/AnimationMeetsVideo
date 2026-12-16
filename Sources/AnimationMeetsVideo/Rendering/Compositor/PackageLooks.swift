@@ -203,12 +203,8 @@ enum PackageLookRenderer {
         let written = { (image: CIImage) in package.linear ? LinearLight.fromLinear(image, space: spaceIndex) : image }
         guard let repeats = package.repeats else { return written(pass(over: picture)) }
         let playing = moments?.isPlaying ?? false
-        let countExpression = playing ? repeats.countWhilePlaying ?? repeats.count : repeats.count
         let indexExpression = playing ? repeats.indexWhilePlaying ?? repeats.index : repeats.index
-        // An expression too: infinity trapped in Int(), and 10^8 passes hung
-        // the drawing. The packages that ship repeat a few dozen at most.
-        let wantedCount = countExpression.number(values)
-        let count = wantedCount.isFinite ? Int(min(max(wantedCount, 0), Double(Self.mostPasses))) : 0
+        let count = passes(repeats, values, playing: playing)
         var result = repeats.startsClear ? CIImage(color: .clear).cropped(to: canvas) : picture
         for n in 0..<count {
             values.extra["pass"] = Double(n)
@@ -232,6 +228,22 @@ enum PackageLookRenderer {
         if canvas.width == largestTexture, frame.width <= canvas.width - 4 { kept = kept.insetBy(dx: 2, dy: 0) }
         if canvas.height == largestTexture, frame.height <= canvas.height - 4 { kept = kept.insetBy(dx: 0, dy: 2) }
         return kept
+    }
+
+    private static func passes(_ repeats: EffectPackage.Repeat, _ values: Values, playing: Bool) -> Int {
+        let count = playing ? repeats.countWhilePlaying ?? repeats.count : repeats.count
+        // An expression too: infinity trapped in Int(), and 10^8 passes hung
+        // the drawing. The packages that ship repeat a few dozen at most.
+        let wanted = count.number(values)
+        return wanted.isFinite ? Int(min(max(wanted, 0), Double(mostPasses))) : 0
+    }
+
+    /// How many passes `step` draws, at full quality; 1 for a look that
+    /// doesn't repeat. What `FrameMemory` counts.
+    static func passes(of package: EffectPackage, _ step: LookStep, frame: CGRect, canvas: CGRect, scale: CGFloat) -> Int {
+        guard let repeats = package.repeats else { return 1 }
+        let values = Values(package: package, step: step, frame: frame, canvas: canvas, scale: scale, frameDuration: 1.0 / 24, extra: [:])
+        return passes(repeats, values, playing: false)
     }
 
     /// One drawing of the kernel over `picture`, with its other pictures.

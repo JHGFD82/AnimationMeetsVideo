@@ -290,6 +290,11 @@ struct EditorView: View {
         .onChange(of: longVideoQuestions, initial: true) { _, videos in
             longVideoPrompt.ask(about: videos) { choice, videos in answerLongVideos(choice, videos) }
         }
+        .onChange(of: playback.memoryScale < 1) { _, isSmaller in
+            if isSmaller {
+                RefusalNotice.shared.tell("This timeline\u{2019}s frames need more memory than this Mac can spare, so the viewer draws them smaller. A smaller frame size, or fewer layers or effects at once, would let it draw them in full.")
+            }
+        }
         .onChange(of: renderer.isShortOfSpace) { _, isShort in
             if isShort {
                 RefusalNotice.shared.tell("The disk the project is on is almost full, so its clips and effects aren\u{2019}t being prepared for smooth playback. Free some space to let that go on.")

@@ -59,6 +59,10 @@ final class PlaybackModel {
     let drawingOptions = DrawingOptions(liveValues: LiveValues())
     /// The size it is drawing at now, which Auto changes while playing.
     private(set) var level: PreviewLevel = .full
+    /// The largest scale the timeline's frames fit in memory at
+    /// (`FrameMemory`), which the viewer draws no larger than; 1 but for
+    /// extreme projects.
+    private(set) var memoryScale = 1.0
     /// Hears from the compositor how long each frame took.
     let meter = RenderMeter()
     /// The layers' volumes, which the player's audio taps read as they
@@ -248,6 +252,7 @@ final class PlaybackModel {
               composed.unrenderedVideoComposition != nil
         else { return false }
         playedUsesRenders = false
+        if memoryScale != composed.largestUnrenderedScale { memoryScale = composed.largestUnrenderedScale }
         item.videoComposition = composed.videoComposition(scaledBy: level.scale, withoutRenders: true)
         // Paused, the player draws its frame again from the clips.
         if !isPlaying { display.wake() }
@@ -261,6 +266,7 @@ final class PlaybackModel {
     func prepare(_ item: AVPlayerItem, with composed: ComposedTimeline, key: StructureKey, frameRate: Double) {
         let composed = composed.capturing(into: capture)
         self.composed = composed
+        if memoryScale != composed.largestScale { memoryScale = composed.largestScale }
         item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: composed.viewerPixelFormat,
             kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: any Sendable],
@@ -315,7 +321,11 @@ final class PlaybackModel {
         let values = liveValues.clips
         guard FrameRedrawer.canDraw(recorded, values: values) else { return false }
         redrawToken += 1
-        return redrawer.redraw(.init(recorded: recorded, values: values, size: recorded.instruction.renderSize, token: redrawToken))
+        let size = recorded.instruction.renderSize
+        return redrawer.redraw(.init(
+            recorded: recorded, values: values,
+            size: memoryScale < 1 ? ComposedTimeline.reducedSize(size, scale: memoryScale) : size, token: redrawToken
+        ))
     }
 
     /// Has the paused player draw its frame again, through its compositor,
@@ -486,6 +496,7 @@ final class PlaybackModel {
         if player.rate != 0 { player.pause() }
         player.replaceCurrentItem(with: nil)
         composed = nil
+        if memoryScale != 1 { memoryScale = 1 }
         playedKey = nil
         playedUsesRenders = false
     }

@@ -517,6 +517,9 @@ final class ExportWindow {
                 // Files can go while a job waits: checked again before
                 // its copies and mattes, which can take minutes (F177).
                 try ExportPreflight.check(job.projectToExport, timelineID: job.timelineID)
+                if job.format.movie != nil {
+                    try await ExportPreflight.checkFrames(job.projectToExport, timelineID: job.timelineID)
+                }
                 // A movie is drawn from the ProRes copies of its clips
                 // (D14): those still missing are made first, at once, and
                 // the bar shows them before the export itself.

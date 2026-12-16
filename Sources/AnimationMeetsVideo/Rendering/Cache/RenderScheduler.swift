@@ -436,6 +436,9 @@ final class RenderScheduler {
                 let composed = try await exportComposition()
                 // The project may have changed while it was being built.
                 guard version == planVersion, isIdle, pending.contains(where: { $0.key == next.key }) else { continue }
+                // Drawn at full size, as an export is. Only this stretch:
+                // the rest of the timeline may be fine.
+                try FrameMemory.check(composed, in: next.range)
                 active = ActiveRender(key: next.key, progress: 0)
                 let report: @Sendable (Double) -> Void = { [weak self] fraction in
                     Task { @MainActor in

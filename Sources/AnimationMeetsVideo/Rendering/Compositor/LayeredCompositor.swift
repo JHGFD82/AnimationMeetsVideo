@@ -223,7 +223,13 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         let requestedIn = generation.withLock { $0 }
         let instruction = request.videoCompositionInstruction as? LayeredInstruction
         if let instruction, instruction.options == nil {
-            exportQueue.addOperation { [self] in draw(request, instruction, requestedIn: requestedIn) }
+            let work: @Sendable () -> Void = { [self] in draw(request, instruction, requestedIn: requestedIn) }
+            // Frames that take much of the Mac's memory one at a time.
+            if FrameMemory.estimate(instruction, at: request.compositionTime) > FrameMemory.sharedLimit {
+                exportQueue.addBarrierBlock(work)
+            } else {
+                exportQueue.addOperation(work)
+            }
         } else {
             queue.async { [self] in draw(request, instruction, requestedIn: requestedIn) }
         }

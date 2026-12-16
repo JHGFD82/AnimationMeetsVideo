@@ -511,6 +511,33 @@ is with its margins, is kept two pixels smaller at each edge of them:
 drawing from one that size took 74 GB or more a frame, in place of 12
 (`PackageLookRenderer.kept`).
 
+## Frames too large for memory (implemented)
+
+Frame size, layers, looks and passes are each bounded, but a project at
+several limits at once can need more memory than the Mac has.
+`FrameMemory` works out about how much a frame takes from the tree the
+compositor draws, before any is drawn:
+
+- **The viewer** draws at the largest of 1, ½, ¼… whose frames fit in half
+  the Mac's memory (6 GB at least), whatever quality is chosen. The size
+  shows beside the quality menu and a note says why
+  (`PlaybackModel.memoryScale`). Every picture the viewer makes goes
+  through `ComposedTimeline.videoComposition(scaledBy:)`, which holds the
+  limit.
+- **A movie export** whose frames need more than all of it is refused,
+  with why, before its clips' copies are made
+  (`ExportPreflight.checkFrames`) and again as it starts. Sound alone
+  still exports. A background render, also full size, isn't made of a
+  stretch with such frames.
+- **An export** whose frames need over a quarter of it draws them one at
+  a time instead of two.
+
+The estimate is fitted to `LimitsProbe`'s peaks on one Mac (M2 Max, 64
+GB): mostly within a third for large frames, at worst twice too high. It
+leaves out what is bounded elsewhere or small: decoded footage, and
+looks of a single pass. How Core Image tiles on a Mac with less memory
+hasn't been measured.
+
 ## Render cache (implemented)
 
 - **Segments, not clips.** Every build of the timeline splits it where any

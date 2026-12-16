@@ -100,6 +100,8 @@ struct DenseProjectBenchmark {
             _ = try await CompositionExporter.buildComposedTimeline(for: saved, timelineID: t, forPreview: true, viewerCopies: index)
         }
         let composed = try await CompositionExporter.buildComposedTimeline(for: saved, timelineID: t, forPreview: true, viewerCopies: index)
+        let drawn = try #require(composed.videoComposition)
+        await time("work out its frames' memory", runs: 50) { _ in _ = FrameMemory.most(of: drawn) }
         let generator = AVAssetImageGenerator(asset: composed.composition)
         generator.videoComposition = composed.videoComposition
         generator.requestedTimeToleranceBefore = .zero
