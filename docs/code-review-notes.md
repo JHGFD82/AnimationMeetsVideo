@@ -1859,7 +1859,7 @@ hold.
 | F183 | A warning that memory is low didn't reach the largest picture caches | 9 | performance | 4 | reported (read) | fixed | `379f90f3` · test (`MemoryWatchTests`) | nonblocking |
 | F184 | Decoded copies of sound were never deleted | 9 | performance | 4 | reported (read) | fixed | `c4828bd3` · test (`SoundCopyStoreTests`) | nonblocking |
 | F190 | Looks drawn from a picture exactly 16,384 pixels a side, as an 8K frame's is with its margins, took 74 to 140 GB a frame | 9 | performance | 2 | reproduced (`LimitsProbe`, one case a process) | fixed | `8270b6e5` · measured; test of the size kept (`RepeatedLooksTests`) | nonblocking |
-| F192 | The first press after the first zoom or scroll was mapped as before it: a pen point landed 170 and 60 pixels from the click | 9 | correctness | 3 | reproduced (`PenInteractionTests`, every run; also on `main` at `45968b19`) | fixed | `9c1daa7c` · fails without (`whatMapsAtFitHearsOfTheFirstChange`, `aScrollAndAZoomBetweenPointsLeaveBothOnThePicture`) | nonblocking |
+| F192 | The first press after the first zoom or scroll was mapped as before it: a pen point landed 170 and 60 pixels from the click | 9 | correctness | 3 | reproduced (`PenInteractionTests`, every run; also on `main` at `45968b19`) | fixed | `5cfaecdb` · fails without (`whatMapsAtFitHearsOfTheFirstChange`, `aScrollAndAZoomBetweenPointsLeaveBothOnThePicture`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4596,7 +4596,7 @@ known. *Fixed* by keeping that picture two pixels smaller at each edge of
 its margins: 12.5 and 15.9 GB. Two pixels larger didn't help. A frame
 16,384 a side without margins isn't trimmed.
 
-**F192 — *(fixed in `9c1daa7c`)* The first press after a zoom was mapped
+**F192 — *(fixed in `5cfaecdb`)* The first press after a zoom was mapped
 as before it.** `ViewerFraming.mapping` read the zoom and place only once
 they had been set for the frame's size, so what mapped at Fit (the pen,
 the handles, the Subject Mask brush) wasn't drawn again for the first
@@ -4607,7 +4607,8 @@ them changed it isn't known). The mapping reads both always now, and the
 workaround is gone. A second event test failing with it,
 `spaceLeavesFocusedButtonsAloneButPlaysFromTheGraph`, was the test's: the
 app gives the focused button its Space, but AppKit no longer asks the
-button's cell to click, which the test counted.
+button's cell to click, which the test counted. Both are in `5cfaecdb`,
+whose message names only the test.
 
 ### Fixed early in the review: detail
 
