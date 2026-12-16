@@ -9,10 +9,10 @@ import Testing
 /// recording an edit for undo and undoing it, building its composition,
 /// drawing an exact frame anywhere in it, making its ProRes copies, and
 /// exporting it with and without its background renders and as ProRes
-/// 4444, with the process's peak memory after each and the last export's frames
-/// counted. Works on a copy of
-/// the package at `AMV_PROJECT` in the temporary folder, so the project
-/// is never written. Prints a table; no time is asserted.
+/// 4444, with the process's peak memory after each and the last export's
+/// frames counted; and working out the Timeline menu's state. Works on a
+/// copy of the package at `AMV_PROJECT` in the temporary folder, so the
+/// project is never written. Prints a table; no time is asserted.
 ///
 ///     swift build -c release -Xswiftc -enable-testing --build-tests
 ///     DENSE_BENCHMARK=1 AMV_PROJECT=<package> swift test -c release \
@@ -58,6 +58,18 @@ struct DenseProjectBenchmark {
         let length = timeline.duration.seconds
         let clips = timeline.layers.reduce(0) { $0 + $1.clips.count }
         print("DenseProjectBenchmark: \(clips) clips, \(String(format: "%.1f", length)) s at \(timeline.frameSize), \(timeline.frameRate) fps")
+
+        // The Timeline menu's state, worked out once a frame while a
+        // timeline plays (`TimelineMenuStatePublisher`).
+        let all = timeline.layers.flatMap(\.clips)
+        let picked = TimelineMenuState.Selection(clips: Set(all.prefix(1).map(\.id)), canDelete: true)
+        let freezable = Set(all.map(\.id))
+        await time("work out the Timeline menu", runs: 200) { run in
+            _ = TimelineMenuState.make(
+                timeline: timeline, selection: picked, parkedAt: CMTime(seconds: length * Double(run) / 200, preferredTimescale: 600),
+                zoomFraction: 0.5, isFitted: false, freezable: freezable
+            )
+        }
 
         try await time("open the package", runs: 10) { _ in _ = try await ProjectStore.load(from: package) }
         try await time("save, one name changed", runs: 10) { run in
