@@ -265,16 +265,22 @@ struct EditorView: View {
         .onChange(of: project) { oldValue, newValue in projectDidChange(newValue, from: oldValue) }
         .onReceive(NotificationCenter.default.publisher(for: .spectrogramsChanged)) { _ in analysisArrived() }
         .runsExpressions(of: project, projectState: projectState) { expressionResultsArrived() }
-        .onChange(of: analysis.beats, initial: true) { _, beats in
-            if DetectedBeats.shared.update(beats, owner: ObjectIdentifier(analysis)) { analysisArrived() }
+        .background {
+            AnalysisFollower(
+                analysis: analysis,
+                onBeats: { beats in
+                    if DetectedBeats.shared.update(beats, owner: ObjectIdentifier(analysis)) { analysisArrived() }
+                },
+                // Scenes found for a clip already placed: copy its scene,
+                // not the whole file.
+                onScenes: {
+                    let project = liveProject.read()
+                    renderer.viewerCopies.update(project: project)
+                    renderer.subjectMasks.update(project: project)
+                }
+            )
         }
         .onChange(of: AssetAnalysis.inputs(of: project)) { _, _ in analysis.update(with: project) }
-        // Scenes found for a clip already placed: copy its scene, not the
-        // whole file.
-        .onChange(of: Set(analysis.tracks.keys)) { _, _ in
-            renderer.viewerCopies.update(project: project)
-            renderer.subjectMasks.update(project: project)
-        }
         .onChange(of: packageURL, initial: true) { _, url in
             renderer.packageURL = url
             exportWindow.packageURL = url

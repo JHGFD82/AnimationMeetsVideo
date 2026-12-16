@@ -161,6 +161,12 @@ final class RenderScheduler {
     /// The progress of each clip a view has asked about, by clip. Not
     /// watched itself: each cell is, by the one view that reads it.
     @ObservationIgnored private var clipProgress: [UUID: ClipRenderProgress] = [:]
+    /// Every clip's progress as last worked out, asked about or not, for a
+    /// new cell to start from. Not watched: worked out as a clip's block was
+    /// first drawn, it had the block watch the whole plan, and the first
+    /// plan after a project opened redrew every block (F188 in
+    /// docs/code-review-notes.md).
+    @ObservationIgnored private var clipFractions: [UUID: Double] = [:]
     /// Set by `renderNow`: render without waiting for the timeline to be
     /// quiet, until it is all rendered or something is edited or played.
     private(set) var isForced = false
@@ -353,14 +359,13 @@ final class RenderScheduler {
     /// redrawn only when the clip's own progress changes.
     func progressCell(forClip clipID: UUID) -> ClipRenderProgress {
         if let cell = clipProgress[clipID] { return cell }
-        let cell = ClipRenderProgress(value: progress(forClip: clipID))
+        let cell = ClipRenderProgress(value: clipFractions[clipID])
         clipProgress[clipID] = cell
         return cell
     }
 
-    /// Works out every cell's progress again, in one pass over the segments.
+    /// Works out every clip's progress again, in one pass over the segments.
     private func refreshClipProgress() {
-        guard !clipProgress.isEmpty else { return }
         var totals: [UUID: (total: Double, done: Double)] = [:]
         for segment in segments where segment.needsRender {
             let length = segment.range.duration.seconds
@@ -369,23 +374,21 @@ final class RenderScheduler {
             case .rendering(let fraction): length * fraction
             default: 0
             }
-            for clipID in segment.clipIDs where clipProgress[clipID] != nil {
+            for clipID in segment.clipIDs {
                 totals[clipID, default: (0, 0)].total += length
                 totals[clipID, default: (0, 0)].done += done
             }
         }
-        for (clipID, cell) in clipProgress {
-            let sum = totals[clipID]
-            cell.update(sum.flatMap { $0.total > 0 && $0.done < $0.total ? $0.done / $0.total : nil })
-        }
+        clipFractions = totals.compactMapValues { $0.total > 0 && $0.done < $0.total ? $0.done / $0.total : nil }
+        for (clipID, cell) in clipProgress { cell.update(clipFractions[clipID]) }
     }
 
-    /// Works out again the cells of the clips in the segments with `key`.
+    /// Works out again the progress of the clips in the segments with `key`.
     private func refreshClipProgress(ofSegmentsKeyed key: String) {
-        guard !clipProgress.isEmpty else { return }
         for segment in segments where segment.key == key {
             for clipID in segment.clipIDs {
-                clipProgress[clipID]?.update(progress(forClip: clipID))
+                clipFractions[clipID] = progress(forClip: clipID)
+                clipProgress[clipID]?.update(clipFractions[clipID])
             }
         }
     }
