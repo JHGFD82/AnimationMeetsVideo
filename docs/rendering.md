@@ -503,6 +503,14 @@ each pass into memory too was tried and is far slower at 4K.
 `RepeatedLooksTests` holds it; `LimitsProbe` (`LIMITS_PROBE=1`) measures
 it.
 
+The pictures a repeated look is drawn on go as soon as the next look has
+been drawn from them (an `autoreleasepool` for each), not at the end of
+the frame: eight layers of sixteen looks at 2,048 a side peaked at 19 GB
+before, 4.7 GB since. A picture exactly 16,384 a side, as an 8K frame's
+is with its margins, is kept two pixels smaller at each edge of them:
+drawing from one that size took 74 GB or more a frame, in place of 12
+(`PackageLookRenderer.kept`).
+
 ## Render cache (implemented)
 
 - **Segments, not clips.** Every build of the timeline splits it where any

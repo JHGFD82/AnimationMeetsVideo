@@ -147,6 +147,24 @@ enum PackageLookRenderer {
         frame: CGRect, scale: CGFloat, space: ProjectColorSpace, pictures: [String: CIImage] = [:], flags: [String: Double] = [:],
         moments: Moments? = nil
     ) -> CIImage {
+        // Core Image leaves what it makes to the pool, which the frame's
+        // empties only once it is drawn: with a pool of its own, the
+        // picture a repeated look was drawn on goes as soon as the next has
+        // been drawn from it, not one for every look of the frame.
+        let draw = {
+            drawn(
+                package, step, on: encoded, over: region, canvas: canvas, frame: frame, scale: scale, space: space,
+                pictures: pictures, flags: flags, moments: moments
+            )
+        }
+        return package.repeats == nil ? draw() : autoreleasepool(invoking: draw)
+    }
+
+    private static func drawn(
+        _ package: EffectPackage, _ step: LookStep, on encoded: CIImage, over region: CGRect, canvas: CGRect,
+        frame: CGRect, scale: CGFloat, space: ProjectColorSpace, pictures: [String: CIImage], flags: [String: Double],
+        moments: Moments?
+    ) -> CIImage {
         guard let kernel = PackageKernels.kernel(for: package) else { return encoded }
         let spaceIndex = Float(space.gradingSpaceIndex)
         let read = { (image: CIImage) in package.linear ? LinearLight.toLinear(image, space: spaceIndex) : image }
@@ -157,7 +175,7 @@ enum PackageLookRenderer {
         // 18 GB (F186 in docs/code-review-notes.md). Drawn first, it is
         // only read. Not after every pass too: at 4K that was far slower.
         let picture = package.repeats == nil ? read(encoded)
-            : DrawnPicture.drawn(read(encoded), within: canvas) ?? read(encoded)
+            : DrawnPicture.drawn(read(encoded), within: kept(canvas, around: frame)) ?? read(encoded)
         let frameDuration = moments.map { $0.frameDuration.seconds > 0 ? $0.frameDuration : CMTime(value: 1, timescale: 24) }
             ?? CMTime(value: 1, timescale: 24)
         var values = Values(
@@ -199,6 +217,21 @@ enum PackageLookRenderer {
             result = pass(over: result)
         }
         return written(result)
+    }
+
+    /// The part of `canvas` a repeated look's picture is kept over: all of
+    /// it, less two pixels at the edges of its margins on a side exactly
+    /// as large as a Metal texture may be, which an 8K frame's (8192) is.
+    /// What was drawn from a picture that size took 74 GB for a frame in
+    /// place of 12, and one a little smaller or larger doesn't (F190 in
+    /// docs/code-review-notes.md). Without margins nothing is taken off,
+    /// as it would be the frame's own edge.
+    static func kept(_ canvas: CGRect, around frame: CGRect) -> CGRect {
+        let largestTexture: CGFloat = 16_384
+        var kept = canvas
+        if canvas.width == largestTexture, frame.width <= canvas.width - 4 { kept = kept.insetBy(dx: 2, dy: 0) }
+        if canvas.height == largestTexture, frame.height <= canvas.height - 4 { kept = kept.insetBy(dx: 0, dy: 2) }
+        return kept
     }
 
     /// One drawing of the kernel over `picture`, with its other pictures.

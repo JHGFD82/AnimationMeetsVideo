@@ -43,4 +43,17 @@ import Testing
         print("RepeatedLooksTests: apart \(apart) s, in a row \(together) s")
         #expect(together < max(apart, 0.05) * 8)
     }
+
+    /// An 8K frame's margins make its canvas exactly as large as a
+    /// texture may be, which is avoided (F190), but never at the cost of
+    /// the frame's own edge.
+    @Test func aCanvasOfTheLargestTextureIsTrimmedInItsMargins() {
+        let frame = CGRect(x: 0, y: 0, width: 8192, height: 4320)
+        let canvas = CGRect(x: -4096, y: -2160, width: 16_384, height: 8640)
+        #expect(PackageLookRenderer.kept(canvas, around: frame) == canvas.insetBy(dx: 2, dy: 0))
+        let smaller = canvas.insetBy(dx: 10, dy: 0)
+        #expect(PackageLookRenderer.kept(smaller, around: frame) == smaller)
+        let bare = CGRect(x: 0, y: 0, width: 16_384, height: 16_384)
+        #expect(PackageLookRenderer.kept(bare, around: bare) == bare)
+    }
 }

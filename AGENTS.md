@@ -111,8 +111,10 @@ Follow Google's change-description conventions for every commit.
   for `DenseProjectBenchmark` (opening, saving, undo, exports),
   `UI_BENCHMARK=all` for `UIResponsivenessBenchmark`, which takes the
   focus. `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
-  frames, and `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up;
-  run each alone.
+  frames (with `LIMITS_CASE=8192x4320,1,longShadow+lightRays`, filtered
+  to `LimitsProbe/oneCase`, one frame's peak memory), and
+  `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up; run each
+  alone.
 - After a change to `Analysis/SubjectMask`, score it on real shots:
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is

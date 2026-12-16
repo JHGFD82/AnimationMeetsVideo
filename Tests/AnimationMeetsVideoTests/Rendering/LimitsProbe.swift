@@ -53,8 +53,34 @@ struct LimitsProbe {
             generator.videoComposition = composed.videoComposition
             let start = ContinuousClock.now
             _ = try await generator.image(at: CMTime(value: 1, timescale: 2))
-            print("LimitsProbe at \(Int(side)): \(stack.joined(separator: " > ")): \(ContinuousClock.now - start), peak \(ProcessMemory.peakMegabytes) MB")
+            let peak = ProcessMemory.peakMegabytes
+            print("LimitsProbe at \(Int(side)): \(stack.joined(separator: " > ")): \(ContinuousClock.now - start), peak \(peak) MB")
+            if peak > Self.memoryStop { return print("LimitsProbe: stopped here") }
         }
+    }
+
+    /// One case in a process of its own, as the peak never comes down:
+    /// `LIMITS_CASE=<width>x<height>,<layers>,<look+look>`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["LIMITS_CASE"] != nil))
+    func oneCase() async throws {
+        let parts = try #require(ProcessInfo.processInfo.environment["LIMITS_CASE"]).split(separator: ",").map(String.init)
+        let size = parts[0].split(separator: "x").compactMap { Double($0) }
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.timelines[0].frameSize = CGSize(width: size[0], height: size[1])
+        for _ in 0..<(try #require(Int(parts[1]))) {
+            let shape = project.addShapeLayer(.ellipse, to: t, duration: CMTime(value: 1, timescale: 1))
+            let placed = try #require(shape)
+            for look in parts[2].split(separator: "+") where look != "none" {
+                _ = project.addEffect(EffectKind(package: String(look)), toClip: placed.clipID, in: t)
+            }
+        }
+        let before = ProcessMemory.peakMegabytes
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        let generator = AVAssetImageGenerator(asset: composed.composition)
+        generator.videoComposition = composed.videoComposition
+        _ = try await generator.image(at: CMTime(value: 1, timescale: 2))
+        print("LimitsProbe case \(parts.joined(separator: " ")): \(ProcessMemory.peakMegabytes) MB, \(before) before")
     }
 
     /// What each repeated look costs a frame once warm, read in order as
