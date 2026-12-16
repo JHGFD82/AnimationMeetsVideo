@@ -130,6 +130,7 @@ final class ClipPictureCache: @unchecked Sendable {
 
     init(budget: Int = ClipPictureCache.viewerBudget) {
         self.budget = max(0, budget)
+        MemoryWatch.shared.add(self) { [weak self] in self?.removeAll() }
     }
 
     /// The picture kept for `recipe`, if there is one.

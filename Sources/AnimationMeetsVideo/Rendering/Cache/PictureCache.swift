@@ -1,5 +1,4 @@
 import AppKit
-import Dispatch
 
 /// Pictures kept to be shown again at once, up to `pixelLimit` pixels in
 /// all, the least recently used going first past it; and all of them when
@@ -99,16 +98,12 @@ final class PictureCache {
 
     /// Every cache alive, which a warning that memory is low empties.
     private static let live = NSHashTable<PictureCache>.weakObjects()
-    private static var memoryWatch: DispatchSourceMemoryPressure?
 
     private static func watchMemory() {
-        guard memoryWatch == nil else { return }
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        source.setEventHandler {
+        guard !MemoryWatch.shared.watches(live) else { return }
+        MemoryWatch.shared.add(live) {
             MainActor.assumeIsolated { emptyAll() }
         }
-        source.resume()
-        memoryWatch = source
     }
 
     /// What a warning that memory is low does: every cache (or those
@@ -119,6 +114,6 @@ final class PictureCache {
 
     /// Whether a warning that memory is low reaches `cache`.
     static func isWatched(_ cache: PictureCache) -> Bool {
-        memoryWatch != nil && live.contains(cache)
+        MemoryWatch.shared.watches(live) && live.contains(cache)
     }
 }

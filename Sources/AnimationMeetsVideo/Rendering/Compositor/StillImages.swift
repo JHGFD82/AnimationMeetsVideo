@@ -62,6 +62,22 @@ actor StillImages {
         return MetalDevice.shared.map { CIContext(mtlDevice: $0, options: options) } ?? CIContext(options: options)
     }()
 
+    init() {
+        MemoryWatch.shared.add(self) { [weak self] in
+            Task { await self?.forgetAll() }
+        }
+    }
+
+    /// How many pictures are kept.
+    var count: Int { entries.count }
+
+    /// Lets go of every picture, to be decoded again by the next build that
+    /// wants it. One a composition is drawing stays with the composition.
+    func forgetAll() {
+        entries = [:]
+        order = []
+    }
+
     /// The picture of the still at `url` for a timeline whose frame is
     /// `frameSize`, in `colorSpace`. Nil when the file can't be read.
     func picture(at url: URL, frameSize: CGSize, colorSpace: ProjectColorSpace) -> StillPicture? {
