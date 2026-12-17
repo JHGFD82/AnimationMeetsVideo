@@ -115,7 +115,11 @@ Follow Google's change-description conventions for every commit.
   viewer; it needs the display awake (`caffeinate -d -u -t 5`).
   `OPENING_BENCHMARK=<case>` for `OpeningBenchmark` times opening a
   project to its first picture, one case a process, awake and taking the
-  focus. `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
+  focus. `EPISODE_BENCHMARK=<video>` for `EpisodeBenchmark` times all that
+  is worked out about a 24-minute episode on import, with the peak memory,
+  and checks the cuts and beats found; `scripts/make-episode.py <folder>`
+  makes the episode (about 11 minutes and 1.3 GB; needs ffmpeg and numpy).
+  `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
   frames (with `LIMITS_CASE=8192x4320,1,longShadow+lightRays`, filtered
   to `LimitsProbe/oneCase`, one frame's peak memory), and
   `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up; run each
