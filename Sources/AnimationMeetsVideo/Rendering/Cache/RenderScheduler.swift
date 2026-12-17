@@ -84,9 +84,11 @@ final class RenderScheduler {
         noteProcessing()
     }
 
-    /// The viewer's notice covers it for `span`: its poster is read.
+    /// The viewer's notice covers it for `span`: its copy is made next,
+    /// and its poster read.
     func noticeShown(_ span: ProcessingSpan) {
         processingPosters.show(span)
+        if let poster = span.poster { viewerCopies.showing(poster.url, at: poster.time) }
     }
 
     func noteShown(copies: ViewerCopyIndex?) {

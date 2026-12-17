@@ -391,6 +391,32 @@ import Testing
         withExtendedLifetime(second) {}
     }
 
+    /// The clip the viewer is covered for is copied before those ahead of
+    /// it in the project: left to its turn, a long edit opened late in it
+    /// was covered until everything before was copied (F197).
+    @Test func theClipShownIsCopiedFirst() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        for luma in [60, 90, 120] as [UInt8] { _ = try await fixture.addClip(luma: luma, frames: 24) }
+        let wanted = ViewerCopies.stretches(in: fixture.project)
+        try #require(wanted.count == 3)
+        let last = try #require(wanted.last)
+        let copies = ViewerCopies()
+        // Held back until what is shown is known.
+        copies.setPlaying(true)
+        copies.packageURL = fixture.directory
+        copies.update(project: fixture.project)
+        copies.showing(last.original, at: last.range.start)
+        var first: ViewerCopyIndex?
+        copies.onIndexChanged = { if first == nil { first = copies.index } }
+        copies.setPlaying(false)
+        try await waitUntil("a copy is made") { first != nil }
+        #expect(first.map { Array($0.copies.keys) } == [last.original])
+        // The rest follow.
+        try await waitUntil("all are made") { copies.isSettled }
+        #expect(copies.index.copies.count == 3)
+    }
+
     /// A copy stops while the disk still has its reserve free, is said to
     /// want room, and isn't started again by every edit, only once there
     /// is room for the whole of it (F182: copies filled the disk, and the

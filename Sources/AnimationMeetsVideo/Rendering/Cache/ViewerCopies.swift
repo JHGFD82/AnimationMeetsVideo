@@ -280,6 +280,8 @@ final class ViewerCopies {
     @ObservationIgnored private var job: Task<Void, Never>?
     /// The stretch `job` is copying.
     @ObservationIgnored private var making: Wanted?
+    /// What the viewer's notice waits for (`showing`).
+    @ObservationIgnored private var shown: (original: URL, time: CMTime)?
     /// Exports waiting on `makeAll`: while any is, copying goes on even
     /// while playing.
     @ObservationIgnored private var urgent = 0
@@ -461,9 +463,23 @@ final class ViewerCopies {
         }
     }
 
+    /// The viewer is covered for want of the copy holding `time` of
+    /// `original`: it is made next, before those of clips ahead of it, which
+    /// in a long edit just opened took minutes (F197 in
+    /// docs/code-review-notes.md). The one being made is finished first.
+    func showing(_ original: URL, at time: CMTime) {
+        shown = (original.standardizedFileURL, time)
+    }
+
+    /// The copy to make next: the one shown, else the first.
+    private var next: Wanted? {
+        let missing = missing
+        guard let shown else { return missing.first }
+        return missing.first { $0.original == shown.original && $0.range.containsTime(shown.time) } ?? missing.first
+    }
+
     private func startIfNeeded() {
-        guard job == nil, !isPlaying || urgent > 0, isOwner, let package = packageURL, let next = missing.first
-        else { return }
+        guard job == nil, !isPlaying || urgent > 0, isOwner, let package = packageURL, let next else { return }
         let folder = Self.folder(in: package)
         let name = "\(UUID().uuidString).mov"
         progressNote = (next.name, 0)
