@@ -86,12 +86,42 @@ struct FootageProcessingTests {
         let span = try #require(spans.first)
         let posters = ProcessingPosters()
         posters.keep(spans)
+        posters.show(span)
         try await waitUntil("the backdrop is read") { posters.image(for: span) != nil }
         let image = try #require(posters.image(for: span))
         let mean = try #require(Self.meanLuma(image))
         #expect(mean < 110)
         posters.keep([])
         #expect(posters.images.isEmpty)
+    }
+
+    /// Only the clip the notice covers has its frame read, and a few are
+    /// held: every waiting clip's at once kept the first build of a large
+    /// project waiting (F196).
+    @Test @MainActor func onlyTheClipCoveredHasItsBackdropRead() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 200)
+        let url = try #require(fixture.project.clips.first?.url)
+        let spans = (0..<ProcessingPosters.limit + 3).map { index in
+            ProcessingSpan(
+                clipID: UUID(), range: CMTimeRange(start: seconds(Double(index)), duration: seconds(1)), name: "Shot",
+                poster: ProcessingSpan.Poster(url: url, time: CMTime(value: CMTimeValue(index), timescale: 600))
+            )
+        }
+        let posters = ProcessingPosters()
+        posters.keep(spans)
+        for span in spans {
+            posters.show(span)
+            try await waitUntil("the backdrop is read") { posters.image(for: span) != nil }
+            #expect(posters.images.count == min((spans.firstIndex(of: span) ?? 0) + 1, ProcessingPosters.limit))
+        }
+        #expect(posters.image(for: spans[0]) == nil)
+        // Going past one before it is read drops it.
+        posters.show(spans[0])
+        posters.show(spans[1])
+        try await waitUntil("the second's is read") { posters.image(for: spans[1]) != nil }
+        #expect(posters.image(for: spans[0]) == nil)
     }
 
     private static func meanLuma(_ image: CGImage) -> Double? {

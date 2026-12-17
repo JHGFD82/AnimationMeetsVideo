@@ -68,8 +68,8 @@ final class RenderScheduler {
     /// the moment the viewer is asked to show them, before it has built
     /// them from the original, until its item reads each one's copy.
     private(set) var processing: [ProcessingSpan] = []
-    /// Their first frames, blurred, behind the viewer's notice; each
-    /// dropped once its clip is drawn from its copy.
+    /// The first frames of those the viewer's notice came to, blurred,
+    /// behind it; each dropped once its clip is drawn from its copy.
     let processingPosters = ProcessingPosters()
     /// The project and timeline the viewer was last asked to show, which
     /// `processing` is of: newer than `project` while it builds.
@@ -82,6 +82,11 @@ final class RenderScheduler {
         // Starts the copies it needs now, not once the original is built.
         viewerCopies.update(project: project)
         noteProcessing()
+    }
+
+    /// The viewer's notice covers it for `span`: its poster is read.
+    func noticeShown(_ span: ProcessingSpan) {
+        processingPosters.show(span)
     }
 
     func noteShown(copies: ViewerCopyIndex?) {

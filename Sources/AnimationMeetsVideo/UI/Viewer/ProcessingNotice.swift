@@ -31,6 +31,7 @@ struct ProcessingNotice: View {
                 name: span.name, progress: span.isCopied ? 1 : note?.name == span.name ? note?.progress : nil,
                 backdrop: renderer.processingPosters.image(for: span)
             )
+            .onChange(of: span.poster, initial: true) { renderer.noticeShown(span) }
         }
     }
 }
