@@ -63,7 +63,6 @@ struct ClipBlockView: View {
     /// How far the block is drawn from its place while it arrives from where
     /// the same clip was let go on another layer.
     @State private var arrival: CGSize = .zero
-    @State private var arrivalChecked = false
     @State private var isDropTarget = false
     /// Where the blade would cut, in the row's coordinates, while hovering.
     @State private var bladeX: CGFloat?
@@ -457,16 +456,17 @@ struct ClipBlockView: View {
         // from another layer let go of it, and while it is picked up, to
         // leave from; not as the timeline scrolls, which moves every
         // block's frame on every step. `frameBox` is a box, so recording
-        // it redraws nothing.
-        .onGeometryChange(for: CGRect.self, of: { [wantsFrame = isLifted || !arrivalChecked] proxy in
-            wantsFrame ? proxy.frame(in: .global) : .null
+        // it, and that the block has arrived, redraws nothing: as a state,
+        // the latter drew every block twice as it came into view (F189).
+        .onGeometryChange(for: CGRect.self, of: { [isLifted, arrived = frameBox.arrived] proxy in
+            isLifted || !arrived.isSet ? proxy.frame(in: .global) : .null
         }) { frame in
             guard frame != .null else { return }
             frameBox.frame = frame
             // A clip moved here from another layer arrives from where it
             // was let go, as the block that was dragged is gone by now.
-            guard !arrivalChecked else { return }
-            arrivalChecked = true
+            guard !frameBox.arrived.isSet else { return }
+            frameBox.arrived.set()
             if let from = ClipFlights.shared.arrive(model.clip.id) {
                 let start = model.clip.startOffset.seconds * model.pixelsPerSecond
                 arrival = CGSize(width: from.x - (frame.minX + start), height: from.y - frame.minY)

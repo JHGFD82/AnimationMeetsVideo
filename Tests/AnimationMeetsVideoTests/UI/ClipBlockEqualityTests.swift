@@ -93,4 +93,28 @@ struct ClipBlockEqualityTests {
         #expect(store.box(for: kept, holding: ClipBlockHandlers.inert()) === keptBox)
         #expect(store.box(for: gone, holding: ClipBlockHandlers.inert()) !== goneBox)
     }
+
+    private func cut(_ start: Double, _ end: Double, by visibleX: ClosedRange<CGFloat>) -> ClosedRange<CGFloat> {
+        let clip = TimelineClip(source: .media(UUID()), startOffset: seconds(start), trimStart: .zero, trimEnd: seconds(end - start))
+        return LayerClipRow.cut(of: clip, pixelsPerSecond: 100, by: visibleX)
+    }
+
+    /// Scrolling doesn't change what a clip wholly in view is drawn from
+    /// (F189), nor one just outside it.
+    @Test func aClipTheViewDoesNotCutIsToldTheSameAsItScrolls() {
+        let whole: ClosedRange<CGFloat> = -.infinity ... .infinity
+        #expect(cut(2, 4, by: 0...800) == whole)
+        #expect(cut(2, 4, by: 150...950) == whole)
+        #expect(cut(2, 4, by: 200...400) == whole)
+        #expect(cut(2, 4, by: 450...1250) == whole)
+    }
+
+    /// The side the view cuts is told where, and a clip far out of view,
+    /// whose block may be dragged far from it, both ends.
+    @Test func aClipTheViewCutsIsToldWhere() {
+        #expect(cut(2, 4, by: 300...1100) == 300 ... .infinity)
+        #expect(cut(2, 4, by: 0...300) == -.infinity...300)
+        #expect(cut(2, 40, by: 300...1100) == 300...1100)
+        #expect(cut(2, 4, by: 900...1700) == 900...1700)
+    }
 }

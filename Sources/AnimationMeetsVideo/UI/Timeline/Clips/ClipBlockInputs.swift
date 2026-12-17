@@ -41,6 +41,8 @@ struct ClipBlockModel: Equatable {
     var selectedTransition: TransitionEdge?
     var pixelsPerSecond: CGFloat
     var height: CGFloat
+    /// The part of the row on screen, endless on a side where the view
+    /// doesn't cut the clip (`LayerClipRow.cut`).
     var visibleX: ClosedRange<CGFloat>
     /// Arrow moves and trims, blade splits where clicked, slip changes the
     /// footage a clip plays.

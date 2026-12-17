@@ -160,7 +160,7 @@ final class RenderScheduler {
     }
     /// The progress of each clip a view has asked about, by clip. Not
     /// watched itself: each cell is, by the one view that reads it.
-    @ObservationIgnored private var clipProgress: [UUID: ClipRenderProgress] = [:]
+    @ObservationIgnored private(set) var clipProgress: [UUID: ClipRenderProgress] = [:]
     /// Every clip's progress as last worked out, asked about or not, for a
     /// new cell to start from. Not watched: worked out as a clip's block was
     /// first drawn, it had the block watch the whole plan, and the first
