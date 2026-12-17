@@ -5,10 +5,7 @@ import CoreVideo
 /// how it was made: what a repeated look is drawn on (`PackageLooks`), and
 /// the clips the viewer keeps (`ClipPictureCache`).
 enum DrawnPicture {
-    private static let context: CIContext = {
-        let options: [CIContextOption: Any] = [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false]
-        return MetalDevice.shared.map { CIContext(mtlDevice: $0, options: options) } ?? CIContext(options: options)
-    }()
+    private static let context = FrameContext()
 
     /// The bytes `picture` takes drawn over `canvas` (output pixels); nil
     /// when it has no size there to draw.
@@ -36,11 +33,8 @@ enum DrawnPicture {
         // A picture made from a pixel buffer takes its first row as the
         // top, so the top is drawn into the first row; finished before
         // anything reads it.
-        let destination = CIRenderDestination(pixelBuffer: buffer)
-        destination.colorSpace = nil
-        destination.isFlipped = true
         let placed = picture.cropped(to: extent).transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        guard (try? context.startTask(toRender: placed, to: destination).waitUntilCompleted()) != nil else { return nil }
+        guard (try? context.draw(placed, into: buffer)) != nil else { return nil }
         return CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()])
             .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
     }

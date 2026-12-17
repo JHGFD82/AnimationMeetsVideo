@@ -60,7 +60,8 @@ struct LimitsProbe {
     }
 
     /// One case in a process of its own, as the peak never comes down:
-    /// `LIMITS_CASE=<width>x<height>,<layers>,<look+look>`.
+    /// `LIMITS_CASE=<width>x<height>,<layers>,<look+look>`, with
+    /// `,widest` after it for their widest blurs.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LIMITS_CASE"] != nil))
     func oneCase() async throws {
         let parts = try #require(ProcessInfo.processInfo.environment["LIMITS_CASE"]).split(separator: ",").map(String.init)
@@ -72,7 +73,21 @@ struct LimitsProbe {
             let shape = project.addShapeLayer(.ellipse, to: t, duration: CMTime(value: 1, timescale: 1))
             let placed = try #require(shape)
             for look in parts[2].split(separator: "+") where look != "none" {
-                _ = project.addEffect(EffectKind(package: String(look)), toClip: placed.clipID, in: t)
+                let kind = EffectKind(package: String(look))
+                _ = project.addEffect(kind, toClip: placed.clipID, in: t)
+                guard parts.count > 3, parts[3] == "widest" else { continue }
+                // Its blur as wide as it goes, which reads farthest past
+                // the frame (`FrameContext.longestReach`).
+                let wide = (kind.definition.package?.controls ?? []).filter { $0.kind.rawValue.hasSuffix("Radius") || $0.kind.rawValue.hasSuffix("Softness") || $0.kind.rawValue.hasSuffix("blurLength") }
+                project.editClip(placed.clipID, in: t) { clip in
+                    for definition in wide {
+                        guard let most = definition.range?.upperBound, let at = clip.effects.indices.last else { continue }
+                        var control = EffectControl(kind: definition.kind)
+                        control.number = AnimatedValue(ComponentValue(values: [most]))
+                        clip.effects[at].controls.removeAll { $0.kind == definition.kind }
+                        clip.effects[at].controls.append(control)
+                    }
+                }
             }
         }
         let before = ProcessMemory.peakMegabytes

@@ -89,19 +89,13 @@ final class FrameRedrawer {
 
     /// The compositor's options exactly: colors as they are, the frames'
     /// encoded values, tagged with the timeline's colors afterwards.
-    nonisolated private static let context: CIContext = {
-        let options: [CIContextOption: Any] = [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false]
-        return MetalDevice.shared.map { CIContext(mtlDevice: $0, options: options) } ?? CIContext(options: options)
-    }()
+    nonisolated private static let context = FrameContext()
 
     private static func draw(_ instruction: LayeredInstruction, _ request: Request) async -> CVPixelBuffer? {
         let job = HandedOver(value: (instruction, request))
         return await Task.detached(priority: .userInitiated) { () -> HandedOver<CVPixelBuffer>? in
             let (instruction, request) = job.value
             let recorded = request.recorded
-            let image = LayeredCompositor.compose(
-                instruction, at: recorded.time, outputSize: request.size, pictures: instruction.options?.pictures
-            ) { recorded.frames[$0] }
             var buffer: CVPixelBuffer?
             let attributes: [String: Any] = [
                 kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
@@ -111,7 +105,13 @@ final class FrameRedrawer {
                 nil, Int(request.size.width), Int(request.size.height), recorded.pixelFormat, attributes as CFDictionary, &buffer
             )
             guard let buffer else { return nil }
-            context.render(image, to: buffer, bounds: CGRect(origin: .zero, size: request.size), colorSpace: nil)
+            let drawn: Void? = FrameContext.$fits.withValue(instruction.fitsTexture(outputSize: request.size)) {
+                let image = LayeredCompositor.compose(
+                    instruction, at: recorded.time, outputSize: request.size, pictures: instruction.options?.pictures
+                ) { recorded.frames[$0] }
+                return try? context.draw(image, into: buffer)
+            }
+            guard drawn != nil else { return nil }
             instruction.colorSpace.attach(to: buffer)
             return HandedOver(value: buffer)
         }.value?.value

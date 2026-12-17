@@ -157,14 +157,7 @@ final class SourceCapture: @unchecked Sendable {
 /// It works on the frames' encoded values, without color management, so
 /// the film dissolve keys on brightness as it looks rather than as light.
 class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
-    private let context: CIContext = {
-        let options: [CIContextOption: Any] = [
-            .cacheIntermediates: false,
-            .workingColorSpace: NSNull(),
-            .outputColorSpace: NSNull(),
-        ]
-        return MetalDevice.shared.map { CIContext(mtlDevice: $0, options: options) } ?? CIContext(options: options)
-    }()
+    private let context = FrameContext()
     /// The viewer's frames, drawn one at a time in the order asked for, so
     /// the newest is never held up behind a later one and a seek lets go of
     /// everything after the frame being drawn.
@@ -223,7 +216,7 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         let requestedIn = generation.withLock { $0 }
         let instruction = request.videoCompositionInstruction as? LayeredInstruction
         if let instruction, instruction.options == nil {
-            let work: @Sendable () -> Void = { [self] in draw(request, instruction, requestedIn: requestedIn) }
+            let work: @Sendable () -> Void = { [self] in drawWhole(request, instruction, requestedIn: requestedIn) }
             // Frames that take much of the Mac's memory one at a time.
             if FrameMemory.estimate(instruction, at: request.compositionTime) > FrameMemory.sharedLimit {
                 exportQueue.addBarrierBlock(work)
@@ -231,8 +224,14 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 exportQueue.addOperation(work)
             }
         } else {
-            queue.async { [self] in draw(request, instruction, requestedIn: requestedIn) }
+            queue.async { [self] in drawWhole(request, instruction, requestedIn: requestedIn) }
         }
+    }
+
+    /// `draw`, whole where the frame allows it (`FrameContext`).
+    private func drawWhole(_ request: AVAsynchronousVideoCompositionRequest, _ instruction: LayeredInstruction?, requestedIn: Int) {
+        let fits = instruction?.fitsTexture(outputSize: request.renderContext.size) ?? false
+        FrameContext.$fits.withValue(fits) { draw(request, instruction, requestedIn: requestedIn) }
     }
 
     private func draw(_ request: AVAsynchronousVideoCompositionRequest, _ instruction: LayeredInstruction?, requestedIn: Int) {
@@ -274,7 +273,18 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             // what it is given; ProRes 4444's alpha is straight, as other
             // apps read it, so a frame keeping transparency is written so.
             let written = instruction.keepsTransparency ? image.unpremultiplyingAlpha() : image
-            context.render(written, to: output, bounds: CGRect(origin: .zero, size: size), colorSpace: nil)
+            do {
+                try context.draw(written, into: output)
+            } catch {
+                NSLog("A frame at %.3f s couldn't be drawn: %@", request.compositionTime.seconds, "\(error)")
+                // The viewer goes on to the next; a file isn't written
+                // with a frame missing from it.
+                if instruction.options == nil {
+                    CompositorCensus.finished(self, .failed)
+                    request.finish(with: CompositionError.exportFailed("A frame couldn't be drawn."))
+                    return
+                }
+            }
             instruction.colorSpace.attach(to: output)
             // A playing frame is measured against how long it is on screen,
             // and the viewer draws later ones more or less by that.
