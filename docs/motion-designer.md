@@ -431,6 +431,9 @@ video depends on the music, so clips follow it.
   song (dragging, nudging, trimming, slipping, rolling, pasting) is
   covered alike. It joins the edit's undo step; undo and redo put back
   snapshots that are already right, so nothing follows then.
+  A timeline edit that only places clips writes their new attachments
+  with it (`reattachedToMusic(from:)`), so the editor is brought up to
+  date once, not twice.
 - Saved in `project.json` on each clip: `music` (`song`, `asset`, `time`,
   and `frame` only when the person chose one), and `followsMusic` only when
   false.

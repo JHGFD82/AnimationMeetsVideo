@@ -1,12 +1,26 @@
+import CoreMedia
 import Foundation
 import Testing
 @testable import AnimationMeetsVideo
+
+/// A project with something to export: a job's frames are looked at before
+/// its exporter starts, and an empty timeline is refused there.
+@MainActor
+func projectToExport(side: Double = 1080, looks: [String] = []) -> EditingProject {
+    var project = EditingProject.empty
+    let t = project.rootTimelineID
+    project.timelines[0].frameSize = CGSize(width: side, height: side)
+    if let shape = project.addShapeLayer(.ellipse, to: t, duration: CMTime(value: 1, timescale: 1)) {
+        for look in looks { _ = project.addEffect(EffectKind(package: look), toClip: shape.clipID, in: t) }
+    }
+    return project
+}
 
 /// A job exporting `project`'s root timeline, as `ExportWindow.run`
 /// builds one once the save panel answers `file`.
 @MainActor
 func exportJob(_ timeline: String = "Main", as format: ExportFormat = .proRes422, to file: String,
-               project: EditingProject = .empty) -> ExportWindow.Job {
+               project: EditingProject = projectToExport()) -> ExportWindow.Job {
     ExportWindow.Job(
         project: project, timelineID: project.rootTimelineID, timelineName: timeline, format: format,
         loudness: .asMixed, audioTracks: .mix, destination: URL(filePath: "/tmp/amv-export-tests/\(file)")

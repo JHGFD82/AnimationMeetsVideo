@@ -200,15 +200,13 @@ struct KeyframeDesignerInteractionTests {
         f.hud.onTogglePlayback = { plays += 1 }
         // A native button exercises the same focus guard as the Control
         // picker, without opening a menu that tracks the mouse modally.
-        let button = NSButton(title: "Test control", target: nil, action: nil)
-        let cell = ClickCountingButtonCell(textCell: "Test control")
-        button.cell = cell
+        let button = KeyCountingButton(title: "Test control", target: nil, action: nil)
         harness.window.contentView?.addSubview(button)
         let focused = harness.window.makeFirstResponder(button)
         #expect(focused)
         harness.key(code: 49, characters: " ")
         #expect(plays == 0)
-        #expect(cell.clicks == 1)
+        #expect(button.spaces == 1)
         harness.window.makeFirstResponder(nil)
         harness.key(code: 49, characters: " ")
         #expect(plays == 1)
@@ -216,15 +214,17 @@ struct KeyframeDesignerInteractionTests {
 }
 }
 
-/// A button cell that counts the clicks Space gives it instead of
-/// flashing. A real click's flash runs a nested event loop that leaves a
-/// stop for the main run loop behind; Swift Testing's main actor runs on
-/// that loop, so the stop ended the whole test process, quietly and with
-/// a passing exit status, partway through `UI_EVENTS=1 swift test`.
-private final class ClickCountingButtonCell: NSButtonCell {
-    private(set) var clicks = 0
+/// A button that counts the Spaces it is given instead of clicking: what
+/// it does with one is AppKit's, which by macOS 27.2 no longer asks its
+/// cell to click (F192). A real click's flash also runs a nested event
+/// loop that leaves a stop for the main run loop behind; Swift Testing's
+/// main actor runs on that loop, so the stop ended the whole test process,
+/// quietly and with a passing exit status, partway through `UI_EVENTS=1
+/// swift test` (F2).
+private final class KeyCountingButton: NSButton {
+    private(set) var spaces = 0
 
-    override func performClick(_ sender: Any?) {
-        clicks += 1
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 49 { spaces += 1 } else { super.keyDown(with: event) }
     }
 }

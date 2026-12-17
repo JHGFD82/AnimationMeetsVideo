@@ -18,7 +18,9 @@ extension EventSuites {
 /// Runs only with `UI_BENCHMARK` set: `all`, or scenario names separated
 /// by commas (see `scenarios`). `UI_BENCHMARK_SECONDS` keeps each one
 /// going that long, which leaves time to attach `sample`; without it each
-/// takes 90 steps. A drag's steps are held to one side of the project, as
+/// takes 90 steps. `UI_BENCHMARK_SETTLE` waits that many seconds, for 3,
+/// between opening the editor and the first step, to tell what opening
+/// does late from what the steps do. A drag's steps are held to one side of the project, as
 /// a dragged field holds them (`ProjectState.hold`); `UI_BENCHMARK_UNHELD`
 /// writes each to the project instead, as drags did before, for
 /// comparison. `AMV_PROJECT` adds scenarios on a saved project, which
@@ -261,7 +263,7 @@ struct UIResponsivenessBenchmark {
             } while Date() < end
         }
         // Lets the panels' rows, analysis and the first build land.
-        await settle(3)
+        await settle(Double(ProcessInfo.processInfo.environment["UI_BENCHMARK_SETTLE"] ?? "") ?? 3)
         if let prelude = scenario.prelude {
             for _ in 0..<prelude.count {
                 press(prelude.key, in: window)

@@ -83,6 +83,9 @@ struct LayerClipRow: View {
     let showsChannels: Bool
     /// The on-screen part of the row, in its own x coordinates.
     let visibleX: ClosedRange<CGFloat>
+    /// Whether the row is in or near its area's view before that has been
+    /// laid out, after which the row goes by where it is (`isNearView`).
+    var startsNearView = true
     /// The incoming clip of the joining transition whose footage is open,
     /// drawn even out of view.
     var expandedJoint: UUID? = nil
@@ -180,6 +183,11 @@ struct LayerClipRow: View {
         var shift: CMTime
     }
 
+    /// Whether the row is in or near its area's view, which scrolls up and
+    /// down; nil until it is laid out.
+    @State private var isNearView: Bool?
+    /// VoiceOver goes through every layer's clips, in view or not.
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var followerShift: FollowerShift?
     /// The clip being moved or trimmed: drawn above its neighbors, and
     /// drawn wherever it is, so a drag scrolled away from it goes on.
@@ -254,18 +262,41 @@ struct LayerClipRow: View {
         return end >= visibleX.lowerBound - cullMargin && start <= visibleX.upperBound + cullMargin
     }
 
-    /// The clips drawn: those in view, and wherever they are, those being
+    /// The part of the row a clip's block is told is on screen: `visibleX`,
+    /// but without an end on a side where the view doesn't cut the clip.
+    /// A clip wholly in view is so told the same wherever the timeline is
+    /// scrolled, and isn't drawn again for it. An end left out never hides
+    /// anything: a drag that takes the block past the view there only draws
+    /// the part outside too. A clip far out of view, drawn since it is
+    /// dragged or selected, gets both ends, as its block may be far from it.
+    nonisolated static func cut(of clip: TimelineClip, pixelsPerSecond: CGFloat, by visibleX: ClosedRange<CGFloat>) -> ClosedRange<CGFloat> {
+        let start = CGFloat(clip.startOffset.seconds) * pixelsPerSecond
+        let end = CGFloat(clip.endOffset.seconds) * pixelsPerSecond
+        guard isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX) else { return visibleX }
+        if end < visibleX.lowerBound || start > visibleX.upperBound { return -.infinity ... .infinity }
+        return (start >= visibleX.lowerBound ? -.infinity : visibleX.lowerBound)...(end <= visibleX.upperBound ? .infinity : visibleX.upperBound)
+    }
+
+    /// Whether a row `height` tall is in view, or nearly, where `view` is
+    /// what its area shows, in the row's own coordinates.
+    nonisolated static func isNear(height: CGFloat, view: CGRect) -> Bool {
+        view.maxY + cullMargin >= 0 && view.minY - cullMargin <= height
+    }
+
+    /// The clips drawn: those in view, sideways and up and down, and
+    /// wherever they are, those being
     /// moved (dragged, pushed aside, following a slip), the one pressed
     /// for a drag handed to its neighbour, whose gesture still feeds it,
     /// the open joint's and the selected one, which the keyboard and
     /// VoiceOver may be on.
     /// A long timeline zoomed in has far more clips than show, and each is
-    /// a large view.
+    /// a large view; a tall stack of layers may have as many.
     private var shownClips: [TimelineClip] {
+        let rowShows = voiceOver || isNearView ?? startsNearView
         let browser = browserPushed
         let selected = selection?.layerID == layer.id ? selection?.timelineClipID : nil
         return layer.clips.filter { clip in
-            Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX) || clip.id == liftedClipID || clip.id == edgeRelay.pressedClipID || clip.id == expandedJoint || clip.id == selected
+            (rowShows && Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX)) || clip.id == liftedClipID || clip.id == edgeRelay.pressedClipID || clip.id == expandedJoint || clip.id == selected
                 || pushed[clip.id] != nil || browser[clip.id] != nil
                 || (groupMove != nil && groupSelected.contains(clip.id))
                 || followerShift.map { clip.startOffset >= $0.after } == true
@@ -341,7 +372,7 @@ struct LayerClipRow: View {
             selectedTransition: isSelected ? selection?.transitionEdge : nil,
             pixelsPerSecond: pixelsPerSecond,
             height: height,
-            visibleX: visibleX,
+            visibleX: Self.cut(of: clip, pixelsPerSecond: pixelsPerSecond, by: visibleX),
             tool: tool,
             acceptsEffects: project.hasEffectStack(clip),
             acceptsSoundEffects: project.playsAudio(clip),
@@ -370,10 +401,30 @@ struct LayerClipRow: View {
         return false
     }
 
-    /// What a clip's block does. Made anew each time the row is drawn and
-    /// put in the clip's `LiveClipHandlers`, which the block reads as it
-    /// acts, so these act with what the row last saw even when the block
-    /// itself wasn't drawn again.
+    /// Which of the optional actions `blockHandlers(for:)` gives a clip,
+    /// worked out without making them: every clip needs this each time the
+    /// row is drawn, and almost none needs the handlers.
+    private func offered(for clip: TimelineClip) -> ClipBlockHandlers.Offered {
+        ClipBlockHandlers.Offered(
+            openNested: nestedOpener(for: clip) != nil,
+            beatMatch: beatMatchAction(for: clip) != nil,
+            removeBeats: removeBeatsAction(for: clip) != nil,
+            attachToMusic: tiesToMusic,
+            setMusicPoint: tiesToMusic,
+            motionDesign: offersMotionDesign(for: clip),
+            conformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)) != nil
+        )
+    }
+
+    /// Songs and clips that play backwards don't open in the motion designer.
+    private func offersMotionDesign(for clip: TimelineClip) -> Bool {
+        layer.kind != .music && !clip.isReversed
+    }
+
+    /// What a clip's block does, made when the block first acts after the
+    /// row is drawn (`LiveClipHandlers`), from the row as it was then, so
+    /// these act with what the row last saw even when the block itself
+    /// wasn't drawn again.
     private func blockHandlers(for clip: TimelineClip) -> ClipBlockHandlers {
         ClipBlockHandlers(
             onToggleInGroup: { onToggleGroup(clip.id) },
@@ -437,7 +488,7 @@ struct LayerClipRow: View {
             onRemoveBeats: removeBeatsAction(for: clip),
             onAttachToMusic: !tiesToMusic ? nil : { onAttachToMusic(clip.id, nil) },
             onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
-            onMotionDesign: layer.kind == .music || clip.isReversed ? nil : { onMotionDesign(clip.id) },
+            onMotionDesign: !offersMotionDesign(for: clip) ? nil : { onMotionDesign(clip.id) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
@@ -451,11 +502,13 @@ struct LayerClipRow: View {
 
     var body: some View {
         let clips = shownClips
+        // One copy of the row for every clip's handlers to be made from.
+        let makeHandlers = blockHandlers
         ZStack(alignment: .topLeading) {
             ForEach(clips) { clip in
                 ClipBlockView(
                     model: blockModel(for: clip),
-                    handlers: handlerStore.box(for: clip.id, holding: blockHandlers(for: clip))
+                    handlers: handlerStore.box(for: clip.id, offering: offered(for: clip)) { makeHandlers(clip) }
                 )
                 .equatable()
                 .offset(x: shiftX(of: clip), y: shiftY(of: clip))
@@ -515,6 +568,11 @@ struct LayerClipRow: View {
         // the full timeline — leaving every clip's absolute x-position
         // anchored to the wrong origin instead of true timeline time 0.
         .frame(width: width, height: height, alignment: .topLeading)
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.bounds(of: .scrollView(axis: .vertical)).map { Self.isNear(height: proxy.size.height, view: $0) } ?? true
+        } action: { near in
+            isNearView = near
+        }
         .contentShape(Rectangle())
         // While media from the browser is over the layer, it is drawn where
         // it would land; dropped, it goes there.

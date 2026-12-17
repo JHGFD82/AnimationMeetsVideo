@@ -41,10 +41,6 @@ struct ViewerCanvas: View {
     private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed } ?? false }
 
     var body: some View {
-        // Read here, not only in the reader below, whose reads don't draw
-        // the canvas again: a zoom or a scroll must, so the handles and the
-        // pen map presses as the picture is now.
-        let _ = (framing.zoom, framing.center)
         GeometryReader { proxy in
             let mapping = framing.mapping(frameSize: frameSize, wellSize: proxy.size, backingScale: displayScale)
             ZStack(alignment: .topLeading) {

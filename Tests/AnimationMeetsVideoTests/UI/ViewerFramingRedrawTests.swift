@@ -11,6 +11,28 @@ import Testing
     private static let well = CGSize(width: 800, height: 450)
     private static let frame = CGSize(width: 1920, height: 1080)
 
+    /// Whatever maps with a framing hears of its first zoom and scroll,
+    /// though at Fit there is neither to map with. The pen didn't, and
+    /// placed its point where the click was before the zoom (F192).
+    @Test func whatMapsAtFitHearsOfTheFirstChange() {
+        let changes: [(ViewerMapping) -> ViewerMapping] = [
+            { $0.zoomedIn() }, { $0.scrolled(by: CGVector(dx: 40, dy: -20)) },
+        ]
+        for change in changes {
+            let framing = ViewerFraming()
+            let heard = HeardChange()
+            let mapping = withObservationTracking {
+                framing.mapping(frameSize: Self.frame, wellSize: Self.well, backingScale: 2)
+            } onChange: {
+                heard.value = true
+            }
+            framing.apply(change(mapping))
+            #expect(heard.value)
+        }
+    }
+
+    private final class HeardChange: @unchecked Sendable { var value = false }
+
     /// The picture's view in a window, and the framing that places it.
     private func show(_ framing: ViewerFraming) -> (window: NSWindow, picture: () -> NSView?) {
         let content = FramedPicture(playback: PlaybackModel(), frameRate: 24, frameSize: Self.frame, framing: framing)

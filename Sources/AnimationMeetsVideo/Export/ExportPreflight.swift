@@ -43,4 +43,11 @@ enum ExportPreflight {
         if let font = project.missingFonts(in: timelineID).first { throw CompositionError.missingFont(font) }
         if let media = project.missingMedia(in: timelineID).first { throw CompositionError.missingMedia(media) }
     }
+
+    /// Throws when a movie of `timelineID` has frames too large to draw
+    /// (`FrameMemory`), which a movie's build would find only after its
+    /// clips' copies. Built as the viewer builds, which needs none.
+    static func checkFrames(_ project: EditingProject, timelineID: UUID) async throws {
+        try FrameMemory.check(await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true))
+    }
 }

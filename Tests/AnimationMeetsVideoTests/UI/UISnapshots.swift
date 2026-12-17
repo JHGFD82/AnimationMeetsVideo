@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreMedia
 import Foundation
 import SwiftUI
@@ -3391,6 +3392,34 @@ struct UISnapshots {
             frameRate: 24, buildError: nil, trimPreview: TrimPreviewModel()
         )
         try SnapshotSupport.render(viewer.preferredColorScheme(.dark), "empty-viewer", size: CGSize(width: 800, height: 520))
+    }
+
+    /// The viewer of a timeline whose frames are too large for the Mac's
+    /// memory: the size it is drawn at beside the quality.
+    @Test func viewerDrawnSmallerForMemory() async throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.timelines[0].frameSize = CGSize(width: 16_384, height: 16_384)
+        for _ in 0..<4 {
+            let shape = project.addShapeLayer(.ellipse, to: t, duration: CMTime(value: 1, timescale: 1))
+            let placed = try #require(shape)
+            _ = project.addEffect(EffectKind(package: "longShadow"), toClip: placed.clipID, in: t)
+        }
+        let composed = try await FrameMemory.$memory.withValue(16 * 1_073_741_824) {
+            try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
+        }
+        let playback = PlaybackModel()
+        // Never played, so nothing that size is drawn.
+        playback.prepare(
+            AVPlayerItem(asset: composed.composition), with: composed,
+            key: StructureKey(composition: CompositionKey(project: project)), frameRate: 24
+        )
+        #expect(playback.memoryScale < 1)
+        let viewer = ViewerPanel(
+            playback: playback, hasContent: true, frameSize: CGSize(width: 1920, height: 1080),
+            frameRate: 24, buildError: nil, trimPreview: TrimPreviewModel()
+        )
+        try SnapshotSupport.render(viewer.preferredColorScheme(.dark), "viewer-smaller-for-memory", size: CGSize(width: 800, height: 520))
     }
 
     /// Two shape layers, the upper clip turned off (V): faded and without

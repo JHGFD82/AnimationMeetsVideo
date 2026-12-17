@@ -68,8 +68,8 @@ final class RenderScheduler {
     /// the moment the viewer is asked to show them, before it has built
     /// them from the original, until its item reads each one's copy.
     private(set) var processing: [ProcessingSpan] = []
-    /// Their first frames, blurred, behind the viewer's notice; each
-    /// dropped once its clip is drawn from its copy.
+    /// The first frames of those the viewer's notice came to, blurred,
+    /// behind it; each dropped once its clip is drawn from its copy.
     let processingPosters = ProcessingPosters()
     /// The project and timeline the viewer was last asked to show, which
     /// `processing` is of: newer than `project` while it builds.
@@ -82,6 +82,13 @@ final class RenderScheduler {
         // Starts the copies it needs now, not once the original is built.
         viewerCopies.update(project: project)
         noteProcessing()
+    }
+
+    /// The viewer's notice covers it for `span`: its copy is made next,
+    /// and its poster read.
+    func noticeShown(_ span: ProcessingSpan) {
+        processingPosters.show(span)
+        if let poster = span.poster { viewerCopies.showing(poster.url, at: poster.time) }
     }
 
     func noteShown(copies: ViewerCopyIndex?) {
@@ -160,7 +167,13 @@ final class RenderScheduler {
     }
     /// The progress of each clip a view has asked about, by clip. Not
     /// watched itself: each cell is, by the one view that reads it.
-    @ObservationIgnored private var clipProgress: [UUID: ClipRenderProgress] = [:]
+    @ObservationIgnored private(set) var clipProgress: [UUID: ClipRenderProgress] = [:]
+    /// Every clip's progress as last worked out, asked about or not, for a
+    /// new cell to start from. Not watched: worked out as a clip's block was
+    /// first drawn, it had the block watch the whole plan, and the first
+    /// plan after a project opened redrew every block (F188 in
+    /// docs/code-review-notes.md).
+    @ObservationIgnored private var clipFractions: [UUID: Double] = [:]
     /// Set by `renderNow`: render without waiting for the timeline to be
     /// quiet, until it is all rendered or something is edited or played.
     private(set) var isForced = false
@@ -169,6 +182,9 @@ final class RenderScheduler {
     /// when the viewer plans nothing (Show Up to Here), which says nothing
     /// of the renders the timeline uses.
     func update(project: EditingProject, timelineID: UUID, segments: [RenderSegment]?) {
+        // Asked again at each build: it costs a look at the disk.
+        for key in unfitted { failed[key] = nil }
+        unfitted = []
         viewerCopies.update(project: project)
         subjectMasks.update(project: project)
         self.project = project
@@ -269,6 +285,16 @@ final class RenderScheduler {
         startWorkerIfNeeded()
     }
 
+    /// The renders not made because the disk is too full (`CacheSpace`),
+    /// marked failed until the next build or Render Now.
+    @ObservationIgnored private var unfitted: Set<String> = []
+    /// The bytes free on the disk a folder is on; stood in for by tests.
+    @ObservationIgnored var freeSpace: (URL) -> Int64? = CacheSpace.free(at:)
+
+    /// Whether the last look at the disk left renders or copies unmade.
+    var isShortOfSpace: Bool { viewerCopies.isShortOfSpace || rendersAreShortOfSpace }
+    private var rendersAreShortOfSpace = false
+
     /// Whether `renderNow` has anything to do.
     var canRenderNow: Bool { packageURL != nil && segments.contains { $0.needsRender && !rendered.contains($0.key) } }
 
@@ -340,14 +366,13 @@ final class RenderScheduler {
     /// redrawn only when the clip's own progress changes.
     func progressCell(forClip clipID: UUID) -> ClipRenderProgress {
         if let cell = clipProgress[clipID] { return cell }
-        let cell = ClipRenderProgress(value: progress(forClip: clipID))
+        let cell = ClipRenderProgress(value: clipFractions[clipID])
         clipProgress[clipID] = cell
         return cell
     }
 
-    /// Works out every cell's progress again, in one pass over the segments.
+    /// Works out every clip's progress again, in one pass over the segments.
     private func refreshClipProgress() {
-        guard !clipProgress.isEmpty else { return }
         var totals: [UUID: (total: Double, done: Double)] = [:]
         for segment in segments where segment.needsRender {
             let length = segment.range.duration.seconds
@@ -356,23 +381,21 @@ final class RenderScheduler {
             case .rendering(let fraction): length * fraction
             default: 0
             }
-            for clipID in segment.clipIDs where clipProgress[clipID] != nil {
+            for clipID in segment.clipIDs {
                 totals[clipID, default: (0, 0)].total += length
                 totals[clipID, default: (0, 0)].done += done
             }
         }
-        for (clipID, cell) in clipProgress {
-            let sum = totals[clipID]
-            cell.update(sum.flatMap { $0.total > 0 && $0.done < $0.total ? $0.done / $0.total : nil })
-        }
+        clipFractions = totals.compactMapValues { $0.total > 0 && $0.done < $0.total ? $0.done / $0.total : nil }
+        for (clipID, cell) in clipProgress { cell.update(clipFractions[clipID]) }
     }
 
-    /// Works out again the cells of the clips in the segments with `key`.
+    /// Works out again the progress of the clips in the segments with `key`.
     private func refreshClipProgress(ofSegmentsKeyed key: String) {
-        guard !clipProgress.isEmpty else { return }
         for segment in segments where segment.key == key {
             for clipID in segment.clipIDs {
-                clipProgress[clipID]?.update(progress(forClip: clipID))
+                clipFractions[clipID] = progress(forClip: clipID)
+                clipProgress[clipID]?.update(clipFractions[clipID])
             }
         }
     }
@@ -407,11 +430,25 @@ final class RenderScheduler {
                 try? await Task.sleep(for: .milliseconds(250))
                 continue
             }
+            // A render is at most `RenderSegment.maxFrames` frames, far
+            // less than the reserve, so one look before each is enough.
+            let hasRoom = (packageURL.flatMap(freeSpace) ?? .max) > CacheSpace.reserve
+            if rendersAreShortOfSpace == hasRoom { rendersAreShortOfSpace = !hasRoom }
+            guard hasRoom else {
+                for segment in pending {
+                    unfitted.insert(segment.key)
+                    failed[segment.key] = ErrorAdvice.sentence(for: CacheSpace.shortage())
+                }
+                continue
+            }
             let version = planVersion
             do {
                 let composed = try await exportComposition()
                 // The project may have changed while it was being built.
                 guard version == planVersion, isIdle, pending.contains(where: { $0.key == next.key }) else { continue }
+                // Drawn at full size, as an export is. Only this stretch:
+                // the rest of the timeline may be fine.
+                try FrameMemory.check(composed, in: next.range)
                 active = ActiveRender(key: next.key, progress: 0)
                 let report: @Sendable (Double) -> Void = { [weak self] fraction in
                     Task { @MainActor in

@@ -123,10 +123,6 @@ final class ClipPictureCache: @unchecked Sendable {
     /// How many bytes of pictures are kept before the least recently used go.
     let budget: Int
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
-    private static let context: CIContext = {
-        let options: [CIContextOption: Any] = [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false]
-        return MetalDevice.shared.map { CIContext(mtlDevice: $0, options: options) } ?? CIContext(options: options)
-    }()
 
     /// The viewer's budget: a sixteenth of the Mac's memory, at most 1 GB.
     /// Half floats take 8 bytes a pixel, so that is about 60 full HD pictures.
@@ -134,6 +130,7 @@ final class ClipPictureCache: @unchecked Sendable {
 
     init(budget: Int = ClipPictureCache.viewerBudget) {
         self.budget = max(0, budget)
+        MemoryWatch.shared.add(self) { [weak self] in self?.removeAll() }
     }
 
     /// The picture kept for `recipe`, if there is one.
@@ -163,29 +160,9 @@ final class ClipPictureCache: @unchecked Sendable {
     /// drawn or is larger than the whole budget, and the caller draws it
     /// as it is.
     func keep(_ picture: CIImage, for recipe: Recipe, within canvas: CGRect) -> CIImage? {
-        let extent = picture.extent.intersection(canvas).integral
-        guard !extent.isNull, !extent.isEmpty, !extent.isInfinite else { return nil }
-        let width = Int(extent.width), height = Int(extent.height)
-        let bytes = width * height * 8
-        guard bytes <= budget else { return nil }
-        var buffer: CVPixelBuffer?
-        let attributes: [String: Any] = [
-            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
-            kCVPixelBufferMetalCompatibilityKey as String: true,
-        ]
-        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_64RGBAHalf, attributes as CFDictionary, &buffer) == kCVReturnSuccess,
-              let buffer
+        guard let bytes = DrawnPicture.bytes(of: picture, within: canvas), bytes <= budget,
+              let kept = DrawnPicture.drawn(picture, within: canvas)
         else { return nil }
-        // A picture made from a pixel buffer takes its first row as the
-        // top, so the top is drawn into the first row; finished before
-        // anything reads it.
-        let destination = CIRenderDestination(pixelBuffer: buffer)
-        destination.colorSpace = nil
-        destination.isFlipped = true
-        let placed = picture.cropped(to: extent).transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        guard (try? Self.context.startTask(toRender: placed, to: destination).waitUntilCompleted()) != nil else { return nil }
-        let kept = CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()])
-            .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
         state.withLock { state in
             let slot = recipe.slot
             state.clock += 1

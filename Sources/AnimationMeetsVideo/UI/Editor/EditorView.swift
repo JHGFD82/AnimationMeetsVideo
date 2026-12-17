@@ -265,16 +265,22 @@ struct EditorView: View {
         .onChange(of: project) { oldValue, newValue in projectDidChange(newValue, from: oldValue) }
         .onReceive(NotificationCenter.default.publisher(for: .spectrogramsChanged)) { _ in analysisArrived() }
         .runsExpressions(of: project, projectState: projectState) { expressionResultsArrived() }
-        .onChange(of: analysis.beats, initial: true) { _, beats in
-            if DetectedBeats.shared.update(beats, owner: ObjectIdentifier(analysis)) { analysisArrived() }
+        .background {
+            AnalysisFollower(
+                analysis: analysis,
+                onBeats: { beats in
+                    if DetectedBeats.shared.update(beats, owner: ObjectIdentifier(analysis)) { analysisArrived() }
+                },
+                // Scenes found for a clip already placed: copy its scene,
+                // not the whole file.
+                onScenes: {
+                    let project = liveProject.read()
+                    renderer.viewerCopies.update(project: project)
+                    renderer.subjectMasks.update(project: project)
+                }
+            )
         }
         .onChange(of: AssetAnalysis.inputs(of: project)) { _, _ in analysis.update(with: project) }
-        // Scenes found for a clip already placed: copy its scene, not the
-        // whole file.
-        .onChange(of: Set(analysis.tracks.keys)) { _, _ in
-            renderer.viewerCopies.update(project: project)
-            renderer.subjectMasks.update(project: project)
-        }
         .onChange(of: packageURL, initial: true) { _, url in
             renderer.packageURL = url
             exportWindow.packageURL = url
@@ -289,6 +295,16 @@ struct EditorView: View {
         // placed later.
         .onChange(of: longVideoQuestions, initial: true) { _, videos in
             longVideoPrompt.ask(about: videos) { choice, videos in answerLongVideos(choice, videos) }
+        }
+        .onChange(of: playback.memoryScale < 1) { _, isSmaller in
+            if isSmaller {
+                RefusalNotice.shared.tell("This timeline\u{2019}s frames need more memory than this Mac can spare, so the viewer draws them smaller. A smaller frame size, or fewer layers or effects at once, would let it draw them in full.")
+            }
+        }
+        .onChange(of: renderer.isShortOfSpace) { _, isShort in
+            if isShort {
+                RefusalNotice.shared.tell("The disk the project is on is almost full, so its clips and effects aren\u{2019}t being prepared for smooth playback. Free some space to let that go on.")
+            }
         }
         .onAppear {
             scriptWindow?.playhead = { [playback] in playback.currentTime }

@@ -147,10 +147,35 @@ enum PackageLookRenderer {
         frame: CGRect, scale: CGFloat, space: ProjectColorSpace, pictures: [String: CIImage] = [:], flags: [String: Double] = [:],
         moments: Moments? = nil
     ) -> CIImage {
+        // Core Image leaves what it makes to the pool, which the frame's
+        // empties only once it is drawn: with a pool of its own, the
+        // picture a repeated look was drawn on goes as soon as the next has
+        // been drawn from it, not one for every look of the frame.
+        let draw = {
+            drawn(
+                package, step, on: encoded, over: region, canvas: canvas, frame: frame, scale: scale, space: space,
+                pictures: pictures, flags: flags, moments: moments
+            )
+        }
+        return package.repeats == nil ? draw() : autoreleasepool(invoking: draw)
+    }
+
+    private static func drawn(
+        _ package: EffectPackage, _ step: LookStep, on encoded: CIImage, over region: CGRect, canvas: CGRect,
+        frame: CGRect, scale: CGFloat, space: ProjectColorSpace, pictures: [String: CIImage], flags: [String: Double],
+        moments: Moments?
+    ) -> CIImage {
         guard let kernel = PackageKernels.kernel(for: package) else { return encoded }
         let spaceIndex = Float(space.gradingSpaceIndex)
         let read = { (image: CIImage) in package.linear ? LinearLight.toLinear(image, space: spaceIndex) : image }
-        let picture = read(encoded)
+        // A repeated look reads this picture on every pass. A frame Core
+        // Image draws in tiles works out again, for each tile of each
+        // pass, all of what reaches it that the pass reads, so after
+        // another repeated look the work multiplied: seconds a frame and
+        // 18 GB (F186 in docs/code-review-notes.md). Drawn first, it is
+        // only read. Not after every pass too: at 4K that was far slower.
+        let picture = package.repeats == nil ? read(encoded)
+            : DrawnPicture.drawn(read(encoded), within: kept(canvas, around: frame)) ?? read(encoded)
         let frameDuration = moments.map { $0.frameDuration.seconds > 0 ? $0.frameDuration : CMTime(value: 1, timescale: 24) }
             ?? CMTime(value: 1, timescale: 24)
         var values = Values(
@@ -178,12 +203,8 @@ enum PackageLookRenderer {
         let written = { (image: CIImage) in package.linear ? LinearLight.fromLinear(image, space: spaceIndex) : image }
         guard let repeats = package.repeats else { return written(pass(over: picture)) }
         let playing = moments?.isPlaying ?? false
-        let countExpression = playing ? repeats.countWhilePlaying ?? repeats.count : repeats.count
         let indexExpression = playing ? repeats.indexWhilePlaying ?? repeats.index : repeats.index
-        // An expression too: infinity trapped in Int(), and 10^8 passes hung
-        // the drawing. The packages that ship repeat a few dozen at most.
-        let wantedCount = countExpression.number(values)
-        let count = wantedCount.isFinite ? Int(min(max(wantedCount, 0), Double(Self.mostPasses))) : 0
+        let count = passes(repeats, values, playing: playing)
         var result = repeats.startsClear ? CIImage(color: .clear).cropped(to: canvas) : picture
         for n in 0..<count {
             values.extra["pass"] = Double(n)
@@ -192,6 +213,37 @@ enum PackageLookRenderer {
             result = pass(over: result)
         }
         return written(result)
+    }
+
+    /// The part of `canvas` a repeated look's picture is kept over: all of
+    /// it, less two pixels at the edges of its margins on a side exactly
+    /// as large as a Metal texture may be, which an 8K frame's (8192) is.
+    /// What was drawn from a picture that size took 74 GB for a frame in
+    /// place of 12, and one a little smaller or larger doesn't (F190 in
+    /// docs/code-review-notes.md). Without margins nothing is taken off,
+    /// as it would be the frame's own edge.
+    static func kept(_ canvas: CGRect, around frame: CGRect) -> CGRect {
+        let largestTexture: CGFloat = 16_384
+        var kept = canvas
+        if canvas.width == largestTexture, frame.width <= canvas.width - 4 { kept = kept.insetBy(dx: 2, dy: 0) }
+        if canvas.height == largestTexture, frame.height <= canvas.height - 4 { kept = kept.insetBy(dx: 0, dy: 2) }
+        return kept
+    }
+
+    private static func passes(_ repeats: EffectPackage.Repeat, _ values: Values, playing: Bool) -> Int {
+        let count = playing ? repeats.countWhilePlaying ?? repeats.count : repeats.count
+        // An expression too: infinity trapped in Int(), and 10^8 passes hung
+        // the drawing. The packages that ship repeat a few dozen at most.
+        let wanted = count.number(values)
+        return wanted.isFinite ? Int(min(max(wanted, 0), Double(mostPasses))) : 0
+    }
+
+    /// How many passes `step` draws, at full quality; 1 for a look that
+    /// doesn't repeat. What `FrameMemory` counts.
+    static func passes(of package: EffectPackage, _ step: LookStep, frame: CGRect, canvas: CGRect, scale: CGFloat) -> Int {
+        guard let repeats = package.repeats else { return 1 }
+        let values = Values(package: package, step: step, frame: frame, canvas: canvas, scale: scale, frameDuration: 1.0 / 24, extra: [:])
+        return passes(repeats, values, playing: false)
     }
 
     /// One drawing of the kernel over `picture`, with its other pictures.

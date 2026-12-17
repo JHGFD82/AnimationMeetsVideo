@@ -115,12 +115,22 @@ final class SourceCapture: @unchecked Sendable {
     private let lock = NSLock()
     private var drawn: Recorded?
     private var armed: CMTime?
+    /// Bumped each time it is armed, so a frame asked for before then isn't
+    /// taken for the one armed for now.
+    private var arming = 0
+    /// The compositor's requests for the armed frame not yet finished, and
+    /// when the last one was.
+    private var open = 0
+    private var finished: ContinuousClock.Instant?
 
     /// Keeps the frame showing `time` once it is drawn, and lets go of what
     /// was kept for another time; nil keeps nothing.
     func arm(at time: CMTime?) {
         lock.withLock {
             armed = time
+            arming += 1
+            open = 0
+            finished = nil
             if let drawn, let time, drawn.time == time { return }
             drawn = nil
         }
@@ -129,12 +139,43 @@ final class SourceCapture: @unchecked Sendable {
     /// Whether the frame drawn for `time`, `frameDuration` long, is the one
     /// armed for.
     func wants(_ time: CMTime, frameDuration: CMTime) -> Bool {
+        lock.withLock { isArmed(for: time, frameDuration: frameDuration) }
+    }
+
+    private func isArmed(for time: CMTime, frameDuration: CMTime) -> Bool {
+        guard let armed else { return false }
+        let end = frameDuration.isNumeric && frameDuration > .zero ? CMTimeAdd(time, frameDuration) : time
+        return CMTimeCompare(time, armed) <= 0 && (CMTimeCompare(armed, end) < 0 || time == armed)
+    }
+
+    /// The compositor was asked for the frame at `time`: what to give
+    /// `finish` once it has drawn or dropped it, nil when it isn't the one
+    /// armed for.
+    func begin(_ time: CMTime, frameDuration: CMTime) -> Int? {
         lock.withLock {
-            guard let armed else { return false }
-            let end = frameDuration.isNumeric && frameDuration > .zero ? CMTimeAdd(time, frameDuration) : time
-            return CMTimeCompare(time, armed) <= 0 && (CMTimeCompare(armed, end) < 0 || time == armed)
+            guard isArmed(for: time, frameDuration: frameDuration) else { return nil }
+            open += 1
+            return arming
         }
     }
+
+    func finish(_ begun: Int?) {
+        lock.withLock {
+            guard let begun, begun == arming else { return }
+            open -= 1
+            finished = .now
+        }
+    }
+
+    /// Whether the armed frame is being drawn or waits its turn, or was
+    /// finished so lately that the player may not have handed it over.
+    var isUnderWay: Bool {
+        lock.withLock { open > 0 || finished.map { .now - $0 < Self.handover } ?? false }
+    }
+
+    /// How long a finished frame may take to reach the viewer, which looks
+    /// for it at each refresh of the screen.
+    static let handover: Duration = .milliseconds(100)
 
     func record(_ instruction: LayeredInstruction, frames: [CMPersistentTrackID: CVPixelBuffer], size: CGSize, time: CMTime, pixelFormat: OSType) {
         lock.withLock { drawn = Recorded(instruction: instruction, frames: frames, size: size, time: time, pixelFormat: pixelFormat) }
@@ -157,14 +198,7 @@ final class SourceCapture: @unchecked Sendable {
 /// It works on the frames' encoded values, without color management, so
 /// the film dissolve keys on brightness as it looks rather than as light.
 class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
-    private let context: CIContext = {
-        let options: [CIContextOption: Any] = [
-            .cacheIntermediates: false,
-            .workingColorSpace: NSNull(),
-            .outputColorSpace: NSNull(),
-        ]
-        return MetalDevice.shared.map { CIContext(mtlDevice: $0, options: options) } ?? CIContext(options: options)
-    }()
+    private let context = FrameContext()
     /// The viewer's frames, drawn one at a time in the order asked for, so
     /// the newest is never held up behind a later one and a seek lets go of
     /// everything after the frame being drawn.
@@ -222,11 +256,32 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         CompositorCensus.started(self)
         let requestedIn = generation.withLock { $0 }
         let instruction = request.videoCompositionInstruction as? LayeredInstruction
+        let begun = instruction?.capture?.begin(
+            request.compositionTime, frameDuration: request.renderContext.videoComposition.frameDuration
+        )
         if let instruction, instruction.options == nil {
-            exportQueue.addOperation { [self] in draw(request, instruction, requestedIn: requestedIn) }
+            let work: @Sendable () -> Void = { [self] in
+                drawWhole(request, instruction, requestedIn: requestedIn)
+                instruction.capture?.finish(begun)
+            }
+            // Frames that take much of the Mac's memory one at a time.
+            if FrameMemory.estimate(instruction, at: request.compositionTime) > FrameMemory.sharedLimit {
+                exportQueue.addBarrierBlock(work)
+            } else {
+                exportQueue.addOperation(work)
+            }
         } else {
-            queue.async { [self] in draw(request, instruction, requestedIn: requestedIn) }
+            queue.async { [self] in
+                drawWhole(request, instruction, requestedIn: requestedIn)
+                instruction?.capture?.finish(begun)
+            }
         }
+    }
+
+    /// `draw`, whole where the frame allows it (`FrameContext`).
+    private func drawWhole(_ request: AVAsynchronousVideoCompositionRequest, _ instruction: LayeredInstruction?, requestedIn: Int) {
+        let fits = instruction?.fitsTexture(outputSize: request.renderContext.size) ?? false
+        FrameContext.$fits.withValue(fits) { draw(request, instruction, requestedIn: requestedIn) }
     }
 
     private func draw(_ request: AVAsynchronousVideoCompositionRequest, _ instruction: LayeredInstruction?, requestedIn: Int) {
@@ -268,7 +323,18 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             // what it is given; ProRes 4444's alpha is straight, as other
             // apps read it, so a frame keeping transparency is written so.
             let written = instruction.keepsTransparency ? image.unpremultiplyingAlpha() : image
-            context.render(written, to: output, bounds: CGRect(origin: .zero, size: size), colorSpace: nil)
+            do {
+                try context.draw(written, into: output)
+            } catch {
+                NSLog("A frame at %.3f s couldn't be drawn: %@", request.compositionTime.seconds, "\(error)")
+                // The viewer goes on to the next; a file isn't written
+                // with a frame missing from it.
+                if instruction.options == nil {
+                    CompositorCensus.finished(self, .failed)
+                    request.finish(with: CompositionError.exportFailed("A frame couldn't be drawn."))
+                    return
+                }
+            }
             instruction.colorSpace.attach(to: output)
             // A playing frame is measured against how long it is on screen,
             // and the viewer draws later ones more or less by that.
@@ -621,8 +687,9 @@ struct Drawing {
             picture = .empty()
         case .media(let media):
             guard let image = sourcePicture(of: media, clip: clip, at: time, trail: trail) else { return nil }
-            picture = image.transformed(
-                by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput)
+            picture = placedInOutput(
+                image, by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
+                frame: frameSize
             )
         case .group(let group):
             let placement = resolved.placement
@@ -681,8 +748,9 @@ struct Drawing {
                 image = .empty()
             case .media(let media):
                 guard media.still != nil || copy != nil, let raw = sourcePicture(of: media, clip: clip, at: moment, trail: copy) else { return nil }
-                image = raw.transformed(
-                    by: Self.flip(height: raw.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput)
+                image = placedInOutput(
+                    raw, by: Self.flip(height: raw.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
+                    frame: frameSize
                 )
             case .group, .adjustment:
                 return nil
@@ -770,6 +838,19 @@ struct Drawing {
     /// F157).
     static func picture(of buffer: CVPixelBuffer, from colors: SourceColors?, in space: ProjectColorSpace) -> CIImage {
         ColorConform.conform(CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()]), from: colors, to: space)
+    }
+
+    /// A source's picture put into the output by `matrix`. A small one in a
+    /// large frame is drawn there first: where Core Image draws a frame in
+    /// tiles (`FrameContext`), it drew a source 640 pixels wide or less
+    /// with parts of it repeated and others missing, in exports too, and
+    /// never one 720 wide (F195 in docs/code-review-notes.md). Frames up
+    /// to 2,560 wide weren't seen drawn so.
+    private func placedInOutput(_ image: CIImage, by matrix: CGAffineTransform, frame frameSize: CGSize) -> CIImage {
+        let placed = image.transformed(by: matrix)
+        let output = max(frameSize.width * scale.width, frameSize.height * scale.height)
+        guard output >= 2560, max(image.extent.width, image.extent.height) < 1280 else { return placed }
+        return DrawnPicture.drawn(placed, within: canvasRect(of: frameSize)) ?? placed
     }
 
     /// A media clip's picture at root time `time`, before anything is done
@@ -1179,8 +1260,9 @@ struct Drawing {
         case .track(let copy, let base):
             guard let buffer = source(copy.trackID) else { return nil }
             let image = Self.picture(of: buffer, from: copy.colors, in: space)
-            return image.transformed(
-                by: Self.flip(height: image.extent.height).concatenating(base).concatenating(start).concatenating(toOutput)
+            return placedInOutput(
+                image, by: Self.flip(height: image.extent.height).concatenating(base).concatenating(start).concatenating(toOutput),
+                frame: frameSize
             )
         case .group(let group):
             let bounds = CGRect(x: 0, y: 0, width: group.frameSize.width * scale.width, height: group.frameSize.height * scale.height)

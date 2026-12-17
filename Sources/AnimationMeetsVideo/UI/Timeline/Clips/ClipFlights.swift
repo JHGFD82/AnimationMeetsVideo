@@ -1,11 +1,25 @@
 import CoreGraphics
 import Foundation
+import os
 
 /// A window-coordinate frame a view keeps up to date, in a box so that
 /// recording it doesn't redraw the view.
 @MainActor
 final class FrameBox {
     var frame: CGRect = .zero
+    /// Set once a clip's block has been laid out and taken up any flight
+    /// to it.
+    let arrived = OnceFlag()
+}
+
+/// A flag set once. Read as a view is laid out, which SwiftUI may do off
+/// the main thread, so it can be read from any.
+final class OnceFlag: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: false)
+
+    var isSet: Bool { state.withLock { $0 } }
+
+    func set() { state.withLock { $0 = true } }
 }
 
 /// Where a clip dropped on another layer was let go (where its start was

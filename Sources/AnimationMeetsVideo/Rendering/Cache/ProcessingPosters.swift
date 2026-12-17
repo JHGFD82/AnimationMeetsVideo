@@ -3,33 +3,58 @@ import CoreImage
 import Foundation
 
 /// The backdrops of the viewer's processing notice (`ProcessingNotice`):
-/// each waiting clip's first frame, read once from the original, blurred
-/// and darkened so it says which clip this is without passing for its
-/// picture. Held in memory only while the clip waits; dropped as its copy
-/// is made.
+/// a waiting clip's first frame, read from the original as the notice
+/// comes to that clip, blurred and darkened so it says which clip this is
+/// without passing for its picture. The last few are held in memory, for
+/// scrubbing back and forth, while their clips wait.
+///
+/// Only the one shown is read. Reading every waiting clip's took each
+/// thread Swift's tasks share, and a project of 400 files opened for the
+/// first time waited seconds for its first build behind them (F196 in
+/// docs/code-review-notes.md), with 370 MB of them held.
 @MainActor @Observable final class ProcessingPosters {
     private(set) var images: [ProcessingSpan.Poster: CGImage] = [:]
-    @ObservationIgnored private var reading: [ProcessingSpan.Poster: Task<Void, Never>] = [:]
+    /// Those held, the last shown at the end.
+    @ObservationIgnored private var recent: [ProcessingSpan.Poster] = []
+    @ObservationIgnored private var reading: (poster: ProcessingSpan.Poster, task: Task<Void, Never>)?
 
     /// Wide enough for a blurred backdrop; a small read.
     nonisolated static let width: CGFloat = 640
+    /// How many are held.
+    static let limit = 8
 
-    /// Reads the posters of `spans` not held yet, and drops the rest.
+    /// The clips waiting are `spans` now: drops the posters of others.
     func keep(_ spans: [ProcessingSpan]) {
+        guard !recent.isEmpty || reading != nil else { return }
         let wanted = Set(spans.compactMap(\.poster))
-        for (poster, task) in reading where !wanted.contains(poster) {
-            task.cancel()
-            reading[poster] = nil
+        if let reading, !wanted.contains(reading.poster) {
+            reading.task.cancel()
+            self.reading = nil
         }
+        recent.removeAll { !wanted.contains($0) }
         for poster in images.keys where !wanted.contains(poster) { images[poster] = nil }
-        for poster in wanted where images[poster] == nil && reading[poster] == nil {
-            reading[poster] = Task { [weak self] in
-                let image = await Self.backdrop(poster)
-                guard let self, !Task.isCancelled else { return }
-                self.reading[poster] = nil
-                if let image { self.images[poster] = image }
-            }
+    }
+
+    /// The notice covers the viewer for `span`: reads its poster unless it
+    /// is held, instead of the one being read for another.
+    func show(_ span: ProcessingSpan) {
+        guard let poster = span.poster, reading?.poster != poster else { return }
+        reading?.task.cancel()
+        reading = nil
+        if images[poster] != nil {
+            recent.removeAll { $0 == poster }
+            recent.append(poster)
+            return
         }
+        reading = (poster, Task { [weak self] in
+            let image = await Self.backdrop(poster)
+            guard let self, !Task.isCancelled else { return }
+            self.reading = nil
+            guard let image else { return }
+            self.images[poster] = image
+            self.recent.append(poster)
+            if self.recent.count > Self.limit { self.images[self.recent.removeFirst()] = nil }
+        })
     }
 
     func image(for span: ProcessingSpan) -> CGImage? {

@@ -46,3 +46,17 @@ extension ClipBlockModel {
         )
     }
 }
+
+extension LiveClipHandlers {
+    /// A box holding handlers already made.
+    convenience init(_ handlers: ClipBlockHandlers) {
+        self.init(offering: handlers.offered) { handlers }
+    }
+}
+
+extension LiveClipHandlerStore {
+    /// The clip's box, holding handlers already made.
+    func box(for clipID: UUID, holding handlers: ClipBlockHandlers) -> LiveClipHandlers {
+        box(for: clipID, offering: handlers.offered) { handlers }
+    }
+}

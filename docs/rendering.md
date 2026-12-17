@@ -86,6 +86,49 @@ picture back to keep it in sync with the sound device, which takes longer
 on Bluetooth output (160 ms of latency on AirPods); without sound the
 first frame moves after about 45 ms.
 
+A preroll has the player let go of the paused frame if it is still being
+drawn, and the player never hands that one over. So it waits while the
+compositor draws it (`SourceCapture.isUnderWay`), however long that is:
+without the wait, a frame that took over a quarter of a second, as heavy
+looks at 4K do, left the viewer on the one before (F193 in
+`code-review-notes.md`). A frame the player hasn't asked for isn't waited
+for, as now and then it doesn't until it is prerolled.
+
+Measured with `PlaybackBenchmark` (`PLAYBACK_BENCHMARK=all`, release, M2
+Max, 2026-12-17; 24 fps long-GOP H.264 at 1080p and HEVC at 4K, no copies
+or renders made, the heavy looks Glow, Light Rays and Surface Blur).
+Steps and jumps are from asking for a frame to that frame on screen:
+
+| Case | Step, median | Jump, median | Pictures a second in a fast drag | Frames shown playing at Auto |
+| --- | --- | --- | --- | --- |
+| 1080p, no looks | 18 ms | 42 ms | 51 | all, at Full |
+| 1080p, heavy looks | 49 ms | 67 ms | 34 | all, at Full |
+| 1080p, three such layers | 114 ms | 183 ms | 11 | 94%; all from ½, after 1.5 s |
+| 4K, no looks | 33 ms | 83 ms | 45 | all, at Full |
+| 4K, heavy looks | 264 ms | 261 ms | 10 | 90%; all from ½, after 1.5 s |
+| 4K, three such layers | 730 ms | 865 ms | 7 | 69%; all from ¼, after 3 s |
+
+A drag lands on its exact frame 350 to 500 ms after it stops (about 1.1 s
+in the last case): 100 ms of rest, then the seek and the drawing. Auto
+keeps the size it settled on, so playing again shows every frame from the
+start.
+
+Opening a project, from asking until the viewer is handed its first
+picture, with the whole editor on screen (`OpeningBenchmark`, release, M2
+Max, 2026-12-17, files already in the disk's cache):
+
+| Project | First opening after launch | Again |
+| --- | --- | --- |
+| 1 file | 0.35 s | 0.15 s |
+| 100 files | 0.55 s | 0.37 s |
+| 100 files that don't name their colors | 1.0 s | 0.38 s |
+| 400 files | 1.5 s | 1.0 s |
+| the dense edit (321 clips, 60 s) | 1.0 s | 0.65 s |
+
+Files are read four at once (`severalAtOnce`), as the package loads and
+before the first build. Most of what is left with many clips is SwiftUI
+making their blocks, 0.5 to 0.7 s in one go on the main thread.
+
 Limits:
 
 - A smaller size makes compositing cheaper, not decoding: every source is
@@ -417,10 +460,12 @@ after that works on the copy.
   (`ViewerCopies.unmade`) and those made that the item doesn't read
   (`ViewerCopies.unshown`, at 100%), mapped to the timeline's clips by
   `FootageProcessing`; a nested timeline's clip while anything in it
-  waits. The notice sits over the clip's first frame read once
-  from the original, blurred and darkened to 40% so it can't pass for
-  the picture (black until it is read). That frame is held in memory
-  only while the clip waits (`ProcessingPosters`). And a violet strip
+  waits. The clip it covers is copied next, ahead of those before it in
+  the project (`ViewerCopies.showing`). The notice sits over the clip's
+  first frame read from the original, blurred and darkened to 40% so it
+  can't pass for the picture (black until it is read). Only the frame of
+  the clip covered is read, and the last eight are held while their clips
+  wait (`ProcessingPosters`). And a violet strip
   above the render strip marks those clips on the ruler
   (`CopyStatusStrip`), each going as the viewer reads its copy. Not while playing: the original plays
   in order, and copying waits for the pause. A long video held back for
@@ -459,6 +504,18 @@ after that works on the copy.
   space they take. With the project open in more than one window, the
   first window's editor makes and deletes copies and the others only
   read its index.
+- **Room on the disk.** Copies and background renders are written to the
+  disk the project is saved on, and leave 2 GB of it free
+  (`CacheSpace.reserve`), so a save always has room. A copy looks as it
+  starts and every 24 frames, and one that would go under is stopped and
+  deleted; its clips are read from the original, and it is tried again
+  after an edit only once the disk has room for about the size it would
+  take whole. A background render looks before it starts, and the
+  stretches still to do show as failed (red) until the next build or
+  Render Now finds room. The editor says so in a note
+  (`RenderScheduler.isShortOfSpace`). An export doesn't stop for the
+  reserve, but makes no copy that goes under it. Sound copies and Subject
+  Mask mattes, far smaller, don't look.
 - **Cost.** ProRes 422 at 1080p is about 1 GB a minute and 4K about
   four times that, so a project's copies can take far more space than
   its originals. Copying whole scenes rather than whole files limits
@@ -476,6 +533,86 @@ after that works on the copy.
     back, a second window only reads them, and one no clip uses is
     deleted;
   - a project saved with the old setting opens.
+
+## Looks that repeat (implemented)
+
+A look whose package draws several passes (`repeat` in its
+`effect.json`: Glow, Long Shadow, Light Rays, the blurs and others) reads
+the picture reaching it on every pass. That picture is drawn into memory
+first (`DrawnPicture`, half floats, as Core Image works), so the passes
+read it instead of working it out. Without that, a frame large enough for
+Core Image to draw in tiles worked out every earlier look again for each
+tile of each pass: Long Shadow then Light Rays took 10.8 s a frame at 4K,
+now 0.49 s. It costs a single look at most about 1 ms at 1080p. Drawing
+each pass into memory too was tried and is far slower at 4K.
+`RepeatedLooksTests` holds it; `LimitsProbe` (`LIMITS_PROBE=1`) measures
+it.
+
+The pictures a repeated look is drawn on go as soon as the next look has
+been drawn from them (an `autoreleasepool` for each), not at the end of
+the frame: eight layers of sixteen looks at 2,048 a side peaked at 19 GB
+before, 4.7 GB since. A picture exactly 16,384 a side, as an 8K frame's
+is with its margins, is kept two pixels smaller at each edge of them:
+drawing from one that size took 74 GB or more a frame, in place of 12
+(`PackageLookRenderer.kept`).
+
+## Drawing a frame whole (implemented)
+
+Core Image draws a frame that doesn't fit in the memory it allows itself
+in tiles, and for each tile works out again all that the tile reads.
+Light Rays reads most of the frame from everywhere, so a 4K frame with
+Glow and Surface Blur too took 1.3 s. `FrameContext`, which the
+compositor, the paused frame's redrawing and `DrawnPicture` all draw
+with, allows a render an eighth of the Mac's memory, 1 to 4 GB, and the
+same frame takes 0.16 s, at about the same peak (F194 in
+`code-review-notes.md`). At 1080p nothing changes.
+
+- **Only up to about 5K.** An 8K frame with its margins is as wide as the
+  largest Metal texture; a blur of it drawn whole wants a larger one, and
+  Metal then ends the process. `LayeredInstruction.fitsTexture` counts
+  the largest frame, nested ones included, with its margins and the reach
+  of the widest blur a look has, 1,000 pixels. The rest are drawn in
+  tiles as before: at 8K, 3 s a frame for Light Rays alone and 25 s for
+  the three looks (timed in debug builds). A new look blurring wider must raise
+  `FrameContext.longestReach`.
+- **Errors are seen.** A frame that still doesn't fit is drawn again in
+  tiles, and an export whose frame can't be drawn at all fails rather
+  than write it as it is.
+- **Small sources are drawn first.** In tiles, Core Image drew a source
+  640 pixels wide or less with parts repeated and others missing. In
+  frames 2,560 or more on a side, sources under 1,280 are drawn at the
+  size they end up before anything reads them
+  (`Drawing.placedInOutput`, F195).
+
+`FrameContextTests` holds these, the last with the frame drawn in tiles;
+`LIMITS_CASE=5184x5184,1,glow+gaussianBlur,widest` tries the widest blurs.
+
+## Frames too large for memory (implemented)
+
+Frame size, layers, looks and passes are each bounded, but a project at
+several limits at once can need more memory than the Mac has.
+`FrameMemory` works out about how much a frame takes from the tree the
+compositor draws, before any is drawn:
+
+- **The viewer** draws at the largest of 1, ½, ¼… whose frames fit in half
+  the Mac's memory (6 GB at least), whatever quality is chosen. The size
+  shows beside the quality menu and a note says why
+  (`PlaybackModel.memoryScale`). Every picture the viewer makes goes
+  through `ComposedTimeline.videoComposition(scaledBy:)`, which holds the
+  limit.
+- **A movie export** whose frames need more than all of it is refused,
+  with why, before its clips' copies are made
+  (`ExportPreflight.checkFrames`) and again as it starts. Sound alone
+  still exports. A background render, also full size, isn't made of a
+  stretch with such frames.
+- **An export** whose frames need over a quarter of it draws them one at
+  a time instead of two.
+
+The estimate is fitted to `LimitsProbe`'s peaks on one Mac (M2 Max, 64
+GB): mostly within a third for large frames, at worst twice too high. It
+leaves out what is bounded elsewhere or small: decoded footage, and
+looks of a single pass. How Core Image tiles on a Mac with less memory
+hasn't been measured.
 
 ## Render cache (implemented)
 

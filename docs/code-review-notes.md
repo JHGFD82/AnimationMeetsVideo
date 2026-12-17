@@ -10,7 +10,8 @@ captured and fixed on 2026-12-01; the owner's decisions D3 to
 D12 are recorded and built, but for release gates that wait for phase
 12; phase 6 started as a recorded exception to the plan's order;
 phase 7 started on 2026-12-01, once the checkpoint was done, and
-phase 8 on 2026-12-12; phases 9 to 12 haven't. Many findings
+phase 8 on 2026-12-12 and phase 9 on 2026-12-14; phases 10 to 12
+haven't. Many findings
 are still open: being reviewed is not being resolved. Where each phase
 stands is under "Where each phase stands"; the ledger and the detail
 after it hold the open findings, and those fixed, accepted or no longer
@@ -108,8 +109,9 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders and the renders pruned after them, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file; since 2026-12-13 renders neither the project nor the step one undo or redo goes back to are deleted, `RenderUse`, keeping more than needed when a plan is missing, never less, and nothing during an export); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; the viewer's handles on the drawn pixels, but a Half or Quarter picture letterboxed inside its box, F170, fixed); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
-| 8. Audio and export | Partial, started 2026-12-12 | Checks taken in triage order, data safety first. Done: destinations (an export over the project's media is refused, by path, which is what a finished export replaces; two exports to one place through a linked folder weren't told apart, F171, fixed; a mix and a stem of one name, F172, fixed; media files refused only once the job's turn came, and never another export's, F173, fixed; an earlier file of a replaced media item, F174, closed by making replacing final; the project package can't be picked for a movie or mix, and a save leaves files it doesn't know); stopping, a full disk, no permission and a disk taken away mid-export, tried on disk images (`ExportFaultProbe`): nothing ever left and stopping prompt, but no advice in the messages, F176, fixed; missing media and fonts found only after a movie's copies and mattes, F177, fixed; editing while an export runs (each job holds the project as asked for); the composition and each output reopened (blank stretches, an empty layer, every frame, rate, size, bt709 tags, sound and picture starting together and ending equal, by AVFoundation and ffprobe, `ExportOutputTests`; hidden layers, disabled clips, nested timelines, alignment offsets and tiling already had theirs); a 4444 export written opaque, now keeping transparency when asked (F178, fixed); the sound measured (5.1 mixed down by ITU-R BS.775, stems adding up to the mix within one 24-bit step, a mastered mix's true peak past full scale, now held at −1 dBTP, F179, fixed, `SoundOutputTests`). Real music by ear waits on D7 | F175, F180 |
-| 9 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
+| 8. Audio and export | Partial, started 2026-12-12 | Checks taken in triage order, data safety first. Done: destinations (an export over the project's media is refused, by path, which is what a finished export replaces; two exports to one place through a linked folder weren't told apart, F171, fixed; a mix and a stem of one name, F172, fixed; media files refused only once the job's turn came, and never another export's, F173, fixed; an earlier file of a replaced media item, F174, closed by making replacing final; the project package can't be picked for a movie or mix, and a save leaves files it doesn't know); stopping, a full disk, no permission and a disk taken away mid-export, tried on disk images (`ExportFaultProbe`): nothing ever left and stopping prompt, but no advice in the messages, F176, fixed; missing media and fonts found only after a movie's copies and mattes, F177, fixed; editing while an export runs (each job holds the project as asked for); the composition and each output reopened (blank stretches, an empty layer, every frame, rate, size, bt709 tags, sound and picture starting together and ending equal, by AVFoundation and ffprobe, `ExportOutputTests`; hidden layers, disabled clips, nested timelines, alignment offsets and tiling already had theirs); a 4444 export written opaque, now keeping transparency when asked (F178, fixed); the sound measured (5.1 mixed down by ITU-R BS.775, stems adding up to the mix within one 24-bit step, a mastered mix's true peak past full scale, now held at −1 dBTP, F179, fixed, `SoundOutputTests`). Left: recording, output devices, sample rates and mono. Real music by ear waits on D7 | F175, F180, F181 |
+| 9. Performance and energy | Partial, started 2026-12-14 | Done on an M2 Max with macOS 27.2.1, plugged in: phase 1's benchmarks run beside the baseline's code on the same Mac; the dense edit's interface, opening, saving, undo, composition, exact frames, copies and exports (`DenseProjectBenchmark`); what caches do as the disk fills (F182); a first climb of limits together (`LimitsProbe`, F186, F125); scrubbing to the exact frame and playing heavy stacks at Auto (`PlaybackBenchmark`, F193–F195); opening to the first frame (`OpeningBenchmark`, F196–F198). Left: on battery and on the slowest supported Mac; Instruments (Time Profiler, Hangs, Allocations, Metal System Trace, Energy Log, File Activity) on the running app; analysis of a 24-minute episode; cache growth over a long session; F125's estimate on a Mac with less memory | F125, F191, F194 (F187 and F188 accepted; F189, F193 and F195–F198 fixed) |
+| 10 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
 
@@ -197,13 +199,17 @@ From the plan's checkpoint, with the findings each part covers.
 | F120 | An export reads effect approvals frame by frame | 5 | export | 3 | code-verified | open | | nonblocking |
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
-| F125 | Limits that hold alone aren't tried together | 3 | performance | 2 | suspected | open | | nonblocking |
+| F125 | Limits that hold alone aren't bounded together; a frame's memory is now (`266f1b0b`), the time it takes and loading aren't | 3 | performance | 2 | reproduced for frames (`LimitsProbe`) | open | | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test; exports switched to a tap-free mix, `db1807aa` · fails without (`TapFaultExportTests`), playback's and the export's mixes held equal by `PlaybackExportMixTests`; open for playback | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F180 | `AudioThreadAllocationTests` counted 2252 allocations, past the 2049 stacks it keeps, in one whole-suite run | 8 | tests | 1 | seen once (`run-20261212-203800.log`), not reproduced alone (3 runs) or in the next whole run | open | — | nonblocking |
+| F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in one whole-suite run | 8 | performance | 2 | seen once (`run-20261213-001037.log`), not reproduced alone (3 runs) | open | — | nonblocking |
+| F187 | Nudging a clip redraws its whole row: 72 ms a key press with 320 clips on one layer (104 before `c7b0ecbf`), about 0.14 ms for each clip drawn on it | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | accepted risk | | nonblocking |
+| F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
+| F191 | `playGoesOnThroughTheScenesAfterIt` can miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | open | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
 
@@ -1261,6 +1267,116 @@ package, where a save leaves them and Finder doesn't show them. Nothing
 is lost. *Next:* try it in the panel; refuse a folder that is a package
 (`URLResourceKey.isPackageKey`).
 
+### Phase 9
+
+*The Mac.* Phase 1's numbers are from an M4 Pro on macOS 26.7.3; these
+are from a Mac Studio with an M2 Max (12 cores, 64 GB) on macOS 27.2.1,
+plugged in. So the baseline commit (`4387fb11`) was built and run here
+too, old and new in turn, twice, release builds; only those compare.
+
+| Benchmark, M2 Max | Baseline | Now |
+| --- | --- | --- |
+| blur, 1 at once; export (fastest, fps) | 163; 200 | 164; 193 |
+| motion, 1 at once; export (fastest, fps) | 53.8; 57.1 | 54.7; 57.3 |
+| `effect(at:)`; `transitionFrame(at:)`; `key` (ns) | 10; 172; 397 | 10; 171; 397 |
+| nudge-clip (median ms) | 42.8 | 48.5 |
+| zoom | 20.0 | 16.5 |
+| busy-zoom | 90.2 | 58.3 (about 100 before F185) |
+| busy-zoomed-in-zoom | 133.5 | 107.8 (141 before F185) |
+| busy-nudge-clip | 30.7 | 33.5 |
+| dense edit, step-frame | 7.2 | 8.4 |
+| dense edit, nudge-clip | 104.5 | 118.4 |
+
+Rendering and transitions haven't slowed. (`key` is of the runs before
+the fixes, which don't touch it.)
+
+*The dense edit* (321 clips, 60 s, 1080p, `DenseProjectBenchmark`,
+median): opening the package 18 ms, saving 5 ms, recording an edit for
+undo 0.9 ms, undoing 0.1 ms, building the composition 17 ms, an exact
+frame anywhere 17 ms (slowest 107), ProRes 422 in 0.82 s and 0.79 s with
+its stretches rendered, ProRes 4444 in 1.08 s, with all 1,440 frames
+counted in the file; 0.6 GB of memory at the peak. Its footage is small
+and flat, so exports of real footage will be slower. Background renders
+save little here, since few of its clips need them. Late on 2026-12-15
+an exact frame took about 50 ms, not 17, with phase 9's last changes and
+without them alike; Xcode had updated to 27.3 in between, and what slowed
+it isn't known.
+
+**F187 — A nudge rebuilds its whole row.** *Observed:* 118 ms a key
+press on the dense edit (held, a key repeats about every 30 ms) and 34 ms
+with 300 clips on 30 layers. Sampled, three quarters of it is SwiftUI
+bringing its views up to date: a fifth making `ClipBlockView` values for
+every clip of the layer (`LayerClipRow.body`), and about 8% letting go of
+the handlers made for each (`ClipBlockHandlers`), though the blocks
+themselves are compared and skipped. 4% is
+`ViewerCopies.stretches`, run at each edit. The 5 to 15% since phase 1 is
+spread over nearly every step and wasn't traced to one change. 
+*Improved in `7f323f94`,* which makes a clip's handlers only when one is
+used: 113 to 116 ms against 132 to 137 without it, medians of three
+rounds in turn on the dense edit (2026-12-16, Xcode 27.3; every figure
+was higher that night than in the runs above). Still far over a key's
+repeat.
+*Improved again in `c7b0ecbf`.* Over a song, the edit was followed by a
+second one tying the clip to the music where it now sat, and the whole
+editor drawn for each; both are one write now. In turn, three rounds on
+2026-12-16: 72 ms from 104 on the dense edit, 33 from 51 in a project of
+a few clips and a song, 33 as before without music. *Left:* 72, 50 and 33
+ms with 320, 160 and 40 clips on the layer, so a held key keeps up with
+about 40 clips drawn on it, and fewer are with the timeline zoomed in.
+*Ruled out:* the browser (3 ms), the effects on the clips (5), finding
+each clip's joint (the row's whole loop was 7%), and putting what places
+each block inside its comparison (no difference). *Accepted* by the owner
+(2026-12-16). What would help is each block watching its own clip, so a
+row gives `ForEach` only its clips' IDs: a larger change to how rows and
+drags work.
+
+**F188 — A drag's first steps stall.** *Observed:* in a whole run of
+`UIResponsivenessBenchmark` with the dense edit as `AMV_PROJECT`,
+`saved-color-exposure` takes 125 ms at step 7 and 41 to 82 ms at every
+other step to the 17th, then 3.3 ms; the baseline's slowest is 3.8 ms.
+The same steps each time, but not when run alone or with six other
+scenarios before it, so something an earlier scenario leaves counts.
+*Found (2026-12-16):* it is what opening the project does late, not the
+drag. Waiting 3 s after opening, it stalls (131 and 135 ms, 2 runs of 2);
+waiting 10 s, it doesn't (6 and 7 ms, 2 of 2), same build. The time is in
+the steps' `Task.yield()`, where other main-actor work runs, with
+`ClipBlockView` bodies drawn again.
+*Mostly fixed in `6fb76ed8`.* The first render plan redrew all 321 clip
+blocks: a block made its clip's progress cell as it was first drawn, from
+the whole plan, and so watched it. And what the analysis finds redrew the
+whole editor. That step takes at most 39 ms now, from 131 and 135 (three
+whole runs, release). *Left:* when a video's scenes are found, the
+browser's Clips tab lists them in place of its one strip, once a video,
+which takes 69 to 90 ms; with the browser on its Timelines tab nothing
+passes 44. It is SwiftUI making and laying out the new strips. *Accepted* by
+the owner (2026-12-16): one such pause a video, rather than hold the
+list until a drag is let go.
+
+**F191 — A browser test can miss a scene.** It looks every 5 ms for which
+scene plays, from the main actor, so a pause there longer than a scene of
+0.4 s hides it. *Next:* have the skim report each target it takes.
+
+**F125, first climb** (its finding is under "From the third review of the
+ledger"). `LimitsProbe` draws a frame of several layers, each through a
+stack of many-pass looks, at growing sizes, and stops past 10 GB or 20 s.
+It met F186 at 2,048 pixels a side. With that fixed, 2 layers of 4 looks
+take 0.6 s there, 4 of 8 take 1.9 s and 7 GB, and 8 of 16 take 7.4 s and
+19 GB, where it stopped (debug build), far from the 16,384 a side a
+project may have. Nothing refused or drew smaller.
+
+**F125, what the owner chose (2026-12-15), done for a frame's memory in
+`266f1b0b`.** The viewer draws smaller and says so; an export is refused
+with why. `FrameMemory` works out about what a frame takes before any is
+drawn (docs/rendering.md, "Frames too large for memory"). Each look's
+picture also goes once the next is drawn (`8270b6e5`), which took 8
+layers of 16 looks at 2,048 a side from 19 GB to 4.7. *Left:* the
+estimate is fitted to one Mac with 64 GB. Core Image may draw in smaller
+tiles on a Mac with less, and then an export that would have worked there
+could be refused: by the estimate, four layers of Long Shadow at 4K need
+more than 8 GB. To be tried on such a Mac before release. Nor is the time
+a frame takes bounded, or what loading takes: projects, `audio.bin` and
+scripts' headers at their limits together.
+
 ### From a real project (2026-12-02)
 
 Found auditing the owner's project *Brilliant2Gainax Remaster* through
@@ -1753,6 +1869,20 @@ hold.
 | F167 | The Import panel offered SVG files, which failed as unreadable | 7 | import | 4 | reproduced (ImageIO finds no image in an SVG) | fixed | `aadf8a0c` · `SVGReaderTests`, `SVGDrawingTests` | nonblocking |
 | F168 | An adjustment reaching part of the way down adjusted the layers a lower adjustment in its reach held past it | 7 | rendering | 3 | reproduced (`AdjustmentDrawingTests.anAdjustmentReachingPastAnotherStopsAtItsOwnLayer`) | fixed | `37ef1fd9` · fails without (that test) | nonblocking |
 | F169 | An Opacity above a look was applied after it, so looks that don't scale with alpha drew a different picture | 7 | rendering | 3 | reproduced (`CompositingOrderProbe`: 7 shipped looks, up to 0.6) | fixed | `9baed786` · fails without (`CompositingOrderTests`) | nonblocking |
+| F182 | ProRes copies and background renders ran the disk to its last byte, and saves of the project on it failed | 9 | data safety | 1 | reproduced (`CacheSpaceProbe`, on a disk image) | fixed | `99633ae1` · test (`aCopyTheDiskHasNoRoomForWaitsUntilItHas`, `aDiskAlmostFullIsLeftItsReserve`); the probe fails without | blocking |
+| F185 | Clip rims shaded on the CPU, a third of a zoom with 300 clips | 9 | performance | 4 | reproduced (sampled; `UIResponsivenessBenchmark`) | fixed | `8e12f731` · measured, no test | nonblocking |
+| F186 | Repeated looks in a row multiplied their work: 10.8 s a frame at 4K, 20 GB at the peak | 9 | performance | 2 | reproduced (`LimitsProbe`) | fixed | `78b14381` · fails without (`RepeatedLooksTests`) | nonblocking |
+| F183 | A warning that memory is low didn't reach the largest picture caches | 9 | performance | 4 | reported (read) | fixed | `379f90f3` · test (`MemoryWatchTests`) | nonblocking |
+| F184 | Decoded copies of sound were never deleted | 9 | performance | 4 | reported (read) | fixed | `c4828bd3` · test (`SoundCopyStoreTests`) | nonblocking |
+| F189 | Stepping frames zoomed in stalled up to 90 ms as the timeline scrolled, as at phase 1 | 9 | performance | 4 | reproduced (`busy-zoomed-in-step-frame`, every run) | fixed | `74f9e864` · `TimelineRowCullingTests`, `ClipBlockEqualityTests` | nonblocking |
+| F190 | Looks drawn from a picture exactly 16,384 pixels a side, as an 8K frame's is with its margins, took 74 to 140 GB a frame | 9 | performance | 2 | reproduced (`LimitsProbe`, one case a process) | fixed | `8270b6e5` · measured; test of the size kept (`RepeatedLooksTests`) | nonblocking |
+| F192 | The first press after the first zoom or scroll was mapped as before it: a pen point landed 170 and 60 pixels from the click | 9 | correctness | 3 | reproduced (`PenInteractionTests`, every run; also on `main` at `45968b19`) | fixed | `5cfaecdb` · fails without (`whatMapsAtFitHearsOfTheFirstChange`, `aScrollAndAZoomBetweenPointsLeaveBothOnThePicture`) | nonblocking |
+| F193 | Paused, a frame that took over a quarter of a second to draw never showed: the viewer stayed on the one before | 9 | correctness | 2 | reproduced (`PlaybackBenchmark`, 4K with heavy looks; traced) | fixed | `3ce5ab35` · fails without (`PausedPicturePrerollTests`) | nonblocking |
+| F194 | Core Image drew heavy looks in tiles: 1.3 s a 4K frame with three looks, and nothing within 5 s with three such layers | 9 | performance | 2 | reproduced (`PlaybackBenchmark`) | fixed up to 5K (residual: 6K and 8K frames are still drawn in tiles, up to 25 s each) | `9fb65d2b` · measured; `FrameContextTests` for what it falls back on | nonblocking |
+| F195 | A clip 640 pixels wide or less was drawn with parts repeated and others missing over a heavy look in a large frame, in exports too | 9 | correctness | 1 | reproduced (3200 wide and up with Light Rays, 8K with Glow and Surface Blur) | fixed | `060f019c` · fails without (`aSmallSourceIsWholeInAFrameDrawnInTiles`) | blocking |
+| F196 | Opened for the first time, a project of 400 files took 5 to 6 s to show its first frame, behind a backdrop read for every clip waiting for its copy | 9 | performance | 2 | reproduced (`OpeningBenchmark`; sampled) | fixed | `ba7e3bff` · fails without (`onlyTheClipCoveredHasItsBackdropRead`); measured | nonblocking |
+| F197 | The clip the viewer was covered for was copied in its turn, after every one before it in the project | 9 | performance | 3 | reproduced (the order copies were made in, in the editor) | fixed | `0cfa1204` · fails without (`theClipShownIsCopiedFirst`) | nonblocking |
+| F198 | Opening read media files one at a time, and went through the whole project for each file's saved analysis | 9 | performance | 4 | reproduced (`OpeningBenchmark`) | fixed (residual: 0.5 to 0.7 s of the main thread making 320 to 400 clips' views) | `eb1a9e88` · measured; `SeveralAtOnceTests` | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4439,6 +4569,142 @@ waiting, wasn't refused, so this export could replace it while that one
 read it, or before it started. *Fixed:* Export… refuses both, the other
 project named; the exporter still checks as it starts, since the files
 can change while a job waits.
+
+### Phase 9
+
+**F182 — *(fixed in `99633ae1`)* Caches filled the disk and saves
+failed.** *Expected:* what can be made again never takes the room the
+project's own saves need. *Observed:* with half the room a ProRes copy
+needs free on a disk image, the copy ran to the last byte; 1 to 4 saves
+at each later edit were refused ("out of space"); the copy was deleted
+without a word, and the next edit started it again. Background renders
+had a 20 GB cap whatever the disk held, and copies none. *Fixed:* both
+leave 2 GB free (`CacheSpace`); a copy looks as it writes and, stopped,
+waits until it would fit; the editor says the disk is almost full. The
+probe then refuses no save. *Not covered:* sound copies, mattes, and the
+room an export itself takes.
+
+**F185 — *(fixed in `8e12f731`)* Clip rims shaded on the CPU.** A border
+stroked with a gradient is drawn by Core Graphics over the whole block
+at each new width. Cut to the rim by a mask instead, a zoom of 300 clips
+takes 57 ms for 94 (55 with no rim), and looks the same within 9 levels
+of 255.
+
+**F186 — *(fixed in `78b14381`)* Repeated looks in a row.** *Observed:*
+Long Shadow then Light Rays, 10.8 s a frame at 4K once warm; with Glow
+before them, 20 s at 2,048 a side and 20 GB. *Cause, inferred from what
+fixed it and from 1,024 a side being quick:* Core Image draws a large
+frame in tiles, and each tile of each pass worked out again all that
+reached the look. *Fixed* by drawing that picture into memory first:
+0.49 s, 0.28 s and 4.5 GB. Keeping it with `insertingIntermediate`
+changed nothing.
+
+**F183 — *(fixed in `379f90f3`)* Low memory didn't reach the largest
+caches.** The system's warning emptied thumbnails and the like, but not
+`ClipPictureCache`, `ScrubCache` or `StillImages`, up to 1 GB each. All
+hear it through `MemoryWatch` now.
+
+**F184 — *(fixed in `c4828bd3`)* Decoded sound copies were never
+deleted.** About 1 GB an hour of sound, and a new copy whenever a file
+changed. `SoundCopyStore` holds them to 10 GB, least recently used first,
+sparing those used this session or in the last day unless the disk has
+under 2 GB free.
+
+**F189 — *(fixed in `74f9e864`)* Zoomed in, stepping stalled as the
+timeline scrolled.** Every row left out clips off to the sides, but rows
+scrolled out of their area's view up or down still built theirs: of the
+benchmark's 30 layers, most. `LayerClipRow` now builds clips only within
+200 points of the view (all of them with VoiceOver on). A block also drew
+itself twice as it came into view, and one wholly in view was drawn again
+at every scroll; mending those two alone took the worst step only from 87
+to 90 ms to 77 to 81. Three rounds in release on 2026-12-16, with 300
+clips on 30 layers: the longest step 28 to 29 ms, `busy-zoom` 25 ms a step
+from 60, `busy-zoomed-in-zoom` 32 from 100. The linked audio and parameter
+lanes of rows out of view are still built.
+
+**F190 — *(fixed in `8270b6e5`)* A picture of the largest texture.**
+*Observed:* Long Shadow then Light Rays on one layer peaked at 74 GB at
+8192 × 4320 and 140 GB at 8192 a side, yet 12.4 GB at 8190 × 4320 and
+9.8 GB at 8194. With its margins that frame's canvas is 16,384 wide,
+exactly the largest Metal texture. Why Core Image behaves so there isn't
+known. *Fixed* by keeping that picture two pixels smaller at each edge of
+its margins: 12.5 and 15.9 GB. Two pixels larger didn't help. A frame
+16,384 a side without margins isn't trimmed.
+
+**F192 — *(fixed in `5cfaecdb`)* The first press after a zoom was mapped
+as before it.** `ViewerFraming.mapping` read the zoom and place only once
+they had been set for the frame's size, so what mapped at Fit (the pen,
+the handles, the Subject Mask brush) wasn't drawn again for the first
+change, and placed its next press by the old mapping. The canvas read
+both itself to get round that, which no longer draws the inside of its
+`GeometryReader` again (seen on macOS 27.2.1 with Xcode 27.3; which of
+them changed it isn't known). The mapping reads both always now, and the
+workaround is gone. A second event test failing with it,
+`spaceLeavesFocusedButtonsAloneButPlaysFromTheGraph`, was the test's: the
+app gives the focused button its Space, but AppKit no longer asks the
+button's cell to click, which the test counted. Both are in `5cfaecdb`,
+whose message names only the test.
+
+**F193 — *(fixed in `3ce5ab35`)* The preroll let go of the frame it was to play from.**
+A quarter of a second after a seek ended the player was prerolled, which
+has AVFoundation cancel what the compositor is drawing; the frame sought
+was then drawn for the preroll but never handed to the viewer. Under that
+time nothing was wrong, so a slower Mac would have met it with lighter
+looks. The preroll now waits while the compositor draws the paused frame.
+Waiting for its picture instead, tried first, lost frames of its own: a
+frame from before the seek can come after it, and now and then the player
+asks for none until it is prerolled. In the benchmark no frame was lost
+at any size afterwards; before, at 4K, its numbers couldn't be read for
+F195, so how many were isn't known.
+
+**F194 — *(fixed up to 5K in `9fb65d2b`)* Heavy looks drawn in tiles.** Core Image's own
+allowance is small, and each tile works out again all it reads: one 8K
+frame of Light Rays took 15,124 passes. Allowed more
+(`kCIContextMemoryLimit`, see "Drawing a frame whole" in `rendering.md`),
+a 4K frame of Glow, Light Rays and Surface Blur went from 1,257 ms to
+157, three layers of them from no picture in 5 s to 367 ms a frame, and
+the first picture after play from 3.7 s to 0.03. 1080p frames, the dense
+edit and `RenderThroughputBenchmark` didn't change. *Found on the way:*
+8K frames were ten times faster and more too, but a blur of one 8,192
+wide ended the process in Metal, so frames past about 5K aren't drawn so.
+*Next, if 6K and 8K matter:* narrower margins for large frames, or the
+blurs drawn at half size there.
+
+**F195 — *(fixed in `060f019c`)* Small clips in pieces.** Core Image's doing, where it
+draws in tiles, whatever the source's format or sampling; sources 640
+wide or less were, 720 and wider never. Found because the benchmark's
+numbered clip couldn't be read. Drawn first at its final size, it is
+whole.
+
+**F196 — *(fixed in `ba7e3bff`)* Every waiting clip's backdrop at once.** The
+viewer's processing notice sits over its clip's first frame, blurred.
+One was read and blurred for every clip waiting, as soon as the project
+opened, each a task holding a thread on the GPU: with 400 clips they held
+every thread Swift's tasks share, and the first build, 25 ms of work,
+waited seconds behind them. They also took about 370 MB (worked out from
+their size). Only the one covered is read now. With F198, first openings
+went from 5.7 s to 1.5 with 400 files, 1.3 to 0.55 with 100 and 1.5 to 1.0
+for the dense edit; later ones from 4.4 to 1.0 with 400.
+
+**F197 — *(fixed in `0cfa1204`)* The clip on screen copied last.** The notice
+covers a clip until its ProRes copy is made, and copies were made in the
+project's order, so one opened late in a long edit stayed covered until
+all before it were. The notice now says which clip it covers, and that
+one is made next: in the editor, jumping from the first of 100 clips to
+the 91st, the copies came in the order 1, 91, 2.
+
+**F198 — *(fixed in `eb1a9e88`)* Files one by one.** Loading a package, then
+the first build, each opened the media one file after another, and a file
+that doesn't name its colors had a frame decoded for them, one at a time
+too: 100 of those took 2.5 s to open, now 1.0. Four are read at once.
+`AssetAnalysis` looked over the whole project as each file's saved
+results came back, 0.4 s in all with 400; now once for those that come
+within 50 ms. *Left:* the editor's first pass with 320 to 400 clips holds
+the main thread 0.5 to 0.7 s, SwiftUI making each block's views, with
+nothing of the app's own standing out: what is left of F187. A
+file lookup that looked like half of it in a debug build didn't show in
+release. *Not measured:* files not in the disk's cache, or on a slow or
+sleeping disk.
 
 ### Fixed early in the review: detail
 

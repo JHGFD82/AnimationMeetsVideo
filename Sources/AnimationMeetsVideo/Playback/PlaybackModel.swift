@@ -59,6 +59,10 @@ final class PlaybackModel {
     let drawingOptions = DrawingOptions(liveValues: LiveValues())
     /// The size it is drawing at now, which Auto changes while playing.
     private(set) var level: PreviewLevel = .full
+    /// The largest scale the timeline's frames fit in memory at
+    /// (`FrameMemory`), which the viewer draws no larger than; 1 but for
+    /// extreme projects.
+    private(set) var memoryScale = 1.0
     /// Hears from the compositor how long each frame took.
     let meter = RenderMeter()
     /// The layers' volumes, which the player's audio taps read as they
@@ -85,7 +89,7 @@ final class PlaybackModel {
     var liveValues: LiveValues { drawingOptions.liveValues }
     /// What the paused frame was drawn from, for drawing it again with new
     /// values, or at full size while Auto plays smaller.
-    @ObservationIgnored private let capture = SourceCapture()
+    @ObservationIgnored let capture = SourceCapture()
     @ObservationIgnored private let redrawer = FrameRedrawer()
     /// Bumped whenever a frame being drawn again stops being wanted (a
     /// seek, play, a new item), so it isn't shown when it is done.
@@ -205,7 +209,7 @@ final class PlaybackModel {
     private func watchStatus(of item: AVPlayerItem?) {
         itemStatusObservation = item?.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             guard item.status == .readyToPlay else { return }
-            Task { @MainActor in self?.prerollIfPaused() }
+            Task { @MainActor in self?.prerollIfPaused(new: true) }
         }
     }
 
@@ -213,10 +217,29 @@ final class PlaybackModel {
     /// play shows frames at once. Done after every pause and new item, and
     /// once the playhead rests after a seek (`prerollRest`); any seek or
     /// play cancels it.
-    private func prerollIfPaused() {
+    ///
+    /// Not while the paused frame is being drawn: a preroll has the player
+    /// let go of it, and it is never handed over, so a frame that took
+    /// longer to draw than the playhead rests for, as a heavy look's at 4K
+    /// does, never showed (F193). Once it is done, then. A frame the
+    /// player hasn't asked for isn't waited for: now and then it doesn't
+    /// after a seek, until it is prerolled. Nor is a `new` item's first,
+    /// which the player may hold back until it is prerolled (`swap`).
+    private func prerollIfPaused(new: Bool = false) {
+        heldPreroll?.cancel()
+        heldPreroll = nil
         guard !isPlaying, !isSeeking, player.rate == 0,
               player.status == .readyToPlay, player.currentItem?.status == .readyToPlay
         else { return }
+        if !new, capture.isUnderWay {
+            let next = paceClock.deadline(after: .milliseconds(20))
+            heldPreroll = Task { [weak self, paceClock] in
+                try? await paceClock.sleep(next)
+                guard !Task.isCancelled else { return }
+                self?.prerollIfPaused()
+            }
+            return
+        }
         prerolls += 1
         player.cancelPendingPrerolls()
         player.preroll(atRate: 1)
@@ -225,6 +248,9 @@ final class PlaybackModel {
             fillScrubCache(composition: composition)
         }
     }
+
+    /// A preroll waiting for the paused frame to be drawn.
+    @ObservationIgnored private var heldPreroll: Task<Void, Never>?
 
     /// Reads the frames around the paused playhead into the scrub cache,
     /// at its smaller size, from the item's own drawing.
@@ -248,6 +274,7 @@ final class PlaybackModel {
               composed.unrenderedVideoComposition != nil
         else { return false }
         playedUsesRenders = false
+        if memoryScale != composed.largestUnrenderedScale { memoryScale = composed.largestUnrenderedScale }
         item.videoComposition = composed.videoComposition(scaledBy: level.scale, withoutRenders: true)
         // Paused, the player draws its frame again from the clips.
         if !isPlaying { display.wake() }
@@ -261,6 +288,7 @@ final class PlaybackModel {
     func prepare(_ item: AVPlayerItem, with composed: ComposedTimeline, key: StructureKey, frameRate: Double) {
         let composed = composed.capturing(into: capture)
         self.composed = composed
+        if memoryScale != composed.largestScale { memoryScale = composed.largestScale }
         item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: composed.viewerPixelFormat,
             kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: any Sendable],
@@ -315,7 +343,11 @@ final class PlaybackModel {
         let values = liveValues.clips
         guard FrameRedrawer.canDraw(recorded, values: values) else { return false }
         redrawToken += 1
-        return redrawer.redraw(.init(recorded: recorded, values: values, size: recorded.instruction.renderSize, token: redrawToken))
+        let size = recorded.instruction.renderSize
+        return redrawer.redraw(.init(
+            recorded: recorded, values: values,
+            size: memoryScale < 1 ? ComposedTimeline.reducedSize(size, scale: memoryScale) : size, token: redrawToken
+        ))
     }
 
     /// Has the paused player draw its frame again, through its compositor,
@@ -486,6 +518,7 @@ final class PlaybackModel {
         if player.rate != 0 { player.pause() }
         player.replaceCurrentItem(with: nil)
         composed = nil
+        if memoryScale != 1 { memoryScale = 1 }
         playedKey = nil
         playedUsesRenders = false
     }
@@ -765,6 +798,8 @@ final class PlaybackModel {
             showsKept = true
             restingPreroll?.cancel()
             restingPreroll = nil
+            heldPreroll?.cancel()
+            heldPreroll = nil
             dropRedraw()
             display.show(kept)
             return
@@ -781,6 +816,8 @@ final class PlaybackModel {
         pendingTolerance = tolerance
         restingPreroll?.cancel()
         restingPreroll = nil
+        heldPreroll?.cancel()
+        heldPreroll = nil
         player.cancelPendingPrerolls()
         dropRedraw()
         capture.arm(at: time)

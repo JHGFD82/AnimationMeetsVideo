@@ -304,7 +304,10 @@ their rubber bands are kept in `TimelineViewportModel`, which only
 `TimelineTrackSurface` and the views it hands the viewport to read, so the
 header and the rest of `TimelineView` aren't built again for each step.
 Each layer's row builds only the clips in view or nearly, and those being
-moved, so a long timeline zoomed in costs what is on screen. What the rows
+moved, so a long timeline zoomed in costs what is on screen, as does a
+tall stack of layers: a row scrolled out of its area's view up or down
+keeps its place and builds no clips (`LayerClipRow.isNear`). A clip the
+view doesn't cut isn't drawn again as the timeline scrolls. What the rows
 compare and what edges snap to are worked out once per edit
 (`TimelineDerivedCache`), not on every redraw.
 

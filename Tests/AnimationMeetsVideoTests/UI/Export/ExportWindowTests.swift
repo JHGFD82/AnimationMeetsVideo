@@ -73,6 +73,23 @@ import Testing
         #expect(h.export.outcomes.count == 2)
     }
 
+    /// Frames too large for the Mac's memory end an export before its
+    /// copies and its exporter (F125), and the next goes on.
+    @Test func anExportWithFramesTooLargeFailsAndTheNextStarts() async throws {
+        let h = ExportQueueHarness()
+        let large = exportJob(to: "Large.mov", project: projectToExport(side: 16_384, looks: ["longShadow", "lightRays"]))
+        let next = exportJob(to: "Next.mov")
+        FrameMemory.$memory.withValue(8 * 1_073_741_824) {
+            h.add(large)
+            h.add(next)
+        }
+        try await h.settle { h.exports.hasStarted(next.id) }
+        #expect(h.exports.started.map(\.id) == [next.id])
+        #expect(h.export.outcomes.map(\.outcome) == [.failed(ErrorAdvice.sentence(for: CompositionError.framesTooLarge))])
+        h.exports.finish(next.id)
+        try await h.settle { !h.export.isRunning }
+    }
+
     @Test func cancellingStopsTheExportAndEmptiesTheQueue() async throws {
         let h = ExportQueueHarness()
         let a = exportJob(to: "A.mov")

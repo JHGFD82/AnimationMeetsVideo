@@ -21,6 +21,11 @@ struct ComposedTimeline: @unchecked Sendable {
     /// (`ViewerPipeline`): footage none of them holds is drawn from its
     /// original.
     var viewerCopies: ViewerCopyIndex?
+    /// The largest scale its frames fit in memory at, for the viewer to
+    /// draw no larger (`FrameMemory`): 1 but for extreme projects. The
+    /// second is `unrenderedVideoComposition`'s.
+    var largestScale = 1.0
+    var largestUnrenderedScale = 1.0
 
     /// A mix that plays each audio track at its layers' volumes, read from
     /// `curves` as it plays, and measures the result into `meter`: through
@@ -61,6 +66,7 @@ struct ComposedTimeline: @unchecked Sendable {
         var result = self
         result.videoComposition = unrenderedVideoComposition
         result.unrenderedVideoComposition = nil
+        result.largestScale = largestUnrenderedScale
         result.cachedKeys = []
         return result
     }
@@ -77,10 +83,12 @@ struct ComposedTimeline: @unchecked Sendable {
     /// The video composition drawn at `scale` of the timeline's frame size,
     /// for the viewer. Only one built for preview can be drawn smaller: its
     /// instructions keep the frame size and scale into whatever size the
-    /// player asks for.
+    /// player asks for. Never larger than its frames fit in memory at.
     func videoComposition(scaledBy scale: Double, withoutRenders: Bool = false) -> AVVideoComposition? {
         guard hasPictures else { return nil }
-        let videoComposition = withoutRenders ? unrenderedVideoComposition ?? videoComposition : videoComposition
+        let drawsClips = withoutRenders && unrenderedVideoComposition != nil
+        let scale = min(scale, drawsClips ? largestUnrenderedScale : largestScale)
+        let videoComposition = drawsClips ? unrenderedVideoComposition : videoComposition
         guard let videoComposition, scale != 1 else { return videoComposition }
         return videoComposition.changing { configuration in
             configuration.renderSize = Self.reducedSize(configuration.renderSize, scale: scale)

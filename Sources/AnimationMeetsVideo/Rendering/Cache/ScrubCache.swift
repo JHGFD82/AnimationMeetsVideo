@@ -41,6 +41,16 @@ final class ScrubCache {
     /// How many frames it holds, for tests.
     var count: Int { frames.count }
 
+    init() {
+        // Read again the next time the player rests.
+        MemoryWatch.shared.add(self) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.reset(frameRate: self.frameRate)
+            }
+        }
+    }
+
     /// Lets go of every frame: the timeline it read is gone or changed.
     func reset(frameRate: Double) {
         cancel()

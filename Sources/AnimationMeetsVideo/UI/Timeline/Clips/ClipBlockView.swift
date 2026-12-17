@@ -18,13 +18,13 @@ struct ClipBlockView: View {
     /// Read as the block acts, not as it is drawn: see `ClipBlockHandlers`.
     private let live: LiveClipHandlers
     /// Which optional actions there were when this value was made, which
-    /// `==` compares; `live` already holds the newest handlers by then.
+    /// `==` compares; `live` already has the newest handlers by then.
     private let offered: ClipBlockHandlers.Offered
 
     init(model: ClipBlockModel, handlers: LiveClipHandlers) {
         self.model = model
         live = handlers
-        offered = handlers.current.offered
+        offered = handlers.offered
     }
 
     var handlers: ClipBlockHandlers { live.current }
@@ -63,7 +63,6 @@ struct ClipBlockView: View {
     /// How far the block is drawn from its place while it arrives from where
     /// the same clip was let go on another layer.
     @State private var arrival: CGSize = .zero
-    @State private var arrivalChecked = false
     @State private var isDropTarget = false
     /// Where the blade would cut, in the row's coordinates, while hovering.
     @State private var bladeX: CGFloat?
@@ -313,14 +312,19 @@ struct ClipBlockView: View {
             // The outline, and the bevel inside it: lit along the top,
             // shaded along the bottom, so a clip reads as a block sitting
             // in the track rather than as a coloured rectangle painted on
-            // it. One overlay for both, so one layer.
+            // it.
             .overlay {
                 ZStack {
                     shape.strokeBorder(
                         isDropTarget ? Design.accent : model.isSelected ? Design.textOnColor.opacity(0.95) : tone.opacity(0.85),
                         lineWidth: isDropTarget ? 2 : model.isSelected ? 1.5 : 1
                     )
-                    shape.strokeBorder(Design.bevelEdgeStrong, lineWidth: 1)
+                    // The gradient cut to the rim, not the rim stroked with
+                    // the gradient: that is shaded on the CPU over the whole
+                    // block, again at each new width, which was a third of
+                    // the time a zoom took with 300 clips (F185 in
+                    // docs/code-review-notes.md).
+                    Design.bevelEdgeStrong.mask { shape.strokeBorder(.white, lineWidth: 1) }
                 }
             }
             // Only a selected or picked-up clip casts a shadow, drawn from
@@ -452,16 +456,17 @@ struct ClipBlockView: View {
         // from another layer let go of it, and while it is picked up, to
         // leave from; not as the timeline scrolls, which moves every
         // block's frame on every step. `frameBox` is a box, so recording
-        // it redraws nothing.
-        .onGeometryChange(for: CGRect.self, of: { [wantsFrame = isLifted || !arrivalChecked] proxy in
-            wantsFrame ? proxy.frame(in: .global) : .null
+        // it, and that the block has arrived, redraws nothing: as a state,
+        // the latter drew every block twice as it came into view (F189).
+        .onGeometryChange(for: CGRect.self, of: { [isLifted, arrived = frameBox.arrived] proxy in
+            isLifted || !arrived.isSet ? proxy.frame(in: .global) : .null
         }) { frame in
             guard frame != .null else { return }
             frameBox.frame = frame
             // A clip moved here from another layer arrives from where it
             // was let go, as the block that was dragged is gone by now.
-            guard !arrivalChecked else { return }
-            arrivalChecked = true
+            guard !frameBox.arrived.isSet else { return }
+            frameBox.arrived.set()
             if let from = ClipFlights.shared.arrive(model.clip.id) {
                 let start = model.clip.startOffset.seconds * model.pixelsPerSecond
                 arrival = CGSize(width: from.x - (frame.minX + start), height: from.y - frame.minY)

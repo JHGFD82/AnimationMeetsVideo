@@ -60,6 +60,30 @@ struct ClipBlockEqualityTests {
         #expect(called == ["new"])
     }
 
+    /// Drawing a row of hundreds of clips makes no handlers; a block's
+    /// first action makes its own, once, until the row is drawn again.
+    @Test func handlersAreMadeOnceWhenFirstUsed() {
+        let store = LiveClipHandlerStore()
+        let model = model()
+        var made: [String] = []
+        let offered = ClipBlockHandlers.inert().offered
+        func draw(_ name: String) -> ClipBlockView {
+            ClipBlockView(model: model, handlers: store.box(for: model.clip.id, offering: offered) {
+                made.append(name)
+                return .inert()
+            })
+        }
+        let first = draw("first")
+        #expect(first == draw("second"))
+        #expect(made.isEmpty)
+        first.handlers.onSelect()
+        first.handlers.onDragging(true)
+        #expect(made == ["second"])
+        _ = draw("third")
+        first.handlers.onSelect()
+        #expect(made == ["second", "third"])
+    }
+
     @Test func boxesOfClipsGoneFromTheRowAreLetGo() {
         let store = LiveClipHandlerStore()
         let gone = UUID(), kept = UUID()
@@ -68,5 +92,29 @@ struct ClipBlockEqualityTests {
         store.keep(only: [kept])
         #expect(store.box(for: kept, holding: ClipBlockHandlers.inert()) === keptBox)
         #expect(store.box(for: gone, holding: ClipBlockHandlers.inert()) !== goneBox)
+    }
+
+    private func cut(_ start: Double, _ end: Double, by visibleX: ClosedRange<CGFloat>) -> ClosedRange<CGFloat> {
+        let clip = TimelineClip(source: .media(UUID()), startOffset: seconds(start), trimStart: .zero, trimEnd: seconds(end - start))
+        return LayerClipRow.cut(of: clip, pixelsPerSecond: 100, by: visibleX)
+    }
+
+    /// Scrolling doesn't change what a clip wholly in view is drawn from
+    /// (F189), nor one just outside it.
+    @Test func aClipTheViewDoesNotCutIsToldTheSameAsItScrolls() {
+        let whole: ClosedRange<CGFloat> = -.infinity ... .infinity
+        #expect(cut(2, 4, by: 0...800) == whole)
+        #expect(cut(2, 4, by: 150...950) == whole)
+        #expect(cut(2, 4, by: 200...400) == whole)
+        #expect(cut(2, 4, by: 450...1250) == whole)
+    }
+
+    /// The side the view cuts is told where, and a clip far out of view,
+    /// whose block may be dragged far from it, both ends.
+    @Test func aClipTheViewCutsIsToldWhere() {
+        #expect(cut(2, 4, by: 300...1100) == 300 ... .infinity)
+        #expect(cut(2, 4, by: 0...300) == -.infinity...300)
+        #expect(cut(2, 40, by: 300...1100) == 300...1100)
+        #expect(cut(2, 4, by: 900...1700) == 900...1700)
     }
 }

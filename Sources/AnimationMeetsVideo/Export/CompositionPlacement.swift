@@ -81,6 +81,15 @@ actor MediaTrackCache {
         entries[url] = nil
     }
 
+    /// Reads the files not known yet, several at once, for `info` to have
+    /// them: a build asks for them one by one. One that can't be read is
+    /// left for the build to find.
+    func prepare(_ urls: Set<URL>) async {
+        let unknown = urls.filter { entries[$0] == nil }
+        guard unknown.count > 1 else { return }
+        _ = await severalAtOnce(Array(unknown)) { url in _ = try? await self.info(for: url) }
+    }
+
     func info(for url: URL) async throws -> MediaTrackInfo {
         if let cached = entries[url] { return cached }
 
@@ -180,7 +189,10 @@ actor MediaTrackCache {
         }
     }
 
-    private static let decodeQueue = DispatchQueue(label: "MediaTrackCache.decodedColors", qos: .userInitiated)
+    /// Concurrent: `prepare` has a few files read at once, builds one.
+    private static let decodeQueue = DispatchQueue(
+        label: "MediaTrackCache.decodedColors", qos: .userInitiated, attributes: .concurrent
+    )
 
     private struct Held<Value>: @unchecked Sendable {
         let value: Value
@@ -227,6 +239,27 @@ actor MediaTrackCache {
         default:
             return false
         }
+    }
+}
+
+extension EditingProject {
+    /// The files whose tracks a build of `timelineID` reads: those its
+    /// clips and the timelines nested in it play.
+    func filesPlayed(in timelineID: UUID) -> Set<URL> {
+        let media = Dictionary(clips.map { ($0.id, $0) }) { first, _ in first }
+        var files: Set<URL> = [], visited: Set<UUID> = [], waiting = [timelineID]
+        while let id = waiting.popLast() {
+            guard visited.insert(id).inserted, let timeline = timeline(id: id) else { continue }
+            for clip in timeline.layers.flatMap(\.clips) {
+                switch clip.source {
+                case .media(let id):
+                    if let media = media[id], media.kind != .image, let url = media.url { files.insert(url) }
+                case .timeline(let id): waiting.append(id)
+                case .adjustment, .graphic: break
+                }
+            }
+        }
+        return files
     }
 }
 

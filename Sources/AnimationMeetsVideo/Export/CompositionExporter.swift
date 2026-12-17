@@ -34,6 +34,8 @@ enum CompositionError: LocalizedError {
     /// Text is set in a font this Mac doesn't have; carries its name.
     case missingFont(String)
     case incompatiblePreset
+    /// A frame would take more memory than the Mac has (`FrameMemory`).
+    case framesTooLarge
     case noExportSession
     case exportFailed(String)
 
@@ -44,6 +46,7 @@ enum CompositionError: LocalizedError {
         case .missingMedia(let name): "\u{201C}\(name)\u{201D} is missing, so the timeline can't be exported. Put the file back, or replace it from the Clips list in the browser."
         case .missingFont(let name): "The font \u{201C}\(name)\u{201D} isn't installed, so text set in it can't be exported as it was designed. Install the font, or pick another in the inspector."
         case .incompatiblePreset: "The selected ProRes preset can't export this timeline."
+        case .framesTooLarge: "Some frames need more memory than this Mac has: the timeline\u{2019}s frame size is too large for the effects on it. Use a smaller frame size, or fewer layers or effects at once, such as Long Shadow, Light Rays and Glow."
         case .noExportSession: "Could not create an export session."
         case .exportFailed(let reason): reason
         }
@@ -107,6 +110,8 @@ enum CompositionExporter {
         try Task.checkCancellation()
         // Matte wipes' maps are read before drawing starts.
         let mattes = await MatteMaps.shared.load(for: project)
+        try Task.checkCancellation()
+        await MediaTrackCache.shared.prepare(project.filesPlayed(in: timelineID))
         try Task.checkCancellation()
         let window = CMTimeRange(start: .zero, duration: length)
         var hosts: [TrackHost] = []
@@ -408,7 +413,9 @@ enum CompositionExporter {
         return ComposedTimeline(
             composition: composition, videoComposition: videoComposition,
             segments: plan.map(\.segment), cachedKeys: cachedKeys, audioTracks: audioTracks,
-            unrenderedVideoComposition: unrendered
+            unrenderedVideoComposition: unrendered,
+            largestScale: forPreview ? videoComposition.map { FrameMemory.scale(fitting: $0) } ?? 1 : 1,
+            largestUnrenderedScale: forPreview ? unrendered.map { FrameMemory.scale(fitting: $0) } ?? 1 : 1
         )
     }
 
@@ -546,6 +553,7 @@ enum CompositionExporter {
             for: project, timelineID: timelineID, cache: preset.reusesRenders ? cache : nil, viewerCopies: viewerCopies,
             keepsTransparency: keepsTransparency(preset: preset, asked: transparency)
         )
+        try FrameMemory.check(composed)
         let curves = MixCurves(MixCurves.of(project))
         let mastered = try await LoudnessMastering.master(
             composed, curves: curves, to: loudness, in: FileManager.default.temporaryDirectory,

@@ -561,6 +561,7 @@ extension TimelineView {
                         height: block.clipRowHeight,
                         showsChannels: layer.kind != .video && block.showsChannels,
                         visibleX: visibleX,
+                        startsNearView: block.top <= areaHeight + LayerClipRow.cullMargin,
                         expandedJoint: block.expandedJoint,
                         onSelectClip: { clip in host.dispatch(TimelineAction.selectClip(layer: layer.id, clip: clip)) },
                         resolveMove: { clip, pointer, start in resolveMove(clip, from: layer.id, pointer: pointer, to: start) },

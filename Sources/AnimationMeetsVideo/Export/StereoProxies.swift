@@ -25,12 +25,15 @@ enum StereoProxies {
         let url = info.asset.url
         guard let name = cacheName(for: url) else { return nil }
         let destination = folder.appending(path: name)
+        // Before looking for it, so it isn't deleted once found.
+        SoundCopyStore.shared.markUsed(name)
         if !FileManager.default.fileExists(atPath: destination.path) {
             let source = HandedOver(value: (info.asset, track, info.audioRange))
             try await SampleReading.run { isCancelled in
                 let (asset, track, range) = source.value
                 try write(asset: asset, track: track, range: range, to: destination, isCancelled: isCancelled)
             }
+            SoundCopyStore.shared.evict()
         }
         return try await MediaTrackCache.shared.info(for: destination)
     }

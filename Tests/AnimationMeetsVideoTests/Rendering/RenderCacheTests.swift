@@ -422,6 +422,56 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         #expect(scheduler.cache?.file(for: key) != nil)
     }
 
+    /// A clip's block asks for its cell as it is drawn. It hears nothing of
+    /// the plan by that, or the first one after a project opens redraws
+    /// every block (F188); the cell itself is told, whenever it is made.
+    @Test func askingForAClipsProgressDoesNotWatchThePlan() async throws {
+        let sandbox = try await RenderSandbox()
+        defer { sandbox.cleanUp() }
+        let (project, top, bottom) = try sandbox.stackedProject()
+        let t = project.rootTimelineID
+        let scheduler = RenderScheduler()
+        scheduler.setPlaying(true)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
+
+        let heard = HeardChange()
+        let early = withObservationTracking { scheduler.progressCell(forClip: top.clipID) } onChange: { heard.value = true }
+        scheduler.update(project: project, timelineID: t, segments: composed.segments)
+        #expect(!heard.value)
+        #expect(early.value == 0)
+        let late = scheduler.progressCell(forClip: bottom.clipID)
+        #expect(late.value == scheduler.progress(forClip: bottom.clipID))
+        #expect(late.value == 0)
+    }
+
+    private final class HeardChange: @unchecked Sendable { var value = false }
+
+    /// With no more free than its reserve, nothing is rendered and the
+    /// stretch shows as failed; the next build after there is room again
+    /// renders it (F182).
+    @Test func aDiskAlmostFullIsLeftItsReserve() async throws {
+        let sandbox = try await RenderSandbox()
+        defer { sandbox.cleanUp() }
+        let (project, _, _) = try sandbox.stackedProject()
+        let t = project.rootTimelineID
+        let scheduler = RenderScheduler()
+        scheduler.idleSeconds = 0.05
+        scheduler.freeSpace = { _ in CacheSpace.reserve }
+        scheduler.packageURL = sandbox.packageURL
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
+        scheduler.update(project: project, timelineID: t, segments: composed.segments)
+        try await waitUntil("the shortage to be noticed") { scheduler.isShortOfSpace }
+        let first = composed.segments.first { $0.needsRender }
+        let segment = try #require(first)
+        #expect(scheduler.state(of: segment) == .failed)
+        #expect(scheduler.finishedCount == 0)
+
+        scheduler.freeSpace = { _ in CacheSpace.reserve * 2 }
+        scheduler.update(project: project, timelineID: t, segments: composed.segments)
+        try await waitUntil("a render to finish", every: .milliseconds(25)) { scheduler.finishedCount != 0 }
+        #expect(!scheduler.isShortOfSpace)
+    }
+
     @Test func doesNotRenderWhileADragHoldsTheMouseHoweverLongItRests() async throws {
         let sandbox = try await RenderSandbox()
         defer { sandbox.cleanUp() }
