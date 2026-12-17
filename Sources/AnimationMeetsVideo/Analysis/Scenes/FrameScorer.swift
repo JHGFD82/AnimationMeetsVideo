@@ -2,6 +2,7 @@ import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
+import VideoToolbox
 
 /// Decodes a video at very low resolution and measures how much the picture
 /// changes from each frame to the next. The result is what scene detection
@@ -27,10 +28,13 @@ enum FrameScorer {
 
     /// Scores every frame of the first video track. `progress` receives 0...1
     /// and may be called from a background thread. Cancelling the calling task
-    /// stops reading and throws `CancellationError`.
-    static func score(url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> ChangeScoreTrack {
+    /// stops reading and throws `CancellationError`. `readerShrinks` has the
+    /// reader shrink the frames of every video, for tests to compare with.
+    static func score(
+        url: URL, readerShrinks: Bool = false, progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws -> ChangeScoreTrack {
         let work = Task.detached(priority: .utility) {
-            try await scoreFrames(url: url, progress: progress)
+            try await scoreFrames(url: url, readerShrinks: readerShrinks, progress: progress)
         }
         return try await withTaskCancellationHandler {
             try await work.value
@@ -39,7 +43,9 @@ enum FrameScorer {
         }
     }
 
-    private static func scoreFrames(url: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> ChangeScoreTrack {
+    private static func scoreFrames(
+        url: URL, readerShrinks: Bool, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> ChangeScoreTrack {
         let asset = MediaFile.asset(at: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw ScoringError.noVideoTrack
@@ -50,13 +56,18 @@ enum FrameScorer {
         // stretch with a black sample of its own; it is not a frame of the
         // file, and the edit list, not how the sample looks, says so.
         let empty = EmptySegments(ranges: try await track.load(.segments).filter(\.isEmpty).map(\.timeMapping.target))
+        let wholeFormat = readerShrinks ? nil : try await track.load(.formatDescriptions).first.flatMap(wholeFrameFormat)
 
         let handedOver = HandedOver(value: track)
         return try await SampleReading.run { isCancelled in
             let track = handedOver.value
             let reader = try AVAssetReader(asset: asset)
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            let shrinkers = wholeFormat == nil ? [] : (0..<framesAtOnce).compactMap { _ in FrameShrinker() }
+            let shrinksHere = shrinkers.count == framesAtOnce
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: shrinksHere ? [
+                kCVPixelBufferPixelFormatTypeKey as String: wholeFormat ?? sampleFormat,
+            ] : [
+                kCVPixelBufferPixelFormatTypeKey as String: sampleFormat,
                 kCVPixelBufferWidthKey as String: sampleWidth,
                 kCVPixelBufferHeightKey as String: sampleHeight,
             ])
@@ -78,15 +89,8 @@ enum FrameScorer {
             var lastReported = -1.0
             var lastPresentation: CMTime?
 
-            while let sample = output.copyNextSampleBuffer() {
-                if isCancelled() {
-                    reader.cancelReading()
-                    throw CancellationError()
-                }
-                guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
-                let presentation = CMSampleBufferGetPresentationTimeStamp(sample)
-                // Not footage: neither a frame nor a baseline.
-                if empty.contains(presentation) { continue }
+            /// Scores the next frame, given in the order they are read.
+            func take(_ luma: [UInt8], at presentation: CMTime) {
                 let time = CMTimeConvertScale(
                     presentation,
                     timescale: timescale,
@@ -94,8 +98,8 @@ enum FrameScorer {
                 )
                 // A track keeps only frames inside the asset whose times
                 // increase: a repeated or backwards time can't be placed.
-                if time.value < 0 || (times.last.map { time.value <= $0 } ?? false) { continue }
-                copyLuma(from: pixels, into: &current)
+                if time.value < 0 || (times.last.map { time.value <= $0 } ?? false) { return }
+                current = luma
 
                 // The first real frame after an empty stretch, at the start
                 // or in the middle, begins again: no change is scored
@@ -123,6 +127,39 @@ enum FrameScorer {
                 }
             }
 
+            var waiting: [(pixels: CVPixelBuffer, presentation: CMTime)] = []
+            /// Shrinks the whole frames waiting, all at once, and scores them.
+            func takeWaiting() throws {
+                guard !waiting.isEmpty else { return }
+                for (index, frame) in waiting.enumerated() { shrinkers[index].source = frame.pixels }
+                DispatchQueue.concurrentPerform(iterations: waiting.count) { shrinkers[$0].shrink() }
+                for (index, frame) in waiting.enumerated() {
+                    guard shrinkers[index].status == noErr else {
+                        throw ScoringError.readerFailed("a frame couldn't be scaled (error \(shrinkers[index].status))")
+                    }
+                    take(shrinkers[index].luma, at: frame.presentation)
+                }
+                waiting.removeAll(keepingCapacity: true)
+            }
+
+            while let sample = output.copyNextSampleBuffer() {
+                if isCancelled() {
+                    reader.cancelReading()
+                    throw CancellationError()
+                }
+                guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
+                let presentation = CMSampleBufferGetPresentationTimeStamp(sample)
+                // Not footage: neither a frame nor a baseline.
+                if empty.contains(presentation) { continue }
+                if shrinksHere {
+                    waiting.append((pixels, presentation))
+                    if waiting.count == framesAtOnce { try takeWaiting() }
+                } else {
+                    take(luma(of: pixels), at: presentation)
+                }
+            }
+            try takeWaiting()
+
             if reader.status == .failed {
                 throw ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
             }
@@ -134,8 +171,34 @@ enum FrameScorer {
         }
     }
 
-    /// Copies the luma plane without row padding.
-    private static func copyLuma(from buffer: CVPixelBuffer, into pixels: inout [UInt8]) {
+    /// The pixel format of the small pictures compared.
+    static let sampleFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    /// How many whole frames are shrunk at once. More gained nothing.
+    private static let framesAtOnce = 8
+
+    /// The format to take a video's frames in at their full size, to be
+    /// shrunk by `FrameShrinker`s, or nil to have the reader shrink them.
+    ///
+    /// The reader shrinks one frame at a time, and waits for each: it read
+    /// an episode at a sixth of the speed it decodes at
+    /// (docs/code-review-notes.md, F199). The format must be the one the
+    /// video decodes to, as another is converted on the way, which is slow
+    /// and rounds the picture differently. ProRes and the like have none of
+    /// these formats, and gain nothing.
+    static func wholeFrameFormat(of description: CMFormatDescription) -> OSType? {
+        switch CMFormatDescriptionGetMediaSubType(description) {
+        case kCMVideoCodecType_H264:
+            return kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        case kCMVideoCodecType_HEVC, kCMVideoCodecType_HEVCWithAlpha, kCMVideoCodecType_VP9, kCMVideoCodecType_AV1:
+            let bits = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? Int
+            return (bits ?? 8) > 8 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        default:
+            return nil
+        }
+    }
+
+    /// The luma plane without row padding.
+    fileprivate static func luma(of buffer: CVPixelBuffer) -> [UInt8] {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
 
@@ -143,16 +206,14 @@ enum FrameScorer {
         let height = CVPixelBufferGetHeightOfPlane(buffer, 0)
         let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
         guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else {
-            pixels = [UInt8](repeating: 0, count: width * height)
-            return
+            return [UInt8](repeating: 0, count: width * height)
         }
-        pixels = [UInt8](repeating: 0, count: width * height)
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(width * height)
         for row in 0..<height {
-            let source = base.advanced(by: row * stride).assumingMemoryBound(to: UInt8.self)
-            for column in 0..<width {
-                pixels[row * width + column] = source[column]
-            }
+            pixels.append(contentsOf: UnsafeRawBufferPointer(start: base + row * stride, count: width))
         }
+        return pixels
     }
 
     static func meanAbsoluteDifference(_ a: [UInt8], _ b: [UInt8]) -> UInt8 {
@@ -162,6 +223,40 @@ enum FrameScorer {
             total += abs(Int(a[i]) - Int(b[i]))
         }
         return UInt8(min((Double(total) / Double(a.count)).rounded(), 255))
+    }
+}
+
+/// Shrinks whole frames to the size `FrameScorer` compares, as the asset
+/// reader does: by the same transfer, to the same bytes. Each is used by one
+/// thread at a time.
+private final class FrameShrinker: @unchecked Sendable {
+    /// The frame to shrink, let go of once it has been.
+    var source: CVPixelBuffer?
+    private(set) var luma: [UInt8] = []
+    private(set) var status: OSStatus = noErr
+    private let session: VTPixelTransferSession
+    private let small: CVPixelBuffer
+
+    init?() {
+        var session: VTPixelTransferSession?
+        var small: CVPixelBuffer?
+        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session)
+        CVPixelBufferCreate(
+            nil, FrameScorer.sampleWidth, FrameScorer.sampleHeight, FrameScorer.sampleFormat,
+            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &small
+        )
+        guard let session, let small else { return nil }
+        self.session = session
+        self.small = small
+    }
+
+    deinit { VTPixelTransferSessionInvalidate(session) }
+
+    func shrink() {
+        guard let source else { return }
+        status = VTPixelTransferSessionTransferImage(session, from: source, to: small)
+        if status == noErr { luma = FrameScorer.luma(of: small) }
+        self.source = nil
     }
 }
 

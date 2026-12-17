@@ -49,7 +49,12 @@ asset at a time, so import is not blocked. Until it finishes the asset
 appears in the browser with a progress indicator and, expanded, as a single
 scene.
 
-1. `FrameScorer` decodes the first video track at 64x36 luma.
+1. `FrameScorer` decodes the first video track and compares its frames at
+   64x36 luma. H.264, HEVC, VP9 and AV1 frames are decoded whole and shrunk
+   by the app, eight at once; the asset reader would shrink them one at a
+   time, to the same bytes, at half the speed. Other codecs, such as
+   ProRes, gain nothing and are shrunk by the reader. A 24-minute 1080p
+   episode takes 35 to 48 s on an M2 Max.
 2. For every frame it records the mean absolute luma difference from the
    previous frame, scaled to 0-255 (one byte per frame, first frame 0), with
    the frame's real presentation timestamp. It also records the **skip
