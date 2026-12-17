@@ -86,6 +86,33 @@ picture back to keep it in sync with the sound device, which takes longer
 on Bluetooth output (160 ms of latency on AirPods); without sound the
 first frame moves after about 45 ms.
 
+A preroll has the player let go of the paused frame if it is still being
+drawn, and the player never hands that one over. So it waits while the
+compositor draws it (`SourceCapture.isUnderWay`), however long that is:
+without the wait, a frame that took over a quarter of a second, as heavy
+looks at 4K do, left the viewer on the one before (F193 in
+`code-review-notes.md`). A frame the player hasn't asked for isn't waited
+for, as now and then it doesn't until it is prerolled.
+
+Measured with `PlaybackBenchmark` (`PLAYBACK_BENCHMARK=all`, release, M2
+Max, 2026-12-17; 24 fps long-GOP H.264 at 1080p and HEVC at 4K, no copies
+or renders made, the heavy looks Glow, Light Rays and Surface Blur).
+Steps and jumps are from asking for a frame to that frame on screen:
+
+| Case | Step, median | Jump, median | Pictures a second in a fast drag | Frames shown playing at Auto |
+| --- | --- | --- | --- | --- |
+| 1080p, no looks | 18 ms | 42 ms | 51 | all, at Full |
+| 1080p, heavy looks | 49 ms | 67 ms | 34 | all, at Full |
+| 1080p, three such layers | 114 ms | 183 ms | 11 | 94%; all from ½, after 1.5 s |
+| 4K, no looks | 33 ms | 83 ms | 45 | all, at Full |
+| 4K, heavy looks | 264 ms | 261 ms | 10 | 90%; all from ½, after 1.5 s |
+| 4K, three such layers | 730 ms | 865 ms | 7 | 69%; all from ¼, after 3 s |
+
+A drag lands on its exact frame 350 to 500 ms after it stops (about 1.1 s
+in the last case): 100 ms of rest, then the seek and the drawing. Auto
+keeps the size it settled on, so playing again shows every frame from the
+start.
+
 Limits:
 
 - A smaller size makes compositing cheaper, not decoding: every source is
@@ -510,6 +537,37 @@ before, 4.7 GB since. A picture exactly 16,384 a side, as an 8K frame's
 is with its margins, is kept two pixels smaller at each edge of them:
 drawing from one that size took 74 GB or more a frame, in place of 12
 (`PackageLookRenderer.kept`).
+
+## Drawing a frame whole (implemented)
+
+Core Image draws a frame that doesn't fit in the memory it allows itself
+in tiles, and for each tile works out again all that the tile reads.
+Light Rays reads most of the frame from everywhere, so a 4K frame with
+Glow and Surface Blur too took 1.3 s. `FrameContext`, which the
+compositor, the paused frame's redrawing and `DrawnPicture` all draw
+with, allows a render an eighth of the Mac's memory, 1 to 4 GB, and the
+same frame takes 0.16 s, at about the same peak (F194 in
+`code-review-notes.md`). At 1080p nothing changes.
+
+- **Only up to about 5K.** An 8K frame with its margins is as wide as the
+  largest Metal texture; a blur of it drawn whole wants a larger one, and
+  Metal then ends the process. `LayeredInstruction.fitsTexture` counts
+  the largest frame, nested ones included, with its margins and the reach
+  of the widest blur a look has, 1,000 pixels. The rest are drawn in
+  tiles as before: at 8K, 3 s a frame for Light Rays alone and 25 s for
+  the three looks (timed in debug builds). A new look blurring wider must raise
+  `FrameContext.longestReach`.
+- **Errors are seen.** A frame that still doesn't fit is drawn again in
+  tiles, and an export whose frame can't be drawn at all fails rather
+  than write it as it is.
+- **Small sources are drawn first.** In tiles, Core Image drew a source
+  640 pixels wide or less with parts repeated and others missing. In
+  frames 2,560 or more on a side, sources under 1,280 are drawn at the
+  size they end up before anything reads them
+  (`Drawing.placedInOutput`, F195).
+
+`FrameContextTests` holds these, the last with the frame drawn in tiles;
+`LIMITS_CASE=5184x5184,1,glow+gaussianBlur,widest` tries the widest blurs.
 
 ## Frames too large for memory (implemented)
 
