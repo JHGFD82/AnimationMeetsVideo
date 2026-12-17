@@ -637,8 +637,9 @@ struct Drawing {
             picture = .empty()
         case .media(let media):
             guard let image = sourcePicture(of: media, clip: clip, at: time, trail: trail) else { return nil }
-            picture = image.transformed(
-                by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput)
+            picture = placedInOutput(
+                image, by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
+                frame: frameSize
             )
         case .group(let group):
             let placement = resolved.placement
@@ -697,8 +698,9 @@ struct Drawing {
                 image = .empty()
             case .media(let media):
                 guard media.still != nil || copy != nil, let raw = sourcePicture(of: media, clip: clip, at: moment, trail: copy) else { return nil }
-                image = raw.transformed(
-                    by: Self.flip(height: raw.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput)
+                image = placedInOutput(
+                    raw, by: Self.flip(height: raw.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
+                    frame: frameSize
                 )
             case .group, .adjustment:
                 return nil
@@ -786,6 +788,19 @@ struct Drawing {
     /// F157).
     static func picture(of buffer: CVPixelBuffer, from colors: SourceColors?, in space: ProjectColorSpace) -> CIImage {
         ColorConform.conform(CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()]), from: colors, to: space)
+    }
+
+    /// A source's picture put into the output by `matrix`. A small one in a
+    /// large frame is drawn there first: where Core Image draws a frame in
+    /// tiles (`FrameContext`), it drew a source 640 pixels wide or less
+    /// with parts of it repeated and others missing, in exports too, and
+    /// never one 720 wide (F195 in docs/code-review-notes.md). Frames up
+    /// to 2,560 wide weren't seen drawn so.
+    private func placedInOutput(_ image: CIImage, by matrix: CGAffineTransform, frame frameSize: CGSize) -> CIImage {
+        let placed = image.transformed(by: matrix)
+        let output = max(frameSize.width * scale.width, frameSize.height * scale.height)
+        guard output >= 2560, max(image.extent.width, image.extent.height) < 1280 else { return placed }
+        return DrawnPicture.drawn(placed, within: canvasRect(of: frameSize)) ?? placed
     }
 
     /// A media clip's picture at root time `time`, before anything is done
@@ -1195,8 +1210,9 @@ struct Drawing {
         case .track(let copy, let base):
             guard let buffer = source(copy.trackID) else { return nil }
             let image = Self.picture(of: buffer, from: copy.colors, in: space)
-            return image.transformed(
-                by: Self.flip(height: image.extent.height).concatenating(base).concatenating(start).concatenating(toOutput)
+            return placedInOutput(
+                image, by: Self.flip(height: image.extent.height).concatenating(base).concatenating(start).concatenating(toOutput),
+                frame: frameSize
             )
         case .group(let group):
             let bounds = CGRect(x: 0, y: 0, width: group.frameSize.width * scale.width, height: group.frameSize.height * scale.height)

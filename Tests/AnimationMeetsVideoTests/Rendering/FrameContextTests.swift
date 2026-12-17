@@ -7,7 +7,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 /// Heavy frames drawn whole when there is room, and rightly when there
-/// isn't (F194 in docs/code-review-notes.md).
+/// isn't (F194, F195 in docs/code-review-notes.md).
 @Suite(.serialized) struct FrameContextTests {
     private static func buffer(_ width: Int, _ height: Int, _ format: OSType) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
@@ -88,6 +88,44 @@ import Testing
         // The viewer's half size of it.
         #expect(try await fits(CGSize(width: 7680, height: 4320), output: CGSize(width: 3840, height: 2160)))
         #expect(try await !fits(CGSize(width: 1920, height: 1080), nested: CGSize(width: 7680, height: 4320)))
+    }
+
+    /// A clip 320 pixels wide over a look heavy enough for a 4K frame
+    /// to be drawn in tiles, by a context left to itself.
+    @Test func aSmallSourceIsWholeInAFrameDrawnInTiles() async throws {
+        let frame = CGSize(width: 3840, height: 2160)
+        var fixture = try DrawingFixture(frame: frame)
+        defer { fixture.cleanUp() }
+        let under = try await fixture.addClip(luma: 120)
+        let url = fixture.directory.appending(path: "small.mov")
+        let frameDuration = CMTime(value: 1, timescale: 24)
+        try await ReviewFixtures.writeMovie(to: url, picture: .gradient, timing: .constant(frameDuration), count: 24)
+        let added = fixture.project.importClip(MediaClip(
+            name: "small.mov", kind: .video, url: url, duration: CMTimeMultiply(frameDuration, multiplier: 24),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        ), intoTimeline: fixture.timelineID)
+        let top = try #require(added)
+        fixture.setTransform([(.scale, [25, 25])], ofClip: top.clipID)
+        let rays = fixture.project.addEffect(EffectKind(package: "lightRays"), toClip: under.clipID, in: fixture.timelineID)
+        try #require(rays != nil)
+        let composed = try await fixture.build()
+        let instruction = try #require(composed.videoComposition?.instructions.compactMap { $0 as? LayeredInstruction }.first)
+        let source = try Self.chart(320, 180)
+        let image = LayeredCompositor.compose(instruction, at: .zero, outputSize: frame) { _ in source }
+
+        // The same frame, drawn whole and in tiles.
+        let whole = try Self.buffer(3840, 2160, kCVPixelFormatType_64RGBAHalf)
+        let tiled = try Self.buffer(3840, 2160, kCVPixelFormatType_64RGBAHalf)
+        try FrameContext.$fits.withValue(true) { try FrameContext(megabytes: 4096).draw(image, into: whole) }
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false])
+        context.render(image, to: tiled, bounds: CGRect(origin: .zero, size: frame), colorSpace: nil)
+
+        let clip = CGRect(x: 1440, y: 810, width: 960, height: 540)
+        let right = try Self.samples(of: whole, over: clip), drawn = try Self.samples(of: tiled, over: clip)
+        let wrong = zip(right, drawn).filter { abs($0.red - $1.red) > 0.01 || abs($0.green - $1.green) > 0.01 }
+        #expect(wrong.isEmpty, "\(wrong.count) of \(right.count) places show another part of the clip")
+        // The clip is there: a little off the chart, its colors converted.
+        #expect(right.allSatisfy { abs($0.red - $0.at.x) < 0.25 && abs($0.green - $0.at.y) < 0.25 })
     }
 
     /// A frame a pass of which doesn't fit in the room given is drawn all
