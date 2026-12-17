@@ -115,12 +115,22 @@ final class SourceCapture: @unchecked Sendable {
     private let lock = NSLock()
     private var drawn: Recorded?
     private var armed: CMTime?
+    /// Bumped each time it is armed, so a frame asked for before then isn't
+    /// taken for the one armed for now.
+    private var arming = 0
+    /// The compositor's requests for the armed frame not yet finished, and
+    /// when the last one was.
+    private var open = 0
+    private var finished: ContinuousClock.Instant?
 
     /// Keeps the frame showing `time` once it is drawn, and lets go of what
     /// was kept for another time; nil keeps nothing.
     func arm(at time: CMTime?) {
         lock.withLock {
             armed = time
+            arming += 1
+            open = 0
+            finished = nil
             if let drawn, let time, drawn.time == time { return }
             drawn = nil
         }
@@ -129,12 +139,43 @@ final class SourceCapture: @unchecked Sendable {
     /// Whether the frame drawn for `time`, `frameDuration` long, is the one
     /// armed for.
     func wants(_ time: CMTime, frameDuration: CMTime) -> Bool {
+        lock.withLock { isArmed(for: time, frameDuration: frameDuration) }
+    }
+
+    private func isArmed(for time: CMTime, frameDuration: CMTime) -> Bool {
+        guard let armed else { return false }
+        let end = frameDuration.isNumeric && frameDuration > .zero ? CMTimeAdd(time, frameDuration) : time
+        return CMTimeCompare(time, armed) <= 0 && (CMTimeCompare(armed, end) < 0 || time == armed)
+    }
+
+    /// The compositor was asked for the frame at `time`: what to give
+    /// `finish` once it has drawn or dropped it, nil when it isn't the one
+    /// armed for.
+    func begin(_ time: CMTime, frameDuration: CMTime) -> Int? {
         lock.withLock {
-            guard let armed else { return false }
-            let end = frameDuration.isNumeric && frameDuration > .zero ? CMTimeAdd(time, frameDuration) : time
-            return CMTimeCompare(time, armed) <= 0 && (CMTimeCompare(armed, end) < 0 || time == armed)
+            guard isArmed(for: time, frameDuration: frameDuration) else { return nil }
+            open += 1
+            return arming
         }
     }
+
+    func finish(_ begun: Int?) {
+        lock.withLock {
+            guard let begun, begun == arming else { return }
+            open -= 1
+            finished = .now
+        }
+    }
+
+    /// Whether the armed frame is being drawn or waits its turn, or was
+    /// finished so lately that the player may not have handed it over.
+    var isUnderWay: Bool {
+        lock.withLock { open > 0 || finished.map { .now - $0 < Self.handover } ?? false }
+    }
+
+    /// How long a finished frame may take to reach the viewer, which looks
+    /// for it at each refresh of the screen.
+    static let handover: Duration = .milliseconds(100)
 
     func record(_ instruction: LayeredInstruction, frames: [CMPersistentTrackID: CVPixelBuffer], size: CGSize, time: CMTime, pixelFormat: OSType) {
         lock.withLock { drawn = Recorded(instruction: instruction, frames: frames, size: size, time: time, pixelFormat: pixelFormat) }
@@ -215,8 +256,14 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         CompositorCensus.started(self)
         let requestedIn = generation.withLock { $0 }
         let instruction = request.videoCompositionInstruction as? LayeredInstruction
+        let begun = instruction?.capture?.begin(
+            request.compositionTime, frameDuration: request.renderContext.videoComposition.frameDuration
+        )
         if let instruction, instruction.options == nil {
-            let work: @Sendable () -> Void = { [self] in drawWhole(request, instruction, requestedIn: requestedIn) }
+            let work: @Sendable () -> Void = { [self] in
+                drawWhole(request, instruction, requestedIn: requestedIn)
+                instruction.capture?.finish(begun)
+            }
             // Frames that take much of the Mac's memory one at a time.
             if FrameMemory.estimate(instruction, at: request.compositionTime) > FrameMemory.sharedLimit {
                 exportQueue.addBarrierBlock(work)
@@ -224,7 +271,10 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 exportQueue.addOperation(work)
             }
         } else {
-            queue.async { [self] in drawWhole(request, instruction, requestedIn: requestedIn) }
+            queue.async { [self] in
+                drawWhole(request, instruction, requestedIn: requestedIn)
+                instruction?.capture?.finish(begun)
+            }
         }
     }
 
