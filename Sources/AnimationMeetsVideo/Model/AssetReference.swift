@@ -85,6 +85,11 @@ struct AudioEnvelope: Equatable, Sendable {
     var startWindow: Int64
     /// 0 is silence (at or under `floorDecibels`), 255 is full scale.
     var levels: [UInt8]
+    /// Whether a window is where its index says. Those saved before version
+    /// 2 were measured on sound that ran late, by up to a quarter of a
+    /// second at the end of a 24-minute video (code-review-notes.md, F200),
+    /// so they are compared with one measured the same way.
+    var keepsTime = true
 
     static func level(forRMS rms: Double) -> UInt8 {
         guard rms > 0 else { return 0 }
@@ -98,14 +103,15 @@ struct AudioEnvelope: Equatable, Sendable {
     static let farthestStartWindow: Int64 = 1 << 40
 
     private static let magic: [UInt8] = Array("AMVE".utf8)
-    private static let version: UInt32 = 1
+    /// 2 is laid out as 1, and says the windows keep time.
+    private static let version: UInt32 = 2
 
     func encoded() -> Data {
         var data = Data(Self.magic)
         func append<T: FixedWidthInteger>(_ value: T) {
             withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
         }
-        append(Self.version)
+        append(keepsTime ? Self.version : 1)
         append(UInt32(Self.windowsPerSecond))
         append(startWindow)
         append(UInt32(levels.count))
@@ -113,9 +119,10 @@ struct AudioEnvelope: Equatable, Sendable {
         return data
     }
 
-    init(startWindow: Int64, levels: [UInt8]) {
+    init(startWindow: Int64, levels: [UInt8], keepsTime: Bool = true) {
         self.startWindow = startWindow
         self.levels = levels
+        self.keepsTime = keepsTime
     }
 
     init(decoding data: Data) throws {
@@ -134,7 +141,7 @@ struct AudioEnvelope: Equatable, Sendable {
         }
         offset = Self.magic.count
         let version = try read(UInt32.self)
-        guard version == Self.version else { throw AudioEnvelopeError.unsupportedVersion(version) }
+        guard (1...Self.version).contains(version) else { throw AudioEnvelopeError.unsupportedVersion(version) }
         let rate = try read(UInt32.self)
         guard rate == UInt32(Self.windowsPerSecond) else { throw AudioEnvelopeError.unsupportedVersion(version) }
         let start = try read(Int64.self)
@@ -144,7 +151,7 @@ struct AudioEnvelope: Equatable, Sendable {
         guard (-Self.farthestStartWindow...Self.farthestStartWindow).contains(start) else { throw AudioEnvelopeError.truncated }
         let count = Int(try read(UInt32.self))
         guard data.count - offset == count else { throw AudioEnvelopeError.truncated }
-        self.init(startWindow: start, levels: [UInt8](data[(data.startIndex + offset)...]))
+        self.init(startWindow: start, levels: [UInt8](data[(data.startIndex + offset)...]), keepsTime: version > 1)
     }
 }
 

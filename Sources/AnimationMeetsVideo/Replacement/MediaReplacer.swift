@@ -150,8 +150,13 @@ enum MediaReplacer {
             )
         }
 
+        // One saved before envelopes kept time is compared with the new
+        // file's measured the same way: against an exact one it would
+        // suggest an offset from how late it had come to run.
+        let comparable = reference.audioEnvelope?.keepsTime == false && captured.audioEnvelope != nil
+            ? try await ReferenceCapture.audioEnvelope(url: url, keepsTime: false) : captured.audioEnvelope
         var suggestion = MediaAlignment.suggest(
-            referenceAudio: reference.audioEnvelope, candidateAudio: captured.audioEnvelope,
+            referenceAudio: reference.audioEnvelope, candidateAudio: comparable,
             referenceScores: nil, candidateScores: nil
         )
         // Scoring every frame of the new file is slow, so only do it when the

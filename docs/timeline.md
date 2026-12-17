@@ -781,7 +781,9 @@ clip on screen is drawn, one mirrored bar every two points. A clip whose
 speed changes along it is drawn as far into the file as it plays at each
 point (`WaveformFileTimes`), not at its first speed throughout. The waveform is
 a coarse envelope of each file (`Waveform`: the loudest sample in each
-1/200 s window, scaled to the file's loudest), read the first time a clip
+1/200 s window, scaled to the file's loudest; read at 48 kHz and brought
+down to 8 by a `Decimator`, as the asset reader's own conversion runs
+late over a long video), read the first time a clip
 asks for it and kept for the session (`WaveformCache`). Replacing media
 clears it.
 
