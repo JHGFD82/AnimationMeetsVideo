@@ -207,7 +207,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F180 | `AudioThreadAllocationTests` counted 2252 allocations, past the 2049 stacks it keeps, in one whole-suite run | 8 | tests | 1 | seen once (`run-20261212-203800.log`), not reproduced alone (3 runs) or in the next whole run | open | — | nonblocking |
 | F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in one whole-suite run | 8 | performance | 2 | seen once (`run-20261213-001037.log`), not reproduced alone (3 runs) | open | — | nonblocking |
-| F187 | Nudging a clip rebuilds its whole row: 118 ms a key press with 320 clips (about 15% less since `7f323f94`), and most steps 5 to 15% slower than at phase 1 | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | open | | nonblocking |
+| F187 | Nudging a clip redraws its whole row: 72 ms a key press with 320 clips on one layer (104 before `c7b0ecbf`), about 0.14 ms for each clip drawn on it | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | open | | nonblocking |
 | F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` can miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | open | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
@@ -1315,7 +1315,19 @@ spread over nearly every step and wasn't traced to one change.
 used: 113 to 116 ms against 132 to 137 without it, medians of three
 rounds in turn on the dense edit (2026-12-16, Xcode 27.3; every figure
 was higher that night than in the runs above). Still far over a key's
-repeat. *Next:* only the clips on screen given to `ForEach`.
+repeat. 
+*Improved again in `c7b0ecbf`.* Over a song, the edit was followed by a
+second one tying the clip to the music where it now sat, and the whole
+editor drawn for each; both are one write now. In turn, three rounds on
+2026-12-16: 72 ms from 104 on the dense edit, 33 from 51 in a project of
+a few clips and a song, 33 as before without music. *Left:* 72, 50 and 33
+ms with 320, 160 and 40 clips on the layer, so a held key keeps up with
+about 40 clips drawn on it, and fewer are with the timeline zoomed in.
+*Ruled out:* the browser (3 ms), the effects on the clips (5), finding
+each clip's joint (the row's whole loop was 7%), and putting what places
+each block inside its comparison (no difference). *Next:* have each block
+watch its own clip, so a row gives `ForEach` only its clips' IDs; a larger
+change to how rows and drags work.
 
 **F188 — A drag's first steps stall.** *Observed:* in a whole run of
 `UIResponsivenessBenchmark` with the dense edit as `AMV_PROJECT`,
