@@ -37,13 +37,16 @@ extension ProjectStore {
         var missingMedia: [URL] = []
         var offlineMedia: [UUID] = []
         var changedMedia: [UUID] = []
-        for asset in file.assets {
-            let url = asset.path.hasPrefix("/")
-                ? URL(fileURLWithPath: asset.path)
-                : packageURL.appending(path: asset.path)
+        let urls = file.assets.map { asset in
+            asset.path.hasPrefix("/") ? URL(fileURLWithPath: asset.path) : packageURL.appending(path: asset.path)
+        }
+        let read = await severalAtOnce(urls) { url in
+            do { return Result<MediaClip, any Error>.success(try await importMedia(url)) } catch { return .failure(error) }
+        }
+        for ((asset, url), result) in zip(zip(file.assets, urls), read) {
             var clip: MediaClip
             do {
-                clip = try await importMedia(url)
+                clip = try result.get()
                 if let saved = asset.fileStamp, saved != FileStamp(url: url) { changedMedia.append(asset.id) }
             } catch {
                 // Kept, offline: dropping it would lose its clips for good at

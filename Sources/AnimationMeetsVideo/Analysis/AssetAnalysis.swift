@@ -382,6 +382,8 @@ final class AssetAnalysis {
     @ObservationIgnored var projectSource: (@MainActor () -> EditingProject?)?
     @ObservationIgnored private var waiting: [Job] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
+    /// A look over the project waiting for more results (`updateOnceRead`).
+    @ObservationIgnored private var readUpdate: Task<Void, Never>?
     /// How many of the tasks it started are still going: saved-result
     /// reads, retirements, writes of original scores and the worker, each
     /// counted until it ends, even once cancelled. Tests wait for 0 before
@@ -422,6 +424,8 @@ final class AssetAnalysis {
         }
         worker?.cancel()
         worker = nil
+        readUpdate?.cancel()
+        readUpdate = nil
         generation += 1
         packageEpoch += 1
         owners = [:]
@@ -601,7 +605,29 @@ final class AssetAnalysis {
             if epoch == packageEpoch { publish(saved, for: id) }
             // Either way, look at the asset again: with its results, or with
             // the package it has now.
+            updateOnceRead()
+        }
+    }
+
+    /// Looks over the project again for results read since: at once when
+    /// no more are being read, else once for those that come within a
+    /// moment. Each look goes through every asset, so one for each of 400
+    /// files read as a project opens held the main thread for 0.4 s in all.
+    private func updateOnceRead() {
+        guard !loading.isEmpty else {
+            readUpdate?.cancel()
+            readUpdate = nil
             if let project = projectSource?() ?? latestProject { update(with: project) }
+            return
+        }
+        guard readUpdate == nil else { return }
+        let expectedGeneration = generation
+        readUpdate = start { [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, let self else { return }
+            self.readUpdate = nil
+            guard self.generation == expectedGeneration, let project = self.projectSource?() ?? self.latestProject else { return }
+            self.update(with: project)
         }
     }
 

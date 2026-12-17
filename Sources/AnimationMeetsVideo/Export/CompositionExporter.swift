@@ -111,6 +111,8 @@ enum CompositionExporter {
         // Matte wipes' maps are read before drawing starts.
         let mattes = await MatteMaps.shared.load(for: project)
         try Task.checkCancellation()
+        await MediaTrackCache.shared.prepare(project.filesPlayed(in: timelineID))
+        try Task.checkCancellation()
         let window = CMTimeRange(start: .zero, duration: length)
         var hosts: [TrackHost] = []
         let nodes = try await $skipsMissingMedia.withValue(forPreview) {
