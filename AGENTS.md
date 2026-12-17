@@ -112,7 +112,10 @@ Follow Google's change-description conventions for every commit.
   `UI_BENCHMARK=all` for `UIResponsivenessBenchmark`, which takes the
   focus. `PLAYBACK_BENCHMARK=all` for `PlaybackBenchmark` times exact
   frames, fast drags and playing heavy stacks at Auto as they reach the
-  viewer; it needs the display awake (`caffeinate -d -u -t 5`). `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
+  viewer; it needs the display awake (`caffeinate -d -u -t 5`).
+  `OPENING_BENCHMARK=<case>` for `OpeningBenchmark` times opening a
+  project to its first picture, one case a process, awake and taking the
+  focus. `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
   frames (with `LIMITS_CASE=8192x4320,1,longShadow+lightRays`, filtered
   to `LimitsProbe/oneCase`, one frame's peak memory), and
   `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up; run each

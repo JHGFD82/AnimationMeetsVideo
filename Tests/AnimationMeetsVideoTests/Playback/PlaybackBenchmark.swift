@@ -383,7 +383,7 @@ struct PlaybackBenchmark {
 
     // MARK: Footage
 
-    private static func writeFootage(to url: URL, size: CGSize, codec: AVVideoCodecType, seed: Int) async throws {
+    static func writeFootage(to url: URL, size: CGSize, codec: AVVideoCodecType, seed: Int) async throws {
         let width = Int(size.width), height = Int(size.height)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [

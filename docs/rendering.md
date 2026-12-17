@@ -113,6 +113,22 @@ in the last case): 100 ms of rest, then the seek and the drawing. Auto
 keeps the size it settled on, so playing again shows every frame from the
 start.
 
+Opening a project, from asking until the viewer is handed its first
+picture, with the whole editor on screen (`OpeningBenchmark`, release, M2
+Max, 2026-12-17, files already in the disk's cache):
+
+| Project | First opening after launch | Again |
+| --- | --- | --- |
+| 1 file | 0.35 s | 0.15 s |
+| 100 files | 0.55 s | 0.37 s |
+| 100 files that don't name their colors | 1.0 s | 0.38 s |
+| 400 files | 1.5 s | 1.0 s |
+| the dense edit (321 clips, 60 s) | 1.0 s | 0.65 s |
+
+Files are read four at once (`severalAtOnce`), as the package loads and
+before the first build. Most of what is left with many clips is SwiftUI
+making their blocks, 0.5 to 0.7 s in one go on the main thread.
+
 Limits:
 
 - A smaller size makes compositing cheaper, not decoding: every source is
@@ -444,10 +460,12 @@ after that works on the copy.
   (`ViewerCopies.unmade`) and those made that the item doesn't read
   (`ViewerCopies.unshown`, at 100%), mapped to the timeline's clips by
   `FootageProcessing`; a nested timeline's clip while anything in it
-  waits. The notice sits over the clip's first frame read once
-  from the original, blurred and darkened to 40% so it can't pass for
-  the picture (black until it is read). That frame is held in memory
-  only while the clip waits (`ProcessingPosters`). And a violet strip
+  waits. The clip it covers is copied next, ahead of those before it in
+  the project (`ViewerCopies.showing`). The notice sits over the clip's
+  first frame read from the original, blurred and darkened to 40% so it
+  can't pass for the picture (black until it is read). Only the frame of
+  the clip covered is read, and the last eight are held while their clips
+  wait (`ProcessingPosters`). And a violet strip
   above the render strip marks those clips on the ruler
   (`CopyStatusStrip`), each going as the viewer reads its copy. Not while playing: the original plays
   in order, and copying waits for the pause. A long video held back for
