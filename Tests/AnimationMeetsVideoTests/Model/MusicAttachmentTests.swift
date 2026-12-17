@@ -124,6 +124,51 @@ private struct Edit {
         #expect(edit.start(shot) == 12)
     }
 
+    /// An edit carries its clips' attachments with it, which leaves
+    /// nothing for following the music after it to change.
+    @Test func footagePlacedIsReattachedInTheSameEdit() {
+        var edit = Edit()
+        let t = edit.timelineID, v = edit.videoLayerID
+        edit.addSong(at: 0)
+        let shot = edit.addShot(at: 5)
+        edit.addShot(at: 15)
+        let edits: [(inout EditingProject) -> Void] = [
+            { $0.moveClip(shot, in: t, layer: v, to: seconds(10)) },
+            { $0.trimClipStart(shot, in: t, layer: v, to: seconds(1)) },
+            { $0.slipClip(shot, in: t, layer: v, by: seconds(1)) },
+            { _ = $0.moveClips([shot], in: t, by: seconds(-2), across: nil) },
+        ]
+        var reattached: [Bool] = []
+        for change in edits {
+            let before = edit.project
+            var apart = before, together = before
+            change(&apart)
+            change(&together)
+            let carried = together.reattachedToMusic(from: before)
+            reattached.append(carried != nil)
+            together = carried ?? together
+            apart.followMusic(from: before)
+            #expect(together == apart)
+            let again = together.followMusic(from: before)
+            #expect(!again)
+            edit.project = together
+        }
+        // A slip leaves the clip's start on the same moment of the song.
+        #expect(reattached == [true, true, false, true])
+    }
+
+    /// Moving a song moves clips too, which is left to follow the edit.
+    @Test func anEditThatMovesOthersDoesNotCarryThemWithIt() {
+        var edit = Edit()
+        let t = edit.timelineID
+        let song = edit.addSong(at: 0)
+        edit.addShot(at: 5)
+        let before = edit.project
+        #expect(before.reattachedToMusic(from: before) == nil)
+        edit.project.moveClip(song.clipID, in: t, layer: song.layerID, to: seconds(3))
+        #expect(edit.project.reattachedToMusic(from: before) == nil)
+    }
+
     @Test func movingSongAndFootageTogetherKeepsBothWhereTheyWerePut() {
         var edit = Edit()
         let t = edit.timelineID, v = edit.videoLayerID

@@ -677,24 +677,24 @@ struct TimelineEditorSurface<Library: View>: View {
         case .moveLayerTo(let layerID, let position):
             project.moveLayer(layerID, in: timelineID, toPositionInKind: position)
         case .moveClip(let layerID, let clipID, let targetLayerID, let newStart):
-            project.moveClip(clipID, in: timelineID, layer: layerID, onto: targetLayerID, to: newStart)
+            placeClips { $0.moveClip(clipID, in: timelineID, layer: layerID, onto: targetLayerID, to: newStart) }
             if let targetLayerID, selection?.timelineClipID == clipID,
                project.timeline(id: timelineID)?.layer(id: targetLayerID)?.clips.contains(where: { $0.id == clipID }) == true {
                 selection?.layerID = targetLayerID
             }
         case .moveClipToNewLayer(let layerID, let clipID, let kind, let start):
-            if let newLayer = project.moveClipToNewLayer(clipID, in: timelineID, layer: layerID, kind: kind, at: start),
+            if let newLayer = placeClips({ $0.moveClipToNewLayer(clipID, in: timelineID, layer: layerID, kind: kind, at: start) }),
                selection?.timelineClipID == clipID {
                 selection?.layerID = newLayer
             }
         case .applyJointEdit(let layerID, let clipID, let edit):
             project.applyJointEdit(edit, at: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
         case .trimClipStart(let layerID, let clipID, let newTrimStart):
-            project.trimClipStart(clipID, in: timelineID, layer: layerID, to: newTrimStart, sceneTracks: analysis.tracks)
+            placeClips { $0.trimClipStart(clipID, in: timelineID, layer: layerID, to: newTrimStart, sceneTracks: analysis.tracks) }
         case .trimClipEnd(let layerID, let clipID, let newTrimEnd):
-            project.trimClipEnd(clipID, in: timelineID, layer: layerID, to: newTrimEnd, sceneTracks: analysis.tracks)
+            placeClips { $0.trimClipEnd(clipID, in: timelineID, layer: layerID, to: newTrimEnd, sceneTracks: analysis.tracks) }
         case .retimeClip(let layerID, let clipID, let edge, let time):
-            project.retimeClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time)
+            placeClips { $0.retimeClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time) }
         case .editVolume(let layerID, let change):
             project.editVolume(of: layerID, in: timelineID, change)
         case .setTransition(let layerID, let clipID, let kind, let edge):
@@ -722,14 +722,29 @@ struct TimelineEditorSurface<Library: View>: View {
         case .bladeClip(let layerID, let clipID, let time):
             project.split(clipID, in: timelineID, layer: layerID, atTimelineTime: time)
         case .slipClip(let layerID, let clipID, let delta):
-            project.slipClip(clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks)
+            placeClips { $0.slipClip(clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks) }
         case .trimPreview(let clip, let frames):
             showTrimPreview(of: clip, frames: frames)
         case .editProject(let change):
-            change(&project)
+            placeClips(change)
         case .setShowsEffects(let on):
             if on { showsSidePanel = true; sideTab = .effects } else { sideTab = .inspector }
         }
+    }
+
+    /// Makes an edit that may place clips, with what it places attached to
+    /// the music in the same write (`reattachedToMusic`), unless a locked
+    /// clip is in the way of that, which the edit alone may not be.
+    @discardableResult
+    private func placeClips<Result>(_ edit: (inout EditingProject) -> Result) -> Result {
+        let before = stored
+        var edited = before
+        let result = edit(&edited[musicIn: musicView])
+        if let attached = edited.reattachedToMusic(from: before), projectState?.allows(attached) ?? true {
+            edited = attached
+        }
+        stored = edited
+        return result
     }
 
     fileprivate var sceneTracks: [UUID: ChangeScoreTrack] { analysis.tracks }

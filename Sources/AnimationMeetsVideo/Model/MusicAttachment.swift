@@ -123,6 +123,25 @@ extension EditingProject {
         return changed
     }
 
+    /// This project with the clips an edit placed attached to the music
+    /// where they now sit, which is all `followMusic(from:)` has to do
+    /// after most edits; nil when it has nothing to do, or would move a
+    /// clip too. For an edit to carry with it, so that the editor isn't
+    /// brought up to date once for the edit and again for this (F187 in
+    /// docs/code-review-notes.md). `followMusic` still runs after the edit,
+    /// and finds nothing more to change.
+    func reattachedToMusic(from old: EditingProject) -> EditingProject? {
+        var followed = self
+        guard followed.followMusic(from: old) else { return nil }
+        for (timeline, before) in zip(followed.timelines, timelines) {
+            for (layer, layerBefore) in zip(timeline.layers, before.layers)
+            where !layer.clips.elementsEqual(layerBefore.clips, by: { $0.id == $1.id && $0.startOffset == $1.startOffset }) {
+                return nil
+            }
+        }
+        return followed
+    }
+
     private func followingMusic(_ timeline: Timeline, from old: Timeline?) -> Timeline {
         var result = timeline
         var previous: [UUID: TimelineClip] = [:]
