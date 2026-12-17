@@ -208,8 +208,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F180 | `AudioThreadAllocationTests` counted 2252 allocations, past the 2049 stacks it keeps, in one whole-suite run | 8 | tests | 1 | seen once (`run-20261212-203800.log`), not reproduced alone (3 runs) or in the next whole run | open | — | nonblocking |
 | F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in one whole-suite run | 8 | performance | 2 | seen once (`run-20261213-001037.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F187 | Nudging a clip rebuilds its whole row: 118 ms a key press with 320 clips (about 15% less since `7f323f94`), and most steps 5 to 15% slower than at phase 1 | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | open | | nonblocking |
-| F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | decision | | nonblocking |
-| F189 | Stepping frames zoomed in stalls 55 to 100 ms as the timeline scrolls, as at phase 1 | 9 | performance | 4 | reproduced (`busy-zoomed-in-step-frame`, every run) | open | | nonblocking |
+| F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` can miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | open | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
@@ -1328,7 +1327,7 @@ scenarios before it, so something an earlier scenario leaves counts.
 drag. Waiting 3 s after opening, it stalls (131 and 135 ms, 2 runs of 2);
 waiting 10 s, it doesn't (6 and 7 ms, 2 of 2), same build. The time is in
 the steps' `Task.yield()`, where other main-actor work runs, with
-`ClipBlockView` bodies drawn again. 
+`ClipBlockView` bodies drawn again.
 *Mostly fixed in `6fb76ed8`.* The first render plan redrew all 321 clip
 blocks: a block made its clip's progress cell as it was first drawn, from
 the whole plan, and so watched it. And what the analysis finds redrew the
@@ -1336,14 +1335,9 @@ whole editor. That step takes at most 39 ms now, from 131 and 135 (three
 whole runs, release). *Left:* when a video's scenes are found, the
 browser's Clips tab lists them in place of its one strip, once a video,
 which takes 69 to 90 ms; with the browser on its Timelines tab nothing
-passes 44. It is SwiftUI making and laying out the new strips. *Next:* the
-owner's choice: accept one such pause a video, or list the scenes only
-once a drag is let go.
-
-**F189 — Zoomed in, stepping stalls as the timeline scrolls.**
-*Observed:* 55 to 100 ms every twelfth step or so, with a median of 5;
-the phase 1 baseline notes it too. *Inferred:* the scroll that follows
-the playhead draws a screen of clips at once. *Next:* sample it.
+passes 44. It is SwiftUI making and laying out the new strips. *Accepted* by
+the owner (2026-12-16): one such pause a video, rather than hold the
+list until a drag is let go.
 
 **F191 — A browser test can miss a scene.** It looks every 5 ms for which
 scene plays, from the main actor, so a pause there longer than a scene of
@@ -1867,6 +1861,7 @@ hold.
 | F186 | Repeated looks in a row multiplied their work: 10.8 s a frame at 4K, 20 GB at the peak | 9 | performance | 2 | reproduced (`LimitsProbe`) | fixed | `78b14381` · fails without (`RepeatedLooksTests`) | nonblocking |
 | F183 | A warning that memory is low didn't reach the largest picture caches | 9 | performance | 4 | reported (read) | fixed | `379f90f3` · test (`MemoryWatchTests`) | nonblocking |
 | F184 | Decoded copies of sound were never deleted | 9 | performance | 4 | reported (read) | fixed | `c4828bd3` · test (`SoundCopyStoreTests`) | nonblocking |
+| F189 | Stepping frames zoomed in stalled up to 90 ms as the timeline scrolled, as at phase 1 | 9 | performance | 4 | reproduced (`busy-zoomed-in-step-frame`, every run) | fixed | `74f9e864` · `TimelineRowCullingTests`, `ClipBlockEqualityTests` | nonblocking |
 | F190 | Looks drawn from a picture exactly 16,384 pixels a side, as an 8K frame's is with its margins, took 74 to 140 GB a frame | 9 | performance | 2 | reproduced (`LimitsProbe`, one case a process) | fixed | `8270b6e5` · measured; test of the size kept (`RepeatedLooksTests`) | nonblocking |
 | F192 | The first press after the first zoom or scroll was mapped as before it: a pen point landed 170 and 60 pixels from the click | 9 | correctness | 3 | reproduced (`PenInteractionTests`, every run; also on `main` at `45968b19`) | fixed | `5cfaecdb` · fails without (`whatMapsAtFitHearsOfTheFirstChange`, `aScrollAndAZoomBetweenPointsLeaveBothOnThePicture`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
@@ -4595,6 +4590,18 @@ deleted.** About 1 GB an hour of sound, and a new copy whenever a file
 changed. `SoundCopyStore` holds them to 10 GB, least recently used first,
 sparing those used this session or in the last day unless the disk has
 under 2 GB free.
+
+**F189 — *(fixed in `74f9e864`)* Zoomed in, stepping stalled as the
+timeline scrolled.** Every row left out clips off to the sides, but rows
+scrolled out of their area's view up or down still built theirs: of the
+benchmark's 30 layers, most. `LayerClipRow` now builds clips only within
+200 points of the view (all of them with VoiceOver on). A block also drew
+itself twice as it came into view, and one wholly in view was drawn again
+at every scroll; mending those two alone took the worst step only from 87
+to 90 ms to 77 to 81. Three rounds in release on 2026-12-16, with 300
+clips on 30 layers: the longest step 28 to 29 ms, `busy-zoom` 25 ms a step
+from 60, `busy-zoomed-in-zoom` 32 from 100. The linked audio and parameter
+lanes of rows out of view are still built.
 
 **F190 — *(fixed in `8270b6e5`)* A picture of the largest texture.**
 *Observed:* Long Shadow then Light Rays on one layer peaked at 74 GB at
