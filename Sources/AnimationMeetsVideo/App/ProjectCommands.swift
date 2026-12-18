@@ -78,11 +78,11 @@ struct ProjectCommands: Commands {
                 NewEffectPackagePrompt.shared.ask()
             }
 
-            Menu("Beat Library") {
-                Button("Collect Beats from Projects…") { BeatLibraryPanel.collect() }
-                    .help("Add the songs you have beat matched in other projects")
-                Button("Show in Finder") { BeatLibraryPanel.showInFinder() }
+            Button("Add Beat Matched Songs…") {
+                if let session { AddSongsPanel.run(in: session) }
             }
+            .help("Add the songs you beat matched in other projects to this one, with their beats")
+            .disabled(session?.isEmpty ?? true)
         }
     }
 }
