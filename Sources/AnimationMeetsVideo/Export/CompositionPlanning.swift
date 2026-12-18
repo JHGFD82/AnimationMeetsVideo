@@ -19,7 +19,7 @@ extension CompositionExporter {
         colorSpace: ProjectColorSpace,
         canvasMargin: Double,
         mattes: MatteMapSet = MatteMapSet()
-    ) -> [PlannedRange] {
+    ) throws -> [PlannedRange] {
         var breakpoints: [CMTime] = [.zero]
         // Wherever a picture, a nested timeline or an adjustment starts or
         // ends, something about the drawing changes.
@@ -79,8 +79,13 @@ extension CompositionExporter {
                 end: CMTimeConvertScale(whole.end, timescale: grid, method: index + 1 == last ? .roundAwayFromZero : .roundHalfAwayFromZero)
             )
             guard span.duration > .zero else { continue }
-            let clips = DrawClip.assembled(covering.places(over: whole).compactMap { tree[$0].pruned(to: whole) })
-                .withoutHidden(in: frameSize, over: whole, frame: frame)
+            let assembled = try DrawClip.assembled(covering.places(over: whole).compactMap { try tree[$0].pruned(to: whole) })
+            // Before anything else looks through them.
+            guard !DrawClip.isDeep(assembled, past: NestingLimit.deepestDrawing) else { throw CompositionError.stackedTooDeep }
+            var drawings = NestingLimit.mostDrawings
+            DrawClip.countDrawn(assembled, overNothing: false, left: &drawings)
+            guard drawings > 0 else { throw CompositionError.stackedTooDeep }
+            let clips = assembled.withoutHidden(in: frameSize, over: whole, frame: frame)
             let leaves = clips.flatMap(\.leaves)
             let owners = Set(clips.map(\.owner))
 

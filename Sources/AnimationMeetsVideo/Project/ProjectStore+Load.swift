@@ -182,10 +182,17 @@ extension ProjectStore {
         for name in (file.keywords ?? []) + project.keywordNames { project.createKeyword(name) }
         // A timeline holding itself is refused here rather than only when
         // drawn (code-review-notes.md, F50).
-        if let looped = project.timelineContainingItself() {
+        let nesting = project.deepestNesting()
+        if nesting == nil, let looped = project.timelineContainingItself() {
             throw ProjectStoreError.invalidFile(
                 "The timeline \u{201C}\(looped.name)\u{201D} contains itself, through a nested timeline or an effect\u{2019}s input."
             )
+        }
+        // One past `NestingLimit.deepest` opens, to be taken apart; this far
+        // past it, as only a hand edit goes, looking through it at all could
+        // run out of stack (F125).
+        if let nesting, nesting > Self.deepestNesting {
+            throw ProjectStoreError.invalidFile("Its timelines are nested \(nesting) deep; no project has more than \(Self.deepestNesting).")
         }
         // Clips saved off their timeline's frames go onto them: starts a
         // ripple left between frames (F163) first, then lengths, as retimed
@@ -347,6 +354,8 @@ extension ProjectStore {
         }
     }
 
+    /// Nesting deeper than anyone makes, and shallow enough to look through.
+    static let deepestNesting = 200
     /// Sides of a frame past any Metal texture.
     static let largestFrameSide = 16_384.0
     static let fastestFrameRate = 1_000.0

@@ -161,7 +161,7 @@ enum RetimedNested {
         if mode == .mute {
             var hosts: [TrackHost] = []
             _ = try await CompositionExporter.flatten(
-                project: project, timelineID: outer, visiting: [],
+                project: project, timelineID: outer, visiting: [], nesting: NestingLimit(),
                 window: CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1)),
                 offset: .zero, outerVolume: [], rootClipID: nil, hosts: &hosts
             )

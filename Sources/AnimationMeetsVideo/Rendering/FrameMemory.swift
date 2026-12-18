@@ -16,6 +16,8 @@ import Foundation
 /// kept in memory (`PackageLookRenderer`); then the passes drawn at once,
 /// either the longest look's, or three quarters of those of each clip's
 /// last look, which are drawn together, and no more than `mostInFlight`.
+/// What an adjustment holds counts once as any clip, and `shareAgain` of
+/// that each further time the adjustment draws it, for what it covers.
 /// Fitted to `LimitsProbe`'s peaks on one Mac (M2 Max, 64 GB): for large
 /// frames mostly within a third, at worst twice too high; higher still
 /// for small ones, which no limit is near.
@@ -35,6 +37,11 @@ enum FrameMemory {
     /// frame or many the looks, Core Image draws in tiles past this.
     private static let mostInFlight = 12 * 1_073_741_824.0
 
+    /// How much of a clip's memory drawing it again for the same frame
+    /// takes: its looks' pictures go as the next are drawn. Measured with
+    /// stacked adjustments stopping at one layer, and at different ones.
+    private static let shareAgain = 0.125
+
     private struct Load {
         /// Bytes held for as long as the frame is drawn.
         var held = 0.0
@@ -53,7 +60,7 @@ enum FrameMemory {
     /// The bytes a frame of `instruction` at `time` takes drawn at `scale`.
     static func estimate(_ instruction: LayeredInstruction, at time: CMTime, scale: Double = 1) -> Double {
         let margin = instruction.canvasMargin
-        let load = load(of: instruction.clips, frame: instruction.renderSize, at: time, scale: scale, margin: margin)
+        let load = load(of: instruction.clips, frame: instruction.renderSize, at: time, scale: scale, margin: margin, overNothing: false)
         return canvas(instruction.renderSize, scale: scale, margin: margin) + load.held
             + min(max(load.longest, load.last * 0.75), mostInFlight)
     }
@@ -94,17 +101,21 @@ enum FrameMemory {
         return Double(frame.width) * Double(frame.height) * scale * scale * side * side * 8
     }
 
-    private static func load(of clips: [DrawClip], frame: CGSize, at time: CMTime, scale: Double, margin: Double) -> Load {
+    private static func load(of clips: [DrawClip], frame: CGSize, at time: CMTime, scale: Double, margin: Double, overNothing: Bool, again: Bool = false) -> Load {
         let picture = canvas(frame, scale: scale, margin: margin)
         let bounds = CGRect(x: 0, y: 0, width: frame.width * scale, height: frame.height * scale)
         let room = bounds.insetBy(dx: -bounds.width * margin, dy: -bounds.height * margin)
         var sum = Load()
-        for clip in clips {
+        var overNothing = overNothing
+        // Bottom first, as they are drawn.
+        for clip in clips.reversed() {
+            defer { overNothing = false }
             // A clip blurred by its motion, or with trails, is drawn once
             // for each moment.
             var moments = Double(clip.stack.shutter.motionBlur?.clamped.samples ?? 1)
             if case .media(let media) = clip.content { moments += Double(media.trails.count) }
-            let passes = clip.stack.resolve(atRoot: time).steps.compactMap { step -> Double? in
+            let resolved = clip.stack.resolve(atRoot: time)
+            let passes = resolved.steps.compactMap { step -> Double? in
                 guard case .look(let look) = step, let package = look.kind.definition.package, package.repeats != nil else { return nil }
                 return Double(PackageLookRenderer.passes(of: package, look, frame: bounds, canvas: room, scale: scale))
             }
@@ -116,14 +127,35 @@ enum FrameMemory {
             }
             sum += load
             if case .group(let group) = clip.content {
-                var inside = Self.load(of: group.children, frame: group.frameSize, at: time, scale: scale, margin: margin)
+                var inside = Self.load(
+                    of: group.children, frame: group.frameSize, at: time, scale: scale, margin: margin,
+                    overNothing: !group.passThrough, again: again
+                )
                 // All of the group is drawn again for each moment.
                 inside.held *= moments
                 inside.last *= moments
                 sum += inside
             }
+            if case .adjustment(let adjustment) = clip.content {
+                // One that does nothing draws what it reaches once, as it is.
+                let drawn = resolved.steps.isEmpty && resolved.transition == nil
+                    ? [(clips: adjustment.reached, overNothing: overNothing)] : adjustment.drawn(overNothing: overNothing)
+                for (index, part) in drawn.enumerated() {
+                    var held = Self.load(
+                        of: part.clips, frame: frame, at: time, scale: scale, margin: margin,
+                        overNothing: part.overNothing, again: again || index > 0
+                    )
+                    // The share is of the first drawing, so it is taken
+                    // once however deep in others' this one is.
+                    if index > 0, !again {
+                        held.held *= shareAgain
+                        held.last *= shareAgain
+                    }
+                    sum += held
+                }
+            }
             for case .group(let group) in clip.inputs.values {
-                sum += Self.load(of: group.children, frame: group.frameSize, at: time, scale: scale, margin: margin)
+                sum += Self.load(of: group.children, frame: group.frameSize, at: time, scale: scale, margin: margin, overNothing: true, again: again)
             }
         }
         return sum

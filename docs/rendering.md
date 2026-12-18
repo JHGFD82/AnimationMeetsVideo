@@ -559,6 +559,30 @@ is with its margins, is kept two pixels smaller at each edge of them:
 drawing from one that size took 74 GB or more a frame, in place of 12
 (`PackageLookRenderer.kept`).
 
+## Nesting and adjustments past drawing (implemented)
+
+Nested timelines and adjustment layers are drawn one inside another, each
+level on the stack of the thread drawing, which has half a megabyte. A
+build past any of these limits (`NestingLimit`) stops before it goes
+through them, and the viewer or the export says why; the project opens
+all the same, so it can be taken apart:
+
+- **16 timelines** inside one another (`nestedTooDeep`).
+- **20,000 clips** in nested timelines, each counted every time its
+  timeline is used where it shows (`tooManyNestedClips`): timelines that
+  each use the next twice double them at every level. A timeline's own
+  clips aren't limited. A Waveform stops listening at as many.
+- **32 adjustment clips and nested timelines** over one picture at once,
+  and 20,000 drawings of a frame (`stackedTooDeep`): an adjustment that
+  stops at a layer draws what it reaches again for what it covers, and
+  those reaching down to different layers do so at every level. Those that
+  stop at the same layer draw it once each.
+
+Only a file nested more than 200 deep (`ProjectStore.deepestNesting`)
+isn't opened. `NestingLimitTests` holds these; `LoadLimitsProbe`
+(`LOAD_LIMITS=<case>`) measures them, and what opening and building large
+projects takes.
+
 ## Drawing a frame whole (implemented)
 
 Core Image draws a frame that doesn't fit in the memory it allows itself

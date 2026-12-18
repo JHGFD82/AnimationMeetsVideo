@@ -207,20 +207,41 @@ struct EditingProject: Identifiable, Equatable {
     }
 
     func collectNestedTimelineIDs(startingFrom timelineID: UUID, visited: inout Set<UUID>) {
-        guard visited.insert(timelineID).inserted, let timeline = timeline(id: timelineID) else { return }
-        for layer in timeline.layers {
-            for clip in layer.clips {
-                if case .timeline(let nestedID) = clip.source {
-                    collectNestedTimelineIDs(startingFrom: nestedID, visited: &visited)
-                }
-                // A timeline used as an effect's input is inside this one too.
-                for effect in clip.effects {
-                    if case .timeline(let inputID)? = effect.input?.source {
-                        collectNestedTimelineIDs(startingFrom: inputID, visited: &visited)
-                    }
-                }
+        // A list rather than recursion, which a long enough chain of them
+        // runs out of stack for.
+        var waiting = [timelineID]
+        while let id = waiting.popLast() {
+            guard visited.insert(id).inserted, let timeline = timeline(id: id) else { continue }
+            waiting += timeline.timelinesInside
+        }
+    }
+
+    /// How many timelines deep the nesting in `timelineID` goes, or in any
+    /// of the project's for nil, a timeline holding none being 0; nil when
+    /// one holds itself.
+    func deepestNesting(in timelineID: UUID? = nil) -> Int? {
+        let looked = timelineID.map(timelinesDrawn(from:))
+        let inside = Dictionary(
+            timelines.filter { looked?.contains($0.id) ?? true }.map { ($0.id, $0.timelinesInside) }
+        ) { first, _ in first }
+        var holders: [UUID: Int] = [:]
+        for id in inside.values.joined() { holders[id, default: 0] += 1 }
+        // Each timeline once everything holding it has been, so its depth
+        // is settled; those in a loop never are.
+        var ready = inside.keys.filter { holders[$0] == nil }
+        var depths: [UUID: Int] = [:]
+        var settled = 0, deepest = 0
+        while let id = ready.popLast() {
+            settled += 1
+            let depth = depths[id] ?? 0
+            deepest = max(deepest, depth)
+            for nested in inside[id] ?? [] {
+                depths[nested] = max(depths[nested] ?? 0, depth + 1)
+                holders[nested, default: 0] -= 1
+                if holders[nested] == 0, inside[nested] != nil { ready.append(nested) }
             }
         }
+        return settled == inside.count ? deepest : nil
     }
 
     /// Embeds a timeline on a new layer at the top of `targetTimelineID`,
@@ -447,5 +468,22 @@ struct EditingProject: Identifiable, Equatable {
             guard let index = layer.clips.firstIndex(id: clipID) else { return nil }
             return change(&layer.clips[index])
         } ?? nil
+    }
+}
+
+extension Timeline {
+    /// The timelines its clips embed and their effects take as inputs, each
+    /// once.
+    var timelinesInside: Set<UUID> {
+        var found: Set<UUID> = []
+        for layer in layers {
+            for clip in layer.clips {
+                if case .timeline(let id) = clip.source { found.insert(id) }
+                for effect in clip.effects {
+                    if case .timeline(let id)? = effect.input?.source { found.insert(id) }
+                }
+            }
+        }
+        return found
     }
 }

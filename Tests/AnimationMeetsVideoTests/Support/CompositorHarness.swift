@@ -100,7 +100,7 @@ struct CompositorHarness {
     ) throws -> [Color] {
         let instruction = LayeredInstruction(
             timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)),
-            clips: DrawClip.assembled(clips), renderSize: size, colorSpace: colorSpace, options: options, keeping: keeping
+            clips: try DrawClip.assembled(clips), renderSize: size, colorSpace: colorSpace, options: options, keeping: keeping
         )
         let pictures = pictures
         let image = LayeredCompositor.compose(instruction, at: time, outputSize: size, flows: flows, pictures: kept) { pictures[$0] }
