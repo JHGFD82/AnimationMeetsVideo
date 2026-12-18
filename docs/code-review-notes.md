@@ -4786,13 +4786,16 @@ which wait for copies, never started. Playing now holds the copy
 between frames, and it goes on from there: made 13.5 s after opening.
 Copies were also the one background job at the main thread's priority
 (a `Task` started on the main actor); they start at utility now, as
-renders and analysis do. A Subject Mask matte, made beside, held back
-while playing (no matte frame written in the 6 s played), with all
-frames shown and the longest wait 53 ms, as when played again later.
+renders and analysis do. A Subject Mask matte under way goes on while
+playing, on `SampleReading`'s utility queue, and didn't cost playback a
+frame: all were shown in two plays of 6 s beside it, the longest wait 53
+and 52 ms (69 matte frames were written during the second; the first
+fell in its first pass, which writes none). The matte wasn't finished in
+240 s, so there is no play without it to compare with.
 Renders lose at most a segment (`RenderSegment.maxFrames`) when play
 cancels one, and wait for a cool Mac and for Low Power Mode to end;
-copies and mattes don't, being what the viewer shows correctly, and the
-system slows their utility work instead. *Not measured:* editing (drags,
+copies and mattes don't, since the viewer needs them to show the right
+picture; only their utility priority gives way. *Not measured:* editing (drags,
 typing) beside a copy, which the priority change is meant for; a hot
 Mac and Low Power Mode, which need the hardware.
 
