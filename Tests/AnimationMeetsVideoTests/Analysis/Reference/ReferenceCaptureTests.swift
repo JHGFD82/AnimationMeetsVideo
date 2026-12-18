@@ -30,6 +30,36 @@ func writeTone(to url: URL, segments: [(amplitude: Float, seconds: Double)], sam
         #expect(AudioEnvelope.level(forRMS: 0.1) > AudioEnvelope.level(forRMS: 0.01))
     }
 
+    /// A song mastered loud measures over full scale once its channels are
+    /// mixed to one: it trapped, so the app ended on adding the song, and
+    /// again each time its project was opened (F203).
+    @Test func aSongLouderThanFullScaleIsMeasured() async throws {
+        #expect(AudioEnvelope.level(forRMS: 1.5) == 255)
+        #expect(AudioEnvelope.level(forRMS: .infinity) == 255)
+        #expect(AudioEnvelope.level(forRMS: .nan) == 0)
+
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-loud-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
+        buffer.frameLength = 48_000
+        let channels = try #require(buffer.floatChannelData)
+        for index in 0..<48_000 {
+            let value: Float = index / 100 % 2 == 0 ? 1 : -1
+            channels[0][index] = value
+            channels[1][index] = value
+        }
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16,
+            ])
+            try file.write(from: buffer)
+        }
+        let envelope = try #require(try await ReferenceCapture.audioEnvelope(url: url))
+        #expect(envelope.levels.count == AudioEnvelope.windowsPerSecond)
+        #expect(envelope.levels.dropFirst().dropLast().allSatisfy { $0 == 255 })
+    }
+
     @Test func roundTripsThroughBinaryForm() throws {
         let envelope = AudioEnvelope(startWindow: -3, levels: [0, 5, 255, 17])
         #expect(try AudioEnvelope(decoding: envelope.encoded()) == envelope)
