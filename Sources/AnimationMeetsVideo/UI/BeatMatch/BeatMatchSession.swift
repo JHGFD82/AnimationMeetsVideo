@@ -35,7 +35,8 @@ final class BeatMatchSession: SecondsViewport {
     /// so the undo and redo buttons follow it.
     private var undoRevision = 0
     /// Whether confirming is offered: once a section has its beats.
-    var canConfirm: Bool { map.hasConfirmedBeats }
+    /// Or once the person says it has no beat.
+    var canConfirm: Bool { map.isSettled }
     /// Whether the draft was emptied (by Start Over) of what the project
     /// has, so confirming removes the song's beats.
     var removesBeats: Bool { map.isEmpty && !original.isEmpty }
@@ -365,6 +366,12 @@ final class BeatMatchSession: SecondsViewport {
         selectedSectionID = map.sections.first?.id
     }
 
+    func chooseNoBeat() {
+        edit { [duration] map in map = .noBeat(duration: duration) }
+        isDrawing = false
+        selectedSectionID = map.sections.first?.id
+    }
+
     func chooseSections() {
         edit { map in map.usesSections = true }
         isDrawing = true
@@ -402,6 +409,7 @@ final class BeatMatchSession: SecondsViewport {
         case .chooseMode:
             return Guidance(lead: "Does the song keep one tempo all the way through?", tips: [
                 "Pick Sections if it changes tempo, speeds up or slows down.",
+                "Pick No Beat if you couldn't tap along to any of it.",
             ])
         case .drawSections:
             return Guidance(lead: "Mark the song's sections.", tips: [
@@ -417,6 +425,12 @@ final class BeatMatchSession: SecondsViewport {
         guard let section = selectedSection else { return Guidance(lead: "Select a section to mark.") }
         switch section.kind {
         case .none:
+            if map.hasNoBeat {
+                return Guidance(lead: "This song has no beat.", tips: [
+                    "Confirm to take the detected beats off the timeline.",
+                    "Start Over if it has one after all.",
+                ])
+            }
             return Guidance(lead: "This section isn't analyzed.")
         case .ramp:
             if section.isConfirmed { return reviewGuidance }

@@ -67,7 +67,9 @@ struct BeatMatchFooter: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!session.canConfirm)
                     .fixedSize()
-                    .help(session.canConfirm
+                    .help(session.map.hasNoBeat
+                          ? "Show no beats for this song on the timeline (⌘↩)"
+                          : session.canConfirm
                           ? "Put these beats on the timeline; until then nothing here changes it (⌘↩)"
                           : "Fill a section with beats first, or Start Over to remove the song's beats")
             }

@@ -125,7 +125,9 @@ struct InspectorPanel: View {
 
             if let asset = beatMatchAsset, let beatMatch {
                 InspectorGroup("Beats") {
-                    Text(asset.beatMap.hasConfirmedBeats
+                    Text(asset.beatMap.hasNoBeat
+                         ? "You marked this song as having no beat, so the timeline shows none."
+                         : asset.beatMap.hasConfirmedBeats
                          ? "Beat matched: the timeline shows the beats you confirmed."
                          : "Not beat matched: the timeline shows detected beats, which may be wrong.")
                         .font(Design.Typeface.label)

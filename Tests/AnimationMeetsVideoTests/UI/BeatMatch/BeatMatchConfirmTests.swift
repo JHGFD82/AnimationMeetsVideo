@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import Testing
 @testable import AnimationMeetsVideo
@@ -30,5 +31,32 @@ import Testing
         project.clips[index].beatMap = elsewhere
         #expect(!BeatMatchController.write(draft, over: session.original, assetID: song.id, in: &project))
         #expect(project.mediaClip(id: song.id)?.beatMap == elsewhere)
+    }
+
+    /// A song marked as having no beat can be confirmed, and shows none,
+    /// rather than the beats detected in it.
+    @Test func aSongWithNoBeatShowsNone() throws {
+        var song = try SnapshotSupport.clickSong(named: "beat-match-none")
+        song.hasAudio = true
+        let session = BeatMatchSession(asset: song, url: try #require(song.url))
+        defer { session.end() }
+        #expect(!session.canConfirm)
+        session.chooseNoBeat()
+        #expect(session.canConfirm && session.step == .mark && session.map.hasNoBeat)
+
+        let detected = [song.id: try BeatTrack(timescale: 1, times: [1, 2, 3], beatsPerMinute: 60)]
+        var project = EditingProject.empty
+        project.clips = [song]
+        project.putOnMusicLayer([song.id])
+        let layer = try #require(project.timeline(id: project.rootTimelineID)?.layers.last)
+        #expect(project.beatMarkers(in: layer, tracks: detected).count == 3)
+        song.beatMap = session.map
+        project.clips = [song]
+        #expect(project.beatMarkers(in: layer, tracks: detected).isEmpty)
+        #expect(!project.layerHasBeats(layer, tracks: detected))
+        #expect(!project.beatsStillComing(in: layer, tracks: [:]))
+        // Parts left unanalyzed aren't that.
+        song.beatMap.sections[0].isConfirmed = false
+        #expect(!song.beatMap.hasNoBeat)
     }
 }

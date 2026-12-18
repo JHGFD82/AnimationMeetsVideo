@@ -31,6 +31,9 @@ and the beats they confirm are what the timeline uses.
 - The person marks one tempo for the whole song, or switches to
   **sections** at the start. Either way the result is a **beat map**: the
   song's beats, each with its place in the measure, saved with the project.
+- A song with nothing steady to tap along to is marked **No Beat** there
+  instead. Confirmed, it shows no beats on the timeline, where it would
+  have shown the detected ones.
 - The panel works on a draft with its own undo (⌘Z and ⇧⌘Z, or the
   footer's buttons), of the last 100 steps; nudges of one beat in a row,
   each soon after the last, are one step. **Confirm**, offered once a section has its beats
@@ -354,7 +357,9 @@ An asset's `beatMap` in `project.json`, left out while it has no section:
 a `time`, its `position` and, only when true, `pinned`. Times are exact,
 so a beat nudged by a sample stays on that sample. Loading sorts the
 sections and the beats, drops a beat that falls on another's time (keeping
-the pinned one), and wraps positions into the measure.
+the pinned one), and wraps positions into the measure. A song marked No
+Beat has one `none` section over all of it, `confirmed`
+(`BeatMap.hasNoBeat`); one left unanalyzed in Sections isn't confirmed.
 
 ## On the timeline
 

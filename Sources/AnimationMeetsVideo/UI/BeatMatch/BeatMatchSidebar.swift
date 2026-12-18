@@ -52,6 +52,11 @@ struct BeatMatchSidebar: View {
                 detail: "Draw sections of one tempo, ramps between them, and parts not to analyze.",
                 action: session.chooseSections
             )
+            modeCard(
+                "No Beat", symbol: "circle.slash",
+                detail: "Nothing steady to tap along to, as in a held chord or a spoken part.",
+                action: session.chooseNoBeat
+            )
         }
     }
 

@@ -170,6 +170,8 @@ struct UISnapshots {
         matched.beatMap = session.map
         let again = BeatMatchSession(asset: matched, url: try #require(song.url))
         defer { again.end() }
+        again.chooseNoBeat()
+        try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-6-no-beat", size: size)
         again.startOver()
         try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-5-remove", size: size)
     }

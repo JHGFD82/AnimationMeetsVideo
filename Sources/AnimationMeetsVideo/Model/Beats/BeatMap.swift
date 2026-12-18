@@ -30,6 +30,21 @@ struct BeatMap: Equatable, Sendable {
         sections.filter(\.isConfirmed).flatMap(\.beats)
     }
 
+    /// The map of a song the person says has no steady beat: one
+    /// unanalyzed section over all of it, confirmed.
+    static func noBeat(duration: CMTime) -> BeatMap {
+        BeatMap(sections: [BeatSection(kind: .none, start: .zero, end: duration, isConfirmed: true)])
+    }
+
+    /// Whether the person said the song has no steady beat, rather than
+    /// leaving parts of it unanalyzed.
+    var hasNoBeat: Bool {
+        !sections.isEmpty && sections.allSatisfy { $0.kind == .none && $0.isConfirmed }
+    }
+
+    /// Whether the person's word stands in place of the detected beats.
+    var isSettled: Bool { hasConfirmedBeats || hasNoBeat }
+
     func section(id: UUID) -> BeatSection? {
         sections.first(id: id)
     }
