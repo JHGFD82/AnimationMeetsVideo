@@ -133,9 +133,13 @@ import Testing
         try library.save(Self.map, title: "Known", audio: known, digest: BeatLibrary.digest(of: known), duration: 10)
         let before = try Data(contentsOf: projects.appending(path: "Old.amv/project.json"))
 
-        let report = await BeatCollection.collect(from: [projects], into: library)
-        #expect(report == BeatCollection.Report(
-            projects: 2, added: ["One again", "Two"], alreadyThere: ["One", "Known"], missing: ["Gone"], changed: ["Swapped"]
+        var report = await BeatCollection.collect(from: [projects], into: library)
+        // One of each, and those the library had too: they are added to a
+        // project all the same.
+        #expect(report.songs.map(\.name) == ["One again", "Known", "Two"])
+        #expect(report.songs.allSatisfy { $0.map.confirmedBeats.count == 3 })
+        report.songs = []
+        #expect(report == BeatCollection.Report(            projects: 2, added: ["One again", "Two"], alreadyThere: ["One", "Known"], missing: ["Gone"], changed: ["Swapped"]
         ))
         #expect(library.songs().count == 3)
         // The project saved last is the one believed, and the library's own
@@ -148,5 +152,68 @@ import Testing
         #expect(try Data(contentsOf: projects.appending(path: "Old.amv/project.json")) == before)
         // Asked again, there is nothing new.
         #expect(await BeatCollection.collect(from: [projects], into: library).added.isEmpty)
+    }
+
+    /// The menu's command, from a project on disk to beats on the timeline:
+    /// the song is linked where it is, on a Music layer, its beats chosen
+    /// to show, and adding it again changes nothing.
+    @MainActor @Test func songsAreAddedToTheOpenProject() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let audio = folder.appending(path: "clicks.wav")
+        try BeatSignals.writeBursts(at: [1, 2, 3], seconds: 10, aac: false, to: audio)
+        let other = folder.appending(path: "other.wav")
+        try BeatSignals.writeBursts(at: [1, 2], seconds: 5, aac: false, to: other)
+        try Self.package("Old", in: folder, savedAt: 1000, assets: [
+            Self.asset("Clicks", audio, Self.map), Self.asset("Other", other, Self.map),
+        ])
+        let name = "amv-add-songs-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let library = BeatLibrary(folder: folder.appending(path: "Beats"))
+        let session = ProjectSession()
+
+        let first = await AddSongsPanel.add(from: [folder], library: library, to: session, defaults: defaults)
+        #expect(first.added == ["Clicks", "Other"] && first.report.problems.isEmpty)
+        let main = try #require(session.project.timeline(id: session.project.rootTimelineID))
+        let layer = try #require(main.layers.first { $0.kind == .music })
+        #expect(layer.clips.count == 2 && main.layers.filter { $0.kind == .music }.count == 1)
+        #expect(layer.clips[1].startOffset == layer.clips[0].endOffset)
+        #expect(session.project.clips.map(\.url?.path) == [audio.path, other.path])
+        // Nothing detected: these lines are the confirmed beats.
+        #expect(session.project.beatMarkers(in: layer, tracks: [:]).count == 6)
+        let stored = try #require(defaults.string(forKey: Preferences.beatMarkerLayers))
+        #expect(BeatMarkerChoices(rawValue: stored)?.layer(for: main.id) == layer.id)
+
+        let before = session.project
+        let again = await AddSongsPanel.add(from: [folder], library: library, to: session, defaults: defaults)
+        #expect(again.added.isEmpty && again.present == ["Clicks", "Other"] && session.project == before)
+    }
+
+    /// Songs the project has already keep what the person did to them.
+    @Test func aSongAlreadyInTheProjectIsUsedAsItIs() throws {
+        func song(_ name: String) -> MediaClip {
+            MediaClip(
+                name: name, kind: .audio, url: URL(fileURLWithPath: "/Music/\(name).wav"), duration: Self.time(480_000),
+                frameRate: 0, colorSpace: .rec709, codecName: "Test", hasAudio: true
+            )
+        }
+        var matched = song("matched"), unplaced = song("unplaced")
+        matched.beatMap = .noBeat(duration: matched.duration)
+        unplaced.alignmentOffset = Self.time(1_000)
+        var project = EditingProject.empty
+        project.clips = [matched, unplaced]
+        project.putOnMusicLayer([matched.id])
+
+        let result = project.addBeatMatchedSongs([(song("matched"), Self.map), (song("unplaced"), Self.map), (song("new"), Self.map)])
+        #expect(result.added == ["unplaced", "new"])
+        #expect(project.clips.count == 3)
+        #expect(project.clips[0].beatMap.hasNoBeat)
+        // Beats are in the original's time, a moment earlier than the file's.
+        #expect(project.clips[1].beatMap.confirmedBeats.first?.time == Self.time(47_001))
+        let main = try #require(project.timeline(id: project.rootTimelineID))
+        let music = main.layers.filter { $0.kind == .music }
+        #expect(music.count == 1 && result.layerID == music[0].id)
+        #expect(music[0].clips.map(\.startOffset) == [0, 480_000, 960_000].map(Self.time))
     }
 }

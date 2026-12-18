@@ -17,17 +17,19 @@ reads, and that the beat detection's corpus test scores against
   library has and the project has no beats for. It fills the draft, to be
   checked, changed and confirmed like any other; nothing is applied
   without Confirm.
-- **File ▸ Beat Library ▸ Collect Beats from Projects…** takes projects,
-  or folders holding them, and adds the songs confirmed in them. A song
-  the library already has is left as it is there, and for one matched in
-  several projects the beats are those of the project saved last. Nothing
-  in a project is changed. An alert says what was added and what was
-  skipped: a song whose file isn't where the project has it, or whose size
-  has changed since.
-- **File ▸ Beat Library ▸ Show in Finder** opens the folder,
-  `~/Music/Animation Meets Video/Beats/`. Its files can be copied,
-  shared, renamed or deleted; the app reads whatever `.jams` files are
-  there.
+- **File ▸ Add Beat Matched Songs…** takes projects, or folders holding
+  them, and adds the songs beat matched in them to the open project:
+  linked where their files are, not copied, end to end on the main
+  timeline's first Music layer after the music there, with their beats
+  confirmed and showing. One undo takes them out. A song the project has
+  already keeps its own beats and isn't placed twice; one in the library
+  comes with the library's beats, and one in several projects with those
+  of the project saved last. The projects read aren't changed. An alert
+  says what was added and what was skipped: a song whose file isn't where
+  the project has it, or whose size has changed since.
+
+The files are in `~/Music/Animation Meets Video/Beats/`. They are for the
+app and the corpus test; nothing needs doing with them by hand.
 
 ## Which song is which
 
@@ -74,8 +76,8 @@ doesn't is named in the alert.
 ## Code
 
 `Project/BeatLibrary.swift`, `Project/JAMSFile.swift`,
-`Project/BeatCollection.swift`, `UI/BeatMatch/BeatLibraryPanel.swift`
-(the menu's commands), `BeatMatchController.keepInLibrary` and
+`Project/BeatCollection.swift`, `Model/Beats/AddingBeatMatchedSongs.swift`,
+`UI/BeatMatch/AddSongsPanel.swift` (the menu's command), `BeatMatchController.keepInLibrary` and
 `BeatMatchSession.useSavedBeats`. `BeatLibrary.current` is set as the app
 launches and is nil in tests, which would otherwise write to the
 person's library.

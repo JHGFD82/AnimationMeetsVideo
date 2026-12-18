@@ -1,13 +1,17 @@
 import AVFoundation
 import Foundation
 
-/// Brings the beats confirmed in projects into the library. Only the beats
+/// Finds the songs beat matched in projects, for adding to another, and
+/// keeps their beats in the library. Only the beats
 /// are read from each project's file, not the project, so one of an older
 /// format, which the app no longer opens, gives its songs too; nothing in
 /// a project is changed. See docs/beat-library.md.
 enum BeatCollection {
     struct Report: Equatable {
         var projects = 0
+        /// Every song found whose file is there, once each, with the
+        /// library's beats where it had some.
+        var songs: [MatchedSong] = []
         var added: [String] = []
         /// Songs the library had already, left as they are there.
         var alreadyThere: Set<String> = []
@@ -19,7 +23,7 @@ enum BeatCollection {
         var problems: [String] = []
     }
 
-    struct MatchedSong {
+    struct MatchedSong: Equatable {
         var name: String
         var audio: URL
         /// The file's size when the project last had it.
@@ -33,7 +37,8 @@ enum BeatCollection {
     /// ones taken for a song matched in several.
     static func collect(from places: [URL], into library: BeatLibrary) async -> Report {
         var report = Report()
-        var known = Set(library.songs().map(\.digest))
+        let kept = library.songs()
+        var known = Set(kept.map(\.digest)), found: Set<String> = []
         let projects = packages(in: places).sorted { savedAt($0) > savedAt($1) }
         report.projects = projects.count
         for project in projects {
@@ -57,6 +62,11 @@ enum BeatCollection {
                 }
                 do {
                     let digest = try BeatLibrary.digest(of: song.audio)
+                    if found.insert(digest).inserted {
+                        var song = song
+                        if let saved = kept.first(where: { $0.digest == digest }) { song.map = saved.map }
+                        report.songs.append(song)
+                    }
                     guard known.insert(digest).inserted else {
                         if !report.added.contains(song.name) { report.alreadyThere.insert(song.name) }
                         continue
@@ -80,6 +90,31 @@ enum BeatCollection {
         report.missing.subtract(settled)
         report.changed.subtract(settled)
         return report
+    }
+
+    /// Each song's file as media for a project, linked where it is, not
+    /// copied, and the names of those that couldn't be read. A song the
+    /// project had before comes back under its old ID, as importing does,
+    /// but none of `taken`.
+    static func media(
+        for songs: [MatchedSong], packageURL: URL?, taken: Set<UUID>
+    ) async -> (songs: [(clip: MediaClip, map: BeatMap)], unreadable: [String]) {
+        var taken = taken, media: [(clip: MediaClip, map: BeatMap)] = [], unreadable: [String] = []
+        for song in songs {
+            do {
+                try await MediaImporter.refuseMP3(at: song.audio)
+                var clip = try await MediaImporter.importClip(at: song.audio, packageURL: packageURL)
+                clip.name = song.name
+                if let packageURL, let earlier = ProjectStore.reusableAssetID(for: song.audio, in: packageURL, excluding: taken) {
+                    clip.id = earlier
+                }
+                taken.insert(clip.id)
+                media.append((clip, song.map))
+            } catch {
+                unreadable.append("\(song.name) (\(ErrorAdvice.sentence(for: error)))")
+            }
+        }
+        return (media, unreadable)
     }
 
     /// The songs with confirmed beats, or said to have none, in a project.
