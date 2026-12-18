@@ -1893,6 +1893,7 @@ hold.
 | F200 | Waveforms, beats and the envelopes that align a replacement ran late over a long video: by its end, up to a quarter of a second | 9 | correctness | 2 | reproduced (`EpisodeBenchmark`; clicks every 10 s) | fixed (residual: beats and envelopes already saved) | `abc527f7` · fails without for waveforms and envelopes (`aVideosSoundKeepsTime`); beats measured | nonblocking |
 | F201 | The sound a Waveform effect heard was kept whole for as long as the app ran, unbounded, through memory warnings and replacements: 1.7 GB after a session trying songs | 9 | performance | 3 | reproduced (`LongSessionProbe`) | fixed | `221af60e` · fails without (`WaveformAudioMemoryTests`); measured | nonblocking |
 | F202 | Playing cancelled the viewer copy under way, which started over after: a take longer to copy than the pauses between plays was never copied | 9 | performance | 3 | reproduced (`BackgroundYieldProbe`) | fixed | `d980d3fa` · fails without (`ViewerCopiesTests.playingHoldsTheCopyUnderWay`); measured | nonblocking |
+| F203 | A song that measures over full scale once mixed to one channel ended the app on being added, and again each time its project was opened | 9 | crash | 5 | reproduced (the owner's project; a loud stereo file) | fixed | this entry's commit · crashes without (`AudioEnvelopeTests.aSongLouderThanFullScaleIsMeasured`) | blocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4799,6 +4800,17 @@ copies and mattes don't, since the viewer needs them to show the right
 picture; only their utility priority gives way. *Not measured:* editing (drags,
 typing) beside a copy, which the priority change is meant for; a hot
 Mac and Low Power Mode, which need the hardware.
+
+**F203 — *(fixed)* A loud song ended the app.** Found by the owner on
+2026-12-18, adding songs beat matched elsewhere: the app crashed, and the
+project, saved before its analysis, crashed it again at every opening.
+`AudioEnvelope.level(forRMS:)` turned a level into a byte with no upper
+bound. The envelope is measured on the file's channels mixed to one,
+which AVFoundation adds up, so a stereo song mastered loud passes full
+scale (the one that did peaks at -4.2 dB RMS a channel), and `UInt8`
+traps past 255. Anything over full scale is now 255. Any such song would
+have done it, imported any way; the fixtures were all quiet or mono.
+The other conversions to a byte in `Analysis/` are bounded already.
 
 ### Fixed early in the review: detail
 

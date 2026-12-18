@@ -83,7 +83,7 @@ struct AudioEnvelope: Equatable, Sendable {
 
     /// Index of the window `levels[0]` describes (normally 0).
     var startWindow: Int64
-    /// 0 is silence (at or under `floorDecibels`), 255 is full scale.
+    /// 0 is silence (at or under `floorDecibels`), 255 is full scale or over.
     var levels: [UInt8]
     /// Whether a window is where its index says. Those saved before version
     /// 2 were measured on sound that ran late, by up to a quarter of a
@@ -93,7 +93,8 @@ struct AudioEnvelope: Equatable, Sendable {
 
     static func level(forRMS rms: Double) -> UInt8 {
         guard rms > 0 else { return 0 }
-        let decibels = max(20 * log10(rms), floorDecibels)
+        // Over full scale too: a loud song's channels mixed to one can be.
+        let decibels = (20 * log10(rms)).clamped(between: floorDecibels, and: 0)
         return UInt8(((decibels - floorDecibels) / -floorDecibels * 255).rounded())
     }
 
