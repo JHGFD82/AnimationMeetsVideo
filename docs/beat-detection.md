@@ -21,8 +21,11 @@ options.
 `BeatDetector.detect(url:)` reads the file's first audio track and finds
 its beats, following the tempo where it ramps or changes:
 
-1. The audio is decoded in a stream to mono, 22,050 Hz floats, so a long
-   file is never held in memory. `TimedSamples` places each buffer at its
+1. The audio is decoded in a stream to mono floats at 44,100 Hz and halved
+   to 22,050 by a `Decimator`, so a long file is never held in memory. The
+   asset reader isn't asked for 22,050 itself: from a video's 48 kHz sound
+   it gives more samples than the sound lasts, stamped as if it didn't, and
+   beats ran 60 to 180 ms late by the end of a 24-minute one. `TimedSamples` places each buffer at its
    presentation time rather than joining them end to end: a gap is filled
    with silence, audio overlapping what came before is dropped, and a
    difference of up to two samples counts as rounding. A jump further

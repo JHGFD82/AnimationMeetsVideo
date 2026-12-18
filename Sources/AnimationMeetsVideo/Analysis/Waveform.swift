@@ -109,7 +109,9 @@ struct Waveform: Sendable, Equatable {
 
     /// Reads the first audio track of a file. Cancelling stops the read.
     static func read(url: URL) async throws -> Waveform {
-        let sampleRate = 8_000.0
+        // Read at a rate the reader keeps time at, and brought down here
+        // (`Decimator`).
+        let readRate = 48_000.0, factor = 6
         let asset = MediaFile.asset(at: url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return Waveform(peaks: []) }
         // Two channels at most: more need a channel layout to be read, and
@@ -122,7 +124,7 @@ struct Waveform: Sendable, Equatable {
             let reader = try AVAssetReader(asset: asset)
             let output = AVAssetReaderTrackOutput(track: handedOver.value, outputSettings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: sampleRate,
+                AVSampleRateKey: readRate,
                 AVNumberOfChannelsKey: channelCount,
                 AVLinearPCMBitDepthKey: 32,
                 AVLinearPCMIsFloatKey: true,
@@ -133,7 +135,8 @@ struct Waveform: Sendable, Equatable {
             guard reader.canAdd(output) else { return Waveform(peaks: []) }
             reader.add(output)
             guard reader.startReading() else { return Waveform(peaks: []) }
-            var collector = PeakCollector(channelCount: channelCount, sampleRate: sampleRate)
+            var collector = PeakCollector(channelCount: channelCount, sampleRate: readRate / Double(factor))
+            let decimator = Decimator(factor: factor, channelCount: channelCount)
             var chunk: [Float] = []
             while let buffer = output.copyNextSampleBuffer() {
                 if isCancelled() {
@@ -147,8 +150,11 @@ struct Waveform: Sendable, Equatable {
                 let status = chunk.withUnsafeMutableBytes {
                     CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!)
                 }
-                if status == kCMBlockBufferNoErr { chunk.withUnsafeBufferPointer { collector.add(interleaved: $0) } }
+                if status == kCMBlockBufferNoErr {
+                    chunk.withUnsafeBufferPointer { decimator.append($0) { collector.add(interleaved: $0) } }
+                }
             }
+            decimator.finish { collector.add(interleaved: $0) }
             return collector.waveform()
         }
     }

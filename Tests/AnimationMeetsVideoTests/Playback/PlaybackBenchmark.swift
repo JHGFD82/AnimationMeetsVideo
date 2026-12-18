@@ -383,7 +383,8 @@ struct PlaybackBenchmark {
 
     // MARK: Footage
 
-    static func writeFootage(to url: URL, size: CGSize, codec: AVVideoCodecType, seed: Int) async throws {
+    /// `seconds` long, 24 fps, with no cuts: a drifting gradient under drifting blotches.
+    static func writeFootage(to url: URL, size: CGSize, codec: AVVideoCodecType, seed: Int, seconds: Int = length) async throws {
         let width = Int(size.width), height = Int(size.height)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -410,7 +411,7 @@ struct PlaybackBenchmark {
         let context = CIContext()
         let bounds = CGRect(origin: .zero, size: size)
         let noise = try #require(CIFilter.randomGenerator().outputImage)
-        for frame in 0..<(length * Int(fps)) {
+        for frame in 0..<(seconds * Int(fps)) {
             while !input.isReadyForMoreMediaData {
                 if writer.status == .failed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
                 try await Task.sleep(for: .milliseconds(1)) // real time: polls the writer's input, ready again within milliseconds

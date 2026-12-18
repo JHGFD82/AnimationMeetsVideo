@@ -99,9 +99,14 @@ struct TransitionCurve: Equatable, Sendable {
         return (a.location, p1, p2, b.location)
     }
 
+    /// A plain loop: read on the audio thread for a sound's fade, where the
+    /// generic `lastIndex(where:)`, unspecialized in a debug build, was
+    /// seen to allocate twice a buffer (code-review-notes.md, F181).
     func segment(containingTime time: Double) -> Int {
         let clamped = time.clamped(between: 0, and: 1)
-        return (points.lastIndex { $0.time <= clamped } ?? 0).clamped(between: 0, and: segmentCount - 1)
+        var index = points.count - 1
+        while index > 0, points[index].time > clamped { index -= 1 }
+        return max(index, 0).clamped(between: 0, and: segmentCount - 1)
     }
 
     /// How far the transition has got after `time` (0...1) of its length.

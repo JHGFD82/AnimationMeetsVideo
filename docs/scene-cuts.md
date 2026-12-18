@@ -49,7 +49,12 @@ asset at a time, so import is not blocked. Until it finishes the asset
 appears in the browser with a progress indicator and, expanded, as a single
 scene.
 
-1. `FrameScorer` decodes the first video track at 64x36 luma.
+1. `FrameScorer` decodes the first video track and compares its frames at
+   64x36 luma. H.264, HEVC, VP9 and AV1 frames are decoded whole and shrunk
+   by the app, eight at once; the asset reader would shrink them one at a
+   time, to the same bytes, at half the speed. Other codecs, such as
+   ProRes, gain nothing and are shrunk by the reader. A 24-minute 1080p
+   episode takes 35 to 48 s on an M2 Max.
 2. For every frame it records the mean absolute luma difference from the
    previous frame, scaled to 0-255 (one byte per frame, first frame 0), with
    the frame's real presentation timestamp. It also records the **skip
@@ -191,7 +196,7 @@ In the package's `Reference/<asset id>/` folder:
 | `thumbs/<value>_<timescale>.jpg`: pictures of the original (256x144 JPEG, quality 0.7) at the first and last frame, just before and at each cut found at a loose sensitivity (strongest 600 cuts at most), and every 10 seconds. | Implemented. Captured once, after scoring, into a scratch folder that is renamed into place, so a `thumbs/` folder that exists is complete. |
 | Dense frames near used ranges | Not implemented. The sync dialog will have to match by cuts and intervals. |
 | `reference.json`: metadata snapshot of the original file (name and path, size and modification time, duration as a rational, frame rate, displayed size, codec, color tags, audio sample rate, capture time). | Implemented. Captured once, in the background, before scoring. A damaged file reads as "no reference". |
-| `audio.bin`: audio envelope, 100 loudness values a second (magic `AMVE`, version 1, little endian: windows per second, start window, count, one byte per window; 0 is silence, 255 full scale). Absent for files without audio. | Implemented. A damaged file only loses the audio match. |
+| `audio.bin`: audio envelope, 100 loudness values a second (magic `AMVE`, version 2, little endian: windows per second, start window, count, one byte per window; 0 is silence, 255 full scale). Version 1 is laid out the same, from sound read in a way that ran up to a quarter of a second late by the end of an episode. Absent for files without audio. | Implemented. A damaged file only loses the audio match. |
 | Frame-luma signature | The change-score track in `signature.bin` serves as the picture signature, since cut times and picture activity are what two versions of a file share. There is no separate absolute-luma file. |
 
 This data is **not part of the evictable render cache.** It can be the only

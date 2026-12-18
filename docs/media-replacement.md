@@ -108,7 +108,9 @@ chosen moment (it starts at the first used range).
 
 1. The app computes a **suggested alignment**. Audio is tried first: the
    loudness envelope (about 100 values a second, so accurate to roughly
-   10 ms) of each file is cross-correlated, and the confidence is how far
+   10 ms) of each file is cross-correlated (with an original imported
+   before envelopes kept exact time, `AudioEnvelope.keepsTime`, the new
+   file is measured as that one was), and the confidence is how far
    the best match stands above the runner-up. When audio is missing or not
    confident, the files' scene cuts are compared instead, which means
    scoring every frame of the new file and is slower. A suggestion with

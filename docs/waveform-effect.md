@@ -230,9 +230,14 @@ and shared as any effect preset is
 - **Sound data** (`WaveformAudio`): the app keeps a waveform per file
   at 200 peaks a second (`Waveform`), enough for a long window but not
   for an oscilloscope's single wave, so the effect reads the file's
-  samples themselves. It keeps them per file for the session, 16-bit
-  at 44.1 kHz in up to two channels, so a spectrum reaches 20 kHz:
-  about 32 MB for a three-minute stereo song. A point that stands for
+  samples themselves. It keeps them per file, 16-bit at 44.1 kHz in up
+  to two channels, so a spectrum reaches 20 kHz: about 32 MB for a
+  three-minute stereo song. Files heard in the last 30 s are kept
+  however large, since frames being drawn want them; past those, the
+  least recently heard go beyond 256 MB (a thirty-second of the Mac's
+  memory if less), and a memory warning lets all but those go. A file
+  replaced or changed on disk is forgotten, and a clip is read only
+  for frames it plays in. A point that stands for
   many samples (a long window) is the one furthest from silence, so
   the peaks show.
 - **Reading**: building a timeline starts reading what its Waveforms

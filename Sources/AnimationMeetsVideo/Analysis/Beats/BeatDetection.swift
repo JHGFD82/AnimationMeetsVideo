@@ -5,6 +5,13 @@ import Foundation
 enum BeatDetector {
     /// Audio is analyzed as mono at this rate; beats need nothing above it.
     static let sampleRate = 22_050.0
+    /// What it is read at, twice that: converted straight to 22,050 Hz, a
+    /// video's sound ran later and later (`Decimator`).
+    static let readRate = 44_100.0
+
+    /// Brings sound read at `readRate` down to `sampleRate`. It reaches far
+    /// enough to keep the hats, up to 9.7 kHz.
+    static func decimator() -> Decimator { Decimator(factor: Int(readRate / sampleRate), reach: 48) }
 
     enum DetectionError: LocalizedError {
         case noAudioTrack
@@ -105,7 +112,7 @@ enum BeatDetector {
             let reader = try AVAssetReader(asset: asset)
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: sampleRate,
+                AVSampleRateKey: readRate,
                 AVNumberOfChannelsKey: 1,
                 AVLinearPCMBitDepthKey: 32,
                 AVLinearPCMIsFloatKey: true,
@@ -119,7 +126,7 @@ enum BeatDetector {
                 throw DetectionError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
             }
             var source = ReaderSource(reader: reader, output: output)
-            return try analyze(&source, duration: duration, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics)
+            return try analyze(&source, duration: duration, sampledAt: readRate, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics)
         }
     }
 
@@ -129,7 +136,8 @@ enum BeatDetector {
     static let readingShare = 0.8
 
     /// Finds the beats in the buffers `source` gives, which must be mono
-    /// float PCM at `sampleRate`. `duration` is the asset's, in seconds.
+    /// float PCM at `rate`: `sampleRate` or `readRate`. `duration` is the
+    /// asset's, in seconds.
     /// `progress` gets finite values in 0...1 that never decrease, through
     /// reading and then tracking, and 1 only once the result is ready.
     /// Throws `CancellationError` once `isCancelled` turns true, which is
@@ -137,13 +145,15 @@ enum BeatDetector {
     /// a long gap is filled, through tracking, and before returning.
     /// Whatever goes wrong, the source is cancelled before this throws.
     static func analyze(
-        _ source: inout some DecodedAudioSource, duration: Double,
+        _ source: inout some DecodedAudioSource, duration: Double, sampledAt rate: Double = sampleRate,
         isCancelled: () -> Bool, progress: (Double) -> Void, diagnostics: ((BeatDiagnostics) -> Void)? = nil
     ) throws -> BeatTrack {
         do {
             // Only for the duration of the call, by the samples' feed.
             return try withoutActuallyEscaping(isCancelled) { isCancelled in
-                try analyzeOrThrow(&source, duration: duration, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics)
+                try analyzeOrThrow(
+                    &source, duration: duration, rate: rate, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics
+                )
             }
         } catch {
             source.cancel()
@@ -152,19 +162,21 @@ enum BeatDetector {
     }
 
     private static func analyzeOrThrow(
-        _ source: inout some DecodedAudioSource, duration: Double,
+        _ source: inout some DecodedAudioSource, duration: Double, rate: Double,
         isCancelled: @escaping () -> Bool, progress: (Double) -> Void, diagnostics: ((BeatDiagnostics) -> Void)?
     ) throws -> BeatTrack {
         func checkCancellation() throws {
             if isCancelled() { throw CancellationError() }
         }
         let analyzer = OnsetAnalyzer()
+        let decimator = rate == sampleRate ? Decimator(factor: 1) : decimator()
         let seconds = duration.isFinite && duration > 0 ? duration : 0
         var timed = TimedSamples(
-            longestGap: Int64(seconds.clamped(between: 60, and: 24 * 3600) * sampleRate),
+            longestGap: Int64(seconds.clamped(between: 60, and: 24 * 3600) * rate),
+            sampleRate: rate,
             feed: { samples in
                 try checkCancellation()
-                analyzer.append(samples)
+                decimator.append(samples) { analyzer.append($0) }
             }
         )
         var reported = 0.0
@@ -181,7 +193,7 @@ enum BeatDetector {
             try checkCancellation()
             guard let sample = source.next() else { break }
             let presentation = CMSampleBufferGetPresentationTimeStamp(sample)
-            try timed.append(pcmSamples(of: sample), at: presentation)
+            try timed.append(pcmSamples(of: sample, sampleRate: rate), at: presentation)
 
             if seconds > 0 {
                 report((presentation.seconds / seconds).clamped(between: 0, and: 1) * readingShare)
@@ -192,9 +204,10 @@ enum BeatDetector {
         // Only a read that got to the end may become a result: one that
         // stopped early would be saved as the beats of the whole file.
         try source.checkCompleted()
+        decimator.finish { analyzer.append($0) }
         report(readingShare)
 
-        let origin = timed.origin ?? 0
+        let origin = (timed.origin ?? 0) / Int64(decimator.factor)
         let beats = try BeatTracker.track(
             flux: analyzer.envelope, transients: analyzer.transients, body: analyzer.body, framesPerSecond: OnsetAnalyzer.framesPerSecond
         ) { done in

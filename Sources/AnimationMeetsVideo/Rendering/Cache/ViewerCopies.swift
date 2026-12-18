@@ -2,6 +2,7 @@ import AVFoundation
 import CoreMedia
 import CryptoKit
 import Foundation
+import os
 
 /// The ProRes copies a build draws from instead of the original files
 /// (`CompositionExporter.buildComposedTimeline`): by original file, the
@@ -285,6 +286,8 @@ final class ViewerCopies {
     /// Exports waiting on `makeAll`: while any is, copying goes on even
     /// while playing.
     @ObservationIgnored private var urgent = 0
+    /// Whether the copy under way waits where it is (`holdIfPlaying`).
+    @ObservationIgnored private let hold = OSAllocatedUnfairLock(initialState: false)
     /// Told how far the copy being made is, 0...1, while `makeAll` waits.
     @ObservationIgnored private var onProgress: ((Double) -> Void)?
 
@@ -345,11 +348,21 @@ final class ViewerCopies {
         if isShortOfSpace != !tooLarge.isEmpty { isShortOfSpace = !tooLarge.isEmpty }
     }
 
-    /// Playing stops the copy being made, unless an export waits for it;
-    /// pausing lets copying go on.
+    /// Playing holds the copy being made where it is, unless an export
+    /// waits for it, and starts no other; pausing lets it go on. Stopped
+    /// instead, a copy started again from its first frame after each
+    /// play, and one longer than the pauses between plays was never made
+    /// (code-review-notes.md, F202).
     func setPlaying(_ playing: Bool) {
         isPlaying = playing
-        if playing, urgent == 0 { job?.cancel() } else { startIfNeeded() }
+        holdIfPlaying()
+        if !playing { startIfNeeded() }
+    }
+
+    /// Holds the copy under way while playing and no export waits.
+    private func holdIfPlaying() {
+        let held = isPlaying && urgent == 0
+        hold.withLock { $0 = held }
     }
 
     /// Whether every copy wanted is made, or can't be: what background
@@ -371,10 +384,11 @@ final class ViewerCopies {
         refresh()
         guard packageURL != nil, isOwner else { return index }
         urgent += 1
+        holdIfPlaying()
         defer {
             urgent -= 1
             onProgress = nil
-            if urgent == 0, isPlaying { job?.cancel() }
+            holdIfPlaying()
         }
         // The copy under way is still missing until it is made.
         let total = max(missing.count, 1)
@@ -485,7 +499,10 @@ final class ViewerCopies {
         progressNote = (next.name, 0)
         making = next
         let freeSpace = freeSpace
-        job = Task { [weak self] in
+        let hold = hold
+        // Background work, as renders and analysis are: started from the
+        // main actor it took the main thread's priority.
+        job = Task(priority: .utility) { [weak self] in
             let made: Record?
             var whole: Int64?
             do {
@@ -494,7 +511,8 @@ final class ViewerCopies {
                 let destination = folder.appending(path: name)
                 let offset = try await Self.copy(
                     next.original, range: next.range, to: destination,
-                    hasRoom: { (freeSpace(folder) ?? .max) > CacheSpace.reserve }
+                    hasRoom: { (freeSpace(folder) ?? .max) > CacheSpace.reserve },
+                    isHeld: { hold.withLock { $0 } }
                 ) { fraction in
                     Task { @MainActor in
                         self?.progressNote?.progress = fraction
@@ -621,10 +639,11 @@ final class ViewerCopies {
     /// it returns, then reads the copy back and throws unless its frames,
     /// plus that, are at the times written. Throws `OutOfRoom` once
     /// `hasRoom`, asked as it starts and every second or so of footage,
-    /// says no.
+    /// says no. Waits between frames while `isHeld`.
     @discardableResult
     nonisolated static func copy(
         _ original: URL, range: CMTimeRange, to destination: URL, hasRoom: @Sendable () -> Bool = { true },
+        isHeld: @Sendable () -> Bool = { false },
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> CMTime {
         guard hasRoom() else { throw OutOfRoom(wholeBytes: 1) }
@@ -699,6 +718,10 @@ final class ViewerCopies {
                     throw OutOfRoom(wholeBytes: max(1, Int64(bytes / done)))
                 }
                 progress(min(1, (time.seconds - range.start.seconds) / length))
+                while isHeld() {
+                    try Task.checkCancellation()
+                    try await Task.sleep(for: .milliseconds(50))
+                }
             }
             guard reader.status == .completed, !written.isEmpty else { throw reader.error ?? CancellationError() }
         } catch {

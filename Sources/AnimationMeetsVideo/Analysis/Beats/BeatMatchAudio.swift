@@ -94,9 +94,11 @@ struct BeatMatchAudio: Sendable {
             } feed: { native.append(contentsOf: $0) }
 
             let analyzer = OnsetAnalyzer(hop: onsetHop)
-            let onsetOrigin = try read(asset: asset, track: track, rate: BeatDetector.sampleRate, duration: duration, isCancelled: isCancelled) {
+            let decimator = BeatDetector.decimator()
+            let onsetOrigin = try read(asset: asset, track: track, rate: BeatDetector.readRate, duration: duration, isCancelled: isCancelled) {
                 progress(0.5 + 0.45 * $0)
-            } feed: { analyzer.append($0) }
+            } feed: { decimator.append($0) { analyzer.append($0) } } / Int64(decimator.factor)
+            decimator.finish { analyzer.append($0) }
             if isCancelled() { throw CancellationError() }
 
             let values = BeatTracker.prepared(analyzer.envelope, framesPerSecond: analyzer.framesPerSecond)
