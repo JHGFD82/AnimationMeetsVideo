@@ -395,7 +395,8 @@ rise, kicks, 808s and snares within 4 ms of clicks, bass notes of 50 to
 sustained sub 2 to 6 ms after the hit's start
 (`docs/beat-detection.md`, "Where beats land"). So no generated attack
 lands late. *Left, waiting on the owner:* real songs with beat
-annotations (D7), run through `BeatCorpus` (`BEAT_CORPUS=<folder>`),
+annotations (D7), beat matched in the app and kept in its beat library
+(`docs/beat-library.md`), run through `BeatCorpus` (`BEAT_CORPUS=library`),
 which is also where the pulse threshold, a bar-divisibility tempo
 tie-breaker and grid agreement are to be set; the remedies brief's F116
 page has the steps.
