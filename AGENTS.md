@@ -119,6 +119,9 @@ Follow Google's change-description conventions for every commit.
   is worked out about a 24-minute episode on import, with the peak memory,
   and checks the cuts and beats found; `scripts/make-episode.py <folder>`
   makes the episode (about 11 minutes and 1.3 GB; needs ffmpeg and numpy).
+  `LONG_SESSION=<rounds>` for `LongSessionProbe` edits, scrubs and plays
+  a project for about 9 s a round, saying what memory and the cache
+  folders hold as it goes, and after a memory warning and closing.
   `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
   frames (with `LIMITS_CASE=8192x4320,1,longShadow+lightRays`, filtered
   to `LimitsProbe/oneCase`, one frame's peak memory), and
