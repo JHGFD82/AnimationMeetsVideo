@@ -425,9 +425,13 @@ after that works on the copy.
   orientation. Only the picture is copied: sound is still read from the
   original file.
 - **When.** Copying starts as soon as a clip is placed, one copy at a
-  time in the background. There is no wait for quiet, mains power or a
-  cool Mac. Playing stops the copy under way, which starts again when
-  playback stops. A copy no longer wanted, after an edit, is stopped
+  time in the background, at utility priority as renders and analysis
+  are. There is no wait for quiet, mains power or a cool Mac; the system
+  slows utility work on a hot Mac and in Low Power Mode. Playing holds
+  the copy under way where it is, and it goes on from there when
+  playback stops, unless an export waits for it. (Stopped and started
+  over, a copy longer than the pauses between plays was never made.)
+  A copy no longer wanted, after an edit, is stopped
   and the next one started.
 - **Used by every build.** Given the copies (`viewerCopies` on
   `buildComposedTimeline`), a build reads each piece of a clip's

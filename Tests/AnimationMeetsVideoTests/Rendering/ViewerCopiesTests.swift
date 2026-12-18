@@ -391,6 +391,35 @@ import Testing
         withExtendedLifetime(second) {}
     }
 
+    /// Playing holds the copy under way where it is, and pausing lets it go
+    /// on from there: stopped, it started again from its first frame after
+    /// each play, and a copy longer than the pauses between plays was
+    /// never made (F202).
+    @Test func playingHoldsTheCopyUnderWay() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 90, frames: 2400)
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        copies.update(project: fixture.project)
+        try await waitUntil("the copy is under way") { (copies.progressNote?.progress ?? 0) > 0 }
+        copies.setPlaying(true)
+        let held = try #require(copies.progressNote?.progress)
+        try await Task.sleep(for: .milliseconds(500)) // real time: long enough for a copy that went on to finish
+        let note = try #require(copies.progressNote, "the copy was stopped")
+        #expect(note.progress >= held && note.progress < 1)
+        #expect(copies.index.isEmpty)
+        copies.setPlaying(false)
+        var lowest = 1.0
+        try await waitUntil("the copy is made") {
+            lowest = min(lowest, copies.progressNote?.progress ?? 1)
+            return copies.isSettled
+        }
+        // Gone on from where it was held, not from the start.
+        #expect(lowest >= held)
+        #expect(copies.index.copies.count == 1)
+    }
+
     /// The clip the viewer is covered for is copied before those ahead of
     /// it in the project: left to its turn, a long edit opened late in it
     /// was covered until everything before was copied (F197).
