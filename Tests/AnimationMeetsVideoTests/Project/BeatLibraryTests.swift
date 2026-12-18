@@ -84,4 +84,69 @@ import Testing
         try Data(#"{"file_metadata":{},"annotations":[]}"#.utf8).write(to: url)
         #expect(library.songs().isEmpty)
     }
+
+    // MARK: Collecting
+
+    private static func package(_ name: String, in folder: URL, format: Int = ProjectFile.currentVersion, savedAt: Double, assets: [[String: Any]]) throws {
+        let package = folder.appending(path: "\(name).amv", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: package.appending(path: "Media"), withIntermediateDirectories: true)
+        let file = package.appending(path: ProjectStore.projectFileName)
+        try JSONSerialization.data(withJSONObject: ["formatVersion": format, "assets": assets]).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: savedAt)], ofItemAtPath: file.path)
+    }
+
+    private static func asset(_ name: String, _ audio: URL, _ map: BeatMap, offset: String? = nil, size: Int? = nil) throws -> [String: Any] {
+        var asset: [String: Any] = [
+            "name": name, "path": audio.path,
+            "beatMap": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ProjectFile.BeatMapEntry(map))),
+        ]
+        asset["alignmentOffset"] = offset
+        if let size { asset["fileStamp"] = ["byteCount": size] }
+        return asset
+    }
+
+    @Test func songsAreCollectedFromProjects() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func song(_ name: String) throws -> URL {
+            let url = folder.appending(path: "\(name).wav")
+            try Data(name.utf8).write(to: url)
+            return url
+        }
+        let one = try song("one"), two = try song("two"), three = try song("three"), known = try song("known")
+        var older = Self.map
+        older.sections[1].beats.removeLast()
+        var unfilled = Self.map
+        unfilled.sections[1].isConfirmed = false
+        let projects = folder.appending(path: "Projects")
+        // Of a format the app no longer opens, and saved first.
+        try Self.package("Old", in: projects, format: 1, savedAt: 1000, assets: [
+            Self.asset("One", one, older), Self.asset("Two", two, Self.map, offset: "4800/48000s"),
+        ])
+        try Self.package("New", in: projects.appending(path: "Deeper"), savedAt: 2000, assets: [
+            Self.asset("One again", one, Self.map), Self.asset("Known", known, older),
+            Self.asset("Unfilled", three, unfilled),
+            Self.asset("Gone", folder.appending(path: "gone.wav"), Self.map),
+            Self.asset("Swapped", three, Self.map, size: 999),
+        ])
+        let library = BeatLibrary(folder: folder.appending(path: "Beats"))
+        try library.save(Self.map, title: "Known", audio: known, digest: BeatLibrary.digest(of: known), duration: 10)
+        let before = try Data(contentsOf: projects.appending(path: "Old.amv/project.json"))
+
+        let report = await BeatCollection.collect(from: [projects], into: library)
+        #expect(report == BeatCollection.Report(
+            projects: 2, added: ["One again", "Two"], alreadyThere: ["One", "Known"], missing: ["Gone"], changed: ["Swapped"]
+        ))
+        #expect(library.songs().count == 3)
+        // The project saved last is the one believed, and the library's own
+        // song is left as it was.
+        #expect(try library.song(digest: BeatLibrary.digest(of: one))?.map == Self.map)
+        #expect(try library.song(digest: BeatLibrary.digest(of: known))?.map == Self.map)
+        // In the file's own time: an offset's beats are later in the file.
+        let moved = try #require(try library.song(digest: BeatLibrary.digest(of: two))?.map)
+        #expect(moved.sections[1].beats.map(\.time) == [52_801, 76_803, 100_807].map(Self.time))
+        #expect(try Data(contentsOf: projects.appending(path: "Old.amv/project.json")) == before)
+        // Asked again, there is nothing new.
+        #expect(await BeatCollection.collect(from: [projects], into: library).added.isEmpty)
+    }
 }

@@ -10,7 +10,7 @@ implemented**.
 | --- | --- |
 | [scene-cuts.md](scene-cuts.md) | Implemented (core). Detecting scene cuts in a media file and treating each scene as a virtual clip in the browser, without touching the file; splitting and merging them in the scene splitter, with timeline clips split, joined or embedded to follow. |
 | [beat-detection.md](beat-detection.md) | Implemented; the picker, markers and ticks not yet tried on screen. Finding the beats of audio tracks, showing one audio layer's beats as timeline markers chosen from the view options, and an optional tick on each beat during playback. |
-| [beat-library.md](beat-library.md) | Built, not yet tried on screen. Songs beat matched in any project, kept as JAMS files and offered in the others. |
+| [beat-library.md](beat-library.md) | Built, not yet tried on screen. Songs beat matched in any project, kept as JAMS files and offered in the others; collecting them from earlier projects. |
 | [beat-matching.md](beat-matching.md) | Built, not yet tried on screen. Confirming a song's beats by hand in the beat match panel: anchors, sections of one tempo or a ramp, measures, and the beat map saved with the project. |
 | [motion-designer.md](motion-designer.md) | Built; real-project screen validation remains. Retiming clips to music with one kind of marker, saved locks, draggable edge markers, easing and speed keyframes; scene-bounded trims, clips attached to music, and hold keyframes. |
 | [layer-transforms.md](layer-transforms.md) | Replaced by effects, except for keyframes. Keyframes, eases, the graph editor and arithmetic in numeric fields, which carry over and are current, and the list of keyframe work still open; layers no longer have a transform. |

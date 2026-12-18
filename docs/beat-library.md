@@ -17,10 +17,17 @@ reads, and that the beat detection's corpus test scores against
   library has and the project has no beats for. It fills the draft, to be
   checked, changed and confirmed like any other; nothing is applied
   without Confirm.
-
-The library is `~/Music/Animation Meets Video/Beats/`. Its files can be
-copied, shared, renamed or deleted; the app reads whatever `.jams` files
-are there.
+- **File ▸ Beat Library ▸ Collect Beats from Projects…** takes projects,
+  or folders holding them, and adds the songs confirmed in them. A song
+  the library already has is left as it is there, and for one matched in
+  several projects the beats are those of the project saved last. Nothing
+  in a project is changed. An alert says what was added and what was
+  skipped: a song whose file isn't where the project has it, or whose size
+  has changed since.
+- **File ▸ Beat Library ▸ Show in Finder** opens the folder,
+  `~/Music/Animation Meets Video/Beats/`. Its files can be copied,
+  shared, renamed or deleted; the app reads whatever `.jams` files are
+  there.
 
 ## Which song is which
 
@@ -56,10 +63,19 @@ version, isn't offered. To check that a file is still JAMS:
 `JAMS_OUT=<file> swift test --filter BeatLibraryTests`, then, with the
 `jams` Python package, `jams.load(file, validate=True, strict=True)`.
 
+## Collecting
+
+`BeatCollection` reads each project's `project.json` itself, only the
+media's beats, names, paths, offsets and sizes, rather than opening the
+project: projects of an older format, which the app no longer opens, give
+their songs too, as long as their beat maps have today's shape. One that
+doesn't is named in the alert.
+
 ## Code
 
 `Project/BeatLibrary.swift`, `Project/JAMSFile.swift`,
-`BeatMatchController.keepInLibrary` and
+`Project/BeatCollection.swift`, `UI/BeatMatch/BeatLibraryPanel.swift`
+(the menu's commands), `BeatMatchController.keepInLibrary` and
 `BeatMatchSession.useSavedBeats`. `BeatLibrary.current` is set as the app
 launches and is nil in tests, which would otherwise write to the
 person's library.
