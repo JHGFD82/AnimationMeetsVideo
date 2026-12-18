@@ -47,6 +47,7 @@ struct AnimationMeetsVideoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        BeatLibrary.current = BeatLibrary()
         // In the background; a project waits for it before it is read, so
         // its package effects are known. Without the person's packages for
         // a recovery launch.

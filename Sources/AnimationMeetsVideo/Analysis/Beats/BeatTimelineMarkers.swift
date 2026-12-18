@@ -32,10 +32,11 @@ extension EditingProject {
         return markers.sorted { CMTimeCompare($0.time, $1.time) < 0 }
     }
 
-    /// The beat map a clip plays, when the person has confirmed beats in it.
+    /// The beat map a clip plays, when the person has confirmed beats in it,
+    /// or said it has none, which shows none rather than the detected ones.
     private func confirmedMap(of clip: TimelineClip) -> BeatMap? {
         guard case .media(let assetID) = clip.source, let asset = mediaClip(id: assetID),
-              asset.beatMap.hasConfirmedBeats, playsAudio(clip)
+              asset.beatMap.isSettled, playsAudio(clip)
         else { return nil }
         return asset.beatMap
     }

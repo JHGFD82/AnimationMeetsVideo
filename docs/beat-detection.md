@@ -248,8 +248,13 @@ The synthetic stage is done; what is left is calibration, which needs
 annotated songs. `BEAT_CORPUS=<folder> swift test --filter BeatCorpus`
 runs detection on every audio file in the folder that has a sidecar of
 the same name ending `.beats` or `.txt` (one annotated beat a line, its
-time in seconds first, as the Ballroom and SMC sets give them), and
-prints a tab-separated line a song, also written to `BEAT_CORPUS_OUT`
+time in seconds first, as the Ballroom and SMC sets give them), and on
+the song of every `.jams` file in it. `BEAT_CORPUS=library` runs it on
+the person's [beat library](beat-library.md): each song where it was when
+its beats were saved, refused if its file has changed, and scored only
+over the sections confirmed. A song marked No Beat has `none` for its
+annotated tempo: the pulse check should turn it away. Another program's
+JAMS file needs audio of the same name beside it. It prints a tab-separated line a song, also written to `BEAT_CORPUS_OUT`
 when that is set: the annotated and detected tempo and the level
 between them (1, 1/2, 2, 3/2, 2/3…), the curve the beats were placed
 on, the pulse check's periodicity, agreement and supported share on the
@@ -259,7 +264,11 @@ median offset from the annotations, every tempo within 15% of the
 best's whole-song score with its score, the bar (the transient curve's
 strongest repetition at two to four times the best tempo's period),
 whether the annotated beat's period divides it, the best candidate
-whose period does, and grid agreement. These come from
+whose period does, grid agreement, and the median offset from the beats
+put down by ear alone, with how many there were. That last is the one to
+judge the beat lead by (F116): a beat the panel filled or snapped was
+placed by analysis much like detection's, so it agrees with detection
+whether or not both are late. These come from
 `BeatDetector.detect(url:progress:diagnostics:)`, which the app calls
 without diagnostics. One run answers the three open questions: where
 the pulse check's 0.25 threshold sits among real songs, how often the

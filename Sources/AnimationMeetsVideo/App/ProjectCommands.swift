@@ -77,6 +77,12 @@ struct ProjectCommands: Commands {
             Button("New Effect Package…") {
                 NewEffectPackagePrompt.shared.ask()
             }
+
+            Menu("Beat Library") {
+                Button("Collect Beats from Projects…") { BeatLibraryPanel.collect() }
+                    .help("Add the songs you have beat matched in other projects")
+                Button("Show in Finder") { BeatLibraryPanel.showInFinder() }
+            }
         }
     }
 }

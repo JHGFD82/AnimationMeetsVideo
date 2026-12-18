@@ -321,8 +321,7 @@ extension ProjectStore {
             if let rate = asset.frameRate, !(rate.isFinite && rate >= 0 && rate <= Self.fastestFrameRate) {
                 return try refuse("The media file \u{201C}\(asset.name)\u{201D} has a frame rate no file has (\(rate)).")
             }
-            let beats = asset.beatMap?.sections.flatMap(\.beats) ?? []
-            if beats.contains(where: { abs($0.position) > Self.farthestBeatPosition }) {
+            if asset.beatMap?.isInRange == false {
                 return try refuse("The beats of \u{201C}\(asset.name)\u{201D} are numbered out of range.")
             }
         }

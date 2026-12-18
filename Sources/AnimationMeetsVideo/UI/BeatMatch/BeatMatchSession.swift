@@ -23,6 +23,13 @@ final class BeatMatchSession: SecondsViewport {
     }
     private(set) var loadProgress = 0.0
     private(set) var loadError: String?
+    /// The song as matched before, in this or another project, to start
+    /// from instead of marking it again; nil until looked up.
+    private(set) var savedSong: BeatLibrary.Song?
+    /// What the song's file holds, hashed, once read: what the library
+    /// knows it by.
+    private(set) var digest: String?
+    @ObservationIgnored private var lookingUp: Task<Void, Never>?
     /// The draft being edited.
     private(set) var map: BeatMap
     /// The map as the project had it when the panel opened.
@@ -35,7 +42,8 @@ final class BeatMatchSession: SecondsViewport {
     /// so the undo and redo buttons follow it.
     private var undoRevision = 0
     /// Whether confirming is offered: once a section has its beats.
-    var canConfirm: Bool { map.hasConfirmedBeats }
+    /// Or once the person says it has no beat.
+    var canConfirm: Bool { map.isSettled }
     /// Whether the draft was emptied (by Start Over) of what the project
     /// has, so confirming removes the song's beats.
     var removesBeats: Bool { map.isEmpty && !original.isEmpty }
@@ -158,7 +166,7 @@ final class BeatMatchSession: SecondsViewport {
         var end: CMTime
     }
 
-    init(asset: MediaClip, url: URL) {
+    init(asset: MediaClip, url: URL, library: BeatLibrary? = nil) {
         assetID = asset.id
         assetName = asset.name
         self.url = url
@@ -187,6 +195,21 @@ final class BeatMatchSession: SecondsViewport {
         }
         refreshTicks()
         load()
+        if let library { lookUp(in: library) }
+    }
+
+    /// Looks for the song in the library, off the main thread: its file is
+    /// read through for its digest.
+    private func lookUp(in library: BeatLibrary) {
+        lookingUp = Task { [weak self, url] in
+            let reading = Task.detached(priority: .userInitiated) {
+                let digest = try BeatLibrary.digest(of: url)
+                return (digest, library.song(digest: digest))
+            }
+            let found = await withTaskCancellationHandler { try? await reading.value } onCancel: { reading.cancel() }
+            guard let self, !Task.isCancelled, let found else { return }
+            (digest, savedSong) = found
+        }
     }
 
     /// Reads the song's tracks for the player, then its samples for the
@@ -225,6 +248,7 @@ final class BeatMatchSession: SecondsViewport {
     /// Stops playing and reading; the session is done with.
     func end() {
         loading?.cancel()
+        lookingUp?.cancel()
         filling?.cancel()
         estimating?.cancel()
         player.pause()
@@ -365,6 +389,23 @@ final class BeatMatchSession: SecondsViewport {
         selectedSectionID = map.sections.first?.id
     }
 
+    func chooseNoBeat() {
+        edit { [duration] map in map = .noBeat(duration: duration) }
+        isDrawing = false
+        selectedSectionID = map.sections.first?.id
+    }
+
+    /// Puts the beats saved in the library in the draft, to check, change
+    /// and confirm as if marked here.
+    func useSavedBeats() {
+        guard let savedSong else { return }
+        // The library's are in the file's time; the draft's in the original's.
+        let saved = savedSong.map.shifted(by: CMTimeSubtract(.zero, alignment))
+        edit { map in map = saved }
+        isDrawing = false
+        selectedSectionID = map.sections.first?.id
+    }
+
     func chooseSections() {
         edit { map in map.usesSections = true }
         isDrawing = true
@@ -402,6 +443,7 @@ final class BeatMatchSession: SecondsViewport {
         case .chooseMode:
             return Guidance(lead: "Does the song keep one tempo all the way through?", tips: [
                 "Pick Sections if it changes tempo, speeds up or slows down.",
+                "Pick No Beat if you couldn't tap along to any of it.",
             ])
         case .drawSections:
             return Guidance(lead: "Mark the song's sections.", tips: [
@@ -417,6 +459,12 @@ final class BeatMatchSession: SecondsViewport {
         guard let section = selectedSection else { return Guidance(lead: "Select a section to mark.") }
         switch section.kind {
         case .none:
+            if map.hasNoBeat {
+                return Guidance(lead: "This song has no beat.", tips: [
+                    "Confirm to take the detected beats off the timeline.",
+                    "Start Over if it has one after all.",
+                ])
+            }
             return Guidance(lead: "This section isn't analyzed.")
         case .ramp:
             if section.isConfirmed { return reviewGuidance }
