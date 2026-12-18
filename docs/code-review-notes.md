@@ -206,7 +206,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F180 | `AudioThreadAllocationTests` counted 2252 allocations, past the 2049 stacks it keeps, in one whole-suite run | 8 | tests | 1 | seen once (`run-20261212-203800.log`), not reproduced alone (3 runs) or in the next whole run | open | — | nonblocking |
-| F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in one whole-suite run | 8 | performance | 2 | seen once (`run-20261213-001037.log`), not reproduced alone (3 runs) | open | — | nonblocking |
+| F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in two whole-suite runs | 8 | performance | 2 | seen twice (`run-20261213-001037.log`, `run-20261218-083329.log`), not reproduced alone (5 runs) | changed, unconfirmed (a plain loop in place of the generic call) | — | nonblocking |
 | F187 | Nudging a clip redraws its whole row: 72 ms a key press with 320 clips on one layer (104 before `c7b0ecbf`), about 0.14 ms for each clip drawn on it | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | accepted risk | | nonblocking |
 | F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` can miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | open | | nonblocking |
@@ -1257,7 +1257,12 @@ in runs where that path is reached cold; not seen in a release build.
 Severity 2: a sound fade could allocate on the audio thread. *Left:* a
 reproduction, then finding the segment with a plain loop over `points`
 (as F161 suggests for the bounds), and timing `TapTimingProbe` in a
-release build.
+release build. *Seen again* in the commit hook's run of 2026-12-18
+(`run-20261218-083329.log`): 1126 allocations over about 548 buffers,
+all at the same +208, and the test took 181 s where it takes under one
+alone, so it ran starved; the next whole run passed. The segment is now
+found with a plain loop over `points`. Not reproduced, so it can't be
+shown fixed: it stays open until whole runs have gone on passing.
 
 **F175 — A stems folder can be a project package.** *Observed (read,
 not tried on screen):* the stems save panel sets no file type, so a
