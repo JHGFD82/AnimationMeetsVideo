@@ -170,8 +170,16 @@ struct UISnapshots {
         matched.beatMap = session.map
         let again = BeatMatchSession(asset: matched, url: try #require(song.url))
         defer { again.end() }
-        again.chooseNoBeat()
-        try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-6-no-beat", size: size)
+        let library = BeatLibrary(folder: FileManager.default.temporaryDirectory.appending(path: "amv-beats-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: library.folder) }
+        let audio = try #require(song.url)
+        try library.save(session.map, title: song.name, audio: audio, digest: BeatLibrary.digest(of: audio), duration: song.duration.seconds)
+        let known = BeatMatchSession(asset: song, url: audio, library: library)
+        defer { known.end() }
+        try await waitUntil("the saved song and its sound", every: .milliseconds(50)) { known.savedSong != nil && known.audio != nil }
+        try SnapshotSupport.render(BeatMatchView(session: known, onConfirm: {}, onCancel: {}), "beat-match-1-saved", size: size)
+        known.chooseNoBeat()
+        try SnapshotSupport.render(BeatMatchView(session: known, onConfirm: {}, onCancel: {}), "beat-match-6-no-beat", size: size)
         again.startOver()
         try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-5-remove", size: size)
     }

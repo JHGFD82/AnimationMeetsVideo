@@ -1485,6 +1485,11 @@ struct ProjectFile: Codable {
             sections = map.sections.map(BeatSectionEntry.init)
         }
 
+        /// Whether the app's arithmetic survives its beats' numbers.
+        var isInRange: Bool {
+            sections.allSatisfy { $0.beats.allSatisfy { $0.position.magnitude <= ProjectStore.farthestBeatPosition.magnitude } }
+        }
+
         var map: BeatMap {
             BeatMap(
                 sections: sections.map(\.section).sorted { CMTimeCompare($0.start, $1.start) < 0 },
@@ -1625,6 +1630,23 @@ extension ProjectFile {
         static func object(_ fields: [O.Field], oneOf: [[String]] = []) -> JSONObjectShape {
             JSONObjectShape(fields: fields, oneOf: oneOf)
         }
+
+        /// A song's beat map, in a project or the beat library.
+        static let beatMap = JSONShape.object(object([
+            .optional("usesSections", .bool),
+            .required("sections", .array(.object(object([
+                .required("id", .uuid),
+                .required("kind", .choice(BeatSection.Kind.allCases.map(\.rawValue), noun: "beat section kind")),
+                .required("start", .time), .required("end", .time),
+                .required("beatsPerMeasure", .integer), .optional("measureSet", .bool),
+                .required("steadiness", .choice(BeatSection.Steadiness.allCases.map(\.rawValue), noun: "steadiness")),
+                .required("confirmed", .bool),
+                .required("beats", .array(.object(object([
+                    .required("time", .time), .required("position", .integer), .optional("pinned", .bool),
+                    .optional("heard", .time), .optional("unsnapped", .bool),
+                ])))),
+            ])))),
+        ]))
 
         static let ease = JSONShape.object(object([.required("influence", .number), .required("speed", .number)]))
         static func keyframe(_ value: JSONShape) -> JSONShape {
@@ -1862,24 +1884,9 @@ extension ProjectFile {
             .required("manualCuts", .array(.time)),
             .required("ignoredCuts", .array(.time)),
         ]))
-        let beatMap = JSONShape.object(object([
-            .optional("usesSections", .bool),
-            .required("sections", .array(.object(object([
-                .required("id", .uuid),
-                .required("kind", .choice(BeatSection.Kind.allCases.map(\.rawValue), noun: "beat section kind")),
-                .required("start", .time), .required("end", .time),
-                .required("beatsPerMeasure", .integer), .optional("measureSet", .bool),
-                .required("steadiness", .choice(BeatSection.Steadiness.allCases.map(\.rawValue), noun: "steadiness")),
-                .required("confirmed", .bool),
-                .required("beats", .array(.object(object([
-                    .required("time", .time), .required("position", .integer), .optional("pinned", .bool),
-                    .optional("heard", .time), .optional("unsnapped", .bool),
-                ])))),
-            ])))),
-        ]))
         let asset = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string), .required("path", .string),
-            .optional("sceneEdits", sceneEdits), .optional("beatMap", beatMap), .optional("alignmentOffset", .time), .optional("originalDuration", .time),
+            .optional("sceneEdits", sceneEdits), .optional("beatMap", ShapeKit.beatMap), .optional("alignmentOffset", .time), .optional("originalDuration", .time),
             .optional("previousPaths", .array(.string)),
             .optional("fileStamp", .object(object([.required("byteCount", .integer), .optional("modified", .number)]))),
             .optional("referenceForgotten", .bool),

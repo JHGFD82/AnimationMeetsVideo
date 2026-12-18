@@ -23,6 +23,13 @@ final class BeatMatchSession: SecondsViewport {
     }
     private(set) var loadProgress = 0.0
     private(set) var loadError: String?
+    /// The song as matched before, in this or another project, to start
+    /// from instead of marking it again; nil until looked up.
+    private(set) var savedSong: BeatLibrary.Song?
+    /// What the song's file holds, hashed, once read: what the library
+    /// knows it by.
+    private(set) var digest: String?
+    @ObservationIgnored private var lookingUp: Task<Void, Never>?
     /// The draft being edited.
     private(set) var map: BeatMap
     /// The map as the project had it when the panel opened.
@@ -159,7 +166,7 @@ final class BeatMatchSession: SecondsViewport {
         var end: CMTime
     }
 
-    init(asset: MediaClip, url: URL) {
+    init(asset: MediaClip, url: URL, library: BeatLibrary? = nil) {
         assetID = asset.id
         assetName = asset.name
         self.url = url
@@ -188,6 +195,21 @@ final class BeatMatchSession: SecondsViewport {
         }
         refreshTicks()
         load()
+        if let library { lookUp(in: library) }
+    }
+
+    /// Looks for the song in the library, off the main thread: its file is
+    /// read through for its digest.
+    private func lookUp(in library: BeatLibrary) {
+        lookingUp = Task { [weak self, url] in
+            let reading = Task.detached(priority: .userInitiated) {
+                let digest = try BeatLibrary.digest(of: url)
+                return (digest, library.song(digest: digest))
+            }
+            let found = await withTaskCancellationHandler { try? await reading.value } onCancel: { reading.cancel() }
+            guard let self, !Task.isCancelled, let found else { return }
+            (digest, savedSong) = found
+        }
     }
 
     /// Reads the song's tracks for the player, then its samples for the
@@ -226,6 +248,7 @@ final class BeatMatchSession: SecondsViewport {
     /// Stops playing and reading; the session is done with.
     func end() {
         loading?.cancel()
+        lookingUp?.cancel()
         filling?.cancel()
         estimating?.cancel()
         player.pause()
@@ -368,6 +391,17 @@ final class BeatMatchSession: SecondsViewport {
 
     func chooseNoBeat() {
         edit { [duration] map in map = .noBeat(duration: duration) }
+        isDrawing = false
+        selectedSectionID = map.sections.first?.id
+    }
+
+    /// Puts the beats saved in the library in the draft, to check, change
+    /// and confirm as if marked here.
+    func useSavedBeats() {
+        guard let savedSong else { return }
+        // The library's are in the file's time; the draft's in the original's.
+        let saved = savedSong.map.shifted(by: CMTimeSubtract(.zero, alignment))
+        edit { map in map = saved }
         isDrawing = false
         selectedSectionID = map.sections.first?.id
     }

@@ -34,6 +34,9 @@ and the beats they confirm are what the timeline uses.
 - A song with nothing steady to tap along to is marked **No Beat** there
   instead. Confirmed, it shows no beats on the timeline, where it would
   have shown the detected ones.
+- Confirmed songs are also kept in the [beat library](beat-library.md),
+  and offered when the same song is opened in another project (**Use
+  Saved Beats**).
 - The panel works on a draft with its own undo (⌘Z and ⇧⌘Z, or the
   footer's buttons), of the last 100 steps; nudges of one beat in a row,
   each soon after the last, are one step. **Confirm**, offered once a section has its beats

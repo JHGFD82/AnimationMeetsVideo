@@ -45,6 +45,21 @@ struct BeatMap: Equatable, Sendable {
     /// Whether the person's word stands in place of the detected beats.
     var isSettled: Bool { hasConfirmedBeats || hasNoBeat }
 
+    /// The map with every time `offset` later.
+    func shifted(by offset: CMTime) -> BeatMap {
+        guard offset != .zero else { return self }
+        var map = self
+        for s in map.sections.indices {
+            map.sections[s].start = CMTimeAdd(map.sections[s].start, offset)
+            map.sections[s].end = CMTimeAdd(map.sections[s].end, offset)
+            for b in map.sections[s].beats.indices {
+                map.sections[s].beats[b].time = CMTimeAdd(map.sections[s].beats[b].time, offset)
+                map.sections[s].beats[b].heardTime = map.sections[s].beats[b].heardTime.map { CMTimeAdd($0, offset) }
+            }
+        }
+        return map
+    }
+
     func section(id: UUID) -> BeatSection? {
         sections.first(id: id)
     }

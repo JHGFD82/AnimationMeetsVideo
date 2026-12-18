@@ -33,6 +33,43 @@ import Testing
         #expect(project.mediaClip(id: song.id)?.beatMap == elsewhere)
     }
 
+    /// A song confirmed in one project is offered in another, where its
+    /// file is aligned differently, at the same moments of the file.
+    @Test func aConfirmedSongIsOfferedInAnotherProject() async throws {
+        var song = try SnapshotSupport.clickSong(named: "beat-match-library")
+        song.hasAudio = true
+        let library = BeatLibrary(folder: FileManager.default.temporaryDirectory.appending(path: "amv-beats-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: library.folder) }
+        var matched = song
+        matched.beatMap = .noBeat(duration: song.duration)
+        matched.beatMap.sections[0].kind = .consistent
+        matched.beatMap.sections[0].beats = [MappedBeat(time: CMTime(value: 48_000, timescale: 48_000), isPinned: true)]
+        var project = EditingProject.empty
+        project.clips = [matched]
+
+        let controller = BeatMatchController()
+        controller.library = library
+        controller.onEdit = { $0(&project) }
+        controller.onLibraryFailure = { name, error in Issue.record("\(name): \(error)") }
+        controller.open(assetID: matched.id, in: project)
+        // Known already or not, the song is kept.
+        controller.confirm()
+        try await waitUntil("the song to be saved") { library.songs().count == 1 }
+
+        var elsewhere = song
+        elsewhere.id = UUID()
+        elsewhere.alignmentOffset = CMTime(value: 4_800, timescale: 48_000)
+        let session = BeatMatchSession(asset: elsewhere, url: try #require(song.url), library: library)
+        defer { session.end() }
+        try await waitUntil("the saved song to be found") { session.savedSong != nil }
+        #expect(session.step == .chooseMode && !session.canConfirm)
+        session.useSavedBeats()
+        #expect(session.canConfirm)
+        #expect(session.map.confirmedBeats.map(\.time) == [CMTime(value: 43_200, timescale: 48_000)])
+        session.undo()
+        #expect(session.map.isEmpty)
+    }
+
     /// A song marked as having no beat can be confirmed, and shows none,
     /// rather than the beats detected in it.
     @Test func aSongWithNoBeatShowsNone() throws {

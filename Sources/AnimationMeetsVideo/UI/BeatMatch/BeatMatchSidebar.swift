@@ -42,6 +42,15 @@ struct BeatMatchSidebar: View {
 
     private var modeChoice: some View {
         VStack(alignment: .leading, spacing: Design.Space.step) {
+            if let saved = session.savedSong {
+                modeCard(
+                    "Use Saved Beats", symbol: "music.note.list",
+                    detail: saved.map.hasNoBeat
+                        ? "You said this song has no beat on \(saved.saved.formatted(date: .abbreviated, time: .omitted))."
+                        : "\(saved.map.confirmedBeats.count) beats, saved on \(saved.saved.formatted(date: .abbreviated, time: .omitted)), to check and confirm here.",
+                    action: session.useSavedBeats
+                )
+            }
             modeCard(
                 "One Tempo", symbol: Design.Symbol.tick,
                 detail: "The whole song is one consistent section.",

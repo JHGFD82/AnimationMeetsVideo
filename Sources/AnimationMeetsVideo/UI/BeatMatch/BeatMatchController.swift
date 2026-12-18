@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import Observation
 import SwiftUI
 
@@ -32,6 +33,20 @@ final class BeatMatchController {
     /// draws.
     private(set) var card: DraftCard?
 
+    /// Where confirmed songs are kept for other projects (`BeatLibrary`).
+    @ObservationIgnored var library = BeatLibrary.current
+    /// The open song's file, how much later a moment is in it than in the
+    /// original, and its length.
+    @ObservationIgnored private var song: (url: URL, alignment: CMTime, duration: Double)?
+    /// Tells the person a song couldn't be saved to the library; settable
+    /// so tests can listen.
+    @ObservationIgnored var onLibraryFailure: (String, Error) -> Void = { name, error in
+        let alert = NSAlert()
+        alert.messageText = "The Beats of \u{201C}\(name)\u{201D} Weren\u{2019}t Added to Your Beat Library"
+        alert.informativeText = "They are on the timeline, and saved with the project. \(ErrorAdvice.sentence(for: error))"
+        alert.runModal()
+    }
+
     /// Opens the panel for an asset, or brings it to the front if it is
     /// open for that asset already. Nothing happens for an offline asset.
     func open(assetID: UUID, in project: EditingProject) {
@@ -42,7 +57,8 @@ final class BeatMatchController {
         if session != nil { discardAndClose() }
         guard let asset = project.mediaClip(id: assetID), let url = asset.url, asset.hasAudio else { return }
         onOpen()
-        let session = BeatMatchSession(asset: asset, url: url)
+        let session = BeatMatchSession(asset: asset, url: url, library: library)
+        song = (url, asset.alignmentOffset, asset.duration.seconds)
         self.session = session
 
         let card = DraftCard(
@@ -123,10 +139,33 @@ final class BeatMatchController {
                 }
             }
         }
+        if map.isSettled { keepInLibrary(map, of: session) }
         if map.hasConfirmedBeats {
             confirmation = Confirmation(assetID: assetID, serial: (confirmation?.serial ?? 0) + 1)
         }
         tearDown()
+    }
+
+    /// Saves the confirmed beats to the library, over those the song had
+    /// there. At once when the song's digest is known, which it is soon
+    /// after the panel opens, so quitting doesn't leave it behind.
+    private func keepInLibrary(_ map: BeatMap, of session: BeatMatchSession) {
+        guard let library, let song else { return }
+        let map = map.shifted(by: song.alignment), name = session.assetName
+        let save = { @Sendable (digest: String) throws in
+            _ = try library.save(map, title: name, audio: song.url, digest: digest, duration: song.duration)
+        }
+        if let digest = session.digest {
+            do { try save(digest) } catch { onLibraryFailure(name, error) }
+            return
+        }
+        Task { [weak self] in
+            do {
+                try await Task.detached { try save(BeatLibrary.digest(of: song.url)) }.value
+            } catch {
+                self?.onLibraryFailure(name, error)
+            }
+        }
     }
 
     /// Writes `map` as the song's beat map if the song still has
@@ -176,6 +215,7 @@ final class BeatMatchController {
     private func tearDown() {
         session?.end()
         session = nil
+        song = nil
         card?.end()
         card = nil
     }
