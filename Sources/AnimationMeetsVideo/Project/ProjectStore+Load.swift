@@ -43,6 +43,8 @@ extension ProjectStore {
         let read = await severalAtOnce(urls) { url in
             do { return Result<MediaClip, any Error>.success(try await importMedia(url)) } catch { return .failure(error) }
         }
+        // Looked through once, not once for every missing file.
+        lazy var uses = AssetUse.all(in: file.timelines)
         for ((asset, url), result) in zip(zip(file.assets, urls), read) {
             var clip: MediaClip
             do {
@@ -53,7 +55,7 @@ extension ProjectStore {
                 // the next save, as when a drive simply isn't plugged in.
                 missingMedia.append(url)
                 offlineMedia.append(asset.id)
-                clip = offlineClip(for: asset, at: url, in: packageURL, timelines: file.timelines)
+                clip = offlineClip(for: asset, at: url, in: packageURL, use: uses[asset.id] ?? AssetUse())
             }
             clip.id = asset.id
             clip.name = asset.name
@@ -244,6 +246,31 @@ extension ProjectStore {
         return ProjectLoadResult(project: project, missingMedia: missingMedia, offlineMedia: offlineMedia, changedMedia: changedMedia, changeScores: scores, beats: beats, references: references, assetsWithThumbnails: thumbnailed, analysisSources: sources, originalScores: original, rejectedAnalysis: rejected, musicConversion: musicConversion)
     }
 
+    /// What a project's clips say about a media file of it.
+    fileprivate struct AssetUse {
+        /// The furthest into the file any clip plays.
+        var longest = CMTime.zero
+        var isOnVideoLayer = false
+        /// Whether a clip plays only its sound.
+        var playsSoundAlone = false
+
+        static func all(in timelines: [ProjectFile.TimelineEntry]) -> [UUID: AssetUse] {
+            var uses: [UUID: AssetUse] = [:]
+            for layer in timelines.lazy.flatMap(\.layers) {
+                let isVideo = layer.kind != LayerKind.sound.rawValue && layer.kind != LayerKind.music.rawValue
+                for clip in layer.clips {
+                    guard clip.source.kind == .media, let id = clip.source.id else { continue }
+                    var use = uses[id] ?? AssetUse()
+                    use.longest = max(use.longest, clip.trimEnd.time)
+                    if isVideo { use.isOnVideoLayer = true }
+                    if clip.streams == ClipStreams.audio.rawValue { use.playsSoundAlone = true }
+                    uses[id] = use
+                }
+            }
+            return uses
+        }
+    }
+
     /// An asset whose file couldn't be opened, described from what the
     /// project saved about it; for files saved before that, from the
     /// original's reference data (unless the asset has since been
@@ -253,31 +280,24 @@ extension ProjectStore {
         for asset: ProjectFile.AssetEntry,
         at url: URL,
         in packageURL: URL,
-        timelines: [ProjectFile.TimelineEntry]
+        use: AssetUse
     ) -> MediaClip {
         let replaced = !(asset.previousPaths ?? []).isEmpty || asset.alignmentOffset != nil
         let reference = asset.referenceForgotten == true || replaced
             ? nil : readReference(for: asset.id, in: packageURL)?.metadata
-        let layers = timelines.flatMap(\.layers)
-        let uses = layers.flatMap(\.clips).filter { $0.source.kind == .media && $0.source.id == asset.id }
-        let longestUse = uses.map(\.trimEnd.time).max() ?? .zero
-        let onVideoLayer = layers.contains { layer in
-            layer.kind != LayerKind.sound.rawValue && layer.kind != LayerKind.music.rawValue
-                && layer.clips.contains { $0.source.kind == .media && $0.source.id == asset.id }
-        }
         let kind = asset.kind.flatMap(MediaKind.init(rawValue:))
             ?? reference.map { $0.isVideo ? MediaKind.video : .audio }
-            ?? (onVideoLayer ? .video : .audio)
-        let duration = asset.duration?.time ?? reference?.duration ?? longestUse
+            ?? (use.isOnVideoLayer ? .video : .audio)
+        let duration = asset.duration?.time ?? reference?.duration ?? use.longest
         return MediaClip(
             name: asset.name,
             kind: kind,
             url: url,
-            duration: CMTimeMaximum(duration, longestUse),
+            duration: CMTimeMaximum(duration, use.longest),
             frameRate: asset.frameRate ?? reference?.frameRate ?? 0,
             colorSpace: asset.colorSpace.flatMap(ProjectColorSpace.init(rawValue:)) ?? .rec709,
             codecName: asset.codec ?? reference?.codecName ?? "Offline",
-            hasAudio: asset.hasAudio ?? reference?.hasAudio ?? (kind == .audio || uses.contains { $0.streams == ClipStreams.audio.rawValue })
+            hasAudio: asset.hasAudio ?? reference?.hasAudio ?? (kind == .audio || use.playsSoundAlone)
         )
     }
 

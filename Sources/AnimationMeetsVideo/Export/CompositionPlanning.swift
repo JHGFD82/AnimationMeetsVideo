@@ -66,6 +66,7 @@ extension CompositionExporter {
         var plan: [PlannedRange] = []
         /// The pieces to be rendered, by index in `plan`, still to be keyed.
         var unkeyed: [Int] = []
+        var covering = CoveringRanges(tree.map(\.range))
         for index in 0..<last {
             let whole = CMTimeRange(start: breakpoints[index], end: breakpoints[index + 1])
             guard whole.duration > .zero else { continue }
@@ -78,7 +79,7 @@ extension CompositionExporter {
                 end: CMTimeConvertScale(whole.end, timescale: grid, method: index + 1 == last ? .roundAwayFromZero : .roundHalfAwayFromZero)
             )
             guard span.duration > .zero else { continue }
-            let clips = DrawClip.assembled(tree.compactMap { $0.pruned(to: whole) })
+            let clips = DrawClip.assembled(covering.places(over: whole).compactMap { tree[$0].pruned(to: whole) })
                 .withoutHidden(in: frameSize, over: whole, frame: frame)
             let leaves = clips.flatMap(\.leaves)
             let owners = Set(clips.map(\.owner))
@@ -461,5 +462,36 @@ extension CompositionExporter {
     static func instructionTimescale(for frame: CMTime) -> CMTimeScale {
         let scale = max(frame.timescale, 1)
         return scale * max(1, 1_000_000 / scale)
+    }
+}
+
+/// Which of a timeline's clips cover each of its stretches, asked for in
+/// order: looking at every clip for every stretch took 16,000 clips 18 s
+/// (code-review-notes.md, F125).
+struct CoveringRanges {
+    private let ranges: [CMTimeRange]
+    /// Places in `ranges`, by when the range there starts.
+    private let byStart: [Int]
+    private var next = 0
+    /// Places of the ranges that have started and not ended, in order.
+    private var open: [Int] = []
+
+    init(_ ranges: [CMTimeRange]) {
+        self.ranges = ranges
+        byStart = ranges.indices.sorted { ranges[$0].start < ranges[$1].start }
+    }
+
+    /// The places of those that hold all of `stretch`, in order. Each
+    /// stretch asked for starts where the one before ended, or later.
+    mutating func places(over stretch: CMTimeRange) -> [Int] {
+        var started = false
+        while next < byStart.count, ranges[byStart[next]].start <= stretch.start {
+            open.append(byStart[next])
+            next += 1
+            started = true
+        }
+        open.removeAll { ranges[$0].end < stretch.end }
+        if started { open.sort() }
+        return open
     }
 }
