@@ -182,6 +182,7 @@ final class MediaReplacementController {
                 FootageAspects.shared.invalidate()
                 WaveformCache.shared.invalidateAll()
                 SpectrogramStore.shared.invalidateAll()
+                WaveformAudio.shared.forget(urls)
             }
         }
         guard !newlyChanged.isEmpty || !newlyMissing.isEmpty, notice == nil, pendingNotice == nil, session == nil else { return }
@@ -469,6 +470,7 @@ final class MediaReplacementController {
         FootageAspects.shared.invalidate()
         WaveformCache.shared.invalidateAll()
         SpectrogramStore.shared.invalidateAll()
+        WaveformAudio.shared.forget([oldURL, analysis.replacement.url].compactMap { $0 })
         var project = context.project.wrappedValue
         project.replaceMedia(id: assetID, with: analysis.replacement, offset: offset)
         history?.adoptReplacement(of: assetID, in: project)

@@ -26,6 +26,7 @@ final class WaveformAudio: @unchecked Sendable {
         let channels: [[Int16]]
 
         var count: Int { channels.first?.count ?? 0 }
+        var bytes: Int { channels.reduce(0) { $0 + $1.count * MemoryLayout<Int16>.size } }
 
         /// Channel `channel` (0 left, 1 right; the left again for a mono
         /// file) at sample `index`, -1...1; 0 outside the file.
@@ -39,8 +40,44 @@ final class WaveformAudio: @unchecked Sendable {
 
     private let lock = NSLock()
     private var read: [URL: Samples] = [:]
+    /// When each file's samples were last asked for, by `now`.
+    private var used: [URL: Double] = [:]
+    /// Seconds, rising: stood in for by tests.
+    private let now: @Sendable () -> Double
     /// One lock a file, held while it is read, so it is read once.
     private var reading: [URL: NSLock] = [:]
+    /// Bumped by `forget`: a read started before may be of a file as it
+    /// was, and isn't kept.
+    private var generation = 0
+
+    /// How many bytes of samples are kept before the files least recently
+    /// heard go: a thirty-second of the Mac's memory, at most 256 MB, about
+    /// 25 minutes of stereo sound. A song is read again in a fraction of a
+    /// second. Files heard within `inUse` seconds are kept besides, however
+    /// large: they are what is being drawn, and a frame that heard more
+    /// than the budget would otherwise read its files again each time.
+    /// Each was kept for the session, at about 10 MB a minute of a file,
+    /// however many files a Waveform had heard (code-review-notes.md,
+    /// F201).
+    let budget: Int
+    static let inUse = 30.0
+
+    init(
+        budget: Int = Int(min(UInt64(256 << 20), ProcessInfo.processInfo.physicalMemory / 32)),
+        now: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
+    ) {
+        self.budget = budget
+        self.now = now
+        MemoryWatch.shared.add(self) { [weak self] in self?.keepOnlyInUse() }
+    }
+
+    /// Whether the samples of the file at `url` are kept, without reading it.
+    func isKept(_ url: URL) -> Bool { lock.withLock { read[url] != nil } }
+
+    /// How many files' samples are kept, and their bytes.
+    var kept: (files: Int, bytes: Int) {
+        lock.withLock { (read.count, read.values.reduce(0) { $0 + $1.bytes }) }
+    }
 
     /// The samples of the file at `url`, reading it first if need be. Nil
     /// for a file with no sound, or one that can't be read.
@@ -52,16 +89,61 @@ final class WaveformAudio: @unchecked Sendable {
             return made
         }
         return fileLock.withLock {
-            if let done = lock.withLock({ read[url] }) { return done }
+            let (done, started): (Samples?, Int) = lock.withLock {
+                if read[url] != nil { used[url] = now() }
+                return (read[url], generation)
+            }
+            if let done { return done }
             guard let samples = Self.decode(url) else { return nil }
-            lock.withLock { read[url] = samples }
+            keep(samples, for: url, readIn: started)
             return samples
+        }
+    }
+
+    /// Keeps a file's samples, unless forgotten since they were read, and
+    /// lets those least recently heard go past the budget, of the files not
+    /// heard within `inUse` seconds.
+    private func keep(_ samples: Samples, for url: URL, readIn started: Int) {
+        lock.withLock {
+            guard started == generation else { return }
+            let time = now()
+            read[url] = samples
+            used[url] = time
+            var bytes = read.values.reduce(0) { $0 + $1.bytes }
+            let idle = used.filter { time - $0.value > Self.inUse }.sorted { $0.value < $1.value }.map(\.key)
+            for file in idle where bytes > budget {
+                bytes -= read.removeValue(forKey: file)?.bytes ?? 0
+                used[file] = nil
+            }
+        }
+    }
+
+    /// Lets go of the samples of the files at `urls`, for when they were
+    /// replaced or changed on disk: they are read again when next heard.
+    /// A read of one under way isn't kept.
+    func forget(_ urls: [URL]) {
+        let paths = Set(urls.map(\.path))
+        lock.withLock {
+            generation += 1
+            read = read.filter { !paths.contains($0.key.path) }
+            used = used.filter { !paths.contains($0.key.path) }
+        }
+    }
+
+    /// What a memory warning does: keeps only the files heard within
+    /// `inUse` seconds, which frames being drawn want, rather than have them
+    /// read again in the middle of drawing.
+    private func keepOnlyInUse() {
+        lock.withLock {
+            let time = now()
+            used = used.filter { time - $0.value <= Self.inUse }
+            read = read.filter { used[$0.key] != nil }
         }
     }
 
     /// Takes `samples` as the file at `url`'s, as if read: for tests.
     func store(_ samples: Samples, for url: URL) {
-        lock.withLock { read[url] = samples }
+        keep(samples, for: url, readIn: lock.withLock { generation })
     }
 
     /// Starts reading `urls` in the background.
@@ -134,7 +216,12 @@ final class WaveformAudio: @unchecked Sendable {
         var mixed = [Double](repeating: 0, count: times.count)
         let reach = max(Int(span * Samples.rate), 1)
         let runs = reach == 1 && times.count > 1 && abs((times[1] - times[0]) * Samples.rate - 1) < 1e-6
+        let first = times.min() ?? 0, last = (times.max() ?? 0) + span
         for source in sound.sources {
+            // Not read at all for times it doesn't play at: a Waveform
+            // hears every clip of the layers it listens to.
+            if let outer = source.chain.first?.clip,
+               outer.endOffset.seconds <= first - Self.equalizerLeadIn || outer.startOffset.seconds > last { continue }
             guard let samples = samples(for: source.url) else { continue }
             func value(at i: Int) -> Double {
                 guard let channel else { return (samples.value(0, at: i) + samples.value(1, at: i)) / 2 }
