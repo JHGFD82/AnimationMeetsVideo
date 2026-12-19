@@ -718,10 +718,10 @@ extension CompositionExporter {
     ) async throws -> (Placement, CGAffineTransform)? {
         guard let media = project.mediaClip(id: assetID), media.kind == .video, let url = media.url else { return nil }
         guard let info = try await trackInfo(of: media, at: url) else { return nil }
-        guard info.video != nil, media.duration > .zero else { return nil }
+        guard info.video != nil, media.sourceEnd > .zero else { return nil }
 
         let frame = Timeline.frameDuration(for: media.frameRate > 0 ? media.frameRate : 24)
-        let length = media.duration
+        let length = media.sourceEnd
         var position = CMTimeAdd(input.offset, CMTimeSubtract(visible.start, clip.startOffset))
         var left = visible.duration
         var at = CMTimeAdd(visible.start, offset)

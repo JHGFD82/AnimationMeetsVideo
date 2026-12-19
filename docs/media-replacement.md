@@ -100,6 +100,11 @@ the original had one (the person can tick "Replace anyway"), and any used
 range that falls outside the new file at the chosen offset. The last one
 cannot be overridden; change the offset or choose another file.
 
+The used ranges are what every clip shows, what effects' inputs play, and
+the footage past a cut that a transition there plays
+(`EditingProject.neededRanges`). They are read again when the analysis
+ends, since another window's edits go on meanwhile.
+
 ## The sync dialog
 
 The dialog shows the saved picture of the original nearest a chosen moment

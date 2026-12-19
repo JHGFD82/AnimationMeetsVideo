@@ -16,6 +16,36 @@ extension EditingProject {
         return ranges + usedInputRanges(ofMedia: assetID)
     }
 
+    /// `usedRanges`, and the footage past clips' trims that transitions at
+    /// their cuts play: what a replacement file has to have (F78).
+    func neededRanges(ofMedia assetID: UUID) -> [CMTimeRange] {
+        guard let media = mediaClip(id: assetID) else { return [] }
+        var ranges = usedRanges(ofMedia: assetID)
+        // How far the footage goes now: a joint plays nothing past it.
+        let footage = CMTimeRange(start: CMTimeMaximum(.zero, CMTimeSubtract(.zero, media.alignmentOffset)), end: media.sourceEnd)
+        func need(_ clip: TimelineClip, beforeStart: Bool, for length: CMTime) {
+            guard clip.source == .media(assetID), length > .zero else { return }
+            let span = clip.sourceSpan(length, beforeStart: beforeStart)
+            let range = beforeStart != clip.isReversed
+                ? CMTimeRange(start: CMTimeSubtract(clip.trimStart, span), end: clip.trimStart)
+                : CMTimeRange(start: clip.trimEnd, duration: span)
+            let played = range.intersection(footage)
+            if played.isValid, played.duration > .zero { ranges.append(played) }
+        }
+        for timeline in timelines {
+            for layer in timeline.layers {
+                for clip in layer.clips {
+                    guard let transition = clip.transitionIn, let lead = joinedLead(of: clip, among: layer.clips),
+                          let previous = predecessor(joining: clip, among: layer.clips)
+                    else { continue }
+                    need(clip, beforeStart: true, for: lead)
+                    need(previous, beforeStart: false, for: CMTimeSubtract(transition.duration, lead))
+                }
+            }
+        }
+        return ranges
+    }
+
     /// Points an asset at a different file. Clips, scenes and trims refer to
     /// the asset, so nothing else changes; `offset` says where original time
     /// falls in the new file. The old path is remembered, but no file is

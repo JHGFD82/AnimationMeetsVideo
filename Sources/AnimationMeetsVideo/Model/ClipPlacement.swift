@@ -630,7 +630,7 @@ extension EditingProject {
     func sourceDuration(for source: ClipSource) -> CMTime? {
         switch resolvedInfo(for: source) {
         case .media(let clip) where clip.kind == .image: Self.unboundedLength
-        case .media(let clip): clip.duration
+        case .media(let clip): clip.sourceEnd
         case .timeline(let timeline): timeline.duration
         case .adjustment, .graphic: Self.unboundedLength
         case nil: nil
