@@ -143,7 +143,9 @@ Project asks where to save before the editor opens and writes the
 package and an empty `project.json` right away. New Project, Open Project and Open Recent use the window in front
 while its start sheet is up, and a new window otherwise; a project
 already open brings its window forward, since the window group keeps one
-window per package.
+window per package. While a project loads, the start sheet says it is
+opening and offers nothing else to choose, and asking for it again,
+there or from the Finder, waits for the same opening.
 
 An open project's package can be renamed or moved in the Finder. The
 window finds where it went from its `.lock`, which it holds open and

@@ -106,7 +106,8 @@ final class ProjectWindows {
 
     // MARK: - Routing
 
-    /// Opens the project at `url`: brings forward the window that has it,
+    /// Opens the project at `url`: brings forward the window that has it
+    /// or is opening it,
     /// or opens it in `session` when that is empty (its start sheet is
     /// up), or in a new window.
     func open(_ url: URL, from session: ProjectSession?, openWindow: OpenWindowAction) {
@@ -115,11 +116,15 @@ final class ProjectWindows {
             guard let restored = restore(url) else { return }
             return open(restored, from: session, openWindow: openWindow)
         }
-        if self.session(showing: url) != nil {
+        if let opening = sessions.first(where: { $0.isOpening(url) }) {
+            // Its window may not be known by the project yet, so asking
+            // the window group for it would make another.
+            opening.editorWindow?.makeKeyAndOrderFront(nil)
+        } else if self.session(showing: url) != nil {
             // The window group shows one window per project, and brings
             // that one forward.
             openWindow(value: url)
-        } else if let session, session.isEmpty {
+        } else if let session, session.isEmpty, session.openingURL == nil {
             Task { await session.open(url) }
         } else {
             openWindow(value: url)

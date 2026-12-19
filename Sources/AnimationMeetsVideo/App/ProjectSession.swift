@@ -46,6 +46,12 @@ final class ProjectSession {
     private(set) var isClosed = false
 
     private(set) var projectURL: URL?
+    /// The project being opened here, until it is (`projectURL`) or has
+    /// failed to: loading can take many seconds, with the session empty.
+    private(set) var openingURL: URL?
+    /// Those who asked for the project being opened meanwhile, told how it
+    /// went once it has.
+    @ObservationIgnored private var waitingForOpening: [CheckedContinuation<Bool, Never>] = []
     /// The project as last saved or opened, to tell whether there are unsaved changes.
     private(set) var savedProject: EditingProject
     var showsProjectSettings = false
@@ -158,6 +164,11 @@ final class ProjectSession {
 
     func isOpen(_ url: URL) -> Bool {
         projectURL.map { Self.isSamePackage($0, url) } ?? false
+    }
+
+    /// Whether the project at `url` is on its way to opening here.
+    func isOpening(_ url: URL) -> Bool {
+        openingURL.map { Self.isSamePackage($0, url) } ?? false
     }
 
     static func isSamePackage(_ a: URL, _ b: URL) -> Bool {
@@ -341,10 +352,27 @@ final class ProjectSession {
     }
 
     /// Opens the project at `url` in this session, which must be empty.
-    /// Returns whether it opened.
+    /// Returns whether it opened. Asked for again while it is opening, as
+    /// by a second click, it opens once: the session, still empty, tried
+    /// again and found its own lock, so the project was said to be already
+    /// open, and then opened (code-review-notes.md, F221).
     @discardableResult
     func open(_ url: URL) async -> Bool {
         guard isEmpty else { return isOpen(url) }
+        if let openingURL {
+            guard Self.isSamePackage(openingURL, url) else { return false }
+            return await withCheckedContinuation { waitingForOpening.append($0) }
+        }
+        openingURL = url
+        let opened = await load(url)
+        openingURL = nil
+        let waiting = waitingForOpening
+        waitingForOpening = []
+        for caller in waiting { caller.resume(returning: opened) }
+        return opened
+    }
+
+    private func load(_ url: URL) async -> Bool {
         // Its package effects are known once launch has installed them.
         await EffectPackageStatus.shared.packagesInstalled()
         guard isEmpty else { return isOpen(url) }

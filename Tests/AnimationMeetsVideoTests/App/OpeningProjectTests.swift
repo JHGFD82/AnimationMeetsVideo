@@ -59,6 +59,35 @@ import Testing
         again.close()
     }
 
+    /// Asked for twice, as by a second click while nothing seemed to happen,
+    /// a project opens once: the second found the first's lock, and said
+    /// the project was already open before it opened (F221).
+    @Test func askedForAgainWhileItOpensAProjectOpensOnce() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-twice-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = folder.appending(path: "Cut.amv", directoryHint: .isDirectory)
+        var project = EditingProject.empty
+        project.addMedia(try await MediaImporter.importClip(at: TestFixtures.openGOP("h264", in: "mkv"), packageURL: nil))
+        try await ProjectStore.save(project, to: package)
+
+        final class Said { var titles: [String] = [] }
+        let said = Said()
+        let session = ProjectSession()
+        session.presentAlert = { title, message in said.titles.append("\(title): \(message)") }
+        defer { session.close() }
+        let first = Task { await session.open(package) }
+        let lock = package.appending(path: ProjectStore.lockFileName).path
+        while !FileManager.default.fileExists(atPath: lock) { await Task.yield() }
+        #expect(session.isEmpty)
+        let second = await session.open(package)
+        #expect(second)
+        #expect(await first.value)
+        #expect(said.titles.isEmpty)
+        #expect(session.isOpen(package))
+        #expect(session.openingURL == nil)
+    }
+
     /// The start sheet stays up until a project is chosen, and a sheet
     /// keeps the app from quitting unless told not to (F219).
     @Test func theAppCanQuitFromTheStartSheet() async throws {
