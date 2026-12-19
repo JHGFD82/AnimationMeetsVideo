@@ -76,6 +76,21 @@ import Testing
         #expect(layout.spans(from: 3, to: 3).isEmpty)
     }
 
+    /// A row asks for its own part of a stretch, which is what the whole
+    /// strip's answer has there.
+    @Test func aRowsPartOfAStretchIsTheStripsInThatRow() {
+        let layout = FilmstripLayout(duration: 95.5, interval: .oneSecond, cellSize: cell, width: 300)
+        for (start, end) in [(0.0, 95.5), (1.5, 4.5), (3, 6), (2.9, 3.1), (90, 200), (3, 3)] {
+            let spans = layout.spans(from: start, to: end)
+            for row in 0..<layout.rowCount {
+                let top = CGFloat(row) * layout.rowPitch
+                #expect(layout.span(from: start, to: end, inRow: row) == spans.first { abs($0.minY - top) < 0.5 }, "\(start) to \(end), row \(row)")
+            }
+        }
+        #expect(layout.cells(inRow: layout.rowCount).isEmpty)
+        #expect(layout.cells(inRow: layout.rowCount - 1).last?.end == 95.5)
+    }
+
     /// What a strip underlines: spans in order, joined where they overlap
     /// or touch, empty ones left out.
     @Test func usedSpansAreJoined() {

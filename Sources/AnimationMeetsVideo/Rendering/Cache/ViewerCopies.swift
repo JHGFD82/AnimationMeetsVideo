@@ -586,6 +586,9 @@ final class ViewerCopies {
         var wanted: [Wanted] = []
         var seen: Set<String> = []
         var scenesOf: [UUID: [SceneRange]] = [:]
+        // Standardizing a path asks the file system, so once a file, not
+        // for each of its clips (F208 in docs/code-review-notes.md).
+        var originals: [URL: URL] = [:]
         for timeline in project.timelines {
             for layer in timeline.layers {
                 for clip in layer.clips where clip.streams != .audio {
@@ -601,6 +604,8 @@ final class ViewerCopies {
                         scenes = project.scenes(ofAsset: assetID, track: sceneTracks[assetID])
                         scenesOf[assetID] = scenes
                     }
+                    let original = originals[url] ?? url.standardizedFileURL
+                    originals[url] = original
                     // In the asset's own time, as trims and scenes are.
                     var spans = scenes.filter { $0.start < usedEnd && $0.end > usedStart }.map { ($0.start, $0.end) }
                     if spans.isEmpty { spans = [(usedStart, usedEnd)] }
@@ -612,7 +617,6 @@ final class ViewerCopies {
                             end: CMTimeMinimum(asset.duration, asset.fileTime(forSourceTime: end))
                         )
                         guard range.duration > .zero else { continue }
-                        let original = url.standardizedFileURL
                         let key = "\(original.path) \(range.start.value)/\(range.start.timescale) \(range.end.value)/\(range.end.timescale)"
                         guard seen.insert(key).inserted else { continue }
                         wanted.append(Wanted(

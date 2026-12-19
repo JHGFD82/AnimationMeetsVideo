@@ -197,6 +197,12 @@ struct LayerClipRow: View {
     /// Passes a drag pressed on one clip's edge to the clip beside it
     /// when it moves that way (`EdgeDragRelay`).
     @State private var edgeRelay = EdgeDragRelay()
+    /// The mouse over the clips too narrow for a block (`ClipSlivers`).
+    @State private var sliverActions = SliverActions()
+    /// The clip last under the pointer. Read so the row is drawn again when
+    /// it changes; which clip is under the pointer is worked out from
+    /// where that is, which a zoom changes too.
+    @State private var hoveredClipID: UUID?
 
     /// Clips moving aside for media dragged from the browser over this
     /// layer. Only the layer under the drag reads where the pointer is, so
@@ -300,6 +306,103 @@ struct LayerClipRow: View {
                 || pushed[clip.id] != nil || browser[clip.id] != nil
                 || (groupMove != nil && groupSelected.contains(clip.id))
                 || followerShift.map { clip.startOffset >= $0.after } == true
+        }
+    }
+
+    // MARK: Narrow clips
+
+    /// Whether a clip is too narrow on screen to press on its own.
+    nonisolated static func isNarrow(_ clip: TimelineClip, pixelsPerSecond: CGFloat) -> Bool {
+        CGFloat(clip.placedDuration.seconds) * pixelsPerSecond < ClipBlockView.minimumHitWidth
+    }
+
+    /// The clip at `x` in the row, or the nearest within a press's reach.
+    nonisolated static func clipID(atX x: CGFloat, among clips: [TimelineClip], pixelsPerSecond: CGFloat) -> UUID? {
+        var nearest: (id: UUID, distance: CGFloat)?
+        for clip in clips {
+            let start = CGFloat(clip.startOffset.seconds) * pixelsPerSecond
+            let end = CGFloat(clip.endOffset.seconds) * pixelsPerSecond
+            if x >= start, x < end { return clip.id }
+            let distance = x < start ? start - x : x - end
+            if distance <= ClipBlockView.minimumHitWidth / 2, distance < nearest?.distance ?? .infinity { nearest = (clip.id, distance) }
+        }
+        return nearest?.id
+    }
+
+    /// The clips that have blocks however narrow they are: `inUse`, and
+    /// those before and after each, which a drag of its edge can go to
+    /// (`EdgeDragRelay`).
+    nonisolated static func wholeClipIDs(_ inUse: Set<UUID>, among clips: [TimelineClip]) -> Set<UUID> {
+        guard !inUse.isEmpty else { return [] }
+        var whole = inUse
+        for index in clips.indices where inUse.contains(clips[index].id) {
+            if index > clips.startIndex { whole.insert(clips[index - 1].id) }
+            if index + 1 < clips.endIndex { whole.insert(clips[index + 1].id) }
+        }
+        return whole
+    }
+
+    /// The clips shown, parted into those with a block of their own and
+    /// those drawn together, too narrow to press. With VoiceOver on, which
+    /// goes through the clips one by one, every clip has its block. Also
+    /// the narrow row's clip under the pointer, to lie over those beside
+    /// it: each takes presses wider than it is, and the later one would
+    /// take this one's.
+    private func parted(_ clips: [TimelineClip]) -> (blocks: [TimelineClip], slivers: [TimelineClip], hovered: UUID?) {
+        _ = hoveredClipID
+        guard clips.contains(where: { Self.isNarrow($0, pixelsPerSecond: pixelsPerSecond) }) else { return (clips, [], nil) }
+        let hovered = sliverActions.pointerViewX.flatMap {
+            Self.clipID(atX: visibleX.lowerBound + $0, among: layer.clips, pixelsPerSecond: pixelsPerSecond)
+        }
+        if voiceOver { return (clips, [], hovered) }
+        let selected = selection?.layerID == layer.id ? selection?.timelineClipID : nil
+        let inUse = [hovered, selected, liftedClipID, edgeRelay.pressedClipID, expandedJoint, followerShift?.clipID].compactMap { $0 }
+        let whole = Self.wholeClipIDs(Set(inUse), among: layer.clips)
+        let goesToAnotherLayer = groupMove != nil && groupOffsetY != 0
+        var blocks: [TimelineClip] = [], slivers: [TimelineClip] = []
+        for clip in clips {
+            let drawnTogether = Self.isNarrow(clip, pixelsPerSecond: pixelsPerSecond) && !whole.contains(clip.id)
+                && !locked.contains(clip.id) && musicMarks[clip.id] == nil
+                && !(goesToAnotherLayer && groupSelected.contains(clip.id))
+            if drawnTogether { slivers.append(clip) } else { blocks.append(clip) }
+        }
+        return (blocks, slivers, hovered)
+    }
+
+    private func sliver(_ clip: TimelineClip) -> ClipSlivers.Sliver {
+        let shift = shiftX(of: clip)
+        let music = tiesToMusic ? clip.music.map { clip.timelineTime(forSourceTime: clip.musicFrame($0.frame)) } : nil
+        return ClipSlivers.Sliver(
+            clipID: clip.id,
+            x: CGFloat(clip.startOffset.seconds) * pixelsPerSecond + shift,
+            width: max(2, CGFloat(clip.placedDuration.seconds) * pixelsPerSecond),
+            tone: Design.tone(of: clip, info: project.resolvedInfo(for: clip), on: layer.kind),
+            isSelected: groupSelected.contains(clip.id), isEnabled: clip.enabled,
+            musicX: music.map { CGFloat($0.seconds) * pixelsPerSecond + shift }
+        )
+    }
+
+    /// Notes the pointer at `x` in the row, drawing the row again when it
+    /// has come over another clip.
+    private func pointerMoved(toX x: CGFloat) {
+        sliverActions.pointerViewX = x - visibleX.lowerBound
+        let clipID = Self.clipID(atX: x, among: layer.clips, pixelsPerSecond: pixelsPerSecond)
+        if hoveredClipID != clipID { hoveredClipID = clipID }
+    }
+
+    /// A click on a clip that has no block yet: what its block would do.
+    private func clickedSliver(atX x: CGFloat) {
+        guard let id = Self.clipID(atX: x, among: layer.clips, pixelsPerSecond: pixelsPerSecond), let clip = layer.clips.first(id: id) else { return }
+        pointerMoved(toX: x)
+        if tool == .blade {
+            let time = snap(CMTime(seconds: Double(max(0, x) / pixelsPerSecond), preferredTimescale: EditingProject.audioPlacementTimescale))
+            if time > clip.startOffset, time < clip.endOffset { onBlade(id, time) }
+            return
+        }
+        switch SelectClick.current {
+        case .toggle: onToggleGroup(id)
+        case .extend: onSelectRange(id)
+        case .only: onSelectClip(clip)
         }
     }
 
@@ -502,10 +605,18 @@ struct LayerClipRow: View {
 
     var body: some View {
         let clips = shownClips
+        let (blocks, narrow, hovered) = parted(clips)
+        let _ = sliverActions.onClick = { clickedSliver(atX: $0) }
+        let _ = sliverActions.onDropHover = { pointerMoved(toX: $0) }
         // One copy of the row for every clip's handlers to be made from.
         let makeHandlers = blockHandlers
         ZStack(alignment: .topLeading) {
-            ForEach(clips) { clip in
+            if !narrow.isEmpty {
+                ClipSlivers(slivers: narrow.map(sliver), height: height, actions: sliverActions)
+                    .equatable()
+                    .opacity(layer.isHidden ? 0.4 : 1)
+            }
+            ForEach(blocks) { clip in
                 ClipBlockView(
                     model: blockModel(for: clip),
                     handlers: handlerStore.box(for: clip.id, offering: offered(for: clip)) { makeHandlers(clip) }
@@ -519,13 +630,13 @@ struct LayerClipRow: View {
                 // when a move lands the shift and the new start cancel out
                 // and nothing glides twice.
                 .animation(Design.Motion.respecting(Design.Motion.glide), value: placeInTime(of: clip))
-                .zIndex(liftedClipID == clip.id ? 1 : 0)
+                .zIndex(liftedClipID == clip.id ? 1 : hovered == clip.id ? 0.5 : 0)
                 // A hidden layer's clips are faded, as a turned-off clip
                 // is, though their own look says nothing changed.
                 .opacity(layer.isHidden ? 0.4 : 1)
             }
             // Transitions joining two clips sit over the cut, on top of both.
-            ForEach(clips) { clip in
+            ForEach(clips.filter { $0.transitionIn != nil }) { clip in
                 if let joint = project.joint(at: clip.id, in: timelineID, layer: layer.id) {
                     let isSelected = selection?.layerID == layer.id && selection?.timelineClipID == clip.id
                         && selection?.transitionEdge == .leading
@@ -574,6 +685,11 @@ struct LayerClipRow: View {
             isNearView = near
         }
         .contentShape(Rectangle())
+        // The clip under the pointer has its block, ready for a press. Once
+        // the pointer leaves, the last one keeps it: its menu may be open.
+        .onContinuousHover { phase in
+            if case .active(let location) = phase { pointerMoved(toX: location.x) }
+        }
         // While media from the browser is over the layer, it is drawn where
         // it would land; dropped, it goes there.
         .overlay(alignment: .topLeading) {

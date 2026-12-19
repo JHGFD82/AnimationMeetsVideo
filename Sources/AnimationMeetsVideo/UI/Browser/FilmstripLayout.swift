@@ -118,9 +118,18 @@ struct FilmstripLayout: Equatable {
     }
 
     func cells(inRow row: Int) -> ArraySlice<Cell> {
-        guard let first = cells.firstIndex(where: { $0.row == row }) else { return [] }
-        let end = cells[first...].firstIndex(where: { $0.row != row }) ?? cells.endIndex
-        return cells[first..<end]
+        cells[firstCell { $0.row >= row }..<firstCell { $0.row > row }]
+    }
+
+    /// The first cell that `isPast`, which every cell after it is too:
+    /// found by halving, since every row of a long clip's strip asks.
+    private func firstCell(_ isPast: (Cell) -> Bool) -> Int {
+        var low = 0, high = cells.count
+        while low < high {
+            let middle = (low + high) / 2
+            if isPast(cells[middle]) { high = middle } else { low = middle + 1 }
+        }
+        return low
     }
 
     /// The time in the clip at `point`, reading the strip row by row: before
@@ -156,13 +165,21 @@ struct FilmstripLayout: Equatable {
         return (cell.frame.minX + fraction * cell.frame.width, cell.row)
     }
 
+    /// `spans(from:to:)`, only the part in `row`, if any.
+    func span(from start: Double, to end: Double, inRow row: Int) -> CGRect? {
+        let cells = cells(inRow: row)
+        guard let first = cells.first, let last = cells.last, end > first.start, start < last.end else { return nil }
+        return spans(from: max(start, first.start), to: min(end, last.end)).first { abs($0.minY - first.frame.minY) < 0.5 }
+    }
+
     /// The stretch from `start` to `end` as one horizontal span per row it
     /// crosses, each the full height of its row.
     func spans(from start: Double, to end: Double) -> [CGRect] {
         let start = max(start, 0), end = min(end, duration)
         guard end > start else { return [] }
         var spans: [CGRect] = []
-        for cell in cells where cell.end > start && cell.start < end {
+        for cell in cells[firstCell { $0.end > start }...] {
+            guard cell.start < end else { break }
             let a = cell.duration > 0 ? CGFloat((max(start, cell.start) - cell.start) / cell.duration) : 0
             let b = cell.duration > 0 ? CGFloat((min(end, cell.end) - cell.start) / cell.duration) : 1
             let rect = CGRect(

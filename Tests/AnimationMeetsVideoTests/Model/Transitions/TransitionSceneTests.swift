@@ -146,4 +146,14 @@ private func frames(_ count: Int64) -> CMTime { CMTime(value: count, timescale: 
         #expect(f.clip(f.b).transitionIn == nil)
         #expect(f.clip(f.a).transitionOut == nil)
     }
+
+    /// The clip after the cut has none of its own to say one is there.
+    @Test func aWayOutAloneAtACutIsRemovedToo() {
+        var f = Fixture(tail: 0, head: 0)
+        let old = f.project
+        f.project.updateClip(f.a, in: f.t, layer: f.layer) { $0.transitionOut = ClipTransition(kind: .crossDissolve, duration: frames(12)) }
+        let corrected = f.project.keepTransitionsWithinScenes(after: old, sceneTracks: [:])
+        #expect(corrected)
+        #expect(f.clip(f.a).transitionOut == nil)
+    }
 }

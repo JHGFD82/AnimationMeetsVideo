@@ -74,6 +74,10 @@ struct UIResponsivenessBenchmark {
         /// Three shape layers, each cut into a hundred clips: as many clips
         /// as `busy` on a tenth of the layers.
         case long
+        /// A 24-minute video cut into 1,200 clips on two layers, and a
+        /// 24-minute song on a Music layer, all tall enough for pictures
+        /// and waveforms. The top layer's first clip is selected.
+        case episode
         /// The project at `AMV_PROJECT`, its first video clip selected.
         case saved
     }
@@ -92,6 +96,9 @@ struct UIResponsivenessBenchmark {
         /// `sweep` pressing it 60 times and `back` 60 times, so stepping
         /// the playhead never runs into the end.
         case key(Key, back: Key, sweep: Bool = false)
+        /// Scrolls the timeline along by this many points, out for 60 steps
+        /// and back for 60.
+        case scroll(CGFloat)
     }
 
     struct Key {
@@ -144,6 +151,12 @@ struct UIResponsivenessBenchmark {
             Scenario(name: "long-nudge-clip", base: .long, action: .key(.nudgeLater, back: .nudgeEarlier)),
             Scenario(name: "busy-step-frame", base: .busy, action: .key(.right, back: .left, sweep: true)),
             Scenario(name: "busy-nudge-clip", base: .busy, action: .key(.nudgeLater, back: .nudgeEarlier)),
+            Scenario(name: "episode-step-frame", base: .episode, action: .key(.right, back: .left, sweep: true)),
+            Scenario(name: "episode-zoom", base: .episode, action: .key(.zoomIn, back: .zoomOut)),
+            Scenario(name: "episode-nudge-clip", base: .episode, action: .key(.nudgeLater, back: .nudgeEarlier)),
+            Scenario(name: "episode-near-step-frame", base: .episode, prelude: (.zoomIn, 12), action: .key(.right, back: .left, sweep: true)),
+            Scenario(name: "episode-near-scroll", base: .episode, prelude: (.zoomIn, 12), action: .scroll(60)),
+            Scenario(name: "episode-near-nudge-clip", base: .episode, prelude: (.zoomIn, 12), action: .key(.nudgeLater, back: .nudgeEarlier)),
             Scenario(name: "zoom", base: .media, action: .key(.zoomIn, back: .zoomOut)),
         ]
         if ProcessInfo.processInfo.environment["AMV_PROJECT"] != nil {
@@ -208,7 +221,7 @@ struct UIResponsivenessBenchmark {
                     volume.set(volume.value + (step.isMultiple(of: 2) ? 0.5 : -0.5), at: .zero)
                 }
             }
-        case .key:
+        case .key, .scroll:
             break
         }
 
@@ -272,6 +285,14 @@ struct UIResponsivenessBenchmark {
             await settle(1)
         }
 
+        // What the timeline hears scrolling through: an event made up here
+        // belongs to no window, which it checks.
+        func found(_ view: NSView) -> [TimelineInputMonitor.MonitorView] {
+            ((view as? TimelineInputMonitor.MonitorView).map { [$0] } ?? []) + view.subviews.flatMap(found)
+        }
+        let monitors = found(host)
+        if case .scroll = scenario.action { #expect(!monitors.isEmpty, "No timeline to scroll") }
+
         var times: [Double] = []
         let seconds = Double(ProcessInfo.processInfo.environment["UI_BENCHMARK_SECONDS"] ?? "") ?? 0
         let deadline = Date().addingTimeInterval(max(seconds, 0))
@@ -290,6 +311,8 @@ struct UIResponsivenessBenchmark {
                     } else if case let .key(key, back, sweep) = scenario.action {
                         let forward = sweep ? (step - 1) % 120 < 60 : !step.isMultiple(of: 2)
                         press(forward ? key : back, in: window)
+                    } else if case let .scroll(points) = scenario.action {
+                        for monitor in monitors { _ = monitor.onScroll?((step - 1) % 120 < 60 ? points : -points, 0, [], 400, .wheel) }
                     }
                 }
                 // What the run loop does between two events.
@@ -429,6 +452,28 @@ struct UIResponsivenessBenchmark {
             let top = try #require(target)
             let first = try #require(project.timeline(id: t)?.layer(id: top.layerID)?.clips.first)
             return (project, TimelineSelection(timelineID: t, layerID: top.layerID, timelineClipID: first.id))
+        case .episode:
+            let song = try SnapshotSupport.clickSong(named: "benchmark-episode-song", seconds: 1440)
+            project.addMedia(song)
+            project.putOnMusicLayer([song.id])
+            let footage = try await MediaImporter.importClip(at: try await Self.footage(seconds: 1440, width: 320, height: 180), packageURL: nil)
+            project.addMedia(footage)
+            var top: (layerID: UUID, clipID: UUID)?
+            for shift in [0, 7] {
+                let layer = TimelineLayer(clips: (0..<600).map { index in
+                    // Each from another moment than its neighbors.
+                    let from = Int64((index * 37 + shift) % 590) * 57
+                    return TimelineClip(
+                        source: .media(footage.id), startOffset: CMTime(value: Int64(index) * 57, timescale: 24),
+                        trimStart: CMTime(value: from, timescale: 24), trimEnd: CMTime(value: from + 57, timescale: 24)
+                    )
+                })
+                let index = try #require(project.timelines.firstIndex { $0.id == t })
+                project.timelines[index].layers.insert(layer, at: 0)
+                top = (layer.id, layer.clips[0].id)
+            }
+            let chosen = try #require(top)
+            return (project, TimelineSelection(timelineID: t, layerID: chosen.layerID, timelineClipID: chosen.clipID))
         case .saved:
             let path = try #require(ProcessInfo.processInfo.environment["AMV_PROJECT"])
             project = try await ProjectStore.load(from: URL(fileURLWithPath: path)).project
@@ -439,12 +484,13 @@ struct UIResponsivenessBenchmark {
         }
     }
 
-    /// Ten seconds of 1280×720 H.264 footage at 24 fps: diagonal stripes
-    /// that move every frame, so each frame decodes as a new picture.
-    private static func footage() async throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appending(path: "amv-benchmark-footage.mov")
+    /// H.264 footage at 24 fps, by default ten seconds of 1280×720:
+    /// diagonal stripes that move every frame, so each frame decodes as a
+    /// new picture.
+    private static func footage(seconds: Int = 10, width: Int = 1280, height: Int = 720) async throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-benchmark-footage-\(seconds)-\(height).mov")
         if FileManager.default.fileExists(atPath: url.path) { return url }
-        let width = 1280, height = 720, period = 64
+        let period = 64
         let partial = url.deletingLastPathComponent().appending(path: "amv-benchmark-footage-\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: partial, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -463,7 +509,7 @@ struct UIResponsivenessBenchmark {
             let r = UInt32(127 + 120 * sin(t * 2 * .pi)), g = UInt32(127 + 120 * sin(t * 2 * .pi + 2)), b = UInt32(127 + 120 * sin(t * 2 * .pi + 4))
             return 0xFF00_0000 | r << 16 | g << 8 | b
         }
-        for frame in 0..<240 {
+        for frame in 0..<seconds * 24 {
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) } // real time: polls the writer's input, ready again within milliseconds
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)

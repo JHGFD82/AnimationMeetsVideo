@@ -174,7 +174,7 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
 
     /// The parts of `stretches` in this row.
     private func spans(of stretches: [SecondsSpan]) -> [CGRect] {
-        stretches.flatMap { layout.spans(from: $0.start, to: $0.end) }.filter { abs($0.minY - rowTop) < 0.5 }
+        stretches.compactMap { layout.span(from: $0.start, to: $0.end, inRow: row) }
     }
 
     private static var threadsShown: Int { 3 }

@@ -21,6 +21,11 @@ import Testing
 ///   the share of frames shown and the longest wait between two, each
 ///   time. Set `BACKGROUND_TAKE_SECONDS` (170) lower to see it made.
 ///
+/// - `edit`: an effect's value changed over and over, as typing it does,
+///   then the playhead stepped, while the copy is made and again once it
+///   is: what each takes on the main thread, and how soon its picture
+///   shows. Once copied, steps read the copy, so compare the edits.
+///
 /// Runs only with `BACKGROUND_YIELD` set: `all`, or cases separated by
 /// commas. Run it alone, in a release build, with the display awake:
 ///
@@ -75,7 +80,7 @@ struct BackgroundYieldProbe {
             to: take, size: CGSize(width: 1920, height: 1080), codec: .h264, seed: 3, seconds: seconds
         )
         Self.say("a take of \(seconds) s written")
-        for name in ["alone", "rhythm", "matte"] where runs(name) {
+        for name in ["alone", "rhythm", "matte", "edit"] where runs(name) {
             let package = root.appending(path: "\(name).amv", directoryHint: .isDirectory)
             try ProjectStore.preparePackage(at: package)
             let media = package.appending(path: "Media", directoryHint: .isDirectory)
@@ -89,10 +94,61 @@ struct BackgroundYieldProbe {
             if name == "matte" {
                 project.editClip(placed.clipID, in: project.rootTimelineID) { $0.effects = [Effect(kind: .subjectMask)] }
             }
+            if name == "edit" { _ = project.addEffect(.color, toClip: placed.clipID, in: project.rootTimelineID) }
             // Mattes are kept in the person's Caches folder.
             defer { SubjectMaskStore.shared.remove(url) }
             try await ProjectStore.save(project, to: package)
             try await measure(name, package: package)
+        }
+    }
+
+    /// Turns of 20 edits and 20 steps of the playhead, for `seconds` or
+    /// until `done`, and how long they took.
+    private func edit(
+        _ what: String, _ session: ProjectSession, _ playback: PlaybackModel, _ host: NSView, for seconds: Double, until done: () -> Bool
+    ) async throws {
+        let state = session.projectState
+        let t = state.value.rootTimelineID
+        let clip = try #require(state.value.timeline(id: t)?.layers.flatMap(\.clips).first)
+        let effect = try #require(clip.effects.first { $0.kind == .color })
+        // By kind of step: the main thread's time, and the picture's.
+        var main: [[Double]] = [[], []], shown: [[Double]] = [[], []]
+        var late = [0, 0]
+        var step = 0
+        let end = CACurrentMediaTime() + seconds
+        while CACurrentMediaTime() < end, !done() {
+            let kind = (step / 20) % 2
+            let last = playback.display.buffer
+            let begun = CACurrentMediaTime()
+            if kind == 0 {
+                state.value.editEffect(effect.id, ofClip: clip.id, in: t) { effect in
+                    guard let index = effect.controls.firstIndex(where: { $0.kind == .exposure }) else { return }
+                    effect.controls[index].number.set(ComponentValue(values: [Double(step % 50) / 100 + 0.01]), at: clip.trimStart)
+                }
+            } else {
+                playback.jump(to: CMTime(value: CMTimeValue(24 + step % 600), timescale: 24))
+            }
+            await Task.yield()
+            autoreleasepool {
+                RunLoop.main.run(until: Date())
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+            }
+            main[kind].append((CACurrentMediaTime() - begun) * 1000)
+            while playback.display.buffer === last, CACurrentMediaTime() - begun < 1 {
+                try? await Task.sleep(for: .milliseconds(1)) // real time: a probe: watches the viewer as it goes
+            }
+            if playback.display.buffer === last { late[kind] += 1 } else { shown[kind].append((CACurrentMediaTime() - begun) * 1000) }
+            step += 1
+        }
+        for (kind, name) in ["edit", "step"].enumerated() {
+            func row(_ times: [Double]) -> String {
+                let sorted = times.sorted()
+                guard let longest = sorted.last else { return "none" }
+                return String(format: "%.1f / %.1f / %.1f", sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 9 / 10)], longest)
+            }
+            Self.say("\(name), \(what): \(main[kind].count) of them, main thread \(row(main[kind])) ms, picture after \(row(shown[kind])) ms"
+                + " (median / p90 / longest), \(late[kind]) not within 1 s")
         }
     }
 
@@ -131,6 +187,15 @@ struct BackgroundYieldProbe {
         switch name {
         case "alone":
             await look(for: limit, until: made)
+        case "edit":
+            await look(for: 1.5)
+            try await edit("while the copy is made", session, playback, host, for: limit, until: made)
+            Self.say(made()
+                ? String(format: "edit: the copy was made within %.1f s of opening", CACurrentMediaTime() - start) : "edit: no copy made")
+            // Until what follows the copy is done too.
+            await look(for: 15)
+            try await edit("with nothing behind", session, playback, host, for: 10, until: { false })
+            return
         case "matte":
             await look(for: limit, until: made)
             try #require(made(), "no copy within \(limit) s")

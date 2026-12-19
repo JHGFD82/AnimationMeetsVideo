@@ -96,8 +96,12 @@ extension EditingProject {
             for layer in timeline.layers {
                 let oldClips = oldTimeline?.layer(id: layer.id)?.clips ?? []
                 if recut.isEmpty, sameFrames, oldClips == layer.clips { continue }
+                // Looked at before the clip before each is, which is a
+                // search of the layer: most cuts have no transition.
+                let fadingOut = layer.clips.filter { $0.transitionOut != nil }
                 for incoming in layer.clips {
-                    guard let outgoing = predecessor(joining: incoming, among: layer.clips),
+                    guard incoming.transitionIn != nil || !fadingOut.isEmpty && predecessor(joining: incoming, among: fadingOut) != nil,
+                          let outgoing = predecessor(joining: incoming, among: layer.clips),
                           incoming.transitionIn != nil || outgoing.transitionOut != nil
                     else { continue }
                     let isRecut = [incoming, outgoing].contains { clip in

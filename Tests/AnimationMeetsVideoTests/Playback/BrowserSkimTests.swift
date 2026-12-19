@@ -125,7 +125,9 @@ import Testing
             if let target = skim.target, target != seen.last { seen.append(target) }
             return !skim.isPlaying
         }
-        #expect(seen == scenes)
+        // In turn, though a busy main thread may hear nothing of a short one.
+        #expect(seen.first == scenes[0])
+        #expect(seen == scenes.filter(seen.contains))
         #expect(skim.target == scenes[2])
         #expect(abs(skim.seconds - 0.4) < 0.1)
 
@@ -138,6 +140,25 @@ import Testing
         skim.togglePlay()
         #expect(skim.seconds == 1)
         try await waitUntil("the next scene to play", every: .milliseconds(5)) { skim.target == scenes[1] }
+    }
+
+    /// Each scene is the target from its first frame to the next one's.
+    @Test func theTargetIsTheScenePlayIsIn() async throws {
+        let clip = try await makeClip()
+        defer { try? FileManager.default.removeItem(at: clip.url!) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let scenes = [(0.0, 1.0), (1.0, 0.4), (1.4, 0.4)].enumerated().map { index, span in
+            BrowserSkim.Target(item: index, clip: clip, start: seconds(span.0), duration: seconds(span.1))
+        }
+        skim.skim(scenes[0], at: 0) { target in Array(scenes.drop { $0 != target }.dropFirst()) }
+        skim.togglePlay()
+        // Nothing is awaited, so the player's own ticks don't come between.
+        for (time, index, into) in [(0.5, 0, 0.5), (0.975, 0, 0.975), (1, 1, 0), (1.375, 1, 0.375), (1.4, 2, 0), (1.6, 2, 0.2)] {
+            skim.followPlay(to: seconds(time))
+            #expect(skim.target == scenes[index], "at \(time) s")
+            #expect(abs(skim.seconds - into) < 0.001, "at \(time) s")
+        }
     }
 
     @Test func endingGivesTheViewerBack() async throws {

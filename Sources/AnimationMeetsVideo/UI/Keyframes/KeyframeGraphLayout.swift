@@ -254,6 +254,38 @@ struct KeyframeGraphLayout: Equatable {
         Self.indices(of: keyframes, from: seconds(atX: minX), through: seconds(atX: maxX))
     }
 
+    /// How wide a column keyframes are thinned in, and the fewest to a
+    /// column, on average, for it to be worth it.
+    static let columnWidth: CGFloat = 2
+    static let denseColumn = 3
+
+    /// Whether `count` keyframes drawn across `width` points lie so close
+    /// that drawing each shows no more than each column's ends do: a
+    /// parameter keyed at every frame of an episode has twenty or more to a
+    /// point (code-review-notes.md, F206).
+    static func isDense(_ count: Int, across width: CGFloat) -> Bool {
+        CGFloat(count) * columnWidth > width * CGFloat(denseColumn)
+    }
+
+    /// Of `points`, in order across, those that show: in each column the
+    /// first and last, and the highest and lowest, in the order they came.
+    static func thinned(_ points: [CGPoint]) -> [CGPoint] {
+        var kept: [CGPoint] = []
+        var start = 0
+        while start < points.count {
+            let column = (points[start].x / columnWidth).rounded(.down)
+            var end = start + 1, low = start, high = start
+            while end < points.count, (points[end].x / columnWidth).rounded(.down) == column {
+                if points[end].y < points[low].y { low = end }
+                if points[end].y > points[high].y { high = end }
+                end += 1
+            }
+            for index in Set([start, low, high, end - 1]).sorted() { kept.append(points[index]) }
+            start = end
+        }
+        return kept
+    }
+
     /// Round values to label `range` at, about four steps apart, each step
     /// 1, 2, 2.5 or 5 times a power of ten: never fewer than 2 nor more
     /// than 6 (a range of no length has just its one value).

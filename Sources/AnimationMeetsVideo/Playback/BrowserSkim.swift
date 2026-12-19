@@ -258,7 +258,10 @@ final class BrowserSkim {
 
     // MARK: Playing
 
-    private func followPlay(to time: CMTime) {
+    /// Play has reached `time` in the file: the target is the scene there.
+    /// Heard on the main thread, so a pause there longer than a short
+    /// scene steps over it. Not private so a test can say where play is.
+    func followPlay(to time: CMTime) {
         // The last stretch begun: a hair's slack puts a frame on a cut in
         // the scene it starts.
         guard isPlaying, let playing = run.last(where: { Self.fileTime(0, in: $0).seconds <= time.seconds + 1e-4 }) ?? run.first
