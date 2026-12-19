@@ -126,6 +126,10 @@ song does not.
 
 - The track area spans the timeline plus a little room after its end (5%,
   at least one second) to drag clips into. The ruler shades that time.
+- Clips too narrow on screen to press (under 6 points) are drawn together
+  (`ClipSlivers`), so a timeline of hundreds zooms as smoothly as a short
+  one. The one under the pointer, the selected one and those beside them
+  are whole blocks, with all a clip does; with VoiceOver on, all are.
 - Fully zoomed out, that whole span fits the window. Fully zoomed in, one
   frame is 80 points wide.
 - **Pinch** on a trackpad, or **Option-scroll**, zooms time about the

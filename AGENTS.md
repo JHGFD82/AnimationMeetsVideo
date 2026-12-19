@@ -113,7 +113,10 @@ Follow Google's change-description conventions for every commit.
   built on the same Mac: `DENSE_BENCHMARK=1` and `AMV_PROJECT=<package>`
   for `DenseProjectBenchmark` (opening, saving, undo, exports),
   `UI_BENCHMARK=all` for `UIResponsivenessBenchmark`, which takes the
-  focus. `PLAYBACK_BENCHMARK=all` for `PlaybackBenchmark` times exact
+  focus; its `episode` scenarios are 1,200 clips over 24 minutes.
+  `INTERFACE_SCALE=all` for `InterfaceScaleBenchmark` times the keyframe
+  graph and the browser's filmstrips at an episode's size, and takes the
+  focus too. `PLAYBACK_BENCHMARK=all` for `PlaybackBenchmark` times exact
   frames, fast drags and playing heavy stacks at Auto as they reach the
   viewer; it needs the display awake (`caffeinate -d -u -t 5`).
   `OPENING_BENCHMARK=<case>` for `OpeningBenchmark` times opening a
