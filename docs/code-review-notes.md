@@ -207,6 +207,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F187 | Nudging a clip redraws its whole row: 72 ms a key press with 320 clips on one layer (104 before `c7b0ecbf`), about 0.14 ms for each clip drawn on it | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | accepted risk | | nonblocking |
 | F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
+| F218 | A closed project's songs stay open in the app: files of a project closed ten minutes before were still held, so its disk may refuse to eject | 9 | performance | 4 | seen once (`lsof` on the owner's app, 2026-12-19), not looked into | open | | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
 
 ## Open findings: detail and next action
@@ -1949,6 +1950,7 @@ hold.
 | F216 | An offline file played at another speed, or by an effect's input, stopped the viewer's whole build instead of leaving a gap | 4 | rendering | 3 | reproduced | fixed | this entry's commit · fails without (`MissingFileTests`) | nonblocking |
 | F78 | A replacement file was checked against the clips as they were before its analysis, and not for the footage past cuts that transitions play | 4 | correctness | 3 | reproduced | fixed | this entry's commit · fails without (`ReplacementRangesTests`) | nonblocking |
 | F215 | After a replacement that starts earlier or later, the footage was taken to end where the new file's length says, off by the offset: for trims, transitions' spare footage, whole clips placed and effects' inputs | 4 | timing | 3 | reproduced | fixed | this entry's commit · fails without (`ReplacementRangesTests.aShiftedReplacementEndsWhereItsFootageDoes`) | nonblocking |
+| F217 | A window closed while its project loaded kept the project locked until the app quit, so it was "already open" with no window to show for it | 4 | usability | 2 | reproduced (the owner's app, 2026-12-19) | fixed | this entry's commit · fails without (`OpeningProjectTests.closingWhileAProjectLoadsLetsItGo`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -5034,6 +5036,17 @@ with a second of leader in the new file, clips could be trimmed a second
 past its end, and with a second missing from its head they stopped a
 second early. `MediaClip.sourceEnd` is the end in the original's time;
 the two are the same for a file never replaced.
+
+**F217 — *(fixed)* A project locked by a window that has gone.** Opening
+takes the project's lock, loads it, and only then hands the lock to the
+session. A window closed in between had none to let go of, and the load
+then gave the closed session the lock, which its window's leftovers kept
+for as long as the app ran: opening the project again was refused, naming
+the app's own process. Seen when `movieVersion` 3 (F214) had the first
+opening make 35 reference movies again, long enough to close the window
+in. Closing also cancels the load, whose files not yet read were then
+taken for missing. A cancelled load now stops, and a session closed
+meanwhile, in an opening or a save, lets the lock go and says nothing.
 
 ### Fixed early in the review: detail
 

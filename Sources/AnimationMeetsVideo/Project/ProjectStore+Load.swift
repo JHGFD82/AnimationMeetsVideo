@@ -43,6 +43,9 @@ extension ProjectStore {
         let read = await severalAtOnce(urls) { url in
             do { return Result<MediaClip, any Error>.success(try await importMedia(url)) } catch { return .failure(error) }
         }
+        // Cancelled, as when its window closes, the files not yet read fail
+        // and would be taken for missing ones (F217).
+        try Task.checkCancellation()
         // Looked through once, not once for every missing file.
         lazy var uses = AssetUse.all(in: file.timelines)
         for ((asset, url), result) in zip(zip(file.assets, urls), read) {
