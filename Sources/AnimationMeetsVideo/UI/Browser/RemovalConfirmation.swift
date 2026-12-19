@@ -37,13 +37,15 @@ struct RemovalRequest: Identifiable {
         for use in uses where !timelineIDs.contains(use.timelineID) { timelineIDs.append(use.timelineID) }
         let names = timelineIDs.compactMap { project.timeline(id: $0)?.name }
         let place = names.count <= 3 ? "in \(Self.listed(names))" : "in \(names.count) timelines"
-        let clips = uses.filter { !$0.isEffectInput }.count, inputs = uses.count - clips
+        let clips = uses.filter(\.isClip).count, inputs = uses.filter(\.isEffectInput).count
+        let mattes = uses.count - clips - inputs
         var consequences: [String] = []
         if clips > 0 { consequences.append("deletes \(clips == 1 ? "that clip" : "those \(clips) clips")") }
         if inputs > 0 { consequences.append("takes \(object) off \(inputs == 1 ? "the effect" : "the \(inputs) effects") using \(object) as an input") }
+        if mattes > 0 { consequences.append("has \(mattes == 1 ? "the matte wipe" : "the \(mattes) matte wipes") using \(object) use noise instead") }
         let verb = subject == "It" ? "is" : "are"
         return "\(subject) \(verb) used \(times), \(place). \(action == "Remove" ? "Removing" : "Deleting") \(object) also "
-            + "\(consequences.joined(separator: " and ")). You can undo this."
+            + "\(Self.listed(consequences)). You can undo this."
     }
 
     /// "Main", "Main and Intro", "Main, Intro and Outro".

@@ -13,21 +13,24 @@ enum UsedItem: Hashable {
     case timeline(UUID)
 }
 
-/// One place a timeline uses an asset or a timeline: a clip of it, or the
-/// input of one of a clip's effects. The times are the clip's on its
-/// timeline.
+/// One place a timeline uses an asset or a timeline: a clip of it, the
+/// input of one of a clip's effects, or the matte of a clip's matte wipe.
+/// The times are the clip's on its timeline.
 struct ItemUse: Identifiable, Equatable {
     var timelineID: UUID
     var layerID: UUID
     var clipID: UUID
     /// The effect taking it as its input; nil for a clip of it.
     var effectID: UUID?
+    /// The end of the clip whose matte wipe reads its map from it.
+    var matteOf: TransitionEdge?
     var start: CMTime
     var end: CMTime
 
-    var id: String { "\(clipID)|\(effectID?.uuidString ?? "clip")" }
+    var id: String { "\(clipID)|\(effectID?.uuidString ?? matteOf.map { "matte \($0)" } ?? "clip")" }
     var duration: CMTime { CMTimeSubtract(end, start) }
     var isEffectInput: Bool { effectID != nil }
+    var isClip: Bool { effectID == nil && matteOf == nil }
 }
 
 extension EditingProject {
@@ -39,9 +42,9 @@ extension EditingProject {
         for timeline in timelines {
             for layer in timeline.layers {
                 for clip in layer.clips.sorted(by: { $0.startOffset < $1.startOffset }) {
-                    func use(_ effectID: UUID? = nil) -> ItemUse {
+                    func use(_ effectID: UUID? = nil, matteOf edge: TransitionEdge? = nil) -> ItemUse {
                         ItemUse(
-                            timelineID: timeline.id, layerID: layer.id, clipID: clip.id, effectID: effectID,
+                            timelineID: timeline.id, layerID: layer.id, clipID: clip.id, effectID: effectID, matteOf: edge,
                             start: clip.startOffset, end: clip.endOffset
                         )
                     }
@@ -52,6 +55,10 @@ extension EditingProject {
                         guard let input = effect.input, Self.source(input.source, is: item) else { continue }
                         let end = input.loops ? CMTime.positiveInfinity : CMTimeAdd(input.offset, clip.placedDuration)
                         if Self.overlaps(input.offset, end, range) { found.append(use(effect.id)) }
+                    }
+                    // A matte wipe reads its video's first frame alone.
+                    for (edge, transition) in clip.transitions where transition.matteAsset.map({ item == .media($0) }) == true {
+                        if Self.overlaps(.zero, CMTime(value: 1, timescale: 1000), range) { found.append(use(matteOf: edge)) }
                     }
                 }
             }
@@ -67,7 +74,7 @@ extension EditingProject {
                 layer.clips.contains { clip in
                     Self.source(clip.source, is: item) || clip.effects.contains { effect in
                         effect.input.map { Self.source($0.source, is: item) } ?? false
-                    }
+                    } || clip.transitions.contains { $0.transition.matteAsset.map { item == .media($0) } ?? false }
                 }
             }
         }
@@ -94,7 +101,8 @@ extension EditingProject {
 
     /// Takes the assets out of the project with their uses: every clip of
     /// them is deleted (its layer stays), an effect taking one as its input
-    /// lets go of it, and a clip tied to one as its music is untied.
+    /// lets go of it, a matte wipe reading one goes back to noise, and a
+    /// clip tied to one as its music is untied.
     /// Returns those taken out.
     @discardableResult
     mutating func removeMedia(_ ids: some Sequence<UUID>) -> [UUID] {
@@ -109,9 +117,15 @@ extension EditingProject {
         }
         for t in timelines.indices {
             for l in timelines[t].layers.indices {
-                for c in timelines[t].layers[l].clips.indices
-                where timelines[t].layers[l].clips[c].music.map({ removed.contains($0.assetID) }) == true {
-                    timelines[t].layers[l].clips[c].music = nil
+                for c in timelines[t].layers[l].clips.indices {
+                    if let music = timelines[t].layers[l].clips[c].music, removed.contains(music.assetID) {
+                        timelines[t].layers[l].clips[c].music = nil
+                    }
+                    for edge in [\TimelineClip.transitionIn, \.transitionOut] {
+                        if case .clip(let id)? = timelines[t].layers[l].clips[c][keyPath: edge]?.options.matte, removed.contains(id) {
+                            timelines[t].layers[l].clips[c][keyPath: edge]?.options.matte = .noise
+                        }
+                    }
                 }
             }
         }

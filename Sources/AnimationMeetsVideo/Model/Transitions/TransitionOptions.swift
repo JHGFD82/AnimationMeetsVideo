@@ -85,6 +85,22 @@ enum MatteSource: Hashable, Sendable {
     case clip(UUID)
 }
 
+extension ClipTransition {
+    /// The video a matte wipe reads its map from; nil for noise, and for
+    /// any other kind, which keeps the setting without using it.
+    var matteAsset: UUID? {
+        guard kind == .matteWipe, case .clip(let id) = options.matte else { return nil }
+        return id
+    }
+}
+
+extension TimelineClip {
+    /// The clip's way in and way out, those it has, each with its end.
+    var transitions: [(edge: TransitionEdge, transition: ClipTransition)] {
+        [(.leading, transitionIn), (.trailing, transitionOut)].compactMap { edge, transition in transition.map { (edge, $0) } }
+    }
+}
+
 /// One thing about a transition a person can set besides its length and
 /// curve. Each kind offers some of them (`TransitionKind.settings`).
 enum TransitionSetting: Hashable, Sendable {

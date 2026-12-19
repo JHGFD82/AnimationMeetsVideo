@@ -28,11 +28,18 @@ final class UsesFinder {
         var layerName: String
         /// The effect taking it as its input, for an input.
         var effectName: String?
+        /// The transition reading its matte from it, for a matte wipe's.
+        var transitionName: String?
         var start: String
         var end: String
         var duration: String
 
         var id: String { "\(itemName)|\(use.id)" }
+        /// What it is used as, as the list says it.
+        var role: String {
+            if let effectName { return "Input of \(effectName)" }
+            return transitionName.map { "Matte of \($0)" } ?? "Clip"
+        }
     }
 
     private(set) var project = EditingProject.empty
@@ -62,6 +69,7 @@ final class UsesFinder {
         return Row(
             use: use, itemName: query.name, timelineName: timeline.name,
             layerName: project.displayName(of: layer, in: timeline), effectName: effect?.displayName,
+            transitionName: use.matteOf == nil ? nil : TransitionKind.matteWipe.name,
             start: code(use.start), end: code(use.end), duration: code(use.duration)
         )
     }

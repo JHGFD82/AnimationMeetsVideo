@@ -17,6 +17,40 @@ import Testing
         project.addTimeline(name: name, frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)
     }
 
+    /// A matte wipe's video is used by it: removing it was never asked
+    /// about, and pasting the clip elsewhere left it behind (F84).
+    @MainActor @Test func aMatteWipesVideoIsUsed() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let shot = Self.media("Shot"), matte = Self.media("Smoke")
+        project.addMedia(matte)
+        let placed = project.importClip(shot, intoTimeline: main)
+        let clipID = try #require(placed).clipID
+        project.editClip(clipID, in: main) {
+            $0.transitionIn = ClipTransition(kind: .matteWipe, duration: Self.s(1))
+            $0.transitionIn?.options.matte = .clip(matte.id)
+        }
+        let uses = project.uses(of: .media(matte.id))
+        #expect(uses.map(\.matteOf) == [.leading])
+        #expect(uses.first?.isClip == false && uses.first?.isEffectInput == false)
+        #expect(project.isUsed(.media(matte.id)))
+        // Its first frame is what is read.
+        #expect(project.uses(of: .media(matte.id), within: CMTimeRange(start: Self.s(1), end: Self.s(2))).isEmpty)
+        #expect(RemovalRequest.message(subject: "It", object: "it", uses: uses, in: project, action: "Remove").contains("the matte wipe using it use noise"))
+
+        let bundle = try #require(project.clipBundle(clipID, in: main))
+        #expect(Set(bundle.sources.media.map(\.id)) == [shot.id, matte.id])
+
+        // Another kind keeps the setting and doesn't use it.
+        var other = project
+        other.editClip(clipID, in: main) { $0.transitionIn?.kind = .wipe }
+        #expect(!other.isUsed(.media(matte.id)))
+
+        project.removeMedia([matte.id])
+        #expect(project.clipAndLayer(clipID, in: main)?.clip.transitionIn?.options.matte == .noise)
+        #expect(project.clipAndLayer(clipID, in: main)?.clip.transitionIn?.kind == .matteWipe)
+    }
+
     /// A clip of the asset and an effect taking it as its input each count,
     /// with the clip's place on its timeline; a range counts only what
     /// plays some of it.

@@ -105,7 +105,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D15 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided and built on 2026-12-04, D15 (decoded copies of compressed sound) on 2026-12-12 | F121 |
 | Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
-| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F84–F88, F122 |
+| 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F85–F88, F122, F220 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147), and cancellation within a project, tried with real work stopped at random moments (`CancellationStress`: fast scrubbing with edits, finding F209 and F211 to F213; edits during renders and the renders pruned after them, and exports stopped and started again, both clean). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file; since 2026-12-13 renders neither the project nor the step one undo or redo goes back to are deleted, `RenderUse`, keeping more than needed when a plan is missing, never less, and nothing during an export); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; the viewer's handles on the drawn pixels, but a Half or Quarter picture letterboxed inside its box, F170, fixed); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
@@ -181,11 +181,11 @@ From the plan's checkpoint, with the findings each part covers.
 | F62 | `--pin` trusts the first download | 3 | security | 5 | code-verified | open | | nonblocking |
 | F69 | Forget Original deletes before saving | 4 | data safety | 5 | code-verified | open | | nonblocking |
 | F70 | Errors don't name the project | 4 | usability | 5 | code-verified | open (part fixed) | `667aaad6`, `82160372` name the reload's and the open's | nonblocking |
-| F84 | Matte-wipe media not counted as used | 4 | correctness | 3 | code-verified | open | | nonblocking |
 | F85 | A refused script result reported as kept | 4 | data safety | 3 | reported | open | | nonblocking |
 | F86 | Damaged approval store emptied silently | 4 | usability | 5 | reported | open | | nonblocking |
 | F87 | Naming an edit costs a scene scan | 4 | performance | 4 | suspected | open | | nonblocking |
 | F88 | Fields not saved or reset on reopen | 4 | correctness | 6 | reported | open | | nonblocking |
+| F220 | A matte wipe whose video is missing exports as noise, unannounced | 4 | correctness | 3 | code-verified | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -282,14 +282,6 @@ after.
 
 **F70 — *(part fixed in `667aaad6`, `82160372` name the reload's and the open's)* Errors don't name the project** (`ProjectSession.swift:259`);
 the reload's alert now does (`667aaad6`).
-
-**F84 — Matte-wipe media isn't counted as used** by paste or removal
-(`PasteSources.swift:32–45`, `ItemUses.swift:37–100`). *Consequence,
-read again:* removing a clip used only as a matte isn't asked about
-(`ClipsTab.removeFromProject` asks only when `uses(of:)` has some); the
-transition loses its matte, which undo restores. Saving deletes no file
-from `Media/`, so the footage isn't lost. Severity 3 stands. *Next:*
-count it.
 
 **F85 — A script result refused at the end is reported as kept,** and
 its step name sticks to the next edit (`ScriptRunner.swift:153–161`).
@@ -394,7 +386,7 @@ the session, or move their refs with it; an event test across Save As.
 next save makes a second, unlocked one at the old path; since fixed),
 F72 (stems replace same-named files unasked) and F35 (the console edits
 the project behind a Timeline window) stay blocking, and with F73 are
-the persistence work before phase 6 goes far. F69 and F84 are above.
+the persistence work before phase 6 goes far. F69 is above, and F84 below.
 
 ### From the third review of the ledger
 
@@ -1944,6 +1936,7 @@ hold.
 | F219 | The app couldn't be quit with the start sheet up, which stays until a project is chosen: only Force Quit was left | 4 | usability | 2 | reproduced (the owner's app, 2026-12-19: AppKit logged "App termination blocked by modal sheet") | fixed | this entry's commit · fails without (`OpeningProjectTests.theAppCanQuitFromTheStartSheet`) | nonblocking |
 | F82 | A copied clip's Keyframing effects were taken for edited by hand, so a change to what they read asked whether to keep the edits rather than making the keyframes again | 4 | correctness | 3 | reproduced (`KeyframingTests.aCopysKeyframesAreItsOwn`) | fixed | this entry's commit · fails without | nonblocking |
 | F83 | A duplicated timeline's effects went on following the original's layers and clips: their beats, their sound and what expressions read | 4 | correctness | 3 | reproduced (`TimelineTreeTests.aDuplicatedTimelinesEffectsFollowItsOwnLayers`) | fixed | this entry's commit · fails without | nonblocking |
+| F84 | A video used only as a matte wipe's matte wasn't counted as used: removing it wasn't asked about, Find All was disabled, and a clip pasted into another project came without it | 4 | correctness | 3 | reproduced (`ItemUsesTests.aMatteWipesVideoIsUsed`) | fixed | this entry's commit · fails without | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -5057,6 +5050,20 @@ expression's recorded reads now name the copies too. What the copy
 doesn't have stays as it was: the project's music, which it shares, and
 other timelines. Effects that were up to date stay so, so duplicating
 runs no expression again only because the IDs changed.
+
+**F84 — *(fixed)* A matte wipe's video wasn't counted as used.**
+`uses(of:)` and `isUsed` count it, as a use of its own kind (`matteOf`),
+so removing it is asked about and Find All lists it ("Matte of Matte
+Wipe"); removing it puts the wipe back to noise rather than leaving it
+pointing at nothing, and a pasted clip brings it along. Another kind of
+transition keeps the setting without using it, and isn't counted.
+
+**F220 — *(open)* A matte wipe's missing file is drawn as noise without
+a word.** `missingMedia(in:)`, the check before an export, looks at clips
+and effect inputs only, and `MatteMaps.load` leaves out what it can't
+read, so a movie is exported with noise in place of the video chosen.
+Found reading for F84; not reproduced. *Next:* stop the export as for any
+missing file.
 
 ### Fixed early in the review: detail
 

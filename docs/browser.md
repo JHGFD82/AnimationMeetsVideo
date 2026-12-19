@@ -496,7 +496,8 @@ or effect is left pointing at nothing (`removeMedia`,
 `deleteTimelines`):
 
 - An asset's clips are deleted, in every timeline (their layers stay),
-  effects taking it as their input let go of it, and clips tied to it
+  effects taking it as their input let go of it, matte wipes reading it
+  use noise again, and clips tied to it
   as their music are untied. Delete takes the assets wholly selected
   (every scene of one split into scenes); a range or some of a video's
   scenes remove nothing. Its file stays where it was and its analysis in
@@ -521,8 +522,8 @@ and removes nothing. Either removal is undone as any edit.
 **Find All**, in the menu of a clip, a heading, a scene or a timeline
 (and a VoiceOver action on each), opens a floating panel listing where
 the project's timelines use it (`UsesFinder`): one row per use, with the
-timeline, the layer, whether it is a clip of it or the input of an
-effect (named), and its start, end and duration on that timeline, as
+timeline, the layer, whether it is a clip of it, the input of an
+effect (named) or a matte wipe's matte, and its start, end and duration on that timeline, as
 timecodes at the timeline's rate. A scene lists the uses that play some
 of it; with several things picked, each has its own heading. It is
 disabled when nothing uses them.
