@@ -375,7 +375,14 @@ enum CompositionExporter {
         // Once the length is settled, which this doesn't change.
         let soundEnds = try await RetimedSoundFlush.flush(retimedSound, in: composition)
         for index in audioTracks.indices {
-            audioTracks[index].soundEnd = soundEnds[audioTracks[index].track.trackID]
+            let entry = audioTracks[index]
+            let drained = soundEnds[entry.track.trackID]
+            audioTracks[index].isDrained = drained != nil
+            // With no room to drain it, its stage rings on all the same,
+            // for about 9 ms (F204).
+            if entry.pitch != nil {
+                audioTracks[index].soundEnd = drained ?? CMTimeRangeGetEnd(entry.track.timeRange)
+            }
         }
 
         try Task.checkCancellation()

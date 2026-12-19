@@ -304,7 +304,8 @@ its export. Too near
 the composition's end for the silence that drains the stage, a clip's
 sound is cut short to make room: 40 ms changing pitch; keeping it, a tenth of a
 second, and only slowed to about half speed or less, where the stage
-would lose more. Where silence can't be written in the file's format
+would lose more. A clip not worth cutting is left undrained, and its tap
+silences what its stage rings on with past its end (F204). Where silence can't be written in the file's format
 (AC-3, E-AC-3, MP1 and MP2, AMR: codecs AVFoundation reads but can't
 encode), the clip's own file goes on instead, at its own speed; the
 track's tap silences everything after the clip's sound, so it isn't
@@ -549,6 +550,8 @@ be rendered, which is logged, it is read through the stage as before.
 A read that doesn't end within five seconds and its length is left
 behind on a thread of its own, and its grain is silent, rather than
 holding the scrubber's queue and every scrub after it (`MixReading`).
+What a read gives past the timeline's end is dropped: where the timeline
+ends in sped-up sound, it can be sound from before the end (F204).
 
 ## Tape scrubbing
 

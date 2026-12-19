@@ -25,10 +25,16 @@ enum MixReading {
     /// or, failing that, read on past the sound and its drain
     /// (`Draining`). Either way a read that doesn't end is left behind by
     /// its deadline, and heard as silence.
+    ///
+    /// Nothing is returned from past the timeline's end: a read through a
+    /// mix can go on there with sound from before it, whatever its
+    /// `timeRange` (F204).
     static func read(
         _ composed: ComposedTimeline?, curves: MixCurves?, from start: Double, duration: Double, sampleRate: Double
     ) -> (start: Double, left: [Float], right: [Float])? {
         guard let composed, let curves, !composed.audioTracks.isEmpty else { return nil }
+        let keeping = min(duration, composed.composition.duration.seconds - start)
+        guard keeping > 0 else { return nil }
         if let rendered = RetimedScrubSound.rendered(composed, from: start, to: start + duration, in: scratch) {
             defer { rendered.discard() }
             var plain = composed
@@ -36,7 +42,7 @@ enum MixReading {
             return withExtendedLifetime(rendered.assets) {
                 read(
                     rendered.composition, tracks: rendered.composition.tracks(withMediaType: .audio), audioMix: plain.audioMix(curves: curves),
-                    from: start, duration: duration, sampleRate: sampleRate
+                    from: start, duration: duration, sampleRate: sampleRate, keeping: keeping
                 )
             }
         }
@@ -44,7 +50,7 @@ enum MixReading {
         let (composition, drain, _) = drained(composed, endingAt: end)
         return read(
             composition, tracks: composition.tracks(withMediaType: .audio), audioMix: composed.audioMix(curves: curves),
-            from: start, duration: duration + drain, sampleRate: sampleRate, keeping: duration
+            from: start, duration: duration + drain, sampleRate: sampleRate, keeping: keeping
         )
     }
 
@@ -103,7 +109,7 @@ enum MixReading {
                 return (composed.composition, CMTimeSubtract(readTo, end).seconds, .readOn)
             }
             for ending in pending {
-                guard ending.entry.soundEnd != nil else {
+                guard ending.entry.isDrained else {
                     NSLog("Reading the mix: sped-up sound at %.3f s has nothing after it to drain it; reading as asked", end.seconds)
                     return (composed.composition, 0, .undrained)
                 }

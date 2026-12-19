@@ -159,4 +159,27 @@ import Testing
             #expect(MixReading.abandonedReads > before)
         }
     }
+
+    /// A read past the timeline's end, as scrubbing near it makes, gives
+    /// nothing from there: where the timeline ends in sped-up sound, nearly
+    /// half of such reads went on for up to 80 ms with sound from before it
+    /// (code-review-notes.md, F204).
+    @Test func aReadPastTheEndGivesNothingFromThere() async throws {
+        let url = try AudioMixSupport.tone(frequency: 440, seconds: 4)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var (project, clipID, _) = try AudioMixSupport.project(playing: url, seconds: 4)
+        project.editClip(clipID, in: project.rootTimelineID) { clip in
+            clip.time.speed = AnimatedValue(200)
+            clip.time.sound = .changePitch
+        }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        let curves = MixCurves(MixCurves.of(project))
+        #expect(composed.composition.duration.seconds == 2)
+        for _ in 0..<15 {
+            let read = try #require(await Self.read(composed, curves: curves, from: 1, duration: 1.5))
+            #expect(read.left.count <= 48_000, "\(read.left.count - 48_000) samples past the end")
+            #expect(read.left.count > 47_000)
+        }
+        #expect(await Self.read(composed, curves: curves, from: 2, duration: 0.5) == nil)
+    }
 }
