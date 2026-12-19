@@ -151,4 +151,63 @@ import Testing
         let again = try #require(duplicatedAgain)
         #expect(project.timeline(id: again)?.name == "\(original.name) copy 2")
     }
+
+    /// What its effects listen to, follow the beats of and last read is the
+    /// copy's own, so editing the original leaves the copy alone (F83).
+    @Test func aDuplicatedTimelinesEffectsFollowItsOwnLayers() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        func media(_ name: String, _ kind: MediaKind) -> MediaClip {
+            MediaClip(
+                name: name, kind: kind, url: URL(filePath: "/\(name)"), duration: CMTime(value: 10, timescale: 1),
+                frameRate: 24, colorSpace: .rec709, codecName: "Stub", hasAudio: kind == .audio
+            )
+        }
+        let sound = project.importClip(media("drums.wav", .audio), intoTimeline: main)
+        let heard = try #require(sound)
+        let picture = project.importClip(media("shot.mov", .video), intoTimeline: main)
+        let clipID = try #require(picture).clipID
+        let elsewhere = KeyframingRead(timeline: UUID(), kind: .clip(UUID()))
+        var waveform = Effect(kind: .waveform)
+        waveform.listensTo = .clip(heard.clipID)
+        let transform = Effect(kind: .transform)
+        var keys = Effect(kind: .audioKeys)
+        keys.keyframing?.audioSource = .layer(heard.layerID)
+        keys.keyframing?.beatLayer = heard.layerID
+        keys.keyframing?.target = .control(effectID: transform.id, controlID: transform.controls[0].id)
+        keys.keyframing?.reads = [
+            KeyframingRead(timeline: main, kind: .control(clip: clipID, effect: transform.id, control: transform.controls[0].id)),
+            KeyframingRead(timeline: main, kind: .beats(layer: heard.layerID)),
+            KeyframingRead(timeline: main, kind: .heard(.clip(heard.clipID))),
+            KeyframingRead(timeline: main, kind: .settings),
+            elsewhere,
+        ]
+        let t = try #require(project.timelines.firstIndex(id: main))
+        let l = try #require(project.timelines[t].layers.firstIndex { $0.clips.contains { $0.id == clipID } })
+        project.timelines[t].layers[l].clips[0].effects = [keys, waveform, transform]
+        let clip = project.timelines[t].layers[l].clips[0], original = project.timelines[t]
+        let read = project.keyframingReadPrint(of: clip.effects[0], in: clip, of: original)
+        project.timelines[t].layers[l].clips[0].effects[0].keyframing?.readPrint = read
+
+        let duplicated = project.duplicateTimeline(main)
+        let copyID = try #require(duplicated)
+        let copy = try #require(project.timeline(id: copyID))
+        let soundLayer = try #require(copy.layers.first { $0.kind == original.layer(id: heard.layerID)?.kind })
+        let copied = copy.layers[l].clips[0]
+        let setup = try #require(copied.effects[0].keyframing)
+        #expect(setup.audioSource == .layer(soundLayer.id))
+        #expect(setup.beatLayer == soundLayer.id)
+        #expect(copied.effects[1].listensTo == .clip(soundLayer.clips[0].id))
+        #expect(setup.reads == [
+            KeyframingRead(timeline: copy.id, kind: .control(
+                clip: copied.id, effect: copied.effects[2].id, control: copied.effects[2].controls[0].id
+            )),
+            KeyframingRead(timeline: copy.id, kind: .beats(layer: soundLayer.id)),
+            KeyframingRead(timeline: copy.id, kind: .heard(.clip(soundLayer.clips[0].id))),
+            KeyframingRead(timeline: copy.id, kind: .settings),
+            elsewhere,
+        ])
+        // Nothing it reads has changed.
+        #expect(setup.readPrint == project.keyframingReadPrint(of: copied.effects[0], in: copied, of: copy))
+    }
 }

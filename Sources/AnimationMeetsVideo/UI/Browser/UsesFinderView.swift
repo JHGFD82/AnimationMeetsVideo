@@ -40,8 +40,8 @@ struct UsesFinderView: View {
             TableColumn("Layer", value: \.layerName)
                 .width(min: 60, ideal: 90)
             TableColumn("As") { row in
-                Text(row.effectName.map { "Input of \($0)" } ?? "Clip")
-                    .foregroundStyle(row.effectName == nil ? Design.textPrimary : Design.textSecondary)
+                Text(row.role)
+                    .foregroundStyle(row.use.isClip ? Design.textPrimary : Design.textSecondary)
             }
             .width(min: 60, ideal: 110)
             // Times take what they need, so the names get the rest.

@@ -72,7 +72,9 @@ elsewhere.
 - **Compositing**: Keyframing effects are skipped by the compositor and
   the taps (they have no picture or sound).
 - **Copying** an effect (Copy, Save as Preset, Duplicate) brings along
-  the Keyframing effects driving its controls, driving the copy's.
+  the Keyframing effects driving its controls, driving the copy's. A
+  copied clip's keep their keyframes, as much theirs as the original's
+  were: not taken for edited by hand, unless they had been.
 
 ### How the result meets the target
 

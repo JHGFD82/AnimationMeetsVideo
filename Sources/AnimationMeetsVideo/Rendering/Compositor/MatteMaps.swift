@@ -37,11 +37,7 @@ final class MatteMaps: @unchecked Sendable {
         for timeline in project.timelines {
             for layer in timeline.layers {
                 for clip in layer.clips {
-                    for transition in [clip.transitionIn, clip.transitionOut].compactMap({ $0 }) {
-                        if transition.kind == .matteWipe, case .clip(let id) = transition.options.matte {
-                            wanted.insert(id)
-                        }
-                    }
+                    wanted.formUnion(clip.transitions.compactMap(\.transition.matteAsset))
                 }
             }
         }

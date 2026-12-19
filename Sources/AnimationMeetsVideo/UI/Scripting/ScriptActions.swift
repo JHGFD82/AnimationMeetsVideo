@@ -126,6 +126,8 @@ enum ScriptActions {
             showProblem("Couldn't Run \u{201C}\(name)\u{201D}", reason)
         case .projectChanged:
             showProblem("\u{201C}\(name)\u{201D} Changed Nothing", "The project changed while it ran, so its changes weren't kept. Run it again.")
+        case .refused(let reason):
+            showProblem("\u{201C}\(name)\u{201D} Changed Nothing", "It ran, but its changes weren't kept. \(reason)")
         default:
             break
         }

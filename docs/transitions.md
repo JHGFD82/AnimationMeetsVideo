@@ -132,6 +132,8 @@ and after is its layers drawn over that.
   an export runs or waits, doesn't change it. The latest version read
   of each is kept for the next build. That file's stamp is part of the
   render key. A map that can't be read falls back to noise.
+  The video counts as used by the timeline: removing it from the project
+  is asked about, and pasting the clip into another project brings it.
 - **Flip and Cube** turn each picture in space, project its corners from
   a camera twice the frame's size away, and place it with Core Image's
   perspective transform. Page Curl and Ripple use Core Image's own

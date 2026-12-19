@@ -3,7 +3,7 @@ import Foundation
 /// What a copied clip needs from the project it was copied in, so it can
 /// be pasted into another project: the media it plays and the timelines
 /// it embeds, with everything those need in turn, and what its effects
-/// take as inputs. Pasting adds whatever the project lacks, by ID, so
+/// take as inputs and its matte wipes as mattes. Pasting adds whatever the project lacks, by ID, so
 /// pasting into the same project adds nothing.
 struct PasteSources: Equatable {
     var media: [MediaClip] = []
@@ -42,6 +42,7 @@ extension EditingProject {
                 case nil: break
                 }
             }
+            for (_, transition) in clip.transitions { transition.matteAsset.map(needMedia) }
         }
         for clip in clips { need(clip) }
         return sources

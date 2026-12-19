@@ -72,18 +72,25 @@ final class ProjectState {
     var value: EditingProject {
         get { isCapturing ? stepResult ?? committed : committed }
         set {
-            if let refusal = reasonToRefuse(newValue) { return onRefused(refusal) }
-            // Every write is an edit, which views tell by its stamp
-            // rather than by comparing projects (see `EditStamp`).
-            var stamped = newValue
-            stamped.stampEdit(since: value)
-            if isCapturing {
-                held = stamped
-                stepResult = stamped
-            } else {
-                committed = stamped
-            }
+            if let refusal = write(newValue) { onRefused(refusal) }
         }
+    }
+
+    /// Writes the project as setting `value` does, but returns why when it
+    /// is refused, for a writer that says so itself.
+    func write(_ project: EditingProject) -> Refusal? {
+        if let refusal = reasonToRefuse(project) { return refusal }
+        // Every write is an edit, which views tell by its stamp
+        // rather than by comparing projects (see `EditStamp`).
+        var stamped = project
+        stamped.stampEdit(since: value)
+        if isCapturing {
+            held = stamped
+            stepResult = stamped
+        } else {
+            committed = stamped
+        }
+        return nil
     }
 
     /// Starts holding a drag's steps (see `hold`).

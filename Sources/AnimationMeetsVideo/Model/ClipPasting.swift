@@ -59,7 +59,23 @@ extension TimelineClip {
         remap(&copy.audioEffects)
         copy.volume = Self.remarked(volume, effectIDs)
         copy.pan = Self.remarked(pan, effectIDs)
+        // Keyframes are marked with the effect that wrote them, which their
+        // fingerprint covers: kept, it would say they were edited by hand.
+        for (old, new) in zip(effects, copy.effects) {
+            copy.carryWrittenPrint(of: old, in: self, to: new.id)
+        }
         return copy
+    }
+
+    /// Has the copy `newID` of the Keyframing effect `old`, whose target it
+    /// was pointed at the copy of, know the keyframes there as its own, if
+    /// `old` knew its keyframes in `original` as its own.
+    private mutating func carryWrittenPrint(of old: Effect, in original: TimelineClip, to newID: UUID) {
+        guard let setup = old.keyframing, let written = setup.writtenPrint, let target = setup.target,
+              let before = original.number(of: target), EditingProject.fingerprint(of: before) == written,
+              let e = effects.index(of: newID), let after = effects[e].keyframing?.target.flatMap({ number(of: $0) })
+        else { return }
+        effects[e].keyframing?.writtenPrint = EditingProject.fingerprint(of: after)
     }
 
     /// `value` with keyframes a Keyframing effect wrote marked as its copy's.

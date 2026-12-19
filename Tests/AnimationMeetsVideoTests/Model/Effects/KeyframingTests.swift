@@ -267,6 +267,33 @@ private struct KeyframingFixture {
         #expect(abs(f.value(.position, at: 0.5) - 50) < 0.5)
     }
 
+    /// What each Keyframing effect of `clip` says of its keyframes once
+    /// something it reads has changed: the clip moved.
+    private func freshnessOnceMoved(_ clip: TimelineClip, in project: EditingProject, _ timelineID: UUID) throws -> [KeyframingFreshness] {
+        var moved = clip
+        moved.startOffset = CMTimeAdd(clip.startOffset, seconds(1))
+        let timeline = try #require(project.timeline(id: timelineID))
+        return clip.effects.filter { $0.keyframing?.readPrint != nil }.map { project.keyframingFreshness(of: $0, in: moved, of: timeline) }
+    }
+
+    /// A copy's keyframes are marked as the copy's, and were then taken for
+    /// ones edited by hand: Regenerate or Keep Edits was asked (F82).
+    @Test func aCopysKeyframesAreItsOwn() throws {
+        var f = KeyframingFixture()
+        f.point(f.add(.wiggler), at: .position)
+        #expect(try freshnessOnceMoved(f.clip, in: f.project, f.timelineID) == [.outOfDate])
+        #expect(try freshnessOnceMoved(f.clip.duplicated(), in: f.project, f.timelineID) == [.outOfDate])
+
+        // Edited by hand, the copy's are still that.
+        let target = f.target(.position)
+        let made = try #require(f.clip.number(of: target))
+        var keyframes = made.keyframes
+        keyframes[0].value.values[0] += 5
+        let number = AnimatedValue(made.value, keyframes: keyframes)
+        f.project.editClip(f.clipID, in: f.timelineID) { $0.setNumber(number, of: target) }
+        #expect(try freshnessOnceMoved(f.clip.duplicated(), in: f.project, f.timelineID) == [.outOfDateWithEdits])
+    }
+
     @Test func notesSayWhyNothingIsWritten() {
         var f = KeyframingFixture()
         let id = f.add(.beatKeys)
