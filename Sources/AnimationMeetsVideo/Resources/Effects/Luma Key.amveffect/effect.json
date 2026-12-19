@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "lumaKey",
-  "version": 1,
+  "version": 2,
   "name": "Luma Key",
   "category": "keying",
   "symbol": "circle.bottomhalf.filled",
@@ -10,8 +10,9 @@
     {"id": "lumaKeyOut", "name": "Key Out", "type": "choice", "default": "dark", "options": [{"id": "dark", "name": "Darks"}, {"id": "bright", "name": "Brights"}]},
     {"id": "lumaThreshold", "name": "Threshold", "type": "number", "default": 10, "range": [0, 100], "unit": "%"},
     {"id": "lumaSoftness", "name": "Softness", "type": "number", "default": 10, "range": [0, 100], "unit": "%"},
+    {"id": "keyInvert", "name": "Invert", "type": "choice", "default": "off", "options": [{"id": "off", "name": "Off"}, {"id": "on", "name": "On"}]},
     {"id": "keyView", "name": "View", "type": "choice", "default": "result", "options": [{"id": "result", "name": "Result"}, {"id": "matte", "name": "Matte"}]}
   ],
   "amount": true,
-  "arguments": ["index(lumaKeyOut)", "lumaThreshold / 100", "lumaSoftness / 100", "index(keyView)"]
+  "arguments": ["index(lumaKeyOut)", "lumaThreshold / 100", "lumaSoftness / 100", "index(keyInvert)", "index(keyView)"]
 }

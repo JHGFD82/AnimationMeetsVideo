@@ -23,9 +23,9 @@ it mixes its alpha in.
 
 | Effect | Kernel | What it does |
 | --- | --- | --- |
-| Chroma Key | color | Clears a key color. Controls: Key Color, Tolerance, Softness, Spill Suppression, View (Result or Matte). |
-| Luma Key | color | Clears the darks or the brights. Controls: Key Out (Darks or Brights), Threshold, Softness, View. |
-| Difference Key | general, input | Clears what matches a clean plate dropped onto it. Controls: Tolerance, Softness, View. |
+| Chroma Key | color | Clears a key color. Controls: Key Color, Tolerance, Softness, Spill Suppression, Invert, View (Result or Matte). |
+| Luma Key | color | Clears the darks or the brights. Controls: Key Out (Darks or Brights), Threshold, Softness, Invert, View. |
+| Difference Key | general, input | Clears what matches a clean plate dropped onto it. Controls: Tolerance, Softness, Invert, View. |
 | Despill | color | Takes a key color's cast out of what is kept. Controls: Spill Color, Range. |
 | Matte Choker | general | Shrinks or grows the alpha's edge and feathers it. Controls: Shrink/Grow, Feather. |
 | Box Mask | color | Keeps inside (or outside) a rectangle. Controls: Center, Size, Roundness, Feather, Angle, Keep. |
@@ -71,6 +71,14 @@ values, turned into the timeline's space by the kernel.
   Spill Suppression does, for footage keyed some other way (with Matte,
   or a key below). Range narrows which hues count: at 100% every color
   leaning toward the spill color, lower only those closer to its hue.
+- **Invert** on each key swaps what it clears and what it keeps, partly
+  clear pixels too, before Amount mixes it in: Chroma Key keeps only the
+  key color, Difference Key only what matches the plate (so where the
+  plate has nothing, the picture is cleared; without a plate it still
+  does nothing). Inverted, Chroma Key leaves Spill Suppression out, which
+  would gray the color it now keeps. What was already clear above the key
+  stays clear. The masks' Keep and the Matte's inverted modes do the same
+  for them.
 - **View: Matte** on each key shows its alpha as an opaque gray, the
   gray whose Rec. 709 value is the alpha (white opaque, reference white
   in HDR), for judging the key. Alpha Tools' Show Alpha does the same
@@ -140,7 +148,7 @@ effect on pictures whose answer is known, reading back the alpha the
 compositor's final frame (flattened onto black) would hide: a green
 field with a red square keyed to the square, in shadow too; the defaults
 on typical screens and skin; softness and spill; luma darks and brights;
-a difference key against a plate; the choker's edge moved 4 pixels each
+a difference key against a plate; each key inverted; the choker's edge moved 4 pixels each
 way and feathered; masks opaque inside, clear outside, half at the edge
 of their feather, moved, turned, rounded and inverted; the gradient's
 ramp; each alpha tool; Amount 0 a no-op throughout. One test draws a
