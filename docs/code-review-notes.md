@@ -1962,6 +1962,8 @@ hold.
 | F191 | `playGoesOnThroughTheScenesAfterIt` could miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | fixed | this entry's commit · `BrowserSkimTests.theTargetIsTheScenePlayIsIn` fails with the scenes' starts taken wrongly | nonblocking |
 | F209 | A new item was prerolled while the frame it was sent to was still being decoded, and the paused viewer could keep that frame half decoded, parts of others in it | 6 | correctness | 2 | reproduced (`CancellationStress`; 3 of 240 frames of an H.264 file Apple's encoder wrote, in a bare `AVPlayer` too) | fixed | this entry's commit · fails without (`NewItemPrerollTests`) | nonblocking |
 | F211 | An edit landing as the playhead moved left the viewer on the frame before the move, and put the playhead back there | 6 | correctness | 2 | reproduced (`CancellationStress`, now and then; every time in a test) | fixed | this entry's commit · fails without (`MovesDuringSwapTests`) | nonblocking |
+| F212 | Now and then a seek never finished, and every move after waited behind it: the viewer stood still until an edit swapped its item | 6 | correctness | 2 | reproduced (7 of 900 seeks in a bare `AVPlayer` prerolled between them, none of 900 without) | fixed | this entry's commit · fails without (`UnfinishedSeekTests`) | nonblocking |
+| F213 | An edit of values during a seek drew the frame being left again, and kept it for the next edit to draw from | 6 | correctness | 3 | reproduced (`CancellationStress`, once in 1,124 rounds; every time in a test) | fixed | this entry's commit · fails without (`UnfinishedSeekTests`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4966,6 +4968,25 @@ is now sent where the playhead last went, before it goes in. The test
 moves the playhead just before the swap, which did it every time; how
 many of the stress test's wrong pictures were this and how many F212
 isn't known.
+
+**F212 — *(fixed)* A seek that never finishes froze the viewer.** The
+viewer sends one seek at a time, the latest move waiting for it.
+AVFoundation now and then never finishes one that follows a preroll, as
+every move after a rest does: 7 of 900 in a bare `AVPlayer`, on a plain
+file and through the compositor, cancelling the preroll first or not;
+none of 600 without prerolls, nor of 300 given a new video composition
+during the seek, suspected first. Each was ended by asking again, which
+the app never did, so one froze the viewer for good. A seek is now asked
+for again, or the newest move instead, after half a second, or four
+times what the last took, so slow ones aren't cut off over and over; the
+log says so. Measured with the display asleep, so how often a person met
+it isn't known. Prerolling is kept for what it saves when play starts.
+
+**F213 — *(fixed)* An edit during a seek drew the frame being left.** A
+change of values has the paused player draw its frame again, armed for
+the player's time, which during a seek is still the old one: that frame
+was kept as the paused one, and the frame sought might not show. It now
+waits for the seek to finish.
 
 ### Fixed early in the review: detail
 

@@ -99,6 +99,11 @@ A new item is prerolled once its first picture is on screen, or after
 AVFoundation can hand it over half decoded, and the paused viewer would
 keep it (F209).
 
+A seek after a preroll now and then never finishes, unless another is
+asked for (AVFoundation's doing, F212). `PlaybackModel.seekPlayer` waits
+half a second, or four times what the last seek took, then asks again or
+goes on to the newest move, so the viewer can't stand still behind it.
+
 Measured with `PlaybackBenchmark` (`PLAYBACK_BENCHMARK=all`, release, M2
 Max, 2026-12-17; 24 fps long-GOP H.264 at 1080p and HEVC at 4K, no copies
 or renders made, the heavy looks Glow, Light Rays and Surface Blur).

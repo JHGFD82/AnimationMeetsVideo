@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import CoreMedia
 import Observation
+import os
 import SwiftUI
 
 /// Shared player so the main viewer and a synced external window stay
@@ -373,13 +374,21 @@ final class PlaybackModel {
 
     /// Has the paused player draw its frame again, through its compositor,
     /// which draws it with the project's values and keeps what it drew it
-    /// from for the next edit.
+    /// from for the next edit. A seek under way is let finish first: until
+    /// then the player's time is the frame it is leaving, which was drawn
+    /// and kept instead, and the one it was sent to might not show (F213).
     private func refreshPlayerFrame() {
+        refreshesAfterSeek = isSeeking
+        guard !isSeeking else { return }
         guard !isPlaying, let item = player.currentItem, let videoComposition = item.videoComposition else { return }
         capture.arm(at: player.currentTime())
         item.videoComposition = videoComposition.mutableCopy() as? AVVideoComposition
         display.wake()
     }
+
+    /// Whether the paused frame is to be drawn again once the seek under
+    /// way is done.
+    @ObservationIgnored private var refreshesAfterSeek = false
 
     /// A frame from the current item's output. Playing, it is shown as it
     /// is. Paused while Auto draws smaller, it is drawn again at full size
@@ -887,9 +896,11 @@ final class PlaybackModel {
             let tolerance = CMTime(seconds: seconds, preferredTimescale: 600)
             landedRoughly = seconds > 0
             roughSeek = landedRoughly ? (target, seconds) : nil
-            _ = await player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance)
+            // Not finished, it is asked for again, unless a newer one waits.
+            while await !seekPlayer(to: target, tolerance: tolerance), pendingSeek == nil {}
         }
         isSeeking = false
+        if refreshesAfterSeek { refreshPlayerFrame() }
         if droppedWhileSeeking {
             droppedWhileSeeking = false
             if landedRoughly, let lastTarget {
@@ -913,6 +924,44 @@ final class PlaybackModel {
             self.restingPreroll = nil
             self.prerollIfPaused()
         }
+    }
+
+    /// Seeks the player, and says whether it finished. Now and then a seek
+    /// after a preroll never does (7 of 900 in a bare `AVPlayer`, F212), and
+    /// every move after would wait behind it, the viewer standing still,
+    /// but the next seek ends it. So it is waited for only so long: half a
+    /// second, or four times what the last one took, as a slow seek mustn't
+    /// be cut off over and over.
+    private func seekPlayer(to target: CMTime, tolerance: CMTime) async -> Bool {
+        let patience = seekPatience, began = ContinuousClock.now
+        let finished = await withCheckedContinuation { continuation in
+            let answer = OSAllocatedUnfairLock<CheckedContinuation<Bool, Never>?>(initialState: continuation)
+            @Sendable func end(_ finished: Bool) {
+                answer.withLock { waiting in
+                    defer { waiting = nil }
+                    return waiting
+                }?.resume(returning: finished)
+            }
+            let limit = Task {
+                try? await Task.sleep(for: patience)
+                if !Task.isCancelled { end(false) }
+            }
+            startSeek(target, tolerance) {
+                limit.cancel()
+                end(true)
+            }
+        }
+        seekPatience = min(finished ? max(Self.shortestPatience, (ContinuousClock.now - began) * 4) : patience * 2, .seconds(4))
+        if !finished { NSLog("Viewer: a seek to %.3f s hadn't finished after %.1f s", target.seconds, patience.seconds) }
+        return finished
+    }
+
+    static let shortestPatience: Duration = .milliseconds(500)
+    @ObservationIgnored private var seekPatience = PlaybackModel.shortestPatience
+    /// Sends the player to a time, with a tolerance, saying when it is
+    /// done. A test's never is.
+    @ObservationIgnored lazy var startSeek: (CMTime, CMTime, @escaping @Sendable () -> Void) -> Void = { [player] time, tolerance, done in
+        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in done() }
     }
 
     /// The moves have rested after a rough seek: the player goes exactly
