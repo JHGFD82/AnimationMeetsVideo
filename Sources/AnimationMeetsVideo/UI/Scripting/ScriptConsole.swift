@@ -196,6 +196,7 @@ struct ScriptConsole: View {
             case .failed(let failure): AccessibilityNotification.Announcement("Error: \(failure.summary)").post()
             case .couldNotRun(let reason): AccessibilityNotification.Announcement("Couldn't run: \(reason)").post()
             case .projectChanged: AccessibilityNotification.Announcement("The project changed while it ran; nothing was kept").post()
+            case .refused(let reason): AccessibilityNotification.Announcement("Nothing was kept. \(reason)").post()
             case .finished:
                 let said = transcript.entries.last.flatMap { $0.kind == .input ? nil : $0.text }
                 AccessibilityNotification.Announcement(said.map { String($0.prefix(300)) } ?? "Done").post()

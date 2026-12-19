@@ -96,6 +96,9 @@ final class ScriptRunner {
         /// The project changed while it ran (a file reloaded, say), so
         /// its changes weren't kept.
         case projectChanged
+        /// The project refused its changes at the end, as when a tool took
+        /// one of the clips while it ran; with why.
+        case refused(String)
         /// It couldn't run: no Python, or the helper failed.
         case couldNotRun(String)
     }
@@ -197,8 +200,14 @@ final class ScriptRunner {
                 return .projectChanged
             }
             let working = await bridge.working
+            if let refusal = target.projectState.write(working) {
+                let reason = Self.reason(for: refusal)
+                transcript.append(.problem("\u{201C}\(name)\u{201D} ran, but its changes weren't kept. \(reason)"))
+                return .refused(reason)
+            }
+            // Only once there is a step to name: left over from a refused
+            // run, the name went to the next edit by hand.
             target.history.nameNextStep(Self.stepName(for: name, kind: request.kind))
-            target.projectState.value = working
             return .finished(changed: true, display: display)
         }
     }
@@ -207,6 +216,13 @@ final class ScriptRunner {
     func stop() {
         guard current != nil, let runningHelper else { return }
         Task { await runningHelper.stop() }
+    }
+
+    private static func reason(for refusal: ProjectState.Refusal) -> String {
+        switch refusal {
+        case .lockedClip: "A clip it changed is open in a tool, such as the motion designer. Close the tool and run it again."
+        case .drivenKeyframes: "It changed keyframes that an effect makes. Bake those keyframes first, and run it again."
+        }
     }
 
     /// The Edit menu's name for a run's step.

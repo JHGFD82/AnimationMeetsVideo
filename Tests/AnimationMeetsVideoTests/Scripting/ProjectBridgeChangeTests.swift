@@ -160,11 +160,17 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
 final class FakeHelper: ScriptHelper, @unchecked Sendable {
     let calls: [HelperCall]
     let end: ScriptRunEnd
+    /// Runs after the calls, before the run ends: what happens meanwhile.
+    let meanwhile: @MainActor @Sendable () -> Void
     private(set) var replies: [HelperReply] = []
 
-    init(calls: [HelperCall] = [], end: ScriptRunEnd = .finished(display: nil)) {
+    init(
+        calls: [HelperCall] = [], end: ScriptRunEnd = .finished(display: nil),
+        meanwhile: @escaping @MainActor @Sendable () -> Void = {}
+    ) {
         self.calls = calls
         self.end = end
+        self.meanwhile = meanwhile
     }
 
     func run(
@@ -173,6 +179,7 @@ final class FakeHelper: ScriptHelper, @unchecked Sendable {
         answer: @escaping @Sendable (HelperCall) async -> HelperReply
     ) async throws -> ScriptRunEnd {
         for call in calls { replies.append(await answer(call)) }
+        await meanwhile()
         return end
     }
 
@@ -214,6 +221,33 @@ final class FakeHelper: ScriptHelper, @unchecked Sendable {
         history.projectDidChange(state.value)
         undo.endUndoGrouping()
         #expect(undo.undoActionName == "Run \u{201C}Stagger\u{201D}")
+    }
+
+    /// A clip locked after the run began, as the motion designer opening on
+    /// it does, refuses the run's changes only at the end (F85).
+    @Test func aRunRefusedAtTheEndSaysSoAndNamesNothing() async throws {
+        let f = BridgeFixture()
+        let (target, state, history, undo) = target(f.project)
+        let transcript = ScriptTranscript()
+        var key: UUID?
+        let helper = FakeHelper(calls: [moveCall(f)]) { key = state.lock([f.clipID], in: f.timelineID) }
+        let runner = ScriptRunner(helper: helper, transcript: transcript)
+        let outcome = await runner.run(HelperRequest(kind: .script, code: ""), named: "Stagger", on: target)
+        guard case .refused = outcome else {
+            Issue.record("The run was reported as \(outcome)")
+            return
+        }
+        #expect(state.value == f.project)
+        #expect(transcript.entries.last?.kind == .error)
+
+        // The next edit by hand is named for itself.
+        state.unlock(try #require(key))
+        undo.beginUndoGrouping()
+        state.value.renameMedia(f.assetID, to: "Other")
+        history.projectDidChange(state.value)
+        undo.endUndoGrouping()
+        #expect(undo.canUndo)
+        #expect(!undo.undoActionName.contains("Stagger"))
     }
 
     @Test func aRunThatRaisesWritesNothing() async throws {

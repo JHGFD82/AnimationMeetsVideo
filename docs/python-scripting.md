@@ -685,6 +685,9 @@ gives it for a moment of the timeline.
    arrive after.
 
 A script that raises, is stopped, or whose helper dies writes nothing.
+Nor does one whose changes are refused at step 4, as when the Motion
+Designer opened on a clip after the run began: it says so, with why, in
+an alert and the console, and no step is named for it.
 
 Scripts run with the person's rights: they can read a spreadsheet, write
 a file, call a service. That is the point of them. It is why one runs
