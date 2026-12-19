@@ -211,4 +211,34 @@ struct RetimedSoundFlushTests {
         #expect(last.timeMapping.source.duration == last.timeMapping.target.duration)
         withExtendedLifetime([sound, filler]) {}
     }
+
+    /// A frame of picture after a sped-up clip is too short for silence to
+    /// drain its sound, which rang on into it, in an export too
+    /// (code-review-notes.md, F204).
+    @Test func soundWithNoRoomToDrainStopsAtItsEnd() async throws {
+        let url = try AudioMixSupport.tone(frequency: 440, seconds: 4)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var (project, clipID, _) = try AudioMixSupport.project(playing: url, seconds: 4)
+        let t = project.rootTimelineID
+        project.timelines[0].frameRate = 30
+        project.editClip(clipID, in: t) { clip in
+            clip.time.speed = AnimatedValue(200)
+            clip.time.sound = .keepPitch
+        }
+        let added = project.addShapeLayer(.ellipse, to: t, duration: CMTime(value: 61, timescale: 30))
+        try #require(added != nil)
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        #expect(composed.audioTracks.map(\.isDrained) == [false])
+        let mix = try await TapFreeMix.prepare(composed, curves: MixCurves(MixCurves.of(project)), sampleRate: 48_000)
+        let samples = try await SampleReading.run { _ in
+            var samples: [Float] = []
+            try mix.read { left, _, count, _ in samples += UnsafeBufferPointer(start: left, count: count) }
+            return samples
+        }
+        #expect(samples.count == 97_600)
+        let before = samples[90_000..<96_000].map(abs).max() ?? 0
+        let after = samples[96_000...].map(abs).max() ?? 1
+        #expect(before > 0.2)
+        #expect(after == 0, "it rang on past its end: \(after)")
+    }
 }

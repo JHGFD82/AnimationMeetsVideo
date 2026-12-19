@@ -117,10 +117,12 @@ struct ComposedAudioTrack {
     /// How much earlier than it is heard its sound is placed, in seconds:
     /// the delay of the sound effects it plays through, which put it back.
     var latency: Double = 0
-    /// Where its sound ends when the track goes on past it to drain its
-    /// time-pitch stage (`RetimedSoundFlush`): what follows isn't its
-    /// sound, and is silenced. Nil when nothing was put after it.
+    /// Where its sound ends, if it is retimed: what follows isn't its
+    /// sound, but its time-pitch stage ringing on or what drains it
+    /// (`RetimedSoundFlush`), and is silenced.
     var soundEnd: CMTime?
+    /// Whether the track goes on past its sound, to drain that stage.
+    var isDrained = false
     /// The sound it is inserted from, each source once: what a read that
     /// would end inside its sped-up sound drains the stage with
     /// (`MixReading`, F145).

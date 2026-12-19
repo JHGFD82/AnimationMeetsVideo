@@ -103,7 +103,7 @@ enum MixReading {
                 return (composed.composition, CMTimeSubtract(readTo, end).seconds, .readOn)
             }
             for ending in pending {
-                guard ending.entry.soundEnd != nil else {
+                guard ending.entry.isDrained else {
                     NSLog("Reading the mix: sped-up sound at %.3f s has nothing after it to drain it; reading as asked", end.seconds)
                     return (composed.composition, 0, .undrained)
                 }
