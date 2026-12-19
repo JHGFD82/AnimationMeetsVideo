@@ -461,9 +461,21 @@ final class PlaybackModel {
             return await display.firstFrame(of: item, within: .seconds(2))
         }
         // An invalid time seeks nowhere and leaves the item undrawn.
-        let time = time.isNumeric ? time : currentTime
+        var time = time.isNumeric ? time : currentTime
+        // `time` is where the player was. A playhead on its way somewhere,
+        // or sent there before this item is in, sends only the item going
+        // out, so this one is sent there before it goes in: after, the
+        // player would say for a moment that the playhead was back at
+        // `time`. A drag may go on meanwhile; the seek below, the player's,
+        // sees to its last move.
+        if isSeeking, let lastTarget { time = lastTarget }
         roughSeek = nil
-        _ = await item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        for _ in 0..<3 {
+            let seen = moves
+            _ = await item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard moves != seen, let lastTarget else { break }
+            time = lastTarget
+        }
         capture.arm(at: time)
         player.replaceCurrentItem(with: item)
         display.follow(item)
@@ -669,6 +681,8 @@ final class PlaybackModel {
     @ObservationIgnored var paceClock = PaceClock(ContinuousClock())
     /// Where the last move sent the player, for landing there exactly.
     @ObservationIgnored private var lastTarget: CMTime?
+    /// How many times the player was sent somewhere.
+    @ObservationIgnored private var moves = 0
     /// Whether the player was sent somewhere roughly and hasn't yet landed
     /// exactly: until it has, its time and its frame are only near where
     /// it was sent, so neither is taken for the playhead's.
@@ -740,6 +754,7 @@ final class PlaybackModel {
         if isTapeScrubbing { stopTape() }
         if isPlaying || player.rate != 0 { player.pause() }
         pendingSeek = nil
+        lastTarget = nil
         forgetRoughSeeks()
         skimTime = nil
         playerIsSkimmed = false
@@ -797,6 +812,7 @@ final class PlaybackModel {
     private func show(_ time: CMTime, exact: Bool = false) {
         let tolerance = exact ? 0 : pacing.tolerance(forMoveTo: time.seconds, at: paceClock.now())
         lastTarget = time
+        moves += 1
         landing?.cancel()
         landing = nil
         if tolerance > 0 {

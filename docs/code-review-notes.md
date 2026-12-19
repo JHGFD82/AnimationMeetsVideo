@@ -1961,6 +1961,7 @@ hold.
 | F208 | Every edit asked the file system about a video once for each clip of it, and searched the whole layer for the clip before each: a quarter and an eighth of a nudge among 1,200 clips | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, `episode-nudge-clip`, sampled) | fixed | this entry's commit · `TransitionSceneTests.aWayOutAloneAtACutIsRemovedToo` guards the shortcut | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` could miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | fixed | this entry's commit · `BrowserSkimTests.theTargetIsTheScenePlayIsIn` fails with the scenes' starts taken wrongly | nonblocking |
 | F209 | A new item was prerolled while the frame it was sent to was still being decoded, and the paused viewer could keep that frame half decoded, parts of others in it | 6 | correctness | 2 | reproduced (`CancellationStress`; 3 of 240 frames of an H.264 file Apple's encoder wrote, in a bare `AVPlayer` too) | fixed | this entry's commit · fails without (`NewItemPrerollTests`) | nonblocking |
+| F211 | An edit landing as the playhead moved left the viewer on the frame before the move, and put the playhead back there | 6 | correctness | 2 | reproduced (`CancellationStress`, now and then; every time in a test) | fixed | this entry's commit · fails without (`MovesDuringSwapTests`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4954,6 +4955,17 @@ reordered frames did it, of the files tried (240 frames each): x264 with
 and without B-frames and at 1080p, x265 and Apple's HEVC didn't. Footage
 with a viewer copy is played from the copy, so this was met before the
 copy was made.
+
+**F211 — *(fixed)* An edit took back a move of the playhead.** A change of
+structure swaps in a new item at the time the player was at. Moved just
+then, the playhead had sent the player somewhere it hadn't reached, or
+sent the item going out while the new one was being readied, and nothing
+sent the new one after it: the viewer rested on the old frame, and the
+player, saying where it was, took the playhead back there. The new item
+is now sent where the playhead last went, before it goes in. The test
+moves the playhead just before the swap, which did it every time; how
+many of the stress test's wrong pictures were this and how many F212
+isn't known.
 
 ### Fixed early in the review: detail
 

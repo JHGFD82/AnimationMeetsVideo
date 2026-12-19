@@ -220,7 +220,9 @@ emptied timeline or a slow frame never shows black in between.
   so its picture is the compositor's: a value edit (see "Values without a
   build") and the full-size paused frame under Auto are drawn this way and
   put on screen in place of the output's frame with nothing else changing.
-- **Swapping the item.** The new item is seeked to the playhead and put in the player, and the viewer keeps its picture until the new item's output
+- **Swapping the item.** The new item is seeked to the playhead, or where
+  it was last sent if the player hasn't got there or it moves meanwhile
+  (F211), and put in the player, and the viewer keeps its picture until the new item's output
   has a frame (`PlaybackModel.swap`); an output only gets frames from its
   player's current item, so the item goes in first and the picture changes
   once its frame is there. A paused player holds back a new item's first
