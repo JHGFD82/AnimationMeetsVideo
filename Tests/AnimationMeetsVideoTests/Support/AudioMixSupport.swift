@@ -61,6 +61,9 @@ enum AudioMixSupport {
         output.audioMix = composed.audioMix(curves: MixCurves(MixCurves.of(project)), meter: meter)
         reader.add(output)
         let reading = HandedOver(value: (reader, output))
+        // What a read gives past the end isn't the mix's
+        // (code-review-notes.md, F204).
+        let stop = min(stop, composed.composition.duration.seconds)
         // Off the cooperative pool: reading blocks (see `SampleReading`).
         return try await SampleReading.run { _ in
             let (reader, output) = reading.value

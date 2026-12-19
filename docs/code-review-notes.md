@@ -199,8 +199,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F120 | An export reads effect approvals frame by frame | 5 | export | 3 | code-verified | open | | nonblocking |
 | F121 | No way to forget approved effect packages | D8 | usability | 5 | code-verified | open | | nonblocking |
 | F122 | Timeline windows lose their project after Save As or a move | 4 | usability | 5 | reported | open | | nonblocking |
-| F125 | Limits that hold alone weren't bounded together: a frame's memory (`266f1b0b`), then nesting, stacked adjustments and what opening and building take | 3 | performance | 2 | reproduced (`LimitsProbe`, `LoadLimitsProbe`; 64 stacked adjustment layers or 48 nested timelines ended the app) | open (part fixed; the estimate on a Mac with less memory is left) | `266f1b0b`, `25350275`, this entry's commit · fails or crashes without (`NestingLimitTests`) | nonblocking |
-| F204 | A test of retimed sound in a nested timeline fails now and then: sound is heard past the clip's end | 9 | sound | 4 | reproduced (1 run in 14 on `6f677c1f`, `.keepPitch`) | open | | nonblocking |
+| F125 | Limits that hold alone weren't bounded together: a frame's memory (`266f1b0b`), then nesting, stacked adjustments and what opening and building take | 3 | performance | 2 | reproduced (`LimitsProbe`, `LoadLimitsProbe`; 64 stacked adjustment layers or 48 nested timelines ended the app) | open (part fixed; the estimate on a Mac with less memory is left) | `266f1b0b`, `25350275`, `026b535a` · fails or crashes without (`NestingLimitTests`) | nonblocking |
+| F204 | Sped-up sound ending a timeline is heard past its end: up to 80 ms when scrubbing, and 9 ms into a gap too short to drain it, in exports too | 9 | sound | 4 | reproduced (`NestedSoundEndProbe`; 679 of 1,500 scrub reads) | fixed | `302d695b`, this entry's commit · fails without (`RetimedSoundFlushTests`, `MixReadingTests`) | nonblocking |
 | F139 | The runner lists no unfinished tests for a hung parameterized test | 1 | test harness | 5 | reproduced | open | | nonblocking |
 | F131 | AudioToolbox crashes when a tap's process callback overruns | 6 | crash | 2 | reproduced (without the app, under injected holds: `TapOverrunRepro`) | open (part fixed) | `bb5f912a`, `905eed2e` for the taps' state · test; the crash is AudioToolbox's, report drafted; the sanitizer's crashes matched to the hold; `db1ab29b` counts slow calls per export · test; exports switched to a tap-free mix, `db1807aa` · fails without (`TapFaultExportTests`), playback's and the export's mixes held equal by `PlaybackExportMixTests`; open for playback | nonblocking |
 | F149 | Playing from a clip sped up changing its pitch starts late: about 0.04 s for each times its speed past 4× through the app's player (1.65 s at 32×) | 6 | sound | 4 | reproduced (`PitchPlaybackStartProbe`, through `PlaybackModel`; cause: AVFoundation, a tap after Varispeed) | open (the owner chose to leave it, 2026-12-02) | | nonblocking |
@@ -1419,14 +1419,35 @@ and 2.9 GB; a frame's time isn't bounded, only its memory and how often
 its clips are drawn; and `project.json` is read whole, at about 7 times
 its size in memory.
 
-**F204 — Sound past a nested clip's end.**
-`RetimedNestedTimelineTests.soundInsideItPlaysAtItsSpeed` with
-`.keepPitch` fails now and then on `past.x < 0.02`: after the end of a
-nested timeline played at twice its speed, something louder than that is
-heard. It failed once in 14 runs on `6f677c1f`, so it isn't from F125's
-changes. *Next:* save the mix of a failing run and see whether it is the
-pitch effect's tail, which an export would then hold too, or the test
-reading too near the end.
+**F204 — *(fixed)* Sound past a nested clip's end.**
+`RetimedNestedTimelineTests.soundInsideItPlaysAtItsSpeed` failed now and
+then (once in 14 runs on `6f677c1f`): after a nested timeline played at
+twice its speed, sound was heard. Nesting has no part in it; a plain
+clip does the same. Two things were behind it, told apart with a rising
+tone, whose pitch says which moment is heard, and a log of the tap's
+calls:
+
+- *The time-pitch stage rings on.* A sped-up track is followed by
+  silence that drains its stage, and silenced from its sound's end
+  (`RetimedSoundFlush`, F145), except where the timeline goes on too
+  briefly after it for that. There nothing silenced it, and Keep Pitch
+  rang on for about 9 ms, in exports too. Every retimed track is now
+  silenced from its sound's end; whether it was drained, which
+  `MixReading` took from `soundEnd`, is `ComposedAudioTrack.isDrained`.
+- *The reader gives sound from past the composition's end.* A read of
+  the taps' mix sometimes ends in samples from up to 0.12 s before the
+  end, at full level, after the last call to any tap, so a tap can't
+  silence them; ending the reader's `timeRange` with the timeline
+  doesn't stop it either. Of 1,500 reads each: 18 of the taps' mix and 5
+  of one bounded so (Keep Pitch), and 679 as the scrubbers read past the
+  end (Change Pitch), for up to 80 ms, which scrubbing near the end
+  played. `MixReading` now drops what is past the timeline's end, as
+  `TapFreeMix` always has: no export of 3,000 held any. In none of these
+  reads was Keep Pitch's sound inside the timeline moved.
+
+The test now has a second of picture after the clip, and hears silence
+there. Whether the player itself gives such samples as it stops at a
+timeline's end wasn't measured: nothing here hears its output.
 
 ### From a real project (2026-12-02)
 

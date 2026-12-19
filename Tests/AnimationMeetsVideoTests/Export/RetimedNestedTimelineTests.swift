@@ -158,6 +158,11 @@ enum RetimedNested {
         clip.time.speed = AnimatedValue(200)
         clip.time.sound = mode
         project.timelines[0].layers = [TimelineLayer(clips: [clip])]
+        // A second of picture after it, for its silence to be heard in: a
+        // read of sped-up sound can end in samples from before its end
+        // (code-review-notes.md, F204).
+        let picture = project.addShapeLayer(.ellipse, to: outer, duration: CMTime(value: 3, timescale: 1))
+        try #require(picture != nil)
         if mode == .mute {
             var hosts: [TrackHost] = []
             _ = try await CompositionExporter.flatten(
@@ -171,10 +176,10 @@ enum RetimedNested {
         }
         let before = try await AudioMixSupport.loudest(of: project, after: 0.2, before: 0.85)
         let after = try await AudioMixSupport.loudest(of: project, after: 1.15, before: 1.85)
-        let past = try await AudioMixSupport.loudest(of: project, after: 2.1)
+        let past = try await AudioMixSupport.loudest(of: project, after: 2, before: 3)
         #expect(before.x < 0.02, "the step was heard early: \(before.x)")
         #expect(after.x > 0.15, "the step was heard late or not at all: \(after.x)")
-        #expect(past.x < 0.02, "it played on past its end: \(past.x)")
+        #expect(past.x == 0, "it played on past its end: \(past.x)")
     }
 
     /// A dissolve joins it, its frames past the cut played on at its speed.

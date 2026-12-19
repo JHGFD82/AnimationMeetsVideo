@@ -98,6 +98,9 @@ Follow Google's change-description conventions for every commit.
   Where reads
   of sped-up sound stall (F145) is mapped one case a process by
   `STALL_PROBE=1` for `RetimedRangeStallProbe`.
+  What reads give past the end of a timeline ending in sped-up sound
+  (F204) is counted by `NESTED_END=<reads>` for `NestedSoundEndProbe`.
+  A test reading a mix must leave out what is past the composition's end.
   Exports mix without taps (`TapFreeMix`, F131); `TAP_FREE_MIX=1` for
   `TapFreeMixProbe` compares that with the taps' mix that playback
   hears, and writes `build/test-logs/tap-free-mix.tsv`; time it with
