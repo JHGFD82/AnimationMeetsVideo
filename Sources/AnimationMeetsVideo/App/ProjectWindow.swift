@@ -52,6 +52,7 @@ struct ProjectWindow: View {
             .sheet(isPresented: Binding(get: { opened && session.isEmpty }, set: { _ in })) {
                 ProjectStartView(
                     recents: RecentProjects(stored: recentProjectsStored).urls.filter { FileManager.default.fileExists(atPath: $0.path) },
+                    opening: session.openingURL,
                     onNew: {
                         Task {
                             if let created = await ProjectSession.createProject() { open(created) }

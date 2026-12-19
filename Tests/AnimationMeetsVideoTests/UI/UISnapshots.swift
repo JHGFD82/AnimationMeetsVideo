@@ -375,6 +375,11 @@ struct UISnapshots {
             ProjectStartView(recents: recents, onNew: {}, onOpen: {}),
             "project-start", size: CGSize(width: 560, height: 470)
         )
+        // One of them chosen, while it loads.
+        try SnapshotSupport.render(
+            ProjectStartView(recents: recents, opening: recents[0], onNew: {}, onOpen: {}),
+            "project-start-opening", size: CGSize(width: 560, height: 470)
+        )
     }
 
     /// The Effects Library's transitions, the Audio ones last.

@@ -1936,6 +1936,7 @@ hold.
 | F215 | After a replacement that starts earlier or later, the footage was taken to end where the new file's length says, off by the offset: for trims, transitions' spare footage, whole clips placed and effects' inputs | 4 | timing | 3 | reproduced | fixed | this entry's commit · fails without (`ReplacementRangesTests.aShiftedReplacementEndsWhereItsFootageDoes`) | nonblocking |
 | F217 | A window closed while its project loaded kept the project locked until the app quit, so it was "already open" with no window to show for it | 4 | usability | 2 | reproduced (the owner's app, 2026-12-19) | fixed | this entry's commit · fails without (`OpeningProjectTests.closingWhileAProjectLoadsLetsItGo`) | nonblocking |
 | F219 | The app couldn't be quit with the start sheet up, which stays until a project is chosen: only Force Quit was left | 4 | usability | 2 | reproduced (the owner's app, 2026-12-19: AppKit logged "App termination blocked by modal sheet") | fixed | this entry's commit · fails without (`OpeningProjectTests.theAppCanQuitFromTheStartSheet`) | nonblocking |
+| F221 | A project asked for again while it was opening was said to be already open, naming the app itself, and then opened; the start sheet showed no sign that it was loading | 4 | usability | 3 | reproduced (`OpeningProjectTests.askedForAgainWhileItOpensAProjectOpensOnce`; seen by the owner, 2026-12-19) | fixed | this entry's commit · fails without | nonblocking |
 | F82 | A copied clip's Keyframing effects were taken for edited by hand, so a change to what they read asked whether to keep the edits rather than making the keyframes again | 4 | correctness | 3 | reproduced (`KeyframingTests.aCopysKeyframesAreItsOwn`) | fixed | this entry's commit · fails without | nonblocking |
 | F83 | A duplicated timeline's effects went on following the original's layers and clips: their beats, their sound and what expressions read | 4 | correctness | 3 | reproduced (`TimelineTreeTests.aDuplicatedTimelinesEffectsFollowItsOwnLayers`) | fixed | this entry's commit · fails without | nonblocking |
 | F84 | A video used only as a matte wipe's matte wasn't counted as used: removing it wasn't asked about, Find All was disabled, and a clip pasted into another project came without it | 4 | correctness | 3 | reproduced (`ItemUsesTests.aMatteWipesVideoIsUsed`) | fixed | this entry's commit · fails without | nonblocking |
@@ -5036,6 +5037,19 @@ opening make 35 reference movies again, long enough to close the window
 in. Closing also cancels the load, whose files not yet read were then
 taken for missing. A cancelled load now stops, and a session closed
 meanwhile, in an opening or a save, lets the lock go and says nothing.
+
+**F221 — *(fixed)* A project was "already open" in its own window.** A
+session is empty until its project has loaded, which can take many
+seconds, and the start sheet stayed up meanwhile with its buttons live
+and nothing to say a project was on its way. Asked for again, by a second
+click or from Finder while the app reopened it at launch, the project was
+opened a second time in the same session, which met the first's lock; the
+first went on once the warning was dismissed. Reported by the owner after
+F217's fix, which is another way to the same warning; which click or
+double-click led to it isn't known. The session now knows what it is
+opening, a second request waits for the first, one from anywhere else
+brings that window forward, and the sheet says "Opening…" with nothing
+else to choose.
 
 **F82 — *(fixed)* A copied clip's Keyframing effects looked hand-edited.**
 A copy's keyframes are marked as made by the copy's effects, and the
