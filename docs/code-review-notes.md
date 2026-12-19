@@ -1960,6 +1960,7 @@ hold.
 | F207 | Each row of a long clip's filmstrip searched the whole strip for its part of every use: 25 ms a trim step with 600 uses | 9 | performance | 5 | reproduced (`InterfaceScaleBenchmark`) | fixed | this entry's commit · test (`FilmstripLayoutTests.aRowsPartOfAStretchIsTheStripsInThatRow`) | nonblocking |
 | F208 | Every edit asked the file system about a video once for each clip of it, and searched the whole layer for the clip before each: a quarter and an eighth of a nudge among 1,200 clips | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, `episode-nudge-clip`, sampled) | fixed | this entry's commit · `TransitionSceneTests.aWayOutAloneAtACutIsRemovedToo` guards the shortcut | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` could miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | fixed | this entry's commit · `BrowserSkimTests.theTargetIsTheScenePlayIsIn` fails with the scenes' starts taken wrongly | nonblocking |
+| F209 | A new item was prerolled while the frame it was sent to was still being decoded, and the paused viewer could keep that frame half decoded, parts of others in it | 6 | correctness | 2 | reproduced (`CancellationStress`; 3 of 240 frames of an H.264 file Apple's encoder wrote, in a bare `AVPlayer` too) | fixed | this entry's commit · fails without (`NewItemPrerollTests`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4938,6 +4939,21 @@ play is on the main thread too, and steps over the scene itself, which
 does no harm in the app. A test now tells the skim where play is and
 checks the scene at each time, and the one that really plays asks only
 that scenes come in order and end on the last.
+
+**F209 — *(fixed)* A paused viewer could keep a half-decoded frame.**
+`CancellationStress`, comparing the viewer at rest with a fresh player,
+found two players showing the same moment differently: a disc half gone
+and part of another frame's beside it. It isn't the app's drawing. A
+bare `AVPlayer` given the plain file does it, when the item is prerolled
+before the frame it was sent to has come: 3 of 240 frames, the same ones
+each time. Prerolled after, none. The viewer prerolled each new item as
+soon as it was ready, which is before. It now waits for the item's first
+picture, for 250 ms at most, since a paused player sometimes holds the
+picture back until it is prerolled. Only H.264 from Apple's encoder with
+reordered frames did it, of the files tried (240 frames each): x264 with
+and without B-frames and at 1080p, x265 and Apple's HEVC didn't. Footage
+with a viewer copy is played from the copy, so this was met before the
+copy was made.
 
 ### Fixed early in the review: detail
 

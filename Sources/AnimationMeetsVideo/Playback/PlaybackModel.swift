@@ -209,9 +209,30 @@ final class PlaybackModel {
     private func watchStatus(of item: AVPlayerItem?) {
         itemStatusObservation = item?.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             guard item.status == .readyToPlay else { return }
-            Task { @MainActor in self?.prerollIfPaused(new: true) }
+            Task { @MainActor in await self?.prerollOnceDrawn(item) }
         }
     }
+
+    /// Prerolls a new item once its first picture is here. Prerolled while
+    /// the frame it was sent to is still being decoded, AVFoundation can
+    /// hand that frame over half decoded, parts of other frames in it, and
+    /// a paused viewer keeps it: the same few frames of a long-GOP file
+    /// every time (F209). Not waited for longer than `firstPictureWait`,
+    /// since a paused player may hold a picture back until it is prerolled
+    /// (`swap`).
+    private func prerollOnceDrawn(_ item: AVPlayerItem) async {
+        guard player.currentItem === item else { return }
+        if !isPlaying, await !display.firstFrame(of: item, within: Self.firstPictureWait) { latePictures += 1 }
+        // Sent elsewhere meanwhile, it is prerolled once it rests there.
+        guard player.currentItem === item, restingPreroll == nil else { return }
+        prerollIfPaused(new: true)
+    }
+
+    /// How long a new item's first picture is waited for before the item is
+    /// prerolled without it.
+    static let firstPictureWait: Duration = .milliseconds(250)
+    /// How many new items were prerolled without their picture, for tests.
+    @ObservationIgnored private(set) var latePictures = 0
 
     /// Fills the player's pipeline from the paused position, so pressing
     /// play shows frames at once. Done after every pause and new item, and
@@ -223,8 +244,8 @@ final class PlaybackModel {
     /// longer to draw than the playhead rests for, as a heavy look's at 4K
     /// does, never showed (F193). Once it is done, then. A frame the
     /// player hasn't asked for isn't waited for: now and then it doesn't
-    /// after a seek, until it is prerolled. Nor is a `new` item's first,
-    /// which the player may hold back until it is prerolled (`swap`).
+    /// after a seek, until it is prerolled. A `new` item's first has been
+    /// waited for already (`prerollOnceDrawn`).
     private func prerollIfPaused(new: Bool = false) {
         heldPreroll?.cancel()
         heldPreroll = nil
