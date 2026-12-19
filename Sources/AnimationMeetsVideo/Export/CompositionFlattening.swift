@@ -17,6 +17,7 @@ extension CompositionExporter {
         project: EditingProject,
         timelineID: UUID,
         visiting: Set<UUID>,
+        nesting: NestingLimit,
         window: CMTimeRange,
         offset: CMTime,
         outerVolume: [MixStage],
@@ -113,6 +114,7 @@ extension CompositionExporter {
                 let placed = CMTimeRange(start: CMTimeSubtract(clip.startOffset, reach.head), end: CMTimeAdd(clip.endOffset, reach.tail))
                 let visible = placed.intersection(window)
                 guard visible.isValid, visible.duration > .zero else { continue }
+                if visiting.count > 1 { try nesting.countClip() }
                 let owner = rootClipID ?? clip.id
 
                 // The pictures its effects take come from the browser, not
@@ -135,7 +137,7 @@ extension CompositionExporter {
                         guard !visiting.contains(nestedID) else { throw CompositionError.cyclicTimeline }
                         var inner: [TrackHost] = []
                         let children = try await flatten(
-                            project: project, timelineID: nestedID, visiting: visiting,
+                            project: project, timelineID: nestedID, visiting: visiting, nesting: nesting,
                             window: CMTimeRange(
                                 start: CMTimeAdd(input.offset, CMTimeSubtract(visible.start, clip.startOffset)), duration: visible.duration
                             ),
@@ -374,6 +376,7 @@ extension CompositionExporter {
                         project: project,
                         timelineID: nestedID,
                         visiting: visiting,
+                        nesting: nesting,
                         window: nestedWindow,
                         offset: retimed ? .zero : CMTimeAdd(offset, shift),
                         outerVolume: retimed ? [] : outerStages,

@@ -936,6 +936,8 @@ struct Drawing {
     /// Inside a pass-through nested timeline it reaches no further than that
     /// timeline's own layers, so only they are adjusted, and drawn over
     /// `output` as they are.
+    ///
+    /// What it draws, `AdjustmentDraw.drawn` lists, for the limits to count.
     private func drawAdjustment(
         _ clip: DrawClip,
         _ adjustment: AdjustmentDraw,
@@ -981,17 +983,22 @@ struct Drawing {
         // Below, with whatever a lower adjustment holds past the reach.
         var below = output
         var reachedAlone = adjustment.reached
+        // Over nothing, With is already the reached layers alone. Drawn
+        // again, adjustments under adjustments drew what is below them
+        // twice as often each: a 1080p frame under ten took 7 GB (F125).
+        var alone = output.extent.isEmpty ? with : nil
         if !adjustment.reachesAll {
             let inReach = { (layer: UUID) in adjustment.reachedLayerIDs.contains(layer) }
             let past = DrawClip.limited(adjustment.reached, to: { !inReach($0) })
             if !past.isEmpty {
                 below = draw(past, frame: frameSize, over: output, outer: outer)
                 reachedAlone = DrawClip.limited(adjustment.reached, to: inReach)
+                alone = nil
             }
         }
         var coverage = adjustment.reachesAll
             ? CIImage(color: .white).cropped(to: bounds)
-            : draw(reachedAlone, frame: frameSize, over: .empty(), outer: outer)
+            : alone ?? draw(reachedAlone, frame: frameSize, over: .empty(), outer: outer)
         if var visible = transition?.visibleRect {
             visible = visible.applying(outer.matrix)
             coverage = coverage.cropped(to: CGRect(

@@ -83,7 +83,7 @@ struct HelperFrame: Equatable, Sendable {
                 let length = buffer[start..<start + 4].enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
                 guard length <= largestHeader else { throw ScriptHelperError.brokenStream("a header of \(length) bytes") }
                 guard left >= 4 + length else { return nil }
-                let header = try JSONDecoder().decode(JSONValue.self, from: buffer[start + 4..<start + 4 + length])
+                let header = try JSONValue(parsing: buffer[start + 4..<start + 4 + length])
                 let size = header["bytes"]?.int ?? 0
                 guard (0...min(largestPayload, HelperFrame.largestPayload)).contains(size) else {
                     throw ScriptHelperError.brokenStream("a payload of \(size) bytes")

@@ -29,6 +29,14 @@ enum ProResPreset: String, CaseIterable, Identifiable {
 enum CompositionError: LocalizedError {
     case emptyTimeline
     case cyclicTimeline
+    /// Timelines inside timelines past `NestingLimit.deepest` levels.
+    case nestedTooDeep
+    /// More clips in nested timelines than `NestingLimit.mostClips`.
+    case tooManyNestedClips
+    /// Adjustment clips holding adjustment clips, with the timelines they
+    /// are in, past `NestingLimit.deepestDrawing` levels, or drawing what
+    /// they hold over and over past `NestingLimit.mostDrawings`.
+    case stackedTooDeep
     /// A clip's file isn't there; carries the asset's name.
     case missingMedia(String)
     /// Text is set in a font this Mac doesn't have; carries its name.
@@ -43,8 +51,11 @@ enum CompositionError: LocalizedError {
         switch self {
         case .emptyTimeline: "The timeline has no clips to export."
         case .cyclicTimeline: "This timeline embeds itself, directly or indirectly."
+        case .nestedTooDeep: "Timelines are nested more than \(NestingLimit.deepest) deep here, which is more than can be drawn. Take some of them out of the timelines they are in."
+        case .tooManyNestedClips: "The timelines nested here add up to more than \(NestingLimit.mostClips.formatted()) clips, counting each one every time it is used, which is more than can be drawn. Use fewer nested timelines, or shorter parts of them."
         case .missingMedia(let name): "\u{201C}\(name)\u{201D} is missing, so the timeline can't be exported. Put the file back, or replace it from the Clips list in the browser."
         case .missingFont(let name): "The font \u{201C}\(name)\u{201D} isn't installed, so text set in it can't be exported as it was designed. Install the font, or pick another in the inspector."
+        case .stackedTooDeep: "Too many adjustment layers and nested timelines apply to the same picture at once to be drawn. At most \(NestingLimit.deepestDrawing) can, and fewer when they reach down to different layers. Delete or turn off some of the adjustment layers, or shorten them so fewer overlap."
         case .incompatiblePreset: "The selected ProRes preset can't export this timeline."
         case .framesTooLarge: "Some frames need more memory than this Mac has: the timeline\u{2019}s frame size is too large for the effects on it. Use a smaller frame size, or fewer layers or effects at once, such as Long Shadow, Light Rays and Glow."
         case .noExportSession: "Could not create an export session."
@@ -99,6 +110,10 @@ enum CompositionExporter {
         guard let timeline = project.timeline(id: timelineID), !timeline.layers.isEmpty else {
             throw CompositionError.emptyTimeline
         }
+        // Before anything looks through what is nested in it.
+        if let nesting = project.deepestNesting(in: timelineID), nesting > NestingLimit.deepest {
+            throw CompositionError.nestedTooDeep
+        }
         // As with missing media, the viewer draws a substitute and export
         // stops, so a substitute font is never written out.
         if !forPreview, let font = project.missingFonts(in: timelineID).first {
@@ -120,6 +135,7 @@ enum CompositionExporter {
                 project: project,
                 timelineID: timelineID,
                 visiting: [],
+                nesting: NestingLimit(),
                 window: window,
                 offset: .zero,
                 outerVolume: [],
@@ -363,7 +379,7 @@ enum CompositionExporter {
         }
 
         try Task.checkCancellation()
-        var plan = planRanges(
+        var plan = try planRanges(
             tree: tree, overallDuration: composition.duration, allowsPassthrough: !forPreview,
             frameSize: timeline.frameSize, frameRate: timeline.frameRate, colorSpace: timeline.colorSpace,
             canvasMargin: project.canvasMargin, mattes: mattes

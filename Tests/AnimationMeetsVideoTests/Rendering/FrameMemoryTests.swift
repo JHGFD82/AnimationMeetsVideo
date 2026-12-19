@@ -53,6 +53,18 @@ struct FrameMemoryTests {
         #expect(half < one / 3)
     }
 
+    /// What an adjustment layer holds counts, as it is drawn all the same.
+    @Test func layersUnderAnAdjustmentLayerCount() async throws {
+        let bare = try project(side: 4096, layers: 3, looks: ["longShadow"])
+        var adjusted = bare
+        let added = adjusted.addAdjustmentLayer(to: adjusted.rootTimelineID, duration: CMTime(value: 1, timescale: 1))
+        let placed = try #require(added)
+        let look = adjusted.addEffect(EffectKind(package: "glow"), toClip: placed.clipID, in: adjusted.rootTimelineID)
+        try #require(look != nil)
+        let without = try await gigabytes(bare), with = try await gigabytes(adjusted)
+        #expect(with > without)
+    }
+
     /// Ordinary work is left alone on the smallest Mac.
     @Test func a4KFrameWithAHeavyLookIsDrawnInFull() async throws {
         var project = try project(side: 2160, layers: 1, looks: ["longShadow"])

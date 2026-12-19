@@ -193,22 +193,35 @@ struct GroupDraw: @unchecked Sendable {
     var pushesTransforms = true
 }
 
+extension AdjustmentDraw {
+    /// The clips `Drawing.drawAdjustment` draws for it, as many times as it
+    /// does, and whether each time is over nothing. `overNothing` is
+    /// whether the adjustment itself is.
+    func drawn(overNothing: Bool) -> [(clips: [DrawClip], overNothing: Bool)] {
+        let with = (clips: reached, overNothing: overNothing)
+        if reachesAll { return [with] }
+        let past = DrawClip.limited(reached) { !reachedLayerIDs.contains($0) }
+        if past.isEmpty { return overNothing ? [with] : [with, (reached, true)] }
+        return [with, (past, overNothing), (DrawClip.limited(reached) { reachedLayerIDs.contains($0) }, true)]
+    }
+}
+
 extension DrawClip {
     /// The clip as drawn throughout `range`, which must not straddle the
     /// start or end of anything in it: nil if it isn't drawn there, with
     /// groups cut down to the children that are.
-    func pruned(to range: CMTimeRange) -> DrawClip? {
+    func pruned(to range: CMTimeRange) throws -> DrawClip? {
         guard self.range.start <= range.start, self.range.end >= range.end else { return nil }
         var copy = self
         // An input the stretch doesn't have throughout is left out, and
         // the step that takes it does nothing.
-        copy.inputs = inputs.compactMapValues { input -> InputDraw? in
+        copy.inputs = try inputs.compactMapValues { input -> InputDraw? in
             switch input {
             case .track(let track, let base):
                 guard track.range.start <= range.start, track.range.end >= range.end else { return nil }
                 return InputDraw.track(track, base: base)
             case .group(var group):
-                group.children = Self.assembled(group.children.compactMap { $0.pruned(to: range) })
+                group.children = try Self.assembled(group.children.compactMap { try $0.pruned(to: range) })
                 return group.children.isEmpty ? nil : InputDraw.group(group)
             }
         }
@@ -217,7 +230,7 @@ extension DrawClip {
             return copy
         }
         guard case .group(var group) = content else { return copy }
-        group.children = Self.assembled(group.children.compactMap { $0.pruned(to: range) })
+        group.children = try Self.assembled(group.children.compactMap { try $0.pruned(to: range) })
         guard !group.children.isEmpty else { return nil }
         copy.content = .group(group)
         return copy
@@ -227,8 +240,12 @@ extension DrawClip {
     /// each adjustment clip taking the clips of the layers it reaches. Those
     /// are drawn through it instead of on their own. Lower adjustments go
     /// first, so one reaching down to them gets them as they are adjusted.
-    static func assembled(_ clips: [DrawClip]) -> [DrawClip] {
+    /// Throws when they hold one another deeper than can be drawn, before
+    /// making it: even letting go of a deep enough one runs out of stack.
+    static func assembled(_ clips: [DrawClip]) throws -> [DrawClip] {
         var below: [DrawClip] = []
+        /// How many adjustments deep those on each layer go.
+        var levels: [UUID: Int] = [:]
         for clip in clips.reversed() {
             guard case .adjustment(var adjustment) = clip.content else {
                 below.insert(clip, at: 0)
@@ -236,12 +253,53 @@ extension DrawClip {
             }
             let reaches: (DrawClip) -> Bool = { adjustment.reachesAll || adjustment.reachedLayerIDs.contains($0.layerID) }
             adjustment.reached = below.filter(reaches)
+            let level = 1 + (adjustment.reached.compactMap { levels[$0.layerID] }.max() ?? 0)
+            guard level <= NestingLimit.deepestDrawing else { throw CompositionError.stackedTooDeep }
+            levels[clip.layerID] = max(levels[clip.layerID] ?? 0, level)
             below.removeAll(where: reaches)
             var taken = clip
             taken.content = .adjustment(adjustment)
             below.insert(taken, at: 0)
         }
         return below
+    }
+
+    /// What drawing `clips` draws, each clip counted every time it is:
+    /// taken from `left`, until none is left. `overNothing` as in
+    /// `AdjustmentDraw.drawn`. Adjustments stopping at different layers draw
+    /// those below them up to three times, and so on down.
+    static func countDrawn(_ clips: [DrawClip], overNothing: Bool, left: inout Int) {
+        var overNothing = overNothing
+        for clip in clips.reversed() where left > 0 {
+            left -= 1
+            switch clip.content {
+            case .group(let group): countDrawn(group.children, overNothing: !group.passThrough, left: &left)
+            case .adjustment(let adjustment):
+                for part in adjustment.drawn(overNothing: overNothing) { countDrawn(part.clips, overNothing: part.overNothing, left: &left) }
+            case .media, .graphic: break
+            }
+            for case .group(let group) in clip.inputs.values { countDrawn(group.children, overNothing: true, left: &left) }
+            overNothing = false
+        }
+    }
+
+    /// Whether any of `clips` is inside more than `limit` groups and
+    /// adjustments. Goes through a list, as recursion is what it guards.
+    static func isDeep(_ clips: [DrawClip], past limit: Int) -> Bool {
+        var waiting = clips.map { (clip: $0, level: 0) }
+        while let (clip, level) = waiting.popLast() {
+            guard level <= limit else { return true }
+            let inside = switch clip.content {
+            case .group(let group): group.children
+            case .adjustment(let adjustment): adjustment.reached
+            case .media, .graphic: [DrawClip]()
+            }
+            waiting += inside.map { ($0, level + 1) }
+            for case .group(let group) in clip.inputs.values {
+                waiting += group.children.map { ($0, level + 1) }
+            }
+        }
+        return false
     }
 
     /// Of `clips` (one timeline's, top first, as `assembled` left them),

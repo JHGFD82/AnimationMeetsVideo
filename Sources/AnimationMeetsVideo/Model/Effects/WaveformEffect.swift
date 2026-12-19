@@ -519,7 +519,8 @@ extension EditingProject {
         for effect in clip.effects where effect.kind == .waveform {
             let listening = effect.listensTo ?? .mix
             let heard = listening == .mix ? heardMix(of: timeline) : withProjectMusic(timeline)
-            let sources = waveformSources(listening, in: heard, outer: [])
+            var left = NestingLimit.mostClips
+            let sources = waveformSources(listening, in: heard, outer: [], left: &left)
             var prints = KeyframingPrint()
             for source in sources {
                 prints.add(source.url.path)
@@ -546,14 +547,17 @@ extension EditingProject {
 
     /// The files `listening` hears in `timeline`, each through `outer`
     /// and the clips on the way to it: a nested timeline's clips heard as
-    /// its whole mix, up to eight timelines deep.
-    private func waveformSources(_ listening: AudioKeysSource, in timeline: Timeline, outer: [WaveformSound.Placed]) -> [WaveformSound.Source] {
+    /// its whole mix, up to eight timelines deep and `left` clips in all,
+    /// which a build of so many stops at anyway.
+    private func waveformSources(_ listening: AudioKeysSource, in timeline: Timeline, outer: [WaveformSound.Placed], left: inout Int) -> [WaveformSound.Source] {
         guard outer.count < 8 else { return [] }
         func equalizers(_ effects: [Effect]) -> [Effect] { effects.filter { $0.kind == .equalizer && $0.enabled } }
         return timeline.layers.flatMap { layer -> [WaveformSound.Source] in
             if case .layer(let id) = listening, layer.id != id { return [] }
             return layer.clips.flatMap { clip -> [WaveformSound.Source] in
                 if case .clip(let id) = listening, clip.id != id { return [] }
+                guard left > 0 else { return [] }
+                left -= 1
                 guard layer.plays(clip), soundIsHeard(clip) else { return [] }
                 let placed = WaveformSound.Placed(
                     clip: clip, layerVolume: layer.kind.isAudio ? layer.volume : nil,
@@ -565,7 +569,7 @@ extension EditingProject {
                     return [WaveformSound.Source(url: url, asset: asset, chain: outer + [placed])]
                 case .timeline(let id):
                     guard let nested = self.timeline(id: id) else { return [] }
-                    return waveformSources(.mix, in: nested, outer: outer + [placed])
+                    return waveformSources(.mix, in: nested, outer: outer + [placed], left: &left)
                 case .adjustment, .graphic:
                     return []
                 }

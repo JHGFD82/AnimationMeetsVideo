@@ -27,6 +27,23 @@ import Testing
         #expect(read[1].header["bytes"] == 16)
     }
 
+    /// Parsed whole rather than by the decoder (F125), a header says the
+    /// same.
+    @Test func aHeaderIsParsedAsTheDecoderReadsIt() throws {
+        let text = #"""
+            {"none": null, "yes": true, "no": false, "one": 1, "zero": 0, "half": -0.5, "large": 9007199254740993,
+             "words": "é\n\u2019", "list": [1, true, "1", [], {}], "within": {"a": {"b": [null]}}}
+            """#
+        let data = Data(text.utf8)
+        let parsed = try JSONValue(parsing: data)
+        #expect(try parsed == JSONDecoder().decode(JSONValue.self, from: data))
+        #expect(parsed["yes"] == .bool(true))
+        #expect(parsed["one"] == .number(1))
+        for broken in ["", "{", "{\"a\": 1e999}", String(repeating: "[", count: 100_000)] {
+            #expect(throws: (any Error).self) { try JSONValue(parsing: Data(broken.utf8)) }
+        }
+    }
+
     @Test func aHeaderTooLongToBeOneIsABrokenStream() {
         var decoder = HelperFrame.Decoder()
         #expect(throws: ScriptHelperError.self) { try decoder.take(Data([0xFF, 0xFF, 0xFF, 0x7F])) }

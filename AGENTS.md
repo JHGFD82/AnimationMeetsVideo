@@ -128,7 +128,9 @@ Follow Google's change-description conventions for every commit.
   being made.
   `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
   frames (with `LIMITS_CASE=8192x4320,1,longShadow+lightRays`, filtered
-  to `LimitsProbe/oneCase`, one frame's peak memory), and
+  to `LimitsProbe/oneCase`, one frame's peak memory),
+  `LOAD_LIMITS=<case>` for `LoadLimitsProbe` opens and builds larger and
+  larger projects (the cases are in its comment), and
   `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up; run each
   alone.
 - After a change to `Analysis/SubjectMask`, score it on real shots:

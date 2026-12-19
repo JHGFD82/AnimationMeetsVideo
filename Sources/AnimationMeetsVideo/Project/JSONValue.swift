@@ -3,7 +3,7 @@ import Foundation
 /// A part of a file kept as it was read, without being understood, and
 /// written back the same: a missing effect (see docs/effect-packages.md,
 /// "Missing effects").
-indirect enum JSONValue: Codable, Equatable, Sendable {
+enum JSONValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
@@ -25,6 +25,25 @@ indirect enum JSONValue: Codable, Equatable, Sendable {
             self = .array(value)
         } else {
             self = .object(try container.decode([String: JSONValue].self))
+        }
+    }
+
+    /// The value `data` holds as JSON, for data that can be large: the
+    /// decoder tries each kind of value in turn, and an error for each kind
+    /// a number isn't took 16 MB of them 15 s (code-review-notes.md, F125).
+    init(parsing data: Data) throws {
+        self = try Self(parsed: JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
+    }
+
+    private init(parsed value: Any) throws {
+        switch value {
+        case let number as NSNumber:
+            self = CFGetTypeID(number) == CFBooleanGetTypeID() ? .bool(number.boolValue) : .number(number.doubleValue)
+        case let string as String: self = .string(string)
+        case let array as [Any]: self = .array(try array.map(Self.init(parsed:)))
+        case let object as [String: Any]: self = .object(try object.mapValues(Self.init(parsed:)))
+        case is NSNull: self = .null
+        default: throw CocoaError(.fileReadCorruptFile)
         }
     }
 
