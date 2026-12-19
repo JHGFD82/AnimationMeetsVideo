@@ -413,7 +413,7 @@ private struct MediaReplacementDialogs: ViewModifier {
         content
             .onPeriodicCheck(every: .seconds(5)) {
                 guard checksFiles else { return }
-                await controller.checkForChanges { project }
+                await controller.checkForChanges(in: { project }, packageURL: packageURL)
             }
             // Only the controller closes the sheet. A nil written back here
             // can arrive after the controller has moved on to the next file,

@@ -499,14 +499,17 @@ While a file is offline:
 - The browser says **File missing**, and opening warns once with the
   names. The file check keeps watching for it.
 - The viewer plays its clips as gaps and says which files are offline, so
-  the rest of the timeline can still be watched.
+  the rest of the timeline can still be watched. An effect whose input is
+  offline draws as if it had none.
 - Export and background renders stop with the file's name instead of
-  writing a gap.
+  writing a gap, an offline input's too. So does an export whose file goes
+  while it runs.
 - Analysis waits for it rather than recording a failure.
 - Saving writes the asset and its clips back unchanged.
 
 When the file is back, the viewer rebuilds and analysis resumes on their
-own.
+own. A Matroska file's reference movie is made first; until it can be, as
+while the file is still being copied, the file counts as offline.
 
 A diff engine is not needed for this. Stable IDs and deterministic output
 make a structural comparison cheap. A visual diff is only useful later for a

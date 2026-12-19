@@ -119,6 +119,11 @@ enum CompositionExporter {
         if !forPreview, let font = project.missingFonts(in: timelineID).first {
             throw CompositionError.missingFont(font)
         }
+        // What was read of a file is kept after it goes, and its frames
+        // would fail one by one with no name to say (F75).
+        if !forPreview, let media = project.missingMedia(in: timelineID).first {
+            throw CompositionError.missingMedia(media)
+        }
 
         // A build no longer wanted (the viewer moved to another timeline)
         // stops at each stage rather than finishing for nothing.

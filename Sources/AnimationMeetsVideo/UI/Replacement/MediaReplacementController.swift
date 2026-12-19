@@ -144,8 +144,26 @@ final class MediaReplacementController {
     }
 
     /// Reads the files and applies the result to `project` as it is then.
-    func checkForChanges(in project: () -> EditingProject) async {
-        let readings = await Self.readFiles(of: project())
+    ///
+    /// Flagging a file missing, or no longer so, rebuilds the viewer, so
+    /// what that reads is settled first: nothing kept of a file that has
+    /// gone (F75), and for one that is back, the movie it is read through
+    /// (F76). Until that can be made, as while the file is still being
+    /// copied, the file stays missing.
+    func checkForChanges(in project: () -> EditingProject, packageURL: URL? = nil) async {
+        let current = project()
+        var readings = await Self.readFiles(of: current)
+        for clip in current.clips {
+            guard let url = clip.url, let reading = readings[clip.id] else { continue }
+            if reading.stamp == nil {
+                if !missingMedia.contains(clip.id) { await CompositionExporter.forgetCachedMedia(at: url) }
+            } else if missingMedia.contains(clip.id), clip.kind != .image {
+                let isReadable = await Task.detached(priority: .utility) {
+                    MatroskaMedia.prepareReturned(url, packageURL: packageURL)
+                }.value
+                if !isReadable { readings[clip.id]?.stamp = nil }
+            }
+        }
         apply(readings, to: project())
     }
 

@@ -511,18 +511,7 @@ extension CompositionExporter {
         let visible = CMTimeRange(start: placedStart, duration: duration).intersection(window)
         guard visible.isValid, visible.duration > .zero else { return nil }
         let intoClip = CMTimeSubtract(visible.start, placedStart)
-        let info: MediaTrackInfo
-        do {
-            info = try await MediaTrackCache.shared.info(for: url)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            // A file that is there but unreadable is a real failure; one
-            // that is gone is offline media (see `skipsMissingMedia`).
-            guard !FileManager.default.fileExists(atPath: url.path) else { throw error }
-            if skipsMissingMedia { return nil }
-            throw CompositionError.missingMedia(media.name)
-        }
+        guard let info = try await trackInfo(of: media, at: url) else { return nil }
         let wanted = CMTimeRange(start: media.fileTime(forSourceTime: CMTimeAdd(sourceStart, intoClip)), duration: visible.duration)
         let base = info.orientedTransform
             .concatenating(fitTransform(from: info.orientedSize, to: frameSize))
@@ -534,6 +523,22 @@ extension CompositionExporter {
             includesAudio: includesAudio
         )
         return (placement, base)
+    }
+
+    /// What is known of the tracks of `media`'s file at `url`, for anything
+    /// that plays it: nil for a file that is gone while building for the
+    /// viewer, which leaves a gap (see `skipsMissingMedia`).
+    private static func trackInfo(of media: MediaClip, at url: URL) async throws -> MediaTrackInfo? {
+        do {
+            return try await MediaTrackCache.shared.info(for: url)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // A file that is there but unreadable is a real failure.
+            guard !FileManager.default.fileExists(atPath: url.path) else { throw error }
+            if skipsMissingMedia { return nil }
+            throw CompositionError.missingMedia(media.name)
+        }
     }
 
     /// A retimed media clip's footage, cut to the window: one piece playing
@@ -557,7 +562,7 @@ extension CompositionExporter {
         }
         let visible = (range ?? CMTimeRange(start: clip.startOffset, end: clip.endOffset)).intersection(window)
         guard visible.isValid, visible.duration > .zero else { return nil }
-        let info = try await MediaTrackCache.shared.info(for: url)
+        guard let info = try await trackInfo(of: media, at: url) else { return nil }
 
         func piece(from a: CMTime, to b: CMTime) -> Placement.Piece {
             let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: b)
@@ -712,7 +717,7 @@ extension CompositionExporter {
         offset: CMTime
     ) async throws -> (Placement, CGAffineTransform)? {
         guard let media = project.mediaClip(id: assetID), media.kind == .video, let url = media.url else { return nil }
-        let info = try await MediaTrackCache.shared.info(for: url)
+        guard let info = try await trackInfo(of: media, at: url) else { return nil }
         guard info.video != nil, media.duration > .zero else { return nil }
 
         let frame = Timeline.frameDuration(for: media.frameRate > 0 ? media.frameRate : 24)
