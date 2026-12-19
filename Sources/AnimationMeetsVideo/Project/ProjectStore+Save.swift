@@ -111,12 +111,12 @@ extension ProjectStore {
 
         try encode(project, packageURL: packageURL)
             .write(to: packageURL.appending(path: projectFileName), options: .atomic)
-        // Matroska files imported before the project had a package, or
-        // copied into it just now, get their reference movies here. A
-        // movie is only an index, so one that can't be made fails no save:
-        // it's tried again on opening.
+        // Matroska files, and MP4s that need one, imported before the
+        // project had a package, or copied into it just now, get their
+        // reference movies here. A movie is only an index, so one that
+        // can't be made fails no save: it's tried again on opening.
         for clip in project.clips {
-            guard let url = clip.url, MatroskaMedia.isMatroska(url) else { continue }
+            guard let url = clip.url, MatroskaMedia.needsMovie(url) else { continue }
             _ = try? MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL))
         }
         return project

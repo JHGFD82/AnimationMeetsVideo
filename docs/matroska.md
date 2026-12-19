@@ -40,14 +40,26 @@ GOP (x264's `--open-gop`, common in anime encodes; HEVC's CRA pictures)
 the keyframe is followed, in decode order, by frames shown before it that
 refer to the pictures before it. Marked a full sync sample, a read
 starting after it began decoding there and failed outright on those
-leading frames (F162 in `code-review-notes.md`). So a keyframe that a
-frame shown earlier follows, before the next keyframe, is written as a
-partial sync sample (`MatroskaReferenceMovie.openKeyframes`), as MP4
-marks an open GOP's, and a read starts at a closed keyframe before it.
-That can be further back: in one 11-minute 10-bit encode, 12 of 112
-keyframes are open and the closed ones are at most 29.7 s apart. The
+leading frames (F162 in `code-review-notes.md`). So once Core Media has
+written the movie, each keyframe that a frame shown earlier follows,
+before the next keyframe, is described as open in a sample group
+(`OpenKeyframeMovie.describeKeyframes`), as Apple's own encoders do: a
+read starts there for what is shown after it, and at the keyframe before
+for its leading frames. Partial sync samples, used until F214, still lost
+frames, and taking them off the list of keyframes made a seek decode from
+the last closed one, which can be the film's first frame. The
 movie's name carries `MatroskaMedia.movieVersion`, bumped when what a
 movie says changes, so movies made before are made again.
+
+An MP4 or QuickTime file can have the same fault: ffmpeg lists an open
+GOP's keyframes as full sync samples there too (F210). AVFoundation reads
+those files itself, so nothing is made again: `OpenKeyframeMovie` copies
+the file's index (its `moov`), describes those keyframes in it the same
+way and points its data references at the file, and the app opens that
+instead. It is kept and found as a Matroska file's
+movie is (`MatroskaMedia.needsMovie`). A file that describes its keyframes
+in a sample group, as Apple's HEVC does, is opened as it is, and so is a
+fragmented one, whose index has no samples to look at.
 
 Matroska stores H.264 and HEVC frames in the same length-prefixed form as
 QuickTime, and keeps the decoder configuration (`avcC`, `hvcC`) as the

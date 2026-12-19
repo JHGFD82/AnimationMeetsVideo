@@ -107,7 +107,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | Stabilization checkpoint | Done | A to D done; C's F4 captured and fixed on 2026-12-01 (PR #65). A's F133 not yet tried on screen | |
 | 4. Project model and persistence | Partial | Three reviews made and recorded; its severity-1 findings fixed, F73 by D12 | F69, F70, F75, F76, F78, F82–F88, F122 |
 | 5. Timeline, timing and music sync | Partial | Four reviews made and recorded, and the end-to-end sync export test built (`9207e570`); the beat tick and MIDI taps read, not tried on hardware; detection quality and beat timing judged on generated material, not episodes and songs (D7); the frame-identity check built (F119, run alone: F138) | F114–F116, F120, F163 (F117 and F118 closed: saved projects may change; F164 and F165 fixed) |
-| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), cancellation within a project (fast scrubbing, edits during renders and the renders pruned after them, stopping and restarting an export), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
+| 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147), and cancellation within a project, tried with real work stopped at random moments (`CancellationStress`: fast scrubbing with edits, finding F209 and F211 to F213; edits during renders and the renders pruned after them, and exports stopped and started again, both clean). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file; since 2026-12-13 renders neither the project nor the step one undo or redo goes back to are deleted, `RenderUse`, keeping more than needed when a plan is missing, never less, and nothing during an export); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; the viewer's handles on the drawn pixels, but a Half or Quarter picture letterboxed inside its box, F170, fixed); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8. Audio and export | Partial, started 2026-12-12 | Checks taken in triage order, data safety first. Done: destinations (an export over the project's media is refused, by path, which is what a finished export replaces; two exports to one place through a linked folder weren't told apart, F171, fixed; a mix and a stem of one name, F172, fixed; media files refused only once the job's turn came, and never another export's, F173, fixed; an earlier file of a replaced media item, F174, closed by making replacing final; the project package can't be picked for a movie or mix, and a save leaves files it doesn't know); stopping, a full disk, no permission and a disk taken away mid-export, tried on disk images (`ExportFaultProbe`): nothing ever left and stopping prompt, but no advice in the messages, F176, fixed; missing media and fonts found only after a movie's copies and mattes, F177, fixed; editing while an export runs (each job holds the project as asked for); the composition and each output reopened (blank stretches, an empty layer, every frame, rate, size, bt709 tags, sound and picture starting together and ending equal, by AVFoundation and ffprobe, `ExportOutputTests`; hidden layers, disabled clips, nested timelines, alignment offsets and tiling already had theirs); a 4444 export written opaque, now keeping transparency when asked (F178, fixed); the sound measured (5.1 mixed down by ITU-R BS.775, stems adding up to the mix within one 24-bit step, a mastered mix's true peak past full scale, now held at −1 dBTP, F179, fixed, `SoundOutputTests`). Left: recording, output devices, sample rates and mono. Real music by ear waits on D7 | F175, F180, F181 |
 | 9. Performance and energy | Partial, started 2026-12-14 | Done on an M2 Max with macOS 27.2.1, plugged in: phase 1's benchmarks run beside the baseline's code on the same Mac; the dense edit's interface, opening, saving, undo, composition, exact frames, copies and exports (`DenseProjectBenchmark`); what caches do as the disk fills (F182); a first climb of limits together (`LimitsProbe`, F186, F125); scrubbing to the exact frame and playing heavy stacks at Auto (`PlaybackBenchmark`, F193–F195); opening to the first frame (`OpeningBenchmark`, F196–F198); analyzing a made 24-minute episode, as H.264 and 10-bit HEVC (`EpisodeBenchmark`, F199, F200); a long session in the editor, for what the caches and memory grow to (`LongSessionProbe`, F201); background work beside playback, for whether it gets done and stays out of the way, and editing beside it (`BackgroundYieldProbe`, F202); opening and building at the limits (`LoadLimitsProbe`, F125); the Timeline menu following playback (0.23 ms a check, left as it is: loose-ends.md). filmstrips, the keyframe graph and the timeline at an episode's size (`InterfaceScaleBenchmark`, the `episode` scenarios of `UIResponsivenessBenchmark`, F205–F208). Left: the browser's grid with 600 uses (F207); waveforms at scale; on battery and on the slowest supported Mac; Instruments (Time Profiler, Hangs, Allocations, Metal System Trace, Energy Log, File Activity) on the running app; analysis of a real episode; F125's estimate on a Mac with less memory | F125, F194 (F187 and F188 accepted; F189, F191, F193 and F195–F202 and F204–F208 fixed; F181 changed) |
@@ -1929,7 +1929,7 @@ hold.
 | F158 | Copies of a clip at earlier moments made the export longer than its timeline, ending in black | 7 | rendering | 3 | reproduced (`MomentsProbe`) | fixed | `1f1cf701` · fails without (`RenderingChecksTests.f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline`) | blocking |
 | F159 | Reads of video files stalled for good together | 7 | hang | — | reproduced (`ConcurrentReadStallProbe`) | not a defect in the app (only with the cooperative pool held full, which the app's reads can't reach) | `9526e742` (the probe) | nonblocking |
 | F160 | Tests read video on the cooperative pool, so parallel tests could fill it and stall a run on a Mac with 8 cores | 7 | test infrastructure | 4 | inferred (F159's measurement, the run's width of 8) | fixed | `1581677e` · fails without (`OffPoolTests`, `POOL_HOLD=1`, run alone) | nonblocking |
-| F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV; `MatroskaReferenceMovieTests.aReadAfterAnOpenKeyframeDecodesFromTheKeyframeBefore`) | fixed | `0c795944` (PR #96) · fails without (that test) | blocking |
+| F162 | A Matroska file's open-GOP keyframes were full sync samples, so reads starting after one failed: renders of that stretch failed and the viewer went black or stalled after a seek | 7 | rendering | 2 | reproduced (a real 10-bit H.264 MKV) | fixed, then again for F214 | `0c795944` (PR #96) · fails without (`OpenKeyframeMovieTests.everyFrameOfAnOpenGOPMatroskaFileIsReached`) | blocking |
 | F166 | Scrub reads of retimed sound stalled for good again, F145's fix with them, and with other reads or decoding beside them even reads it didn't cover; every `MixReadingTests` run hung | 6 | sound | 2 | reproduced (`19faf4f9` itself stalled; `RetimedRangeStallProbe`, `MixReadingTests`) | fixed (residual: the cause on this Mac unknown, the Apple report) | `b52372d1`, `82410f7a`, `c5a81684` (PR #95) · fails without (`MixReadingTests` hung every run; `RetimedScrubSoundTests`) | blocking |
 | F164 | Retimed clips with trims in nanoseconds end nanoseconds off a frame, so a clip dropped on that frame pushes the rest one on, or a frame shows no picture | 5 | timing | 3 | reproduced in a real project (`ProjectStore.load`, frames with no picture; a drop pushed a frame) | fixed (edits too, since: `RetimedEdgesMeetTests`) | `1463eadd`, `66b92430` (PR #100) · fails without (`NanosecondTrimLengthTests`) | nonblocking |
 | F165 | A transition can't join a retimed clip | 5 | editing | 5 | code-verified (`isJoinable`, by design) | fixed | `7a0036ac` · fails without (`RetimedJointTests`, `RetimedJointCompositionTests`) | nonblocking |
@@ -1960,6 +1960,12 @@ hold.
 | F207 | Each row of a long clip's filmstrip searched the whole strip for its part of every use: 25 ms a trim step with 600 uses | 9 | performance | 5 | reproduced (`InterfaceScaleBenchmark`) | fixed | this entry's commit · test (`FilmstripLayoutTests.aRowsPartOfAStretchIsTheStripsInThatRow`) | nonblocking |
 | F208 | Every edit asked the file system about a video once for each clip of it, and searched the whole layer for the clip before each: a quarter and an eighth of a nudge among 1,200 clips | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, `episode-nudge-clip`, sampled) | fixed | this entry's commit · `TransitionSceneTests.aWayOutAloneAtACutIsRemovedToo` guards the shortcut | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` could miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | fixed | this entry's commit · `BrowserSkimTests.theTargetIsTheScenePlayIsIn` fails with the scenes' starts taken wrongly | nonblocking |
+| F209 | A new item was prerolled while the frame it was sent to was still being decoded, and the paused viewer could keep that frame half decoded, parts of others in it | 6 | correctness | 2 | reproduced (`CancellationStress`; 3 of 240 frames of an H.264 file Apple's encoder wrote, in a bare `AVPlayer` too) | fixed | this entry's commit · fails without (`NewItemPrerollTests`) | nonblocking |
+| F211 | An edit landing as the playhead moved left the viewer on the frame before the move, and put the playhead back there | 6 | correctness | 2 | reproduced (`CancellationStress`, now and then; every time in a test) | fixed | this entry's commit · fails without (`MovesDuringSwapTests`) | nonblocking |
+| F212 | Now and then a seek never finished, and every move after waited behind it: the viewer stood still until an edit swapped its item | 6 | correctness | 2 | reproduced (7 of 900 seeks in a bare `AVPlayer` prerolled between them, none of 900 without) | fixed | this entry's commit · fails without (`UnfinishedSeekTests`) | nonblocking |
+| F213 | An edit of values during a seek drew the frame being left again, and kept it for the next edit to draw from | 6 | correctness | 3 | reproduced (`CancellationStress`, once in 1,124 rounds; every time in a test) | fixed | this entry's commit · fails without (`UnfinishedSeekTests`) | nonblocking |
+| F210 | In an MP4 or QuickTime file whose H.264 is open GOP as ffmpeg writes it, most frames after an open keyframe couldn't be sought to, rendered or read: no picture there, or a wrong one | 6 | correctness | 2 | reproduced (113 of 240 frames of a made file, by the player, the image generator and the reader alike) | fixed | this entry's commit · fails without (`OpenKeyframeMovieTests`) | nonblocking |
+| F214 | In a Matroska file whose H.264 is open GOP, frames after open keyframes were still lost since F162 | 7 | rendering | 2 | reproduced (129 of 237 frames tried of a made file) | fixed | this entry's commit · fails without (`OpenKeyframeMovieTests.everyFrameOfAnOpenGOPMatroskaFileIsReached`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4938,6 +4944,81 @@ play is on the main thread too, and steps over the scene itself, which
 does no harm in the app. A test now tells the skim where play is and
 checks the scene at each time, and the one that really plays asks only
 that scenes come in order and end on the last.
+
+**F209 — *(fixed)* A paused viewer could keep a half-decoded frame.**
+`CancellationStress`, comparing the viewer at rest with a fresh player,
+found two players showing the same moment differently: a disc half gone
+and part of another frame's beside it. It isn't the app's drawing. A
+bare `AVPlayer` given the plain file does it, when the item is prerolled
+before the frame it was sent to has come: 3 of 240 frames, the same ones
+each time. Prerolled after, none. The viewer prerolled each new item as
+soon as it was ready, which is before. It now waits for the item's first
+picture, for 250 ms at most, since a paused player sometimes holds the
+picture back until it is prerolled. Only H.264 from Apple's encoder with
+reordered frames did it, of the files tried (240 frames each): x264 with
+and without B-frames and at 1080p, x265 and Apple's HEVC didn't. Footage
+with a viewer copy is played from the copy, so this was met before the
+copy was made.
+
+**F210 — *(fixed)* Open-GOP H.264 in an MP4 couldn't be sought into.**
+In a 10 s movie from ffmpeg's x264 with `open-gop=1:keyint=48`, 113 of
+the 240 frames failed in `AVAssetReader` and `AVAssetImageGenerator` with
+-11821 over -12137, and a player sent there showed nothing; x265's open
+GOP lost one frame a keyframe. Where the encoder kept no B-frame as a
+reference, reads gave a wrong picture instead, with no error (11 of 237
+tried in a 10-minute file). F162's cause, in the file itself: ffmpeg lists
+the open keyframes like any other. Such a file is now opened through a
+movie of its own index that describes them in a `sync` sample group, as
+Apple's encoders do theirs (`OpenKeyframeMovie`): every frame tried comes,
+and rightly, as fast as before (25 ms at most). Told by a listed keyframe
+that a frame shown before it follows, with no such group in the file.
+Tried first, taking them off the list: right, but a seek decoded from the
+last closed keyframe, which many encodes have only one of; 47 of 50 seeks
+failed in a two-hour film, which the fixtures of a few seconds didn't
+show. The check takes 0.04 s for that film. *Left:* a fragmented MP4 of
+such video fails the same way and isn't helped, its index holding no
+samples; remuxing it unfragmented helps.
+
+**F214 — *(fixed)* The same in Matroska files, after F162.** F162 wrote
+the open keyframes as partial sync samples, and frames were still lost
+after each when several came in a row: 129 of 237 in a 10-minute x264
+encode at its medium preset. The movies now describe them as F210's do,
+and are made again for projects made before (`MatroskaMedia.movieVersion`
+3). Checked on 21 of the owner's own MKVs (H.264 and HEVC, 7 with open
+keyframes, F162's file among them): 286 reads around open keyframes and
+at random, none missing, none unlike the same frame decoded from 10 s
+before, 0.27 s at most. F162's test marked an ordinary predicted frame a
+keyframe, which no read can start at; real encodes replace it.
+
+**F211 — *(fixed)* An edit took back a move of the playhead.** A change of
+structure swaps in a new item at the time the player was at. Moved just
+then, the playhead had sent the player somewhere it hadn't reached, or
+sent the item going out while the new one was being readied, and nothing
+sent the new one after it: the viewer rested on the old frame, and the
+player, saying where it was, took the playhead back there. The new item
+is now sent where the playhead last went, before it goes in. The test
+moves the playhead just before the swap, which did it every time; how
+many of the stress test's wrong pictures were this and how many F212
+isn't known.
+
+**F212 — *(fixed)* A seek that never finishes froze the viewer.** The
+viewer sends one seek at a time, the latest move waiting for it.
+AVFoundation now and then never finishes one that follows a preroll, as
+every move after a rest does: 7 of 900 in a bare `AVPlayer`, on a plain
+file and through the compositor, cancelling the preroll first or not;
+none of 600 without prerolls, nor of 300 given a new video composition
+during the seek, suspected first. Each was ended by asking again, which
+the app never did, so one froze the viewer for good. A seek is now asked
+for again, or the newest move instead, after half a second, or four
+times what the last took, so slow ones aren't cut off over and over; the
+log says so. Measured with the display asleep, so how often a person met
+it isn't known. Prerolling is kept for what it saves when play starts.
+
+**F213 — *(fixed)* An edit during a seek drew the frame being left.** A
+change of values has the paused player draw its frame again, armed for
+the player's time, which during a seek is still the old one: that frame
+was kept as the paused one, and the frame sought might not show. It now
+waits for the seek to finish.
 
 ### Fixed early in the review: detail
 

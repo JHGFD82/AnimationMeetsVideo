@@ -94,6 +94,16 @@ looks at 4K do, left the viewer on the one before (F193 in
 `code-review-notes.md`). A frame the player hasn't asked for isn't waited
 for, as now and then it doesn't until it is prerolled.
 
+A new item is prerolled once its first picture is on screen, or after
+250 ms without one. Prerolled sooner, while that frame is being decoded,
+AVFoundation can hand it over half decoded, and the paused viewer would
+keep it (F209).
+
+A seek after a preroll now and then never finishes, unless another is
+asked for (AVFoundation's doing, F212). `PlaybackModel.seekPlayer` waits
+half a second, or four times what the last seek took, then asks again or
+goes on to the newest move, so the viewer can't stand still behind it.
+
 Measured with `PlaybackBenchmark` (`PLAYBACK_BENCHMARK=all`, release, M2
 Max, 2026-12-17; 24 fps long-GOP H.264 at 1080p and HEVC at 4K, no copies
 or renders made, the heavy looks Glow, Light Rays and Surface Blur).
@@ -215,8 +225,9 @@ emptied timeline or a slow frame never shows black in between.
   so its picture is the compositor's: a value edit (see "Values without a
   build") and the full-size paused frame under Auto are drawn this way and
   put on screen in place of the output's frame with nothing else changing.
-- **Swapping the item.** The new item is seeked to the playhead and put in
-  the player, and the viewer keeps its picture until the new item's output
+- **Swapping the item.** The new item is seeked to the playhead, or where
+  it was last sent if the player hasn't got there or it moves meanwhile
+  (F211), and put in the player, and the viewer keeps its picture until the new item's output
   has a frame (`PlaybackModel.swap`); an output only gets frames from its
   player's current item, so the item goes in first and the picture changes
   once its frame is there. A paused player holds back a new item's first
