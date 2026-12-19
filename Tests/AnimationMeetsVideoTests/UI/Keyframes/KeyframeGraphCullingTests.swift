@@ -34,6 +34,28 @@ private func everySecond(_ count: Int) -> AnimatedValue<ComponentValue> {
         #expect(layout.keyframeIndices(everySecond(10).keyframes, fromX: 25, toX: 45) == 3..<5)
     }
 
+    @Test func aFewKeyframesAPointAreThinned() {
+        #expect(!KeyframeGraphLayout.isDense(100, across: 600))
+        #expect(!KeyframeGraphLayout.isDense(900, across: 600))
+        #expect(KeyframeGraphLayout.isDense(34_560, across: 600))
+    }
+
+    /// Thinned, each column keeps how far up and down it goes, so a spike
+    /// of one frame still shows, and both ends of the line.
+    @Test func thinningKeepsEachColumnsReach() {
+        let points = (0..<10_000).map { CGPoint(x: Double($0) / 100, y: $0 == 4321 ? -500 : sin(Double($0)) * 10) }
+        let thinned = KeyframeGraphLayout.thinned(points)
+        #expect(thinned.count <= 4 * 51)
+        #expect(thinned.first == points.first)
+        #expect(thinned.last == points.last)
+        #expect(thinned.contains(points[4321]))
+        #expect(thinned.map(\.x) == thinned.map(\.x).sorted())
+        let column = { (points: [CGPoint]) in points.filter { $0.x >= 20 && $0.x < 22 }.map(\.y) }
+        #expect(column(thinned).max() == column(points).max())
+        #expect(column(thinned).min() == column(points).min())
+        #expect(KeyframeGraphLayout.thinned([]).isEmpty)
+    }
+
     @Test func thePresetsTakeTheKeyframeAtThePlayhead() {
         let value = everySecond(5)
         let timeline = EditingProject.empty.timelines[0]

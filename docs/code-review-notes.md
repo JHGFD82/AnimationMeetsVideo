@@ -1961,6 +1961,7 @@ hold.
 | F202 | Playing cancelled the viewer copy under way, which started over after: a take longer to copy than the pauses between plays was never copied | 9 | performance | 3 | reproduced (`BackgroundYieldProbe`) | fixed | `d980d3fa` · fails without (`ViewerCopiesTests.playingHoldsTheCopyUnderWay`); measured | nonblocking |
 | F203 | A song that measures over full scale once mixed to one channel ended the app on being added, and again each time its project was opened | 9 | crash | 5 | reproduced (the owner's project; a loud stereo file) | fixed | `976f229d` · crashes without (`AudioEnvelopeTests.aSongLouderThanFullScaleIsMeasured`) | blocking |
 | F205 | With a whole episode in view, 1,200 clips, a zoom step took over a second and a nudge a quarter; a click on a clip a few points wide picked the one beside it, and the blade missed it | 9 | performance | 3 | reproduced (`UIResponsivenessBenchmark`, its `episode` scenarios) | fixed | this entry's commit · fails without (`ClipSliversEventTests`) | nonblocking |
+| F206 | A parameter keyed at every frame of an episode stalled the keyframe graph: 148 ms a scroll step, 173 an edit | 9 | performance | 4 | reproduced (`InterfaceScaleBenchmark`, 34,560 keyframes) | fixed | this entry's commit · test (`KeyframeGraphCullingTests.thinningKeepsEachColumnsReach`) | nonblocking |
 | F171 | Two exports to one file, one spelled through a linked folder, weren't told apart, and the second replaced the first's file | 8 | data safety | 3 | reproduced (`ExportDestinationsTests.theSamePlaceThroughALinkedFolderConflicts`) | fixed | `fe5ce8e7` · fails without | nonblocking |
 | F172 | A WAV Mix saved in a waiting stems export's folder under a stem's name was let in, and stems over a waiting mix too | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMixAndAStemOfTheSameNameAreRefusedEitherWay`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F174 | An export could be saved over an earlier file of a replaced media item, which the project kept to point back at | 8 | data safety | 5 | code-verified (`refuseMediaFile` reads `url`, not `previousPaths`) | fixed (the owner's decision, 2026-12-12: replacing is final) | `33f9615d` · `ProjectHistoryTests.undoKeepsAReplacedFile` fails without | nonblocking |
@@ -4898,6 +4899,16 @@ as its handles cover it; that the pointer gives a clip its block isn't
 tested, since SwiftUI hears only the real pointer hover (a click, which
 does the same, is); joining transitions each still have a view. *Open:*
 71 ms a nudge, the same zoomed in, so it isn't the clips drawn.
+
+**F206 — *(fixed)* Keyframes by the tens of thousands.** The graph drew a
+mark and a piece of curve for every keyframe in view, twenty or more to a
+point of width. With more than three to two points, the curve now keeps
+each column's first, last, highest and lowest, so a spike one frame long
+still shows, and a mark within a few points of one like it isn't drawn.
+With 34,560 keyframes: opening 221 ms from 397, a scroll step 56 from
+148, an edit 80 from 173; with 2,000, 8 from 12 and 10 from 13; with 100,
+the same. The rest of the time goes to reading each keyframe in view
+once.
 
 ### Fixed early in the review: detail
 

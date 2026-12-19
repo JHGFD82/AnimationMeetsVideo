@@ -1258,20 +1258,22 @@ extension KeyframeGraphView {
         /// along its own two keyframes as `AnimatedValue.value(atSeconds:)`
         /// would read it.
         private func curves() -> [Path] {
-            var lines = shown.map { _ in Path() }
+            var lines = shown.map { _ in [CGPoint]() }
             func add(_ seconds: Double, _ read: (Int) -> Double) {
                 let x = layout.x(seconds)
                 for (line, component) in shown.enumerated() {
-                    let point = CGPoint(x: x, y: layout.y(read(component) + offset[component], component: component))
-                    if lines[line].isEmpty { lines[line].move(to: point) } else { lines[line].addLine(to: point) }
+                    lines[line].append(CGPoint(x: x, y: layout.y(read(component) + offset[component], component: component)))
                 }
+            }
+            func paths(dense: Bool = false) -> [Path] {
+                lines.map { points in Path { $0.addLines(dense ? KeyframeGraphLayout.thinned(points) : points) } }
             }
             let start = layout.times.lowerBound, end = layout.times.upperBound
             let keyframes = value.keyframes
             guard let first = keyframes.first, let last = keyframes.last else {
                 add(start) { value.value.values[$0] }
                 add(end) { value.value.values[$0] }
-                return lines
+                return paths()
             }
             // Fewer samples on a very wide plot.
             let step = Double(max(2, layout.plot.width / 400)) * layout.secondsPerPoint
@@ -1314,7 +1316,7 @@ extension KeyframeGraphView {
                 add(max(last.time.seconds, start)) { last.value.values[$0] }
                 add(end) { last.value.values[$0] }
             }
-            return lines
+            return paths(dense: KeyframeGraphLayout.isDense(inView.count, across: layout.plot.width))
         }
     }
 
@@ -1347,15 +1349,27 @@ extension KeyframeGraphView {
             var marks: [Int: Path] = [:]
             let margin: CGFloat = 12
             let inView = layout.keyframeIndices(value.keyframes, fromX: layout.plot.minX - margin, toX: layout.plot.maxX + margin)
+            let thins = KeyframeGraphLayout.isDense(inView.count, across: layout.plot.width)
+            // Packed close, marks of a kind and color a few points apart,
+            // less than half a mark, are one solid band: one is enough.
+            struct Place: Hashable {
+                var across: CGFloat, down: CGFloat, kind: Int, component: Int, isSelected: Bool
+            }
+            var marked: Set<Place> = []
             for keyframe in value.keyframes[inView] {
+                let isSelected = selected.contains(keyframe.time)
                 let kind = (keyframe.easeIn != nil ? 1 : 0) | (keyframe.easeOut != nil ? 2 : 0) | (keyframe.hold ? 4 : 0)
+                let x = layout.x(keyframe.time.seconds)
                 let mark = marks[kind] ?? KeyframeMarkShape(easedIn: keyframe.easeIn != nil, easedOut: keyframe.easeOut != nil, holds: keyframe.hold)
                     .path(in: CGRect(x: -5, y: -5, width: 10, height: 10))
                 marks[kind] = mark
-                let fill = selected.contains(keyframe.time) ? Design.keyframe : Design.textSecondary
-                let x = layout.x(keyframe.time.seconds)
+                let fill = isSelected ? Design.keyframe : Design.textSecondary
                 for component in shown {
                     let y = layout.y(keyframe.value.values[component] + offset[component], component: component)
+                    if thins, !marked.insert(Place(
+                        across: (x / 4).rounded(), down: (y / 4).rounded(),
+                        kind: kind, component: component, isSelected: isSelected
+                    )).inserted { continue }
                     let placed = mark.applying(CGAffineTransform(translationX: x, y: y))
                     context.fill(placed, with: .color(fill))
                     context.stroke(placed, with: .color(.black.opacity(0.5)), lineWidth: 0.5)
