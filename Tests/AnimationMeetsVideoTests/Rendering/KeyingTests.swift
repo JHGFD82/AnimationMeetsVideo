@@ -206,6 +206,52 @@ private struct Picture {
         #expect(close(try shot.draw([key], pictures: ["plate": empty.image])[0], Color(0.5, 0.5, 0.5, 1)))
     }
 
+    @Test func invertSwapsWhatAChromaKeyClears() throws {
+        let h = greenScreen()
+        let kind = try Self.kind("chromaKey")
+        let green: [String: [Double]] = ["keyColor": [0, 1, 0, 1], "spillSuppression": [100]]
+        let drawn = try draw([look(kind, green, choices: ["keyInvert": "on"])], h)
+        // The screen is kept in its own color, with no spill taken out.
+        #expect(close(h.pixel(drawn, x: 2, y: 2), Color(0, 1, 0, 1), tolerance: 0.02))
+        #expect(h.pixel(drawn, x: 16, y: 16).w < 0.01)
+        let matte = try draw([look(kind, green, choices: ["keyInvert": "on", "keyView": "matte"])], h)
+        #expect(close(h.pixel(matte, x: 2, y: 2), Color(1, 1, 1, 1), tolerance: 0.02))
+        #expect(close(h.pixel(matte, x: 16, y: 16), Color(0, 0, 0, 1), tolerance: 0.02))
+        let none = try draw([look(kind, ["keyColor": [0, 1, 0, 1], "amount": [0]], choices: ["keyInvert": "on"])], h)
+        #expect(close(h.pixel(none, x: 16, y: 16), Color(1, 0, 0, 1)))
+
+        // A partly clear pixel is as opaque inverted as it was clear.
+        let between = greenScreen(field: Color(0.3, 0.6, 0.3, 1))
+        let soft: [String: [Double]] = ["keyColor": [0, 1, 0, 1], "keyTolerance": [20], "keySoftness": [100]]
+        let kept = try draw([look(kind, soft)], between)[0].w
+        let inverted = try draw([look(kind, soft, choices: ["keyInvert": "on"])], between)[0].w
+        #expect(kept > 0.05 && kept < 0.95)
+        #expect(abs(kept + inverted - 1) < 0.01)
+    }
+
+    @Test func invertSwapsWhatALumaKeyClears() throws {
+        let h = Picture(width: 2, height: 1) { x, _ in x < 0.5 ? Color(0, 0, 0, 1) : Color(1, 1, 1, 1) }
+        let kind = try Self.kind("lumaKey")
+        let darks = try draw([look(kind, choices: ["keyInvert": "on"])], h)
+        #expect(close(darks[0], Color(0, 0, 0, 1)) && darks[1].w < 0.01)
+        let brights = try draw([look(kind, ["lumaThreshold": [90]], choices: ["lumaKeyOut": "bright", "keyInvert": "on"])], h)
+        #expect(brights[0].w < 0.01 && close(brights[1], Color(1, 1, 1, 1)))
+    }
+
+    @Test func invertSwapsWhatADifferenceKeyClears() throws {
+        let gray = Color(0.5, 0.5, 0.5, 1)
+        let shot = greenScreen(field: gray)
+        let plate = Picture(width: 32, height: 32) { _, _ in gray }
+        let key = look(try Self.kind("differenceKey"), choices: ["keyInvert": "on"])
+        #expect(key.isNoOp)
+        let drawn = try shot.draw([key], pictures: ["plate": plate.image])
+        #expect(close(shot.pixel(drawn, x: 2, y: 2), gray))
+        #expect(shot.pixel(drawn, x: 16, y: 16).w < 0.01)
+        // Where the plate has nothing, nothing matches it.
+        let empty = Picture(width: 32, height: 32) { _, _ in .zero }
+        #expect(try shot.draw([key], pictures: ["plate": empty.image])[0].w < 0.01)
+    }
+
     /// Through the compositor, what a key clears shows the layer below.
     @Test func whatAKeyClearsShowsTheLayerBelow() throws {
         var h = CompositorHarness(size: CGSize(width: 32, height: 32))

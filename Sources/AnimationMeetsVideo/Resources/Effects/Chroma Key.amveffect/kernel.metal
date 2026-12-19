@@ -4,8 +4,9 @@
 // share of how strong that chroma is) it is clear, past `tolerance +
 // softness` opaque, and partly clear between. Spill, the key color
 // reflected onto what is kept, is taken out of the chroma with the
-// brightness unchanged. View Matte shows the alpha alone, as Alpha
-// Tools' Show Alpha does.
+// brightness unchanged. Invert keeps the key color and clears the rest,
+// and leaves the spill in, since the key color is then what is kept. View
+// Matte shows the alpha alone, as Alpha Tools' Show Alpha does.
 
 // Brightness and chroma of tones, on the weights `luma` uses, and back.
 inline float3 lumaChroma(float3 t) {
@@ -18,12 +19,16 @@ inline float3 fromLumaChroma(float3 c) {
 }
 
 extern "C" [[stitchable]] float4 amvChromaKey(coreimage::sample_t s, float space, float4 keyColor, float tolerance, float softness,
-                                              float spill, float view, float amount) {
+                                              float spill, float invert, float view, float amount) {
     float2 k = lumaChroma(toTones(keyColor.rgb, 0.0)).yz;
     float3 c = lumaChroma(toTones(straight(s), space));
     float strength = max(length(k), 0.02);
     float apart = length(c.yz - k) / strength;
     float keep = softness > 0.0 ? smoothstep(tolerance, tolerance + softness, apart) : float(apart > tolerance);
+    if (invert > 0.5) {
+        keep = 1.0 - keep;
+        spill = 0.0;
+    }
     float alpha = mix(1.0, keep, amount);
 
     // The chroma toward the key color taken out, `spill` of it.

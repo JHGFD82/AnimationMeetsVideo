@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "id": "differenceKey",
-  "version": 1,
+  "version": 2,
   "name": "Difference Key",
   "category": "keying",
   "symbol": "square.on.square.dashed",
@@ -9,12 +9,13 @@
   "controls": [
     {"id": "differenceTolerance", "name": "Tolerance", "type": "number", "default": 10, "range": [0, 200], "unit": "%"},
     {"id": "differenceSoftness", "name": "Softness", "type": "number", "default": 10, "range": [0, 200], "unit": "%"},
+    {"id": "keyInvert", "name": "Invert", "type": "choice", "default": "off", "options": [{"id": "off", "name": "Off"}, {"id": "on", "name": "On"}]},
     {"id": "keyView", "name": "View", "type": "choice", "default": "result", "options": [{"id": "result", "name": "Result"}, {"id": "matte", "name": "Matte"}]}
   ],
   "amount": true,
   "pictures": [{"id": "plate", "from": "input"}],
   "drawsWhen": "hasInput > 0",
-  "arguments": ["differenceTolerance / 100", "differenceSoftness / 100", "index(keyView)"],
+  "arguments": ["differenceTolerance / 100", "differenceSoftness / 100", "index(keyInvert)", "index(keyView)"],
   "reach": "0",
   "input": "clamped"
 }
