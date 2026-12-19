@@ -109,6 +109,15 @@ struct WindowReader: NSViewRepresentable {
     }
 }
 
+extension NSWindow {
+    /// Lets the app quit while this sheet is up, which AppKit refuses by
+    /// default without asking the app: the start sheet, which stays until a
+    /// project is chosen, left only Force Quit (code-review-notes.md, F219).
+    func letsAppQuit() {
+        preventsApplicationTerminationWhenModal = false
+    }
+}
+
 /// Makes this view's window undo with another window's undo manager. The
 /// undo manager is the delegate's to give (`windowWillReturnUndoManager`),
 /// and SwiftUI owns the delegate, so this sits in front of it and passes

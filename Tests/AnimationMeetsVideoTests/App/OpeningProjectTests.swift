@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -55,5 +57,22 @@ import Testing
         again.presentAlert = { title, message in Issue.record("\(title): \(message)") }
         #expect(await again.open(package))
         again.close()
+    }
+
+    /// The start sheet stays up until a project is chosen, and a sheet
+    /// keeps the app from quitting unless told not to (F219).
+    @Test func theAppCanQuitFromTheStartSheet() async throws {
+        let host = NSHostingView(rootView: ProjectWindow(url: .constant(nil)))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        let handled = ProjectWindows.shared.launchHandled
+        ProjectWindows.shared.launchHandled = true
+        defer { ProjectWindows.shared.launchHandled = handled }
+        window.orderFront(nil)
+        defer { window.close() }
+        try await waitUntil("the start sheet") { window.attachedSheet != nil }
+        let sheet = try #require(window.attachedSheet)
+        try await waitUntil("the sheet to allow quitting") { !sheet.preventsApplicationTerminationWhenModal }
     }
 }
