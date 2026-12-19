@@ -7,7 +7,7 @@ guide to [writing a package](#making-a-package), and the app makes one
 new or from a look, and installs one opened from Finder. What remains is
 under [Not yet](#not-yet). `EffectKind` and `ControlKind`
 are names looked up in an `EffectRegistry` of the effects written in
-Swift (BuiltInEffects.swift), the 83 looks that ship as packages
+Swift (BuiltInEffects.swift), the 84 looks that ship as packages
 (Resources/Effects) and the person's packages, which
 `EffectPackageStore` reads from the Effects folder at launch, and again
 as one changes there while the app runs. A

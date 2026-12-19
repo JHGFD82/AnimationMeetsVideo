@@ -946,6 +946,9 @@ extension EditingProject {
         if let frame = timeline(id: timelineID)?.frameSize { effect.sizeShape(to: frame) }
         let count = clip[keyPath: stack].count
         let at = (index ?? (kind.isKeyframing ? 0 : count)).clamped(between: 0, and: count)
+        // It finds the lines where they are still whole: before the first
+        // key, matte or mask above it.
+        if kind == .restoreLines { effect.against = clip.effects.effectsAbove(at).first { $0.kind.cutsPicture }?.id }
         if kind.isKeyframing {
             var placed = clip
             placed[keyPath: stack].insert(effect, at: at)

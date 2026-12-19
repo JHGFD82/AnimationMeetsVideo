@@ -160,6 +160,9 @@ extension EffectsPanel {
                 if effect.kind.takesInput {
                     inputRow(effect, c, effectDimmed: dimmed)
                 }
+                if effect.kind.cutsPicture, effect.missing == nil, clip.lineRestorer(of: effect.id) == nil {
+                    besideLane(RestoreLinesRow { restoreLines(cutBy: effect, in: clip) })
+                }
             }
         }
         .selectedRow(state.isPicked(effect.id))
@@ -258,6 +261,11 @@ extension EffectsPanel {
             Button("Rename") { renamingEffectID = effect.id }
         }
         convertToPathItem(effect, in: clip)
+        if effect.kind.cutsPicture, effect.missing == nil {
+            Button("Restore Lines") { restoreLines(cutBy: effect, in: clip) }
+                .disabled(clip.lineRestorer(of: effect.id) != nil)
+                .help(RestoreLinesRow.help)
+        }
         Button(effect.enabled ? "Disable" : "Enable") { editEffect(effect.id, in: clip) { $0.enabled.toggle() } }
         keyframeDesignerItem(effect, in: clip)
         if !effect.kind.isAudio, effect.missing == nil {

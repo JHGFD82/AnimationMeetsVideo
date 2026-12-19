@@ -1,6 +1,6 @@
 # Keying & Masks
 
-Status: **built**. Ten effects in the Keying & Masks category of the
+Status: **built**. Eleven effects in the Keying & Masks category of the
 effects library (`"category": "keying"`), each an effect package that
 ships with the app in `Sources/AnimationMeetsVideo/Resources/Effects/`
 (see [effect-packages.md](effect-packages.md)). They cut the picture by
@@ -8,9 +8,9 @@ its color, its brightness, a clean plate or a shape, and tidy the alpha
 they leave. They take their places in the library from
 `BuiltInEffects.libraryOrder`, after the Matte effect, which cuts a clip
 by a dropped picture and stays in Swift (see [effects.md](effects.md)).
-An eleventh, Path Mask, is Swift too: it cuts the picture to a path
+A twelfth, Path Mask, is Swift too: it cuts the picture to a path
 drawn with the pen, which a package's kernel can't take (see
-[pen-tool.md](pen-tool.md)); and a twelfth, Subject Mask, cuts it to the
+[pen-tool.md](pen-tool.md)); and a thirteenth, Subject Mask, cuts it to the
 drawn character in its footage, found frame by frame in the background
 (see [subject-mask.md](subject-mask.md)).
 
@@ -35,6 +35,7 @@ it mixes its alpha in.
 | Subject Mask | Swift | Keeps the subject (or the rest) of the clip's footage, or on an adjustment clip of the top footage it reaches; cuts nothing until its mattes are made. Clicks in the viewer fix it. Controls: View (Result, Matte, Matte Over Picture), Follows (on an adjustment clip, which footage reached: Top, Second, Third, Bottom), Fix Point, Path (adds to the subject), Snap to Ink, Feather, Expand, Keep. |
 | Gradient Mask | color | Fades the picture out from Start to End, linearly or as a circle. Controls: Shape, Start, End, Keep. |
 | Alpha Tools | color | Invert Alpha, Alpha from Luma, Make Opaque, Premultiply, Unpremultiply, Show Alpha. |
+| Restore Lines | general, 3 passes | Draws the outlines a key, matte or mask cut into again, over the effects after it. Controls: Thicken, Smoothing, Sensitivity, Widest Line, Line Color, Affected Only, Clean Edges, View (Result or Lines Only), and Against. |
 
 A typical green screen stack, top to bottom: Corner Mask (Keep
 Inside, around the subject, to cut away rigs and the screen's edges),
@@ -141,6 +142,56 @@ the frame makes a soft wipe.
   premultiplied twice (a dark fringe).
 - **Show Alpha**: as the keys' View Matte.
 
+### Restore Lines
+
+A key with a hard edge eats into the soft sides of a drawn line, and an
+effect that fills what it kept with flat color (Halftone) leaves the
+line thin and jagged. Restore Lines finds the outlines in the picture as
+it was before the key and draws them again, whole, over what the stack
+has made of it since. It is an effect of its own, last in the stack, and
+not a setting of the key's: lines the key put back would go through the
+effects after it, and Halftone would print them as dots.
+
+**Adding one.** Every effect that cuts the picture (Matte, the keys and
+the masks, `EffectKind.cutsPicture`) has a **Restore Lines** button under
+its controls, and an item in its ⋯ menu, until something restores its
+lines. It adds one (`EditingProject.restoreLines`) at the end of the
+stack, or above the first effect after the key that moves the picture (a
+Transform or a Distortion), which then moves the lines too, with Against
+set to the key. With clips picked together, each gets one. One added from
+the library is set against the first cut above it. With Against at None
+it finds the lines in the picture that reaches it.
+
+**Finding lines** (first pass). A line is darker than both sides of it
+some way across. For each pixel the kernel looks eight ways across, as
+far as Widest Line, and takes the darker of the two sides each way and
+the lightest of those as the paper; how far the pixel is from the paper
+toward black is how much of it is ink. Dark areas, and the edges between
+two colors, have no way with two lighter sides, so they aren't lines.
+
+**Cleaning them** (second pass). The ink is blurred a little (Smoothing)
+so steps even out, as a share of the strongest ink within about 6 pixels,
+so that a line thinner than a pixel, which never reaches black, is as
+solid as a thick one. Where even the strongest is faint (Sensitivity), it
+is a shadow or texture; where there is too little in all, a speck. With
+Affected Only, lines further than about 8 pixels from what the
+stack still shows are left out.
+
+**Drawing them** (third pass). The ink is grown by half of Thicken on
+each side and drawn in Line Color. With Clean Edges, pixels beside a line
+that the key missed, because video keeps color at half the size and the
+color past the line bled into them, join what it kept when their hue,
+whatever their brightness, is nearer that of the kept pixels around them
+than that of the cleared ones, and take the color of the nearest kept
+one.
+
+Its limits: a line between two areas as dark as itself isn't found, a
+solid black shape wider than Widest Line isn't a line (heavy lashes come
+out broken), and narrow dark details can be taken for lines. At a viewer
+size below 100% lines a pixel wide are fainter, so it may draw slightly
+fewer than the export. Halftone's dots beside a line can be cut or odd
+sizes, since it samples the cut picture.
+
 ## Testing
 
 `KeyingTests` (Tests/AnimationMeetsVideoTests/Rendering) draws each
@@ -154,6 +205,10 @@ of their feather, moved, turned, rounded and inverted; the gradient's
 ramp; each alpha tool; Amount 0 a no-op throughout. One test draws a
 key through the compositor over a layer below. The shipped-package tests
 check that every kernel compiles and the library keeps its order.
+`LineRestoringTests` draws Restore Lines through the compositor (a line
+cut by a key back over the effect after it, its width with Thicken, lines
+away from what is kept, Clean Edges, Lines Only) and checks where in a
+stack its button puts it and what it reads.
 
 ## Not yet
 
