@@ -105,6 +105,13 @@ Follow Google's change-description conventions for every commit.
   `TapFreeMixProbe` compares that with the taps' mix that playback
   hears, and writes `build/test-logs/tap-free-mix.tsv`; time it with
   `-c release -Xswiftc -enable-testing`.
+- Work stopped partway (renders by edits, the viewer's reads and seeks by
+  scrubbing, exports by Stop) is tried at random moments, with nothing
+  stood in for, by `CANCEL_STRESS=<rounds>` for `CancellationStress`
+  (150 take about 8 minutes; `CANCEL_SEED` gives other moments); run it
+  alone, after a change to `PlaybackModel`'s seeks and swaps,
+  `ViewerPipeline`, `ScrubCache`, `RenderScheduler` or the exporters'
+  cleaning up.
 - How exports end on a full disk, a folder without permission, a disk
   detached partway and a stop is tried by `EXPORT_FAULTS=1 swift test
   --filter ExportFaultProbe`, run alone: it makes and attaches small
