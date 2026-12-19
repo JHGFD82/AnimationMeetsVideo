@@ -248,7 +248,7 @@ extension ProjectStore {
         }
         // Reference movies of files since moved, changed or removed.
         MatroskaMedia.removeUnused(in: packageURL, keeping: Set(project.clips.compactMap { clip in
-            clip.url.flatMap { MatroskaMedia.isMatroska($0) ? MatroskaMedia.movieName(for: $0) : nil }
+            clip.url.flatMap { MatroskaMedia.needsMovie($0) ? MatroskaMedia.movieName(for: $0) : nil }
         }))
         return ProjectLoadResult(project: project, missingMedia: missingMedia, offlineMedia: offlineMedia, changedMedia: changedMedia, changeScores: scores, beats: beats, references: references, assetsWithThumbnails: thumbnailed, analysisSources: sources, originalScores: original, rejectedAnalysis: rejected, musicConversion: musicConversion)
     }

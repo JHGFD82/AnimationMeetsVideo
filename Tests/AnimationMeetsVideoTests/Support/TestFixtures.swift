@@ -11,4 +11,11 @@ enum TestFixtures {
 
     /// The same tone as AC-3 (192 kb/s) in an MPEG-4 file, 49,152 frames.
     static let ac3Tone = folder.appending(path: "tone-1s-ac3.m4a")
+
+    /// Four seconds of numbered frames as `h264` or `hevc` whose keyframes
+    /// are open and listed as if they weren't (`OpenKeyframeMovieTests`).
+    /// The H.264 is there as Matroska too.
+    static func openGOP(_ codec: String, in container: String = "mp4") -> URL {
+        folder.appending(path: "open-gop-\(codec).\(container)")
+    }
 }

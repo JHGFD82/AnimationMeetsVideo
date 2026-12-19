@@ -118,19 +118,19 @@ enum ReviewFixtures {
         return number
     }
 
-    /// Writes `count` frames of `picture` as H.264 with a key frame only
+    /// Writes `count` frames of `picture` as H.264, or `codec`, with a key frame only
     /// every `keyFrameInterval` frames (long-GOP, as broadcast and web video
     /// are). `mediaTimeScale` stamps the frames on a coarser track
     /// timescale than their rate's, rounding their times as a remuxed MP4
     /// (1000) or an MPEG-TS file (90,000) does.
     static func writeMovie(
         to url: URL, picture: Picture, timing: Timing, count: Int, keyFrameInterval: Int = 120,
-        mediaTimeScale: CMTimeScale? = nil
+        mediaTimeScale: CMTimeScale? = nil, codec: AVVideoCodecType = .h264
     ) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
                 AVVideoMaxKeyFrameIntervalKey: keyFrameInterval,
                 AVVideoAllowFrameReorderingKey: true,

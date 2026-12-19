@@ -24,16 +24,24 @@ enum MediaImportError: LocalizedError, Equatable {
 enum MediaImporter {
     /// Reads the file at `url`. A Matroska file is read through its
     /// reference movie, made first in `packageURL`'s cache, or for a project
-    /// not yet saved (nil), in a temporary folder (see docs/matroska.md).
+    /// not yet saved (nil), in a temporary folder (see docs/matroska.md), and
+    /// so is an MP4 that misstates its keyframes (`OpenKeyframeMovie`).
     /// `progress` is told how far that has got, 0...1, from any thread;
     /// other files take a moment and don't report.
     static func importClip(
         at url: URL, packageURL: URL?, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> MediaClip {
         if isImage(url) { return try importStill(at: url) }
-        let readable = MatroskaMedia.isMatroska(url)
-            ? try MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL), progress: progress)
-            : url
+        let readable: URL
+        if MatroskaMedia.isMatroska(url) {
+            readable = try MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL), progress: progress)
+        } else if MatroskaMedia.needsMovie(url) {
+            // Readable without its movie, if not everywhere: one that can't
+            // be made refuses no file.
+            readable = (try? MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL))) ?? url
+        } else {
+            readable = url
+        }
         let asset = AVURLAsset(url: readable, options: MediaFile.options)
         let duration = try await asset.load(.duration)
         let tracks = try await asset.load(.tracks)

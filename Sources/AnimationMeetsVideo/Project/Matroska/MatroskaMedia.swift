@@ -9,6 +9,9 @@ import Synchronization
 ///
 /// Each file's movie is noted here once made, so that everything that
 /// opens the file opens its movie instead (`MediaFile`).
+///
+/// An MP4 or QuickTime file that misstates its keyframes is opened through
+/// a movie too (`OpenKeyframeMovie`), made and kept the same way.
 enum MatroskaMedia {
     static let folderName = "References"
 
@@ -26,7 +29,7 @@ enum MatroskaMedia {
             .appending(path: "com.jhgfd.animationmeetsvideo/\(folderName)", directoryHint: .isDirectory)
     }
 
-    /// The movie made for each Matroska file, by the file's path.
+    /// The movie made for each file that needs one, by the file's path.
     private static let movies = Mutex<[String: URL]>([:])
 
     /// Whether the file is Matroska (or WebM), by its first bytes rather
@@ -37,7 +40,23 @@ enum MatroskaMedia {
         return (try? handle.read(upToCount: 4)) == Data([0x1A, 0x45, 0xDF, 0xA3])
     }
 
-    /// The reference movie made for the Matroska file at `url`, or nil when
+    /// Whether the file is opened through a movie made for it: Matroska, or
+    /// an MP4 or QuickTime file that misstates its keyframes. Looked into
+    /// once for each state of the file.
+    static func needsMovie(_ url: URL) -> Bool {
+        if isMatroska(url) { return true }
+        guard let state = FileStamp.cacheDigest(for: url) else { return false }
+        if let known = misstated.withLock({ $0[state] }) { return known }
+        let needed = !MediaImporter.isImage(url) && OpenKeyframeMovie.isNeeded(for: url)
+        misstated.withLock { $0[state] = needed }
+        return needed
+    }
+
+    /// What `needsMovie` found of files that aren't Matroska, by the digest
+    /// of their path, size and date.
+    private static let misstated = Mutex<[String: Bool]>([:])
+
+    /// The reference movie made for the file at `url`, or nil when
     /// none was. A file that changed since its movie was made gets a new
     /// one, in the same folder, since the old one points at bytes that
     /// have moved.
@@ -45,10 +64,15 @@ enum MatroskaMedia {
         guard let movie = movies.withLock({ $0[key(url)] }) else { return nil }
         guard let name = movieName(for: url) else { return movie }
         if movie.lastPathComponent == name, FileManager.default.fileExists(atPath: movie.path) { return movie }
+        // Replaced by one that is read as it is.
+        guard needsMovie(url) else {
+            movies.withLock { $0[key(url)] = nil }
+            return nil
+        }
         return (try? prepare(url, in: movie.deletingLastPathComponent())) ?? movie
     }
 
-    /// Makes the reference movie for the Matroska file at `url` in `folder`
+    /// Makes the reference movie for the file at `url` in `folder`
     /// unless it is there already, notes it as the file's, and returns it.
     /// `progress` is told how far the making has got, 0...1.
     @discardableResult
@@ -70,11 +94,15 @@ enum MatroskaMedia {
             // is never used.
             let partial = folder.appending(path: "\(UUID().uuidString).partial.mov")
             defer { try? FileManager.default.removeItem(at: partial) }
-            // Reading the file is most of the time for a file not yet in
-            // memory; writing the movie the rest.
-            let index = try MatroskaIndex.read(url) { progress($0 * readShare) }
-            try MatroskaReferenceMovie.write(index: index, source: url, to: partial) {
-                progress(readShare + $0 * (1 - readShare))
+            if isMatroska(url) {
+                // Reading the file is most of the time for a file not yet in
+                // memory; writing the movie the rest.
+                let index = try MatroskaIndex.read(url) { progress($0 * readShare) }
+                try MatroskaReferenceMovie.write(index: index, source: url, to: partial) {
+                    progress(readShare + $0 * (1 - readShare))
+                }
+            } else {
+                try OpenKeyframeMovie.write(for: url, to: partial)
             }
             do {
                 try FileManager.default.moveItem(at: partial, to: movie)
@@ -93,10 +121,11 @@ enum MatroskaMedia {
     /// Bumped when what a movie says about its file changes, so movies
     /// made before are made again (and the old ones removed with the
     /// package's unused movies). 2: an open GOP's keyframes are partial
-    /// sync samples (F162).
-    static let movieVersion = 2
+    /// sync samples (F162). 3: they are described in a sample group instead
+    /// (F214).
+    static let movieVersion = 3
 
-    /// The movie's file name: a hash of the Matroska file's path, size and
+    /// The movie's file name: a hash of the file's path, size and
     /// modification date, so a moved or changed file gets a new movie, and
     /// `movieVersion`.
     static func movieName(for url: URL) -> String? {
