@@ -130,8 +130,8 @@ Follow Google's change-description conventions for every commit.
   folders hold as it goes, and after a memory warning and closing.
   `BACKGROUND_YIELD=all` for `BackgroundYieldProbe` opens a long take
   in the editor and says how soon its viewer copy is made alone and
-  when played on and off, and how playback fares beside a Subject Mask
-  being made.
+  when played on and off, how playback fares beside a Subject Mask
+  being made, and how soon edits show beside a copy.
   `LIMITS_PROBE=1` for `LimitsProbe` tries deep stacks at large
   frames (with `LIMITS_CASE=8192x4320,1,longShadow+lightRays`, filtered
   to `LimitsProbe/oneCase`, one frame's peak memory),
