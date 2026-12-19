@@ -93,7 +93,8 @@ extension EditingProject {
     /// Puts a copy of a timeline right after it, named as the Finder names
     /// a copy, with new IDs for it, its layers and its clips (see
     /// `TimelineClip.duplicated()`). An adjustment clip that reached a layer
-    /// reaches that layer's copy. Timelines it embeds are shared, not
+    /// reaches that layer's copy, and an effect that listens to, or follows
+    /// the beats of, one of its layers or clips does the copy's. Timelines it embeds are shared, not
     /// copied, as clips of them anywhere else are. Returns the copy's ID.
     @discardableResult
     mutating func duplicateTimeline(_ timelineID: UUID) -> UUID? {
@@ -121,7 +122,27 @@ extension EditingProject {
             renewed.id = UUID()
             return renewed
         }
+        // Told before anything moves, by the original's own references.
+        let original = timelines[index]
+        let upToDate = original.layers.flatMap(\.clips).flatMap { clip in
+            clip.effects.filter { effect in
+                effect.keyframing?.readPrint.map { $0 == keyframingReadPrint(of: effect, in: clip, of: original) } ?? false
+            }.map(\.id)
+        }
+        let copied = copy.follow(copyOf: original, layers: layerIDs)
         timelines.insert(copy, at: index + 1)
+        // Where its keyframes matched what they were made from, they match
+        // the copies of it: no expression runs again for the copy's IDs.
+        let current = Set(upToDate.compactMap { copied[$0] })
+        for l in copy.layers.indices {
+            for c in copy.layers[l].clips.indices {
+                for e in copy.layers[l].clips[c].effects.indices where current.contains(copy.layers[l].clips[c].effects[e].id) {
+                    let clip = copy.layers[l].clips[c]
+                    let read = keyframingReadPrint(of: clip.effects[e], in: clip, of: copy)
+                    timelines[index + 1].layers[l].clips[c].effects[e].keyframing?.readPrint = read
+                }
+            }
+        }
         return copy.id
     }
 
@@ -132,5 +153,72 @@ extension EditingProject {
         var number = 2
         while taken.contains("\(first) \(number)") { number += 1 }
         return "\(first) \(number)"
+    }
+}
+
+private extension Timeline {
+    /// Has the effects of this copy of `original` that name its layers,
+    /// clips, effects or controls name the copies: the layer whose beats
+    /// they follow, what they listen to, and what an expression last read.
+    /// `layers` gives each layer's copy. What isn't in the copy (the
+    /// project's music, another timeline) stays as it was. Returns each
+    /// effect's copy.
+    mutating func follow(copyOf original: Timeline, layers layerIDs: [UUID: UUID]) -> [UUID: UUID] {
+        var clipIDs: [UUID: UUID] = [:], effectIDs: [UUID: UUID] = [:], controlIDs: [UUID: UUID] = [:]
+        for copied in layers {
+            guard let source = original.layers.first(where: { layerIDs[$0.id] == copied.id }) else { continue }
+            for (old, new) in zip(source.clips, copied.clips) {
+                clipIDs[old.id] = new.id
+                for (before, after) in zip(old.effects + old.audioEffects, new.effects + new.audioEffects) {
+                    effectIDs[before.id] = after.id
+                    for (b, a) in zip(before.controls, after.controls) { controlIDs[b.id] = a.id }
+                }
+            }
+        }
+
+        func heard(_ source: AudioKeysSource) -> AudioKeysSource {
+            switch source {
+            case .mix: .mix
+            case .layer(let id): .layer(layerIDs[id] ?? id)
+            case .clip(let id): .clip(clipIDs[id] ?? id)
+            }
+        }
+        // Nil for something the copy doesn't have, read where it was.
+        func kind(_ kind: KeyframingRead.Kind) -> KeyframingRead.Kind? {
+            switch kind {
+            case .control(let clip, let effect, let control):
+                guard let clip = clipIDs[clip] else { return nil }
+                return .control(clip: clip, effect: effectIDs[effect] ?? effect, control: controlIDs[control] ?? control)
+            case .volume(let clip): return clipIDs[clip].map { .volume(clip: $0) }
+            case .clip(let clip): return clipIDs[clip].map { .clip($0) }
+            case .layer(let layer): return layerIDs[layer].map { .layer($0) }
+            case .beats(let layer): return layerIDs[layer].map { .beats(layer: $0) }
+            case .heard(let source):
+                let mapped = heard(source)
+                return source == .mix || mapped != source ? .heard(mapped) : nil
+            case .settings, .layerNames: return kind
+            }
+        }
+        func read(_ read: KeyframingRead) -> KeyframingRead {
+            guard read.timeline == original.id, let kind = kind(read.kind) else { return read }
+            return KeyframingRead(timeline: id, kind: kind)
+        }
+
+        for l in layers.indices {
+            for c in layers[l].clips.indices {
+                for e in layers[l].clips[c].effects.indices {
+                    var effect = layers[l].clips[c].effects[e]
+                    if let source = effect.listensTo { effect.listensTo = heard(source) }
+                    if var setup = effect.keyframing {
+                        setup.audioSource = setup.audioSource.map(heard)
+                        setup.beatLayer = setup.beatLayer.map { layerIDs[$0] ?? $0 }
+                        setup.reads = setup.reads.map(read)
+                        effect.keyframing = setup
+                    }
+                    layers[l].clips[c].effects[e] = effect
+                }
+            }
+        }
+        return effectIDs
     }
 }

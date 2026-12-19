@@ -100,7 +100,8 @@ before it moved) opens on Clips.
   **Embed in Active Timeline** (disabled where it can't be: it is empty,
   or would contain the active one) and **Duplicate Timeline**, which
   puts a copy below it ("Main copy", "Main copy 2") with new IDs
-  for its layers and clips, sharing the timelines it embeds, and
+  for its layers and clips, sharing the timelines it embeds (effects that
+  follow the beats or sound of its layers follow the copy's), and
   **Delete Timeline** (see "Removing").
 
   **Layout**, in the view options under Sort by while this tab is open
