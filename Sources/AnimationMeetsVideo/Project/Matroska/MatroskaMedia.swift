@@ -59,17 +59,29 @@ enum MatroskaMedia {
     /// The reference movie made for the file at `url`, or nil when
     /// none was. A file that changed since its movie was made gets a new
     /// one, in the same folder, since the old one points at bytes that
-    /// have moved.
+    /// have moved. When that can't be made, or the file is gone, there is
+    /// none: a movie of other bytes plays wrong pictures or none, and opens
+    /// as if the file were there (F34, F75). It is tried again when next
+    /// asked for.
     static func referenceMovie(for url: URL) -> URL? {
         guard let movie = movies.withLock({ $0[key(url)] }) else { return nil }
-        guard let name = movieName(for: url) else { return movie }
+        guard let name = movieName(for: url) else { return nil }
         if movie.lastPathComponent == name, FileManager.default.fileExists(atPath: movie.path) { return movie }
         // Replaced by one that is read as it is.
         guard needsMovie(url) else {
             movies.withLock { $0[key(url)] = nil }
             return nil
         }
-        return (try? prepare(url, in: movie.deletingLastPathComponent())) ?? movie
+        return try? prepare(url, in: movie.deletingLastPathComponent())
+    }
+
+    /// Makes the movie of a file that came back after the project was
+    /// opened without it, when it needs one: opening makes none for a file
+    /// that isn't there (F76). Returns whether the file can be read through
+    /// it; a Matroska file can't without one.
+    static func prepareReturned(_ url: URL, packageURL: URL?) -> Bool {
+        guard needsMovie(url), referenceMovie(for: url) == nil else { return true }
+        return (try? prepare(url, in: folder(in: packageURL))) != nil || !isMatroska(url)
     }
 
     /// Makes the reference movie for the file at `url` in `folder`

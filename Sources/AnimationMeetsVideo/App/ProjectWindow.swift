@@ -61,6 +61,7 @@ struct ProjectWindow: View {
                     onOpenRecent: { ProjectWindows.shared.openRecent($0, from: session, openWindow: openWindow) },
                     onClose: closeOffered
                 )
+                .background(WindowReader { $0?.letsAppQuit() })
             }
             // While a script runs on this project (`ScriptRunner`), on a
             // view of its own so it never contends with the start sheet.

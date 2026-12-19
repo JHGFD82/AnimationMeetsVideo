@@ -118,7 +118,7 @@ struct EditingProject: Identifiable, Equatable {
     @discardableResult
     mutating func placeAsset(_ assetID: UUID, intoTimeline timelineID: UUID) -> (layerID: UUID, clipID: UUID)? {
         guard let clip = mediaClip(id: assetID) else { return nil }
-        return placeOnNewLayer(.media(clip.id), lasting: clip.duration, kind: defaultLayerKind(forAsset: assetID), in: timelineID)
+        return placeOnNewLayer(.media(clip.id), lasting: clip.sourceEnd, kind: defaultLayerKind(forAsset: assetID), in: timelineID)
     }
 
     /// Adds a file to the media pool and places it on a timeline in one

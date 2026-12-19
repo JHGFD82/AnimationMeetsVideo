@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -25,5 +27,52 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ProjectStore.lockFileName).path))
         let values = try folder.resourceValues(forKeys: [.isPackageKey])
         #expect(values.isPackage != true)
+    }
+
+    /// Closed before it has loaded, a window lets go of its project: it
+    /// kept the lock for as long as the app ran, so the project was "already
+    /// open" with no window to show for it (code-review-notes.md, F217).
+    @Test func closingWhileAProjectLoadsLetsItGo() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-closing-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = folder.appending(path: "Cut.amv", directoryHint: .isDirectory)
+        var project = EditingProject.empty
+        project.addMedia(try await MediaImporter.importClip(at: TestFixtures.openGOP("h264", in: "mkv"), packageURL: nil))
+        try await ProjectStore.save(project, to: package)
+
+        let session = ProjectSession()
+        session.presentAlert = { title, message in Issue.record("\(title): \(message)") }
+        let opening = Task { await session.open(package) }
+        let lock = package.appending(path: ProjectStore.lockFileName).path
+        while !FileManager.default.fileExists(atPath: lock) { await Task.yield() }
+        #expect(session.isEmpty)
+        session.close()
+        // As closing a window does to what it was doing.
+        opening.cancel()
+        #expect(await opening.value == false)
+        #expect(session.isEmpty)
+
+        let again = ProjectSession()
+        again.presentAlert = { title, message in Issue.record("\(title): \(message)") }
+        #expect(await again.open(package))
+        again.close()
+    }
+
+    /// The start sheet stays up until a project is chosen, and a sheet
+    /// keeps the app from quitting unless told not to (F219).
+    @Test func theAppCanQuitFromTheStartSheet() async throws {
+        let host = NSHostingView(rootView: ProjectWindow(url: .constant(nil)))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        let handled = ProjectWindows.shared.launchHandled
+        ProjectWindows.shared.launchHandled = true
+        defer { ProjectWindows.shared.launchHandled = handled }
+        window.orderFront(nil)
+        defer { window.close() }
+        try await waitUntil("the start sheet") { window.attachedSheet != nil }
+        let sheet = try #require(window.attachedSheet)
+        try await waitUntil("the sheet to allow quitting") { !sheet.preventsApplicationTerminationWhenModal }
     }
 }

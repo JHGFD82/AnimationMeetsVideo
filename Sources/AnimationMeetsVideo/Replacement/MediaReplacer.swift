@@ -48,6 +48,17 @@ struct ReplacementAnalysis: Sendable {
         hasReference && verdict == .aligned && report.isClean && missingRanges.isEmpty
     }
 
+    /// Checks the new file against `ranges`, as the project uses the
+    /// original now. A still has no time to run out of.
+    mutating func use(_ ranges: [CMTimeRange]) {
+        guard replacement.kind != .image else { return }
+        usedRanges = ranges
+        missingRanges = missingRanges(forOffset: proposedOffset)
+        guard hasReference else { return }
+        report.blockers.removeAll { if case .missingRanges = $0 { true } else { false } }
+        if !missingRanges.isEmpty { report.blockers.append(.missingRanges(missingRanges)) }
+    }
+
     func missingRanges(forOffset offset: CMTime) -> [CMTimeRange] {
         MediaComparison.missingRanges(used: usedRanges, offset: offset, newDuration: replacement.duration)
     }

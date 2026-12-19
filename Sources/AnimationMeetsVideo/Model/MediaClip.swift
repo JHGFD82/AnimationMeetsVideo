@@ -92,6 +92,12 @@ struct MediaClip: Identifiable, Equatable {
         CMTimeAdd(time, alignmentOffset)
     }
 
+    /// Where the current file ends, in original time. `duration` is the
+    /// file's own length, which is later or earlier by the offset (F215).
+    var sourceEnd: CMTime {
+        CMTimeMaximum(.zero, CMTimeSubtract(duration, alignmentOffset))
+    }
+
     var formatSummary: String {
         "\(kind.rawValue) · \(codecName) · \(colorSpace.rawValue)"
     }

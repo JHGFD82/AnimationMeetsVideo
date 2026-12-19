@@ -62,7 +62,7 @@ extension EditingProject {
                 for clip in layer.clips {
                     for effect in clip.effects {
                         guard let input = effect.input, input.source == .asset(assetID) else { continue }
-                        let end = input.loops ? media.duration : CMTimeMinimum(media.duration, CMTimeAdd(input.offset, clip.placedDuration))
+                        let end = input.loops ? media.sourceEnd : CMTimeMinimum(media.sourceEnd, CMTimeAdd(input.offset, clip.placedDuration))
                         let range = CMTimeRange(start: input.offset, end: end)
                         if range.isValid, range.duration > .zero { ranges.append(range) }
                     }

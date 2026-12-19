@@ -348,6 +348,7 @@ final class ProjectSession {
         // Its package effects are known once launch has installed them.
         await EffectPackageStatus.shared.packagesInstalled()
         guard isEmpty else { return isOpen(url) }
+        guard !isClosed else { return false }
         do {
             try ProjectStore.validatePackage(at: url)
             // Locked first, so no other window opens it meanwhile, but
@@ -364,6 +365,14 @@ final class ProjectSession {
                 lock.release()
                 if !hadLockFile { try? FileManager.default.removeItem(at: lockFile) }
                 throw error
+            }
+            // The window closed while the project loaded, which can take
+            // many seconds: `close` had no lock to let go of yet, and kept
+            // now it would keep the project from opening until the app
+            // quit (code-review-notes.md, F217).
+            guard !isClosed else {
+                lock.release()
+                return false
             }
             ProjectStore.markAsPackage(url)
             // Said, not only logged: without the lock, another Mac can open
@@ -395,6 +404,11 @@ final class ProjectSession {
                 } else {
                     await ProjectStore.markBackupsSeenQueued(in: url)
                 }
+            }
+            // Closed while the autosave loaded: as above.
+            guard !isClosed else {
+                lock.release()
+                return false
             }
             let result = restored ?? saved
             // Before the project, which opens the editor on the timeline
@@ -428,6 +442,8 @@ final class ProjectSession {
             reportMusic(in: result)
             return true
         } catch {
+            // Nobody is waiting for a window that has closed.
+            guard !isClosed else { return false }
             presentAlert("Couldn\u{2019}t Open \u{201C}\(url.deletingPathExtension().lastPathComponent)\u{201D}", ErrorAdvice.sentence(for: error))
             return false
         }
@@ -593,6 +609,11 @@ final class ProjectSession {
             lastAutosaved = nil
             automaticSaveFailed = false
             autosaveStatus.succeeded()
+            // Saved as its window closed: nothing would let the lock go.
+            guard !isClosed else {
+                lock.release()
+                return true
+            }
             projectLock = lock
             fileMonitor.track(package: url)
             unreadableOnce = nil

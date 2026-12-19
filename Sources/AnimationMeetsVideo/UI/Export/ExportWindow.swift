@@ -537,7 +537,8 @@ final class ExportWindow {
             } catch is CancellationError {
                 outcome = .stopped(url: job.destination)
             } catch {
-                outcome = .failed(ErrorAdvice.sentence(for: error))
+                let cause = ExportPreflight.cause(of: error, in: job.projectToExport, timelineID: job.timelineID)
+                outcome = .failed(ErrorAdvice.sentence(for: cause))
             }
             ended(job, outcome)
         }

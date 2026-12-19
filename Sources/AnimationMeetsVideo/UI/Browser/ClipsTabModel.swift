@@ -252,7 +252,7 @@ enum ClipsTabModel {
             guard clip.kind == .video, !clip.skipsSceneDetection, let track = tracks[clip.id],
                   let found = coverage(clip, track)
             else {
-                snapshot.entries.append(BrowserEntry(id: .asset(clip.id), clip: clip, start: .zero, duration: clip.duration))
+                snapshot.entries.append(BrowserEntry(id: .asset(clip.id), clip: clip, start: .zero, duration: clip.sourceEnd))
                 continue
             }
             snapshot.coverage[clip.id] = found

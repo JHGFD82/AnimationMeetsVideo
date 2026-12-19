@@ -1,25 +1,36 @@
 import Foundation
 
 extension EditingProject {
-    /// The names of the media a timeline, and the timelines nested in it,
-    /// plays whose files aren't there, in the order first met: what its
-    /// export would stop at (`CompositionError.missingMedia`). Clips that
-    /// are off are skipped, as they draw nothing.
+    /// The names of the media a timeline plays whose files aren't there, in
+    /// the order first met, those of its effects' inputs and of the
+    /// timelines nested in it included: what its export would stop at
+    /// (`CompositionError.missingMedia`). Clips that are off are skipped,
+    /// as they draw nothing.
     func missingMedia(in timelineID: UUID) -> [String] {
         var missing: [String] = []
         var seen = Set<UUID>()
         var visited = Set<UUID>()
+        func look(for mediaID: UUID) {
+            guard seen.insert(mediaID).inserted, let media = mediaClip(id: mediaID), let url = media.url,
+                  !FileManager.default.fileExists(atPath: url.path) else { return }
+            missing.append(media.name)
+        }
         func visit(_ id: UUID) {
             guard visited.insert(id).inserted, let timeline = timeline(id: id) else { return }
             for layer in timeline.layers {
                 for clip in layer.clips where layer.plays(clip) {
+                    for effect in clip.effects where effect.enabled && effect.kind.takesInput {
+                        switch effect.input?.source {
+                        case .asset(let mediaID): look(for: mediaID)
+                        case .timeline(let nested): visit(nested)
+                        case nil: continue
+                        }
+                    }
                     switch clip.source {
                     case .timeline(let nested):
                         visit(nested)
                     case .media(let mediaID):
-                        guard seen.insert(mediaID).inserted, let media = mediaClip(id: mediaID), let url = media.url,
-                              !FileManager.default.fileExists(atPath: url.path) else { continue }
-                        missing.append(media.name)
+                        look(for: mediaID)
                     default:
                         continue
                     }
@@ -42,6 +53,13 @@ enum ExportPreflight {
     static func check(_ project: EditingProject, timelineID: UUID) throws {
         if let font = project.missingFonts(in: timelineID).first { throw CompositionError.missingFont(font) }
         if let media = project.missingMedia(in: timelineID).first { throw CompositionError.missingMedia(media) }
+    }
+
+    /// What to say ended the export of `timelineID` with `error`: a file
+    /// that has gone since it started, by name, rather than how its reads
+    /// failed (F75).
+    static func cause(of error: any Error, in project: EditingProject, timelineID: UUID) -> any Error {
+        project.missingMedia(in: timelineID).first.map(CompositionError.missingMedia) ?? error
     }
 
     /// Throws when a movie of `timelineID` has frames too large to draw

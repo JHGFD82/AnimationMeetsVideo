@@ -61,7 +61,7 @@ struct InspectorPanel: View {
     private var maxDurationSeconds: Double? {
         switch info {
         case .media(let clip) where clip.kind == .image: EditingProject.unboundedLength.seconds
-        case .media(let clip): clip.duration.seconds
+        case .media(let clip): clip.sourceEnd.seconds
         case .timeline(let timeline): timeline.duration.seconds
         case .adjustment, .graphic: EditingProject.unboundedLength.seconds
         case nil: nil

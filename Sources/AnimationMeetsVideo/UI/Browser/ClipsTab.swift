@@ -662,7 +662,7 @@ struct ClipsTab: View {
         .contextMenu {
             DeferredMenu {
                 Button("Add Whole Clip to Timeline") {
-                    addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
+                    addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.sourceEnd)])
                 }
                 Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
                 findAllButton([findQuery(for: clip)])
@@ -677,7 +677,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Select Whole File") { pickWhole(clip.id, flags: []) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
-            addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)])
+            addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.sourceEnd)])
         }
         .accessibilityAction(named: "Rename") { renamingAsset = clip.id }
         .accessibilityAction(named: "Edit Info") { editInfo(of: clip.id) }
@@ -955,7 +955,7 @@ struct ClipsTab: View {
         if clip.kind == .video {
             Divider()
             Button("Split Scenes…") {
-                splitter?.show(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.duration))
+                splitter?.show(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.sourceEnd))
             }
             if clip.skipsSceneDetection {
                 Button("Detect Scenes") { project.setDetectsScenes(true, ofAsset: clip.id) }
@@ -1175,7 +1175,7 @@ struct ClipsTab: View {
     }
 
     private func wholePiece(of clip: MediaClip) -> MediaPiece {
-        MediaPiece(assetID: clip.id, start: .zero, end: clip.duration)
+        MediaPiece(assetID: clip.id, start: .zero, end: clip.sourceEnd)
     }
 
     // MARK: - Editing

@@ -144,8 +144,26 @@ final class MediaReplacementController {
     }
 
     /// Reads the files and applies the result to `project` as it is then.
-    func checkForChanges(in project: () -> EditingProject) async {
-        let readings = await Self.readFiles(of: project())
+    ///
+    /// Flagging a file missing, or no longer so, rebuilds the viewer, so
+    /// what that reads is settled first: nothing kept of a file that has
+    /// gone (F75), and for one that is back, the movie it is read through
+    /// (F76). Until that can be made, as while the file is still being
+    /// copied, the file stays missing.
+    func checkForChanges(in project: () -> EditingProject, packageURL: URL? = nil) async {
+        let current = project()
+        var readings = await Self.readFiles(of: current)
+        for clip in current.clips {
+            guard let url = clip.url, let reading = readings[clip.id] else { continue }
+            if reading.stamp == nil {
+                if !missingMedia.contains(clip.id) { await CompositionExporter.forgetCachedMedia(at: url) }
+            } else if missingMedia.contains(clip.id), clip.kind != .image {
+                let isReadable = await Task.detached(priority: .utility) {
+                    MatroskaMedia.prepareReturned(url, packageURL: packageURL)
+                }.value
+                if !isReadable { readings[clip.id]?.stamp = nil }
+            }
+        }
         apply(readings, to: project())
     }
 
@@ -422,17 +440,21 @@ final class MediaReplacementController {
             ?? packageURL.flatMap { ProjectStore.readReference(for: asset.id, in: $0) }
         // The original's own scores, however many files the asset has had since.
         let scores = context.analysis.resolveOriginalScores(for: asset)
-        let used = context.project.wrappedValue.usedRanges(ofMedia: asset.id)
+        let usedAtStart = context.project.wrappedValue.neededRanges(ofMedia: asset.id)
 
         task = Task {
             do {
-                let analysis = try await MediaReplacer.analyze(
+                var analysis = try await MediaReplacer.analyze(
                     candidate: request.url, replacing: asset, reference: reference,
-                    originalScores: scores, usedRanges: used, packageURL: packageURL
+                    originalScores: scores, usedRanges: usedAtStart, packageURL: packageURL
                 ) { fraction in
                     Task { @MainActor in session.progress = fraction }
                 }
                 guard !Task.isCancelled, self.session?.id == session.id else { return }
+                // The analysis can take minutes, and another window's edits
+                // go on meanwhile (F78).
+                let used = context.project.wrappedValue.neededRanges(ofMedia: asset.id)
+                analysis.use(used)
 
                 if analysis.needsNoQuestions {
                     await apply(analysis, assetID: asset.id, offset: analysis.proposedOffset, context: context)

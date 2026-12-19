@@ -49,7 +49,9 @@ for its leading frames. Partial sync samples, used until F214, still lost
 frames, and taking them off the list of keyframes made a seek decode from
 the last closed one, which can be the film's first frame. The
 movie's name carries `MatroskaMedia.movieVersion`, bumped when what a
-movie says changes, so movies made before are made again.
+movie says changes, so movies made before are made again. A file that
+changed and whose new movie can't be made is opened through none: the old
+one points at bytes that have moved (F34).
 
 An MP4 or QuickTime file can have the same fault: ffmpeg lists an open
 GOP's keyframes as full sync samples there too (F210). AVFoundation reads
