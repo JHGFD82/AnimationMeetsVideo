@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "id": "restoreLines",
+  "version": 1,
+  "name": "Restore Lines",
+  "category": "keying",
+  "symbol": "scribble.variable",
+  "kernel": {"file": "kernel.metal", "function": "amvRestoreLines", "type": "general"},
+  "controls": [
+    {"id": "lineThicken", "name": "Thicken", "type": "number", "default": 1.5, "range": [0, 20], "unit": "px", "step": 0.1},
+    {"id": "lineSmoothing", "name": "Smoothing", "type": "number", "default": 25, "range": [0, 100], "unit": "%"},
+    {"id": "lineSensitivity", "name": "Sensitivity", "type": "number", "default": 50, "range": [0, 100], "unit": "%"},
+    {"id": "widestLine", "name": "Widest Line", "type": "number", "default": 6, "range": [2, 40], "unit": "px", "step": 0.1},
+    {"id": "lineColor", "name": "Line Color", "type": "color", "default": [0.07, 0.07, 0.08]},
+    {"id": "affectedOnly", "name": "Affected Only", "type": "choice", "default": "on", "options": [{"id": "off", "name": "Off"}, {"id": "on", "name": "On"}]},
+    {"id": "cleanEdges", "name": "Clean Edges", "type": "choice", "default": "on", "options": [{"id": "off", "name": "Off"}, {"id": "on", "name": "On"}]},
+    {"id": "lineView", "name": "View", "type": "choice", "default": "result", "options": [{"id": "result", "name": "Result"}, {"id": "lines", "name": "Lines Only"}]}
+  ],
+  "amount": true,
+  "repeat": {"count": "3"},
+  "pictures": [{"id": "reached", "from": "moment", "delay": "0"}, {"id": "earlier", "from": "against"}],
+  "arguments": ["hasAgainst", "pass", "scale", "lineThicken / 2", "lineSmoothing / 100", "lineSensitivity / 100", "widestLine", "lineColor", "index(affectedOnly)", "index(cleanEdges)", "index(lineView)"],
+  "reach": "max(widestLine, 10 + lineThicken / 2) * max(scale, 0.5) + 4",
+  "input": "clamped",
+  "dependsOnPixelSize": true
+}

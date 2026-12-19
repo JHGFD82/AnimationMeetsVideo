@@ -1732,6 +1732,28 @@ struct UISnapshots {
         )
     }
 
+    /// The effects panel for a clip with a key nothing restores the lines
+    /// of, so with its Restore Lines button, and below it a Luma Key whose
+    /// lines a Restore Lines does, so without.
+    @Test func restoreLinesEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let added = project.importClip(media, intoTimeline: timelineID)
+        let placed = try #require(added)
+        let key = Effect(kind: try #require(EffectKind(rawValue: "chromaKey"))), luma = Effect(kind: try #require(EffectKind(rawValue: "lumaKey")))
+        project.editClip(placed.clipID, in: timelineID) { $0.effects = [key, luma] }
+        project.restoreLines(cutBy: luma.id, onClip: placed.clipID, in: timelineID)
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "restore-lines-effects-panel", size: CGSize(width: 520, height: 900)
+        )
+    }
+
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a
     /// compressor, then volume and pan.
     @Test func soundEffectsPanel() throws {

@@ -100,7 +100,7 @@ private struct Picture {
         let keying = EffectKind.all.filter { $0.category == .keying }.map(\.rawValue)
         #expect(keying == [
             "chromaKey", "lumaKey", "differenceKey", "spillSuppressor", "matteChoker",
-            "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools",
+            "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools", "restoreLines",
         ])
         // Path Mask and Subject Mask are Swift's: a path is a drawing, and a
         // subject's matte is made from the footage, not numbers a kernel takes.

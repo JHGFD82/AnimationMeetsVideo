@@ -528,6 +528,19 @@ struct EffectsPanel: View {
         if let id = added[clip.id] { state.select(effect: id) }
     }
 
+    /// Adds a Restore Lines for what a key, matte or mask cuts, and for its
+    /// match on each clip picked with this one.
+    func restoreLines(cutBy effect: Effect, in clip: TimelineClip) {
+        var edited = project
+        for other in otherPickedClips {
+            guard let match = edited.clipAndLayer(other, in: timelineID)?.clip.effect(matching: effect.id, of: clip) else { continue }
+            edited.restoreLines(cutBy: match.id, onClip: other, in: timelineID)
+        }
+        let id = edited.restoreLines(cutBy: effect.id, onClip: clip.id, in: timelineID)
+        project = edited
+        if let id { state.select(effect: id) }
+    }
+
     /// Duplicates the effect, and its match on each clip picked with this
     /// one.
     func duplicate(_ effect: Effect, in clip: TimelineClip) {

@@ -90,6 +90,7 @@ extension EffectKind {
     static let channelMixer = EffectKind(package: "channelMixer")
     static let falseColor = EffectKind(package: "falseColor")
     static let neonEdges = EffectKind(package: "neonEdges")
+    static let restoreLines = EffectKind(package: "restoreLines")
 
     /// The shape of a stroke, after its color: a shape's and the Stroke
     /// effect's alike, so the two offer the same.
@@ -378,7 +379,7 @@ enum BuiltInEffects {
         "gaussianBlur", "directionalBlur", "zoomBlur", "spinBlur", "lensBlur", "tiltShift", "surfaceBlur", "sharpen", "unsharpMask",
         // Keying & Masks
         "chromaKey", "lumaKey", "differenceKey", "spillSuppressor", "matteChoker",
-        "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools",
+        "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools", "restoreLines",
         // Light
         "glow", "bloom", "halation", "lightRays", "lensFlare", "lightLeak", "spotlight", "vignette",
         // Shadows
