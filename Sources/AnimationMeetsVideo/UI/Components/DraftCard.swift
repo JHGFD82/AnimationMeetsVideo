@@ -169,8 +169,8 @@ final class DraftCard {
                 let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
                 switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
                 case ("w", .command): self.onClose()
-                case ("z", .command): self.performUndo(self.undo.undo)
-                case ("z", [.command, .shift]): self.performUndo(self.undo.redo)
+                case ("z", .command): self.performUndo()
+                case ("z", [.command, .shift]): self.performUndo(redoing: true)
                 default: return false
                 }
                 return true
@@ -189,14 +189,20 @@ final class DraftCard {
         focus()
     }
 
-    /// Undoes or redoes through `action`. A field of the card being typed
+    /// Undoes or redoes the draft. A field of the card being typed
     /// in is left first, which enters what was typed, as a click elsewhere
     /// does, and makes that the step undone. SwiftUI tells the field it was
     /// left in a turn of its own.
-    private func performUndo(_ action: @escaping () -> Void) {
-        guard let window, window.firstResponder is NSText else { return action() }
+    private func performUndo(redoing: Bool = false) {
+        guard let window, window.firstResponder is NSText else { return undoNow(redoing: redoing) }
         window.makeFirstResponder(window.contentView)
-        DispatchQueue.main.async { DispatchQueue.main.async(execute: action) }
+        DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async { [weak self] in self?.undoNow(redoing: redoing) }
+        }
+    }
+
+    private func undoNow(redoing: Bool) {
+        if redoing { undo.redo() } else { undo.undo() }
     }
 
     /// The card is gone from its window: gives the window its input back.
