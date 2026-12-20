@@ -722,6 +722,7 @@ extension PlaybackModel: ViewerPlayer {
         liveValues.clips = clips
     }
 
+    @discardableResult
     func swap(to composed: ComposedTimeline, key: StructureKey, frameRate: Double, at time: CMTime) async -> Bool {
         let item = AVPlayerItem(asset: composed.composition)
         prepare(item, with: composed, key: key, frameRate: frameRate)

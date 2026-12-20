@@ -5,7 +5,7 @@ import AppKit
 /// a test, since its session takes over the mouse.
 nonisolated final class FakeDraggingInfo: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
-    nonisolated(unsafe) let draggingDestinationWindow: NSWindow?
+    let draggingDestinationWindow: NSWindow?
     let draggingLocation: NSPoint
 
     /// A drag carrying `string` as `type`, at `location` in `window`.

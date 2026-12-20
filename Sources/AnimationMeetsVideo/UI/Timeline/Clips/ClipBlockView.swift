@@ -617,7 +617,7 @@ struct ClipBlockView: View {
 
     /// The narrowest a clip is to a press: a shorter one takes presses a
     /// little either side of it.
-    static let minimumHitWidth: CGFloat = 6
+    nonisolated static let minimumHitWidth: CGFloat = 6
 
     /// How wide each trim handle is on a clip `width` points wide: the
     /// full width while that leaves room between them to grab the clip

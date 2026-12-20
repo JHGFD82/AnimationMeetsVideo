@@ -51,7 +51,7 @@ struct MusicUsePicker: View {
         let uses = project.musicUses(of: view.timelineID)
         if uses.count > 1, let shown = uses.first(where: { $0.path == view.path }) ?? uses.first {
             Menu {
-                Picker("Music From", selection: Binding(get: { shown.path }, set: onPick)) {
+                Picker("Music From", selection: Binding(get: { shown.path }, set: { onPick($0) })) {
                     ForEach(uses, id: \.path) { use in Text(name(of: use)).tag(use.path) }
                 }
                 .pickerStyle(.inline)

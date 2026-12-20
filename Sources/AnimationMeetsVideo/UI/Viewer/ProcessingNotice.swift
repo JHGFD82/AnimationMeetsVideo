@@ -18,7 +18,7 @@ struct ProcessingNotice: View {
 
     /// The span the notice covers the viewer for: the last at the time the
     /// viewer shows, `skim` while skimming, else `playhead`.
-    static func span(in processing: [ProcessingSpan], playhead: CMTime, skim: CMTime?) -> ProcessingSpan? {
+    nonisolated static func span(in processing: [ProcessingSpan], playhead: CMTime, skim: CMTime?) -> ProcessingSpan? {
         FootageProcessing.spans(processing, at: skim ?? playhead).last
     }
 
