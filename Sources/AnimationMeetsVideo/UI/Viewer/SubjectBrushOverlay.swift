@@ -34,7 +34,7 @@ struct SubjectBrushOverlay: View {
     /// ends: while the brush is picked and the viewer is the active panel.
     /// A viewer in a window with no panels (the external display's) has
     /// them while the brush is picked.
-    static func takesSizeKeys(tool: ViewerTool, activePanel: EditorPanel?) -> Bool {
+    nonisolated static func takesSizeKeys(tool: ViewerTool, activePanel: EditorPanel?) -> Bool {
         tool == .brush && (activePanel ?? .viewer) == .viewer
     }
 

@@ -120,7 +120,7 @@ struct ExportFaultProbe {
         print("ExportFaultProbe disk taken away: at \(at) after \(underWay), detached at \(progress.value), \(ContinuousClock.now - began) in")
         let started = ContinuousClock.now
         do {
-            try await export.value
+            _ = try await export.value
             Issue.record("The export finished on a disk taken away, \(ContinuousClock.now - started) after; the file is there: \(FileManager.default.fileExists(atPath: url.path))")
         } catch {
             report("disk taken away", error)
