@@ -326,7 +326,8 @@ control with the keyboard keeps Space to press it.
   Find in Other Episodes and Remove Mark as actions; a scene under one
   has Not Part of Opening or Ending. The sheet of those found is a list
   with a checkbox for each, read with its episode, times and what
-  differs, its frames being decoration. An episode's heading says
+  differs, its frames being decoration; Space ticks the rows selected,
+  and Tick All and Untick All are buttons. An episode's heading says
   which are listed apart.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes a layer at the playhead, and actions add

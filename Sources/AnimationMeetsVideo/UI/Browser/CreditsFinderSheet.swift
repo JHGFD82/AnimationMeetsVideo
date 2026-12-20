@@ -23,6 +23,12 @@ struct CreditsFinderSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var findings: CreditsSearch.Findings?
     @State private var ticked: Set<UUID>
+    /// The rows found that are selected, to tick together.
+    @State private var selected = SelectionSet<UUID>()
+    /// The row the arrow keys go on from.
+    @State private var cursor: UUID?
+    @FocusState private var isListFocused: Bool
+    /// Which of `rest` list their files, by title.
     @State private var opened: Set<String>
 
     private static let pictureHeight: CGFloat = 40
@@ -125,24 +131,96 @@ struct CreditsFinderSheet: View {
         }
     }
 
+    /// Rows select as in the Clips tab (clicks with Shift and Command, the
+    /// arrow keys), and a checkbox clicked on one selected, or Space, ticks
+    /// all that are selected.
     private var matches: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Design.Space.step) {
-                ForEach(found, id: \.clip.id) { clip, match in
-                    let caution = Self.caution(match.agreement)
-                    Toggle(isOn: Binding(
-                        get: { ticked.contains(clip.id) },
-                        set: { if $0 { ticked.insert(clip.id) } else { ticked.remove(clip.id) } }
-                    )) {
-                        row(clip, range: match.range, caution: caution)
+        let order = found.map(\.clip.id)
+        return VStack(alignment: .leading, spacing: Design.Space.step) {
+            ScrollViewReader { scroller in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(found, id: \.clip.id) { clip, match in
+                            foundRow(clip, match: match, order: order)
+                        }
                     }
-                    .toggleStyle(.checkbox)
+                }
+                .frame(maxHeight: 320)
+                .fixedSize(horizontal: false, vertical: true)
+                .focusable()
+                .focused($isListFocused)
+                .focusEffectDisabled()
+                .onKeyPress(keys: [.upArrow, .downArrow, .space]) { press in
+                    if press.key == .space {
+                        guard let first = selected.items.first else { return .ignored }
+                        // All on unless they are: the same for each, however mixed.
+                        tick(first, !selected.items.isSubset(of: ticked))
+                        return .handled
+                    }
+                    guard !order.isEmpty else { return .ignored }
+                    let by = press.key == .upArrow ? -1 : 1
+                    let from = cursor.flatMap(order.firstIndex(of:)) ?? (by > 0 ? -1 : order.count)
+                    let next = order[(from + by).clamped(between: 0, and: order.count - 1)]
+                    selected.click(next, press.modifiers.contains(.shift) ? .extend : .only, in: order)
+                    cursor = next
+                    scroller.scrollTo(next)
+                    return .handled
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // The rows' highlight reaches past what is above; they line up.
+            .padding(.horizontal, -Design.Space.tight)
+            HStack(spacing: Design.Space.step) {
+                Button("Tick All") { ticked = Set(order) }
+                Button("Untick All") { ticked = [] }
+                Text("Shift- or Command-click rows to tick several together.")
+                    .font(Design.Typeface.micro)
+                    .foregroundStyle(Design.textTertiary)
+            }
+            .controlSize(.small)
         }
-        .frame(maxHeight: 320)
-        .fixedSize(horizontal: false, vertical: found.count <= 6)
+    }
+
+    private func foundRow(_ clip: MediaClip, match: CreditsMatch, order: [UUID]) -> some View {
+        let id = clip.id, isSelected = selected.contains(id)
+        let ids = isSelected ? selected.items : [id]
+        return HStack(spacing: 0) {
+            Toggle(Self.name(clip), isOn: Binding(get: { ticked.contains(id) }, set: { tick(id, $0) }))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .frame(width: Self.checkboxWidth, alignment: .leading)
+            row(clip, range: match.range, caution: Self.caution(match.agreement))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selected.click(id, .current, in: order)
+                    cursor = id
+                    isListFocused = true
+                }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityAction(named: isSelected ? "Deselect" : "Select") { selected.click(id, .toggle, in: order) }
+        }
+        .padding(.horizontal, Design.Space.tight)
+        .padding(.vertical, 3)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
+                    .fill(Design.accent.opacity(0.25))
+            }
+        }
+        .contextMenu {
+            Button(ids.count == 1 ? "Tick" : "Tick \(ids.count) Files") { ticked.formUnion(ids) }
+            Button(ids.count == 1 ? "Untick" : "Untick \(ids.count) Files") { ticked.subtract(ids) }
+        }
+    }
+
+    private func tick(_ id: UUID, _ on: Bool) {
+        ticked = Self.ticking(id, on, selected: selected.items, ticked: ticked)
+    }
+
+    /// What is ticked once the checkbox of `id` is set: it alone, or all
+    /// that are selected when it is among them.
+    nonisolated static func ticking(_ id: UUID, _ on: Bool, selected: Set<UUID>, ticked: Set<UUID>) -> Set<UUID> {
+        let ids = selected.contains(id) ? selected : [id]
+        return on ? ticked.union(ids) : ticked.subtracting(ids)
     }
 
     /// The files with nothing to tick, and why: by name when few, else how

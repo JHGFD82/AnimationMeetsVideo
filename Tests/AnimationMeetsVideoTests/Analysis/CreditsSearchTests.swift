@@ -79,6 +79,15 @@ import Testing
         #expect(CreditsFinderSheet.episodes([]).isEmpty)
     }
 
+    @Test func tickingOneOfThoseSelectedTicksThemAll() {
+        let ids = (0..<4).map { _ in UUID() }
+        let selected: Set = [ids[0], ids[1]]
+        #expect(CreditsFinderSheet.ticking(ids[0], true, selected: selected, ticked: [ids[3]]) == [ids[0], ids[1], ids[3]])
+        #expect(CreditsFinderSheet.ticking(ids[1], false, selected: selected, ticked: [ids[0], ids[3]]) == [ids[3]])
+        // Another's checkbox is its own.
+        #expect(CreditsFinderSheet.ticking(ids[2], true, selected: selected, ticked: []) == [ids[2]])
+    }
+
     @Test func thereIsNothingToLookInOnceAllHaveIt() {
         var project = EditingProject.empty
         let clips = [episode(1), episode(2)]

@@ -103,6 +103,11 @@ When none has it, nothing is said. **Find in Other Episodes…** in the OP
 or ED heading's menu looks again, for episodes imported or analyzed
 since.
 
+Rows select as in the Clips tab: clicks with Shift and Command, and the
+arrow keys. A checkbox clicked on a selected row, or
+Space, ticks or unticks all that are selected; **Tick All** and **Untick
+All** do it for the whole list.
+
 Ends are put on the nearest cut within three frames. When most of the
 episodes also have the same frames just outside the mark, up to a cut
 within a second, the mark is **widened** to take them in, in the episode
