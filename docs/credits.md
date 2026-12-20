@@ -48,9 +48,14 @@ Only videos can be marked. A sequence belongs to one series (see
   last, so they stand around the part of the season that uses them. One
   that files of **several seasons** have goes outside their season
   headings.
-- The heading says which episodes have it ("OP · E01–E12", or
-  "S01–S02"), and numbers them where a season has several ("OP 1",
-  "OP 2").
+- The heading says which episodes have it ("OP · E01–E12"). Where the
+  series has several seasons each run of episodes says its season, and a
+  whole season is said by its number: "S01", "S01, S03 E11",
+  "S01 E01–E06, E08", "S01–S02".
+- Where a series has several openings they are numbered over the whole
+  series, in the order they first appear ("OP 1" to "OP 4" over three
+  seasons), so no two are called the same in a menu that offers them
+  all. Endings likewise.
 - A mark that starts or ends inside a scene parts it there in the list.
   The scene itself isn't cut. An end within three frames of a cut counts
   as on it (`MediaClip.onCuts`), so no stray frames are listed as a scene.

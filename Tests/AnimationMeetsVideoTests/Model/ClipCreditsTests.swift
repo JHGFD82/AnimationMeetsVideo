@@ -71,6 +71,29 @@ import Testing
         #expect(edited.creditsSequences(.ending, forAsset: clips[0].id).map(\.label) == ["ED · S01 E03–S02 E02"])
     }
 
+    /// As one anime project had them: three seasons of four, a short
+    /// bumper in the first and once in the third, an opening a season,
+    /// and the first season's ending in all but its third episode.
+    private func threeSeasons() -> (EditingProject, clips: [MediaClip]) {
+        var clips = [1, 2, 3].flatMap { season in (1...4).map { episode($0, season: season) } }
+        let bumper = UUID(), openings = [UUID(), UUID(), UUID()], ending = UUID()
+        for (index, clip) in clips.enumerated() {
+            let season = (clip.info.season ?? 1) - 1
+            if season == 0 || index == 10 { clips[index].markCredits(.opening, sequence: bumper, range: range(0, 12)) }
+            clips[index].markCredits(.opening, sequence: openings[season], range: range(12, 30))
+            if season == 0, index != 2 { clips[index].markCredits(.ending, sequence: ending, range: range(80, 95)) }
+        }
+        return (project(clips), clips)
+    }
+
+    @Test func sequencesAreNumberedOverTheSeriesAndSayTheirSeasons() {
+        let (edited, clips) = threeSeasons()
+        let openings = edited.creditsSequences(.opening, forAsset: clips[0].id)
+        // Each season's own opening is called something else.
+        #expect(openings.map(\.label) == ["OP 1 · S01, S03 E03", "OP 2 · S01", "OP 3 · S02", "OP 4 · S03"])
+        #expect(edited.creditsSequences(.ending, forAsset: clips[0].id).map(\.label) == ["ED · S01 E01–E02, E04"])
+    }
+
     @Test func anotherSeriesCreditsArentOffered() {
         let show = episode(1), other = episode(1, series: "Other")
         var edited = project([show, other])
