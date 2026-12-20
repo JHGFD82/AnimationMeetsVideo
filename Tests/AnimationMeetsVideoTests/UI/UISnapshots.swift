@@ -308,6 +308,35 @@ struct UISnapshots {
         try SnapshotSupport.render(editor, "editor", size: CGSize(width: 1500, height: 900))
     }
 
+    /// The timeline at its closest zoom, scrolled, with the playhead on
+    /// the frame a clip starts on: the playhead, the ruler's tick for 1:02,
+    /// the frame grid and the clip's start are one line. With scroll bars
+    /// set to always show, the video area's is in view at the right, its
+    /// two layers being more than fit, and the line is still one.
+    @Test func timelinePlayheadZoomedIn() async throws {
+        var project = EditingProject.empty
+        let start = CMTimeMultiply(project.timelines[0].frameDuration, multiplier: 26)
+        let clip = TimelineClip(source: .adjustment, startOffset: start, trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))
+        project.timelines[0].layers = [TimelineLayer(customName: nil, kind: .video, clips: [clip]), TimelineLayer(customName: nil, kind: .video, clips: [])]
+        let memory = TimelineViewMemory()
+        memory.update(project.rootTimelineID) {
+            $0.time = start
+            $0.zoomedPixelsPerSecond = 100_000
+            $0.scrollX = 1700
+        }
+        let surface = TimelineEditorSurface(
+            project: .constant(project), timelineID: project.rootTimelineID, selection: .constant(nil),
+            playback: PlaybackModel(), analysis: AssetAnalysis()
+        )
+        .environment(\.timelineViewMemory, memory)
+        .environment(ProjectState(project))
+        .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
+        .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder())
+        try await SnapshotSupport.render(
+            surface, "timeline-playhead-zoomed-in", size: CGSize(width: 1500, height: 900), settle: .seconds(1)
+        )
+    }
+
     /// The editor of a new project with no media: the Clips tab offers
     /// Import Media… and the viewer says how to begin.
     @Test func emptyEditor() throws {
