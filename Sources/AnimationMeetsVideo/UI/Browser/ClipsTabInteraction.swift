@@ -11,7 +11,9 @@ import SwiftUI
 struct ClipsTabInteraction {
     typealias Snapshot = ClipsTabModel.Snapshot
 
-    /// A range being dragged out: its clip, and the end that stays put.
+    /// A range being dragged out: the clip dragged on, and the end that
+    /// stays put, in seconds from its start (in another scene, when the
+    /// range runs on into one).
     struct RangeDrag: Equatable {
         var item: BrowserItemID
         var anchor: Double
@@ -65,13 +67,19 @@ struct ClipsTabInteraction {
     /// A click on a clip, on its title or its strip, `seconds` into it when
     /// known: Command adds it or takes it out, Shift selects the run from
     /// the last one clicked, and a plain click selects it alone (keeping
-    /// its range when inside it).
-    mutating func click(_ id: BrowserItemID, flags: NSEvent.ModifierFlags, order: [BrowserItemID], at seconds: Double? = nil) {
+    /// the range when inside it, whichever of its scenes is clicked).
+    mutating func click(_ id: BrowserItemID, flags: NSEvent.ModifierFlags, snapshot: Snapshot, at seconds: Double? = nil) {
         cursor = id
         if flags.contains(.command) {
             picked.commandClick(id)
         } else if flags.contains(.shift) {
-            picked.shiftClick(id, in: order)
+            picked.shiftClick(id, in: snapshot.order)
+        } else if let range = picked.range, range.item != id, let entry = snapshot.byID[id],
+                  let part = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot) {
+            // A scene the range runs on into.
+            if let seconds, part.span.contains(seconds) { return }
+            picked.click(range.item)
+            picked.click(id)
         } else {
             picked.click(id, at: seconds)
         }
@@ -80,33 +88,59 @@ struct ClipsTabInteraction {
     /// Whether a press tracks a range once it moves: on a handle, or off
     /// what is selected (with Option, anywhere). Nothing is picked until it
     /// moves, so a press let go in place is still a click.
-    mutating func pressBegan(entry: BrowserEntry, layout: FilmstripLayout, point: CGPoint, flags: NSEvent.ModifierFlags) -> Bool {
-        if let fixed = picked.handle(of: entry.id, at: point, in: layout) {
+    mutating func pressBegan(
+        entry: BrowserEntry, layout: FilmstripLayout, point: CGPoint, flags: NSEvent.ModifierFlags, snapshot: Snapshot
+    ) -> Bool {
+        if let fixed = fixedEnd(entry: entry, layout: layout, at: point, snapshot: snapshot) {
             rangeDrag = RangeDrag(item: entry.id, anchor: fixed)
             return true
         }
         // Command and Shift add to the selection, which ranges never do.
         guard flags.isDisjoint(with: [.command, .shift]) else { return false }
         let seconds = layout.seconds(at: point)
-        guard flags.contains(.option) || !picked.pressDrags(entry.id, at: seconds) else { return false }
+        guard flags.contains(.option) || !pressDrags(entry, at: seconds, snapshot: snapshot) else { return false }
         rangeDrag = RangeDrag(item: entry.id, anchor: entry.snapped(seconds))
         return true
+    }
+
+    /// The far end from the range's handle at `point` on `entry`'s strip, in
+    /// seconds from its start, which stays put while the handle is dragged;
+    /// nil off the handles.
+    func fixedEnd(entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint, snapshot: Snapshot) -> Double? {
+        guard let part = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot), !part.runsOn.isEmpty,
+              let ends = ClipsTabModel.rangeSeconds(from: entry, picked: picked, snapshot: snapshot)
+        else { return picked.handle(of: entry.id, at: point, in: layout) }
+        switch BrowserSelection<BrowserItemID>.handle(on: part.span, runsOn: part.runsOn, at: point, in: layout) {
+        case .start: return ends.end
+        case .end: return ends.start
+        case nil: return nil
+        }
+    }
+
+    /// Whether `seconds` into `entry` is in the range picked.
+    private func isInRange(_ entry: BrowserEntry, at seconds: Double, snapshot: Snapshot) -> Bool {
+        ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot)?.span.contains(seconds) == true
+    }
+
+    /// `BrowserSelection.pressDrags`, for a range over several scenes too.
+    private func pressDrags(_ entry: BrowserEntry, at seconds: Double, snapshot: Snapshot) -> Bool {
+        picked.range == nil ? picked.contains(entry.id) : isInRange(entry, at: seconds, snapshot: snapshot)
     }
 
     /// A press on a strip let go in place, moved while tracking a range, or
     /// let go after tracking one. Without `skimming`, a click shows the
     /// frame clicked.
     mutating func pressed(
-        _ press: FilmstripPress, entry: BrowserEntry, layout: FilmstripLayout, order: [BrowserItemID], skimming: Bool
+        _ press: FilmstripPress, entry: BrowserEntry, layout: FilmstripLayout, snapshot: Snapshot, skimming: Bool
     ) -> PressEffect {
         switch press {
         case .click(let point, let flags, _):
             rangeDrag = nil
             if !flags.isDisjoint(with: [.command, .shift]) {
-                click(entry.id, flags: flags, order: order)
-            } else if !picked.clickKeepsRange(of: entry.id, at: point, in: layout) {
+                click(entry.id, flags: flags, snapshot: snapshot)
+            } else if picked.range == nil || fixedEnd(entry: entry, layout: layout, at: point, snapshot: snapshot) == nil {
                 let seconds = layout.seconds(at: point)
-                click(entry.id, flags: flags, order: order, at: seconds)
+                click(entry.id, flags: flags, snapshot: snapshot, at: seconds)
                 if !skimming { return .skim(entry, at: seconds) }
             } else {
                 cursor = entry.id
@@ -115,7 +149,7 @@ struct ClipsTabInteraction {
         case .track(let point):
             guard let rangeDrag, rangeDrag.item == entry.id else { return .none }
             let seconds = layout.seconds(at: point)
-            picked.setRange(of: entry.id, from: rangeDrag.anchor, to: entry.snapped(seconds), duration: entry.seconds)
+            ClipsTabModel.pickRange(in: &picked, from: rangeDrag.anchor, to: entry.snapped(seconds), of: entry, snapshot: snapshot)
             // The viewer shows the end being dragged, as skimming does.
             return .skim(entry, at: seconds)
         case .endTrack:
@@ -138,11 +172,11 @@ struct ClipsTabInteraction {
     /// instead (`pressBegan`), and a quick Command-click that slips a few
     /// points is one of those: it must not drop what was picked before.
     mutating func pickForDrag(
-        entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags, order: [BrowserItemID]
+        entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags, snapshot: Snapshot
     ) {
-        if let range = picked.range, range.item == entry.id, range.contains(layout.seconds(at: point)) { return }
+        if isInRange(entry, at: layout.seconds(at: point), snapshot: snapshot) { return }
         guard !picked.contains(entry.id) else { return }
-        picked.joinForDrag(entry.id, adding: flags.contains(.command), extending: flags.contains(.shift), in: order)
+        picked.joinForDrag(entry.id, adding: flags.contains(.command), extending: flags.contains(.shift), in: snapshot.order)
         cursor = entry.id
     }
 
@@ -150,8 +184,9 @@ struct ClipsTabInteraction {
     /// the clip's range, otherwise the clip, or every selected clip when it
     /// is one of them.
     func draggedPieces(entry: BrowserEntry, layout: FilmstripLayout, at point: CGPoint, snapshot: Snapshot) -> [MediaPiece] {
-        if let range = picked.range, range.item == entry.id, range.contains(layout.seconds(at: point)) {
-            return [entry.piece(from: range.start, to: range.end)]
+        if isInRange(entry, at: layout.seconds(at: point), snapshot: snapshot),
+           let piece = ClipsTabModel.rangePiece(picked: picked, snapshot: snapshot) {
+            return [piece]
         }
         return ClipsTabModel.dragPieces(for: picked.dragged(from: entry.id, in: snapshot.order), snapshot: snapshot)
     }
@@ -166,11 +201,25 @@ struct ClipsTabInteraction {
     }
 
     /// Sets the start or end of `entry`'s range where it is skimmed, keeping
-    /// the other end (or the clip's own); false when it isn't skimmed.
+    /// the other end, in whichever scene of the file it is, as Final Cut
+    /// keeps a clip's. With no range in the file, or one whose other end is
+    /// on the wrong side, the other end is the clip's own. False when it
+    /// isn't skimmed.
     @discardableResult
-    mutating func setRangeEnd(_ end: BrowserSelection<BrowserItemID>.RangeEnd, of entry: BrowserEntry, skim: Skim) -> Bool {
+    mutating func setRangeEnd(
+        _ end: BrowserSelection<BrowserItemID>.RangeEnd, of entry: BrowserEntry, skim: Skim, snapshot: Snapshot
+    ) -> Bool {
         guard let at = skim.seconds(in: entry) else { return false }
-        picked.setRangeEnd(end, of: entry.id, at: at, duration: entry.seconds)
+        let old = picked.range
+        if let range = ClipsTabModel.rangeSeconds(from: entry, picked: picked, snapshot: snapshot),
+           end == .start ? range.end > at : range.start < at {
+            ClipsTabModel.pickRange(in: &picked, from: end == .start ? at : range.start, to: end == .start ? range.end : at, of: entry, snapshot: snapshot)
+            // The same range moved: not one to come back to as it was.
+            if let old, picked.range?.item != old.item { picked.forgetRanges { $0 == old.item } }
+        } else {
+            let other = end == .start ? entry.seconds : 0
+            ClipsTabModel.pickRange(in: &picked, from: at, to: other, of: entry, snapshot: snapshot)
+        }
         cursor = entry.id
         return true
     }
@@ -181,8 +230,8 @@ struct ClipsTabInteraction {
     /// Append, and Delete (or Command-Delete) takes the media wholly
     /// selected out of the project. Option-Left and
     /// Option-Right skim the selected clip a frame at a time (ten with
-    /// Shift), I and O set its range's ends where it is skimmed, and Escape
-    /// stops skimming.
+    /// Shift), I and O set the range's ends where it is skimmed, X selects
+    /// the whole of it, dropping the range, and Escape stops skimming.
     mutating func handleKey(_ key: KeyEquivalent, modifiers: EventModifiers, snapshot: Snapshot, skim: Skim) -> KeyOutcome {
         switch key {
         case .leftArrow, .rightArrow:
@@ -190,14 +239,21 @@ struct ClipsTabInteraction {
             let frames = (modifiers.contains(.shift) ? 10 : 1) * (key == .leftArrow ? -1 : 1)
             var effects: [KeyEffect] = []
             if skim.seconds(in: entry) == nil {
-                effects.append(.skim(entry, at: picked.range?.item == entry.id ? picked.range?.start ?? 0 : 0))
+                effects.append(.skim(entry, at: ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot)?.span.start ?? 0))
             }
             return .handled(effects + [.step(frames: frames)])
         case "i", "o":
             guard modifiers.isDisjoint(with: [.command, .option, .control, .shift]),
                   let entry = skim.item.flatMap({ snapshot.byID[$0] }) ?? keyboardEntry(snapshot),
-                  setRangeEnd(key == "i" ? .start : .end, of: entry, skim: skim)
+                  setRangeEnd(key == "i" ? .start : .end, of: entry, skim: skim, snapshot: snapshot)
             else { return .unhandled }
+            return .handled([])
+        case "x":
+            guard modifiers.isDisjoint(with: [.command, .option, .control, .shift]),
+                  let entry = skim.item.flatMap({ snapshot.byID[$0] }) ?? keyboardEntry(snapshot)
+            else { return .unhandled }
+            picked.clickWhole(entry.id)
+            cursor = entry.id
             return .handled([])
         case .escape:
             return skim.isActive ? .handled([.endSkim]) : .unhandled

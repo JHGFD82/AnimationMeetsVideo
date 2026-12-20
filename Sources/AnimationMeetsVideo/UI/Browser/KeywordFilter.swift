@@ -129,9 +129,7 @@ extension ClipsTabModel {
     /// What keywords go on from the selection: the range picked, or every
     /// clip picked, whole assets taking their scenes with them.
     static func keywordTargets(picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> [MediaPiece] {
-        if let range = picked.range, let entry = snapshot.byID[range.item] {
-            return [entry.piece(from: range.start, to: range.end)]
-        }
+        if let piece = rangePiece(picked: picked, snapshot: snapshot) { return [piece] }
         return dragPieces(for: picked.ordered(in: snapshot.order), snapshot: snapshot)
     }
 

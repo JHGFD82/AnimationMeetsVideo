@@ -15,6 +15,8 @@ struct ClipStripRow: View, Equatable {
     let range: SecondsSpan?
     /// What has a handle at each end (see `BrowserSelection.handled`).
     let handles: SecondsSpan?
+    /// The ends the range goes on past, into the scenes beside this one.
+    var runsOn: RangeRunsOn = []
     let used: [SecondsSpan]
     /// For the first row of a video shown whole (see `FilmstripRow`).
     let detection: AssetAnalysis?
@@ -26,14 +28,14 @@ struct ClipStripRow: View, Equatable {
     nonisolated static func == (lhs: ClipStripRow, rhs: ClipStripRow) -> Bool {
         MainActor.assumeIsolated {
             lhs.entry == rhs.entry && lhs.layout == rhs.layout && lhs.row == rhs.row && lhs.isSelected == rhs.isSelected
-                && lhs.range == rhs.range && lhs.handles == rhs.handles && lhs.used == rhs.used && lhs.detection === rhs.detection
+                && lhs.range == rhs.range && lhs.handles == rhs.handles && lhs.runsOn == rhs.runsOn && lhs.used == rhs.used && lhs.detection === rhs.detection
                 && lhs.skim === rhs.skim && lhs.isKeywordTarget == rhs.isKeywordTarget && lhs.actions === rhs.actions
         }
     }
 
     var body: some View {
         FilmstripRow(
-            entry: entry, layout: layout, row: row, isSelected: isSelected, range: range, handles: handles, used: used,
+            entry: entry, layout: layout, row: row, isSelected: isSelected, range: range, handles: handles, runsOn: runsOn, used: used,
             durationText: row == 0 ? ClipsTabModel.durationText(entry) : nil,
             detection: detection
         )

@@ -499,6 +499,80 @@ enum ClipsTabModel {
         return listed.allSatisfy { picked.contains($0.id) }
     }
 
+    // MARK: - Ranges
+
+    /// The part of the range picked that is in one clip.
+    struct RangePart: Equatable {
+        /// In seconds into the clip.
+        var span: SecondsSpan
+        var runsOn: RangeRunsOn
+    }
+
+    /// Less than any frame, for times that went through seconds.
+    private static let hair = 1e-3
+
+    /// Both ends of the range picked in seconds from `entry`'s start,
+    /// before it or past its end where the range goes on into other scenes
+    /// of the file; nil for a range of another file, or none.
+    static func rangeSeconds(
+        from entry: BrowserEntry, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
+    ) -> (start: Double, end: Double)? {
+        guard let range = picked.range else { return nil }
+        if range.item == entry.id { return (range.start, range.end) }
+        guard range.item.assetID == entry.clip.id, let first = snapshot.byID[range.item] else { return nil }
+        let offset = CMTimeSubtract(entry.start, first.start).seconds
+        return (range.start - offset, range.end - offset)
+    }
+
+    /// The part of the range picked that is in `entry`; nil when none is.
+    static func rangePart(of entry: BrowserEntry, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> RangePart? {
+        guard let (start, end) = rangeSeconds(from: entry, picked: picked, snapshot: snapshot) else { return nil }
+        let span = SecondsSpan(start: max(start, 0), end: min(end, entry.seconds))
+        // The clip it starts in has it even with no length yet.
+        guard span.end - span.start > hair || picked.range?.item == entry.id else { return nil }
+        var runsOn: RangeRunsOn = []
+        if start < -hair { runsOn.insert(.before) }
+        if end > entry.seconds + hair { runsOn.insert(.after) }
+        return RangePart(span: span, runsOn: runsOn)
+    }
+
+    /// The scenes the range picked covers any of, in order, listed or
+    /// hidden: what plays from its start to its end is all in it.
+    static func rangeEntries(picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> [BrowserEntry] {
+        guard let range = picked.range else { return [] }
+        return (snapshot.entriesByAsset[range.item.assetID] ?? []).filter { rangePart(of: $0, picked: picked, snapshot: snapshot) != nil }
+    }
+
+    /// The range picked, whole.
+    static func rangePiece(picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> MediaPiece? {
+        guard let range = picked.range else { return nil }
+        return snapshot.byID[range.item]?.piece(from: range.start, to: range.end)
+    }
+
+    /// How far a range starting in `entry` may reach, in seconds from its
+    /// start: to the end of the last scene of its file.
+    static func rangeReach(from entry: BrowserEntry, snapshot: Snapshot) -> Double {
+        guard let last = snapshot.entriesByAsset[entry.clip.id]?.last else { return entry.seconds }
+        return max(entry.seconds, CMTimeSubtract(CMTimeAdd(last.start, last.duration), entry.start).seconds)
+    }
+
+    /// Picks from `a` to `b`, seconds from `entry`'s start in either order,
+    /// which may lie in other scenes of its file. The range belongs to the
+    /// scene it starts in.
+    static func pickRange(
+        in picked: inout BrowserSelection<BrowserItemID>, from a: Double, to b: Double, of entry: BrowserEntry, snapshot: Snapshot
+    ) {
+        let start = min(a, b), end = max(a, b)
+        guard start < -hair || end > entry.seconds + hair, let entries = snapshot.entriesByAsset[entry.clip.id] else {
+            picked.setRange(of: entry.id, from: a, to: b, duration: entry.seconds)
+            return
+        }
+        func offset(_ other: BrowserEntry) -> Double { CMTimeSubtract(other.start, entry.start).seconds }
+        let first = entries.last { offset($0) <= start + hair } ?? entries.first ?? entry
+        let shift = offset(first)
+        picked.setRange(of: first.id, from: start - shift, to: end - shift, duration: rangeReach(from: first, snapshot: snapshot))
+    }
+
     // MARK: - Picks
 
     /// The assets the selection takes in whole, in browser order: each one
@@ -526,17 +600,18 @@ enum ClipsTabModel {
     }
 
     /// What Add to Timeline adds from `id`, from its menu, Return or
-    /// VoiceOver: its range when it has one, else every selected clip when
+    /// VoiceOver: the range picked when it has any of it, else every selected clip when
     /// it is one of them, else it alone.
     static func piecesToAdd(from id: BrowserItemID, snapshot: Snapshot, picked: BrowserSelection<BrowserItemID>) -> [MediaPiece] {
-        if let range = picked.range, range.item == id, let entry = snapshot.byID[id] {
-            return [entry.piece(from: range.start, to: range.end)]
+        if let entry = snapshot.byID[id], rangePart(of: entry, picked: picked, snapshot: snapshot) != nil,
+           let piece = rangePiece(picked: picked, snapshot: snapshot) {
+            return [piece]
         }
         return dragPieces(for: picked.dragged(from: id, in: snapshot.order), snapshot: snapshot)
     }
 
     /// Drops the ranges `picked` remembers of clips that are gone for
-    /// good, and fits the rest to their clips' lengths now. An asset taken
+    /// good, and fits the rest to the file now. An asset taken
     /// out of the project is gone, and so is a scene of a video listed by
     /// its scenes that isn't one of them (merged, or found again). A scene
     /// of a video listed whole, as while its scenes are being found, keeps
@@ -548,7 +623,7 @@ enum ClipsTabModel {
             if case .scene = item { return snapshot.coverage[item.assetID] != nil && snapshot.byID[item] == nil }
             return false
         }
-        picked.fitRanges { snapshot.byID[$0]?.seconds }
+        picked.fitRanges { snapshot.byID[$0].map { rangeReach(from: $0, snapshot: snapshot) } }
     }
 
     // MARK: - Scenes

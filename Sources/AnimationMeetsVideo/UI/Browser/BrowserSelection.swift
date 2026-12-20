@@ -6,7 +6,9 @@ import Foundation
 /// Shift-click and drags follow what is on screen. See docs/browser.md,
 /// "Selecting" and "Dragging".
 struct BrowserSelection<ID: Hashable>: Equatable {
-    /// Part of one item, in seconds into it.
+    /// Part of one item, in seconds into it. In the Clips tab its end may
+    /// lie past the item's, when the range runs on into the scenes after it
+    /// (`ClipsTabModel.rangePart`): the item is the one it starts in.
     struct Range: Equatable {
         var item: ID
         var start: Double
@@ -129,7 +131,9 @@ struct BrowserSelection<ID: Hashable>: Equatable {
     }
 
     /// Picks part of one item, from dragging across it or its handles; the ends may
-    /// come in either order. Anything else picked is dropped.
+    /// come in either order. Anything else picked is dropped. `duration` is
+    /// how far the range may reach: the item's length, or on to the end of
+    /// the items it may run on into.
     mutating func setRange(of id: ID, from a: Double, to b: Double, duration: Double) {
         let start = min(a, b).clamped(between: 0, and: duration), end = max(a, b).clamped(between: 0, and: duration)
         revision += 1
@@ -213,6 +217,14 @@ struct BrowserSelection<ID: Hashable>: Equatable {
     }
 }
 
+/// Which ends of a strip the range picked goes on past, into the scenes
+/// before or after it.
+struct RangeRunsOn: OptionSet, Equatable {
+    let rawValue: Int
+    static let before = RangeRunsOn(rawValue: 1)
+    static let after = RangeRunsOn(rawValue: 2)
+}
+
 // What the Clips tab and the Timelines tab's filmstrips do alike with a
 // selection: range handles, I and O, and the arrow keys.
 extension BrowserSelection {
@@ -234,11 +246,25 @@ extension BrowserSelection {
     /// inward, so its middle can still be dragged, and the nearer is taken.
     func handle(of id: ID, at point: CGPoint, in layout: FilmstripLayout) -> Double? {
         guard let span = handled(id, duration: layout.duration) else { return nil }
+        return switch Self.handle(on: span, at: point, in: layout) {
+        case .start: span.end
+        case .end: span.start
+        case nil: nil
+        }
+    }
+
+    /// Which handle of `span` is at `point`; an end the range runs on past
+    /// (`runsOn`) has none.
+    static func handle(on span: SecondsSpan, runsOn: RangeRunsOn = [], at point: CGPoint, in layout: FilmstripLayout) -> RangeEnd? {
         let start = layout.position(atSeconds: span.start), end = layout.endPosition(atSeconds: span.end)
         let row = Int(point.y / layout.rowPitch)
         let inward = start.row == end.row ? min(Self.handleReach, max(end.x - start.x, 0) / 3) : Self.handleReach
-        if row == start.row, (-Self.handleReach...inward).contains(point.x - start.x) { return span.end }
-        if row == end.row, (-Self.handleReach...inward).contains(end.x - point.x) { return span.start }
+        if row == start.row, (-Self.handleReach...inward).contains(point.x - start.x) {
+            if !runsOn.contains(.before) { return .start }
+        }
+        if row == end.row, (-Self.handleReach...inward).contains(end.x - point.x) {
+            if !runsOn.contains(.after) { return .end }
+        }
         return nil
     }
 
@@ -256,6 +282,13 @@ extension BrowserSelection {
         case .start: setRange(of: id, from: seconds, to: max(current?.end ?? duration, seconds), duration: duration)
         case .end: setRange(of: id, from: min(current?.start ?? 0, seconds), to: seconds, duration: duration)
         }
+    }
+
+    /// X: selects all of `id`, forgetting the range picked and any `id` had.
+    mutating func clickWhole(_ id: ID) {
+        if let range { click(range.item) }
+        remembered[id] = nil
+        click(id)
     }
 
     /// Up or Down: selects the item `by` steps from `cursor` in `order`
