@@ -13,6 +13,9 @@ import SwiftUI
 /// Animation layers (`MeterBars`), so a frame of the meter is a few layer
 /// frames rather than a redraw.
 struct AudioMeterView: View {
+    /// How wide the editor gives it.
+    static let columnWidth: CGFloat = 52
+
     let playback: PlaybackModel
 
     /// Not observed: it changes on every frame the schedule below draws.
@@ -82,18 +85,22 @@ struct AudioMeterView: View {
         decibels <= MeterBallistics.floor ? "silent" : "\(Int(decibels.rounded())) decibels"
     }
 
-    /// The short-term loudness, or a dash while nothing is playing.
+    /// The short-term loudness, or a dash while nothing is playing. As wide
+    /// as the scale and the bars whatever it reads, ending where they do: a
+    /// width of its own widened the meter, and moved the bars, as the
+    /// reading changed length.
     private func loudnessReadout(_ lufs: Double?) -> some View {
-        VStack(spacing: 0) {
-            Text(lufs.map(Loudness.label) ?? "–")
+        VStack(alignment: .trailing, spacing: 0) {
+            Text(lufs.map(Loudness.meterLabel) ?? "–")
                 .font(Design.Typeface.numericMicro)
                 .foregroundStyle(lufs == nil ? Design.textTertiary : Design.textPrimary)
             Text("LUFS")
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textTertiary)
         }
-        .padding(.leading, MeterLayout.scaleWidth)
-        .frame(maxWidth: .infinity)
+        .lineLimit(1)
+        .frame(width: MeterLayout.width, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .help("Short-term loudness: every track together over the last three seconds, in LUFS")
         .accessibilityElement()
         .accessibilityLabel("Loudness")
@@ -112,6 +119,8 @@ private enum MeterLayout {
     static let scaleWidth: CGFloat = 16
     static let barWidth: CGFloat = 12
     static let gap: CGFloat = 3
+    /// The scale and both bars.
+    static let width = scaleWidth + barWidth * 2 + gap
     static let marks: [Double] = [0, -6, -12, -18, -24, -36, -48]
     /// Green to −18 dBFS, yellow to −6, red above.
     static let zones: [(from: Double, to: Double, color: Color)] = [

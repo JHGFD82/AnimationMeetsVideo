@@ -24,6 +24,13 @@ enum Loudness {
         let number = NumericExpression.format(abs(lufs), maxFractionDigits: 1)
         return (lufs < 0 && number != "0" ? "−" : "") + number
     }
+
+    /// The same for a reading that keeps changing: always with its decimal,
+    /// "−14.0", so its digits stay in place.
+    static func meterLabel(_ lufs: Double) -> String {
+        let label = label(lufs)
+        return lufs.isFinite && !label.contains(".") ? label + ".0" : label
+    }
 }
 
 /// The K-weighting filter of one channel: a high shelf (about +4 dB above

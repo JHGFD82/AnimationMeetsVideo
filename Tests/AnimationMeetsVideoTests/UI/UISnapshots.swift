@@ -1594,7 +1594,8 @@ struct UISnapshots {
     }
 
     /// The audio meter mid-song: left in the red with a held peak, right
-    /// in the yellow, and the left clip lamp lit.
+    /// in the yellow, and the left clip lamp lit. Side by side at the
+    /// editor's width with readings of other lengths, which move nothing.
     @Test func audioMeter() throws {
         // Read at about the time the snapshot is taken, so the bars
         // haven't fallen by then.
@@ -1603,8 +1604,13 @@ struct UISnapshots {
         meter.update(peak: SIMD2(1, 0.3), at: now - 0.5)
         meter.update(peak: SIMD2(0.5, 0.25), at: now)
         try SnapshotSupport.render(
-            AudioMeterView(playback: PlaybackModel(), showing: meter, loudness: -14.2),
-            "audio-meter", size: CGSize(width: 60, height: 300)
+            HStack(spacing: 8) {
+                ForEach([-14.2, -14, -9.5, 0, -100.5, -Double.infinity], id: \.self) { loudness in
+                    AudioMeterView(playback: PlaybackModel(), showing: meter, loudness: loudness)
+                        .frame(width: AudioMeterView.columnWidth)
+                }
+            },
+            "audio-meter", size: CGSize(width: 360, height: 300)
         )
     }
 

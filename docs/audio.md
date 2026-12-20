@@ -388,7 +388,8 @@ full-scale 997 Hz sine on both channels reads 0 LUFS. A mono track plays
 on both sides and counts twice. Tracks are added by power, with the same
 caveat as the levels. It reads a dash while nothing plays, and windows
 nothing was measured in (before playing started) are left out rather than
-read as silence.
+read as silence. The reading always has its decimal and a fixed width, so
+the meter holds still as it changes.
 
 `LoudnessMeasurement` measures a whole program the same way: its
 integrated loudness, gated as R128 has it (400 ms blocks every 100 ms,
