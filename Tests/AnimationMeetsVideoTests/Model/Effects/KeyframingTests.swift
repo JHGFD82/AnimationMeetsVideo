@@ -391,10 +391,11 @@ private struct KeyframingFixture {
     // F111: a pulse went on the first frame at or after its beat, already
     // decayed by the time since; at no decay a beat between frames, as
     // nearly every detected or confirmed beat is, was never seen. It goes
-    // on the frame the beat falls in, as a cut snapped to the beat does,
-    // whether the beat is early or late in that frame.
-    @Test(arguments: [0.24, 0.6])
-    func aBeatBetweenFramesPulsesInFullOnTheFrameItFallsIn(phase: Double) {
+    // on the frame the beat goes on, as a cut snapped to the beat does:
+    // the one it falls in, or the next for a beat in its last fifth (0.9
+    // of a frame on, and 0.1 before).
+    @Test(arguments: [0.24, 0.6, 0.78, -0.1])
+    func aBeatBetweenFramesPulsesInFullOnTheFrameItGoesOn(phase: Double) {
         let frame = 1.0 / 24
         for decay in [250.0, 0] {
             var (f, layerID) = fixture(shift: phase * frame)
@@ -402,10 +403,48 @@ private struct KeyframingFixture {
             f.point(id, at: .rotation)
             f.edit(id) { $0.keyframing?.beatLayer = layerID }
             f.set(id, .decay, to: decay)
-            // The beat just after 1 s (not a downbeat) falls in the frame at 1 s.
+            // The beat about 1 s (not a downbeat) goes on the frame at 1 s.
             let onFrame = (1.0 / frame).rounded() * frame
             #expect(abs(f.value(.rotation, at: onFrame) - 10) < 0.1, "phase \(phase), decay \(decay)")
             if decay == 0 { #expect(abs(f.value(.rotation, at: onFrame + frame)) < 0.1) }
+        }
+    }
+
+    @Test func changingTheProjectsThresholdMakesTheKeyframesAgain() {
+        let frame = 1.0 / 24
+        for kind in [EffectKind.beatKeys, .strobeKeys] {
+            var (f, layerID) = fixture(shift: 0.6 * frame)
+            let id = f.add(kind)
+            f.point(id, at: .rotation)
+            f.edit(id) { $0.keyframing?.beatLayer = layerID }
+            if kind == .strobeKeys { f.choose(id, .strobeTiming, StrobeTiming.beats.rawValue) }
+            // 0.6 into the frame at 1 s: on that frame at 80%.
+            #expect(abs(f.value(.rotation, at: 1) - 10) < 0.1, "\(kind)")
+            #expect(abs(f.value(.rotation, at: 1 - frame)) < 0.5, "\(kind)")
+            // And on the next at half.
+            let before = f.project
+            f.project.beatFraming = BeatFraming(threshold: 0.5)
+            let remade = f.project.refreshKeyframing(after: before)
+            #expect(remade)
+            #expect(abs(f.value(.rotation, at: 1)) < 0.5, "\(kind)")
+            #expect(abs(f.value(.rotation, at: 1 + frame) - 10) < 0.1, "\(kind)")
+        }
+    }
+
+    @Test func aBeatJustBeforeTheRangePulsesOnItsFirstFrame() {
+        let frame = 1.0 / 24
+        // A range from 1 s, whose beat is a tenth of a frame before it.
+        for kind in [EffectKind.beatKeys, .strobeKeys] {
+            var (f, layerID) = fixture(shift: -0.1 * frame)
+            let id = f.add(kind)
+            f.point(id, at: .rotation)
+            let clip = f.clip
+            f.edit(id) {
+                $0.keyframing?.beatLayer = layerID
+                $0.keyframing?.setRange(start: seconds(1), in: clip)
+            }
+            if kind == .strobeKeys { f.choose(id, .strobeTiming, StrobeTiming.beats.rawValue) }
+            #expect(abs(f.value(.rotation, at: 1) - 10) < 0.1, "\(kind)")
         }
     }
 

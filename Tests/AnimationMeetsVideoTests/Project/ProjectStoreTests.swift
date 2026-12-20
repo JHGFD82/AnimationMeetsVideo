@@ -567,7 +567,7 @@ private struct Sandbox {
         let (project, _, _) = sandbox.makeProject()
         try await ProjectStore.save(project, to: sandbox.packageURL)
         let json = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
-        for key in ["effects", "anchorPoint", "volume", "transform", "canvasMargin", "passThrough", "shutter", "\"time\" : {", "\"color\""] {
+        for key in ["effects", "anchorPoint", "volume", "transform", "canvasMargin", "beatFrameThreshold", "passThrough", "shutter", "\"time\" : {", "\"color\""] {
             #expect(!json.contains(key))
         }
     }
@@ -614,6 +614,16 @@ private struct Sandbox {
         try await ProjectStore.save(project, to: sandbox.packageURL)
         let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
         #expect(loaded.project.canvasMargin == 1)
+    }
+
+    @Test func roundTripKeepsTheBeatThreshold() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, _) = sandbox.makeProject()
+        project.beatFraming = BeatFraming(threshold: 0.65)
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.beatFraming.threshold == 0.65)
     }
 
     @Test func roundTripKeepsLayerVolume() async throws {

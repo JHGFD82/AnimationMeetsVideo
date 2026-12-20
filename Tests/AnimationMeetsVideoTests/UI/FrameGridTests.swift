@@ -13,17 +13,17 @@ import Testing
 
     @Test func aBeatOnAFrameHasNoGap() {
         let frame = 1.0 / 24
-        #expect(FrameGridOverlay.nearestFrame(toSeconds: 3 * frame, frameSeconds: frame) == nil)
-        #expect(FrameGridOverlay.nearestFrame(toSeconds: 0, frameSeconds: frame) == nil)
+        #expect(FrameGridOverlay.frame(ofBeatAt: 3 * frame, frameSeconds: frame, framing: BeatFraming()) == nil)
+        #expect(FrameGridOverlay.frame(ofBeatAt: 0, frameSeconds: frame, framing: BeatFraming()) == nil)
     }
 
-    @Test func aBeatBetweenFramesGoesToTheNearest() throws {
+    @Test func aBeatBetweenFramesGoesWhereTheProjectSays() throws {
         let frame = 1.0 / 24
-        // 14.7 frames in: the 15th is nearer, after the beat.
-        let later = try #require(FrameGridOverlay.nearestFrame(toSeconds: 14.7 * frame, frameSeconds: frame))
+        // 14.9 frames in: past 80% of the 14th, so the 15th.
+        let later = try #require(FrameGridOverlay.frame(ofBeatAt: 14.9 * frame, frameSeconds: frame, framing: BeatFraming()))
         #expect(abs(later - 15 * frame) < 1e-9)
-        // 26.4 frames in: the 26th, before it.
-        let earlier = try #require(FrameGridOverlay.nearestFrame(toSeconds: 26.4 * frame, frameSeconds: frame))
+        // 26.7 frames in: the 26th, though the 27th is nearer.
+        let earlier = try #require(FrameGridOverlay.frame(ofBeatAt: 26.7 * frame, frameSeconds: frame, framing: BeatFraming()))
         #expect(abs(earlier - 26 * frame) < 1e-9)
     }
 }
@@ -35,8 +35,8 @@ import Testing
         #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 40.6) == .line(x: 40))
     }
 
-    @Test func aBeatBetweenFramesLeansToTheNearest() {
-        // Its nearest frame after it, then before it.
+    @Test func aBeatBetweenFramesLeansToItsFrame() {
+        // Its frame after it, then before it.
         #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 46) == .triangle(beatX: 40, frameX: 46))
         #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 32) == .triangle(beatX: 40, frameX: 32))
     }

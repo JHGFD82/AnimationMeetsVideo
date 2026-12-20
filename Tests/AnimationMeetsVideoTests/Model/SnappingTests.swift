@@ -57,21 +57,24 @@ private func seconds(_ value: Double) -> CMTime {
         #expect(times == [0, 4, 10, 14, 7, 1.5])
     }
 
-    /// A framed snap to a beat takes the start of the frame the beat falls
-    /// in, however late in it the beat is; to anything else, and unframed,
+    /// A framed snap to a beat takes the frame the beat goes on: the one it
+    /// falls in, or the next for one in its last fifth; to anything else, and unframed,
     /// it takes the target itself.
-    @Test func aFramedSnapToABeatTakesTheFrameItFallsIn() {
+    @Test func aFramedSnapToABeatTakesTheFrameItGoesOn() {
         let frame = CMTime(value: 1, timescale: 24)
-        let early = CMTime(value: 24 * 1000 + 100, timescale: 24_000), late = CMTime(value: 48 * 1000 - 100, timescale: 24_000)
+        let early = CMTime(value: 24 * 1000 + 100, timescale: 24_000), late = CMTime(value: 48 * 1000 - 300, timescale: 24_000)
+        let last = CMTime(value: 72 * 1000 + 900, timescale: 24_000)
         let edge = CMTime(value: 3, timescale: 1)
         let snap = SnapTargets(targets: [
             .init(time: early, ownerID: nil, isBeat: true),
             .init(time: late, ownerID: nil, isBeat: true),
+            .init(time: last, ownerID: nil, isBeat: true),
             .init(time: edge, ownerID: clipA),
         ], frame: frame)
         let window = seconds(0.2)
         #expect(snap.nearest(to: early, within: window, framed: true) == CMTime(value: 24, timescale: 24))
         #expect(snap.nearest(to: late, within: window, framed: true) == CMTime(value: 47, timescale: 24))
+        #expect(snap.nearest(to: last, within: window, framed: true) == CMTime(value: 73, timescale: 24))
         #expect(snap.nearest(to: late, within: window) == late)
         #expect(snap.nearest(to: edge, within: window, framed: true) == edge)
         // A span snapping by its end puts the end on the frame.
@@ -82,11 +85,11 @@ private func seconds(_ value: Double) -> CMTime {
         #expect(snap != SnapTargets(targets: snap.targets, frame: CMTime(value: 1, timescale: 30)))
     }
 
-    /// A clip with pictures moved to snap to a beat starts on the frame
-    /// at or before it, never after, for a beat anywhere in a frame, at
+    /// A clip with pictures moved to snap to a beat starts up to 80% of a
+    /// frame before it or 20% after, for a beat anywhere in a frame, at
     /// whole and NTSC rates; a sound clip starts on the beat to the sample.
     @Test(arguments: [CMTime(value: 1, timescale: 24), CMTime(value: 1001, timescale: 24_000)])
-    func clipsSnappedToABeatCutAtOrJustBeforeIt(frame: CMTime) throws {
+    func clipsSnappedToABeatCutOnTheFrameItGoesOn(frame: CMTime) throws {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.timelines[0].frameRate = Double(frame.timescale) / Double(frame.value)
@@ -115,7 +118,7 @@ private func seconds(_ value: Double) -> CMTime {
                 let landed = try #require(project.timelines[0].layers.first { $0.id == placed.layerID }?.clips.first).startOffset
                 let error = CMTimeSubtract(landed, beat).seconds
                 if framed {
-                    #expect(error <= 0 && error > -frameSeconds, "beat \(beatSeconds): cut \(error * 1000) ms from it")
+                    #expect(error < 0.201 * frameSeconds && error > -0.801 * frameSeconds, "beat \(beatSeconds): cut \(error * 1000) ms from it")
                 } else {
                     #expect(abs(error) <= 1 / 48_000, "beat \(beatSeconds): sound \(error * 1000) ms from it")
                 }

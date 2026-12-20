@@ -283,12 +283,12 @@ struct TimelineTrackOverlay: View {
         let viewport = parent.viewport(width: width)
         ZStack(alignment: .topLeading) {
             FrameGridOverlay(
-                frameRate: parent.timeline.frameRate, markers: parent.beatMarkers, viewport: viewport,
+                frameRate: parent.timeline.frameRate, markers: parent.beatMarkers, framing: parent.project.beatFraming, viewport: viewport,
                 rulerHeight: parent.rulerHeight, height: height
             )
             if !parent.beatMarkers.isEmpty {
                 BeatMarkerOverlay(
-                    markers: parent.beatMarkers, frameRate: parent.timeline.frameRate, viewport: viewport,
+                    markers: parent.beatMarkers, framing: parent.project.beatFraming, frameRate: parent.timeline.frameRate, viewport: viewport,
                     rulerHeight: parent.rulerHeight, height: height
                 )
             }

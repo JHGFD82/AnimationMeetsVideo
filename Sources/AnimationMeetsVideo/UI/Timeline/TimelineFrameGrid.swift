@@ -9,7 +9,8 @@ import SwiftUI
 ///
 /// A beat that falls between two frames can't be cut on exactly: a cut
 /// goes on a frame. For each such beat a faint wash in the beat's colour
-/// runs from the beat to the frame nearest it, and that frame's line is
+/// runs from the beat to the frame it goes on (the project's
+/// `BeatFraming`, which snapping follows too), and that frame's line is
 /// drawn in the beat's colour, so it shows which way, and how far, a cut
 /// lined up on the beat would sit. Like the beat lines, the grid starts
 /// under the ruler and is drawn under them.
@@ -18,6 +19,7 @@ import SwiftUI
 struct FrameGridOverlay: View {
     let frameRate: Double
     let markers: [BeatMarker]
+    let framing: BeatFraming
     let viewport: TimelineViewport
     let rulerHeight: CGFloat
     let height: CGFloat
@@ -32,14 +34,13 @@ struct FrameGridOverlay: View {
         return ((pixelsPerFrame - fadeIn.lowerBound) / span).clamped(between: 0, and: 1)
     }
 
-    /// The frame nearest a beat, in seconds; nil when the beat is on a
-    /// frame already (within a thousandth of one).
-    nonisolated static func nearestFrame(toSeconds seconds: Double, frameSeconds: Double) -> Double? {
+    /// The frame a beat goes on, in seconds; nil when the beat is on a
+    /// frame already (`BeatFraming.onFrame`).
+    nonisolated static func frame(ofBeatAt seconds: Double, frameSeconds: Double, framing: BeatFraming) -> Double? {
         guard frameSeconds > 0 else { return nil }
         let frames = seconds / frameSeconds
-        let nearest = frames.rounded()
-        guard abs(frames - nearest) > 0.001 else { return nil }
-        return nearest * frameSeconds
+        guard abs(frames - frames.rounded()) > BeatFraming.onFrame else { return nil }
+        return framing.wholeFrame(frames) * frameSeconds
     }
 
     var body: some View {
@@ -90,7 +91,7 @@ struct FrameGridOverlay: View {
         var washes = Path(), targets = Path()
         for marker in drawn[first..<max(first, last)] {
             let beat = marker.time.seconds
-            guard let frame = Self.nearestFrame(toSeconds: beat, frameSeconds: frameSeconds) else { continue }
+            guard let frame = Self.frame(ofBeatAt: beat, frameSeconds: frameSeconds, framing: framing) else { continue }
             let beatX = viewport.x(atSeconds: beat)
             let frameX = viewport.x(atSeconds: frame)
             washes.addRect(CGRect(x: min(beatX, frameX), y: rulerHeight, width: abs(beatX - frameX), height: height - rulerHeight))

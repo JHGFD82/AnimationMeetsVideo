@@ -158,7 +158,7 @@ class Beats:
 
     @property
     def times(self):
-        """Every beat's time, in seconds of the timeline."""
+        """Every beat's time, in seconds of the timeline, on its frame."""
         return [b[0] for b in self._beats()]
 
     def __repr__(self):

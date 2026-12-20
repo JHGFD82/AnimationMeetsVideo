@@ -408,7 +408,10 @@ struct MotionDesignLanes: View {
         CGPoint(x: session.x(of: point.time.seconds), y: stack.y(piece: index, source: point.source))
     }
 
-    private func drawBeats(in context: inout GraphicsContext, height: CGFloat, strong: Double, weak: Double) {
+    /// The beats' lines down a lane; with `wedges`, each between frames
+    /// also has the timeline ruler's triangle along the lane's foot,
+    /// pointing to the frame it goes on (`BeatMarkerOverlay.tickShape`).
+    private func drawBeats(in context: inout GraphicsContext, height: CGFloat, strong: Double, weak: Double, wedges: Bool = false) {
         let beats = session.beatsInWindow
         let visibleEnd = session.seconds(atX: session.viewWidth)
         // Thinned as on the timeline: every beat while they are 10 points
@@ -422,6 +425,16 @@ struct MotionDesignLanes: View {
             if spaced, !downbeat { continue }
             let x = session.x(of: beat.time.seconds)
             context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: height)), with: .color(Design.beat.opacity(downbeat ? strong : weak)))
+            guard wedges else { continue }
+            let frameX = session.x(of: session.frameSeconds(of: beat))
+            if case .triangle(let beatX, let frameX) = BeatMarkerOverlay.tickShape(beatX: x, frameX: frameX) {
+                var wedge = Path()
+                wedge.move(to: CGPoint(x: beatX, y: height - (downbeat ? 14 : 9)))
+                wedge.addLine(to: CGPoint(x: beatX, y: height))
+                wedge.addLine(to: CGPoint(x: frameX, y: height))
+                wedge.closeSubpath()
+                context.fill(wedge, with: .color(Design.beat.opacity(downbeat ? strong : weak)))
+            }
         }
     }
 
@@ -784,7 +797,7 @@ struct MotionDesignLanes: View {
             }
             Canvas { context, size in
                 guard session.showsBeats else { return }
-                drawBeats(in: &context, height: size.height, strong: 0.9, weak: 0.45)
+                drawBeats(in: &context, height: size.height, strong: 0.9, weak: 0.45, wedges: true)
             }
             .allowsHitTesting(false)
             if session.musicLayers.isEmpty {

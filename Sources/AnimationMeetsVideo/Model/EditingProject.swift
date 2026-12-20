@@ -24,6 +24,8 @@ struct EditingProject: Identifiable, Equatable {
     /// How attached sound crossfades under transitions joining two clips
     /// that don't choose their own shape (see `AudioCrossfade`).
     var jointAudioCrossfade = AudioCrossfade.sCurve
+    /// Which frame a beat between two goes on, in every timeline.
+    var beatFraming = BeatFraming()
     /// The project's keywords, sorted, each once: made in the browser's
     /// keyword list or by putting one on a clip, and kept, on clips or
     /// not, until deleted (`ClipKeywords.swift`).

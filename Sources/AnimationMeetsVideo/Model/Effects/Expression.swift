@@ -310,6 +310,7 @@ extension EditingProject {
                 addHeard(source, in: timeline, to: &fingerprint)
             case .beats(let layerID):
                 fingerprint.add(UInt64(10))
+                fingerprint.add(beatFraming.threshold)
                 if let layer = followedLayer(layerID, in: timeline) {
                     for beat in beatMarkers(in: layer, tracks: DetectedBeats.shared.tracks) {
                         fingerprint.add(beat.time)

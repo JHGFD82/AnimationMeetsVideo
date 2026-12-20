@@ -426,7 +426,10 @@ are Wiggler's noise for the expression's Seed, worked out by the app,
 and `dimension` another stream, as Wiggler moves each component on its
 own. `beats.since` and `beats.until` are None where there is no beat
 before or after; `beats.phase` is 0 there; `beats.times` lists them
-all. `prev` is a number, or a Vector for several. Everything in `math`
+all. Beats here, and a layer's `beats`, are on the frames they go on by
+the project's setting (`BeatFraming`; see
+[timeline.md](timeline.md#snapping)), so what a script does on a beat
+falls where a clip snapped to it does. `prev` is a number, or a Vector for several. Everything in `math`
 is in scope, `pow` included, which takes the place of the built-in one.
 
 Vectors add, subtract, multiply and divide with numbers and with each
@@ -600,7 +603,7 @@ Between Frames follows it, and **each of its reads**:
 | A clip's or layer's own properties | Its place, trim, speed or name changes |
 | A timeline | Its size, frame rate or sections change, or which layers it has and what they are called |
 | `audio` | What it hears changes, as for Audio Keys (`addHeard`) |
-| `beats` | The layer's beats change, as for Beat Keys |
+| `beats` | The layer's beats change, or the project's setting for the frames they go on, as for Beat Keys |
 
 The reads are saved with the effect, so telling whether an expression
 is current is arithmetic in Swift (`keyframingReadPrint`). **Opening a

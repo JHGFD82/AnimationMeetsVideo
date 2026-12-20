@@ -568,18 +568,25 @@ final class MotionDesignSession: SecondsViewport {
         return beats.filter { window.start <= $0.time.seconds && $0.time.seconds <= window.end }
     }
 
-    /// What a dragged time snaps to: the beats while shown, the playhead,
+    /// The frame a beat goes on, as on the timeline (`BeatFraming`).
+    func frameSeconds(of beat: BeatMarker) -> Double {
+        project.beatFraming.frameTime(of: beat.time, toFramesOf: run.frameDuration).seconds
+    }
+
+    /// What a dragged time snaps to: the beats while shown, each giving
+    /// the frame it goes on, so the picture put there is seen on the beat
+    /// and not a frame after; the playhead,
     /// and the edges of the layer's clips, the run's own but the piece
     /// `excluding` (the one being dragged) included, within `tolerance`
     /// seconds.
     func snapped(_ seconds: Double, tolerance: Double, excluding id: UUID? = nil) -> Double? {
         guard snaps else { return nil }
         let clips = run.others + run.pieces.filter { $0.id != id }.map(\.span)
-        var targets = [playhead] + clips.flatMap { [$0.start.seconds, $0.end.seconds] }
-        if showsBeats { targets += beatsInWindow.map(\.time.seconds) }
-        let nearest = targets.min { abs($0 - seconds) < abs($1 - seconds) }
-        guard let nearest, abs(nearest - seconds) <= tolerance else { return nil }
-        return nearest
+        var targets = ([playhead] + clips.flatMap { [$0.start.seconds, $0.end.seconds] }).map { (at: $0, lands: $0) }
+        if showsBeats { targets += beatsInWindow.map { (at: $0.time.seconds, lands: frameSeconds(of: $0)) } }
+        let nearest = targets.min { abs($0.at - seconds) < abs($1.at - seconds) }
+        guard let nearest, abs(nearest.at - seconds) <= tolerance else { return nil }
+        return nearest.lands
     }
 
     // MARK: Transport

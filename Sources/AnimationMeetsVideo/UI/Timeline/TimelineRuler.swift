@@ -162,11 +162,12 @@ struct RulerTicks: Equatable {
 /// 4th… beat.
 ///
 /// A beat between two frames has a triangle for its tick: upright on the
-/// beat, its slope running down to a point on the frame nearest it, so it
-/// leans the way a cut on the beat would go (`tickShape`). A beat on a
+/// beat, its slope running down to a point on the frame it goes on, so it
+/// leans the way a cut snapped to the beat goes (`tickShape`). A beat on a
 /// frame, or nearer one than a point, keeps its straight tick.
 struct BeatMarkerOverlay: View {
     let markers: [BeatMarker]
+    let framing: BeatFraming
     let frameRate: Double
     let viewport: TimelineViewport
     let rulerHeight: CGFloat
@@ -221,7 +222,7 @@ struct BeatMarkerOverlay: View {
         case triangle(beatX: CGFloat, frameX: CGFloat)
     }
 
-    /// The tick for a beat at `beatX` whose nearest frame is at `frameX`
+    /// The tick for a beat at `beatX` that goes on the frame at `frameX`
     /// (nil when the beat is on one): a triangle once the frame is a point
     /// or more away, narrower than that being only a thicker line.
     nonisolated static func tickShape(beatX: CGFloat, frameX: CGFloat?) -> TickShape {
@@ -242,7 +243,7 @@ struct BeatMarkerOverlay: View {
             for marker in drawn[first..<max(first, last)] {
                 let seconds = marker.time.seconds
                 let x = viewport.x(atSeconds: seconds)
-                let frameX = FrameGridOverlay.nearestFrame(toSeconds: seconds, frameSeconds: frameSeconds)
+                let frameX = FrameGridOverlay.frame(ofBeatAt: seconds, frameSeconds: frameSeconds, framing: framing)
                     .map { viewport.x(atSeconds: $0) }
                 let top = rulerHeight - (marker.isDownbeat ? 14 : 9)
                 func add(tick: inout Path, line: inout Path, wedge: inout Path) {

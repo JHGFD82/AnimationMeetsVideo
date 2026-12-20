@@ -463,6 +463,7 @@ extension EditingProject {
             addHeard(source, in: timeline, to: &fingerprint)
         }
         if effect.followsBeats, let layer = effect.keyframing?.beatLayer.flatMap({ followedLayer($0, in: timeline) }) {
+            fingerprint.add(beatFraming.threshold)
             for beat in beatMarkers(in: layer, tracks: tracks ?? DetectedBeats.shared.tracks) {
                 fingerprint.add(beat.time)
                 fingerprint.add(UInt64(beat.position ?? 0))
@@ -654,7 +655,7 @@ extension EditingProject {
         }
         let written = Self.generated(
             effect, setup: setup, base: base, target: target, clip: clip, timeline: timeline,
-            beats: setup.beatLayer.flatMap { followedLayer($0, in: timeline) }.map { beatMarkers(in: $0, tracks: tracks) } ?? [],
+            beats: setup.beatLayer.flatMap { followedLayer($0, in: timeline) }.map { beatMarkers(in: $0, tracks: tracks) } ?? [], framing: beatFraming,
             heard: heard
         )
         setup.writtenPrint = Self.fingerprint(of: written)
@@ -746,7 +747,7 @@ extension EditingProject {
     /// what it makes inside, reduced to the keyframes the curve needs.
     private static func generated(
         _ effect: Effect, setup: KeyframingSetup, base: AnimatedValue<ComponentValue>, target: KeyframingTarget,
-        clip: TimelineClip, timeline: Timeline, beats: [BeatMarker], heard: [[Double]]?
+        clip: TimelineClip, timeline: Timeline, beats: [BeatMarker], framing: BeatFraming, heard: [[Double]]?
     ) -> AnimatedValue<ComponentValue> {
         let whole = CMTimeRange(start: clip.trimStart, end: clip.trimEnd)
         let range = writtenRange(setup, of: clip)
@@ -757,7 +758,8 @@ extension EditingProject {
         let count = sampling.sources.count
         let components = setup.component.map { (0..<width).contains($0) ? [$0] : [] } ?? Array(0..<width)
         let signal = KeyframeSignal(
-            effect: effect, sampling: sampling, base: base, baseSamples: baseSamples, width: width, beats: beats, heard: heard
+            effect: effect, sampling: sampling, base: base, baseSamples: baseSamples, width: width, beats: beats,
+            framing: framing, heard: heard
         )
 
         // Each sample's components one after another.
@@ -1092,7 +1094,7 @@ private struct KeyframeSignal {
 
     init(
         effect: Effect, sampling: KeyframeSampling, base: AnimatedValue<ComponentValue>, baseSamples: [Double], width: Int,
-        beats: [BeatMarker], heard: [[Double]]?
+        beats: [BeatMarker], framing: BeatFraming, heard: [[Double]]?
     ) {
         kind = effect.kind
         self.sampling = sampling
@@ -1131,11 +1133,18 @@ private struct KeyframeSignal {
         case .beatKeys:
             let decay = number(.decay)
             decays = sampling.elapsed.indices.map { decay.at($0, default: 250) / 1000 }
-            pulses = Self.chosenPulses(beats, of: effect, sampling: sampling, number: number)
+            pulses = Self.chosenPulses(beats, framing: framing, of: effect, sampling: sampling, number: number)
             made = KeyframeGenerators.beatSignals(at: sampling.elapsed, pulses: pulses, shape: beatShape, decays: decays)
         case .strobeKeys:
-            let strobe = StrobeKeys.pulses(of: effect, sampling: sampling, beats: beats)
-            strobeNodes = StrobeKeys.nodes(strobe.pulses, envelopes: strobe.envelopes, frame: sampling.frameSeconds)
+            let strobe = StrobeKeys.pulses(of: effect, sampling: sampling, beats: beats, framing: framing)
+            var strobed = strobe.pulses
+            if effect.followsBeats, sampling.frameSeconds > 0 {
+                // On the frames their beats go on; `nodes` takes the nearest.
+                for n in strobed.indices {
+                    strobed[n].time = framing.wholeFrame(strobed[n].time / sampling.frameSeconds) * sampling.frameSeconds
+                }
+            }
+            strobeNodes = StrobeKeys.nodes(strobed, envelopes: strobe.envelopes, frame: sampling.frameSeconds)
             // From Min to Max: values with Replace, amounts with Add, and
             // factors with Multiply, which scales by a percent more.
             let levels = PairSetting(.strobeLevels, of: effect, sampling: sampling)
@@ -1212,7 +1221,7 @@ private struct KeyframeSignal {
     /// The beats Beat Keys follows from the start of the range, up to the
     /// first past its end, which a ramp or alternation heads for.
     private static func chosenPulses(
-        _ beats: [BeatMarker], of effect: Effect, sampling: KeyframeSampling, number: (ControlKind) -> NumberSetting
+        _ beats: [BeatMarker], framing: BeatFraming, of effect: Effect, sampling: KeyframeSampling, number: (ControlKind) -> NumberSetting
     ) -> [KeyframeGenerators.Pulse] {
         let start = sampling.start
         let downbeatsOnly = effect.choice(.beatSelection, as: BeatSelection.self) == .downbeats
@@ -1222,17 +1231,17 @@ private struct KeyframeSignal {
         let peak = number(.peak)
         var pulses: [KeyframeGenerators.Pulse] = []
         var index = 0
-        for beat in beats where beat.time >= start && (!downbeatsOnly || beat.isDownbeat) {
-            defer { index += 1 }
-            guard index >= offset, (index - offset) % every == 0 else { continue }
-            // On the frame the beat falls in, the one cuts snapped to it
+        for beat in beats where !downbeatsOnly || beat.isDownbeat {
+            // On the frame the beat goes on, the one cuts snapped to it
             // take (`SnapTargets.nearest`, framed), and to the sample's own
             // time there: the first frame at or after it came a fraction of
             // a frame late, already decaying, and at no decay a beat
-            // between frames, as nearly all are, was never seen. The frame
-            // at or before, not the nearest, since picture after sound is
-            // noticed far sooner than picture before it.
-            let onFrame = Timeline.frameAligned(CMTimeSubtract(beat.time, start), toFramesOf: sampling.frame, .down)
+            // between frames, as nearly all are, was never seen. A beat
+            // just before the start may go on the first frame.
+            let onFrame = framing.frameTime(of: CMTimeSubtract(beat.time, start), toFramesOf: sampling.frame)
+            guard onFrame >= .zero else { continue }
+            defer { index += 1 }
+            guard index >= offset, (index - offset) % every == 0 else { continue }
             let elapsed = CMTimeSubtract(CMTimeAdd(start, onFrame), start).seconds
             let k = min(sampling.elapsed.lowerBound(of: elapsed) { $0 }, sampling.elapsed.count - 1)
             let height = peak.at(max(k, 0), default: 10)
@@ -1457,7 +1466,7 @@ extension StrobeKeys {
     /// each one's envelope as its settings are where it starts. `beats`
     /// are the layer's beat markers, in the timeline's time.
     static func pulses(
-        of effect: Effect, sampling: KeyframeSampling, beats: [BeatMarker]
+        of effect: Effect, sampling: KeyframeSampling, beats: [BeatMarker], framing: BeatFraming
     ) -> (pulses: [Pulse], envelopes: [Envelope]) {
         func number(_ kind: ControlKind) -> NumberSetting { NumberSetting(effect.control(kind), sampling: sampling) }
         func sample(_ time: Double) -> Int {
@@ -1472,7 +1481,8 @@ extension StrobeKeys {
             let downbeatsOnly = effect.choice(.beatSelection, as: BeatSelection.self) == .downbeats
             let chosen = downbeatsOnly ? beats.filter(\.isDownbeat) : beats
             let times = chosen.map { CMTimeSubtract($0.time, sampling.start).seconds }
-            let first = times.firstIndex { $0 >= -1e-9 } ?? times.count
+            // One just before the start may go on the first frame.
+            let first = times.firstIndex { $0 >= -1e-9 || (frame > 0 && framing.wholeFrame($0 / frame) >= 0) } ?? times.count
             made = beatPulses(
                 times, downbeats: chosen.map(\.isDownbeat), first: first,
                 every: Int(number(.strobeEvery).at(0, default: 1)),
@@ -1550,7 +1560,7 @@ extension EditingProject {
         let beats = effect.followsBeats
             ? setup.beatLayer.flatMap { followedLayer($0, in: timeline) }.map { beatMarkers(in: $0, tracks: DetectedBeats.shared.tracks) } ?? []
             : []
-        let pulses = StrobeKeys.pulses(of: effect, sampling: sampling, beats: beats).pulses
+        let pulses = StrobeKeys.pulses(of: effect, sampling: sampling, beats: beats, framing: beatFraming).pulses
             .filter { $0.time >= 0 && $0.time <= sampling.duration }
         guard StrobeKeys.flashesTooFast(pulses) else { return nil }
         return EffectNote(
