@@ -8,27 +8,30 @@ struct SnapTargets: Equatable {
         var time: CMTime
         /// The clip or section whose edge this is, so it doesn't snap to itself.
         var ownerID: UUID?
-        /// A beat marker, which a cut takes the frame at or before.
+        /// A beat marker, which a cut takes the frame of (`framing`).
         var isBeat = false
     }
 
     var targets: [Target]
     /// The timeline's frame length, for `framed` snaps to beats.
     var frame: CMTime?
+    /// Which frame `framed` snaps put a beat on: the project's.
+    var framing = BeatFraming()
     /// The playhead, read as a drag snaps rather than kept in `targets`.
     /// Timeline rows compare their targets to skip redrawing, and a
     /// playhead among them made every row redraw each time it moved. Not
     /// compared: the same object always reads where the playhead is now.
     var playhead: LivePlayhead?
 
-    init(targets: [Target], frame: CMTime? = nil, playhead: LivePlayhead? = nil) {
+    init(targets: [Target], frame: CMTime? = nil, framing: BeatFraming = BeatFraming(), playhead: LivePlayhead? = nil) {
         self.targets = targets
         self.frame = frame
+        self.framing = framing
         self.playhead = playhead
     }
 
     static func == (lhs: SnapTargets, rhs: SnapTargets) -> Bool {
-        lhs.targets == rhs.targets && lhs.frame == rhs.frame && lhs.playhead === rhs.playhead
+        lhs.targets == rhs.targets && lhs.frame == rhs.frame && lhs.framing == rhs.framing && lhs.playhead === rhs.playhead
     }
 
     /// The target nearest `time` no more than `tolerance` away, leaving out
@@ -36,11 +39,10 @@ struct SnapTargets: Equatable {
     ///
     /// `framed` is for what lands on the timeline's frames (a clip with
     /// pictures, the blade through one, the playhead, the loop, sections):
-    /// a beat then gives the start of the frame it falls in, the frame on
-    /// screen as the beat is heard. Left to the frame grid, which rounds to
-    /// the nearest frame, half of all cuts would land after their beat,
-    /// and picture after sound is noticed far sooner than picture before
-    /// it. Audio isn't framed, and lands on the beat itself.
+    /// a beat then gives the start of the frame it goes on (`framing`), the
+    /// one its triangle in the ruler points to, rather than being left to
+    /// the frame grid, which rounds to the nearest. Audio isn't framed, and
+    /// lands on the beat itself.
     func nearest(to time: CMTime, within tolerance: CMTime, excluding ownerID: UUID? = nil, framed: Bool = false) -> CMTime? {
         var best: (target: Target, distance: Double)?
         let live = playhead?.time.map { [Target(time: $0, ownerID: nil)] } ?? []
@@ -51,7 +53,7 @@ struct SnapTargets: Equatable {
         }
         guard let target = best?.target else { return nil }
         if framed, target.isBeat, let frame, frame.isNumeric, frame > .zero {
-            return Timeline.frameAligned(target.time, toFramesOf: frame, .down)
+            return framing.frameTime(of: target.time, toFramesOf: frame)
         }
         return target.time
     }
@@ -126,6 +128,6 @@ extension EditingProject {
         }
         if let playhead { targets.append(SnapTargets.Target(time: playhead, ownerID: nil)) }
         targets += markers.map { SnapTargets.Target(time: $0, ownerID: nil, isBeat: true) }
-        return SnapTargets(targets: targets, frame: timeline?.frameDuration, playhead: live)
+        return SnapTargets(targets: targets, frame: timeline?.frameDuration, framing: beatFraming, playhead: live)
     }
 }

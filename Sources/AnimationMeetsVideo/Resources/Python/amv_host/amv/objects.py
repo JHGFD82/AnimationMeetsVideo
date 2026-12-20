@@ -221,7 +221,8 @@ class Layer(_Proxy):
     @property
     def beats(self):
         """The times of the beats of the sound on this layer, in its
-        timeline's time."""
+        timeline's time, each on the frame it goes on by the project's
+        settings, where a clip snapped to it would be."""
         return [time_in(t) for t in call("beats", timeline=self._key[0], layer=self._key[1])]
 
     def move(self, index):

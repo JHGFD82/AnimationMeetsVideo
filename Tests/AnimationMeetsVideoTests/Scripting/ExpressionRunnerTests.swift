@@ -138,6 +138,34 @@ import Testing
         #expect(await bridge.reads == [KeyframingRead(timeline: f.timelineID, kind: .beats(layer: music.id))])
     }
 
+    /// `beats` in an expression and a layer's `beats` in a script are on
+    /// the frames the project's setting puts them on.
+    @Test func beatsAreOnTheFramesTheyGoOn() async throws {
+        var (f, _) = fixture()
+        let rate = try #require(f.project.timeline(id: f.timelineID)).frameDuration.seconds
+        var song = MediaClip(
+            name: "Song.wav", kind: .audio, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 20, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "PCM"
+        )
+        song.hasAudio = true
+        // 60% and 90% into their frames.
+        let beats = [24.6, 48.9].map { MappedBeat(time: CMTime(seconds: $0 * rate, preferredTimescale: 240_000), position: 1) }
+        song.beatMap = BeatMap(sections: [
+            BeatSection(kind: .consistent, start: .zero, end: CMTime(value: 20, timescale: 1), isConfirmed: true, beats: beats),
+        ])
+        f.project.clips.append(song)
+        f.project.putOnMusicLayer([song.id])
+        let layers = try #require(f.project.timeline(id: f.timelineID)).layers
+        let layer = try #require(layers.last { $0.kind == .music })
+        let bridge = expressionBridge(f, beats: layer.id)
+        let start = try #require(f.project.clipAndLayer(f.clipID, in: f.timelineID)).clip.startOffset.seconds
+        #expect(start == 0)
+        let read = try await bridge.value("beat_times")
+        let times = read.array?.compactMap { $0.array?.first?.number } ?? []
+        #expect(times.count == 2)
+        #expect(zip(times, [24, 49]).allSatisfy { abs($0 - $1 * rate) < 1e-6 }, "\(times)")
+    }
+
     @Test func choosingListenToOrBeatsFromPutsItOutOfDate() throws {
         var (f, id) = fixture()
         let clip = f.project.clipAndLayer(f.clipID, in: f.timelineID)!.clip

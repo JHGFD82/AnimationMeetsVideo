@@ -179,7 +179,8 @@ extension ProjectStore {
             defaultSensitivity: file.defaultSensitivity ?? EditingProject.balancedSensitivity,
             copiesMediaOnImport: file.copiesMediaOnImport ?? true,
             canvasMargin: file.canvasMargin ?? EditingProject.defaultCanvasMargin,
-            jointAudioCrossfade: file.jointAudioCrossfade.flatMap(AudioCrossfade.init(rawValue:)) ?? .sCurve
+            jointAudioCrossfade: file.jointAudioCrossfade.flatMap(AudioCrossfade.init(rawValue:)) ?? .sCurve,
+            beatFraming: file.beatFrameThreshold.map { BeatFraming(threshold: $0) } ?? BeatFraming()
         )
         // The list as saved, tidied as if typed, and whatever the clips
         // have that it doesn't (a project saved before it was kept).

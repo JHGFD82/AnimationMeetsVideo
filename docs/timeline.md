@@ -261,16 +261,16 @@ and lines on whole seconds are a little stronger than the rest.
 
 A cut goes on a frame, so a beat that falls between two frames can't be
 cut on exactly. For each such beat a faint wash in the beat colour runs
-from the beat to the frame nearest it, and that frame's line is drawn in
-the beat colour: it shows which way, and by how much, a cut lined up on
-the beat would sit off it, so one can choose that frame or the one on the
+from the beat to the frame it goes on (see [Snapping](#snapping)), and
+that frame's line is drawn in the beat colour: it shows which way, and by
+how much, a cut snapped to the beat sits off it, so one can choose that frame or the one on the
 beat's other side. A beat within a thousandth of a frame of one has no
 wash. Only the beats drawn at the zoom get one.
 
 In the ruler, such a beat's tick is a triangle rather than a line
 (`BeatMarkerOverlay.tickShape`): upright on the beat, its slope running
-down to a point on the ruler's foot at the nearest frame. It leans the
-way a cut on the beat would go, so whether that frame is before or after
+down to a point on the ruler's foot at the frame it goes on. It leans the
+way a cut snapped to the beat goes, so whether that frame is before or after
 the beat reads at a glance, at any zoom where the two are a point or more
 apart. A beat on a frame, or nearer one than that, keeps its straight
 tick.
@@ -585,11 +585,20 @@ beat is drawn, and only those snap).
 
 What lands on frames (a clip with pictures, the blade through one, the
 playhead, the loop region, sections) takes a beat as the start of the
-frame the beat falls in, the frame on screen as it is heard, rather than
-the frame nearest it: a cut on a beat comes up to a frame early, never
-late, since picture after sound is noticed far sooner than picture
-before it. Sound clips land on the beat itself. Beat Keys pulses go on
-the same frame.
+frame it goes on (`BeatFraming`): the frame the beat falls in, on its
+left, while the beat is within 80% of that frame's length, and the next
+one, on its right, in the last 20%. A cut on a beat so comes up to 0.8 of
+a frame early or 0.2 late, leaning early since picture after sound is
+noticed far sooner than picture before it. The share is the project's
+(File > Project Settings > Beats, `EditingProject.beatFraming`), for
+every timeline: 50% is the nearest frame, 100% always the one before. A
+beat within a thousandth of a frame of one is on it.
+
+Everything that puts a beat on a frame asks the same rule, so they always
+agree: the ruler's triangles, the frame grid's washes, snapping, the
+motion designer's snapping and triangles, Beat Keys, Strobe Keys timed to
+beats, and `beats` in scripts and expressions. Sound clips land on the
+beat itself, and the beat tick sounds there.
 
 A clip never snaps to its own edges. While a drag has snapped, a yellow
 line runs through the layers at the target. The usual placement rules still

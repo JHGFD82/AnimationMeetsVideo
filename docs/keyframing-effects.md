@@ -151,7 +151,7 @@ as heard, not as stored.
 | Kind | What it makes | Settings |
 | --- | --- | --- |
 | **Audio Keys** | Follows how loud a range of frequencies is in a sound: kicks, hi-hats, a vocal. | Source, frequency range, amplitude range, attack and release, output range, see below |
-| **Beat Keys** | A pulse on each beat of a beat map: up at the beat, back over a decay. Each pulse is on the frame its beat falls in (at or before the beat), as a cut snapped to the beat is, at its full height there; a decay under a frame is over by the next frame. | Beat map (from a Sound or Music layer), every N beats (1), offset, downbeats only, accent on the one (+50%), shape: pulse, step, ramp or alternate; peak; decay |
+| **Beat Keys** | A pulse on each beat of a beat map: up at the beat, back over a decay. Each pulse is on the frame its beat goes on by the project's setting (`BeatFraming`; see [timeline.md](timeline.md#snapping)), as a cut snapped to the beat is, at its full height there; a decay under a frame is over by the next frame. | Beat map (from a Sound or Music layer), every N beats (1), offset, downbeats only, accent on the one (+50%), shape: pulse, step, ramp or alternate; peak; decay |
 | **Strobe Keys** | A repeating pulse with a full envelope, from Min to Max and back: a strobe on an opacity, a flash on a Glow, a gate on a volume. | Timing: beats (divided down to 1/8 or triplets), every N frames or per second; offset; an attack, decay, sustain and release, as a share of the interval or in frames, each linear, eased or exponential; overlap; Min and Max; swing, skip chance, a pattern, seed and fade. See below |
 | **Wiggler** | Random, organic movement around the current value. | Frequency (wiggles per second, 2), magnitude, type: smooth (Perlin) or jagged, octaves (1), dimensions: independent or together, seed |
 | **Oscillator** | A regular wave. | Wave: sine, triangle, square or sawtooth; frequency (Hz, 1); amplitude; phase; fade, in seconds, at each end of the range |
@@ -248,7 +248,8 @@ Where each pulse starts (**Timing**), one of:
   layer (Beats From under Applies To, as Beat Keys has). **Every** N
   beats (1), each span split by **Division** (Whole, 1/2, 1/3, 1/4, 1/6
   or 1/8), each pulse placed between the beats on either side, so it
-  follows a tempo ramp, and past the last beat at its spacing. Counting
+  follows a tempo ramp, and past the last beat at its spacing. Pulses
+  start on the frames a cut snapped there takes (`BeatFraming`). Counting
   starts at the first beat at or after the range's start, as Beat Keys
   counts. **Beats**: every beat or **Downbeats Only**, and an
   **Accent** on downbeats (+50% of the pulse's height) when every beat
@@ -486,7 +487,8 @@ component, combine mode, range, the base curve for Add and Multiply, the
 layer or sound it reads, and two fingerprints: of what it read (the
 clip's placement, speed and range, plus, for Audio Keys, the heard files'
 spectrograms and their clips' volume and EQ, or, for Beat Keys, the
-layer's beats, as for Strobe Keys timed to beats) and of the target as
+layer's beats and the project's `beatFraming`, as for Strobe Keys timed
+to beats) and of the target as
 it left it (see step 3 of [Building it](#building-it)). Strobe Keys adds
 its pattern (`"pattern"`, absent when empty). The generated keyframes are saved on the
 target as usual, with `"generatedBy"` holding the effect's ID. A

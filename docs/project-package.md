@@ -359,7 +359,9 @@ Requirements for the file:
   `canvasMargin` only when it isn't 0.5. A transition's `audioCrossfade`
   (`"sCurve"`, `"equalPower"` or `"linear"`) is written only when it
   chooses its own, and the project's `jointAudioCrossfade` only when it
-  isn't `"sCurve"`. A clip's and a section's `color` (`"#RRGGBB"`,
+  isn't `"sCurve"`. The project's `beatFrameThreshold` (0 to 1, which
+  frame a beat goes on; see [timeline.md](timeline.md#snapping)) is
+  written only when it isn't 0.8. A clip's and a section's `color` (`"#RRGGBB"`,
   uppercase) is written only once the person has given it one (see
   [bar-colors.md](bar-colors.md#saving)).
 - Written atomically so a crash cannot leave a half-written file.

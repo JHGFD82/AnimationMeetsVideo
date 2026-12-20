@@ -265,10 +265,14 @@ actor ProjectBridge {
         ]
     }
 
+    /// A layer's beats, on the frames they go on (`BeatFraming`), so a
+    /// script's cut at one is where a clip snapped to it would be.
     private func readBeats(_ call: HelperCall) throws -> JSONValue {
         let (timeline, layer) = try self.layer(call)
         noteRead(KeyframingRead(timeline: timeline.id, kind: .beats(layer: layer.id)))
-        return .array(working.beatMarkers(in: layer, tracks: context.beatTracks).map { ScriptTime.json($0.time) })
+        return .array(working.beatMarkers(in: layer, tracks: context.beatTracks).map {
+            ScriptTime.json(working.beatFraming.frameTime(of: $0.time, toFramesOf: timeline.frameDuration))
+        })
     }
 
     /// A control's value at each frame of its clip, from the clip's start
@@ -326,7 +330,9 @@ actor ProjectBridge {
     }
 
     /// The beats of the layer under Beats From, in its timeline's time:
-    /// [seconds, place in the measure (0 for a detected beat)].
+    /// [seconds, place in the measure (0 for a detected beat)]. Each is at
+    /// the sample of the frame it goes on (`BeatFraming`), as Beat Keys'
+    /// pulses are, so a value that switches on a beat switches there.
     private func readBeatTimes() throws -> JSONValue {
         guard let own = context.ownTarget, let timeline = working.timeline(id: own.timeline) else {
             throw ScriptCallError.value("beats is for expressions")
@@ -336,8 +342,10 @@ actor ProjectBridge {
         }
         guard let layer = working.followedLayer(layerID, in: timeline) else { throw ScriptCallError.gone("The layer under Beats From is gone") }
         noteRead(KeyframingRead(timeline: timeline.id, kind: .beats(layer: layerID)))
+        let start = context.sampleTimes.first ?? .zero
         return .array(working.beatMarkers(in: layer, tracks: context.beatTracks).map { beat in
-            [.number(beat.time.seconds), .number(Double(beat.position ?? 0))]
+            let onFrame = working.beatFraming.frameTime(of: CMTimeSubtract(beat.time, start), toFramesOf: timeline.frameDuration)
+            return [.number(CMTimeAdd(start, onFrame).seconds), .number(Double(beat.position ?? 0))]
         })
     }
 

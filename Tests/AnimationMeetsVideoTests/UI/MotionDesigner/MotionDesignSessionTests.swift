@@ -244,6 +244,40 @@ import Testing
         #expect(session.dragSnapTime == nil)
     }
 
+    /// Beats give points and clips the frame a clip snapped to them on the
+    /// timeline takes, by the project's setting, not the nearest.
+    @Test func beatsSnapToTheFramesTheyGoOn() throws {
+        let frame = 1.0 / 24
+        var project = EditingProject.empty
+        let clip = TimelineClip(source: .adjustment, startOffset: CMTime(value: 2, timescale: 1), trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))
+        project.timelines[0].layers = [TimelineLayer(customName: nil, kind: .video, clips: [clip])]
+        var song = MediaClip(
+            name: "Song.wav", kind: .audio, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 20, timescale: 1), frameRate: 24,
+            colorSpace: .rec709, codecName: "PCM"
+        )
+        song.hasAudio = true
+        // 70% and 90% into their frames.
+        let beats = [72.7, 96.9].map { MappedBeat(time: CMTime(seconds: $0 * frame, preferredTimescale: 240_000), position: 1) }
+        song.beatMap = BeatMap(sections: [
+            BeatSection(kind: .consistent, start: .zero, end: CMTime(value: 20, timescale: 1), isConfirmed: true, beats: beats),
+        ])
+        project.clips.append(song)
+        project.putOnMusicLayer([song.id])
+        for (threshold, expected) in [(0.8, [72.0, 97]), (0.5, [73, 97]), (1, [72, 96])] {
+            project.beatFraming = BeatFraming(threshold: threshold)
+            let run = try MotionRun.opening([clip.id], in: project.rootTimelineID, of: project).get()
+            let session = MotionDesignSession(run: run, project: project, playback: PlaybackModel())
+            defer { session.end() }
+            session.showsBeats = true
+            session.snaps = true
+            for (beat, lands) in zip(beats, expected) {
+                let snapped = session.snapped(beat.time.seconds, tolerance: 0.01)
+                let landed = try #require(snapped)
+                #expect(abs(landed - lands * frame) < 1e-9, "threshold \(threshold)")
+            }
+        }
+    }
+
     @Test func undoAndRedoStepThroughTheDraft() throws {
         var project = EditingProject.empty
         let clip = TimelineClip(source: .adjustment, startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))

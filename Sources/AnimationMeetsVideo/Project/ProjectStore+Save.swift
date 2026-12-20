@@ -239,6 +239,7 @@ extension ProjectStore {
             copiesMediaOnImport: project.copiesMediaOnImport ? nil : false,
             canvasMargin: project.canvasMargin == EditingProject.defaultCanvasMargin ? nil : project.canvasMargin,
             jointAudioCrossfade: project.jointAudioCrossfade == .sCurve ? nil : project.jointAudioCrossfade.rawValue,
+            beatFrameThreshold: project.beatFraming == BeatFraming() ? nil : project.beatFraming.threshold,
             keywords: project.keywordNames.isEmpty ? nil : project.keywordNames,
             assets: urlClips.map { clip in
                 ProjectFile.AssetEntry(

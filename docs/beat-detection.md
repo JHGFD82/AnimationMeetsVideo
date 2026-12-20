@@ -149,8 +149,8 @@ in `CancellationError`, with the reader cancelled.
 `BeatPlacementTests` measures placement on synthetic music whose every
 hit start is known to the sample (`BeatSignals`); `BEAT_REPORT=1 swift
 test --filter BeatPlacementReport` prints the full tables. A cut snapped
-to a beat takes the frame the beat falls in (see
-[timeline.md](timeline.md#snapping)), so what matters is that a beat is
+to a beat takes the frame the beat falls in, or the next for one in its
+last fifth (see [timeline.md](timeline.md#snapping)), so what matters is that a beat is
 never more than a few milliseconds late.
 
 - **The leads** (`OnsetAnalyzer.detectionLead` and `transientLead`, and
