@@ -318,6 +318,9 @@ control with the keyboard keeps Space to press it.
   onto a clip), Rename Keyword, Remove from All Clips and Delete Keyword
   as actions; ⌘K opens the keyword editor. A
   keyword's color is decoration: its name is always beside it.
+- **A video's frame rate** is given to the open timeline by a Change Open
+  Timeline action on its clips and heading; the menu offers the other
+  timelines. A timeline already at the rate is said to be.
 - **Openings and endings** (see [credits.md](credits.md)): a video's
   scenes have Mark as Opening and Mark as Ending actions, which join the
   last sequence the series has (the menu begins another). An OP or ED

@@ -90,4 +90,53 @@ import Testing
         project.conformTimeline(t, to: song, frameSize: nil)
         #expect(try #require(project.timeline(id: t)).colorSpace == .rec709)
     }
+
+    private func video(rate: Double, kind: MediaKind = .video) -> MediaClip {
+        MediaClip(
+            name: "Clip", kind: kind, url: nil, duration: seconds(10),
+            frameRate: rate, colorSpace: .rec2020PQ, codecName: "Stub"
+        )
+    }
+
+    @Test func matchingTheFrameRateChangesOnlyThatOfTheTimelineChosen() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let other = project.addTimeline(name: "Other", frameSize: CGSize(width: 640, height: 480), frameRate: 30, colorSpace: .rec709)
+        let before = try #require(project.timeline(id: other))
+        let mainBefore = try #require(project.timeline(id: main))
+
+        project.matchFrameRate(other, to: video(rate: 25))
+
+        let after = try #require(project.timeline(id: other))
+        #expect(after.frameRate == 25)
+        #expect(after.frameSize == before.frameSize)
+        #expect(after.colorSpace == before.colorSpace)
+        #expect(after.name == "Other")
+        #expect(project.timeline(id: main) == mainBefore)
+    }
+
+    @Test func aTimelineAtTheRateOrAFileWithoutOneHasNothingToMatch() {
+        var project = EditingProject.empty
+        let t = project.addTimeline(name: "Film", frameSize: CGSize(width: 640, height: 480), frameRate: 23.976, colorSpace: .rec709)
+        // As AVFoundation reports it, with more decimals.
+        #expect(!project.canMatchFrameRate(t, to: video(rate: Double(Float(24_000.0 / 1001)))))
+        #expect(project.canMatchFrameRate(t, to: video(rate: 24)))
+        #expect(!project.canMatchFrameRate(t, to: video(rate: 0)))
+        #expect(!project.canMatchFrameRate(t, to: video(rate: 0, kind: .image)))
+        #expect(!project.canMatchFrameRate(UUID(), to: video(rate: 24)))
+    }
+
+    @MainActor @Test func theMenuListsTheOpenTimelineFirstWithEachOnesRate() {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        project.renameTimeline(main, to: "Main")
+        project.matchFrameRate(main, to: video(rate: 30))
+        let size = CGSize(width: 640, height: 480)
+        project.addTimeline(name: "Film", frameSize: size, frameRate: 23.976, colorSpace: .rec709)
+        let open = project.addTimeline(name: "Cut", frameSize: size, frameRate: 25, colorSpace: .rec709)
+
+        let items = FrameRateMenu.items(for: video(rate: 25), in: project, activeTimelineID: open)
+        #expect(items.map(\.title) == ["Cut (open, 25 fps)", "Main (30 fps)", "Film (23.98 fps)"])
+        #expect(items.map(\.canChange) == [false, true, true])
+    }
 }

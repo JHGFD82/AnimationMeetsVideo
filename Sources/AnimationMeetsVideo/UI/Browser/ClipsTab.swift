@@ -528,6 +528,8 @@ struct ClipsTab: View {
             findAll(findQuery(for: entry))
         case .editKeywords:
             editKeywords(ClipsTabModel.keywordTargets(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot))
+        case .matchFrameRate:
+            matchOpenTimeline(to: entry.clip)
         case .markCredits(let kind):
             // Without the menu's choice: the last the series has, or its
             // first. Another is begun from the menu.
@@ -585,6 +587,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
         .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
         .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
+        .modifier(FrameRateAction(clip: entry.clip) { actions.perform(.matchFrameRate, entry) })
         .modifier(CreditsActions(
             isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil,
             onMark: { actions.perform(.markCredits($0), entry) }, onExclude: { actions.perform(.excludeCredits, entry) }
@@ -743,6 +746,7 @@ struct ClipsTab: View {
                 Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
                 findAllButton([findQuery(for: clip)])
                 keywordMenu([wholePiece(of: clip)])
+                frameRateMenu(clip)
                 creditsItems(clip)
                 assetMenu(clip)
             }
@@ -761,6 +765,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Remove from Project") { if !removeFromProject([clip.id]) { refuseRemovingScenes() } }
         .accessibilityAction(named: "Find All") { findAll(findQuery(for: clip)) }
         .accessibilityAction(named: "Edit Keywords") { editKeywords([wholePiece(of: clip)]) }
+        .modifier(FrameRateAction(clip: clip) { matchOpenTimeline(to: clip) })
     }
 
     /// An opening or ending over its scenes, as a video's name is over its
@@ -1157,6 +1162,7 @@ struct ClipsTab: View {
         }
         findAllButton(ids.compactMap { snapshot.byID[$0] }.map(findQuery(for:)))
         keywordMenu(ClipsTabModel.keywordTargets(from: entry.id, picked: picked, snapshot: snapshot))
+        frameRateMenu(entry.clip)
         creditsMenu(entry, snapshot: snapshot)
         if ids.count == 1 {
             switch entry.id {
@@ -1231,6 +1237,22 @@ struct ClipsTab: View {
         Divider()
         // Asks first when the timelines use it.
         Button("Remove from Project") { removeFromProject([clip.id]) }
+    }
+
+    /// Change Timeline to the frame rate of `clip`, the one under the
+    /// menu, whatever else is picked.
+    private func frameRateMenu(_ clip: MediaClip) -> some View {
+        FrameRateMenu(clip: clip, project: project, activeTimelineID: activeTimelineID) { project.matchFrameRate($0, to: clip) }
+    }
+
+    /// The same for the open timeline, from VoiceOver, which isn't shown
+    /// that there is nothing to change.
+    private func matchOpenTimeline(to clip: MediaClip) {
+        guard project.canMatchFrameRate(activeTimelineID, to: clip) else {
+            RefusalNotice.shared.tell("The open timeline is already at \(FrameRateMenu.rateText(clip.frameRate)).")
+            return
+        }
+        project.matchFrameRate(activeTimelineID, to: clip)
     }
 
     /// Find All for `queries`, disabled when none of them is used, or

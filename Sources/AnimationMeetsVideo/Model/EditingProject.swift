@@ -173,6 +173,24 @@ struct EditingProject: Identifiable, Equatable {
         )
     }
 
+    /// Whether a timeline can take an asset's frame rate: the asset has one
+    /// that Timeline Settings would take, and the timeline isn't at it
+    /// already. Compared by frame length, since files give NTSC rates with
+    /// more decimals than a timeline's 23.976.
+    func canMatchFrameRate(_ id: UUID, to media: MediaClip) -> Bool {
+        guard let timeline = timeline(id: id), media.hasTimelineFrameRate else { return false }
+        return Timeline.frameDuration(for: media.frameRate) != timeline.frameDuration
+    }
+
+    /// Gives a timeline an asset's frame rate and nothing else of it,
+    /// moving what is on the timeline onto the new frames.
+    mutating func matchFrameRate(_ id: UUID, to media: MediaClip) {
+        guard canMatchFrameRate(id, to: media), let timeline = timeline(id: id) else { return }
+        updateTimelineSettings(
+            id, name: timeline.name, frameSize: timeline.frameSize, frameRate: media.frameRate, colorSpace: timeline.colorSpace
+        )
+    }
+
     /// A timeline can't be embedded into itself or into any timeline it
     /// already contains (directly or transitively) — that would be a cycle.
     /// Nor can an empty one, which would make a clip with no length.

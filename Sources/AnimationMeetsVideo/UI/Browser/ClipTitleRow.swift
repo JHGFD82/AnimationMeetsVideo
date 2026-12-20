@@ -24,6 +24,8 @@ final class ClipRowActions {
         case findAll
         /// Opens the keyword editor on the clip, or the selection it is in.
         case editKeywords
+        /// Gives the open timeline the clip's frame rate.
+        case matchFrameRate
         case markCredits(CreditsKind)
         case excludeCredits
         case setRenaming(Bool)
