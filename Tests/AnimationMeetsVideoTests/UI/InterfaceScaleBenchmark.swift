@@ -5,18 +5,19 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// Times the keyframe graph and the browser's filmstrips as what they show
-/// grows to a 24-minute episode's: milliseconds on the main thread for
-/// each step, through the layout and drawing that follow it. The timeline
-/// at that size is in `UIResponsivenessBenchmark` (its `episode`
-/// scenarios). Prints a table; nothing is asserted. It opens key windows,
+/// Times the keyframe graph, the browser's filmstrips and waveforms as what
+/// they show grows to a 24-minute episode's: milliseconds on the main
+/// thread for each step, through the layout and drawing that follow it, and
+/// of processor time on every thread, since waveforms on the timeline are
+/// drawn off the main one. The timeline at that size is in
+/// `UIResponsivenessBenchmark` (its `episode` scenarios). Prints a table; nothing is asserted. It opens key windows,
 /// so it takes the focus.
 ///
 ///     swift build -c release -Xswiftc -enable-testing --build-tests
 ///     INTERFACE_SCALE=all swift test -c release -Xswiftc -enable-testing \
 ///         --skip-build --filter InterfaceScaleBenchmark
 ///
-/// `INTERFACE_SCALE` is `all`, `graph` or `browser`, or the start of a
+/// `INTERFACE_SCALE` is `all`, `graph`, `browser` or `waveform`, or the start of a
 /// row's name (`graph-34560`). `INTERFACE_SCALE_SECONDS` keeps each row
 /// going that long, to attach `sample`.
 @MainActor
@@ -29,7 +30,7 @@ struct InterfaceScaleBenchmark {
 
     @Test func run() async throws {
         print("InterfaceScaleBenchmark (ms per step, main thread)")
-        print("row                                      steps  median    p90     max")
+        print("row                                      steps  median    p90     max   cpu/step")
         // A short move; a shot tracked frame by frame; an episode's worth
         // of keys from its sound.
         for count in [100, 2_000, 34_560] where Self.wanted == "all" || "graph-\(count)".hasPrefix(Self.wanted) || Self.wanted.hasPrefix("graph-\(count)") {
@@ -42,6 +43,112 @@ struct InterfaceScaleBenchmark {
                     try await browser(name, interval: interval, uses: cuts)
                 }
             }
+        }
+        func wants(_ name: String) -> Bool { name.hasPrefix(Self.wanted) || Self.wanted.hasPrefix(name) || Self.wanted == "all" }
+        for clips in [1, 600] {
+            for channels in [false, true] {
+                let name = "waveform-lane-\(clips)\(channels ? "-channels" : "")"
+                if wants(name) { try await linkedAudio(name, clips: clips, channels: channels) }
+            }
+        }
+        // An AMV's songs, one picture each; and an episode's sound by the second.
+        if wants("waveform-songs") { try await songs("waveform-songs", interval: .all, count: 200, seconds: 240) }
+        if wants("waveform-seconds") { try await songs("waveform-seconds", interval: .oneSecond, count: 1, seconds: 1440) }
+        if wants("waveform-episodes") { try await songs("waveform-episodes", interval: .all, count: 200, seconds: 1440) }
+    }
+
+    // MARK: Waveforms
+
+    /// A 24-minute stereo sound under `clips` video clips, in the lane of a
+    /// layer's linked audio, scrolled along and zoomed. The sound is put in
+    /// the cache as read: reading it is `EpisodeBenchmark`'s.
+    private func linkedAudio(_ name: String, clips count: Int, channels: Bool) async throws {
+        let seconds = 1440.0
+        let media = Self.soundMedia(kind: .video, seconds: seconds)
+        var project = EditingProject.empty
+        project.addMedia(media)
+        let frames = Int64(seconds) * 24, length = frames / Int64(count)
+        let layer = TimelineLayer(clips: (0..<Int64(count)).map { index in
+            TimelineClip(
+                source: .media(media.id), startOffset: CMTime(value: index * length, timescale: 24),
+                trimStart: CMTime(value: index * length, timescale: 24), trimEnd: CMTime(value: (index + 1) * length, timescale: 24)
+            )
+        })
+        let model = LaneModel()
+        let harness = EventHarness(
+            LaneHost(model: model, layer: layer, project: project, seconds: seconds, channels: channels),
+            size: CGSize(width: LaneHost.width, height: 130)
+        )
+        try await harness.settle(500)
+        // Near the whole sound, then a few seconds across, as a cut is made.
+        for (part, scale) in [("far", 1.0), ("near", 100.0)] {
+            model.scale = scale
+            try await harness.settle(300)
+            await steps("\(name)-\(part)-zoom", in: harness) { step in
+                model.scale = scale * (step.isMultiple(of: 2) ? 1 : 1.05)
+            }
+            model.scale = scale * 2
+            await steps("\(name)-\(part)-scroll", in: harness) { step in
+                model.scroll = CGFloat(step % 60) * 12
+            }
+            model.scroll = 0
+        }
+    }
+
+    /// `count` songs in the browser, each `seconds` long, whose waveforms
+    /// are drawn on the main thread.
+    private func songs(_ name: String, interval: ThumbnailInterval, count: Int, seconds: Double) async throws {
+        var project = EditingProject.empty
+        for _ in 0..<count { project.addMedia(Self.soundMedia(kind: .audio, seconds: seconds)) }
+        project.stampEdit(since: nil)
+        let defaults = try #require(UserDefaults(suiteName: "amv-interface-scale"))
+        defaults.set(interval.rawValue, forKey: Preferences.thumbnailInterval)
+        defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
+        let harness = EventHarness(
+            BrowserHost(model: BrowserModel(project), analysis: AssetAnalysis()).defaultAppStorage(defaults), size: CGSize(width: 420, height: 800)
+        )
+        try await harness.settle(500)
+        let (scroller, reach) = try Self.list(in: harness)
+        print("InterfaceScaleBenchmark: \(name) is \(Int(reach)) points of scrolling")
+        await steps("\(name)-scroll", in: harness) { step in Self.scroll(scroller, to: (CGFloat(step) * 120).truncatingRemainder(dividingBy: reach)) }
+    }
+
+    /// Media whose file isn't there, with its waveform in the cache.
+    private static func soundMedia(kind: MediaKind, seconds: Double) -> MediaClip {
+        let url = URL(filePath: "/nonexistent/amv-waveform-\(UUID().uuidString).mov")
+        let windows = Int(seconds * Waveform.peaksPerSecond)
+        let channels = [0.013, 0.017].map { pace in (0..<windows).map { Float(abs(sin(Double($0) * pace))) } }
+        WaveformCache.shared.store(Waveform(channels: channels), for: url, readIn: WaveformCache.shared.generation)
+        return MediaClip(
+            name: "Sound", kind: kind, url: url, duration: CMTime(value: Int64(seconds) * 24, timescale: 24),
+            frameRate: 24, colorSpace: .rec709, codecName: "Test", hasAudio: true
+        )
+    }
+
+    @MainActor @Observable
+    final class LaneModel {
+        /// Times the whole sound's fit to the window.
+        var scale = 1.0
+        var scroll: CGFloat = 0
+    }
+
+    private struct LaneHost: View {
+        static let width: CGFloat = 1400
+        let model: LaneModel
+        let layer: TimelineLayer
+        let project: EditingProject
+        let seconds: Double
+        let channels: Bool
+        var body: some View {
+            let pixelsPerSecond = Self.width / CGFloat(seconds) * CGFloat(model.scale)
+            LinkedAudioLane(
+                layer: layer, project: project, pixelsPerSecond: pixelsPerSecond, width: CGFloat(seconds) * pixelsPerSecond,
+                height: 120, showsChannels: channels, visibleX: model.scroll...(model.scroll + Self.width),
+                onSelectClip: { _ in }, onDetachAudio: { _ in }
+            )
+            .offset(x: -model.scroll)
+            .frame(width: Self.width, height: 130, alignment: .topLeading)
+            .clipped()
         }
     }
 
@@ -141,15 +248,10 @@ struct InterfaceScaleBenchmark {
             harness = EventHarness(BrowserHost(model: model, analysis: analysis).defaultAppStorage(defaults), size: CGSize(width: 420, height: 800))
         }
         try await harness?.settle(500)
-        func scrollViews(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews) }
-        let root = try #require(harness?.window.contentView)
-        let scroller = try #require(scrollViews(root).max { $0.frame.height < $1.frame.height })
-        let reach = max(1, (scroller.documentView?.frame.height ?? 0) - scroller.contentSize.height)
+        let (scroller, reach) = try Self.list(in: #require(harness))
         print("InterfaceScaleBenchmark: \(name) is \(Int(reach)) points of scrolling")
         await steps("\(name)-scroll", in: harness) { step in
-            let y = (CGFloat(step) * 120).truncatingRemainder(dividingBy: reach)
-            scroller.contentView.scroll(to: CGPoint(x: 0, y: y))
-            scroller.reflectScrolledClipView(scroller.contentView)
+            Self.scroll(scroller, to: (CGFloat(step) * 120).truncatingRemainder(dividingBy: reach))
         }
         // An edit that changes what the timelines use: a clip trimmed.
         if uses > 0 {
@@ -165,6 +267,19 @@ struct InterfaceScaleBenchmark {
             }
         }
         _ = harness
+    }
+
+    /// The browser's list, and how far it scrolls.
+    private static func list(in harness: EventHarness) throws -> (NSScrollView, CGFloat) {
+        func scrollViews(_ view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews) }
+        let root = try #require(harness.window.contentView)
+        let scroller = try #require(scrollViews(root).max { $0.frame.height < $1.frame.height })
+        return (scroller, max(1, (scroller.documentView?.frame.height ?? 0) - scroller.contentSize.height))
+    }
+
+    private static func scroll(_ scroller: NSScrollView, to y: CGFloat) {
+        scroller.contentView.scroll(to: CGPoint(x: 0, y: y))
+        scroller.reflectScrolledClipView(scroller.contentView)
     }
 
     @MainActor @Observable
@@ -198,10 +313,11 @@ struct InterfaceScaleBenchmark {
     }
 
     private func steps(_ name: String, in harness: EventHarness?, _ action: (Int) -> Void) async {
-        guard Self.runs(name) || Self.wanted == "graph" || Self.wanted == "browser" else { return }
+        guard Self.runs(name) || ["graph", "browser", "waveform"].contains(Self.wanted) else { return }
         var times: [Double] = []
         let deadline = Date().addingTimeInterval(Self.seconds)
         let began = Date()
+        let processor = clock()
         repeat {
             for _ in 0..<60 {
                 let start = ContinuousClock.now
@@ -212,7 +328,10 @@ struct InterfaceScaleBenchmark {
                 if Date().timeIntervalSince(began) > max(20, Self.seconds) { break }
             }
         } while Date() < deadline
-        report(name, Array(times.dropFirst(3)))
+        // Let what is still drawing on other threads be counted.
+        try? await Task.sleep(for: .milliseconds(50)) // real time: a benchmark: drawing left on other threads
+        let spent = Double(clock() - processor) / Double(CLOCKS_PER_SEC) * 1000 / Double(max(times.count, 1))
+        report(name, Array(times.dropFirst(3)), processor: spent)
     }
 
     private func time(_ name: String, steps: Int, in harness: () -> EventHarness?, _ action: (Int) -> Void) {
@@ -222,12 +341,13 @@ struct InterfaceScaleBenchmark {
         report(name, [(ContinuousClock.now - start) / .milliseconds(1)])
     }
 
-    private func report(_ name: String, _ times: [Double]) {
+    private func report(_ name: String, _ times: [Double], processor: Double? = nil) {
         let sorted = times.sorted()
         guard !sorted.isEmpty else { return }
         print(String(
-            format: "%@ %5d %8.1f %8.1f %8.1f", name.padding(toLength: 40, withPad: " ", startingAt: 0), sorted.count,
-            sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 9 / 10)], sorted[sorted.count - 1]
+            format: "%@ %5d %8.1f %8.1f %8.1f %@", name.padding(toLength: 40, withPad: " ", startingAt: 0), sorted.count,
+            sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 9 / 10)], sorted[sorted.count - 1],
+            processor.map { String(format: "%9.1f", $0) } ?? ""
         ))
     }
 }
