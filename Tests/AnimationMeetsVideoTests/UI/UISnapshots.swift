@@ -737,6 +737,41 @@ struct UISnapshots {
         )
     }
 
+    /// Where an opening marked in E01 was found: E02 the same, E03 in part,
+    /// E04 its song over other pictures, and the files without it.
+    @Test func creditsFinder() async throws {
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-finder-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await writeMovie(to: movie, segments: [(60, 24), (200, 24), (120, 24)])
+        let range = CMTimeRange(start: .zero, end: CMTime(value: 2, timescale: 1))
+        let clips = (1...7).map { episode in
+            var clip = MediaClip(
+                name: "", kind: .video, url: movie, duration: CMTime(value: 3, timescale: 1),
+                frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            )
+            clip.info = MediaInfo(series: "Night Shift", season: 1, episode: episode)
+            return clip
+        }
+        let outcomes: [CreditsSearch.Result.Outcome] = [
+            .found(CreditsMatch(range: range, agreement: .same)), .found(CreditsMatch(range: range, agreement: .partly(differsAt: 12))),
+            .found(CreditsMatch(range: range, agreement: .otherPictures)), .notFound, .alreadyMarked, .notReady,
+        ]
+        // As long as one that can be looked for; its pictures are the movie's.
+        let search = CreditsSearch(
+            kind: .opening, sequence: UUID(), source: clips[0].id, range: CMTimeRange(start: .zero, end: CMTime(value: 90, timescale: 1)),
+            trace: CreditsTrace(), candidates: []
+        )
+        let target = CreditsFinderTarget(search: search, results: zip(clips.dropFirst(), outcomes).map { .init(id: $0.id, outcome: $1) })
+        let size = CGSize(width: 580, height: 520)
+        try await SnapshotSupport.render(
+            CreditsFinderSheet(target: target, clips: Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) }), onMark: { _ in })
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .background(Design.Surface.base.color)
+                .preferredColorScheme(.dark),
+            "credits-finder", size: size, settle: .seconds(1)
+        )
+    }
+
     /// The Clips tab sorted by date added, which still gathers the
     /// series at the top, its files set in: under "Night Shift" and its "S01",
     /// a song as S01 E01 with a short description and a video split in

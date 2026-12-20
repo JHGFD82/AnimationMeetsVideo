@@ -322,8 +322,10 @@ control with the keyboard keeps Space to press it.
   scenes have Mark as Opening and Mark as Ending actions, which join the
   last sequence the series has (the menu begins another). An OP or ED
   heading reads its kind, the episodes that have it and the one it is
-  from, with Select All Scenes, Show or Hide Scenes, Add to Timeline and
-  Remove Mark as actions; an episode's heading says which are listed
+  from, with Select All Scenes, Show or Hide Scenes, Add to Timeline,
+  Find in Other Episodes and Remove Mark as actions; the sheet of those
+  found has a checkbox for each, read with its episode, times and what
+  differs, its frames being decoration; an episode's heading says which are listed
   apart.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes a layer at the playhead, and actions add

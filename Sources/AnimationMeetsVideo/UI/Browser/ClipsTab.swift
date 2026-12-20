@@ -112,6 +112,9 @@ struct ClipsTab: View {
     @State private var width: CGFloat = 240
     @State private var height: CGFloat = 0
     @State private var sensitivityTarget: SensitivityTarget?
+    @State private var creditsFinder: CreditsFinderTarget?
+    /// Looking for an opening or ending just marked, before any sheet.
+    @State private var creditsSearching: Task<Void, Never>?
     @State private var coverageCache = SceneCoverageCache()
     @State private var memos = Memos()
     @State private var rowActions = ClipRowActions()
@@ -422,6 +425,18 @@ struct ClipsTab: View {
         .sheet(item: $sensitivityTarget) { target in
             SensitivitySheet(project: access.binding, target: target, track: analysis.tracks[target.assetID])
         }
+        .sheet(item: $creditsFinder) { target in
+            let search = target.search
+            CreditsFinderSheet(
+                target: target, clips: Dictionary(project.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                onMark: { pieces in
+                    project.markCredits(search.kind, on: pieces, sequence: search.sequence)
+                    // Scenes picked there may be hidden now.
+                    interaction.picked.clear()
+                }
+            )
+        }
+        .onDisappear { creditsSearching?.cancel() }
         .sunken(.sunken)
     }
 
@@ -794,6 +809,7 @@ struct ClipsTab: View {
             Button("Add Whole \(kind) to Timeline", action: addWhole)
             Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: sequence.id) }
             Divider()
+            Button("Find in Other Episodes…") { findCredits(block) }
             Button(sequence.members.count > 1 ? "Remove \(kind) Mark from \(sequence.members.count) Files" : "Remove \(kind) Mark") {
                 project.removeCredits(sequence.id)
             }
@@ -805,6 +821,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Select All Scenes") { pick([]) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: sequence.id) }
         .accessibilityAction(named: "Add Whole \(kind) to Timeline", addWhole)
+        .accessibilityAction(named: "Find in Other Episodes") { findCredits(block) }
         .accessibilityAction(named: "Remove \(kind) Mark") { project.removeCredits(sequence.id) }
     }
 
@@ -847,10 +864,35 @@ struct ClipsTab: View {
 
     private func markCredits(_ kind: CreditsKind, sequence: UUID?, on target: MediaPiece?) {
         guard let target else { return NSSound.beep() }
-        project.markCredits(kind, on: target, sequence: sequence)
+        let marked = sequence ?? UUID()
+        project.markCredits(kind, on: target, sequence: marked)
+        if sequence == nil { lookForNewCredits(marked, from: target.assetID) }
         // What was picked is listed elsewhere now, or hidden.
         interaction.picked.clear()
         interaction.picked.forgetRanges { $0.assetID == target.assetID }
+    }
+
+    /// Looks for a sequence just begun in the series' other episodes, and
+    /// asks about those that have it. Says nothing when none does.
+    private func lookForNewCredits(_ sequence: UUID, from asset: UUID) {
+        creditsSearching?.cancel()
+        guard let search = project.creditsSearch(for: sequence, fromAsset: asset, analysis: analysis), search.isLongEnough else { return }
+        creditsSearching = Task {
+            guard let results = try? await search.run(), !Task.isCancelled, results.contains(where: { $0.match != nil }),
+                  // Not undone, moved or marked elsewhere meanwhile.
+                  project.mediaClip(id: search.source)?.credits.contains(where: { $0.sequence == sequence && $0.range == search.range }) == true
+            else { return }
+            creditsFinder = CreditsFinderTarget(search: search, results: results)
+        }
+    }
+
+    private func findCredits(_ block: CreditsBlock) {
+        creditsSearching?.cancel()
+        guard let search = project.creditsSearch(for: block.sequence.id, fromAsset: block.source.id, analysis: analysis) else {
+            RefusalNotice.shared.tell("Every video of this series has this \(block.sequence.kind.name.lowercased()) marked.")
+            return
+        }
+        creditsFinder = CreditsFinderTarget(search: search)
     }
 
     /// A series' name, or a season of it, over its files. A click picks every file under it, ready for the info

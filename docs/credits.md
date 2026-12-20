@@ -1,10 +1,11 @@
 # Openings and endings
 
-Status: **marking by hand built and tested (seen in a snapshot, not yet
-tried on screen); finding them in other episodes by themselves is
-planned.** Built in `Model/ClipCredits.swift` (the marks and the
-sequences they make up), `UI/Browser/CreditsBlocks.swift` (where the
-Clips tab lists them) and `UI/Browser/CreditsMenu.swift`.
+Status: **built and tested (finding them on real episodes too); seen in
+snapshots, not yet tried on screen.** Built in `Model/ClipCredits.swift`
+(the marks and the sequences they make up), `UI/Browser/CreditsBlocks.swift`
+(where the Clips tab lists them), `UI/Browser/CreditsMenu.swift`,
+`Analysis/CreditsMatcher.swift` and `Analysis/CreditsSearch.swift` (finding
+them in other episodes) and `UI/Browser/CreditsFinderSheet.swift`.
 
 Most episodes of a series repeat the same opening and ending credits.
 Listed in every episode they are the same footage many times over, and
@@ -19,9 +20,12 @@ episode's own scenes.
    (see [browser.md](browser.md), "Selecting"). Scenes selected next to
    each other do as well.
 2. **Mark as Opening** or **Mark as Ending**, in the clip's menu.
-3. In the next episode, pick its credits and choose **Mark as Opening >
-   Same as OP**. **New Opening** there begins another sequence, as when
-   the opening changes partway through a season.
+3. Confirm the episodes it was found in (see
+   [Finding it in the other episodes](#finding-it-in-the-other-episodes)).
+
+For one it wasn't found in, pick its credits there and choose **Mark as
+Opening > Same as OP**. **New Opening** there begins another sequence, as
+when the opening changes partway through a season.
 
 A mark is kept on the file (`MediaClip.credits`) as a stretch of its
 original time and the sequence it shows, so finding, splitting or
@@ -74,9 +78,55 @@ opening, shows that episode's again to select it.
 A video listed whole, its scenes not found, stays whole: there are no
 scenes to leave out. It can still be the one an opening is listed from.
 
-## Planned
+## Finding it in the other episodes
 
-Marking an opening in one episode and having it found in the others,
-from the sound's loudness and the cut scores already saved at import. It
-is to be tried on a real season, and shown for confirming, before it
-hides anything.
+Marking a **new** opening or ending looks for it in the other videos of
+the series. When any has it, a sheet (`CreditsFinderSheet`) lists them,
+each with its first and last frame under those of the one marked, and
+**Mark** marks the ones ticked as one edit. Nothing is marked, or
+hidden, before that. When none has it, nothing is said. **Find in Other
+Episodes…** in the OP or ED heading's menu looks again, for episodes
+imported or analyzed since.
+
+It reads no media: it compares what importing already worked out about
+each file (`CreditsMatcher`), how much the picture changes at every frame
+(the scores scenes are found with) and the loudness envelope.
+
+- **Pictures decide.** The same footage changes alike from frame to
+  frame whatever is heard over it, so another mix or a dub is still
+  found, and the marks land on the same frames.
+- **Every four seconds are compared by themselves.** One part that
+  differs is another cut of the credits, so it is listed with where it
+  first differs, and not ticked.
+- **Sound finds what pictures can't**, such as an ending over a still,
+  and is never ticked: the person compares the frames. The same song
+  over pictures that do differ, as when the last episode plays its
+  ending over a scene, is listed as that.
+- A stretch under 12 seconds isn't looked for. A file marked there as
+  another opening or ending is left as it is, and one not analyzed yet
+  is named so it can be looked in later. Files whose scenes aren't
+  detected have only their sound to go by.
+
+### What was measured
+
+`CreditsMatchBenchmark` on the 39 episodes of one cartoon's four
+seasons, whose opening comes after a scene of 2 to 160 seconds:
+
+- One 33-second opening marked in one episode was found in 24 others
+  and ticked, though its sound differs in most of them (two mixes: by
+  sound alone, the other mix reached 0.5 of 1). In the 15 of those whose
+  frames were compared with the marked ones, the mark was on the exact
+  frame.
+- The first episode, which has an earlier cut of it under the same
+  music, was listed as other pictures and not ticked.
+- A 17-second version was found in its own 7 others, and said of the
+  long one, which starts the same, that it differs 12 seconds in.
+- The five episodes with neither open some other way.
+- Of 908 stretches of 12 to 90 seconds taken at random and looked for in
+  another episode, none was listed. Some correlate as a whole at 0.88 by
+  chance, where a cut or two fall together, but not in their pieces.
+  Shorter ones do, hence the 12 seconds.
+
+It hasn't been tried on anime, whose openings are longer (90 seconds,
+which makes chance matches rarer) but may have text or shots that change
+by episode: those are listed as differing in part.
