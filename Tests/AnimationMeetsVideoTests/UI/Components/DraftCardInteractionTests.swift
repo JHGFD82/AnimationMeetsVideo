@@ -63,6 +63,16 @@ struct DraftCardInteractionTests {
         }
     }
 
+    /// A number open for typing, once.
+    private struct TypedField: View {
+        let onCommit: (Double) -> Void
+        @State private var opens = true
+
+        var body: some View {
+            NumericField(value: 5, editRequest: $opens, onCommit: onCommit)
+        }
+    }
+
     private func open() -> (EventHarness, Counts, DraftCard) {
         UserDefaults.standard.removeObject(forKey: Self.heightKey)
         let counts = Counts()
@@ -148,6 +158,50 @@ struct DraftCardInteractionTests {
         try await harness.settle(200)
         #expect(counts.closes == 1)
         #expect(harness.window.isVisible)
+    }
+
+    /// ⌘Z with nothing in the window focused, as after Return in a field,
+    /// goes to the draft, not to the window's undo, which is the project's.
+    @Test func undoWithTheWindowItselfFocusedUndoesTheDraft() async throws {
+        let (harness, counts, card) = open()
+        defer { close(card) }
+        try await harness.settle(300)
+        harness.window.makeFirstResponder(nil)
+
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await harness.settle(200)
+        #expect(counts.undos == 1)
+        // From the Edit menu too: the card has the keyboard back.
+        harness.window.makeFirstResponder(nil)
+        try await harness.settle(200)
+        let responder = try #require(harness.window.firstResponder)
+        #expect(responder.tryToPerform(#selector(DraftCardResponder.undo(_:)), with: nil))
+        #expect(counts.undos == 2)
+    }
+
+    /// ⌘Z with a field of the card open enters what was typed, then undoes
+    /// the draft's last step, which is that.
+    @Test func undoWhileTypingInTheCardUndoesTheDraft() async throws {
+        let counts = Counts()
+        var steps: [String] = []
+        let card = DraftCard(
+            title: "Test Card", name: "Test", defaultHeight: 200, minimumHeight: 100, heightKey: Self.heightKey,
+            undo: DraftUndo(
+                manager: UndoManager(), canUndo: { true }, canRedo: { false },
+                undo: { steps.append("undo") }, redo: {}
+            ),
+            content: TypedField { steps.append("enter \($0)") },
+            onClose: {}
+        )
+        let harness = EventHarness(Editor(counts: counts, card: card), size: Self.size)
+        defer { close(card) }
+        try await waitUntil("the field to open") { harness.window.firstResponder is NSText }
+        harness.key(code: 26, characters: "7")
+        try await harness.settle()
+
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await waitUntil("the undo") { steps.contains("undo") }
+        #expect(steps == ["enter 7.0", "undo"])
     }
 
     /// The card stands within the window, leaving the top in sight, and

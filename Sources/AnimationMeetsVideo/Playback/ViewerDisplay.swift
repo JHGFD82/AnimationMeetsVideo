@@ -30,6 +30,9 @@ final class ViewerDisplay {
     /// time; without one the frame is shown as it is.
     var onOutputFrame: ((CVPixelBuffer, CMTime) -> Void)?
 
+    /// Told of each picture put on screen, for tests.
+    var onShow: ((CVPixelBuffer) -> Void)?
+
     private let layers = NSHashTable<CALayer>.weakObjects()
     private weak var linkHost: NSView?
     private var link: CADisplayLink?
@@ -73,6 +76,7 @@ final class ViewerDisplay {
         CATransaction.setDisableActions(true)
         for layer in layers.allObjects { setContents(of: layer, fade: fade) }
         CATransaction.commit()
+        onShow?(buffer)
     }
 
     /// Follows `item`'s video output, which `PlaybackModel.prepare` gave it.

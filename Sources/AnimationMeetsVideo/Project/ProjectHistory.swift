@@ -345,6 +345,10 @@ final class ProjectHistory {
         // new step, which cleared the redo stack and left undo restoring
         // the same step again (code-review-notes.md, F81).
         _ = snapshot.refreshKeyframing()
+        // Nor under a designer's session, whose changes aren't steps here
+        // yet: what was undone was the step before it opened, adding the
+        // effect being designed.
+        if isInSession { return refuse(snapshot, name: name) }
         if let canRestore, !canRestore(snapshot) { return refuse(snapshot, name: name) }
         let current = baseline
         baseline = snapshot

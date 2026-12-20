@@ -112,6 +112,26 @@ struct KeyframeDesignerCardTests {
         #expect(!f.undo.canUndo)
     }
 
+    /// The editor's undo, reached while the designer holds its changes
+    /// back, took away the effect being designed. It waits instead.
+    @Test func theEditorsUndoWaitsWhileTheDesignerIsOpen() async throws {
+        let f = try Fixture()
+        let clipID = f.key.clipID, timelineID = f.key.timelineID
+        f.press { f.edit { $0.editClip(clipID, in: timelineID) { $0.volume = AnimatedValue(-6.0) } } }
+        let opened = f.project
+        f.hud.showDesigner(f.key, target: f.target)
+        f.pickWiggler()
+        let designed = f.project
+
+        f.undoEditor()
+        #expect(f.project == designed)
+        // The step goes back once the undo has ended.
+        f.undo.groupsByEvent = true
+        try await waitUntil("the step to go back") { f.undo.canUndo }
+        f.hud.designerSession?.undo()
+        #expect(f.project == opened)
+    }
+
     @Test func cancelPutsTheClipBackAndLeavesNoStep() throws {
         let f = try Fixture()
         let opened = f.project

@@ -83,6 +83,7 @@ final class DraftCard {
     @ObservationIgnored private let responder = DraftCardResponder()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var focusObservation: NSKeyValueObservation?
 
     /// The grip along the card's top, which resizes it.
     static let gripHeight: CGFloat = 28
@@ -158,20 +159,50 @@ final class DraftCard {
             },
         ]
         // ⌘W closes the card, as it closed the panel the card once was,
-        // rather than the window behind it.
+        // rather than the window behind it. ⌘Z and ⇧⌘Z are the draft's
+        // whatever has the focus, even with nothing to undo: what the
+        // window undoes is the project behind the card.
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             nonisolated(unsafe) let event = event
             let taken = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let window = self.window, event.window === window,
-                      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                      event.charactersIgnoringModifiers?.lowercased() == "w"
-                else { return false }
-                self.onClose()
+                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil else { return false }
+                let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+                switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
+                case ("w", .command): self.onClose()
+                case ("z", .command): self.performUndo()
+                case ("z", [.command, .shift]): self.performUndo(redoing: true)
+                default: return false
+                }
                 return true
             }
             return taken ? nil : event
         }
+        // With the focus on the window itself, as after Return in a field,
+        // the Edit menu's Undo starts past the card's responder: the card
+        // takes the keyboard back.
+        focusObservation = window.observe(\.firstResponder) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, let window = self.window, window.firstResponder === window else { return }
+                self.focus()
+            }
+        }
         focus()
+    }
+
+    /// Undoes or redoes the draft. A field of the card being typed
+    /// in is left first, which enters what was typed, as a click elsewhere
+    /// does, and makes that the step undone. SwiftUI tells the field it was
+    /// left in a turn of its own.
+    private func performUndo(redoing: Bool = false) {
+        guard let window, window.firstResponder is NSText else { return undoNow(redoing: redoing) }
+        window.makeFirstResponder(window.contentView)
+        DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async { [weak self] in self?.undoNow(redoing: redoing) }
+        }
+    }
+
+    private func undoNow(redoing: Bool) {
+        if redoing { undo.redo() } else { undo.undo() }
     }
 
     /// The card is gone from its window: gives the window its input back.
@@ -182,6 +213,7 @@ final class DraftCard {
         observers = []
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
+        focusObservation = nil
         removeResponder()
         window = nil
     }

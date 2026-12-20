@@ -99,7 +99,10 @@ import Testing
         // A filmstrip made a picture a second in; it stands in at 1.25 s.
         _ = await FrameThumbnails.image(url: place.url, time: CMTime(value: 1, timescale: 1), height: 45)
         let standIn = try #require(ScrubStandIn.picture(at: time, of: drawing))
-        #expect(CVPixelBufferGetPixelFormatType(standIn) == kCVPixelFormatType_32BGRA)
+        #expect(CVPixelBufferGetPixelFormatType(standIn.buffer) == kCVPixelFormatType_32BGRA)
+        // It says which moment it is of, and isn't made where unwanted.
+        #expect(abs(standIn.seconds - 1) < 0.001)
+        #expect(ScrubStandIn.picture(at: time, of: drawing, where: { _ in false }) == nil)
 
         // Scaled down, it no longer fills the frame plainly.
         fixture.setTransform([(.scale, [50, 50])], ofClip: clip.clipID)

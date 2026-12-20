@@ -56,16 +56,21 @@ enum FrameThumbnails {
         return nil
     }
 
-    /// The kept picture of the file nearest `time` at any size, the
-    /// largest kept first. Nil when none of the file is kept.
-    static func nearestCached(url: URL, time: CMTime) -> NSImage? {
+    /// The kept picture of the file nearest `time`, before it or after,
+    /// at any size, and the time it is of; the largest of those equally
+    /// near. Nil when none of the file is kept.
+    static func nearestKept(url: URL, time: CMTime) -> (image: NSImage, time: CMTime)? {
         let prefix = url.path + "|"
         let doubledHeights = madeTimes.keys.compactMap { key -> Int? in
             guard key.hasPrefix(prefix) else { return nil }
             return Int(key.dropFirst(prefix.count))
         }
-        for doubled in doubledHeights.sorted(by: >) {
-            if let image = nearestCached(url: url, time: time, height: CGFloat(doubled) / 2) { return image }
+        let pictures = doubledHeights.flatMap { doubled in
+            (madeTimes[prefix + String(doubled)] ?? []).map { (height: doubled, time: $0, distance: abs($0.seconds - time.seconds)) }
+        }
+        let nearestFirst = pictures.sorted { ($0.distance, -$0.height) < ($1.distance, -$1.height) }
+        for picture in nearestFirst {
+            if let image = cached(url: url, time: picture.time, height: CGFloat(picture.height) / 2) { return (image, picture.time) }
         }
         return nil
     }

@@ -14,12 +14,37 @@ enum ScrubStandIn {
     /// file drawn plainly (an effect, a transition, a still, more than one
     /// picture, one not filling the frame), in an HDR timeline, or with no
     /// picture of the file kept.
-    static func picture(at time: CMTime, of videoComposition: AVVideoComposition) -> CVPixelBuffer? {
+    /// Only where `isWanted` takes the moment of the timeline the picture
+    /// is of, in seconds, which may be well off `time`: a zoomed-out
+    /// filmstrip has a picture every few seconds.
+    static func picture(
+        at time: CMTime, of videoComposition: AVVideoComposition, where isWanted: (Double) -> Bool = { _ in true }
+    ) -> (buffer: CVPixelBuffer, seconds: Double)? {
         guard let place = plainFile(at: time, of: videoComposition),
-              let image = FrameThumbnails.nearestCached(url: place.url, time: place.fileTime),
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+              let kept = FrameThumbnails.nearestKept(url: place.url, time: place.fileTime)
         else { return nil }
-        return buffer(of: cgImage, colorSpace: place.colorSpace)
+        let seconds = moment(of: kept.time, near: time, at: place, in: videoComposition)
+        guard isWanted(seconds), let cgImage = kept.image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let buffer = buffer(of: cgImage, colorSpace: place.colorSpace)
+        else { return nil }
+        return (buffer, seconds)
+    }
+
+    /// When the timeline shows `fileTime` of the file it draws at `time`,
+    /// going by how fast, and which way, the file plays there.
+    private static func moment(
+        of fileTime: CMTime, near time: CMTime, at place: (url: URL, fileTime: CMTime, colorSpace: ProjectColorSpace),
+        in videoComposition: AVVideoComposition
+    ) -> Double {
+        let off = fileTime.seconds - place.fileTime.seconds
+        for step in [0.05, -0.05] {
+            let beside = CMTimeAdd(time, CMTime(seconds: step, preferredTimescale: 600))
+            guard let there = plainFile(at: beside, of: videoComposition), there.url == place.url else { continue }
+            let speed = (there.fileTime.seconds - place.fileTime.seconds) / step
+            // Held still, the file shows one picture at every moment.
+            return abs(speed) < 0.01 ? time.seconds : time.seconds + off / speed
+        }
+        return time.seconds + off
     }
 
     /// The file drawn at `time` and the time in it, when the frame is that

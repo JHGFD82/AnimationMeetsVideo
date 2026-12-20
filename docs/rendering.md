@@ -296,6 +296,13 @@ every step. So, as Final Cut and Premiere scrub:
   (`isFarFromWhereSent`), the last picture stays, and from then on that
   item's seeks are all exact, the latest move first; exact seeks into
   ProRes are quick enough to scrub with.
+- **Pictures go the way the moves go.** A rough seek lands near its
+  target and some time after, and a stand-in (below) may be seconds off.
+  Shown as they came, an older one after a newer one, footage jumped back
+  and forth under a steady drag. Each picture now has its moment of the
+  timeline, and replaces the one on screen only when it is nearer the
+  latest move and doesn't go against the drag (`ScrubOrder`, tested in
+  `ScrubOrderTests`).
 - **It lands exactly once they rest.** 100 ms after the last rough move,
   the player is seeked exactly where it stopped; only then does the
   frame settle (drawn again at full size under Auto, and prerolled 250 ms
@@ -345,10 +352,12 @@ A fast move that misses the scrub cache while a seek is still under way
 (the player is behind) shows a stand-in at once (`ScrubStandIn`): where
 the frame is one file drawn plainly over the whole frame (no step, no
 transition, not a still, fitted to the frame, in an SDR timeline), the
-picture of that file nearest the moment that the timeline's filmstrips
-keep in memory (`FrameThumbnails.nearestCached`, the largest kept size
-first). The player's frame replaces it as soon as one arrives, so it
-only ever shows while catching up; anything drawn otherwise, or a file
+picture of that file nearest the moment, before or after, that the
+timeline's filmstrips keep in memory (`FrameThumbnails.nearestKept`, the
+largest of those equally near), if it is nearer than the picture on
+screen (`ScrubOrder`): a zoomed-out filmstrip has one only every few
+seconds. The player's frame replaces it once one arrives that is nearer
+still, so it only ever shows while catching up; anything drawn otherwise, or a file
 with no picture kept, shows the last frame as before. Tested in
 `ScrubStandInTests`.
 
