@@ -11,7 +11,10 @@ envelope captured at import, and `project.json` holds scene edits (see
 [beat-detection.md](beat-detection.md)); the beats the person confirmed
 are the person's work, so they are in `project.json`, as an asset's
 `beatMap`, written only once it has a section (see
-[beat-matching.md](beat-matching.md#saving)). The render cache is implemented (see [rendering.md](rendering.md)). Not yet implemented: dense reference frames, a list of the package's own
+[beat-matching.md](beat-matching.md#saving)). So are the openings and
+endings marked, an asset's `credits`: each a `kind` (`opening` or
+`ending`), the `sequence` episodes share, `start` and `end` (see
+[credits.md](credits.md)). The render cache is implemented (see [rendering.md](rendering.md)). Not yet implemented: dense reference frames, a list of the package's own
 autosaves to restore from (only the newest unsaved one is offered on
 opening; copy an older one over `project.json` by hand).
 Step 4 is implemented (see [media-replacement.md](media-replacement.md)):

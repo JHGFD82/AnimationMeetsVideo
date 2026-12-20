@@ -80,6 +80,7 @@ enum ClipsTabFixtures {
             switch line {
             case .group: "group"
             case .heading: "heading"
+            case .credits: "credits"
             case .title: "title"
             case .strip: "strip"
             case .grid: "grid"
@@ -334,6 +335,7 @@ enum ClipsTabFixtures {
             switch line {
             case .group: "group"
             case .heading: "heading"
+            case .credits: "credits"
             case .title: "title"
             case .strip: "strip"
             case .grid: "grid"
@@ -364,6 +366,7 @@ enum ClipsTabFixtures {
             switch line {
             case .group: "group"
             case .heading: "heading"
+            case .credits: "credits"
             case .grid(let cells): "\(cells.count)"
             default: "other"
             }

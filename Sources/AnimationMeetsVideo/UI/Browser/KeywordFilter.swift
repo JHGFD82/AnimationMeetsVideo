@@ -107,10 +107,25 @@ extension ClipsTabModel {
     static func filtered(_ snapshot: Snapshot, by filter: KeywordFilter) -> Snapshot {
         guard filter.isActive else { return snapshot }
         var filtered = snapshot
-        filtered.entries = snapshot.entries.filter(filter.matches)
+        func matching(_ blocks: [CreditsBlock]) -> [CreditsBlock]? {
+            let kept = blocks.compactMap { block -> CreditsBlock? in
+                var block = block
+                block.entries = block.entries.filter(filter.matches)
+                return block.entries.isEmpty ? nil : block
+            }
+            return kept.isEmpty ? nil : kept
+        }
+        filtered.creditsBefore = snapshot.creditsBefore.compactMapValues(matching)
+        filtered.creditsAfter = snapshot.creditsAfter.compactMapValues(matching)
+        filtered.listed = snapshot.listed.compactMapValues { entries in
+            let kept = entries.filter(filter.matches)
+            return kept.isEmpty ? nil : kept
+        }
+        filtered.clips = snapshot.clips.filter {
+            filtered.listed[$0.id] != nil || filtered.creditsBefore[$0.id] != nil || filtered.creditsAfter[$0.id] != nil
+        }
+        filtered.entries = drawnEntries(filtered)
         filtered.order = filtered.entries.map(\.id)
-        filtered.listed = Dictionary(grouping: filtered.entries, by: \.clip.id)
-        filtered.clips = snapshot.clips.filter { filtered.listed[$0.id] != nil }
         return filtered
     }
 

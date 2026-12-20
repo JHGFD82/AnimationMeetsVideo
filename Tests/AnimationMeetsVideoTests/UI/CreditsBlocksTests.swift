@@ -1,0 +1,160 @@
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+@Suite struct CreditsBlocksTests {
+    private typealias F = ClipsTabFixtures
+
+    private let op = UUID(), op2 = UUID(), ed = UUID()
+
+    private func range(_ from: Double, _ to: Double) -> CMTimeRange { CMTimeRange(start: F.s(from), end: F.s(to)) }
+
+    /// A 20 s episode.
+    private func episode(_ number: Int, season: Int = 1, _ marks: [(CreditsKind, UUID, Double, Double)] = []) -> MediaClip {
+        var clip = F.clip("S\(season)E\(number)")
+        clip.info = MediaInfo(series: "Show", season: season, episode: number)
+        for (kind, sequence, from, to) in marks { clip.markCredits(kind, sequence: sequence, range: range(from, to)) }
+        return clip
+    }
+
+    /// Each with scenes starting at 0, 5, 10 and 15 s.
+    private func snapshot(_ clips: [MediaClip], showing: Set<UUID> = []) -> ClipsTabModel.Snapshot {
+        let found = F.coverage(cuts: [0, 5, 10, 15], end: 20)
+        return ClipsTabModel.makeSnapshot(
+            clips: clips, sort: .added, tracks: Dictionary(uniqueKeysWithValues: clips.map { ($0.id, F.track) }), showingCredits: showing
+        ) { _, _ in found }
+    }
+
+    /// The list as text: headings by title, scenes by episode and start.
+    private func listing(_ snapshot: ClipsTabModel.Snapshot, collapsed: Set<UUID> = []) -> [String] {
+        ClipsTabModel.lines(snapshot: snapshot, used: [:], collapsed: collapsed) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 400)
+        }.map { line in
+            switch line {
+            case .group(let group): group.title
+            case .heading(let clip, _): "[\(clip.name)]"
+            case .credits(let block): block.sequence.label
+            case .strip(let entry, _, _, _): "\(entry.clip.name) \(Int(entry.start.seconds))"
+            case .title, .grid, .note: "?"
+            }
+        }
+    }
+
+    // MARK: - Listing
+
+    @Test func creditsAreListedOnceFromTheFirstEpisodeThatHasThem() {
+        // Marked in the second first, and at another time in each.
+        let second = episode(2, [(.opening, op, 5, 10), (.ending, ed, 15, 20)])
+        let first = episode(1, [(.opening, op, 0, 5), (.ending, ed, 15, 20)])
+        let shown = snapshot([second, first])
+        #expect(listing(shown) == [
+            "Show", "S01", "OP · E01–E02", "S1E1 0", "[S1E1]", "S1E1 5", "S1E1 10", "[S1E2]", "S1E2 0", "S1E2 10",
+            "ED · E01–E02", "S1E1 15",
+        ])
+        // What is listed is what the arrows and Shift-click go through.
+        #expect(shown.order.count == 6)
+        #expect(ClipsTabModel.hiddenCredits(of: second, snapshot: shown) == [.opening, .ending])
+        // Dragged from the heading, it is the first episode's.
+        #expect(shown.creditsBefore[first.id]?.first?.piece == MediaPiece(assetID: first.id, start: F.s(0), end: F.s(5)))
+    }
+
+    @Test func aSecondOpeningGoesAroundItsOwnEpisodes() {
+        let clips = (1...4).map { episode($0, [(.opening, $0 < 3 ? op : op2, 0, 5)]) }
+        #expect(listing(snapshot(clips)).filter { $0.hasPrefix("OP") || $0.hasPrefix("[") } == [
+            "OP 1 · E01–E02", "[S1E1]", "[S1E2]", "OP 2 · E03–E04", "[S1E3]", "[S1E4]",
+        ])
+    }
+
+    @Test func creditsOfSeveralSeasonsGoOutsideTheirLabels() {
+        let clips = [1, 2].flatMap { season in
+            (1...2).map { episode($0, season: season, [(.opening, op, 0, 5), (.ending, ed, 15, 20)]) }
+        }
+        let headings = listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") && !$0.hasPrefix("S2E") }
+        #expect(headings == ["Show", "OP · S01–S02", "S01", "[S1E1]", "[S1E2]", "S02", "[S2E1]", "[S2E2]", "ED · S01–S02"])
+    }
+
+    /// Ends off a cut part the scenes there; what is outside stays listed.
+    @Test func aMarkOffTheCutsPartsItsScenes() {
+        let clips = [episode(1, [(.opening, op, 2, 7)])]
+        let shown = snapshot(clips)
+        #expect(listing(shown) == ["Show", "S01", "OP · E01", "S1E1 2", "S1E1 5", "[S1E1]", "S1E1 0", "S1E1 7", "S1E1 10", "S1E1 15"])
+        #expect(Set(shown.entries.map(\.id)).count == shown.entries.count)
+        let parts = shown.entries.reduce(0) { $0 + $1.seconds }
+        #expect(abs(parts - 20) < 1e-6)
+    }
+
+    @Test func theyCanBeShownInAnEpisodeAgain() {
+        let clips = [episode(1, [(.opening, op, 0, 5)]), episode(2, [(.opening, op, 0, 5)])]
+        let shown = snapshot(clips, showing: Set(clips.map(\.id)))
+        // Still only under OP for the episode it is listed from.
+        #expect(listing(shown).suffix(6) == ["S1E1 15", "[S1E2]", "S1E2 0", "S1E2 5", "S1E2 10", "S1E2 15"])
+        #expect(Set(shown.order).count == shown.order.count)
+        #expect(ClipsTabModel.hiddenCredits(of: clips[1], snapshot: shown).isEmpty)
+    }
+
+    /// A video listed whole has no scenes to leave out, but gives its own.
+    @Test func aVideoShownWholeStillGivesItsOpening() {
+        let clip = episode(1, [(.opening, op, 2, 7)])
+        let shown = ClipsTabModel.makeSnapshot(clips: [clip], sort: .added, tracks: [:]) { _, _ in nil }
+        #expect(shown.order.count == 2)
+        #expect(shown.creditsBefore[clip.id]?.first?.piece == MediaPiece(assetID: clip.id, start: F.s(2), end: F.s(7)))
+        #expect(shown.order.last == .asset(clip.id))
+    }
+
+    // MARK: - Picks
+
+    @Test func aFileIsWhollyPickedWithoutItsCredits() {
+        let clips = [episode(1, [(.opening, op, 0, 5)]), episode(2, [(.opening, op, 0, 5)])]
+        let shown = snapshot(clips)
+        var picked = BrowserSelection<BrowserItemID>()
+        picked.clickAll(shown.listed[clips[1].id]!.map(\.id), adding: false, extending: false, in: shown.order)
+        #expect(ClipsTabModel.wholeAssetsPicked(snapshot: shown, picked: picked) == [clips[1].id])
+    }
+
+    @Test func collapsingHidesOnlyThatHeadingsScenes() {
+        let clips = [episode(1, [(.opening, op, 0, 5)])]
+        let shown = snapshot(clips)
+        #expect(listing(shown, collapsed: [op]) == ["Show", "S01", "OP · E01", "[S1E1]", "S1E1 5", "S1E1 10", "S1E1 15"])
+        #expect(listing(shown, collapsed: [clips[0].id]) == ["Show", "S01", "OP · E01", "S1E1 0", "[S1E1]"])
+        let opening = shown.entries[0].id
+        #expect(ClipsTabModel.isHidden(opening, snapshot: shown, collapsed: [op]))
+        #expect(!ClipsTabModel.isHidden(opening, snapshot: shown, collapsed: [clips[0].id]))
+    }
+
+    /// Play stays within the opening it starts in.
+    @Test func playingAnOpeningStopsAtItsEnd() {
+        let shown = snapshot([episode(1, [(.opening, op, 0, 10)])])
+        #expect(ClipsTabModel.entries(after: shown.entries[0].id, snapshot: shown).map(\.start.seconds) == [5])
+        #expect(ClipsTabModel.entries(after: shown.entries[1].id, snapshot: shown).isEmpty)
+    }
+
+    @Test func whatCanBeMarkedIsARangeOrScenesNextToEachOther() {
+        let clip = episode(1), shown = snapshot([clip])
+        let scenes = shown.entries
+        var picked = BrowserSelection<BrowserItemID>()
+        picked.click(scenes[1].id)
+        picked.commandClick(scenes[2].id)
+        func target() -> MediaPiece? { ClipsTabModel.creditsTarget(from: scenes[1].id, picked: picked, snapshot: shown) }
+        #expect(target() == MediaPiece(assetID: clip.id, start: F.s(5), end: F.s(15)))
+        picked.commandClick(scenes[2].id)
+        picked.commandClick(scenes[3].id)
+        #expect(target() == nil)
+        ClipsTabModel.pickRange(in: &picked, from: 1, to: 7, of: scenes[1], snapshot: shown)
+        #expect(target() == MediaPiece(assetID: clip.id, start: F.s(6), end: F.s(12)))
+    }
+
+    // MARK: - Filtering
+
+    /// A filter that hides the episodes still lists an opening it matches.
+    @Test func theFilterReachesCredits() {
+        var first = episode(1, [(.opening, op, 0, 5)])
+        first.addKeyword("sky", to: range(0, 5))
+        let shown = snapshot([first, episode(2, [(.opening, op, 0, 5)])])
+        var filter = KeywordFilter()
+        filter.toggle("sky")
+        let filtered = ClipsTabModel.filtered(shown, by: filter)
+        #expect(listing(filtered) == ["Show", "S01", "OP · E01–E02", "S1E1 0"])
+        #expect(filtered.order.count == 1)
+    }
+}

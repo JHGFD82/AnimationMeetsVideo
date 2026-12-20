@@ -24,6 +24,7 @@ final class ClipRowActions {
         case findAll
         /// Opens the keyword editor on the clip, or the selection it is in.
         case editKeywords
+        case markCredits(CreditsKind)
         case setRenaming(Bool)
         case commitName(String)
         /// Opens the file's info editor (`MediaInfoEditor`), or for a clip

@@ -378,6 +378,9 @@ the browser shows another tab (`BrowserSkimEnding`).
   as they are in playing. A handle dragged stays within the scene it is
   on; I and O move an end to another. **X** selects the whole clip and
   forgets the range, as in Final Cut.
+- **Mark as Opening** and **Mark as Ending**, in a clip's menu, take the
+  range or the scenes selected out of the episode's list and list them
+  once for the series, as OP and ED (see [credits.md](credits.md)).
 - **Clicking** a clip outside its range selects the whole clip again,
   dropping the range. Clicking inside the range keeps it.
 - **Command- or Shift-clicking** another clip while one has a range
@@ -528,7 +531,8 @@ or effect is left pointing at nothing (`removeMedia`,
   effects taking it as their input let go of it, matte wipes reading it
   use noise again, and clips tied to it
   as their music are untied. Delete takes the assets wholly selected
-  (every scene of one split into scenes); a range or some of a video's
+  (every scene of one split into scenes, but for its opening and ending
+  listed apart); a range or some of a video's
   scenes remove nothing. Its file stays where it was and its analysis in
   the package, so importing it again brings them back
   ([project-package.md](project-package.md)).
