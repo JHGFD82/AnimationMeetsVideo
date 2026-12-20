@@ -130,6 +130,8 @@ song does not.
   (`ClipSlivers`), so a timeline of hundreds zooms as smoothly as a short
   one. The one under the pointer, the selected one and those beside them
   are whole blocks, with all a clip does; with VoiceOver on, all are.
+  Linked audio blocks are drawn together under 24 points
+  (`LinkedAudioSlivers`), with their sound but no label.
 - Fully zoomed out, that whole span fits the window. Fully zoomed in, one
   frame is 80 points wide.
 - **Pinch** on a trackpad, or **Option-scroll**, zooms time about the

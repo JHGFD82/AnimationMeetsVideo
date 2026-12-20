@@ -904,6 +904,49 @@ struct UISnapshots {
         )
     }
 
+    /// A layer's linked audio at three zooms: blocks of their own, and
+    /// those too narrow for a label, one in seven of them muted, with the
+    /// channels together and apart.
+    @Test func linkedAudioLane() async throws {
+        let url = URL(filePath: "/nonexistent/linked-audio.mov")
+        let channels = [2.3, 3.1].map { pace in (0..<Int(60 * Waveform.peaksPerSecond)).map { Float(abs(sin(Double($0) / Waveform.peaksPerSecond / pace))) } }
+        WaveformCache.shared.store(Waveform(channels: channels), for: url, readIn: WaveformCache.shared.generation)
+        let media = MediaClip(
+            name: "Take", kind: .video, url: url, duration: CMTime(value: 60, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "Test", hasAudio: true
+        )
+        var project = EditingProject.empty
+        project.addMedia(media)
+        let clips = (0..<60).map { index in
+            var clip = TimelineClip(
+                id: UUID(), source: .media(media.id), startOffset: CMTime(value: Int64(index), timescale: 1),
+                trimStart: CMTime(value: Int64(index), timescale: 1), trimEnd: CMTime(value: Int64(index) + 1, timescale: 1)
+            )
+            clip.soundMuted = index % 7 == 3
+            return clip
+        }
+        let layer = TimelineLayer(kind: .video, clips: clips)
+        func lane(_ pixelsPerSecond: CGFloat, channels: Bool) -> some View {
+            LinkedAudioLane(
+                layer: layer, project: project, pixelsPerSecond: pixelsPerSecond, width: 480, height: 100,
+                showsChannels: channels, visibleX: 0...480, onSelectClip: { _ in }, onDetachAudio: { _ in }
+            )
+        }
+        let size = CGSize(width: 480, height: 412)
+        try await SnapshotSupport.render(
+            VStack(spacing: 4) {
+                lane(80, channels: false)
+                lane(8, channels: false)
+                lane(8, channels: true)
+                lane(2.5, channels: false)
+            }
+            .frame(width: size.width, height: size.height)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "linked-audio-lane", size: size, settle: .seconds(1)
+        )
+    }
+
     /// A transition's shaded wedge with its curve editor over it, as on a
     /// selected clip: the wedge's edge is the editor's line, a way in
     /// (linear) beside a way out (eased).

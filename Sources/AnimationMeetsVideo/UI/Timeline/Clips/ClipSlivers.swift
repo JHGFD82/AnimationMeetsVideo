@@ -56,7 +56,7 @@ struct ClipSlivers: View, Equatable {
         .overlay { SliverRenderProgress(slivers: slivers, origin: extent.x, height: height) }
         // Only the clips take the mouse, the gaps between them being the
         // track's.
-        .contentShape(HitShape(spans: slivers.map { ($0.x - extent.x, $0.width) }))
+        .contentShape(SliverHitShape(spans: slivers.map { ($0.x - extent.x, $0.width) }))
         // The pointer over a clip gives it its block, which takes the
         // press. A click that comes before that, as after a zoom with the
         // pointer still, is taken here.
@@ -142,7 +142,7 @@ private struct SliverRenderProgress: View {
 }
 
 /// Each sliver's place, widened as a block's is to take a press.
-private struct HitShape: Shape {
+struct SliverHitShape: Shape {
     let spans: [(x: CGFloat, width: CGFloat)]
 
     func path(in rect: CGRect) -> Path {

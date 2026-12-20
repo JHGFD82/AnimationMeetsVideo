@@ -125,7 +125,8 @@ Follow Google's change-description conventions for every commit.
   some 2,450 threads that stay for the next (F223).
   `INTERFACE_SCALE=all` for `InterfaceScaleBenchmark` times the keyframe
   graph, the browser's filmstrips and waveforms at an episode's size, and
-  takes the focus too. `PLAYBACK_BENCHMARK=all` for `PlaybackBenchmark` times exact
+  takes the focus too. `INTERFACE_SCALE_PACE=8` starts steps at least 8 ms
+  apart, as a screen would, so a canvas isn't outrun. `PLAYBACK_BENCHMARK=all` for `PlaybackBenchmark` times exact
   frames, fast drags and playing heavy stacks at Auto as they reach the
   viewer; it needs the display awake (`caffeinate -d -u -t 5`).
   `OPENING_BENCHMARK=<case>` for `OpeningBenchmark` times opening a

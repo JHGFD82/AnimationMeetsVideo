@@ -312,6 +312,11 @@ struct InterfaceScaleBenchmark {
         }
     }
 
+    /// With `INTERFACE_SCALE_PACE`, how many milliseconds apart steps start
+    /// at least. Without it they follow at once, faster than a screen
+    /// shows them, and a canvas may wait for its last drawings to finish.
+    private static let pace = ProcessInfo.processInfo.environment["INTERFACE_SCALE_PACE"].flatMap(Double.init).map { Duration.milliseconds($0) }
+
     private func steps(_ name: String, in harness: EventHarness?, _ action: (Int) -> Void) async {
         guard Self.runs(name) || ["graph", "browser", "waveform"].contains(Self.wanted) else { return }
         var times: [Double] = []
@@ -325,6 +330,10 @@ struct InterfaceScaleBenchmark {
                 await Task.yield()
                 pass(harness)
                 times.append((ContinuousClock.now - start) / .milliseconds(1))
+                if let pace = Self.pace {
+                    let left = pace - (ContinuousClock.now - start)
+                    if left > .zero { try? await Task.sleep(for: left) } // real time: a benchmark: steps as far apart as a screen's frames
+                }
                 if Date().timeIntervalSince(began) > max(20, Self.seconds) { break }
             }
         } while Date() < deadline
