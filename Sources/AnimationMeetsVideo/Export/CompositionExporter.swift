@@ -386,7 +386,11 @@ enum CompositionExporter {
             // With no room to drain it, its stage rings on all the same,
             // for about 9 ms (F204).
             if entry.pitch != nil {
-                audioTracks[index].soundEnd = drained ?? CMTimeRangeGetEnd(entry.track.timeRange)
+                if let drained {
+                    audioTracks[index].soundEnd = drained
+                } else {
+                    audioTracks[index].soundEnd = CMTimeRangeGetEnd(try await entry.track.load(.timeRange))
+                }
             }
         }
 
