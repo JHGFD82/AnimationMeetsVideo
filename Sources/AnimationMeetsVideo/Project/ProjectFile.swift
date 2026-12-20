@@ -1528,6 +1528,29 @@ struct ProjectFile: Codable {
         }
     }
 
+    /// Where an asset shows an opening or ending (`CreditsMark`).
+    struct CreditsEntry: Codable {
+        /// A `CreditsKind`.
+        var kind: String
+        var sequence: UUID
+        var start: TimeEntry
+        var end: TimeEntry
+
+        init(_ mark: CreditsMark) {
+            kind = mark.kind.rawValue
+            sequence = mark.sequence
+            start = TimeEntry(mark.range.start)
+            end = TimeEntry(mark.range.end)
+        }
+
+        /// Nil for a stretch that isn't one, which only a hand edit leaves:
+        /// left out rather than refusing the file.
+        var mark: CreditsMark? {
+            guard let kind = CreditsKind(rawValue: kind), start.time >= .zero, end.time > start.time else { return nil }
+            return CreditsMark(kind: kind, sequence: sequence, range: CMTimeRange(start: start.time, end: end.time))
+        }
+    }
+
     /// A `MediaInfo`, each field absent while unset.
     struct InfoEntry: Codable, Equatable {
         var series: String?
@@ -1579,6 +1602,8 @@ struct ProjectFile: Codable {
         var skipsSceneDetection: Bool?
         /// The person's keywords, in name order; absent while it has none.
         var keywords: [KeywordEntry]?
+        /// Its openings and endings; absent while none is marked.
+        var credits: [CreditsEntry]?
         /// Its season, episode and place in an order; absent while none
         /// is set.
         var info: InfoEntry?
@@ -1894,6 +1919,10 @@ extension ProjectFile {
             .optional("keywords", .array(.object(object([
                 .required("name", .string),
                 .optional("ranges", .array(.object(object([.required("start", .time), .required("end", .time)])))),
+            ])))),
+            .optional("credits", .array(.object(object([
+                .required("kind", .choice(CreditsKind.allCases.map(\.rawValue), noun: "kind of credits")),
+                .required("sequence", .uuid), .required("start", .time), .required("end", .time),
             ])))),
             .optional("info", .object(object([
                 .optional("series", .string), .optional("season", .integer), .optional("episode", .integer),

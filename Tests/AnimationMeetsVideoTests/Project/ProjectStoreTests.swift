@@ -1632,6 +1632,25 @@ private struct Sandbox {
     }
 }
 
+@Suite struct CreditsPersistenceTests {
+    @Test func creditsSurviveSaveAndLoadAndAreOmittedWithNone() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, assetID) = sandbox.makeProject()
+
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(!(try String(contentsOf: sandbox.projectJSON, encoding: .utf8)).contains("credits"))
+
+        let start = CMTime(value: 1001, timescale: 24000), end = CMTime(value: 5005, timescale: 24000)
+        project.markCredits(.ending, on: MediaPiece(assetID: assetID, start: start, end: end))
+        let marked = try #require(project.mediaClip(id: assetID)).credits
+        #expect(marked.count == 1)
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.mediaClip(id: assetID)?.credits == marked)
+    }
+}
+
 @Suite struct ForgetOriginalTests {
     private func reference() -> AssetReference {
         AssetReference(
