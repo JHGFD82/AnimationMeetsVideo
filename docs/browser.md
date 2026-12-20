@@ -301,6 +301,10 @@ the browser shows another tab (`BrowserSkimEnding`).
   end it plays the clip (or last scene) from its start. Moving the
   pointer again goes back to skimming. The scene splitter still plays
   only what it shows.
+- The viewer shows the very frame skimmed to or stopped on: seeks aim a
+  quarter of a frame into it, since frame times at 23.976 frames a second
+  fall between the 600ths of a second times are kept in, and a seek
+  rounded down showed the frame before.
 - Skimming plays a grain of the clip's own sound at each frame skimmed
   to, as moving the timeline's playhead does (docs/audio.md,
   "Scrubbing"), read from the file (the reference movie for a Matroska

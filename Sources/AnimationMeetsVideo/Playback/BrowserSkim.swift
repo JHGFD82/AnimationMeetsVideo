@@ -312,12 +312,18 @@ final class BrowserSkim {
 
     // MARK: Seeking
 
-    /// Seeks frame-exactly, one seek at a time: moves that arrive while one
+    /// Seeks to the frame that starts at `time`, one seek at a time: moves that arrive while one
     /// is under way wait, and only the newest of them is sought next, so the
     /// picture keeps up with the pointer instead of falling behind it.
+    ///
+    /// It seeks a quarter of a frame into the frame. Frame times at 23.976
+    /// frames a second fall between the 600ths these are counted in, and
+    /// some files round their own; a seek a hair early shows the frame
+    /// before, so O would have kept the frame seen.
     private func chase(_ time: CMTime) {
         player.isMuted = true
-        pendingSeek = time
+        let rate = target?.frameRate ?? 0
+        pendingSeek = rate > 0 ? CMTimeAdd(time, CMTime(seconds: 0.25 / rate, preferredTimescale: 90_000)) : time
         if !isSeeking { seekNext() }
     }
 

@@ -24,10 +24,11 @@ import Testing
         BrowserSkim.Target(item: "clip", clip: clip, start: seconds(start), duration: seconds(length))
     }
 
-    /// Waits for the player to get to `time`, as a seek finishes.
+    /// Waits for the player to get to the frame at `time` (it seeks a little
+    /// into it), as a seek finishes.
     private func waitForPlayer(_ skim: BrowserSkim, at time: Double, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         try await waitUntil("the player to reach \(time) s", every: .milliseconds(10), sourceLocation: sourceLocation) {
-            abs(skim.player.currentTime().seconds - time) < 0.001
+            (0..<1.0 / 24).contains(skim.player.currentTime().seconds - time + 1e-6)
         }
     }
 
@@ -159,6 +160,74 @@ import Testing
             #expect(skim.target == scenes[index], "at \(time) s")
             #expect(abs(skim.seconds - into) < 0.001, "at \(time) s")
         }
+    }
+
+    /// The frame in the viewer is the one the skim position names, so O
+    /// ends a range just before the frame seen: at 23.976 frames a second,
+    /// as most anime runs, frame times fall between the 600ths of a second
+    /// the position is counted in, and a seek rounded down to one showed
+    /// the frame before.
+    @Test func theViewerShowsTheFrameStoppedOn() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-skim-ntsc-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        await MovieWriterGate.shared.enter()
+        do {
+            try await writeNTSCMovie(to: url, frames: 48)
+        } catch {
+            await MovieWriterGate.shared.leave()
+            throw error
+        }
+        await MovieWriterGate.shared.leave()
+        let clip = MediaClip(
+            name: "NTSC", kind: .video, url: url, duration: CMTime(value: 48_048, timescale: 24_000),
+            frameRate: 24_000.0 / 1001, colorSpace: .rec709, codecName: "H.264"
+        )
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        let whole = BrowserSkim.Target(item: "clip", clip: clip, start: .zero, duration: clip.duration)
+        skim.skim(whole, at: 0)
+        let item = try #require(skim.player.currentItem)
+        item.add(output)
+        try await waitUntil("the movie to open", every: .milliseconds(10)) { item.status == .readyToPlay }
+
+        for frame in [1, 2, 3, 10, 11, 12, 13, 30, 31] {
+            skim.skim(whole, at: Double(frame) / clip.frameRate)
+            var shown = -1
+            try? await waitUntil("frame \(frame) to show", limit: .seconds(3), every: .milliseconds(10)) {
+                var time = CMTime.invalid
+                guard output.copyPixelBuffer(forItemTime: skim.player.currentTime(), itemTimeForDisplay: &time) != nil else { return false }
+                shown = Int((time.seconds * clip.frameRate).rounded())
+                return shown == frame
+            }
+            #expect(shown == frame)
+        }
+    }
+
+    /// `frames` frames at 24000/1001 a second.
+    private func writeNTSCMovie(to url: URL, frames: Int) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
+        ])
+        input.mediaTimeScale = 24_000
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        #expect(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<frames {
+            var made: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &made)
+            let buffer = try #require(made)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            memset(CVPixelBufferGetBaseAddress(buffer), Int32(frame * 5), CVPixelBufferGetDataSize(buffer))
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            try await waitUntil("the writer to take a frame", every: .milliseconds(1)) { input.isReadyForMoreMediaData }
+            #expect(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame) * 1001, timescale: 24_000)))
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frames) * 1001, timescale: 24_000))
+        await writer.finishWriting()
     }
 
     @Test func endingGivesTheViewerBack() async throws {
