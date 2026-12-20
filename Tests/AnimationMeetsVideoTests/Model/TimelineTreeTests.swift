@@ -163,7 +163,11 @@ import Testing
                 frameRate: 24, colorSpace: .rec709, codecName: "Stub", hasAudio: kind == .audio
             )
         }
-        let sound = project.importClip(media("drums.wav", .audio), intoTimeline: main)
+        // Read already: the read the first fingerprint would start could
+        // end partway through, and change what the next one is made of.
+        let drums = media("drums.wav", .audio)
+        SpectrogramStore.shared.set(Spectrogram(levels: []), for: try #require(drums.url))
+        let sound = project.importClip(drums, intoTimeline: main)
         let heard = try #require(sound)
         let picture = project.importClip(media("shot.mov", .video), intoTimeline: main)
         let clipID = try #require(picture).clipID
