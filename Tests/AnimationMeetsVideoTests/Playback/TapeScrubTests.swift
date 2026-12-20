@@ -203,10 +203,10 @@ struct TapeScrubEngineTests {
             let start = CMTimeMultiply(frame, multiplier: Int32(index))
             // Anywhere in the frame, its very start included.
             for into in [0.0, 0.3, 0.999] {
-                let rest = PlaybackModel.tapeRest(atSeconds: start.seconds + into * frame.seconds, frameRate: rate)
+                let rest = PlaybackModel.frameRest(atSeconds: start.seconds + into * frame.seconds, frameRate: rate)
                 #expect(CMTimeCompare(rest, start) == 0, "frame \(index), \(into) in: \(rest.value)/\(rest.timescale)")
             }
         }
-        #expect(CMTimeCompare(PlaybackModel.tapeRest(atSeconds: 1.99, frameRate: 30), CMTime(value: 59, timescale: 30)) == 0)
+        #expect(CMTimeCompare(PlaybackModel.frameRest(atSeconds: 1.99, frameRate: 30), CMTime(value: 59, timescale: 30)) == 0)
     }
 }

@@ -240,6 +240,11 @@ extension TimelineView {
                 }
                 .overlay(alignment: .topLeading) { layerDropIndicator(blocks) }
                 .edgeAutoScroll(areaScroller(kind))
+                // Beside a scroll bar that always shows, the room is narrower
+                // than the rows, which go on under it. Asking for their whole
+                // width made the area, and the timeline with it, wider than
+                // the window by the bar, which was pushed out of sight.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
             // A clip focused from Find All comes to the middle of its area,
             // once its highlight is laid out to scroll to. Only the area

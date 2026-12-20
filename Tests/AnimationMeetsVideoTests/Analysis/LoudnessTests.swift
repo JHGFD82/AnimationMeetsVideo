@@ -63,6 +63,10 @@ import Testing
         #expect(Loudness.label(-14.24) == "−14.2")
         #expect(Loudness.label(Loudness.silence) == "−∞")
         #expect(Loudness.label(0) == "0")
+        #expect(Loudness.meterLabel(-14) == "−14.0")
+        #expect(Loudness.meterLabel(-14.5) == "−14.5")
+        #expect(Loudness.meterLabel(-0.01) == "0.0")
+        #expect(Loudness.meterLabel(Loudness.silence) == "−∞")
     }
 
     @Test func theMeterReadsTheLoudnessOfWhatItRecorded() {

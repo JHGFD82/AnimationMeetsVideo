@@ -150,6 +150,9 @@ final class PlaybackModel {
                 // showing a skim, or near the playhead after a rough seek,
                 // its time isn't the playhead's.
                 guard let self, self.isPlaying || (!self.playerIsSkimmed && !self.playerIsRough) else { return }
+                // Stopping is told here too, at the player's own time,
+                // after the playhead has gone to the start of that frame.
+                if !self.isPlaying, !self.isTapeScrubbing, self.isInPlayheadsFrame(time) { return }
                 self.currentTime = time
             }
         }
@@ -601,10 +604,16 @@ final class PlaybackModel {
     private func playStateChanged(_ playing: Bool) {
         guard !isSwapping, playing != isPlaying else { return }
         // The periodic ticks only come every 30th of a second; the parked
-        // playhead should land exactly where playing stopped. Not while a
-        // seek is in flight: its target is already set, and the player
-        // hasn't reached it yet.
-        if !playing, !isSeeking, !playerIsSkimmed, !playerIsRough { currentTime = player.currentTime() }
+        // playhead should land where playing stopped: on the frame the
+        // viewer shows, at its start. Left between frames, it sat off the
+        // ruler's frame lines, and its timecode, rounded, could name the
+        // next frame. The player stays where it is, which is the same
+        // picture. Not while a seek is in flight: its target is already
+        // set, and the player hasn't reached it yet.
+        if !playing, !isSeeking, !playerIsSkimmed, !playerIsRough {
+            let time = player.currentTime()
+            currentTime = time.isNumeric && frameRate > 0 ? Self.frameRest(atSeconds: time.seconds, frameRate: frameRate) : time
+        }
         isPlaying = playing
         display.isPlaying = playing
         if playing { roughSeek = nil }
@@ -1136,7 +1145,7 @@ final class PlaybackModel {
         while !Task.isCancelled {
             let time = CMTime(seconds: tapeScrub.position, preferredTimescale: 600_000)
             if !isHoldingTape, tapeScrub.isStopped {
-                let frame = Self.tapeRest(atSeconds: tapeScrub.position, frameRate: frameRate)
+                let frame = Self.frameRest(atSeconds: tapeScrub.position, frameRate: frameRate)
                 tapeScrub.cue(frame.seconds)
                 move(to: frame, playsGrain: false, exact: true)
                 tapeFollower = nil
@@ -1148,17 +1157,24 @@ final class PlaybackModel {
         }
     }
 
-    /// The start of the frame the tape came to rest in, exactly on the
+    /// The start of the frame playing or the tape came to rest in, exactly on the
     /// timeline's frames: worked out in seconds and then cut to a tick, it
     /// fell just before every frame at 23.976 fps, so the exact seek showed
     /// the frame before the one the timecode named. A moment within a
     /// millionth of a frame of the next one is taken for it.
-    nonisolated static func tapeRest(atSeconds seconds: Double, frameRate: Double) -> CMTime {
+    nonisolated static func frameRest(atSeconds seconds: Double, frameRate: Double) -> CMTime {
         guard frameRate > 0, seconds.isFinite else { return CMTime(seconds: seconds.isFinite ? seconds : 0, preferredTimescale: 600_000) }
         let frame = Timeline.frameDuration(for: frameRate)
         let index = (seconds / frame.seconds + 1e-6).rounded(.down)
         guard abs(index) < Double(Int32.max) else { return CMTime(seconds: seconds, preferredTimescale: 600_000) }
         return CMTimeMultiply(frame, multiplier: Int32(index))
+    }
+
+    /// Whether `time` is in the frame the playhead is on.
+    private func isInPlayheadsFrame(_ time: CMTime) -> Bool {
+        guard frameRate > 0, time.isNumeric, currentTime.isNumeric else { return false }
+        return Self.frameRest(atSeconds: time.seconds, frameRate: frameRate)
+            == Self.frameRest(atSeconds: currentTime.seconds, frameRate: frameRate)
     }
 
     /// Stops the tape where it is, at once, for another move of the

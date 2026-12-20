@@ -54,8 +54,10 @@ extension TimelineView {
             // The time rail: the ruler, the loop bar and the sections
             // under it are one raised assembly, lit along its top, and
             // the only part of the timeline that stands proud of the
-            // track area below.
-            VStack(spacing: 0) {
+            // track area below. Its rows start where the tracks do,
+            // however wide it is: centred, they put the ruler's ticks
+            // beside the frames they name.
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     TimelineColumnHeaderRow(height: rulerHeight)
                         .frame(width: labelColumnWidth, alignment: .leading)

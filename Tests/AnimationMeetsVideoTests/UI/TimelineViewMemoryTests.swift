@@ -32,6 +32,16 @@ struct TimelineViewMemoryTests {
         #expect(memory.time(in: main, of: project) == CMTime(value: 4, timescale: 1))
     }
 
+    @Test func aPlayheadLeftBetweenFramesComesBackOnItsFrame() {
+        let (project, _, _) = project()
+        let main = project.rootTimelineID
+        let frame = project.timelines[0].frameDuration
+        let memory = TimelineViewMemory()
+        let tenth = CMTimeMultiply(frame, multiplier: 10)
+        memory.update(main) { $0.time = CMTimeAdd(tenth, CMTimeMultiplyByFloat64(frame, multiplier: 0.8)) }
+        #expect(memory.time(in: main, of: project) == tenth)
+    }
+
     @Test func aSelectionComesBackOnlyWhileItsClipIsThere() {
         var (project, layerID, clipID) = project()
         let main = project.rootTimelineID

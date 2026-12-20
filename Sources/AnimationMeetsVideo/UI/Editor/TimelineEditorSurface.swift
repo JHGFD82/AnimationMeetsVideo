@@ -384,7 +384,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         .editorPanel(.timeline, activePanel)
                     if showsMeter {
                         AudioMeterView(playback: playback)
-                            .frame(width: 52)
+                            .frame(width: AudioMeterView.columnWidth)
                             .grooved(.leading)
                             .transition(.move(edge: .trailing))
                     }
