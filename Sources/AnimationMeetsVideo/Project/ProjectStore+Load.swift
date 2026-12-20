@@ -71,6 +71,7 @@ extension ProjectStore {
             clip.skipsSceneDetection = asset.skipsSceneDetection ?? false
             clip.keywords = []
             for keyword in asset.keywords ?? [] { keyword.apply(to: &clip) }
+            clip.credits = (asset.credits ?? []).compactMap(\.mark)
             clip.info = asset.info?.info ?? MediaInfo()
             clip.acceptedStamp = asset.fileStamp ?? FileStamp(url: url)
             importedClips[asset.id] = clip

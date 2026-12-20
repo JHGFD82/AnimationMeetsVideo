@@ -11,21 +11,30 @@ enum ClipsTabModel {
     /// Everything listed, worked out once for each change to what it comes
     /// from and handed to what needs it, since scenes are costly to find.
     struct Snapshot {
-        /// The assets in the order chosen (`BrowserSort`).
+        /// The assets in the order chosen (`BrowserSort`). One the filter
+        /// hides stays while openings or endings are listed by it.
         var clips: [MediaClip] = []
         var entries: [BrowserEntry] = []
         var order: [BrowserItemID] = []
         var byID: [BrowserItemID: BrowserEntry] = [:]
-        /// Each asset's clips, in browser order: the asset alone, or its scenes.
+        /// Each asset's clips, in source order: the asset alone, or all its
+        /// scenes, those of its openings and endings included.
         var entriesByAsset: [UUID: [BrowserEntry]] = [:]
-        /// Each asset's clips that are drawn: all of them, or those the
-        /// filter lets through (`filtered`).
+        /// Each asset's clips drawn under its own name: all of them but
+        /// its openings' and endings', or those the filter lets through
+        /// (`filtered`).
         var listed: [UUID: [BrowserEntry]] = [:]
         /// Only for videos whose scenes are found.
         var coverage: [UUID: SceneCoverage] = [:]
         /// Whether the lines group the clips under their series and
         /// season (`seriesGroups`): when sorted by series.
         var groupsBySeries = false
+
+        /// Openings listed before a clip, and endings after it.
+        var creditsBefore: [UUID: [CreditsBlock]] = [:]
+        var creditsAfter: [UUID: [CreditsBlock]] = [:]
+        /// The sequence each scene listed under one is in.
+        var creditsOf: [BrowserItemID: UUID] = [:]
 
         func scenes(of assetID: UUID) -> [SceneRange] { coverage[assetID]?.scenes ?? [] }
     }
@@ -40,6 +49,8 @@ enum ClipsTabModel {
         var sort: BrowserSort
         var defaultSensitivity: Double
         var tracks: [UUID: ChangeScoreTrack]
+        /// Files showing their openings and endings among their scenes.
+        var showingCredits: Set<UUID> = []
     }
 
     /// What the red lines under the strips are worked out from: the media
@@ -67,6 +78,9 @@ enum ClipsTabModel {
         /// A series' or season's heading, by `GroupHeading.key`.
         case group(String)
         case heading(UUID)
+        /// An opening's or ending's heading, by its sequence and the file
+        /// its footage is from.
+        case credits(UUID, source: UUID)
         case title(BrowserItemID)
         case strip(BrowserItemID, row: Int, rowCount: Int)
         /// A row of clips side by side, by its first clip.
@@ -131,6 +145,7 @@ enum ClipsTabModel {
     enum Line: Identifiable, Equatable {
         case group(GroupHeading)
         case heading(MediaClip, sceneCount: Int)
+        case credits(CreditsBlock)
         case title(BrowserEntry, isUsed: Bool)
         case strip(BrowserEntry, FilmstripLayout, row: Int, used: [SecondsSpan])
         case grid([GridCell])
@@ -140,6 +155,7 @@ enum ClipsTabModel {
             switch self {
             case .group(let group): .group(group.key)
             case .heading(let clip, _): .heading(clip.id)
+            case .credits(let block): .credits(block.sequence.id, source: block.source.id)
             case .title(let entry, _): Self.titleID(of: entry.id)
             case .strip(let entry, let layout, let row, _): .strip(entry.id, row: row, rowCount: layout.rowCount)
             // Never empty.
@@ -154,7 +170,7 @@ enum ClipsTabModel {
         /// heading: what a rule over the next clip would part from it.
         var isHeading: Bool {
             switch self {
-            case .heading, .group: true
+            case .heading, .group, .credits: true
             default: false
             }
         }
@@ -200,15 +216,22 @@ enum ClipsTabModel {
             switch line {
             case .strip(let entry, let layout, let row, _): entry.id == item && layout.position(atSeconds: seconds).row == row
             case .grid(let cells): cells.contains { $0.entry.id == item }
-            case .group, .heading, .title, .note: false
+            case .group, .heading, .credits, .title, .note: false
             }
         }?.id
+    }
+
+    /// What play goes through from `item`: its file's scenes, or only its
+    /// opening's or ending's when it is listed under one.
+    private static func played(with item: BrowserItemID, snapshot: Snapshot) -> [BrowserEntry]? {
+        guard let entries = snapshot.entriesByAsset[item.assetID] else { return nil }
+        return snapshot.creditsOf[item].map { sequence in entries.filter { snapshot.creditsOf[$0.id] == sequence } } ?? entries
     }
 
     /// The scenes after `item` in its file, in order; none for a clip
     /// shown whole, or the last.
     static func entries(after item: BrowserItemID?, snapshot: Snapshot) -> [BrowserEntry] {
-        guard let item, let entries = snapshot.entriesByAsset[item.assetID],
+        guard let item, let entries = played(with: item, snapshot: snapshot),
               let index = entries.firstIndex(where: { $0.id == item })
         else { return [] }
         return Array(entries[(index + 1)...])
@@ -217,7 +240,7 @@ enum ClipsTabModel {
     /// The scenes before `item` in its file, in order, for playing back
     /// through.
     static func entries(before item: BrowserItemID?, snapshot: Snapshot) -> [BrowserEntry] {
-        guard let item, let entries = snapshot.entriesByAsset[item.assetID],
+        guard let item, let entries = played(with: item, snapshot: snapshot),
               let index = entries.firstIndex(where: { $0.id == item })
         else { return [] }
         return Array(entries[..<index])
@@ -263,7 +286,7 @@ enum ClipsTabModel {
             case .group(let group):
                 // A season starts under its series' heading, with no rule.
                 if let previous, !(group.level == .season && previous.isGroup) { rules[line.id] = .above }
-            case .heading:
+            case .heading, .credits:
                 if let previous, !previous.isGroup { rules[line.id] = .above }
             case .title, .strip:
                 if line.startsEntry, let previous, !previous.isHeading { rules[line.id] = .above }
@@ -279,9 +302,11 @@ enum ClipsTabModel {
     // MARK: - Entries
 
     /// Every asset as one clip, or as its scenes when it is a video whose
-    /// scenes are found (`coverage` gives them, given the asset's scores).
+    /// scenes are found (`coverage` gives them, given the asset's scores),
+    /// with openings and endings listed once each (`placeCredits`) but for
+    /// the files in `showingCredits`, which list theirs too.
     static func makeSnapshot(
-        clips: [MediaClip], sort: BrowserSort, tracks: [UUID: ChangeScoreTrack],
+        clips: [MediaClip], sort: BrowserSort, tracks: [UUID: ChangeScoreTrack], showingCredits: Set<UUID> = [],
         coverage: (MediaClip, ChangeScoreTrack) -> SceneCoverage?
     ) -> Snapshot {
         var snapshot = Snapshot()
@@ -295,17 +320,13 @@ enum ClipsTabModel {
                 continue
             }
             snapshot.coverage[clip.id] = found
-            for (index, scene) in found.scenes.enumerated() {
-                snapshot.entries.append(BrowserEntry(
-                    id: .scene(asset: clip.id, scene: scene.id), clip: clip, start: scene.start, duration: scene.duration,
-                    sceneNumber: index + 1, setByHand: scene.origin == .manual
-                ))
-            }
+            snapshot.entries += sceneEntries(of: clip, scenes: found.scenes)
         }
         snapshot.order = snapshot.entries.map(\.id)
         snapshot.byID = Dictionary(snapshot.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         snapshot.entriesByAsset = Dictionary(grouping: snapshot.entries, by: \.clip.id)
         snapshot.listed = snapshot.entriesByAsset
+        placeCredits(in: &snapshot, project: clips, showing: showingCredits)
         return snapshot
     }
 
@@ -348,20 +369,11 @@ enum ClipsTabModel {
             if !row.isEmpty { lines.append(.grid(row)) }
             run = []
         }
-        let groups = snapshot.groupsBySeries ? seriesGroups(of: snapshot.clips.filter { snapshot.listed[$0.id] != nil }) : [:]
-        for clip in snapshot.clips {
-            if let headings = groups[clip.id] {
-                endRun()
-                lines += headings.map(Line.group)
-            }
-            if let coverage = snapshot.coverage[clip.id] {
-                endRun()
-                lines.append(.heading(clip, sceneCount: coverage.scenes.count))
-                if collapsed.contains(clip.id) { continue }
-            }
+        let groups = snapshot.groupsBySeries ? seriesGroups(of: snapshot.clips) : [:]
+        func add(_ entries: [BrowserEntry], of clip: MediaClip) {
             // In order and joined once, for every scene to look through.
             let usedOfClip = FilmstripLayout.joined((used[clip.id] ?? []).map { SecondsSpan(start: $0.start.seconds, end: $0.end.seconds) })
-            for entry in snapshot.listed[clip.id] ?? [] {
+            for entry in entries {
                 let usedHere = entry.seconds(withinJoined: usedOfClip)
                 if gridWidth != nil {
                     run.append(GridCell(entry: entry, layout: layout(entry), used: usedHere))
@@ -376,6 +388,36 @@ enum ClipsTabModel {
                     lines.append(.strip(entry, layout, row: row, used: usedHere))
                 }
             }
+        }
+        func add(_ blocks: [CreditsBlock]) {
+            for block in blocks {
+                endRun()
+                lines.append(.credits(block))
+                if collapsed.contains(block.sequence.id) { continue }
+                add(block.entries, of: block.source)
+                endRun()
+            }
+        }
+        for clip in snapshot.clips {
+            var before = snapshot.creditsBefore[clip.id] ?? []
+            if let headings = groups[clip.id] {
+                endRun()
+                // An opening of several seasons goes over the season's.
+                lines += headings.filter { $0.level == .series }.map(Line.group)
+                add(before.filter(\.sequence.spansSeasons))
+                before.removeAll(where: \.sequence.spansSeasons)
+                lines += headings.filter { $0.level == .season }.map(Line.group)
+            }
+            add(before)
+            defer { add(snapshot.creditsAfter[clip.id] ?? []) }
+            // Here only for the credits by it, the filter hiding the rest.
+            guard let entries = snapshot.listed[clip.id] else { continue }
+            if let coverage = snapshot.coverage[clip.id] {
+                endRun()
+                lines.append(.heading(clip, sceneCount: coverage.scenes.count))
+                if collapsed.contains(clip.id) { continue }
+            }
+            add(entries, of: clip)
             if snapshot.coverage[clip.id] != nil { endRun() }
             if let coverage = snapshot.coverage[clip.id], let note = coverageNote(coverage, replaced: clip.wasReplaced) {
                 lines.append(.note(clip.id, note))
@@ -477,7 +519,8 @@ enum ClipsTabModel {
 
     /// Whether `item` is a scene hidden under its video's collapsed heading.
     static func isHidden(_ item: BrowserItemID, snapshot: Snapshot, collapsed: Set<UUID>) -> Bool {
-        collapsed.contains(item.assetID) && snapshot.coverage[item.assetID] != nil
+        if let sequence = snapshot.creditsOf[item] { return collapsed.contains(sequence) }
+        return collapsed.contains(item.assetID) && snapshot.coverage[item.assetID] != nil
     }
 
     /// What stays picked as `collapsed` changes: what is shown, and the
@@ -488,7 +531,11 @@ enum ClipsTabModel {
         _ snapshot: Snapshot, collapsed: Set<UUID>, picked: BrowserSelection<BrowserItemID>
     ) -> [BrowserItemID] {
         snapshot.order.filter { item in
-            !isHidden(item, snapshot: snapshot, collapsed: collapsed) || isWhollyPicked(item.assetID, snapshot: snapshot, picked: picked)
+            guard isHidden(item, snapshot: snapshot, collapsed: collapsed) else { return true }
+            if let sequence = snapshot.creditsOf[item] {
+                return picked.range == nil && snapshot.creditsOf.allSatisfy { $0.value != sequence || picked.contains($0.key) }
+            }
+            return isWhollyPicked(item.assetID, snapshot: snapshot, picked: picked)
         }
     }
 
@@ -577,11 +624,13 @@ enum ClipsTabModel {
 
     /// The assets the selection takes in whole, in browser order: each one
     /// with every clip of it selected (every scene, for a video split into
-    /// them) and no range picked.
+    /// them) and no range picked. Its openings and endings, listed apart,
+    /// needn't be.
     static func wholeAssetsPicked(snapshot: Snapshot, picked: BrowserSelection<BrowserItemID>) -> [UUID] {
         guard picked.range == nil else { return [] }
         return snapshot.clips.map(\.id).filter { asset in
-            let entries = snapshot.entriesByAsset[asset] ?? []
+            let all = snapshot.entriesByAsset[asset] ?? [], own = all.filter { $0.credits == nil }
+            let entries = own.isEmpty ? all : own
             return !entries.isEmpty && entries.allSatisfy { picked.contains($0.id) }
         }
     }

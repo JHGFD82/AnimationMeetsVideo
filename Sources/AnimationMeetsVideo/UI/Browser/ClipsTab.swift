@@ -34,6 +34,8 @@ struct BrowserEntry: Identifiable, Equatable {
     /// The scene's number, for scenes.
     var sceneNumber: Int?
     var setByHand = false
+    /// The opening or ending it is in (`CreditsMark.sequence`).
+    var credits: UUID?
 
     var seconds: Double { duration.seconds }
 
@@ -110,6 +112,9 @@ struct ClipsTab: View {
     @State private var width: CGFloat = 240
     @State private var height: CGFloat = 0
     @State private var sensitivityTarget: SensitivityTarget?
+    @State private var creditsFinder: CreditsFinderTarget?
+    /// Looking for an opening or ending just marked, before any sheet.
+    @State private var creditsSearching: Task<Void, Never>?
     @State private var coverageCache = SceneCoverageCache()
     @State private var memos = Memos()
     @State private var rowActions = ClipRowActions()
@@ -124,6 +129,9 @@ struct ClipsTab: View {
     /// Videos whose scenes are hidden under their heading's triangle,
     /// remembered with the window's view state.
     @State private var collapsed: Set<UUID> = []
+    /// Files showing their openings and endings among their scenes, for as
+    /// long as the tab is up.
+    @State private var showingCredits: Set<UUID> = []
     /// The clip Show in Clips Browser scrolls to once the list has drawn
     /// what it picked; nil once there. The line is found then, since its
     /// title is a line of its own or in a row of clips side by side.
@@ -201,10 +209,11 @@ struct ClipsTab: View {
     private func makeFullSnapshot() -> Snapshot {
         let project = project
         let key = ClipsTabModel.SnapshotKey(
-            clips: project.clips, sort: sort, defaultSensitivity: project.defaultSensitivity, tracks: analysis.tracks
+            clips: project.clips, sort: sort, defaultSensitivity: project.defaultSensitivity, tracks: analysis.tracks,
+            showingCredits: showingCredits
         )
         return memos.snapshot.value(for: key) {
-            ClipsTabModel.makeSnapshot(clips: key.clips, sort: key.sort, tracks: key.tracks) { clip, track in
+            ClipsTabModel.makeSnapshot(clips: key.clips, sort: key.sort, tracks: key.tracks, showingCredits: key.showingCredits) { clip, track in
                 coverageCache.coverage(of: clip, in: project, track: track)
             }
         }
@@ -416,6 +425,18 @@ struct ClipsTab: View {
         .sheet(item: $sensitivityTarget) { target in
             SensitivitySheet(project: access.binding, target: target, track: analysis.tracks[target.assetID])
         }
+        .sheet(item: $creditsFinder) { target in
+            let search = target.search
+            CreditsFinderSheet(
+                target: target, clips: Dictionary(project.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                onMark: { pieces in
+                    project.markCredits(search.kind, on: pieces, sequence: search.sequence)
+                    // Scenes picked there may be hidden now.
+                    interaction.picked.clear()
+                }
+            )
+        }
+        .onDisappear { creditsSearching?.cancel() }
         .sunken(.sunken)
     }
 
@@ -429,6 +450,15 @@ struct ClipsTab: View {
         // So are clips the filter hides: the filter goes.
         if filter.wrappedValue.isActive, makeSnapshot().listed[piece.assetID] == nil {
             filter.wrappedValue.clear()
+        }
+        // So is an opening or ending, where it is listed, or else among the
+        // file's own scenes.
+        let range = CMTimeRange(start: piece.start, end: piece.end)
+        let credits = makeSnapshot().entriesByAsset[piece.assetID]?.filter {
+            $0.credits != nil && TimeRanges.overlap($0.timeRange, range) > .zero
+        } ?? []
+        for entry in credits {
+            if let sequence = makeSnapshot().creditsOf[entry.id] { collapsed.remove(sequence) } else { showingCredits.insert(piece.assetID) }
         }
         guard let first = interaction.revealSelection(for: piece, snapshot: makeSnapshot()) else { return }
         pendingScroll = first
@@ -498,6 +528,13 @@ struct ClipsTab: View {
             findAll(findQuery(for: entry))
         case .editKeywords:
             editKeywords(ClipsTabModel.keywordTargets(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot))
+        case .markCredits(let kind):
+            // Without the menu's choice: the last the series has, or its
+            // first. Another is begun from the menu.
+            let sequence = project.creditsSequences(kind, forAsset: entry.clip.id).last?.id
+            markCredits(kind, sequence: sequence, on: ClipsTabModel.creditsTarget(
+                from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot
+            ))
         case .setRenaming(let editing):
             renamingAsset = editing ? entry.clip.id : nil
         case .commitName(let name):
@@ -546,6 +583,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
         .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
         .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
+        .modifier(CreditsActions(isVideo: entry.clip.kind == .video) { actions.perform(.markCredits($0), entry) })
     }
 
     private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, range: ClipsTabModel.RangePart?) -> String {
@@ -607,6 +645,9 @@ struct ClipsTab: View {
                 isSelected: ClipsTabModel.isWhollyPicked(clip.id, snapshot: snapshot, picked: picked)
             )
                 .padding(.top, Design.Space.group)
+        case .credits(let block):
+            creditsHeading(block, picked: picked)
+                .padding(.top, Design.Space.group)
         case .title(let entry, let isUsed):
             title(entry, isUsed: isUsed, picked: picked, snapshot: snapshot)
                 .padding(.top, Design.Space.step)
@@ -646,7 +687,9 @@ struct ClipsTab: View {
     private func heading(_ clip: MediaClip, sceneCount: Int, shown: Int, isSelected: Bool) -> some View {
         let isOpen = !collapsed.contains(clip.id)
         let count: String = shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes"
-        let scenesValue = count + (isOpen ? ", shown" : ", hidden")
+        let hiddenCredits = ClipsTabModel.hiddenCredits(of: clip, snapshot: drawnSnapshot)
+        let scenesValue = ([count + (isOpen ? ", shown" : ", hidden")]
+            + hiddenCredits.map { "\($0.name.lowercased()) listed apart" }).joined(separator: ", ")
         // The chevron stands apart from the name, clear of the box set
         // around the name while it is selected; what goes under the name
         // lines up with it, not with the chevron.
@@ -660,7 +703,7 @@ struct ClipsTab: View {
             VStack(alignment: .leading, spacing: 2) {
                 FileNameLine(
                     clip: clip, keywords: clip.keywordNames(in: clip.wholeRange), isSelected: isSelected,
-                    isUnderSeason: ClipsTabModel.isUnderSeason(clip, snapshot: drawnSnapshot),
+                    isUnderSeason: ClipsTabModel.isUnderSeason(clip, snapshot: drawnSnapshot), hiddenCredits: hiddenCredits,
                     // Renamed from its menu, so a click on it only picks.
                     name: { assetName(clip, isSelected: nil).font(Design.Typeface.label.weight(.semibold)) },
                     infoButton: {
@@ -695,6 +738,7 @@ struct ClipsTab: View {
                 Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
                 findAllButton([findQuery(for: clip)])
                 keywordMenu([wholePiece(of: clip)])
+                creditsItems(clip)
                 assetMenu(clip)
             }
         }
@@ -712,6 +756,143 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Remove from Project") { if !removeFromProject([clip.id]) { refuseRemovingScenes() } }
         .accessibilityAction(named: "Find All") { findAll(findQuery(for: clip)) }
         .accessibilityAction(named: "Edit Keywords") { editKeywords([wholePiece(of: clip)]) }
+    }
+
+    /// An opening or ending over its scenes, as a video's name is over its
+    /// own: which, the episodes that have it, and at the far end the one
+    /// its footage is from. A click picks every scene of it.
+    private func creditsHeading(_ block: CreditsBlock, picked: BrowserSelection<BrowserItemID>) -> some View {
+        let sequence = block.sequence
+        let isOpen = !collapsed.contains(sequence.id)
+        let isSelected = picked.range == nil && block.entries.allSatisfy { picked.contains($0.id) }
+        let source = block.source.info.label ?? block.source.name
+        let addWhole = { if let piece = block.piece { addToTimeline([piece]) } }
+        let kind = sequence.kind.name
+        let pick = { (flags: NSEvent.ModifierFlags) in
+            interaction.picked.clickAll(
+                block.entries.map(\.id), adding: flags.contains(.command), extending: flags.contains(.shift), in: drawnSnapshot.order
+            )
+        }
+        return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
+            DisclosureChevron(
+                isExpanded: isOpen, label: "Scenes of \(sequence.title)",
+                help: isOpen ? "Hide the scenes of \(sequence.title)" : "Show the scenes of \(sequence.title)"
+            ) { toggleScenes(of: sequence.id) }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            .onHover { rowActions.isOverRowButton = $0 }
+            HStack(alignment: .firstTextBaseline, spacing: Design.Space.step) {
+                Text(sequence.title)
+                    .font(Design.Typeface.label.weight(.semibold))
+                    .foregroundStyle(Design.textPrimary)
+                    .fixedSize()
+                Text(sequence.span)
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(Design.textSecondary)
+                    .lineLimit(1)
+            }
+            .fileNameBox(isSelected: isSelected)
+            Spacer(minLength: 0)
+            Text("from \(source)")
+                .font(Design.Typeface.micro)
+                .foregroundStyle(Design.textTertiary)
+                .lineLimit(1)
+                .help("Its footage is taken from \(block.source.name), the first file that has it")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in
+            clipPress.claim()
+            focused = true
+            guard !rowActions.isOverRowButton else { return }
+            pick(ClickKeys.current)
+        }
+        .contextMenu {
+            Button("Add Whole \(kind) to Timeline", action: addWhole)
+            Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: sequence.id) }
+            Divider()
+            Button("Find in Other Episodes…") { findCredits(block) }
+            Button(sequence.members.count > 1 ? "Remove \(kind) Mark from \(sequence.members.count) Files" : "Remove \(kind) Mark") {
+                project.removeCredits(sequence.id)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(kind) \(sequence.label), from \(source)")
+        .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
+        .accessibilityValue("\(block.entries.count == 1 ? "1 scene" : "\(block.entries.count) scenes")\(isOpen ? ", shown" : ", hidden")")
+        .accessibilityAction(named: "Select All Scenes") { pick([]) }
+        .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: sequence.id) }
+        .accessibilityAction(named: "Add Whole \(kind) to Timeline", addWhole)
+        .accessibilityAction(named: "Find in Other Episodes") { findCredits(block) }
+        .accessibilityAction(named: "Remove \(kind) Mark") { project.removeCredits(sequence.id) }
+    }
+
+    /// In a video's menu: showing its openings and endings among its
+    /// scenes, and taking their marks off it.
+    @ViewBuilder
+    private func creditsItems(_ clip: MediaClip) -> some View {
+        if !clip.credits.isEmpty {
+            let isShowing = showingCredits.contains(clip.id)
+            Divider()
+            // The file the footage is listed from lists it there.
+            if isShowing || clip.credits.contains(where: { mark in
+                drawnSnapshot.entriesByAsset[clip.id]?.contains { $0.credits == mark.sequence && drawnSnapshot.creditsOf[$0.id] == nil } == true
+            }) {
+                Button(isShowing ? "Hide Opening and Ending" : "Show Opening and Ending Here") {
+                    if isShowing { showingCredits.remove(clip.id) } else { showingCredits.insert(clip.id) }
+                }
+            }
+            ForEach(clip.credits, id: \.sequence) { mark in
+                Button("Remove \(mark.kind.name) Mark at \(ClipsTabModel.clock(mark.range.start.seconds))") {
+                    project.removeCredits(mark.sequence, fromAsset: clip.id)
+                }
+            }
+            Divider()
+        }
+    }
+
+    /// Mark as Opening and Mark as Ending, for what `entry` is picked with.
+    @ViewBuilder
+    private func creditsMenu(_ entry: BrowserEntry, snapshot: Snapshot) -> some View {
+        if entry.clip.kind == .video {
+            let target = ClipsTabModel.creditsTarget(from: entry.id, picked: interaction.picked, snapshot: snapshot)
+            let project = project
+            CreditsMenu(
+                sequences: { project.creditsSequences($0, forAsset: entry.clip.id) }, canMark: target != nil,
+                onMark: { markCredits($0, sequence: $1, on: target) }
+            )
+        }
+    }
+
+    private func markCredits(_ kind: CreditsKind, sequence: UUID?, on target: MediaPiece?) {
+        guard let target else { return NSSound.beep() }
+        let marked = sequence ?? UUID()
+        project.markCredits(kind, on: target, sequence: marked)
+        if sequence == nil { lookForNewCredits(marked, from: target.assetID) }
+        // What was picked is listed elsewhere now, or hidden.
+        interaction.picked.clear()
+        interaction.picked.forgetRanges { $0.assetID == target.assetID }
+    }
+
+    /// Looks for a sequence just begun in the series' other episodes, and
+    /// asks about those that have it. Says nothing when none does.
+    private func lookForNewCredits(_ sequence: UUID, from asset: UUID) {
+        creditsSearching?.cancel()
+        guard let search = project.creditsSearch(for: sequence, fromAsset: asset, analysis: analysis), search.isLongEnough else { return }
+        creditsSearching = Task {
+            guard let results = try? await search.run(), !Task.isCancelled, results.contains(where: { $0.match != nil }),
+                  // Not undone, moved or marked elsewhere meanwhile.
+                  project.mediaClip(id: search.source)?.credits.contains(where: { $0.sequence == sequence && $0.range == search.range }) == true
+            else { return }
+            creditsFinder = CreditsFinderTarget(search: search, results: results)
+        }
+    }
+
+    private func findCredits(_ block: CreditsBlock) {
+        creditsSearching?.cancel()
+        guard let search = project.creditsSearch(for: block.sequence.id, fromAsset: block.source.id, analysis: analysis) else {
+            RefusalNotice.shared.tell("Every video of this series has this \(block.sequence.kind.name.lowercased()) marked.")
+            return
+        }
+        creditsFinder = CreditsFinderTarget(search: search)
     }
 
     /// A series' name, or a season of it, over its files. A click picks every file under it, ready for the info
@@ -771,8 +952,10 @@ struct ClipsTab: View {
         )
     }
 
-    private func toggleScenes(of assetID: UUID) {
-        if collapsed.contains(assetID) { collapsed.remove(assetID) } else { collapsed.insert(assetID) }
+    /// Shows or hides the scenes under a video's heading, or an opening's
+    /// or ending's (`id` its sequence).
+    private func toggleScenes(of id: UUID) {
+        if collapsed.contains(id) { collapsed.remove(id) } else { collapsed.insert(id) }
     }
 
     // MARK: - Strips
@@ -944,6 +1127,7 @@ struct ClipsTab: View {
         }
         findAllButton(ids.compactMap { snapshot.byID[$0] }.map(findQuery(for:)))
         keywordMenu(ClipsTabModel.keywordTargets(from: entry.id, picked: picked, snapshot: snapshot))
+        creditsMenu(entry, snapshot: snapshot)
         if ids.count == 1 {
             switch entry.id {
             case .asset:
@@ -1056,8 +1240,9 @@ struct ClipsTab: View {
         }
         if case .scene(_, let sceneID) = entry.id {
             Button("Merge with Previous Scene") { mergeScenes([sceneID], assetID: assetID, scenes: scenes) }
-                // Only the first scene has no cut before it.
-                .disabled(scenes.first?.id == sceneID)
+                // Only the first scene has no cut before it, and what is
+                // left of one after its credits starts at no cut.
+                .disabled(scenes.first?.id == sceneID || !scenes.contains { $0.id == sceneID })
         }
     }
 

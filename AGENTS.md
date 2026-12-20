@@ -154,6 +154,12 @@ Follow Google's change-description conventions for every commit.
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is
   in the suite's comment; the footage isn't in the repository).
+- After a change to `Analysis/CreditsMatcher.swift`, try it on a real
+  season: `CREDITS_BENCH=<folder> CREDITS_MARKS=S02E01,12.2,45 swift test
+  --filter CreditsMatchBenchmark` lists where each episode has the stretch
+  marked (an episode, and seconds from and to; several separated by
+  semicolons). The first run reads every episode, best with `-c release
+  -Xswiftc -enable-testing`; `build/credits-bench` keeps what it read.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

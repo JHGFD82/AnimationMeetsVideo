@@ -38,7 +38,8 @@ struct ViewState: Equatable {
         /// In seconds into each timeline.
         var timelineRanges: [UUID: SecondsSpan] = [:]
         var collapsedTimelines: Set<UUID> = []
-        /// Videos whose scenes are hidden under their heading.
+        /// Videos whose scenes are hidden under their heading, and openings
+        /// and endings (`CreditsMark.sequence`) whose are.
         var collapsedClips: Set<UUID> = []
 
         var isEmpty: Bool {
@@ -54,7 +55,8 @@ struct ViewState: Equatable {
             kept.clipRanges = clipRanges.filter { assets.contains($0.key.assetID) }
             kept.timelineRanges = timelineRanges.filter { project.timeline(id: $0.key) != nil }
             kept.collapsedTimelines = collapsedTimelines.filter { project.timeline(id: $0) != nil }
-            kept.collapsedClips = collapsedClips.filter { assets.contains($0) }
+            let sequences = Set(project.clips.flatMap(\.credits).map(\.sequence))
+            kept.collapsedClips = collapsedClips.filter { assets.contains($0) || sequences.contains($0) }
             return kept
         }
     }

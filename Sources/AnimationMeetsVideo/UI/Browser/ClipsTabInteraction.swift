@@ -294,9 +294,9 @@ struct ClipsTabInteraction {
         let entries = snapshot.entriesByAsset[piece.assetID] ?? []
         let covered = entries.filter { $0.start < piece.end && CMTimeAdd($0.start, $0.duration) > piece.start }
         guard let first = covered.first ?? entries.first else { return nil }
-        if let last = covered.last, covered.count > 1 {
-            picked.click(first.id, restoring: false)
-            picked.shiftClick(last.id, in: snapshot.order)
+        if covered.count > 1 {
+            // By name, not as a run: an opening it crosses is listed apart.
+            picked.clickAll(covered.map(\.id), adding: false, extending: false, in: snapshot.order)
         } else {
             let from = CMTimeSubtract(piece.start, first.start).seconds
             let to = CMTimeSubtract(piece.end, first.start).seconds

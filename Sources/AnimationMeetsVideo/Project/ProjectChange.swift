@@ -96,6 +96,9 @@ private struct Describer {
         if before.timelines != after.timelines {
             return timelinesChange(before, after)
         }
+        if let found = creditsChange(before, after) {
+            return found
+        }
         if let found = keywordChange(before, after) {
             return found
         }
@@ -441,6 +444,25 @@ private struct Describer {
             edit = ClipEdit(template: "Edit %@", what: "edit-layer")
         }
         return Found(name: edit.name(for: label), what: edit.what, ids: [new.id] + edit.ids)
+    }
+
+    // MARK: Credits
+
+    /// An edit to nothing but openings and endings marked.
+    private func creditsChange(_ before: EditingProject, _ after: EditingProject) -> Found? {
+        let changed = after.clips.filter { new in before.mediaClip(id: new.id).map { $0.credits != new.credits } ?? false }
+        guard let first = changed.first, let old = before.mediaClip(id: first.id) else { return nil }
+        var creditless = after
+        for index in creditless.clips.indices {
+            creditless.clips[index].credits = before.mediaClip(id: creditless.clips[index].id)?.credits ?? []
+        }
+        guard creditless == before else { return nil }
+        let place = changed.count == 1 ? fileLabel(first) : "\(changed.count) Files"
+        if let added = first.credits.first(where: { !old.credits.contains($0) }) {
+            return Found(name: "Mark \(added.kind.name) of \(place)", what: "mark-credits", ids: changed.map(\.id))
+        }
+        let gone = old.credits.first { !first.credits.contains($0) }
+        return Found(name: "Remove \(gone?.kind.name ?? "Credits") Mark of \(place)", what: "remove-credits", ids: changed.map(\.id))
     }
 
     // MARK: Keywords
