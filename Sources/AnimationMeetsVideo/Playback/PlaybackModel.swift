@@ -399,6 +399,7 @@ final class PlaybackModel {
     /// not while scrubbing, which wants every frame at once.
     private func receiveOutputFrame(_ buffer: CVPixelBuffer, at time: CMTime) {
         if isPlaying || isSwapping {
+            scrubOrder.noteShown(time.seconds)
             display.show(buffer, fade: fadesNextFrame)
             fadesNextFrame = false
             return
@@ -407,9 +408,23 @@ final class PlaybackModel {
         // A kept frame is on screen; the player shows the playhead's once
         // it lands there.
         if showsKept { return }
+        // From a rough seek, it may be older than the picture on screen. An
+        // exact one's, as the moves rest, always shows.
+        if roughSeek != nil, playerIsRough, !scrubOrder.takes(time.seconds) {
+            withheld = ViewerFrame(buffer: buffer, time: time)
+            return
+        }
+        withheld = nil
+        scrubOrder.noteShown(time.seconds)
         if !isSeeking, !playerIsRough, level != .full, redrawPausedFrame() { return }
         display.show(buffer)
     }
+
+    /// What says whether a fast scrub's picture is shown.
+    @ObservationIgnored private var scrubOrder = ScrubOrder()
+    /// The last rough seek's frame not shown, should the player land on it:
+    /// its output doesn't hand it over again.
+    @ObservationIgnored private var withheld: ViewerFrame?
 
     private func receiveRedrawn(_ buffer: CVPixelBuffer, token: Int) {
         guard token == redrawToken, !isPlaying, !isSwapping else { return }
@@ -590,6 +605,7 @@ final class PlaybackModel {
         prerenderer.cancel()
         capture.arm(at: nil)
         display.follow(nil)
+        scrubOrder.noteShown(frame.time.seconds)
         display.show(frame.buffer)
     }
 
@@ -830,6 +846,7 @@ final class PlaybackModel {
     private func show(_ time: CMTime, exact: Bool = false) {
         let tolerance = exact ? 0 : pacing.tolerance(forMoveTo: time.seconds, at: paceClock.now())
         lastTarget = time
+        scrubOrder.noteMove(to: time.seconds)
         moves += 1
         landing?.cancel()
         landing = nil
@@ -856,6 +873,7 @@ final class PlaybackModel {
             heldPreroll?.cancel()
             heldPreroll = nil
             dropRedraw()
+            scrubOrder.noteShown(time.seconds)
             display.show(kept)
             return
         }
@@ -864,8 +882,9 @@ final class PlaybackModel {
         // a plain clip's nearest filmstrip picture stands in until the
         // player's frame arrives.
         if tolerance > 0, isSeeking, let drawing = player.currentItem?.videoComposition,
-           let standIn = ScrubStandIn.picture(at: time, of: drawing) {
-            display.show(standIn)
+           let standIn = ScrubStandIn.picture(at: time, of: drawing, where: scrubOrder.takes) {
+            scrubOrder.noteShown(standIn.seconds)
+            display.show(standIn.buffer)
         }
         pendingSeek = time
         pendingTolerance = tolerance
@@ -923,6 +942,11 @@ final class PlaybackModel {
         // (`forgetRoughSeeks`), which takes the landing with them.
         playerIsRough = (landedRoughly || showsKept) && landing != nil
         guard !playerIsRough else { return }
+        if let frame = withheld, !isPlaying, abs(frame.time.seconds - player.currentTime().seconds) < 0.001 {
+            scrubOrder.noteShown(frame.time.seconds)
+            display.show(frame.buffer)
+        }
+        withheld = nil
         // Settled: the frame is drawn at full size if it was drawn smaller.
         if !isPlaying, level != .full { redrawPausedFrame() }
         restingPreroll?.cancel()
@@ -990,6 +1014,8 @@ final class PlaybackModel {
         roughSeek = nil
         droppedWhileSeeking = false
         showsKept = false
+        withheld = nil
+        scrubOrder = ScrubOrder()
         pacing.reset()
     }
 
