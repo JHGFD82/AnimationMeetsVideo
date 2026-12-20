@@ -429,8 +429,8 @@ struct ClipsTab: View {
             let search = target.search
             CreditsFinderSheet(
                 target: target, clips: Dictionary(project.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-                onMark: { pieces in
-                    project.markCredits(search.kind, on: pieces, sequence: search.sequence)
+                onMark: { marks in
+                    project.markCredits(search.kind, marks, sequence: search.sequence)
                     // Scenes picked there may be hidden now.
                     interaction.picked.clear()
                 }
@@ -535,6 +535,8 @@ struct ClipsTab: View {
             markCredits(kind, sequence: sequence, on: ClipsTabModel.creditsTarget(
                 from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot
             ))
+        case .excludeCredits:
+            excludeCredits(entry, ClipsTabModel.creditsTarget(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot))
         case .setRenaming(let editing):
             renamingAsset = editing ? entry.clip.id : nil
         case .commitName(let name):
@@ -583,7 +585,10 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
         .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
         .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
-        .modifier(CreditsActions(isVideo: entry.clip.kind == .video) { actions.perform(.markCredits($0), entry) })
+        .modifier(CreditsActions(
+            isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil,
+            onMark: { actions.perform(.markCredits($0), entry) }, onExclude: { actions.perform(.excludeCredits, entry) }
+        ))
     }
 
     private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, range: ClipsTabModel.RangePart?) -> String {
@@ -766,7 +771,7 @@ struct ClipsTab: View {
         let isOpen = !collapsed.contains(sequence.id)
         let isSelected = picked.range == nil && block.entries.allSatisfy { picked.contains($0.id) }
         let source = block.source.info.label ?? block.source.name
-        let addWhole = { if let piece = block.piece { addToTimeline([piece]) } }
+        let addWhole = { addToTimeline(block.pieces) }
         let kind = sequence.kind.name
         let pick = { (flags: NSEvent.ModifierFlags) in
             interaction.picked.clickAll(
@@ -840,7 +845,10 @@ struct ClipsTab: View {
                     if isShowing { showingCredits.remove(clip.id) } else { showingCredits.insert(clip.id) }
                 }
             }
-            ForEach(clip.credits, id: \.sequence) { mark in
+            let marks = clip.credits.enumerated().filter { index, mark in
+                !clip.credits[..<index].contains { $0.sequence == mark.sequence }
+            }.map(\.element)
+            ForEach(marks, id: \.sequence) { mark in
                 Button("Remove \(mark.kind.name) Mark at \(ClipsTabModel.clock(mark.range.start.seconds))") {
                     project.removeCredits(mark.sequence, fromAsset: clip.id)
                 }
@@ -857,17 +865,39 @@ struct ClipsTab: View {
             let project = project
             CreditsMenu(
                 sequences: { project.creditsSequences($0, forAsset: entry.clip.id) }, canMark: target != nil,
-                onMark: { markCredits($0, sequence: $1, on: target) }
+                adds: { sequence in
+                    target.map { entry.clip.creditsTouch(sequence, CMTimeRange(start: $0.start, end: $0.end)) } ?? false
+                },
+                partOf: entry.credits.flatMap { sequence in
+                    CreditsKind.allCases.lazy.flatMap { project.creditsSequences($0, forAsset: entry.clip.id) }.first { $0.id == sequence }?.title
+                },
+                onMark: { markCredits($0, sequence: $1, on: target) }, onExclude: { excludeCredits(entry, target) }
             )
         }
     }
 
     private func markCredits(_ kind: CreditsKind, sequence: UUID?, on target: MediaPiece?) {
         guard let target else { return NSSound.beep() }
-        let marked = sequence ?? UUID()
-        project.markCredits(kind, on: target, sequence: marked)
+        let marked = sequence ?? UUID(), snapshot = drawnSnapshot
+        let range = CMTimeRange(start: target.start, end: target.end)
+        if let clip = project.mediaClip(id: target.assetID) {
+            if clip.creditsTouch(marked, range) {
+                project.extendCredits(marked, with: target, scenes: snapshot.scenes(of:))
+            } else {
+                let onCuts = clip.onCuts(range, of: snapshot.scenes(of: clip.id))
+                project.markCredits(kind, on: MediaPiece(assetID: clip.id, start: onCuts.start, end: onCuts.end), sequence: marked)
+            }
+        }
         if sequence == nil { lookForNewCredits(marked, from: target.assetID) }
         // What was picked is listed elsewhere now, or hidden.
+        interaction.picked.clear()
+        interaction.picked.forgetRanges { $0.assetID == target.assetID }
+    }
+
+    private func excludeCredits(_ entry: BrowserEntry, _ target: MediaPiece?) {
+        guard let sequence = entry.credits, let target else { return NSSound.beep() }
+        project.excludeCredits(target, from: sequence)
+        // It is listed with its episode's scenes now.
         interaction.picked.clear()
         interaction.picked.forgetRanges { $0.assetID == target.assetID }
     }
@@ -878,11 +908,11 @@ struct ClipsTab: View {
         creditsSearching?.cancel()
         guard let search = project.creditsSearch(for: sequence, fromAsset: asset, analysis: analysis), search.isLongEnough else { return }
         creditsSearching = Task {
-            guard let results = try? await search.run(), !Task.isCancelled, results.contains(where: { $0.match != nil }),
+            guard let findings = try? await search.run(), !Task.isCancelled, findings.results.contains(where: { $0.match != nil }),
                   // Not undone, moved or marked elsewhere meanwhile.
                   project.mediaClip(id: search.source)?.credits.contains(where: { $0.sequence == sequence && $0.range == search.range }) == true
             else { return }
-            creditsFinder = CreditsFinderTarget(search: search, results: results)
+            creditsFinder = CreditsFinderTarget(search: search, findings: findings)
         }
     }
 

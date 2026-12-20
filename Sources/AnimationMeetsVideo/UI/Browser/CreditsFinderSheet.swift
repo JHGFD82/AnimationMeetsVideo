@@ -6,7 +6,7 @@ import SwiftUI
 struct CreditsFinderTarget: Identifiable {
     let id = UUID()
     var search: CreditsSearch
-    var results: [CreditsSearch.Result]?
+    var findings: CreditsSearch.Findings?
 }
 
 /// Where else a marked opening or ending was found: each file's first and
@@ -17,24 +17,24 @@ struct CreditsFinderSheet: View {
     let search: CreditsSearch
     /// The series' files, by asset.
     let clips: [UUID: MediaClip]
-    let onMark: ([MediaPiece]) -> Void
+    /// Where to mark it, by file.
+    let onMark: ([UUID: [CMTimeRange]]) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var results: [CreditsSearch.Result]?
+    @State private var findings: CreditsSearch.Findings?
     @State private var ticked: Set<UUID>
-    /// Which of `rest` list their files, by title.
     @State private var opened: Set<String>
 
     private static let pictureHeight: CGFloat = 40
     private static let checkboxWidth: CGFloat = 21
 
-    init(target: CreditsFinderTarget, clips: [UUID: MediaClip], opened: Set<String> = [], onMark: @escaping ([MediaPiece]) -> Void) {
+    init(target: CreditsFinderTarget, clips: [UUID: MediaClip], opened: Set<String> = [], onMark: @escaping ([UUID: [CMTimeRange]]) -> Void) {
         search = target.search
         self.clips = clips
         self.onMark = onMark
         _opened = State(initialValue: opened)
-        _results = State(initialValue: target.results)
-        _ticked = State(initialValue: Self.certain(target.results ?? []))
+        _findings = State(initialValue: target.findings)
+        _ticked = State(initialValue: Self.certain(target.findings?.results ?? []))
     }
 
     /// The files whose match is ticked to begin with.
@@ -53,6 +53,10 @@ struct CreditsFinderSheet: View {
         }
     }
 
+    private var results: [CreditsSearch.Result]? { findings?.results }
+    /// Where the file it is looked for from has it.
+    private var range: CMTimeRange { findings?.range ?? search.range }
+
     private var found: [(clip: MediaClip, match: CreditsMatch)] {
         (results ?? []).compactMap { result in
             guard let clip = clips[result.id], let match = result.match else { return nil }
@@ -68,8 +72,7 @@ struct CreditsFinderSheet: View {
 
     var body: some View {
         let kind = search.kind.name.lowercased()
-        let pieces = found.filter { ticked.contains($0.clip.id) }
-            .map { MediaPiece(assetID: $0.clip.id, start: $0.match.range.start, end: $0.match.range.end) }
+        let marks = found.filter { ticked.contains($0.clip.id) }
         SheetFrame(
             title: "Find \(search.kind.name) in Other Episodes",
             subtitle: "Marking one hides it there. Its footage is listed once, from the first episode that has it.",
@@ -88,7 +91,7 @@ struct CreditsFinderSheet: View {
                 if let source = clips[search.source] {
                     SheetSection("Marked") {
                         // Its frames over those found, past their checkboxes.
-                        row(source, range: search.range, caution: nil)
+                        row(source, range: range, caution: nil)
                             .padding(.leading, found.isEmpty ? 0 : Self.checkboxWidth)
                     }
                 }
@@ -100,22 +103,25 @@ struct CreditsFinderSheet: View {
                 rest
             }
         } actions: {
-            Button(pieces.isEmpty && found.isEmpty ? "Done" : "Cancel", role: .cancel) { dismiss() }
+            Button(found.isEmpty ? "Done" : "Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
             if !found.isEmpty {
-                Button(pieces.count == 1 ? "Mark 1 File" : "Mark \(pieces.count) Files") {
-                    onMark(pieces)
+                Button(marks.count == 1 ? "Mark 1 File" : "Mark \(marks.count) Files") {
+                    var ranges = Dictionary(uniqueKeysWithValues: marks.map { ($0.clip.id, search.parts(at: $0.match.range)) })
+                    // Marked again itself where the others showed more of it.
+                    if range != search.range { ranges[search.source] = [range] }
+                    onMark(ranges)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(pieces.isEmpty)
+                .disabled(marks.isEmpty)
             }
         }
         .task {
-            guard results == nil, search.isLongEnough, let found = try? await search.run() else { return }
-            ticked = Self.certain(found)
-            results = found
+            guard findings == nil, search.isLongEnough, let found = try? await search.run() else { return }
+            ticked = Self.certain(found.results)
+            findings = found
         }
     }
 

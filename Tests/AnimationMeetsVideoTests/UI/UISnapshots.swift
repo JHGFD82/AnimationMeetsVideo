@@ -763,7 +763,8 @@ struct UISnapshots {
             kind: .opening, sequence: UUID(), source: clips[0].id, range: CMTimeRange(start: .zero, end: CMTime(value: 90, timescale: 1)),
             trace: CreditsTrace(), candidates: []
         )
-        let target = CreditsFinderTarget(search: search, results: zip(clips.dropFirst(), outcomes).map { .init(id: $0.id, outcome: $1) })
+        let results = zip(clips.dropFirst(), outcomes).map { CreditsSearch.Result(id: $0.id, outcome: $1) }
+        let target = CreditsFinderTarget(search: search, findings: CreditsSearch.Findings(range: search.range, results: results))
         let size = CGSize(width: 580, height: 520)
         try await SnapshotSupport.render(
             CreditsFinderSheet(target: target, clips: Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) }), opened: ["Not found in"], onMark: { _ in })

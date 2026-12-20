@@ -56,7 +56,7 @@ import Testing
         #expect(shown.order.count == 6)
         #expect(ClipsTabModel.hiddenCredits(of: second, snapshot: shown) == [.opening, .ending])
         // Dragged from the heading, it is the first episode's.
-        #expect(shown.creditsBefore[first.id]?.first?.piece == MediaPiece(assetID: first.id, start: F.s(0), end: F.s(5)))
+        #expect(shown.creditsBefore[first.id]?.first?.pieces == [MediaPiece(assetID: first.id, start: F.s(0), end: F.s(5))])
     }
 
     @Test func aSecondOpeningGoesAroundItsOwnEpisodes() {
@@ -72,6 +72,17 @@ import Testing
         }
         let headings = listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") && !$0.hasPrefix("S2E") }
         #expect(headings == ["Show", "OP · S01–S02", "S01", "[S1E1]", "[S1E2]", "S02", "[S2E1]", "[S2E2]", "ED · S01–S02"])
+    }
+
+    /// Found in another episode, an opening can end a frame past the cut
+    /// there, or short of it; that frame isn't a scene of its own.
+    @Test func aFrameOffACutIsOnIt() {
+        let frame = 1.0 / 24
+        for (from, to) in [(5.0, 10 + frame), (5 + frame, 10 - frame), (5 - 3 * frame, 10 + 3 * frame)] {
+            let shown = snapshot([episode(1, [(.opening, op, from, to)])])
+            #expect(listing(shown) == ["Show", "S01", "OP · E01", "S1E1 5", "[S1E1]", "S1E1 0", "S1E1 10", "S1E1 15"])
+            #expect(shown.creditsBefore.values.first?.first?.pieces == [MediaPiece(assetID: shown.clips[0].id, start: F.s(5), end: F.s(10))])
+        }
     }
 
     /// Ends off a cut part the scenes there; what is outside stays listed.
@@ -98,7 +109,7 @@ import Testing
         let clip = episode(1, [(.opening, op, 2, 7)])
         let shown = ClipsTabModel.makeSnapshot(clips: [clip], sort: .added, tracks: [:]) { _, _ in nil }
         #expect(shown.order.count == 2)
-        #expect(shown.creditsBefore[clip.id]?.first?.piece == MediaPiece(assetID: clip.id, start: F.s(2), end: F.s(7)))
+        #expect(shown.creditsBefore[clip.id]?.first?.pieces == [MediaPiece(assetID: clip.id, start: F.s(2), end: F.s(7))])
         #expect(shown.order.last == .asset(clip.id))
     }
 

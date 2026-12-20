@@ -52,7 +52,8 @@ Only videos can be marked. A sequence belongs to one series (see
   "S01–S02"), and numbers them where a season has several ("OP 1",
   "OP 2").
 - A mark that starts or ends inside a scene parts it there in the list.
-  The scene itself isn't cut.
+  The scene itself isn't cut. An end within three frames of a cut counts
+  as on it (`MediaClip.onCuts`), so no stray frames are listed as a scene.
 
 The tab finds the first and last in the order it is sorted by; the
 footage is from the earliest episode in any order.
@@ -61,6 +62,18 @@ OP and ED fold like a video's scenes, and a click on one selects all of
 it. Playing one stops at its end. Everything else (dragging, ranges,
 keywords, the filter) works as on any scene, and a filter that hides the
 episodes still lists an opening it matches.
+
+## Correcting what is in it
+
+- **Not Part of OP**, in the menu of a scene listed under one (or of
+  several next to each other), takes that stretch out of the credits in
+  **every** episode that has them, as one edit. Left in the others it
+  would be hidden there and listed nowhere. The scene is then listed with
+  its episode's own. Taken from the middle, it leaves the credits in two
+  parts: marks with the same `sequence` in one file.
+- **Add to OP**, under Mark as Opening, is offered instead of Same as for
+  scenes that run up to or on from an opening in their own video. The
+  other episodes get it where they have a cut just as far from theirs.
 
 ## Seeing and undoing it in an episode
 
@@ -84,10 +97,17 @@ Marking a **new** opening or ending looks for it in the other videos of
 the series. When any has it, a sheet (`CreditsFinderSheet`) lists them,
 each with its length, where it is, and its first and last frame under
 those of the one marked. More than three files without it are only
-counted, opening to which ("S01 E06, E08; S02 E02–E05"). **Mark** marks the ones ticked as one edit. Nothing is marked, or
-hidden, before that. When none has it, nothing is said. **Find in Other
-Episodes…** in the OP or ED heading's menu looks again, for episodes
-imported or analyzed since.
+counted, opening to which ("S01 E06, E08; S02 E02–E05"). **Mark** marks
+the ones ticked as one edit. Nothing is marked, or hidden, before that.
+When none has it, nothing is said. **Find in Other Episodes…** in the OP
+or ED heading's menu looks again, for episodes imported or analyzed
+since.
+
+Ends are put on the nearest cut within three frames. When most of the
+episodes also have the same frames just outside the mark, up to a cut
+within a second, the mark is **widened** to take them in, in the episode
+it was made in too (`CreditsMatcher.widen`): begun at the second of two
+quick cuts, it would leave what is between them in every episode.
 
 It reads no media: it compares what importing already worked out about
 each file (`CreditsMatcher`), how much the picture changes at every frame

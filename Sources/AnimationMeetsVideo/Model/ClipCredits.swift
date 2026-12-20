@@ -13,7 +13,8 @@ enum CreditsKind: String, CaseIterable, Sendable {
 
 /// Where an episode shows a credits sequence, in its original time, so the
 /// mark outlasts its scenes being found again or merged, as a keyword does.
-/// Episodes with the same footage have the same `sequence`. See
+/// Episodes with the same footage have the same `sequence`. A file has one
+/// mark of it, or more once scenes in its middle were taken out. See
 /// docs/credits.md.
 struct CreditsMark: Equatable, Sendable {
     var kind: CreditsKind
@@ -26,12 +27,56 @@ extension MediaClip {
     /// that sequence and of any mark it overlaps. Less than a frame of the
     /// file marks nothing.
     mutating func markCredits(_ kind: CreditsKind, sequence: UUID, range: CMTimeRange) {
-        let range = TimeRanges.clamp(range, to: CMTimeRange(start: .zero, end: sourceEnd))
+        markCredits(kind, sequence: sequence, ranges: [range])
+    }
+
+    /// The same, where the sequence is in several parts.
+    mutating func markCredits(_ kind: CreditsKind, sequence: UUID, ranges: [CMTimeRange]) {
         let slack = keywordSlack
-        guard range.duration > slack else { return }
-        credits.removeAll { $0.sequence == sequence || TimeRanges.overlap($0.range, range) > slack }
-        credits.append(CreditsMark(kind: kind, sequence: sequence, range: range))
+        let ranges = ranges.map { TimeRanges.clamp($0, to: CMTimeRange(start: .zero, end: sourceEnd)) }.filter { $0.duration > slack }
+        guard !ranges.isEmpty else { return }
+        credits.removeAll { mark in
+            mark.sequence == sequence || ranges.contains { TimeRanges.overlap(mark.range, $0) > slack }
+        }
+        credits += ranges.map { CreditsMark(kind: kind, sequence: sequence, range: $0) }
         credits.sort { $0.range.start < $1.range.start }
+    }
+
+    /// How near a cut the end of a mark counts as on it. Found in another
+    /// episode, credits can be a frame longer or shorter than there, and a
+    /// key pressed is seldom on the very frame: either left a frame of the
+    /// next scene in them, or one of theirs out.
+    var creditsReach: CMTime {
+        CMTime(seconds: frameRate > 0 ? 3.25 / frameRate : 3.25 / 60, preferredTimescale: 600_000)
+    }
+
+    /// `range` with each end on the nearest of `scenes`' cuts within
+    /// `creditsReach`.
+    func onCuts(_ range: CMTimeRange, of scenes: [SceneRange]) -> CMTimeRange {
+        let reach = creditsReach
+        func cut(near time: CMTime) -> CMTime? {
+            scenes.flatMap { [$0.start, $0.end] }.map { (cut: $0, away: CMTimeAbsoluteValue(CMTimeSubtract($0, time))) }
+                .filter { $0.away <= reach }.min { $0.away < $1.away }?.cut
+        }
+        let start = cut(near: range.start) ?? range.start, end = cut(near: range.end) ?? range.end
+        return end > start ? CMTimeRange(start: start, end: end) : range
+    }
+
+    /// From the first frame of `sequence` to its last, with what was taken
+    /// out between.
+    func creditsSpan(_ sequence: UUID) -> CMTimeRange? {
+        let ranges = credits.filter { $0.sequence == sequence }.map(\.range)
+        guard let first = ranges.first, let last = ranges.last else { return nil }
+        return CMTimeRange(start: first.start, end: last.end)
+    }
+
+    /// Whether `range` runs up to or on from `sequence`.
+    func creditsTouch(_ sequence: UUID, _ range: CMTimeRange) -> Bool {
+        let reach = creditsReach
+        return credits.contains { mark in
+            mark.sequence == sequence && (CMTimeAbsoluteValue(CMTimeSubtract(mark.range.start, range.end)) <= reach
+                || CMTimeAbsoluteValue(CMTimeSubtract(mark.range.end, range.start)) <= reach)
+        }
     }
 }
 
@@ -65,6 +110,65 @@ extension EditingProject {
     mutating func removeCredits(_ sequence: UUID, fromAsset asset: UUID? = nil) {
         for index in clips.indices where asset == nil || clips[index].id == asset {
             clips[index].credits.removeAll { $0.sequence == sequence }
+        }
+    }
+
+    /// Takes `piece` out of `sequence` in every file that has it: it is
+    /// listed from one, so in another it would be hidden and listed
+    /// nowhere. It is the same stretch of the credits in each, up to their
+    /// ends where it is at one.
+    mutating func excludeCredits(_ piece: MediaPiece, from sequence: UUID) {
+        guard let clip = mediaClip(id: piece.assetID), let span = clip.creditsSpan(sequence) else { return }
+        let reach = clip.creditsReach
+        let atStart = piece.start <= CMTimeAdd(span.start, reach), atEnd = piece.end >= CMTimeSubtract(span.end, reach)
+        let from = CMTimeSubtract(piece.start, span.start), to = CMTimeSubtract(piece.end, span.start)
+        for index in clips.indices {
+            guard let theirs = clips[index].creditsSpan(sequence), let kind = clips[index].credits.first(where: { $0.sequence == sequence })?.kind
+            else { continue }
+            let start = atStart ? theirs.start : CMTimeAdd(theirs.start, from), end = atEnd ? theirs.end : CMTimeAdd(theirs.start, to)
+            guard end > start else { continue }
+            let left = TimeRanges.subtract(
+                CMTimeRange(start: start, end: end), from: clips[index].credits.filter { $0.sequence == sequence }.map(\.range)
+            ).filter { $0.duration > clips[index].creditsReach }
+            clips[index].credits.removeAll { $0.sequence == sequence }
+            clips[index].markCredits(kind, sequence: sequence, ranges: left)
+        }
+    }
+
+    /// Adds `piece`, which touches `sequence` in its file, to it there, and
+    /// in every other file with a cut just as far from its own end of it,
+    /// where the same footage is then.
+    mutating func extendCredits(_ sequence: UUID, with piece: MediaPiece, scenes: (UUID) -> [SceneRange]) {
+        guard let clip = mediaClip(id: piece.assetID), let span = clip.creditsSpan(sequence) else { return }
+        let lead = CMTimeSubtract(span.start, piece.start), tail = CMTimeSubtract(piece.end, span.end)
+        for index in clips.indices {
+            let file = clips[index]
+            guard var theirs = file.creditsSpan(sequence), let kind = file.credits.first(where: { $0.sequence == sequence })?.kind else { continue }
+            var ranges = file.credits.filter { $0.sequence == sequence }.map(\.range)
+            if file.id == clip.id {
+                ranges = TimeRanges.union(ranges + [file.onCuts(CMTimeRange(start: piece.start, end: piece.end), of: scenes(file.id))])
+            } else {
+                let cuts = scenes(file.id).flatMap { [$0.start, $0.end] }
+                func cut(near time: CMTime) -> CMTime? {
+                    cuts.first { CMTimeAbsoluteValue(CMTimeSubtract($0, time)) <= file.creditsReach }
+                }
+                if lead > file.creditsReach, let start = cut(near: CMTimeSubtract(theirs.start, lead)) {
+                    ranges.append(CMTimeRange(start: start, end: theirs.start))
+                    theirs.start = start
+                }
+                if tail > file.creditsReach, let end = cut(near: CMTimeAdd(theirs.end, tail)) {
+                    ranges.append(CMTimeRange(start: theirs.end, end: end))
+                }
+            }
+            // A frame or so between the two is neither's.
+            let joined = TimeRanges.union(ranges).reduce(into: [CMTimeRange]()) { joined, next in
+                if let last = joined.last, CMTimeSubtract(next.start, last.end) <= file.creditsReach {
+                    joined[joined.count - 1] = CMTimeRange(start: last.start, end: next.end)
+                } else {
+                    joined.append(next)
+                }
+            }
+            clips[index].markCredits(kind, sequence: sequence, ranges: joined)
         }
     }
 
@@ -104,7 +208,7 @@ extension CreditsSequence {
                     keys.append(key)
                     kinds[key] = mark.kind
                 }
-                members[key, default: []].append(clip)
+                if members[key]?.last?.id != clip.id { members[key, default: []].append(clip) }
             }
         }
         var sequences = keys.map { key in

@@ -458,6 +458,13 @@ private struct Describer {
         }
         guard creditless == before else { return nil }
         let place = changed.count == 1 ? fileLabel(first) : "\(changed.count) Files"
+        if let mark = old.credits.first, changed.allSatisfy({ new in
+            let was = before.mediaClip(id: new.id)?.credits ?? []
+            return !was.isEmpty && !new.credits.isEmpty && Set(was.map(\.sequence)) == Set(new.credits.map(\.sequence))
+        }) {
+            let kind = first.credits.first { !old.credits.contains($0) }?.kind ?? mark.kind
+            return Found(name: "Change \(kind.name) of \(place)", what: "change-credits", ids: changed.map(\.id))
+        }
         if let added = first.credits.first(where: { !old.credits.contains($0) }) {
             return Found(name: "Mark \(added.kind.name) of \(place)", what: "mark-credits", ids: changed.map(\.id))
         }

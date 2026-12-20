@@ -29,6 +29,24 @@ struct CreditsMatchBenchmark {
         var scores: ChangeScoreTrack
 
         var trace: CreditsTrace { CreditsTrace(scores: scores, audio: audio) }
+        var clip: MediaClip {
+            let end = scores.times.last.map { CMTime(value: $0, timescale: scores.timescale) } ?? .zero
+            return MediaClip(
+                name: name, kind: .video, url: nil, duration: end, frameRate: Double(scores.times.count - 1) / max(end.seconds, 1),
+                colorSpace: .rec709, codecName: ""
+            )
+        }
+        var scenes: [SceneRange] {
+            var project = EditingProject.empty
+            let clip = clip
+            project.addMedia(clip)
+            return project.scenes(ofAsset: clip.id, track: scores)
+        }
+
+        func isOnCuts(_ range: CMTimeRange) -> Bool {
+            let cuts = scenes.flatMap { [$0.start, $0.end] }
+            return cuts.contains(range.start) && cuts.contains(range.end)
+        }
     }
 
     private static func episode(_ url: URL, name: String, cache: URL) async throws -> Episode {
@@ -78,13 +96,18 @@ struct CreditsMatchBenchmark {
                 start: CMTime(seconds: from, preferredTimescale: 90_000), end: CMTime(seconds: to, preferredTimescale: 90_000)
             )
             let start = ContinuousClock.now
-            let found = try CreditsMatcher.find(range, in: source.trace, among: episodes.map(\.trace))
+            let matches = try CreditsMatcher.find(range, in: source.trace, among: episodes.map(\.trace))
+            let (wider, found) = CreditsMatcher.widen(range, in: source.trace, matches: matches, among: episodes.map(\.trace))
             let took = (ContinuousClock.now - start) / .milliseconds(Double(episodes.count))
             Self.say(String(format: "%@ in %d episodes, %.0f ms each", String(mark), episodes.count, took))
+            if wider != range { Self.say(String(format: "  wider: %.3f to %.3f", wider.start.seconds, wider.end.seconds)) }
             for (episode, match) in zip(episodes, found) {
                 guard let match else { Self.say("  \(episode.name) -"); continue }
+                let range = episode.clip.onCuts(match.range, of: episode.scenes)
+                let frames = (CMTimeSubtract(range.start, match.range.start).seconds, CMTimeSubtract(range.end, match.range.end).seconds)
                 Self.say(String(
-                    format: "  %@ %8.3f to %8.3f %@", episode.name, match.range.start.seconds, match.range.end.seconds, "\(match.agreement)"
+                    format: "  %@ %8.3f to %8.3f %@, to cuts by %+.0f and %+.0f ms%@", episode.name, range.start.seconds, range.end.seconds,
+                    "\(match.agreement)", frames.0 * 1000, frames.1 * 1000, episode.isOnCuts(range) ? "" : " (not at cuts)"
                 ))
             }
         }

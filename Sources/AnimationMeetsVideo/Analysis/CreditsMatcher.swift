@@ -121,6 +121,69 @@ enum CreditsMatcher {
         return CreditsMatch(range: CMTimeRange(start: from, end: end), agreement: agreement)
     }
 
+    // MARK: - Widening
+
+    /// The furthest outside a mark that frames shared with it are looked
+    /// for, in seconds.
+    private static let widest = 1.0
+
+    /// `range` and `matches` begun earlier, or ended later, where the files
+    /// have the same frames just outside them, up to a cut in each: a mark
+    /// begun at the second of two quick cuts leaves what is between them in
+    /// every episode. Done only when most of the files agree how much.
+    static func widen(
+        _ range: CMTimeRange, in source: CreditsTrace, matches: [CreditsMatch?], among candidates: [CreditsTrace]
+    ) -> (CMTimeRange, [CreditsMatch?]) {
+        guard let scores = source.scores else { return (range, matches) }
+        var range = range, matches = matches
+        let same = matches.indices.filter { matches[$0]?.isSameFootage == true }
+        for step in [-1, 1] {
+            func edge(_ range: CMTimeRange) -> CMTime { step < 0 ? range.start : range.end }
+            func moved(_ range: CMTimeRange, to time: CMTime) -> CMTimeRange {
+                step < 0 ? CMTimeRange(start: time, end: range.end) : CMTimeRange(start: range.start, end: time)
+            }
+            let from = scores.frame(nearest: source.mapping.file(fromOriginal: edge(range)))
+            var frames: [Int: Int] = [:]
+            for index in same {
+                guard let theirs = candidates[index].scores, let match = matches[index] else { continue }
+                let there = theirs.frame(nearest: candidates[index].mapping.file(fromOriginal: edge(match.range)))
+                frames[index] = sharedFrames(scores, from: from, theirs, from: there, step: step)
+            }
+            let counts = Dictionary(grouping: frames.values, by: { $0 }).mapValues(\.count)
+            guard let most = counts.max(by: { $0.value < $1.value }), most.key > 0, most.value * 2 > same.count else { continue }
+            range = moved(range, to: source.mapping.original(fromFile: scores.time(at: from + step * most.key)))
+            for (index, count) in frames where count == most.key {
+                guard let theirs = candidates[index].scores, let match = matches[index] else { continue }
+                let there = theirs.frame(nearest: candidates[index].mapping.file(fromOriginal: edge(match.range)))
+                let time = candidates[index].mapping.original(fromFile: theirs.time(at: there + step * count))
+                matches[index]?.range = moved(match.range, to: time)
+            }
+        }
+        return (range, matches)
+    }
+
+    /// How many frames on from `a` and `b` the two go on changing alike, up
+    /// to the last cut they have together. 0 without enough change between
+    /// to tell: two still pictures are alike too.
+    private static func sharedFrames(_ ours: ChangeScoreTrack, from a: Int, _ theirs: ChangeScoreTrack, from b: Int, step: Int) -> Int {
+        guard ours.times.indices.contains(a), theirs.times.indices.contains(b) else { return 0 }
+        var shared = 0, moving = 0
+        for count in 1... {
+            let i = a + step * count, j = b + step * count
+            guard ours.times.indices.contains(i), theirs.times.indices.contains(j),
+                  abs(ours.times[i] - ours.times[a]) <= Int64(widest * Double(ours.timescale))
+            else { break }
+            let x = ours.scores[i], y = theirs.scores[j]
+            if min(x, y) >= cutScore, moving >= 3 { shared = count }
+            guard abs(Double(x).squareRoot() - Double(y).squareRoot()) < 1.5 else { break }
+            if min(x, y) > stillScore { moving += 1 }
+        }
+        return shared
+    }
+
+    /// A change at least this big is a cut, for `sharedFrames`.
+    private static let cutScore: UInt8 = 30
+
     // MARK: - Signals
 
     /// Values at `rate`, from the one at `start`.
@@ -242,6 +305,17 @@ enum CreditsMatcher {
 }
 
 private extension ChangeScoreTrack {
+    /// The frame nearest to `time`, or one past the last for the end.
+    func frame(nearest time: CMTime) -> Int {
+        let target = boundary(nearest: time).seconds
+        var low = 0, high = times.count
+        while low < high {
+            let middle = (low + high) / 2
+            if self.time(at: middle).seconds < target - 1e-4 { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
     /// The start of the frame nearest to `time`, or the end of the last.
     func boundary(nearest time: CMTime) -> CMTime {
         guard let last = times.last, times.count > 1 else { return time }

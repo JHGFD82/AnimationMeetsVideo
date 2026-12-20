@@ -49,11 +49,13 @@ import Testing
         let search = try #require(project.creditsSearch(for: sequence, fromAsset: clips[2].id, analysis: analysis))
         #expect(search.source == clips[1].id)
         #expect(search.candidates.map(\.asset) == [clips[0].id, clips[3].id, clips[4].id, clips[5].id])
-        let results = try await search.run()
-        let outcomes = results.map(\.outcome)
-        #expect(outcomes == [
-            .found(CreditsMatch(range: range(20, 40), agreement: .same)), .notFound, .alreadyMarked, .notReady,
-        ])
+        let results = try await search.run().results
+        let found = try #require(results[0].match)
+        #expect(found.isSameFootage)
+        // On a cut of the noise within a few frames, as credits end on one.
+        #expect(abs(found.range.start.seconds - 20) < 0.14)
+        #expect(abs(found.range.end.seconds - 40) < 0.14)
+        #expect(results.dropFirst().map(\.outcome) == [.notFound, .alreadyMarked, .notReady])
         #expect(CreditsFinderSheet.certain(results) == [clips[0].id])
     }
 
@@ -83,7 +85,7 @@ import Testing
         for clip in clips { project.addMedia(clip) }
         #expect(project.creditsSearch(for: sequence, fromAsset: clips[0].id, analysis: AssetAnalysis()) == nil)
         let before = project
-        project.markCredits(.ending, on: clips.map { MediaPiece(assetID: $0.id, start: s(20), end: s(40)) }, sequence: sequence)
+        project.markCredits(.ending, Dictionary(uniqueKeysWithValues: clips.map { ($0.id, [range(20, 40)]) }), sequence: sequence)
         #expect(project.creditsSearch(for: sequence, fromAsset: clips[0].id, analysis: AssetAnalysis()) == nil)
         #expect(ProjectChange.step(from: before, to: project)?.name == "Mark Ending of 2 Files")
     }
