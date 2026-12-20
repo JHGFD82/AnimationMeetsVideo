@@ -64,6 +64,19 @@ import Testing
         #expect(outcomes.map { CreditsFinderSheet.caution($0) == nil } == [true, false, false, false])
     }
 
+    @Test func manyFilesAreNamedByTheirRuns() {
+        func file(_ season: Int?, _ number: Int?, _ name: String = "") -> MediaClip {
+            var clip = episode(1)
+            clip.name = name
+            clip.info = MediaInfo(series: "Show", season: season, episode: number)
+            return clip
+        }
+        let files = [file(1, 6), file(1, 8)] + (2...5).map { file(2, $0) } + [file(2, 7), file(3, 8), file(3, 9), file(nil, nil, "Trailer")]
+        #expect(CreditsFinderSheet.episodes(files) == "S01 E06, E08; S02 E02–E05, E07; S03 E08–E09; Trailer")
+        #expect(CreditsFinderSheet.episodes([file(nil, 1), file(nil, 2), file(nil, 2)]) == "E01–E02, E02")
+        #expect(CreditsFinderSheet.episodes([]).isEmpty)
+    }
+
     @Test func thereIsNothingToLookInOnceAllHaveIt() {
         var project = EditingProject.empty
         let clips = [episode(1), episode(2)]

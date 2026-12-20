@@ -22,14 +22,17 @@ struct CreditsFinderSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var results: [CreditsSearch.Result]?
     @State private var ticked: Set<UUID>
+    /// Which of `rest` list their files, by title.
+    @State private var opened: Set<String>
 
     private static let pictureHeight: CGFloat = 40
     private static let checkboxWidth: CGFloat = 21
 
-    init(target: CreditsFinderTarget, clips: [UUID: MediaClip], onMark: @escaping ([MediaPiece]) -> Void) {
+    init(target: CreditsFinderTarget, clips: [UUID: MediaClip], opened: Set<String> = [], onMark: @escaping ([MediaPiece]) -> Void) {
         search = target.search
         self.clips = clips
         self.onMark = onMark
+        _opened = State(initialValue: opened)
         _results = State(initialValue: target.results)
         _ticked = State(initialValue: Self.certain(target.results ?? []))
     }
@@ -57,8 +60,8 @@ struct CreditsFinderSheet: View {
         }
     }
 
-    private func names(_ outcome: CreditsSearch.Result.Outcome) -> String {
-        (results ?? []).filter { $0.outcome == outcome }.compactMap { clips[$0.id].map(Self.name) }.joined(separator: ", ")
+    private func clips(_ outcome: CreditsSearch.Result.Outcome) -> [MediaClip] {
+        (results ?? []).filter { $0.outcome == outcome }.compactMap { clips[$0.id] }
     }
 
     private static func name(_ clip: MediaClip) -> String { clip.info.label ?? clip.name }
@@ -136,22 +139,87 @@ struct CreditsFinderSheet: View {
         .fixedSize(horizontal: false, vertical: found.count <= 6)
     }
 
-    /// The files with nothing to tick, and why.
+    /// The files with nothing to tick, and why: by name when few, else how
+    /// many, opening to which.
     @ViewBuilder
     private var rest: some View {
-        let groups = [
-            ("Not found in", names(.notFound)), ("Marked as another already:", names(.alreadyMarked)), ("Not analyzed yet:", names(.notReady)),
-        ].filter { !$0.1.isEmpty }
+        let groups = [("Not found in", clips(.notFound)), ("Marked as another already:", clips(.alreadyMarked)), ("Not analyzed yet:", clips(.notReady))]
+            .filter { !$0.1.isEmpty }
         if !groups.isEmpty {
             VStack(alignment: .leading, spacing: Design.Space.tight) {
-                ForEach(groups, id: \.0) { title, names in
-                    Text("\(title) \(names)")
-                        .font(Design.Typeface.label)
-                        .foregroundStyle(Design.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                ForEach(groups, id: \.0) { title, clips in
+                    let names = Self.episodes(clips)
+                    if clips.count <= Self.mostNamed {
+                        Text("\(title) \(names)")
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        let isOpen = opened.contains(title)
+                        HStack(spacing: Design.Space.tight) {
+                            DisclosureChevron(isExpanded: isOpen, label: "which \(clips.count) files") {
+                                if isOpen { opened.remove(title) } else { opened.insert(title) }
+                            }
+                            Text("\(title) \(clips.count) files")
+                        }
+                        if isOpen {
+                            Text(names)
+                                .lineLimit(6)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .help(names)
+                                .padding(.leading, 12 + Design.Space.tight)
+                        }
+                    }
                 }
             }
+            .font(Design.Typeface.label)
+            .foregroundStyle(Design.textSecondary)
         }
+    }
+
+    /// The most files named without opening a list of them.
+    private static let mostNamed = 3
+
+    /// Files by season, episodes one after another as a run: "S01 E06, E08;
+    /// S02 E02–E05". Those without an episode go by name.
+    nonisolated static func episodes(_ clips: [MediaClip]) -> String {
+        var parts: [String] = []
+        var season: Int?
+        var isInSeason = false
+        var run: (first: Int, last: Int)?
+        func text(_ run: (first: Int, last: Int)) -> String {
+            let first = MediaInfo.episodeLabel(run.first)
+            return run.first == run.last ? first : "\(first)–\(MediaInfo.episodeLabel(run.last))"
+        }
+        func endRun() {
+            guard let ended = run else { return }
+            run = nil
+            if isInSeason {
+                parts[parts.count - 1] += ", \(text(ended))"
+            } else {
+                parts.append([season.map(MediaInfo.seasonLabel), text(ended)].compactMap { $0 }.joined(separator: " "))
+                isInSeason = true
+            }
+        }
+        for clip in clips {
+            guard let episode = clip.info.episode else {
+                endRun()
+                isInSeason = false
+                parts.append(clip.info.label ?? clip.name)
+                continue
+            }
+            if clip.info.season != season {
+                endRun()
+                isInSeason = false
+                season = clip.info.season
+            }
+            if let last = run?.last, episode == last + 1 {
+                run?.last = episode
+            } else {
+                endRun()
+                run = (episode, episode)
+            }
+        }
+        endRun()
+        return parts.joined(separator: "; ")
     }
 
     private func row(_ clip: MediaClip, range: CMTimeRange, caution: String?) -> some View {
@@ -164,9 +232,16 @@ struct CreditsFinderSheet: View {
                     .font(Design.Typeface.body)
                     .foregroundStyle(Design.textPrimary)
                     .lineLimit(1)
-                Text("\(ClipsTabModel.clock(range.start.seconds)) to \(ClipsTabModel.clock(range.end.seconds))")
-                    .font(Design.Typeface.numericSmall)
-                    .foregroundStyle(Design.textSecondary)
+                // How long it is first; where it is matters less.
+                HStack(alignment: .firstTextBaseline, spacing: Design.Space.step) {
+                    Text(ClipsTabModel.clock(range.duration.seconds))
+                        .font(Design.Typeface.numeric)
+                        .foregroundStyle(Design.textPrimary)
+                        .accessibilityLabel("\(ClipsTabModel.clock(range.duration.seconds)) long")
+                    Text("\(ClipsTabModel.clock(range.start.seconds)) to \(ClipsTabModel.clock(range.end.seconds))")
+                        .font(Design.Typeface.micro.monospacedDigit())
+                        .foregroundStyle(Design.textTertiary)
+                }
                 if let caution {
                     Text(caution)
                         .font(Design.Typeface.micro)

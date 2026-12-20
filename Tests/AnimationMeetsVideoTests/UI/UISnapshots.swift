@@ -738,13 +738,14 @@ struct UISnapshots {
     }
 
     /// Where an opening marked in E01 was found: E02 the same, E03 in part,
-    /// E04 its song over other pictures, and the files without it.
+    /// E04 its song over other pictures, and the many files without it,
+    /// listed, over those marked as another, only counted.
     @Test func creditsFinder() async throws {
         let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-finder-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: movie) }
         try await writeMovie(to: movie, segments: [(60, 24), (200, 24), (120, 24)])
         let range = CMTimeRange(start: .zero, end: CMTime(value: 2, timescale: 1))
-        let clips = (1...7).map { episode in
+        let clips = (1...17).map { episode in
             var clip = MediaClip(
                 name: "", kind: .video, url: movie, duration: CMTime(value: 3, timescale: 1),
                 frameRate: 24, colorSpace: .rec709, codecName: "H.264"
@@ -754,8 +755,9 @@ struct UISnapshots {
         }
         let outcomes: [CreditsSearch.Result.Outcome] = [
             .found(CreditsMatch(range: range, agreement: .same)), .found(CreditsMatch(range: range, agreement: .partly(differsAt: 12))),
-            .found(CreditsMatch(range: range, agreement: .otherPictures)), .notFound, .alreadyMarked, .notReady,
-        ]
+            .found(CreditsMatch(range: range, agreement: .otherPictures)),
+        ] + Array(repeating: .notFound, count: 5) + [.notReady] + Array(repeating: .notFound, count: 3)
+            + Array(repeating: .alreadyMarked, count: 4)
         // As long as one that can be looked for; its pictures are the movie's.
         let search = CreditsSearch(
             kind: .opening, sequence: UUID(), source: clips[0].id, range: CMTimeRange(start: .zero, end: CMTime(value: 90, timescale: 1)),
@@ -764,7 +766,7 @@ struct UISnapshots {
         let target = CreditsFinderTarget(search: search, results: zip(clips.dropFirst(), outcomes).map { .init(id: $0.id, outcome: $1) })
         let size = CGSize(width: 580, height: 520)
         try await SnapshotSupport.render(
-            CreditsFinderSheet(target: target, clips: Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) }), onMark: { _ in })
+            CreditsFinderSheet(target: target, clips: Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) }), opened: ["Not found in"], onMark: { _ in })
                 .frame(width: size.width, height: size.height, alignment: .top)
                 .background(Design.Surface.base.color)
                 .preferredColorScheme(.dark),

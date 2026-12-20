@@ -82,8 +82,9 @@ scenes to leave out. It can still be the one an opening is listed from.
 
 Marking a **new** opening or ending looks for it in the other videos of
 the series. When any has it, a sheet (`CreditsFinderSheet`) lists them,
-each with its first and last frame under those of the one marked, and
-**Mark** marks the ones ticked as one edit. Nothing is marked, or
+each with its length, where it is, and its first and last frame under
+those of the one marked. More than three files without it are only
+counted, opening to which ("S01 E06, E08; S02 E02–E05"). **Mark** marks the ones ticked as one edit. Nothing is marked, or
 hidden, before that. When none has it, nothing is said. **Find in Other
 Episodes…** in the OP or ED heading's menu looks again, for episodes
 imported or analyzed since.
