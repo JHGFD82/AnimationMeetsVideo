@@ -241,7 +241,9 @@ struct FilmstripThumbnail: View {
     var loads = true
     @State private var loaded: (key: String, image: NSImage)?
 
-    private var key: String { "\(url?.path ?? "")|\(time.value)/\(time.timescale)|\(height)" }
+    /// With how often files were swapped under their paths, so a picture of
+    /// a file as it was is read again.
+    private var key: String { "\(url?.path ?? "")|\(time.value)/\(time.timescale)|\(height)|\(FrameThumbnails.generation)" }
 
     var body: some View {
         ZStack {
@@ -258,8 +260,13 @@ struct FilmstripThumbnail: View {
         }
         .task(id: loads ? key : nil) {
             let key = key
-            guard loads, let url, let image = await FrameThumbnails.image(url: url, time: time, height: height) else { return }
-            loaded = (key, image)
+            guard loads, let url else { return }
+            let image = await FrameThumbnails.image(url: url, time: time, height: height)
+            // A read under way when the cell went on to another time ends
+            // all the same, perhaps after the new one's.
+            guard !Task.isCancelled else { return }
+            // Nothing to read there: no picture, rather than the last one.
+            loaded = image.map { (key, $0) }
         }
     }
 }

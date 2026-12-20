@@ -24,12 +24,19 @@ enum FrameThumbnails {
     private static let limiter = Limiter(slots: concurrency)
     /// Counts `invalidate`s: a picture being made before one is of the
     /// file as it was, and isn't kept (code-review-notes.md, F128).
-    private(set) static var generation = 0
+    /// Observed, so the pictures on screen are read again too.
+    static var generation: Int { swaps.count }
+    private static let swaps = Swaps()
+
+    @MainActor @Observable
+    final class Swaps {
+        fileprivate(set) var count = 0
+    }
 
     /// Forgets every picture and generator, for when a file was swapped
     /// under the same path.
     static func invalidate() {
-        generation += 1
+        swaps.count += 1
         cache.removeAllObjects()
         generators = [:]
         madeTimes = [:]

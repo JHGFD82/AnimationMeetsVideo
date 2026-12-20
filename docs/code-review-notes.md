@@ -207,6 +207,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F218 | A closed project's songs stay open in the app: files of a project closed ten minutes before were still held, so its disk may refuse to eject | 9 | performance | 4 | seen once (`lsof` on the owner's app, 2026-12-19), not looked into | open | | nonblocking |
 | F222 | With a layer's linked audio shown and 600 clips on it, zoomed out, a zoom step takes 131 to 143 ms (156 to 171 with channels apart) and a scroll step 24 to 42 | 9 | performance | 4 | reproduced (`InterfaceScaleBenchmark`, `waveform-lane-600`) | open | | nonblocking |
 | F223 | An open timeline holds about two threads for each sound clip: 2,450 to 2,480 with 1,200; a process that had opened nine such editors reached 16,384 threads and hung in AVFoundation for good | 9 | performance | 3 | reproduced (the threads, every run of `episode-sound`); the hang seen once, in the benchmark, not in the app | open | | nonblocking |
+| F224 | Pictures on a timeline clip were sometimes of another shot, of a frame or two off, or of where the clip had been | 4 | correctness | 3 | reproduced (`ClipThumbnailsTests`; reported by the owner, 2026-12-20) | fixed | this entry's commit · fails without | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
 
 ## Open findings: detail and next action
@@ -1413,6 +1414,25 @@ closed project's songs still open, may be the same), and how many tracks
 these clips need. *Next:* count the threads before and after closing a
 project in the app; then whether clips one after another, with nothing of
 their own to mix, can share a track.
+
+**F224 — *(fixed)* Wrong pictures on clips.** *Observed (owner):*
+thumbnails on timeline clips are sometimes inaccurate. *Causes, each
+reproduced:* (1) tiles are laid out from the footage's start, so a
+trimmed clip's first tile starts before the clip, and showed the frame
+there: the shot before. For a clip shorter than a tile that was its only
+picture. (2) Times were rounded to a tenth of a second, up to three
+frames off at 60 a second, which could cross a cut, and gave neighboring
+tiles the same picture zoomed far in. (3) A read under way when a tile's
+time changed ended all the same and replaced the newer picture, until the
+next zoom. *Also, read and not reproduced:* a tile whose time had nothing
+to read kept its last picture, and pictures on screen stayed after a file
+was swapped under its path. *Fixed:* `ClipThumbnails.frameTime` asks for
+one whole frame, held within the trim; a cancelled read is dropped, in
+nested timelines' tiles and the motion designer's strip too; an empty
+read shows black; a swap (`FrameThumbnails.generation`, now observed)
+reads again. *Not the cause:* cancelling one read doesn't stop the others
+that share its generator (tested). *Left:* files of a varying frame rate
+go by their nominal one, so a tile may be a frame off.
 
 **F204 — *(fixed)* Sound past a nested clip's end.**
 `RetimedNestedTimelineTests.soundInsideItPlaysAtItsSpeed` failed now and

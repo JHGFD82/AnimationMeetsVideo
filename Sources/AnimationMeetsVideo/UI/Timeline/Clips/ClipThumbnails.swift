@@ -2,8 +2,9 @@ import CoreMedia
 import SwiftUI
 
 /// Pictures of a clip's footage along it on the timeline, a video file's
-/// or a nested timeline's own frames: one thumbnail per tile of the clip, each the frame played where the tile
-/// starts (so a retimed or reversed clip shows what it plays there). Only
+/// or a nested timeline's own frames: one thumbnail per tile of the clip,
+/// each the frame played where the tile starts, or the clip does in it (so
+/// a retimed or reversed clip shows what it plays there). Only
 /// the drawn part of the clip is tiled, since a clip zoomed far in can be
 /// far wider than the window. Tiles are counted from where the footage's
 /// first frame would play, so scrolling doesn't change which frames they
@@ -13,8 +14,9 @@ struct ClipThumbnails: View {
     /// Where the pictures come from.
     enum Footage: Equatable {
         case file(MediaClip)
-        /// A nested timeline, by ID, drawn from its `TimelinePreview`.
-        case timeline(UUID)
+        /// A nested timeline, by ID, drawn from its `TimelinePreview`, and
+        /// how long its frames are.
+        case timeline(UUID, frame: CMTime)
     }
 
     /// The clip as drawn (a drag's preview included).
@@ -36,10 +38,6 @@ struct ClipThumbnails: View {
     /// The shortest band of pictures worth drawing.
     static let minimumHeight: CGFloat = 22
 
-    /// Frames are asked for on a tenth-of-a-second grid, so small zoom
-    /// changes reuse the pictures already made.
-    private static let grid = 10.0
-
     var body: some View {
         let tile = (height * 16 / 9).rounded()
         let into = drawnX - originX
@@ -57,7 +55,7 @@ struct ClipThumbnails: View {
                                 .offset(x: CGFloat(index) * tile - into)
                         }
                     }
-                case .timeline(let timelineID):
+                case .timeline(let timelineID, _):
                     if let preview = nestedPreviews?.preview(of: timelineID) {
                         ForEach(first..<last, id: \.self) { index in
                             TimelineFrame(preview: preview, time: time(atTile: index, width: tile), height: height, loads: loads)
@@ -76,28 +74,46 @@ struct ClipThumbnails: View {
     }
 
     /// Where tile 0 starts, in the row's points.
-    private var originX: CGFloat {
+    var originX: CGFloat {
         guard !clip.isRetimed, !clip.isReversed else { return liveX }
         return clip.timelineTime(forSourceTime: .zero).seconds * pixelsPerSecond
     }
 
-    /// The file time (or nested timeline time) played where tile `index`
-    /// starts.
-    private func time(atTile index: Int, width tile: CGFloat) -> CMTime {
+    /// The file time (or nested timeline time) of the picture of tile
+    /// `index`: the frame played where the tile starts. Tiles are laid out
+    /// from the footage's start, so the clip's first one usually starts
+    /// before the clip does; that one shows the clip's first frame, not a
+    /// frame of the shot before, which the clip never plays.
+    func time(atTile index: Int, width tile: CGFloat) -> CMTime {
         let x = originX + CGFloat(index) * tile
-        let along = CMTime(seconds: Double((x - liveX) / pixelsPerSecond), preferredTimescale: 600)
-        var source = clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, along))
-        // Backwards, the picture shown is the frame below that moment; held
-        // under the out point by a frame of the footage, the first tile is
-        // the last frame in the trim, not the next shot's first (F106).
-        if clip.isReversed, case .file(let media) = footage {
-            source = CMTimeMaximum(clip.trimStart, CMTimeMinimum(source, CMTimeSubtract(clip.trimEnd, Timeline.frameDuration(for: media.frameRate))))
+        let along = CMTime(seconds: Double(max(0, x - liveX) / pixelsPerSecond), preferredTimescale: EditingProject.audioPlacementTimescale)
+        let source = clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, along)).seconds
+        switch footage {
+        case .file(let media):
+            // The middle of the frame, which a file whose times are
+            // rounded a little off its rate's still shows that frame at.
+            return Self.frameTime(
+                at: media.fileTime(forSourceTime: CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)).seconds,
+                from: media.fileTime(forSourceTime: clip.trimStart), to: media.fileTime(forSourceTime: clip.trimEnd),
+                frame: Timeline.frameDuration(for: media.frameRate), showsMiddle: true, backwards: clip.isReversed
+            )
+        case .timeline(_, let frame):
+            // Drawn, not read: at the frame's own time, as it plays.
+            return Self.frameTime(at: source, from: clip.trimStart, to: clip.trimEnd, frame: frame, showsMiddle: false, backwards: clip.isReversed)
         }
-        let played = switch footage {
-        case .file(let media): media.fileTime(forSourceTime: source)
-        case .timeline: source
-        }
-        let seconds = (played.seconds * Self.grid).rounded() / Self.grid
-        return CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+    }
+
+    /// A time on the frame that holds `seconds`, of the frames from `start`
+    /// up to `end`: where the frame starts, or with `showsMiddle` halfway
+    /// through it. The same for every moment of a frame, so a zoom that
+    /// stays on it reuses its picture. Backwards, the frame played from
+    /// `seconds` is the one below it (F106).
+    static func frameTime(at seconds: Double, from start: CMTime, to end: CMTime, frame: CMTime, showsMiddle: Bool, backwards: Bool) -> CMTime {
+        // A hundredth of a frame forgives times rounded on the way here.
+        let number = (seconds / frame.seconds + (backwards ? -0.01 : 0.01)).rounded(.down)
+        let lead = showsMiddle ? CMTimeMultiplyByRatio(frame, multiplier: 1, divisor: 2) : .zero
+        let time = CMTimeAdd(CMTimeMultiply(frame, multiplier: Int32(clamping: Int(number))), lead)
+        let last = CMTimeAdd(CMTimeSubtract(end, frame), lead)
+        return CMTimeMaximum(.zero, CMTimeMaximum(start, CMTimeMinimum(time, last)))
     }
 }
