@@ -78,6 +78,49 @@ import Testing
         #expect(edited.creditsSequences(.opening, forAsset: other.id).isEmpty)
     }
 
+    /// Listed from one episode, a scene that isn't part of it must not stay
+    /// hidden in the others.
+    @Test func aSceneTakenOutIsTakenOutEverywhere() {
+        let clips = [episode(1), episode(2)]
+        var edited = project(clips)
+        let id = UUID()
+        edited.markCredits(.opening, on: piece(clips[0], 10, 40), sequence: id)
+        // A frame longer there.
+        edited.markCredits(.opening, on: piece(clips[1], 50, 80.04), sequence: id)
+
+        var end = edited
+        end.excludeCredits(piece(clips[0], 35, 40), from: id)
+        #expect(end.clips[0].credits.map(\.range) == [range(10, 35)])
+        #expect(end.clips[1].credits.map(\.range) == [range(50, 75)])
+
+        var middle = edited
+        middle.excludeCredits(piece(clips[0], 20, 25), from: id)
+        #expect(middle.clips[0].credits.map(\.range) == [range(10, 20), range(25, 40)])
+        #expect(middle.clips[1].credits.map(\.range) == [range(50, 60), range(65, 80.04)])
+        let sequences = CreditsSequence.all(in: middle.clips)
+        #expect(sequences.map(\.members) == [clips.map(\.id)])
+        #expect(sequences.map(\.label) == ["OP · E01–E02"])
+        #expect(ProjectChange.step(from: edited, to: middle)?.name == "Change Opening of 2 Files")
+
+        edited.excludeCredits(piece(clips[1], 50, 80), from: id)
+        #expect(edited.clips.allSatisfy { $0.credits.isEmpty })
+    }
+
+    /// Quick frames left before an opening, added to it in one episode, are
+    /// added where the others have a cut just as far before it.
+    @Test func whatIsAddedIsAddedWhereTheOthersHaveIt() {
+        let clips = [episode(1), episode(2), episode(3)]
+        var edited = project(clips)
+        let id = UUID()
+        for clip in clips { edited.markCredits(.opening, on: piece(clip, 10, 40), sequence: id) }
+        func scenes(_ cuts: [Double]) -> [SceneRange] {
+            zip(cuts, cuts.dropFirst()).map { SceneRange(start: s($0), end: s($1), origin: .auto) }
+        }
+        let cuts = [clips[0].id: scenes([0, 9.5, 10, 40, 100]), clips[1].id: scenes([0, 9.54, 10, 40, 100]), clips[2].id: scenes([0, 8, 10, 40, 100])]
+        edited.extendCredits(id, with: piece(clips[0], 9.5, 10), scenes: { cuts[$0] ?? [] })
+        #expect(edited.clips.map { $0.credits.map(\.range) } == [[range(9.5, 40)], [range(9.54, 40)], [range(10, 40)]])
+    }
+
     @Test func undoNamesTheMark() {
         let clips = [episode(1), episode(2)]
         let before = project(clips)

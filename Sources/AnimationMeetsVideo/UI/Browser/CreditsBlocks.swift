@@ -10,19 +10,21 @@ struct CreditsBlock: Equatable {
     var source: MediaClip
     var entries: [BrowserEntry]
 
-    /// All of it, as one piece.
-    var piece: MediaPiece? {
-        guard let first = entries.first, let last = entries.last else { return nil }
-        return MediaPiece(assetID: source.id, start: first.start, end: CMTimeAdd(last.start, last.duration))
+    /// All of it, as one piece, or more where scenes were taken out of it.
+    var pieces: [MediaPiece] {
+        TimeRanges.union(entries.map(\.timeRange)).map { MediaPiece(assetID: source.id, start: $0.start, end: $0.end) }
     }
 }
 
 extension ClipsTabModel {
     /// A video's scenes as listed: parted where its credits start and end,
     /// each part told which it is in. The scenes themselves are unchanged.
+    /// An end a few frames off a cut is taken as on it, or those frames
+    /// would be listed as a scene.
     static func sceneEntries(of clip: MediaClip, scenes: [SceneRange]) -> [BrowserEntry] {
         let slack = clip.keywordSlack
-        let edges = clip.credits.flatMap { [$0.range.start, $0.range.end] }.sorted()
+        let marks = clip.credits.map { (sequence: $0.sequence, range: clip.onCuts($0.range, of: scenes)) }
+        let edges = marks.flatMap { [$0.range.start, $0.range.end] }.sorted()
         return scenes.enumerated().flatMap { index, scene -> [BrowserEntry] in
             var bounds = [scene.start]
             for edge in edges where edge > bounds[bounds.count - 1] + slack && edge < scene.end - slack { bounds.append(edge) }
@@ -30,7 +32,7 @@ extension ClipsTabModel {
             return zip(bounds, bounds.dropFirst()).map { start, end in
                 // Named for where it starts, as a scene is.
                 let part = SceneRange(start: start, end: end, origin: scene.origin)
-                let inside = clip.credits.first { TimeRanges.overlap($0.range, CMTimeRange(start: start, end: end)) > slack }
+                let inside = marks.first { TimeRanges.overlap($0.range, CMTimeRange(start: start, end: end)) > slack }
                 return BrowserEntry(
                     id: .scene(asset: clip.id, scene: part.id), clip: clip, start: start, duration: part.duration,
                     sceneNumber: index + 1, setByHand: scene.origin == .manual, credits: inside?.sequence
@@ -89,16 +91,16 @@ extension ClipsTabModel {
     /// shown whole, whose scenes aren't found, gives it as one.
     private static func block(of sequence: CreditsSequence, snapshot: Snapshot) -> CreditsBlock? {
         for id in sequence.members {
-            guard let clip = snapshot.clips.first(where: { $0.id == id }),
-                  let mark = clip.credits.first(where: { $0.sequence == sequence.id })
-            else { continue }
+            guard let clip = snapshot.clips.first(where: { $0.id == id }) else { continue }
             var entries = snapshot.entriesByAsset[id]?.filter { $0.credits == sequence.id } ?? []
             if snapshot.coverage[id] == nil {
-                let whole = SceneRange(start: mark.range.start, end: mark.range.end, origin: .manual)
-                entries = [BrowserEntry(
-                    id: .scene(asset: id, scene: whole.id), clip: clip, start: whole.start, duration: whole.duration,
-                    sceneNumber: 1, credits: sequence.id
-                )]
+                entries = clip.credits.filter { $0.sequence == sequence.id }.enumerated().map { index, mark in
+                    let whole = SceneRange(start: mark.range.start, end: mark.range.end, origin: .manual)
+                    return BrowserEntry(
+                        id: .scene(asset: id, scene: whole.id), clip: clip, start: whole.start, duration: whole.duration,
+                        sceneNumber: index + 1, credits: sequence.id
+                    )
+                }
             }
             if !entries.isEmpty { return CreditsBlock(sequence: sequence, source: clip, entries: entries) }
         }

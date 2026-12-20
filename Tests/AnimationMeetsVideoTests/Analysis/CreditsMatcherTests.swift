@@ -121,6 +121,28 @@ import Testing
         }
     }
 
+    /// Marked from the second of two quick cuts, what is between them in
+    /// every episode is taken in, and no more.
+    @Test func framesSharedJustOutsideAreTakenIn() throws {
+        let lead: [UInt8] = [90, 0, 51, 41, 0, 23, 0, 12, 0, 12], rest: [UInt8] = [61] + Self.openingPictures.dropFirst()
+        func episode(_ seconds: Int, _ seed: UInt64, _ cut: UInt8) -> CreditsTrace {
+            Self.trace(Self.footage(seconds, seed: seed) + [cut] + lead.dropFirst() + rest + Self.footage(20, seed: seed + 1), nil)
+        }
+        let source = episode(10, 50, 90), others = [episode(20, 52, 70), episode(30, 54, 160)]
+        func frames(_ from: Int, _ to: Int) -> CMTimeRange {
+            CMTimeRange(start: CMTime(value: Int64(from), timescale: 24), end: CMTime(value: Int64(to), timescale: 24))
+        }
+        let marked = frames(250, 970)
+        let found = try CreditsMatcher.find(marked, in: source, among: others)
+        #expect(found.map { $0?.range } == [frames(490, 1210), frames(730, 1450)])
+        let wider = CreditsMatcher.widen(marked, in: source, matches: found, among: others)
+        #expect(wider.0 == frames(240, 970))
+        #expect(wider.1.map { $0?.range } == [frames(480, 1210), frames(720, 1450)])
+        // Unrelated outside it: left as marked.
+        let alone = CreditsMatcher.widen(Self.range(10, 40), in: Self.source, matches: [nil], among: [others[0]])
+        #expect(alone.0 == Self.range(10, 40))
+    }
+
     /// Nothing is guessed from a stretch too short to be told by.
     @Test func aShortStretchIsNotLookedFor() throws {
         #expect(try CreditsMatcher.find(Self.range(10, 20), in: Self.source, among: [Self.source]) == [nil])

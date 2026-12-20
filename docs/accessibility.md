@@ -323,10 +323,12 @@ control with the keyboard keeps Space to press it.
   last sequence the series has (the menu begins another). An OP or ED
   heading reads its kind, the episodes that have it and the one it is
   from, with Select All Scenes, Show or Hide Scenes, Add to Timeline,
-  Find in Other Episodes and Remove Mark as actions; the sheet of those
-  found has a checkbox for each, read with its episode, times and what
-  differs, its frames being decoration; an episode's heading says which are listed
-  apart.
+  Find in Other Episodes and Remove Mark as actions; a scene under one
+  has Not Part of Opening or Ending. The sheet of those found is a list
+  with a checkbox for each, read with its episode, times and what
+  differs, its frames being decoration; Space ticks the rows selected,
+  and Tick All and Untick All are buttons. An episode's heading says
+  which are listed apart.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes a layer at the playhead, and actions add
   one there or to the selected text or shape clip, as dragging would.

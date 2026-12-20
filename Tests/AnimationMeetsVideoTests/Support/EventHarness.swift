@@ -24,9 +24,12 @@ final class EventHarness {
         window.contentView?.layoutSubtreeIfNeeded()
     }
 
-    init(_ view: some View, size: CGSize) {
+    /// `hearsScrolledTaps` is for SwiftUI taps inside a `ScrollView`, which
+    /// are lost otherwise (see `FirstMouseHostingView`).
+    init(_ view: some View, size: CGSize, hearsScrolledTaps: Bool = false) {
         let host = FirstMouseHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height, alignment: .topLeading)))
         host.frame = CGRect(origin: .zero, size: size)
+        host.hearsScrolledTaps = hearsScrolledTaps
         window = KeyableWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         _ = NSApplication.shared
@@ -161,5 +164,15 @@ private final class KeyableWindow: NSWindow {
 /// be key, AppKit spends the first press on bringing the window forward
 /// and the view never sees it.
 private final class FirstMouseHostingView: NSHostingView<AnyView> {
+    /// The view SwiftUI keeps a `ScrollView`'s content in doesn't take a
+    /// first click, and can't be made to: this one takes it in its place,
+    /// and finds what is there itself. AppKit's controls keep theirs.
+    var hearsScrolledTaps = false
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hearsScrolledTaps && hit != nil && !(hit is NSControl) ? self : hit
+    }
 }

@@ -49,11 +49,13 @@ import Testing
         let search = try #require(project.creditsSearch(for: sequence, fromAsset: clips[2].id, analysis: analysis))
         #expect(search.source == clips[1].id)
         #expect(search.candidates.map(\.asset) == [clips[0].id, clips[3].id, clips[4].id, clips[5].id])
-        let results = try await search.run()
-        let outcomes = results.map(\.outcome)
-        #expect(outcomes == [
-            .found(CreditsMatch(range: range(20, 40), agreement: .same)), .notFound, .alreadyMarked, .notReady,
-        ])
+        let results = try await search.run().results
+        let found = try #require(results[0].match)
+        #expect(found.isSameFootage)
+        // On a cut of the noise within a few frames, as credits end on one.
+        #expect(abs(found.range.start.seconds - 20) < 0.14)
+        #expect(abs(found.range.end.seconds - 40) < 0.14)
+        #expect(results.dropFirst().map(\.outcome) == [.notFound, .alreadyMarked, .notReady])
         #expect(CreditsFinderSheet.certain(results) == [clips[0].id])
     }
 
@@ -64,13 +66,35 @@ import Testing
         #expect(outcomes.map { CreditsFinderSheet.caution($0) == nil } == [true, false, false, false])
     }
 
+    @Test func manyFilesAreNamedByTheirRuns() {
+        func file(_ season: Int?, _ number: Int?, _ name: String = "") -> MediaClip {
+            var clip = episode(1)
+            clip.name = name
+            clip.info = MediaInfo(series: "Show", season: season, episode: number)
+            return clip
+        }
+        let files = [file(1, 6), file(1, 8)] + (2...5).map { file(2, $0) } + [file(2, 7), file(3, 8), file(3, 9), file(nil, nil, "Trailer")]
+        #expect(CreditsFinderSheet.episodes(files) == "S01 E06, E08; S02 E02–E05, E07; S03 E08–E09; Trailer")
+        #expect(CreditsFinderSheet.episodes([file(nil, 1), file(nil, 2), file(nil, 2)]) == "E01–E02, E02")
+        #expect(CreditsFinderSheet.episodes([]).isEmpty)
+    }
+
+    @Test func tickingOneOfThoseSelectedTicksThemAll() {
+        let ids = (0..<4).map { _ in UUID() }
+        let selected: Set = [ids[0], ids[1]]
+        #expect(CreditsFinderSheet.ticking(ids[0], true, selected: selected, ticked: [ids[3]]) == [ids[0], ids[1], ids[3]])
+        #expect(CreditsFinderSheet.ticking(ids[1], false, selected: selected, ticked: [ids[0], ids[3]]) == [ids[3]])
+        // Another's checkbox is its own.
+        #expect(CreditsFinderSheet.ticking(ids[2], true, selected: selected, ticked: []) == [ids[2]])
+    }
+
     @Test func thereIsNothingToLookInOnceAllHaveIt() {
         var project = EditingProject.empty
         let clips = [episode(1), episode(2)]
         for clip in clips { project.addMedia(clip) }
         #expect(project.creditsSearch(for: sequence, fromAsset: clips[0].id, analysis: AssetAnalysis()) == nil)
         let before = project
-        project.markCredits(.ending, on: clips.map { MediaPiece(assetID: $0.id, start: s(20), end: s(40)) }, sequence: sequence)
+        project.markCredits(.ending, Dictionary(uniqueKeysWithValues: clips.map { ($0.id, [range(20, 40)]) }), sequence: sequence)
         #expect(project.creditsSearch(for: sequence, fromAsset: clips[0].id, analysis: AssetAnalysis()) == nil)
         #expect(ProjectChange.step(from: before, to: project)?.name == "Mark Ending of 2 Files")
     }
