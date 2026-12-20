@@ -254,7 +254,11 @@ private struct FilmstripTile: View {
                 Design.Surface.raised.color
             }
         }
-        .task(id: time) { image = await FrameThumbnails.image(url: url, time: time, height: height) }
+        .task(id: time) {
+            let read = await FrameThumbnails.image(url: url, time: time, height: height)
+            // Not one that arrives after the tile went on to another time.
+            if !Task.isCancelled { image = read }
+        }
         .accessibilityHidden(true)
     }
 }

@@ -75,11 +75,12 @@ extension Design {
     /// The rim of a raised shape: lit at the top, shaded at the bottom,
     /// which is the whole bevel in one stroke.
     static var bevelEdge: LinearGradient {
-        LinearGradient(
-            colors: [bevelLight, Color.white.opacity(0.02), Color.black.opacity(0.28)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        LinearGradient(gradient: bevelShades, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Its shades, top to bottom, for a rim drawn in a canvas.
+    static var bevelShades: Gradient {
+        Gradient(colors: [bevelLight, Color.white.opacity(0.02), Color.black.opacity(0.28)])
     }
 
     /// The same, stronger, for things meant to read as solid blocks.

@@ -46,6 +46,22 @@ struct BrowserEntry: Identifiable, Equatable {
         return FilmstripLayout.joined(spans.filter { $0.end > $0.start })
     }
 
+    /// As `seconds(within:)`, of stretches already in order and joined
+    /// (`FilmstripLayout.joined`), in seconds of the asset. The first is
+    /// found by halving: a long video has over a thousand scenes, each
+    /// asking among hundreds of uses at every edit.
+    func seconds(withinJoined stretches: [SecondsSpan]) -> [SecondsSpan] {
+        let from = start.seconds, to = from + seconds
+        var low = 0, high = stretches.count
+        while low < high {
+            let middle = (low + high) / 2
+            if stretches[middle].end > from { high = middle } else { low = middle + 1 }
+        }
+        return stretches[low...].prefix { $0.start < to }.map {
+            SecondsSpan(start: max($0.start, from) - from, end: min($0.end, to) - from)
+        }.filter { $0.end > $0.start }
+    }
+
     func piece(from a: Double = 0, to b: Double? = nil) -> MediaPiece {
         let timescale = max(duration.timescale, 600)
         let end = b.map { CMTimeAdd(start, CMTime(seconds: $0, preferredTimescale: timescale)) } ?? CMTimeAdd(start, duration)
@@ -601,7 +617,13 @@ struct ClipsTab: View {
                     .padding(.bottom, FilmstripLayout.rowSpacing)
             }
         case .grid(let cells):
-            gridRow(cells, picked: picked, snapshot: snapshot)
+            BrowserGridRow(inputs: ClipsTabModel.GridRowInputs(
+                cells: cells, picked: picked, listRevision: memos.filtered.revision, keywords: project.keywordList,
+                activeTimelineID: activeTimelineID, renaming: renamingAsset, editingInfo: infoAsset, keywordTarget: keywordDropTarget
+            )) {
+                gridRow(cells, picked: picked, snapshot: snapshot)
+            }
+            .equatable()
         case .note(_, let note):
             Text(note)
                 .font(Design.Typeface.label)
@@ -754,8 +776,7 @@ struct ClipsTab: View {
     /// under its number. The row's spacing is inside each clip, so the
     /// rules between them run the row's height down to its shelf.
     private func gridRow(_ cells: [ClipsTabModel.GridCell], picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot) -> some View {
-        let first = cells.first?.entry.id
-        return HStack(alignment: .top, spacing: ClipsTabModel.gridSpacing) {
+        HStack(alignment: .top, spacing: ClipsTabModel.gridSpacing) {
             ForEach(cells, id: \.entry.id) { cell in
                 VStack(alignment: .leading, spacing: Design.Space.tight) {
                     if cell.entry.sceneNumber != nil {
@@ -770,10 +791,10 @@ struct ClipsTab: View {
                 .frame(width: cell.columnWidth, alignment: .leading)
                 .padding(.top, Design.Space.step)
                 .padding(.bottom, ClipsTabModel.gridSpacing - Design.Space.step)
-                .browserCellRule(gap: ClipsTabModel.gridSpacing, shown: cell.entry.id != first)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .browserCellRules(at: ClipsTabModel.rulePositions(of: cells))
     }
 
     /// A scene's first strip row with its number over its top left corner.
@@ -1232,6 +1253,21 @@ struct ClipsTab: View {
         }
         interaction.picked.clear()
     }
+}
+
+/// A row of clips side by side, drawn again only when what it shows, or
+/// what its titles, menus and VoiceOver say, changes (`GridRowInputs`): an
+/// edit to the timelines otherwise drew every row in view again, each clip
+/// with its menus and actions, though at most one clip's red line moved.
+private struct BrowserGridRow<Content: View>: View, Equatable {
+    let inputs: ClipsTabModel.GridRowInputs
+    let content: () -> Content
+
+    nonisolated static func == (lhs: BrowserGridRow, rhs: BrowserGridRow) -> Bool {
+        MainActor.assumeIsolated { lhs.inputs == rhs.inputs }
+    }
+
+    var body: some View { content() }
 }
 
 /// Keeps the line being played in view, scrolling no further than that

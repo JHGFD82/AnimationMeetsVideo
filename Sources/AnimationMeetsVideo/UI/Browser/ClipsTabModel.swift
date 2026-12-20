@@ -87,6 +87,26 @@ enum ClipsTabModel {
         var columnWidth: CGFloat { max(layout.cellSize.width, ClipsTabModel.minimumColumnWidth) }
     }
 
+    /// What a row of clips side by side is drawn from, beyond objects that
+    /// stay the same: it is drawn again only when one of these changes.
+    /// The selection is compared whole, since each clip's menu and what
+    /// VoiceOver says of it follow all that is picked; so is what is listed
+    /// (by its revision), which the menus read.
+    struct GridRowInputs: Equatable {
+        var cells: [GridCell]
+        var picked: BrowserSelection<BrowserItemID>
+        var listRevision: Int
+        /// The project's keyword list, which the menus offer.
+        var keywords: [String]
+        /// Where Add to Timeline adds.
+        var activeTimelineID: UUID
+        /// The assets whose name or info is being edited, and the clip a
+        /// keyword is being dragged over.
+        var renaming: UUID?
+        var editingInfo: UUID?
+        var keywordTarget: BrowserItemID?
+    }
+
     /// A heading over the files of one series, or of one season of it,
     /// when the tab is sorted by series.
     struct GroupHeading: Equatable {
@@ -196,6 +216,16 @@ enum ClipsTabModel {
 
     /// Space between clips side by side, across and down.
     static let gridSpacing: CGFloat = 12
+
+    /// Where the rules between `cells` go, from the row's leading edge: in
+    /// the middle of each gap.
+    static func rulePositions(of cells: [GridCell]) -> [CGFloat] {
+        var x: CGFloat = 0
+        return cells.dropLast().map { cell in
+            x += cell.columnWidth + gridSpacing
+            return x - gridSpacing / 2
+        }
+    }
 
     /// A thumbnail `height` tall and as wide as `ratio` (width over
     /// height) makes it, in whole points: 16:9 without one. A very wide or
@@ -320,13 +350,14 @@ enum ClipsTabModel {
                 lines.append(.heading(clip, sceneCount: coverage.scenes.count))
                 if collapsed.contains(clip.id) { continue }
             }
+            // In order and joined once, for every scene to look through.
+            let usedOfClip = FilmstripLayout.joined((used[clip.id] ?? []).map { SecondsSpan(start: $0.start.seconds, end: $0.end.seconds) })
             for entry in snapshot.listed[clip.id] ?? [] {
+                let usedHere = entry.seconds(withinJoined: usedOfClip)
                 if gridWidth != nil {
-                    let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
                     run.append(GridCell(entry: entry, layout: layout(entry), used: usedHere))
                     continue
                 }
-                let usedHere = entry.seconds(within: used[entry.clip.id] ?? [])
                 // A scene's number sits on its strip instead of a title.
                 if entry.sceneNumber == nil {
                     lines.append(.title(entry, isUsed: !usedHere.isEmpty))

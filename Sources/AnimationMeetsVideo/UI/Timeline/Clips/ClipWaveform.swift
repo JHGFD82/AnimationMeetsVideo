@@ -9,8 +9,8 @@ import SwiftUI
 /// With `splitsChannels` (a layer showing its channels) each channel gets
 /// a band of its own, left above right, at any height.
 struct ClipWaveform: View {
-    static let minimumHeight: CGFloat = 64
-    static let fadeRange: CGFloat = 32
+    nonisolated static let minimumHeight: CGFloat = 64
+    nonisolated static let fadeRange: CGFloat = 32
 
     let url: URL
     /// Which file time each point across is.
@@ -41,8 +41,12 @@ struct ClipWaveform: View {
     }
 
     /// How strongly a layer `height` tall shows its waveform, 0 to 1.
-    static func strength(atHeight height: CGFloat) -> Double {
+    nonisolated static func strength(atHeight height: CGFloat) -> Double {
         Double(((height - minimumHeight) / fadeRange).clamped(between: 0, and: 1))
+    }
+
+    nonisolated static func opacity(atHeight height: CGFloat, splitsChannels: Bool) -> Double {
+        splitsChannels ? 0.45 : 0.32 * strength(atHeight: height)
     }
 
     /// Names for the bands of a split waveform.
@@ -59,14 +63,14 @@ struct ClipWaveform: View {
                 let bandHeight = size.height / CGFloat(bands.count)
                 for (index, channel) in bands.enumerated() {
                     let band = CGRect(x: 0, y: CGFloat(index) * bandHeight, width: size.width, height: bandHeight)
-                    context.fill(bars(of: waveform, channel: channel, in: band), with: .color(Design.textOnColor))
+                    context.fill(Self.bars(of: waveform, at: fileTimes, channel: channel, in: band), with: .color(Design.textOnColor))
                     if index > 0 {
                         context.fill(Path(CGRect(x: 0, y: band.minY - 0.5, width: size.width, height: 1)), with: .color(.black.opacity(0.35)))
                     }
                 }
             }
             .frame(width: width, height: height)
-            .opacity(splitsChannels ? 0.45 : 0.32 * Self.strength(atHeight: height))
+            .opacity(Self.opacity(atHeight: height, splitsChannels: splitsChannels))
             .overlay(alignment: .topLeading) {
                 if splitsChannels, bands.count > 1 {
                     VStack(spacing: 0) {
@@ -86,7 +90,7 @@ struct ClipWaveform: View {
     }
 
     /// One bar every two points, mirrored about the middle of `band`.
-    private func bars(of waveform: Waveform, channel: Int?, in band: CGRect) -> Path {
+    nonisolated static func bars(of waveform: Waveform, at fileTimes: WaveformFileTimes, channel: Int?, in band: CGRect) -> Path {
         let step: CGFloat = 2
         let middle = band.midY
         let reach = max(1, band.height / 2 - 3)
@@ -98,7 +102,7 @@ struct ClipWaveform: View {
             let end = fileTimes.seconds(atX: x + step)
             let peak = CGFloat(waveform.peak(from: min(start, end), to: max(start, end), channel: channel))
             let half = max(0.5, peak * reach)
-            path.addRect(CGRect(x: x, y: middle - half, width: step - 0.6, height: half * 2))
+            path.addRect(CGRect(x: band.minX + x, y: middle - half, width: step - 0.6, height: half * 2))
             x += step
         }
         return path

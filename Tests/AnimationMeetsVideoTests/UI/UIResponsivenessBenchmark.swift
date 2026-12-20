@@ -75,9 +75,14 @@ struct UIResponsivenessBenchmark {
         /// as `busy` on a tenth of the layers.
         case long
         /// A 24-minute video cut into 1,200 clips on two layers, and a
-        /// 24-minute song on a Music layer, all tall enough for pictures
-        /// and waveforms. The top layer's first clip is selected.
+        /// 24-minute song on a Music layer, at the timeline's own layer
+        /// heights, which show no waveforms. The top layer's first clip is
+        /// selected.
         case episode
+        /// A 24-minute sound cut into 1,200 clips on two Sound layers, and a
+        /// 24-minute song on a Music layer. The top layer's first clip is
+        /// selected. `layerHeight` says whether waveforms show.
+        case episodeSound
         /// The project at `AMV_PROJECT`, its first video clip selected.
         case saved
     }
@@ -123,6 +128,9 @@ struct UIResponsivenessBenchmark {
         var showsLibrary = false
         /// Key presses before the timed steps, such as zooming in first.
         var prelude: (key: Key, count: Int)?
+        /// How tall the sound layers are, given most of the timeline; nil
+        /// for the timeline's own layout.
+        var layerHeight: CGFloat?
         var action: Action
     }
 
@@ -159,6 +167,19 @@ struct UIResponsivenessBenchmark {
             Scenario(name: "episode-near-nudge-clip", base: .episode, prelude: (.zoomIn, 12), action: .key(.nudgeLater, back: .nudgeEarlier)),
             Scenario(name: "zoom", base: .media, action: .key(.zoomIn, back: .zoomOut)),
         ]
+        // Tall enough for waveforms, and just short of it, which says what
+        // the waveforms themselves cost. Run one a process: each editor
+        // holds about 2,450 threads, which stay for the next, and at
+        // 16,384 the process hangs (F223 in docs/code-review-notes.md).
+        for (name, height) in [("episode-sound", CGFloat(110)), ("episode-sound-bare", 60)] {
+            list += [
+                Scenario(name: "\(name)-zoom", base: .episodeSound, layerHeight: height, action: .key(.zoomIn, back: .zoomOut)),
+                Scenario(name: "\(name)-nudge", base: .episodeSound, layerHeight: height, action: .key(.nudgeLater, back: .nudgeEarlier)),
+                Scenario(name: "\(name)-near-zoom", base: .episodeSound, prelude: (.zoomIn, 12), layerHeight: height, action: .key(.zoomIn, back: .zoomOut)),
+                Scenario(name: "\(name)-near-scroll", base: .episodeSound, prelude: (.zoomIn, 12), layerHeight: height, action: .scroll(60)),
+                Scenario(name: "\(name)-near-nudge", base: .episodeSound, prelude: (.zoomIn, 12), layerHeight: height, action: .key(.nudgeLater, back: .nudgeEarlier)),
+            ]
+        }
         if ProcessInfo.processInfo.environment["AMV_PROJECT"] != nil {
             list += [
                 Scenario(name: "saved-color-exposure", base: .saved, action: .drag(.color, .exposure, delta: 0.01)),
@@ -173,7 +194,7 @@ struct UIResponsivenessBenchmark {
     @Test func run() async throws {
         let wanted = ProcessInfo.processInfo.environment["UI_BENCHMARK"] ?? "all"
         let names = Set(wanted.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) })
-        let chosen = Self.scenarios.filter { names.contains("all") || names.contains($0.name) }
+        let chosen = Self.scenarios.filter { (names.contains("all") && $0.base != .episodeSound) || names.contains($0.name) }
         try #require(!chosen.isEmpty, "No scenario named \(wanted)")
         var bases: [Base: (EditingProject, TimelineSelection)] = [:]
         var rows: [String] = []
@@ -226,11 +247,17 @@ struct UIResponsivenessBenchmark {
         }
 
         let defaults = UserDefaults.standard
-        let preferences: [String: Any] = [
+        var preferences: [String: Any] = [
             Preferences.showsSidePanel: scenario.showsPanel, Preferences.sidePanelTab: scenario.panel.rawValue,
             Preferences.showsEffectsLibrary: scenario.showsLibrary,
             Preferences.timelineHeight: 420.0,
         ]
+        if let height = scenario.layerHeight {
+            var layout = TimelineAreaLayout()
+            layout.shares = [.video: 0.1, .sound: 0.6, .music: 0.3]
+            layout.setHeightOfAllShown(height, layers: [])
+            preferences[Preferences.timelineAreaLayout] = layout.rawValue
+        }
         let remembered = preferences.keys.map { ($0, defaults.object(forKey: $0)) }
         defer { for (key, value) in remembered { defaults.set(value, forKey: key) } }
         for (key, value) in preferences { defaults.set(value, forKey: key) }
@@ -301,6 +328,7 @@ struct UIResponsivenessBenchmark {
             if holds { state.beginHold() }
         }
         var step = 0
+        let processor = clock()
         repeat {
             for _ in 0..<90 {
                 step += 1
@@ -322,6 +350,9 @@ struct UIResponsivenessBenchmark {
                 times.append(Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15)
             }
         } while Date() < deadline
+        // On every thread, since waveforms are drawn off the main one.
+        let spent = Double(clock() - processor) / Double(CLOCKS_PER_SEC) * 1000 / Double(step)
+        print(String(format: "UIResponsivenessBenchmark: %@ took %.1f ms of processor time a step on all threads", scenario.name, spent))
         if edit != nil {
             // As a field does when let go: the last step, to the project.
             if holds { print("UIResponsivenessBenchmark: \(scenario.name) still held: \(state.isHolding)") }
@@ -465,6 +496,27 @@ struct UIResponsivenessBenchmark {
                     let from = Int64((index * 37 + shift) % 590) * 57
                     return TimelineClip(
                         source: .media(footage.id), startOffset: CMTime(value: Int64(index) * 57, timescale: 24),
+                        trimStart: CMTime(value: from, timescale: 24), trimEnd: CMTime(value: from + 57, timescale: 24)
+                    )
+                })
+                let index = try #require(project.timelines.firstIndex { $0.id == t })
+                project.timelines[index].layers.insert(layer, at: 0)
+                top = (layer.id, layer.clips[0].id)
+            }
+            let chosen = try #require(top)
+            return (project, TimelineSelection(timelineID: t, layerID: chosen.layerID, timelineClipID: chosen.clipID))
+        case .episodeSound:
+            let song = try SnapshotSupport.clickSong(named: "benchmark-episode-song", seconds: 1440)
+            project.addMedia(song)
+            project.putOnMusicLayer([song.id])
+            let sound = try SnapshotSupport.clickSong(named: "benchmark-episode-sound", seconds: 1440)
+            project.addMedia(sound)
+            var top: (layerID: UUID, clipID: UUID)?
+            for shift in [0, 7] {
+                let layer = TimelineLayer(kind: .sound, clips: (0..<600).map { index in
+                    let from = Int64((index * 37 + shift) % 590) * 57
+                    return TimelineClip(
+                        source: .media(sound.id), startOffset: CMTime(value: Int64(index) * 57, timescale: 24),
                         trimStart: CMTime(value: from, timescale: 24), trimEnd: CMTime(value: from + 57, timescale: 24)
                     )
                 })

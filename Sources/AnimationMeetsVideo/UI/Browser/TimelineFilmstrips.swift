@@ -525,7 +525,8 @@ struct TimelineFrame: View {
                 loaded = cached
                 return
             }
-            guard let image = await preview.image(at: time, height: height) else { return }
+            // Not one that arrives after the tile went on to another time.
+            guard let image = await preview.image(at: time, height: height), !Task.isCancelled else { return }
             loaded = image
         }
     }

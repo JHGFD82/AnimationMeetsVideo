@@ -26,4 +26,31 @@ extension View {
             }
         }
     }
+
+    /// Grooves down the row at `positions` from its leading edge, parting
+    /// the clips side by side in it. One view for the whole row: a groove
+    /// of its own for each clip was a tenth of what scrolling to it cost.
+    func browserCellRules(at positions: [CGFloat]) -> some View {
+        overlay {
+            if !positions.isEmpty {
+                let weight = Groove.Weight.rule
+                ZStack {
+                    UprightLines(positions: positions.map { $0 - 1 }).fill(Design.hairline.opacity(weight.dark))
+                    UprightLines(positions: positions).fill(Color.white.opacity(weight.light))
+                }
+                .decorative()
+            }
+        }
+    }
+}
+
+/// Lines a point wide down the whole of a view.
+private struct UprightLines: Shape {
+    var positions: [CGFloat]
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for x in positions { path.addRect(CGRect(x: rect.minX + x, y: rect.minY, width: 1, height: rect.height)) }
+        }
+    }
 }

@@ -252,7 +252,14 @@ Pro, so a long clip takes more rows rather than a wider panel.
   the timelines, the width (in 4-point steps) or the thumbnail settings
   (`ClipsTabModel`, kept by `Memo`). Picking, skimming and dragging out a
   range redraw only the rows whose clip or pick changed (`ClipTitleRow`
-  and `ClipStripRow` are Equatable).
+  and `ClipStripRow` are Equatable). A row of clips side by side is
+  compared by what it shows and what its menus read
+  (`ClipsTabModel.GridRowInputs`), so trimming a clip on the timeline
+  redraws only the rows whose underlines it moves.
+- Each layer a thumbnail is made of costs time as it scrolls into view, so
+  the first thumbnail's rim and duration are drawn in one canvas
+  (`FilmstripMarks`), and the rules between a row's clips as one shape
+  (code-review-notes.md, F207).
 - Thumbnails are made as they scroll into view, at the size drawn, and
   kept in memory only. Nothing is written to disk: small frames are cheap
   to make again, and storing them would go against keeping per-asset data

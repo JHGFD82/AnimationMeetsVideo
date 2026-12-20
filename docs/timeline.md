@@ -130,6 +130,8 @@ song does not.
   (`ClipSlivers`), so a timeline of hundreds zooms as smoothly as a short
   one. The one under the pointer, the selected one and those beside them
   are whole blocks, with all a clip does; with VoiceOver on, all are.
+  Linked audio blocks are drawn together under 24 points
+  (`LinkedAudioSlivers`), with their sound but no label.
 - Fully zoomed out, that whole span fits the window. Fully zoomed in, one
   frame is 80 points wide.
 - **Pinch** on a trackpad, or **Option-scroll**, zooms time about the
@@ -712,7 +714,11 @@ settle; until then its tiles keep the pictures they have. Tiles are
 laid out from where the footage's first frame would play, not from the
 clip's start, so trimming either edge cuts into the pictures rather than
 shifting them, and the two halves of a split line up; a retimed or
-reversed clip tiles from its start.
+reversed clip tiles from its start. The first tile of a trimmed clip so
+usually starts before the clip does: it shows the clip's first frame, and
+no tile shows one the clip doesn't play (F224). Each asks for one whole
+frame of the footage, so zoomed in until a tile is a frame wide, each
+shows its own.
 
 A clip being moved is drawn picked up: raised and shadowed, at its own
 size, and **where it will land** under these rules (snapped, on a frame,

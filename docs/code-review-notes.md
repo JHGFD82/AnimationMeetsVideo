@@ -110,7 +110,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 | 6. Concurrency and resource lifecycle | Partial, started as an exception | Started before its prerequisite was met, with checkpoint A then open for F73 and C for F4. Its evidence doesn't depend on them: it reads concurrency and lifetimes, which F73 doesn't touch, and ran event suites by filter while F4 was open. Done: the opt-out inventory, the compositor's requests, real-time audio read, stale results of the sound and thumbnail caches, event monitors and observers, Thread Sanitizer over the playback, rendering, analysis and export suites, what closing a project stops (analysis and renders, F132; a recording, asked about and kept, F133; a script run not, by design), and what valid offline reads hand the taps, against which the export's check is now set (F141, finding F145 to F147), and cancellation within a project, tried with real work stopped at random moments (`CancellationStress`: fast scrubbing with edits, finding F209 and F211 to F213; edits during renders and the renders pruned after them, and exports stopped and started again, both clean). Left: the Hangs instrument and the twenty-times open and close under Leaks (both need the running app), F131's crash, reproduced without the app, its sanitizer crashes matched to the held overlap and slow tap calls counted per export (`db1ab29b`), left to report to Apple and, for a tap-free export mix, to the owner's decision, F145's stall, fixed in the app (scrub reads drained where they end, or read on past the sound where they can't be, `c3c38b0d`) and left to report, and F147's, fixed in the app, with its report drafted (`build/f147-apple-report/`) and left to file with a `sudo spindump` | F129, F131, F149, F161 |
 | 7. Rendering and effects | Partial, started 2026-12-01 | Checks taken in triage order, an export that differs from what was built first. Done: background renders in export (a stale, partial or reduced-size render can't be exported; a reused one is encoded twice, F152); the caches' keys and invalidation (all five hold; a test added for a replaced file; since 2026-12-13 renders neither the project nor the step one undo or redo goes back to are deleted, `RenderUse`, keeping more than needed when a plan is missing, never less, and nothing during an export); color (within one color space right; across two, F153, since fixed with F157: each clip converted to its timeline's colors); viewer against export (the viewer within its 8-bit decode; the export not always its compositor's picture, F154); precision (no banding added on the way to an export); preview quality (pixel-measured effects scale); geometry (rotation, letterboxing and odd sizes right; non-square pixels ignored, F155, since fixed; the viewer's handles on the drawn pixels, but a Half or Quarter picture letterboxed inside its box, F170, fixed); line art (no ringing; sharpening's halos small); the effect packages (all 77 load and compile and match their docs; 52 without a reference picture, for phase 11); effects that read other moments (Feedback, Slit-Scan and Flow Smear never drew in a real build: F156, fixed; a seek, a render and the export draw what playback does but for F157's color shift and F158's black tail, F158 since fixed: each copy ends with its clip). transitions (all 25 kinds draw the same after a seek, in renders and in exports, within the codec; F154 closed as the codec's loss, F157's cause found in the source's color tags); reads of video stalling together (F159, reproduced: only with the cooperative pool's every thread blocked, which the app's reads can't reach; the tests' could, F160, since fixed: every test reads off the pool); a real MKV whose open-GOP keyframes broke reads starting after them (F162, fixed: they are partial sync samples); graphics (shapes, paths, text and nested timelines as sharp scaled 400% as made that size, at Full, Half and in an export; SVG offered by the Import panel and unreadable, F167, fixed by importing SVG as shapes); compositing order (an adjustment reaching part of the way down took a lower adjustment whole, F168, fixed; an Opacity above a look applied after it, F169, fixed; anchors through pushed nested timelines and pass-through reach right; layers can now be hidden). Next: real footage by eye waits on the licensed projects (D7), with the moment effects' defaults and recipes, never seen until now | F152 |
 | 8. Audio and export | Partial, started 2026-12-12 | Checks taken in triage order, data safety first. Done: destinations (an export over the project's media is refused, by path, which is what a finished export replaces; two exports to one place through a linked folder weren't told apart, F171, fixed; a mix and a stem of one name, F172, fixed; media files refused only once the job's turn came, and never another export's, F173, fixed; an earlier file of a replaced media item, F174, closed by making replacing final; the project package can't be picked for a movie or mix, and a save leaves files it doesn't know); stopping, a full disk, no permission and a disk taken away mid-export, tried on disk images (`ExportFaultProbe`): nothing ever left and stopping prompt, but no advice in the messages, F176, fixed; missing media and fonts found only after a movie's copies and mattes, F177, fixed; editing while an export runs (each job holds the project as asked for); the composition and each output reopened (blank stretches, an empty layer, every frame, rate, size, bt709 tags, sound and picture starting together and ending equal, by AVFoundation and ffprobe, `ExportOutputTests`; hidden layers, disabled clips, nested timelines, alignment offsets and tiling already had theirs); a 4444 export written opaque, now keeping transparency when asked (F178, fixed); the sound measured (5.1 mixed down by ITU-R BS.775, stems adding up to the mix within one 24-bit step, a mastered mix's true peak past full scale, now held at −1 dBTP, F179, fixed, `SoundOutputTests`). Left: recording, output devices, sample rates and mono. Real music by ear waits on D7 | F175, F180, F181 |
-| 9. Performance and energy | Partial, started 2026-12-14 | Done on an M2 Max with macOS 27.2.1, plugged in: phase 1's benchmarks run beside the baseline's code on the same Mac; the dense edit's interface, opening, saving, undo, composition, exact frames, copies and exports (`DenseProjectBenchmark`); what caches do as the disk fills (F182); a first climb of limits together (`LimitsProbe`, F186, F125); scrubbing to the exact frame and playing heavy stacks at Auto (`PlaybackBenchmark`, F193–F195); opening to the first frame (`OpeningBenchmark`, F196–F198); analyzing a made 24-minute episode, as H.264 and 10-bit HEVC (`EpisodeBenchmark`, F199, F200); a long session in the editor, for what the caches and memory grow to (`LongSessionProbe`, F201); background work beside playback, for whether it gets done and stays out of the way, and editing beside it (`BackgroundYieldProbe`, F202); opening and building at the limits (`LoadLimitsProbe`, F125); the Timeline menu following playback (0.23 ms a check, left as it is: loose-ends.md). filmstrips, the keyframe graph and the timeline at an episode's size (`InterfaceScaleBenchmark`, the `episode` scenarios of `UIResponsivenessBenchmark`, F205–F208). Left: the browser's grid with 600 uses (F207); waveforms at scale; on battery and on the slowest supported Mac; Instruments (Time Profiler, Hangs, Allocations, Metal System Trace, Energy Log, File Activity) on the running app; analysis of a real episode; F125's estimate on a Mac with less memory | F125, F194 (F187 and F188 accepted; F189, F191, F193 and F195–F202 and F204–F208 fixed; F181 changed) |
+| 9. Performance and energy | Partial, started 2026-12-14 | Done on an M2 Max with macOS 27.2.1, plugged in: phase 1's benchmarks run beside the baseline's code on the same Mac; the dense edit's interface, opening, saving, undo, composition, exact frames, copies and exports (`DenseProjectBenchmark`); what caches do as the disk fills (F182); a first climb of limits together (`LimitsProbe`, F186, F125); scrubbing to the exact frame and playing heavy stacks at Auto (`PlaybackBenchmark`, F193–F195); opening to the first frame (`OpeningBenchmark`, F196–F198); analyzing a made 24-minute episode, as H.264 and 10-bit HEVC (`EpisodeBenchmark`, F199, F200); a long session in the editor, for what the caches and memory grow to (`LongSessionProbe`, F201); background work beside playback, for whether it gets done and stays out of the way, and editing beside it (`BackgroundYieldProbe`, F202); opening and building at the limits (`LoadLimitsProbe`, F125); the Timeline menu following playback (0.23 ms a check, left as it is: loose-ends.md). filmstrips, the keyframe graph and the timeline at an episode's size (`InterfaceScaleBenchmark`, the `episode` scenarios of `UIResponsivenessBenchmark`, F205–F208). waveforms at an episode's size, on the timeline, in the linked audio lane and in the browser (F222, F223), and the browser's grid of scenes (F207). Left: on battery and on the slowest supported Mac; Instruments (Time Profiler, Hangs, Allocations, Metal System Trace, Energy Log, File Activity) on the running app; analysis of a real episode; F125's estimate on a Mac with less memory | F125, F194, F218, F223 (F187 and F188 accepted; F189, F191, F193 and F195–F202, F204–F208 and F222 fixed; F181 changed) |
 | 10 to 12 | Not started | The plan had them wait for checkpoints A to C, all done on 2026-12-01, so each can start. Phase 5 also started before A was closed, unrecorded until the third review | F113 |
 
 ## Stabilization checkpoint
@@ -205,6 +205,9 @@ From the plan's checkpoint, with the findings each part covers.
 | F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
 | F218 | A closed project's songs stay open in the app: files of a project closed ten minutes before were still held, so its disk may refuse to eject | 9 | performance | 4 | seen once (`lsof` on the owner's app, 2026-12-19), not looked into | open | | nonblocking |
+| F222 | With a layer's linked audio shown and 600 clips on it, zoomed out, a zoom step took 131 to 143 ms (156 to 171 with channels apart) and a scroll step 24 to 42 | 9 | performance | 4 | reproduced (`InterfaceScaleBenchmark`, `waveform-lane-600`) | fixed | this entry's commit · benchmark; `LinkedAudioLaneEventTests` for the clicks | nonblocking |
+| F223 | An open timeline holds about two threads for each sound clip: 2,450 to 2,480 with 1,200; a process that had opened nine such editors reached 16,384 threads and hung in AVFoundation for good | 9 | performance | 3 | reproduced (the threads, every run of `episode-sound`); the hang seen once, in the benchmark, not in the app | open | | nonblocking |
+| F224 | Pictures on a timeline clip were sometimes of another shot, of a frame or two off, or of where the clip had been | 4 | correctness | 3 | reproduced (`ClipThumbnailsTests`; reported by the owner, 2026-12-20) | fixed | this entry's commit · fails without | nonblocking |
 | F163 | Clips after a rippled edit were moved by part of a frame, off the grid, when the edited clip's end was off its frame; the head edit that started it not reproduced | 5 | timing | 3 | reproduced (`RippleFrameGridTests`: frame blending turned on for the clip as saved) and in a real project's history | open (the ripple and reopening fixed; the head edit not identified) | `cf317a61` (PR #100) · fails without (`RippleFrameGridTests`) | nonblocking |
 
 ## Open findings: detail and next action
@@ -1376,6 +1379,69 @@ and 2.9 GB; a frame's time isn't bounded, only its memory and how often
 its clips are drawn; and `project.json` is read whole, at about 7 times
 its size in memory.
 
+*Waveforms at an episode's size (2026-12-20, release, M2 Max).* Not
+measured before: the `episode` scenarios' layers are too short to show
+any, whatever their comment said. `episode-sound` is 1,200 sound clips
+and a 24-minute song tall enough to, `episode-sound-bare` the same just
+short of it. The waveforms add about 2 ms to a scroll or zoom step
+zoomed in (19.5 from 17 to 18, 24 to 26 from 23), and 3 to 4 ms of
+processor time, drawn off the main thread; zoomed out, and to a nudge (35
+to 42 ms), nothing that stands out from the runs' spread. One sound of 24
+minutes in the linked audio lane takes 1 to 8 ms a step. In the browser,
+200 songs side by side scroll at 31 to 36 ms a step of 120 points, the
+same for songs of 4 minutes and of 24, so it isn't reading the peaks that
+costs; by the second, 7 to 9 ms.
+
+**F222 — *(fixed)* The linked audio lane zoomed out.** *Observed:* with
+600 clips in view, 131 to 143 ms a zoom step, and 8 to 9 zoomed in, where
+few are. *Cause:* `LinkedAudioLane` gave every clip in view its own
+label, menu, fill, rim and waveform, however narrow (here about 2
+points), as the clips' row did before F205. *Fixed:* the blocks under 24
+points wide, where a clip leaves out its name too, are drawn in one
+canvas (`LinkedAudioSlivers`), waveforms included; a click and Detach
+Audio go to the one under the pointer, and with VoiceOver on each keeps
+its own block. A zoom step is now 3 to 4 ms (longest 25 to 46, waiting),
+and 5 to 6 zoomed in; a scroll step zoomed out 5, from 24 to 42. *Left:*
+steps that follow at once outrun the screen, and one then waits 200 to
+300 ms for the canvas's earlier drawings (`RenderBox`'s `begin_frame`,
+sampled). At 8 ms apart (`INTERFACE_SCALE_PACE=8`) that is gone but for
+one wait of some 200 ms the first time in a process; the lane before this
+had one of 90 to 99 in the same place, unpaced. Its cause isn't known.
+
+**F223 — *(open)* Two threads a sound clip.** *Observed:* opening the
+1,200 clips of `episode-sound` takes the process to about 2,450 threads,
+and editing them takes it no higher. Nine such editors opened one after
+another in one test process came to 16,384 threads, all but a few
+AVFoundation's (`com.apple.coremedia.audioqueue.source`, `audiomentor`),
+after which the main thread waited in `AVPlayerItem.currentTime` with
+nothing left to run what it waited for. *Cause, in part:* a sound clip's
+sound may have a composition track of its own, and the player keeps
+threads for each track. *Not known:* why the closed editors' players
+stayed, whether that is the benchmark's doing or the app's (F218, a
+closed project's songs still open, may be the same), and how many tracks
+these clips need. *Next:* count the threads before and after closing a
+project in the app; then whether clips one after another, with nothing of
+their own to mix, can share a track.
+
+**F224 — *(fixed)* Wrong pictures on clips.** *Observed (owner):*
+thumbnails on timeline clips are sometimes inaccurate. *Causes, each
+reproduced:* (1) tiles are laid out from the footage's start, so a
+trimmed clip's first tile starts before the clip, and showed the frame
+there: the shot before. For a clip shorter than a tile that was its only
+picture. (2) Times were rounded to a tenth of a second, up to three
+frames off at 60 a second, which could cross a cut, and gave neighboring
+tiles the same picture zoomed far in. (3) A read under way when a tile's
+time changed ended all the same and replaced the newer picture, until the
+next zoom. *Also, read and not reproduced:* a tile whose time had nothing
+to read kept its last picture, and pictures on screen stayed after a file
+was swapped under its path. *Fixed:* `ClipThumbnails.frameTime` asks for
+one whole frame, held within the trim; a cancelled read is dropped, in
+nested timelines' tiles and the motion designer's strip too; an empty
+read shows black; a swap (`FrameThumbnails.generation`, now observed)
+reads again. *Not the cause:* cancelling one read doesn't stop the others
+that share its generator (tested). *Left:* files of a varying frame rate
+go by their nominal one, so a tile may be a frame off.
+
 **F204 — *(fixed)* Sound past a nested clip's end.**
 `RetimedNestedTimelineTests.soundInsideItPlaysAtItsSpeed` failed now and
 then (once in 14 runs on `6f677c1f`): after a nested timeline played at
@@ -1919,7 +1985,7 @@ hold.
 | F203 | A song that measures over full scale once mixed to one channel ended the app on being added, and again each time its project was opened | 9 | crash | 5 | reproduced (the owner's project; a loud stereo file) | fixed | `976f229d` · crashes without (`AudioEnvelopeTests.aSongLouderThanFullScaleIsMeasured`) | blocking |
 | F205 | With a whole episode in view, 1,200 clips, a zoom step took over a second and a nudge a quarter; a click on a clip a few points wide picked the one beside it, and the blade missed it | 9 | performance | 3 | reproduced (`UIResponsivenessBenchmark`, its `episode` scenarios) | fixed | this entry's commit · fails without (`ClipSliversEventTests`) | nonblocking |
 | F206 | A parameter keyed at every frame of an episode stalled the keyframe graph: 148 ms a scroll step, 173 an edit | 9 | performance | 4 | reproduced (`InterfaceScaleBenchmark`, 34,560 keyframes) | fixed | this entry's commit · test (`KeyframeGraphCullingTests.thinningKeepsEachColumnsReach`) | nonblocking |
-| F207 | Each row of a long clip's filmstrip searched the whole strip for its part of every use: 25 ms a trim step with 600 uses | 9 | performance | 5 | reproduced (`InterfaceScaleBenchmark`) | fixed | this entry's commit · test (`FilmstripLayoutTests.aRowsPartOfAStretchIsTheStripsInThatRow`) | nonblocking |
+| F207 | Each row of a long clip's filmstrip searched the whole strip for its part of every use: 25 ms a trim step with 600 uses; in the grid of scenes, 43, and 31 to 36 a scroll step | 9 | performance | 5 | reproduced (`InterfaceScaleBenchmark`) | fixed | this entry's commit · test (`FilmstripLayoutTests.aRowsPartOfAStretchIsTheStripsInThatRow`; the grid, `ClipsTabModelTests.scenesFindTheirUsesAmongMany`, `aRowIsDrawnAgainOnlyForWhatItShows`) | nonblocking |
 | F208 | Every edit asked the file system about a video once for each clip of it, and searched the whole layer for the clip before each: a quarter and an eighth of a nudge among 1,200 clips | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, `episode-nudge-clip`, sampled) | fixed | this entry's commit · `TransitionSceneTests.aWayOutAloneAtACutIsRemovedToo` guards the shortcut | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` could miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | fixed | this entry's commit · `BrowserSkimTests.theTargetIsTheScenePlayIsIn` fails with the scenes' starts taken wrongly | nonblocking |
 | F209 | A new item was prerolled while the frame it was sent to was still being decoded, and the paused viewer could keep that frame half decoded, parts of others in it | 6 | correctness | 2 | reproduced (`CancellationStress`; 3 of 240 frames of an H.264 file Apple's encoder wrote, in a bare `AVPlayer` too) | fixed | this entry's commit · fails without (`NewItemPrerollTests`) | nonblocking |
@@ -4897,9 +4963,22 @@ once.
 second, a row worked out where each of 600 uses lay over the whole strip
 to keep its own part. It now looks only at its own cells, found by
 halving: a trim step 12 ms from 25 (longest 21 from 60), a scroll step 8
-from 10. *Open:* the grid of scenes, measured for the first time, takes
-28 ms a scroll step, with uses or without, and 41 a trim step with 600
-uses (longest 93).
+from 10. The grid of scenes, measured for the first time, took 28 ms a
+scroll step, with uses or without, and 41 a trim step with 600 uses
+(longest 93).
+*The grid, improved (2026-12-20):* a trim step 12 to 16 ms from 43
+(longest 29 to 37 from 95 to 101), a scroll step 21 to 27 from 31 to 36,
+release, three rounds against two before. Every edit looked through all
+600 uses for each of 1,440 scenes, a quarter of a trim; the uses are now
+joined once and each scene finds its own by halving. And every row in
+view was drawn again, with its clips' menus and actions; a row is now
+compared by what it shows and what its menus read (`GridRowInputs`).
+Scrolling is the making of new clips, about ten a step of 120 points.
+With one part left out at a time, what cost was layers: the rim and the
+duration are now drawn in one canvas, and a row's dividers in two shapes.
+The menus and VoiceOver's actions cost nothing measurable. *Left:* about
+2 ms a clip, 6 of a step's being the AppKit view that takes the mouse;
+sharing one between a row's clips would take the context menus off them.
 
 **F208 — *(fixed)* Work for each clip after every edit.** What was left
 of a nudge among 1,200 clips (F205). `ViewerCopies.stretches`
