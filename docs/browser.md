@@ -252,9 +252,9 @@ Pro, so a long clip takes more rows rather than a wider panel.
   the timelines, the width (in 4-point steps) or the thumbnail settings
   (`ClipsTabModel`, kept by `Memo`). Picking, skimming and dragging out a
   range redraw only the rows whose clip or pick changed (`ClipTitleRow`
-  and `ClipStripRow` are Equatable); a row
-  of clips side by side by what it shows and what its menus read,
-  `ClipsTabModel.GridRowInputs`). A trim of a clip on the timeline so
+  and `ClipStripRow` are Equatable). A row of clips side by side is
+  compared by what it shows and what its menus read
+  (`ClipsTabModel.GridRowInputs`), so trimming a clip on the timeline
   redraws only the rows whose underlines it moves.
 - Each layer a thumbnail is made of costs time as it scrolls into view, so
   the first thumbnail's rim and duration are drawn in one canvas
