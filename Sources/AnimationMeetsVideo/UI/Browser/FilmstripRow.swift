@@ -17,6 +17,8 @@ struct FilmstripRow: View, Equatable {
     /// What has a handle at each end: the range, or the whole strip when it
     /// alone is selected.
     var handles: SecondsSpan?
+    /// The ends the range goes on past, which have no handle.
+    var runsOn: RangeRunsOn = []
     /// What the project's timelines use of the clip, in seconds into it.
     var used: [SecondsSpan] = []
     /// The duration, shown on the first row only.
@@ -29,14 +31,15 @@ struct FilmstripRow: View, Equatable {
     nonisolated static func == (lhs: FilmstripRow, rhs: FilmstripRow) -> Bool {
         MainActor.assumeIsolated {
             lhs.entry == rhs.entry && lhs.layout == rhs.layout && lhs.row == rhs.row && lhs.isSelected == rhs.isSelected
-                && lhs.range == rhs.range && lhs.handles == rhs.handles && lhs.used == rhs.used && lhs.durationText == rhs.durationText
+                && lhs.range == rhs.range && lhs.handles == rhs.handles && lhs.runsOn == rhs.runsOn && lhs.used == rhs.used && lhs.durationText == rhs.durationText
                 && lhs.detection === rhs.detection
         }
     }
 
     var body: some View {
         FilmstripStrip(
-            layout: layout, row: row, isSelected: isSelected, range: range, handles: handles, used: used, durationText: durationText,
+            layout: layout, row: row, isSelected: isSelected, range: range, handles: handles, runsOn: runsOn, used: used,
+            durationText: durationText,
             keywords: entry.keywordThreads, picture: cellView
         ) {
             if let detection {
@@ -77,6 +80,8 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
     /// What has a handle at each end: the range, or the whole strip when it
     /// alone is selected.
     var handles: SecondsSpan?
+    /// The ends the range goes on past, which have no handle.
+    var runsOn: RangeRunsOn = []
     /// What is used, in seconds into the strip.
     var used: [SecondsSpan] = []
     /// The duration, shown on the first row only.
@@ -111,8 +116,8 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
         }
         .overlay(alignment: .topLeading) {
             if let handles {
-                handle(at: layout.position(atSeconds: handles.start))
-                handle(at: layout.endPosition(atSeconds: handles.end))
+                if !runsOn.contains(.before) { handle(at: layout.position(atSeconds: handles.start)) }
+                if !runsOn.contains(.after) { handle(at: layout.endPosition(atSeconds: handles.end)) }
             }
         }
         .overlay(alignment: .top, content: top)

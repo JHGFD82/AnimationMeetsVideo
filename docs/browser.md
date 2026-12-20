@@ -301,6 +301,16 @@ the browser shows another tab (`BrowserSkimEnding`).
   end it plays the clip (or last scene) from its start. Moving the
   pointer again goes back to skimming. The scene splitter still plays
   only what it shows.
+- **J**, **K** and **L** while skimming play the clip backward, stop it
+  and play it forward, as they do the timeline (`BrowserSkim.shuttle`):
+  again, twice as fast each time, up to eight times, as the file allows.
+  Backward play goes on through the scenes before, to the start of the
+  file. With nothing skimmed they are the timeline's. The timeline's key
+  monitor hears them first and passes them on.
+- The viewer shows the very frame skimmed to or stopped on: seeks aim a
+  quarter of a frame into it, since frame times at 23.976 frames a second
+  fall between the 600ths of a second times are kept in, and a seek
+  rounded down showed the frame before.
 - Skimming plays a grain of the clip's own sound at each frame skimmed
   to, as moving the timeline's playhead does (docs/audio.md,
   "Scrubbing"), read from the file (the reference movie for a Matroska
@@ -352,11 +362,22 @@ the browser shows another tab (`BrowserSkimEnding`).
   dragged to change the range's length, snapping to frames; the pointer
   becomes the resize cursor over them. I and O set the same ends from the
   keyboard. On a narrow range the handles take a third of it each, so its
-  middle can still be dragged. A range belongs to one clip;
-  making one clears any other selection. A press must move a few points
+  middle can still be dragged. A drag picks within one clip or scene;
+  making a range clears any other selection. A press must move a few points
   before it picks a range, so a slightly unsteady click is still a click,
   and a range dragged out shorter than a frame picks the whole clip
   instead (sound, which has no frame rate, counts thirty frames a second).
+- **A range can run over several scenes** of a video, such as an opening:
+  press I in the scene it starts in and O in the one it ends in. It is
+  shaded on every strip it crosses, with a handle only where it starts
+  and ends, and dragging or clicking any part of it, E, Add Range to
+  Timeline and keywords take all of it as one piece. It is kept as the
+  scene it starts in and an end that may lie past that scene's
+  (`ClipsTabModel.rangePart`), so splitting or merging scenes inside it
+  changes nothing of it, and scenes a filter hides in between are in it,
+  as they are in playing. A handle dragged stays within the scene it is
+  on; I and O move an end to another. **X** selects the whole clip and
+  forgets the range, as in Final Cut.
 - **Clicking** a clip outside its range selects the whole clip again,
   dropping the range. Clicking inside the range keeps it.
 - **Command- or Shift-clicking** another clip while one has a range
@@ -375,8 +396,9 @@ the browser shows another tab (`BrowserSkimEnding`).
   with the window's view state, so they come back when the project opens
   again (see [project-package.md](project-package.md), "View state").
   Those of media taken out, scenes merged or found again, and timelines
-  deleted are forgotten, and a clip shortened since holds its range to
-  its new length.
+  deleted are forgotten, and a file shortened since holds its ranges to
+  its new length. A range over several scenes comes back with the scene it
+  starts in.
 - **Show in Clips Browser** in a timeline clip's right-click menu (or
   **Shift-F** with the clip selected, as Final Cut's Reveal in Browser)
   switches the browser to its Clips tab, picks the footage the clip plays
@@ -590,8 +612,12 @@ Following [accessibility.md](accessibility.md):
   position through it a frame at a time (ten with Shift), shown in the
   viewer as skimming is; it starts at the clip's range, or its start.
   **I** and **O** set the start and end of a range at the skim position,
-  or at the skimmed frame under the pointer, keeping the range's other end
-  (or the clip's own). **Escape** stops skimming, as does moving the
+  or at the skimmed frame under the pointer, or the frame on screen while
+  it plays. The frame I is pressed on is the range's first; the one
+  before the frame O is pressed on is its last. The range's other end is
+  kept, in whichever scene of the file it is; when there is none, or it is
+  on the wrong side (I past the range, for the next one), it is the
+  clip's own. **X** selects the whole clip, dropping the range. **Escape** stops skimming, as does moving the
   selection or leaving the browser.
 - Each clip is one accessibility element, read as its name, duration, how
   much of it is used, and its range when it has one, with actions for Add

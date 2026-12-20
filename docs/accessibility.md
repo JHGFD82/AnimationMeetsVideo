@@ -75,7 +75,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | Keys | Does |
 | --- | --- |
 | Space | Play or pause |
-| J / K / L | Play backward, stop, play forward, as in Final Cut Pro, Premiere and Resolve; J or L again while playing that way plays twice as fast, up to eight times, and the other way turns around at normal speed. Backward and faster than normal only where the timeline's player allows; backward play doesn't loop (also Timeline > Play Backward, Stop and Play Forward) |
+| J / K / L | Play backward, stop, play forward, as in Final Cut Pro, Premiere and Resolve; J or L again while playing that way plays twice as fast, up to eight times, and the other way turns around at normal speed. Backward and faster than normal only where the timeline's player allows; backward play doesn't loop (also Timeline > Play Backward, Stop and Play Forward). While the browser skims a clip, they play that instead, as Space does ([browser.md](browser.md), "Skimming") |
 | ← / → | Step the playhead a frame; ten with Shift |
 | ↑ / ↓ | Go to the previous or next edit (any clip's start or end, or the end of the timeline) |
 | Home / End | Go to the start or the end |

@@ -343,7 +343,7 @@ struct ClipsTab: View {
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, .delete, .deleteForward, "i", "o", "e", "k"]) { press in
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, .delete, .deleteForward, "i", "o", "x", "e", "k"]) { press in
             handleKey(press, snapshot: snapshot) ? .handled : .ignored
         }
         // Delete and Select All in the Edit menu, while the browser is the
@@ -396,7 +396,8 @@ struct ClipsTab: View {
         // Only what the person picks: a scene renamed by an edit dropping
         // out of the selection leaves the splitter where it is.
         .onChange(of: picked.revision) { _, _ in
-            let ids = interaction.picked.ordered(in: order)
+            let ranged = ClipsTabModel.rangeEntries(picked: interaction.picked, snapshot: snapshot).map(\.id)
+            let ids = ranged.isEmpty ? interaction.picked.ordered(in: order) : ranged
             let focus = ClipsTabModel.splitterFocus(for: ids, snapshot: snapshot)
             splitter?.follow(focus, selecting: focus.map { ClipsTabModel.sceneIDs(ids, of: $0.assetID) } ?? [])
             let spans = interaction.picked.rangeSpans
@@ -446,14 +447,16 @@ struct ClipsTab: View {
         rowActions.pressBegan = { entry, layout, point, flags in
             clipPress.claim()
             focused = true
-            return interaction.pressBegan(entry: entry, layout: layout, point: point, flags: flags)
+            return interaction.pressBegan(entry: entry, layout: layout, point: point, flags: flags, snapshot: drawnSnapshot)
         }
         rowActions.pressed = { press, entry, layout in
-            let effect = interaction.pressed(press, entry: entry, layout: layout, order: drawnSnapshot.order, skimming: skimming)
+            let effect = interaction.pressed(press, entry: entry, layout: layout, snapshot: drawnSnapshot, skimming: skimming)
             if case .skim(let entry, let seconds) = effect { skim(entry, at: seconds) }
         }
         rowActions.dragText = { entry, layout, point, flags in dragText(entry, layout: layout, at: point, flags: flags) }
-        rowActions.isOnHandle = { entry, layout, point in interaction.picked.handle(of: entry.id, at: point, in: layout) != nil }
+        rowActions.isOnHandle = { entry, layout, point in
+            interaction.fixedEnd(entry: entry, layout: layout, at: point, snapshot: drawnSnapshot) != nil
+        }
         rowActions.hover = { entry, layout, point in
             if skimming, let point { skim(entry, at: layout.seconds(at: point)) }
         }
@@ -476,7 +479,7 @@ struct ClipsTab: View {
             clipPress.claim()
             focused = true
             guard !rowActions.isOverRowButton else { return }
-            interaction.click(entry.id, flags: ClickKeys.current, order: drawnSnapshot.order)
+            interaction.click(entry.id, flags: ClickKeys.current, snapshot: drawnSnapshot)
         case .addToTimeline:
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
         case .skimForward:
@@ -484,9 +487,9 @@ struct ClipsTab: View {
         case .skimBack:
             skimStep(entry, seconds: -1)
         case .setRangeStart:
-            interaction.setRangeEnd(.start, of: entry, skim: skimState)
+            interaction.setRangeEnd(.start, of: entry, skim: skimState, snapshot: drawnSnapshot)
         case .setRangeEnd:
-            interaction.setRangeEnd(.end, of: entry, skim: skimState)
+            interaction.setRangeEnd(.end, of: entry, skim: skimState, snapshot: drawnSnapshot)
         case .rename:
             renamingAsset = entry.clip.id
         case .removeFromProject:
@@ -516,7 +519,8 @@ struct ClipsTab: View {
     private func title(
         _ entry: BrowserEntry, isUsed: Bool, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
     ) -> some View {
-        let isSelected = picked.contains(entry.id)
+        let part = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot)
+        let isSelected = picked.contains(entry.id) || part != nil
         let actions = rowActions
         return ClipTitleRow(
             entry: entry, isSelected: isSelected, nameIsSelected: isSelected && picked.range == nil,
@@ -528,7 +532,7 @@ struct ClipsTab: View {
         .equatable()
         .contextMenu { DeferredMenu { menu(for: entry, snapshot: snapshot) } }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityName(entry, isUsed: isUsed, picked: picked))
+        .accessibilityLabel(accessibilityName(entry, isUsed: isUsed, range: part))
         .accessibilityValue(isSelected ? "selected" : "")
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction { actions.perform(.select, entry) }
@@ -544,7 +548,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
     }
 
-    private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, picked: BrowserSelection<BrowserItemID>) -> String {
+    private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, range: ClipsTabModel.RangePart?) -> String {
         var parts = [entry.sceneNumber.map { "Scene \($0) of \(entry.clip.name)" } ?? entry.clip.name]
         if entry.sceneNumber == nil {
             if let info = entry.clip.info.spokenLabel { parts.append(info) }
@@ -554,8 +558,10 @@ struct ClipsTab: View {
         if isUsed { parts.append("used in a timeline") }
         let keywords = entry.keywordNames
         if !keywords.isEmpty { parts.append("keywords \(keywords.joined(separator: ", "))") }
-        if let range = picked.range, range.item == entry.id {
-            parts.append("range \(ClipsTabModel.timecode(range.start, entry)) to \(ClipsTabModel.timecode(range.end, entry))")
+        if let range {
+            parts.append("range \(ClipsTabModel.timecode(range.span.start, entry)) to \(ClipsTabModel.timecode(range.span.end, entry))")
+            if range.runsOn.contains(.before) { parts.append("continued from the scene before") }
+            if range.runsOn.contains(.after) { parts.append("continues into the next scene") }
         }
         return parts.joined(separator: ", ")
     }
@@ -814,12 +820,11 @@ struct ClipsTab: View {
         _ entry: BrowserEntry, layout: FilmstripLayout, row: Int, used: [SecondsSpan], picked: BrowserSelection<BrowserItemID>,
         snapshot: Snapshot
     ) -> some View {
-        let range = picked.range?.item == entry.id ? picked.range : nil
+        let part = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot)
         return ClipStripRow(
             entry: entry, layout: layout, row: row,
-            isSelected: picked.contains(entry.id) && range == nil,
-            range: range.map { SecondsSpan(start: $0.start, end: $0.end) },
-            handles: picked.handled(entry.id, duration: layout.duration),
+            isSelected: picked.contains(entry.id) && part == nil,
+            range: part?.span, handles: part?.span ?? picked.handled(entry.id, duration: layout.duration), runsOn: part?.runsOn ?? [],
             used: used,
             detection: row == 0 && entry.id == .asset(entry.clip.id) ? analysis : nil,
             skim: skim, isKeywordTarget: isKeywordDropTarget(entry.id), actions: rowActions
@@ -837,7 +842,7 @@ struct ClipsTab: View {
     ) -> (text: String, image: NSImage)? {
         // Dragged to the timeline, the viewer goes back to showing it.
         skim?.end()
-        interaction.pickForDrag(entry: entry, layout: layout, at: point, flags: flags, order: drawnSnapshot.order)
+        interaction.pickForDrag(entry: entry, layout: layout, at: point, flags: flags, snapshot: drawnSnapshot)
         let pieces = interaction.draggedPieces(entry: entry, layout: layout, at: point, snapshot: drawnSnapshot)
         guard let first = pieces.first, let clip = project.mediaClip(id: first.assetID) else { return nil }
         let image = BrowserDragImage.make(
@@ -862,11 +867,13 @@ struct ClipsTab: View {
 
     /// Shows `entry` at `seconds` into it in the viewer, on its nearest
     /// frame. Played from there, a scene goes on into the scenes after it,
-    /// to the end of its file.
+    /// to the end of its file, and backward through those before it.
     private func skim(_ entry: BrowserEntry, at seconds: Double) {
-        skim?.skim(skimTarget(entry), at: entry.snapped(seconds)) { target in
+        skim?.skim(skimTarget(entry), at: entry.snapped(seconds), followers: { target in
             ClipsTabModel.entries(after: target.item.base as? BrowserItemID, snapshot: drawnSnapshot).map(skimTarget)
-        }
+        }, leaders: { target in
+            ClipsTabModel.entries(before: target.item.base as? BrowserItemID, snapshot: drawnSnapshot).map(skimTarget)
+        })
     }
 
     /// The line showing where a clip is being played; nil while none is.
@@ -878,6 +885,8 @@ struct ClipsTab: View {
     /// What the keys read of the viewer's skimming.
     private var skimState: ClipsTabInteraction.Skim {
         guard let skim else { return .none }
+        // I and O pressed while it plays mark the frame on screen.
+        skim.catchUp()
         return ClipsTabInteraction.Skim(item: skim.target?.item.base as? BrowserItemID, seconds: skim.seconds, isActive: skim.isActive)
     }
 
@@ -929,7 +938,8 @@ struct ClipsTab: View {
     private func menu(for entry: BrowserEntry, snapshot: Snapshot) -> some View {
         let picked = interaction.picked
         let ids = picked.dragged(from: entry.id, in: snapshot.order)
-        Button(ids.count > 1 ? "Add \(ids.count) Clips to Timeline" : "Add to Timeline") {
+        let hasRange = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot) != nil
+        Button(hasRange ? "Add Range to Timeline" : ids.count > 1 ? "Add \(ids.count) Clips to Timeline" : "Add to Timeline") {
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked))
         }
         findAllButton(ids.compactMap { snapshot.byID[$0] }.map(findQuery(for:)))
@@ -1104,7 +1114,9 @@ struct ClipsTab: View {
         guard let target = keywordDropTarget else { return false }
         if target == id { return true }
         let picked = interaction.picked
-        return picked.range == nil && picked.contains(target) && picked.contains(id)
+        guard picked.range != nil else { return picked.contains(target) && picked.contains(id) }
+        let covered = ClipsTabModel.rangeEntries(picked: picked, snapshot: drawnSnapshot).map(\.id)
+        return covered.contains(target) && covered.contains(id)
     }
 
     @ViewBuilder

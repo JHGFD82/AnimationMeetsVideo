@@ -86,7 +86,9 @@ struct KeyboardShortcutsView: View {
         Group(title: "Clips list", shortcuts: [
             Shortcut(keys: "↑ ↓", does: "Move the selection; ⇧ extends it"),
             Shortcut(keys: "⌥← ⌥→", does: "Skim a frame; ten with ⇧"),
-            Shortcut(keys: "I O", does: "Set the start or end of the range"),
+            Shortcut(keys: "J K L", does: "While skimming, play backward, stop, play forward; J or L again plays faster"),
+            Shortcut(keys: "I O", does: "Set the start or end of the range, over as many scenes as it takes"),
+            Shortcut(keys: "X", does: "Select the whole clip, dropping the range"),
             Shortcut(keys: "Return", does: "Rename the selected clip"),
             Shortcut(keys: "E", does: "Add the selection to the timeline"),
             Shortcut(keys: "⌘A", does: "Select every clip"),

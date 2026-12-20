@@ -848,23 +848,26 @@ struct UISnapshots {
     }
 
     /// A filmstrip's handles: a clip selected whole, over two rows, above a
-    /// range of one.
+    /// range of one, above a range that starts in one scene and ends in the
+    /// next, with a handle at each end and none at the cut.
     @Test func filmstripHandles() async throws {
         let layout = FilmstripLayout(duration: 5, interval: .oneSecond, cellSize: CGSize(width: 96, height: 54), width: 300)
         let whole = SecondsSpan(start: 0, end: 5), range = SecondsSpan(start: 0.6, end: 2.2)
-        func strip(_ row: Int, range: SecondsSpan?) -> some View {
+        func strip(_ row: Int, range: SecondsSpan?, runsOn: RangeRunsOn = []) -> some View {
             FilmstripStrip(
-                layout: layout, row: row, isSelected: range == nil, range: range, handles: range ?? whole,
+                layout: layout, row: row, isSelected: range == nil, range: range, handles: range ?? whole, runsOn: runsOn,
                 durationText: row == 0 ? "00:00:05:00" : nil,
                 picture: { cell in Color(white: 0.2 + cell.start / 12) }, top: { EmptyView() }
             )
         }
-        let size = CGSize(width: 320, height: 200)
+        let size = CGSize(width: 320, height: 330)
         try await SnapshotSupport.render(
             VStack(alignment: .leading, spacing: 2) {
                 strip(0, range: nil)
                 strip(1, range: nil)
                 strip(0, range: range).padding(.top, 10)
+                strip(1, range: SecondsSpan(start: 3.5, end: 5), runsOn: .after).padding(.top, 10)
+                strip(0, range: SecondsSpan(start: 0, end: 1.4), runsOn: .before).padding(.top, 10)
             }
             .frame(width: size.width, height: size.height)
             .background(Design.Surface.base.color)

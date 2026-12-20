@@ -41,7 +41,8 @@ extension TimelineView {
     }
 
     /// The timeline's keys, listed in docs/accessibility.md. J, K and L
-    /// shuttle (`PlaybackModel.shuttle`); Shift-L shows or hides volume
+    /// shuttle (`PlaybackModel.shuttle`), or the clip skimmed in the browser
+    /// while one is (`BrowserSkim.shuttle`); Shift-L shows or hides volume
     /// rows, on the selected clip's layer or on every layer with sound when
     /// nothing is selected.
     func handleKey(_ event: NSEvent) -> Bool {
@@ -139,6 +140,11 @@ extension TimelineView {
         // J, K and L, as in Final Cut Pro, Premiere and Resolve: play
         // backward, stop, play forward; J or L again plays faster.
         if !flags.contains(.shift) {
+            // While the browser skims a clip they play it, as Space does.
+            if let skim, skim.isActive, ["j", "k", "l"].contains(key) {
+                if key == "k" { skim.pause() } else { skim.shuttle(forward: key == "l") }
+                return true
+            }
             switch key {
             case "j": return playback.shuttle(forward: false)
             case "k": return playback.pause()
