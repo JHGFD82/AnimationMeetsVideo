@@ -78,12 +78,15 @@ final class TimelineViewMemory {
     }
 
     /// The playhead `timelineID` was left at, held back to its end if an
-    /// edit since shortened it; its start the first time it is shown.
+    /// edit since shortened it; its start the first time it is shown. On a
+    /// frame: a timeline left while playing, or saved before stopping put
+    /// the playhead on one, was left between two.
     func time(in timelineID: UUID, of project: EditingProject) -> CMTime {
         guard let time = parked(timelineID)?.time, time.isNumeric,
-              let duration = project.timeline(id: timelineID)?.duration
+              let timeline = project.timeline(id: timelineID)
         else { return .zero }
-        return CMTimeMaximum(.zero, CMTimeMinimum(time, duration))
+        let held = CMTimeMaximum(.zero, CMTimeMinimum(time, timeline.duration))
+        return PlaybackModel.frameRest(atSeconds: held.seconds, frameRate: timeline.frameRate)
     }
 
     /// The clip selected when `timelineID` was left, if it is still there;

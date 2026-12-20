@@ -296,7 +296,9 @@ stays with play, pause and seeks without any view being redrawn
 (`PlayheadRail.Following`). The animation is replaced only when the zoom,
 scroll or player item changes. The rest of the editor reads the parked
 playhead, which catches up when playback stops, so playback doesn't
-redraw every layer on every tick. The
+redraw every layer on every tick. It stops on a frame, the one the viewer
+shows, so the line, the timecode and where edits land agree
+(`PlaybackModel.frameRest`). The
 values shown in property rows and the inspector hold still while playing
 for the same reason. What acts at the playhead acts where playing is,
 on its frame: paste, ⌘B, easing at the playhead, a new shape, scenes
