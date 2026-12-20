@@ -460,6 +460,15 @@ selected when the timeline it went into is the one being edited.
 - **Add to Timeline** (context menu, or E, as Final Cut's Append) does
   the same for the selection without dragging. Return never adds: it
   renames, as in the Timelines tab and the Finder.
+- **Change Timeline to 23.98 fps** (the video's own rate), in the menu of a
+  video, its heading or a scene, gives the timeline that frame rate, as
+  one undoable edit that moves what is on it onto the new frames
+  (`FrameRateMenu`, `EditingProject.matchFrameRate`; see
+  [timeline.md](timeline.md)). Its frame size and colour space stay. With
+  several timelines it is a submenu of them with the rate each has now,
+  the open one first; one already at the rate is dimmed. With several
+  clips selected, the rate is that of the one under the menu. VoiceOver's
+  action changes the open timeline.
 - **Mute added video sound** (in the view options, and the Settings
   window's Browser tab; off by default) puts video clips that have sound
   on the timeline with it muted (`TimelineClip.soundMuted`). The sound

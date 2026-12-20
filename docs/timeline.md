@@ -664,7 +664,9 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   file, rotation applied), frame rate and colour space (SDR Rec. 709 or
   one of the HDR spaces), as one undoable edit that moves everything onto
   the new frames as above (`EditingProject.conformTimeline`). A still
-  has no frame rate, so the timeline keeps its own.
+  has no frame rate, so the timeline keeps its own. To take only the
+  frame rate, for any timeline, use **Change Timeline to … fps** in a
+  video's menu in the browser ([browser.md](browser.md)).
 - **Audio moves freely**, to 1/48000 of a second.
 - Clips never start before zero and never overlap on a layer. A moved
   clip lands where it is dropped. Dropped inside another clip, it goes to
