@@ -183,6 +183,49 @@ extension EditingProject {
     }
 }
 
+/// One of a series' sequences, as offered for marking a stretch of a file:
+/// what marking it as that would do. See docs/credits.md, "Marking".
+struct CreditsChoice: Equatable, Identifiable {
+    enum Effect: Equatable {
+        /// The stretch runs up to or on from it in its own file, so it is
+        /// added to it there and where the others have it.
+        case adds
+        /// The file has it elsewhere: marking moves its mark here.
+        case moves
+        /// The file hasn't it: it is marked as having it here.
+        case joins
+    }
+
+    var sequence: CreditsSequence
+    var effect: Effect
+    /// Whether files of the file's own season have it, so it is offered
+    /// before those of other seasons.
+    var isNearby: Bool
+
+    var id: UUID { sequence.id }
+}
+
+extension EditingProject {
+    /// The sequences of `kind` that `range` of `asset` could be marked as,
+    /// each with what it would do: those it adds to first, then those of
+    /// its own season, then the rest, each in the order they begin.
+    func creditsChoices(_ kind: CreditsKind, forAsset asset: UUID, range: CMTimeRange?) -> [CreditsChoice] {
+        guard let clip = mediaClip(id: asset) else { return [] }
+        let season = Dictionary(clips.map { ($0.id, $0.info.season) }, uniquingKeysWith: { first, _ in first })
+        let choices = creditsSequences(kind, forAsset: asset).map { sequence in
+            let effect: CreditsChoice.Effect =
+                if let range, clip.creditsTouch(sequence.id, range) { .adds }
+                else if sequence.members.contains(asset) { .moves }
+                else { .joins }
+            let isNearby = sequence.members.contains { season[$0].flatMap { $0 } == clip.info.season }
+            return CreditsChoice(sequence: sequence, effect: effect, isNearby: isNearby)
+        }
+        func rank(_ choice: CreditsChoice) -> Int { choice.effect == .adds ? 0 : choice.isNearby ? 1 : 2 }
+        // Stable: within each, the order they begin.
+        return choices.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+}
+
 extension CreditsSequence {
     private struct Key: Hashable {
         var sequence: UUID

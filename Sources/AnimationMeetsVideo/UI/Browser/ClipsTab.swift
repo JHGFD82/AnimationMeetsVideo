@@ -531,9 +531,14 @@ struct ClipsTab: View {
         case .matchFrameRate:
             matchOpenTimeline(to: entry.clip)
         case .markCredits(let kind):
-            // Without the menu's choice: the last the series has, or its
-            // first. Another is begun from the menu.
-            let sequence = project.creditsSequences(kind, forAsset: entry.clip.id).last?.id
+            // Without the menu's choice: what it offers first, else a new
+            // one. Another is begun from the menu.
+            let target = ClipsTabModel.creditsTarget(from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot)
+            let sequence = project.creditsChoices(
+                kind, forAsset: entry.clip.id, range: target.map { CMTimeRange(start: $0.start, end: $0.end) }
+            ).first { $0.effect != .moves }?.id
+            markCredits(kind, sequence: sequence, on: target)
+        case .addToCredits(let kind, let sequence):
             markCredits(kind, sequence: sequence, on: ClipsTabModel.creditsTarget(
                 from: entry.id, picked: interaction.picked, snapshot: drawnSnapshot
             ))
@@ -589,8 +594,9 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
         .modifier(FrameRateAction(clip: entry.clip) { actions.perform(.matchFrameRate, entry) })
         .modifier(CreditsActions(
-            isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil,
-            onMark: { actions.perform(.markCredits($0), entry) }, onExclude: { actions.perform(.excludeCredits, entry) }
+            isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil, adds: creditsAdding(entry),
+            onMark: { actions.perform(.markCredits($0), entry) }, onAdd: { actions.perform(.addToCredits($0.kind, $0.id), entry) },
+            onExclude: { actions.perform(.excludeCredits, entry) }
         ))
     }
 
@@ -853,8 +859,12 @@ struct ClipsTab: View {
             let marks = clip.credits.enumerated().filter { index, mark in
                 !clip.credits[..<index].contains { $0.sequence == mark.sequence }
             }.map(\.element)
+            let titles = Dictionary(
+                CreditsKind.allCases.flatMap { project.creditsSequences($0, forAsset: clip.id) }.map { ($0.id, $0.title) },
+                uniquingKeysWith: { first, _ in first }
+            )
             ForEach(marks, id: \.sequence) { mark in
-                Button("Remove \(mark.kind.name) Mark at \(ClipsTabModel.clock(mark.range.start.seconds))") {
+                Button("Remove \(titles[mark.sequence] ?? mark.kind.name) Mark at \(ClipsTabModel.clock(mark.range.start.seconds))") {
                     project.removeCredits(mark.sequence, fromAsset: clip.id)
                 }
             }
@@ -869,16 +879,23 @@ struct ClipsTab: View {
             let target = ClipsTabModel.creditsTarget(from: entry.id, picked: interaction.picked, snapshot: snapshot)
             let project = project
             CreditsMenu(
-                sequences: { project.creditsSequences($0, forAsset: entry.clip.id) }, canMark: target != nil,
-                adds: { sequence in
-                    target.map { entry.clip.creditsTouch(sequence, CMTimeRange(start: $0.start, end: $0.end)) } ?? false
-                },
+                choices: { project.creditsChoices($0, forAsset: entry.clip.id, range: target.map { CMTimeRange(start: $0.start, end: $0.end) }) },
+                canMark: target != nil,
                 partOf: entry.credits.flatMap { sequence in
                     CreditsKind.allCases.lazy.flatMap { project.creditsSequences($0, forAsset: entry.clip.id) }.first { $0.id == sequence }?.title
                 },
                 onMark: { markCredits($0, sequence: $1, on: target) }, onExclude: { excludeCredits(entry, target) }
             )
         }
+    }
+
+    /// The sequences `entry` runs up to or on from in its own video, which
+    /// VoiceOver offers to add it to. Looked up by name only where it does.
+    private func creditsAdding(_ entry: BrowserEntry) -> [CreditsSequence] {
+        let clip = entry.clip
+        let touched = Set(clip.credits.map(\.sequence).filter { clip.creditsTouch($0, entry.timeRange) })
+        guard !touched.isEmpty else { return [] }
+        return CreditsKind.allCases.flatMap { project.creditsSequences($0, forAsset: clip.id) }.filter { touched.contains($0.id) }
     }
 
     private func markCredits(_ kind: CreditsKind, sequence: UUID?, on target: MediaPiece?) {

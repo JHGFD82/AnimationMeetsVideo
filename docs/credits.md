@@ -24,8 +24,12 @@ episode's own scenes.
    [Finding it in the other episodes](#finding-it-in-the-other-episodes)).
 
 For one it wasn't found in, pick its credits there and choose **Mark as
-Opening > Same as OP**. **New Opening** there begins another sequence, as
-when the opening changes partway through a season.
+Opening > Same as OP 2 · S01**. The submenu offers the sequences of the
+episode's own season first, then, past a line, those of other seasons.
+**New Opening** there begins another sequence, as when the opening
+changes partway through a season. For a sequence the episode already has
+elsewhere the item reads **Move OP 2 Here**: a file has a sequence once,
+so its mark moves.
 
 A mark is kept on the file (`MediaClip.credits`) as a stretch of its
 original time and the sequence it shows, so finding, splitting or
@@ -76,9 +80,12 @@ episodes still lists an opening it matches.
   would be hidden there and listed nowhere. The scene is then listed with
   its episode's own. Taken from the middle, it leaves the credits in two
   parts: marks with the same `sequence` in one file.
-- **Add to OP**, under Mark as Opening, is offered instead of Same as for
-  scenes that run up to or on from an opening in their own video. The
-  other episodes get it where they have a cut just as far from theirs.
+- **Add to OP 2 · S01** is offered at the top of the menu of scenes that
+  run up to or on from an opening in their own video, by itself rather
+  than under Mark as Opening, as what is most likely meant. The other
+  episodes get it where they have a cut just as far from theirs. When
+  nothing else of that kind is left to offer, Mark as Opening reads
+  **Mark as New Opening**. VoiceOver has the same Add to actions.
 
 ## Seeing and undoing it in an episode
 
@@ -87,7 +94,7 @@ An episode whose credits are listed elsewhere says so under its name
 
 - **Show Opening and Ending Here** lists them among its scenes again,
   until it is chosen again or the tab closes;
-- **Remove Opening Mark at 1:30** takes the mark off this file alone.
+- **Remove OP 2 Mark at 1:30** takes the mark off this file alone.
 
 **Remove Opening Mark from 12 Files**, in the OP heading's menu, takes it
 off all of them. Show in Clips Browser, for a timeline clip of a hidden

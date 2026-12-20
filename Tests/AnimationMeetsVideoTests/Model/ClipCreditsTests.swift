@@ -94,6 +94,23 @@ import Testing
         #expect(edited.creditsSequences(.ending, forAsset: clips[0].id).map(\.label) == ["ED · S01 E01–E02, E04"])
     }
 
+    @Test func choicesOfferWhatIsAddedToThenTheSeasonsOwn() {
+        let (edited, clips) = threeSeasons()
+        let choices = { (clip: MediaClip, from: Double, to: Double) in
+            edited.creditsChoices(.opening, forAsset: clip.id, range: self.range(from, to)).map { ($0.sequence.title, $0.effect, $0.isNearby) }
+        }
+        // Just after the third season's opening: added to, then the
+        // season's, then the rest.
+        let after = choices(clips[8], 30, 40)
+        #expect(after.map(\.0) == ["OP 4", "OP 1", "OP 2", "OP 3"])
+        #expect(after.map(\.1) == [.adds, .joins, .joins, .joins])
+        #expect(after.map(\.2) == [true, true, false, false])
+        // Away from it, it would move the episode's mark.
+        let away = choices(clips[8], 50, 60)
+        #expect(away.map(\.0) == ["OP 1", "OP 4", "OP 2", "OP 3"])
+        #expect(away.map(\.1) == [.joins, .moves, .joins, .joins])
+    }
+
     @Test func anotherSeriesCreditsArentOffered() {
         let show = episode(1), other = episode(1, series: "Other")
         var edited = project([show, other])
