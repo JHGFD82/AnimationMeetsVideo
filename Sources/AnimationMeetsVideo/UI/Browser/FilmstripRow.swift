@@ -107,9 +107,6 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
             if isSelected {
                 RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
                     .strokeBorder(Design.accent, lineWidth: 2)
-            } else {
-                RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
-                    .strokeBorder(Design.bevelEdge, lineWidth: 1)
             }
         }
         .overlay(alignment: .topLeading) {
@@ -119,21 +116,11 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
             }
         }
         .overlay(alignment: .top, content: top)
-        .overlay(alignment: .bottomLeading) {
-            if let durationText {
-                // The size of a scene's number in the opposite corner
-                // (`SceneBadge`).
-                // Never wrapped or cut short: on a thumbnail of footage
-                // shot upright it runs past the picture's edge instead.
-                Text(durationText)
-                    .font(Design.Typeface.numericTag)
-                    .fixedSize()
-                    .foregroundStyle(Design.textOnColor)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous))
-                    .padding(3)
-            }
+        .overlay {
+            FilmstripMarks(width: rowWidth, showsRim: !isSelected, durationText: durationText)
+                // Never cut short: on a thumbnail of footage shot upright
+                // the duration runs past the picture's edge instead.
+                .padding(.trailing, -max(0, FilmstripMarks.labelRoom - rowWidth))
         }
     }
 
@@ -193,6 +180,44 @@ struct FilmstripStrip<Picture: View, Top: View>: View {
                 .offset(x: (position.x - width / 2).clamped(between: 0, and: max(rowWidth - width, 0)))
                 .allowsHitTesting(false)
         }
+    }
+}
+
+/// A strip's rim and the duration in its corner, drawn in one go: a layer
+/// each, with the duration's text, box and paddings laid out as views, was
+/// a sixth of what scrolling to a row of scenes cost (F207 in
+/// docs/code-review-notes.md). For the eye alone: the strip's title says
+/// the duration to VoiceOver.
+private struct FilmstripMarks: View {
+    /// The strip's, which the rim goes round; the view may be wider.
+    let width: CGFloat
+    let showsRim: Bool
+    let durationText: String?
+
+    /// Room across for any duration.
+    static let labelRoom: CGFloat = 90
+
+    var body: some View {
+        Canvas { context, size in
+            let radius = Design.Radius.chip
+            if showsRim {
+                let rim = CGRect(x: 0, y: 0, width: width, height: size.height).insetBy(dx: 0.5, dy: 0.5)
+                context.stroke(
+                    Path(roundedRect: rim, cornerRadius: radius - 0.5, style: .continuous),
+                    with: .linearGradient(Design.bevelShades, startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)), lineWidth: 1
+                )
+            }
+            if let durationText {
+                // The size of a scene's number in the opposite corner
+                // (`SceneBadge`).
+                let text = context.resolve(Text(durationText).font(Design.Typeface.numericTag).foregroundStyle(Design.textOnColor))
+                let room = text.measure(in: CGSize(width: CGFloat.infinity, height: .infinity))
+                let box = CGRect(x: 3, y: size.height - 3 - room.height - 2, width: room.width + 8, height: room.height + 2)
+                context.fill(Path(roundedRect: box, cornerRadius: radius, style: .continuous), with: .color(.black.opacity(0.6)))
+                context.draw(text, in: box.insetBy(dx: 4, dy: 1))
+            }
+        }
+        .decorative()
     }
 }
 

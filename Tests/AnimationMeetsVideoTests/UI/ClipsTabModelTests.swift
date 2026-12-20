@@ -248,6 +248,77 @@ enum ClipsTabFixtures {
         #expect(rules == expected)
     }
 
+    /// Each scene's red line is the part of the uses in it, whatever order
+    /// the uses come in and however they overlap: as looking through them
+    /// all for each scene finds it.
+    @Test func scenesFindTheirUsesAmongMany() {
+        let video = F.clip("Video", seconds: 60)
+        let snapshot = F.snapshot([video], found: [video.id: F.coverage(cuts: [0, 7, 7.5, 20, 33, 58], end: 60)])
+        let uses = [(40.0, 41.0), (5, 8), (19, 21), (6, 7.25), (20, 20), (33, 58), (0, 1), (21, 22), (30, 33)].map {
+            CMTimeRange(start: F.s($0.0), end: F.s($0.1))
+        }
+        for gridWidth in [CGFloat(300), nil] {
+            let lines = ClipsTabModel.lines(snapshot: snapshot, used: [video.id: uses], gridWidth: gridWidth) {
+                FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+            }
+            let drawn = lines.flatMap { line -> [(BrowserEntry, [SecondsSpan])] in
+                switch line {
+                case .grid(let cells): cells.map { ($0.entry, $0.used) }
+                case .strip(let entry, _, _, let used): [(entry, used)]
+                default: []
+                }
+            }
+            #expect(drawn.count == 6)
+            for (entry, used) in drawn {
+                let expected = entry.seconds(within: uses)
+                #expect(used.count == expected.count, "scene \(entry.sceneNumber ?? 0)")
+                for (a, b) in zip(used, expected) {
+                    #expect(abs(a.start - b.start) < 1e-6 && abs(a.end - b.end) < 1e-6, "scene \(entry.sceneNumber ?? 0)")
+                }
+            }
+        }
+    }
+
+    /// A row of clips side by side is drawn again for a change to a red
+    /// line of its own or to the selection, which its menus follow, and not
+    /// for a use elsewhere.
+    @Test func aRowIsDrawnAgainOnlyForWhatItShows() {
+        let video = F.clip("Video", seconds: 60)
+        let snapshot = F.snapshot([video], found: [video.id: F.coverage(cuts: [0, 10, 20, 30, 40, 50], end: 60)])
+        func rows(used: Double, picked: BrowserSelection<BrowserItemID> = .init()) -> [ClipsTabModel.GridRowInputs] {
+            let uses = [video.id: [CMTimeRange(start: F.s(1), end: F.s(used))]]
+            return ClipsTabModel.lines(snapshot: snapshot, used: uses, gridWidth: 320) {
+                FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 320)
+            }.compactMap { line in
+                guard case .grid(let cells) = line else { return nil }
+                return ClipsTabModel.GridRowInputs(cells: cells, picked: picked, listRevision: 1, keywords: [], activeTimelineID: video.id)
+            }
+        }
+        let before = rows(used: 5), after = rows(used: 6)
+        #expect(before.count == 2)
+        #expect(before[0] != after[0])
+        #expect(before[1] == after[1])
+        var picked = BrowserSelection<BrowserItemID>()
+        picked.click(snapshot.order[0])
+        #expect(rows(used: 5, picked: picked)[1] != before[1])
+    }
+
+    /// The rules between clips side by side fall in the middle of the gaps,
+    /// however wide each clip is, with none before the first or after the
+    /// last.
+    @Test func rulesFallBetweenClipsSideBySide() {
+        let entry = F.snapshot([F.clip("A")]).entries[0]
+        let cells = [96.0, 20, 96].map { width in
+            ClipsTabModel.GridCell(
+                entry: entry, layout: FilmstripLayout(duration: 20, interval: .all, cellSize: CGSize(width: width, height: 54), width: 300), used: []
+            )
+        }
+        // The narrow one takes the least a column may.
+        #expect(ClipsTabModel.rulePositions(of: cells) == [102, 102 + ClipsTabModel.minimumColumnWidth + 12])
+        #expect(ClipsTabModel.rulePositions(of: Array(cells.prefix(1))).isEmpty)
+        #expect(ClipsTabModel.rulePositions(of: []).isEmpty)
+    }
+
     /// A collapsed video shows only its heading, and its scenes are left
     /// out of what the keys move through; a video listed whole has no
     /// heading to hide it under, so it shows whatever is remembered.

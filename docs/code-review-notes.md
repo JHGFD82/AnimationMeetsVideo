@@ -1919,7 +1919,7 @@ hold.
 | F203 | A song that measures over full scale once mixed to one channel ended the app on being added, and again each time its project was opened | 9 | crash | 5 | reproduced (the owner's project; a loud stereo file) | fixed | `976f229d` · crashes without (`AudioEnvelopeTests.aSongLouderThanFullScaleIsMeasured`) | blocking |
 | F205 | With a whole episode in view, 1,200 clips, a zoom step took over a second and a nudge a quarter; a click on a clip a few points wide picked the one beside it, and the blade missed it | 9 | performance | 3 | reproduced (`UIResponsivenessBenchmark`, its `episode` scenarios) | fixed | this entry's commit · fails without (`ClipSliversEventTests`) | nonblocking |
 | F206 | A parameter keyed at every frame of an episode stalled the keyframe graph: 148 ms a scroll step, 173 an edit | 9 | performance | 4 | reproduced (`InterfaceScaleBenchmark`, 34,560 keyframes) | fixed | this entry's commit · test (`KeyframeGraphCullingTests.thinningKeepsEachColumnsReach`) | nonblocking |
-| F207 | Each row of a long clip's filmstrip searched the whole strip for its part of every use: 25 ms a trim step with 600 uses | 9 | performance | 5 | reproduced (`InterfaceScaleBenchmark`) | fixed | this entry's commit · test (`FilmstripLayoutTests.aRowsPartOfAStretchIsTheStripsInThatRow`) | nonblocking |
+| F207 | Each row of a long clip's filmstrip searched the whole strip for its part of every use: 25 ms a trim step with 600 uses; in the grid of scenes, 43, and 31 to 36 a scroll step | 9 | performance | 5 | reproduced (`InterfaceScaleBenchmark`) | fixed | this entry's commit · test (`FilmstripLayoutTests.aRowsPartOfAStretchIsTheStripsInThatRow`; the grid, `ClipsTabModelTests.scenesFindTheirUsesAmongMany`, `aRowIsDrawnAgainOnlyForWhatItShows`) | nonblocking |
 | F208 | Every edit asked the file system about a video once for each clip of it, and searched the whole layer for the clip before each: a quarter and an eighth of a nudge among 1,200 clips | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, `episode-nudge-clip`, sampled) | fixed | this entry's commit · `TransitionSceneTests.aWayOutAloneAtACutIsRemovedToo` guards the shortcut | nonblocking |
 | F191 | `playGoesOnThroughTheScenesAfterIt` could miss a scene of 0.4 s on a busy Mac | 9 | tests | 6 | seen once (`run-20261215-235902.log`), not reproduced alone (5 runs) | fixed | this entry's commit · `BrowserSkimTests.theTargetIsTheScenePlayIsIn` fails with the scenes' starts taken wrongly | nonblocking |
 | F209 | A new item was prerolled while the frame it was sent to was still being decoded, and the paused viewer could keep that frame half decoded, parts of others in it | 6 | correctness | 2 | reproduced (`CancellationStress`; 3 of 240 frames of an H.264 file Apple's encoder wrote, in a bare `AVPlayer` too) | fixed | this entry's commit · fails without (`NewItemPrerollTests`) | nonblocking |
@@ -4897,9 +4897,22 @@ once.
 second, a row worked out where each of 600 uses lay over the whole strip
 to keep its own part. It now looks only at its own cells, found by
 halving: a trim step 12 ms from 25 (longest 21 from 60), a scroll step 8
-from 10. *Open:* the grid of scenes, measured for the first time, takes
-28 ms a scroll step, with uses or without, and 41 a trim step with 600
-uses (longest 93).
+from 10. The grid of scenes, measured for the first time, took 28 ms a
+scroll step, with uses or without, and 41 a trim step with 600 uses
+(longest 93).
+*The grid, improved (2026-12-20):* a trim step 12 to 16 ms from 43
+(longest 29 to 37 from 95 to 101), a scroll step 21 to 27 from 31 to 36,
+release, three rounds against two before. Every edit looked through all
+600 uses for each of 1,440 scenes, a quarter of a trim; the uses are now
+joined once and each scene finds its own by halving. And every row in
+view was drawn again, with its clips' menus and actions; a row is now
+compared by what it shows and what its menus read (`GridRowInputs`).
+Scrolling is the making of new clips, about ten a step of 120 points.
+With one part left out at a time, what cost was layers: the rim and the
+duration are now drawn in one canvas, and a row's dividers in two shapes.
+The menus and VoiceOver's actions cost nothing measurable. *Left:* about
+2 ms a clip, 6 of a step's being the AppKit view that takes the mouse;
+sharing one between a row's clips would take the context menus off them.
 
 **F208 — *(fixed)* Work for each clip after every edit.** What was left
 of a nudge among 1,200 clips (F205). `ViewerCopies.stretches`
