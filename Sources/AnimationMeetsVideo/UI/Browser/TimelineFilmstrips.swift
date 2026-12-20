@@ -460,6 +460,8 @@ struct TimelineFilmstrips: View {
             return true
         case "i", "o":
             guard press.modifiers.isEmpty, let id = skimmedID ?? keyboardID, let timeline = project.timeline(id: id) else { return false }
+            // Pressed while it plays, they mark the frame on screen.
+            skim?.catchUp()
             return setRangeEnd(press.key == "i" ? .start : .end, of: timeline)
         case .escape:
             guard skim?.isActive == true else { return false }

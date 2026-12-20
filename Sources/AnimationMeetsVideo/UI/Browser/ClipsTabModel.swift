@@ -214,6 +214,15 @@ enum ClipsTabModel {
         return Array(entries[(index + 1)...])
     }
 
+    /// The scenes before `item` in its file, in order, for playing back
+    /// through.
+    static func entries(before item: BrowserItemID?, snapshot: Snapshot) -> [BrowserEntry] {
+        guard let item, let entries = snapshot.entriesByAsset[item.assetID],
+              let index = entries.firstIndex(where: { $0.id == item })
+        else { return [] }
+        return Array(entries[..<index])
+    }
+
     /// Space between clips side by side, across and down.
     static let gridSpacing: CGFloat = 12
 

@@ -5,7 +5,8 @@ import Observation
 /// Skimming a clip in the browser: the viewer shows the clip's frame under
 /// the pointer, or at the keyboard's skim position, with a grain of its
 /// sound at each frame (`ScrubAudio`, unless Skim Audio is off), and Space
-/// plays the clip from there. It plays from the clip's file with a player of its own,
+/// plays the clip from there, as J, K and L do either way and faster
+/// (`shuttle`). It plays from the clip's file with a player of its own,
 /// shown over the viewer's picture, so the timeline's composition is never
 /// rebuilt and nothing on the timeline changes. A timeline in the browser
 /// is skimmed the same way, from the composition its preview built
@@ -115,9 +116,13 @@ final class BrowserSkim {
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     /// What plays on after a target, from the same file: see `skim`.
     @ObservationIgnored private var followers: ((Target) -> [Target])?
-    /// What is being played, in order: the target play started in, then
-    /// its followers.
+    /// What comes before a target, in order, which J plays back through.
+    @ObservationIgnored private var leaders: ((Target) -> [Target])?
+    /// What is being played, in order: the leaders of the target play
+    /// started in, it, then its followers.
     @ObservationIgnored private var run: [Target] = []
+    /// Playing backward (J).
+    @ObservationIgnored private var isBackward = false
 
     /// Opens the clip's file, through its reference movie for a Matroska
     /// file. The one place skimming opens media.
@@ -141,10 +146,15 @@ final class BrowserSkim {
     /// its sound unless `audible` is false. `followers` gives what play goes
     /// on to after a target, later stretches of the same file in order (a
     /// scene's following scenes); it is asked as play starts. Without it,
-    /// play stops at the target's end.
-    func skim(_ target: Target, at seconds: Double, audible: Bool = true, followers: ((Target) -> [Target])? = nil) {
+    /// play stops at the target's end. `leaders` gives what comes before
+    /// it the same way, for playing backward.
+    func skim(
+        _ target: Target, at seconds: Double, audible: Bool = true, followers: ((Target) -> [Target])? = nil,
+        leaders: ((Target) -> [Target])? = nil
+    ) {
         guard Self.canSkim(target) else { return }
         if followers != nil || target != self.target { self.followers = followers }
+        if leaders != nil || target != self.target { self.leaders = leaders }
         switch target.source {
         case .media(let clip):
             guard let url = clip.url else { return }
@@ -182,19 +192,81 @@ final class BrowserSkim {
     /// through its followers, which become the target as play reaches them;
     /// or stops it, staying on the frame reached.
     func togglePlay() {
-        guard let target else { return }
+        guard target != nil else { return }
         if isPlaying {
-            stopPlaying()
-            return
+            pause()
+        } else {
+            startPlaying(at: 1)
         }
-        run = [target] + (followers?(target) ?? [])
+    }
+
+    /// L plays forward and J backward, as in the timeline
+    /// (`PlaybackModel.shuttle`): again while playing that way, twice as
+    /// fast, up to eight times; while playing the other way, it turns
+    /// around at normal speed. Only as the file allows. Returns whether it
+    /// plays, which it can't backward from the start of the file.
+    @discardableResult
+    func shuttle(forward: Bool) -> Bool {
+        guard let target, let item = player.currentItem else { return false }
+        let sameWay = isPlaying && player.rate != 0 && (player.rate > 0) == forward
+        var speed: Float = sameWay ? min(abs(player.rate) * 2, PlaybackModel.maxShuttleSpeed) : 1
+        if forward {
+            if speed > 1, !item.canPlayFastForward { speed = 1 }
+        } else {
+            guard item.canPlayReverse else { return false }
+            if speed > 1, !item.canPlayFastReverse { speed = 1 }
+            if !isPlaying, seconds <= 0, (leaders?(target) ?? []).isEmpty { return false }
+        }
+        let rate = forward ? speed : -speed
+        if isPlaying {
+            isBackward = !forward
+            player.rate = rate
+        } else {
+            startPlaying(at: rate)
+        }
+        return true
+    }
+
+    /// K: stops playing on the frame shown. False when not playing.
+    @discardableResult
+    func pause() -> Bool {
+        guard isPlaying else { return false }
+        catchUp()
+        stopPlaying()
+        chase(fileTime(seconds))
+        return true
+    }
+
+    /// While playing, brings the target and the skim position up to the
+    /// frame on screen now, on its first instant: play is heard of only
+    /// every 30th of a second, and lies between frames. What I and O mark.
+    func catchUp() {
+        // A seek under way has yet to say where the player is.
+        guard isPlaying, !isSeeking else { return }
+        let now = player.currentTime()
+        guard now.isNumeric else { return }
+        followPlay(to: now)
+        guard let target, target.frameRate > 0 else { return }
+        // A twentieth of a frame's slack, for times a file rounds.
+        seconds = Self.clamped((seconds * target.frameRate + 0.05).rounded(.down) / target.frameRate, to: target)
+    }
+
+    private func startPlaying(at rate: Float) {
+        guard let target else { return }
+        let backward = rate < 0
+        let after = followers?(target) ?? []
+        run = (leaders?(target) ?? []) + [target] + after
         // At the end, with nothing after it, play starts again from the start.
-        if run.count == 1, seconds >= target.seconds - 1e-3 { skim(target, at: 0) }
-        if let last = run.last { player.currentItem?.forwardPlaybackEndTime = Self.fileTime(last.seconds, in: last) }
+        if !backward, after.isEmpty, seconds >= target.seconds - 1e-3 { skim(target, at: 0) }
+        if let first = run.first, let last = run.last {
+            player.currentItem?.forwardPlaybackEndTime = Self.fileTime(last.seconds, in: last)
+            player.currentItem?.reversePlaybackEndTime = Self.fileTime(0, in: first)
+        }
         isPlaying = true
+        isBackward = backward
         scrubAudio.stop()
         player.isMuted = soundOverride == false
-        player.play()
+        player.rate = rate
         let interval = CMTime(value: 1, timescale: 30)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.followPlay(to: time) }
@@ -205,10 +277,10 @@ final class BrowserSkim {
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.isPlaying, let last = self.run.last else { return }
+                guard let self, self.isPlaying, let end = self.isBackward ? self.run.first : self.run.last else { return }
                 self.stopPlaying()
-                if self.target != last { self.target = last }
-                self.seconds = last.seconds
+                if self.target != end { self.target = end }
+                self.seconds = self.isBackward ? 0 : end.seconds
             }
         }
     }
@@ -224,6 +296,7 @@ final class BrowserSkim {
         scrubAudio.setFile(nil, tracks: [])
         target = nil
         followers = nil
+        leaders = nil
         run = []
         seconds = 0
         pendingSeek = nil

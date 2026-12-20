@@ -862,11 +862,13 @@ struct ClipsTab: View {
 
     /// Shows `entry` at `seconds` into it in the viewer, on its nearest
     /// frame. Played from there, a scene goes on into the scenes after it,
-    /// to the end of its file.
+    /// to the end of its file, and backward through those before it.
     private func skim(_ entry: BrowserEntry, at seconds: Double) {
-        skim?.skim(skimTarget(entry), at: entry.snapped(seconds)) { target in
+        skim?.skim(skimTarget(entry), at: entry.snapped(seconds), followers: { target in
             ClipsTabModel.entries(after: target.item.base as? BrowserItemID, snapshot: drawnSnapshot).map(skimTarget)
-        }
+        }, leaders: { target in
+            ClipsTabModel.entries(before: target.item.base as? BrowserItemID, snapshot: drawnSnapshot).map(skimTarget)
+        })
     }
 
     /// The line showing where a clip is being played; nil while none is.
@@ -878,6 +880,8 @@ struct ClipsTab: View {
     /// What the keys read of the viewer's skimming.
     private var skimState: ClipsTabInteraction.Skim {
         guard let skim else { return .none }
+        // I and O pressed while it plays mark the frame on screen.
+        skim.catchUp()
         return ClipsTabInteraction.Skim(item: skim.target?.item.base as? BrowserItemID, seconds: skim.seconds, isActive: skim.isActive)
     }
 

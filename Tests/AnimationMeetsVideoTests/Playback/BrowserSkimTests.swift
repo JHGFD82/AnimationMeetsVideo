@@ -230,6 +230,57 @@ import Testing
         await writer.finishWriting()
     }
 
+    /// L and J as in the timeline: faster pressed again, turning around at
+    /// normal speed; K stops on a frame, shown as the skim position.
+    @Test func jKAndLPlayEitherWayFasterAndStopOnAFrame() async throws {
+        let clip = try await makeClip()
+        defer { try? FileManager.default.removeItem(at: clip.url!) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        #expect(!skim.shuttle(forward: true))
+        #expect(!skim.pause())
+
+        skim.skim(target(clip), at: 1)
+        try await waitForPlayer(skim, at: 1)
+        try await waitUntil("the item to say how it plays") { skim.player.currentItem?.canPlayReverse == true }
+        #expect(skim.shuttle(forward: true))
+        #expect(skim.isPlaying)
+        #expect(skim.player.rate == 1)
+        #expect(skim.shuttle(forward: true))
+        #expect(skim.player.rate == 2)
+        #expect(skim.shuttle(forward: false))
+        #expect(skim.player.rate == -1)
+        #expect(skim.pause())
+        #expect(!skim.isPlaying)
+        let frame = skim.seconds * 24
+        #expect(abs(frame - frame.rounded()) < 1e-6)
+        try await waitForPlayer(skim, at: skim.seconds)
+
+        // Nothing is before the start.
+        skim.skim(target(clip), at: 0)
+        #expect(!skim.shuttle(forward: false))
+        #expect(!skim.isPlaying)
+    }
+
+    /// J goes back through the scenes before, each the target in turn, and
+    /// stops at the start of the first.
+    @Test func playingBackwardGoesThroughTheScenesBefore() async throws {
+        let clip = try await makeClip()
+        defer { try? FileManager.default.removeItem(at: clip.url!) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let scenes = [(0.0, 0.4), (0.4, 0.4), (0.8, 1.0)].enumerated().map { index, span in
+            BrowserSkim.Target(item: index, clip: clip, start: seconds(span.0), duration: seconds(span.1))
+        }
+        skim.skim(scenes[2], at: 0.2, leaders: { target in Array(scenes.prefix { $0 != target }) })
+        try await waitForPlayer(skim, at: 1)
+        try await waitUntil("the item to play backward") { skim.player.currentItem?.canPlayReverse == true }
+        #expect(skim.shuttle(forward: false))
+        try await waitUntil("the scenes to play back to the start", every: .milliseconds(5)) { !skim.isPlaying }
+        #expect(skim.target == scenes[0])
+        #expect(skim.seconds < 0.05)
+    }
+
     @Test func endingGivesTheViewerBack() async throws {
         let clip = try await makeClip()
         defer { try? FileManager.default.removeItem(at: clip.url!) }

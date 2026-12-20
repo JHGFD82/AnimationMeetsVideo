@@ -107,6 +107,8 @@ struct TimelineView: View {
     /// The editor's active panel; Delete goes to the effects panel only
     /// while it is the active one.
     @Environment(ActivePanel.self) var activePanel: ActivePanel?
+    /// The clip skimmed in the browser, which J, K and L play meanwhile.
+    @Environment(BrowserSkim.self) var skim: BrowserSkim?
     @State var autoScroll = TimelineAutoScroll()
     /// Each area's up-and-down scrolling while a drag holds the pointer at
     /// its top or bottom (`EdgeAutoScroll`).

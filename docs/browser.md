@@ -301,6 +301,12 @@ the browser shows another tab (`BrowserSkimEnding`).
   end it plays the clip (or last scene) from its start. Moving the
   pointer again goes back to skimming. The scene splitter still plays
   only what it shows.
+- **J**, **K** and **L** while skimming play the clip backward, stop it
+  and play it forward, as they do the timeline (`BrowserSkim.shuttle`):
+  again, twice as fast each time, up to eight times, as the file allows.
+  Backward play goes on through the scenes before, to the start of the
+  file. With nothing skimmed they are the timeline's. The timeline's key
+  monitor hears them first and passes them on.
 - The viewer shows the very frame skimmed to or stopped on: seeks aim a
   quarter of a frame into it, since frame times at 23.976 frames a second
   fall between the 600ths of a second times are kept in, and a seek
