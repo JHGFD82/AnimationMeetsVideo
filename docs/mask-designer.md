@@ -1,6 +1,8 @@
 # Mask Designer
 
-Status: **planned, not implemented**. A designer for alpha, beside the
+Status: **partly built**: [tracing an outline](#tracing-an-outline), its
+Next Drawing included, works on a Path Mask today; the rest is planned
+([Building it](#building-it)). A designer for alpha, beside the
 Motion and Keyframe Designers: it brings the keys, mattes and masks into
 one place, draws selections on the picture (tracing an ink outline,
 marquee, lasso, pen, brush), combines them by adding, subtracting and
@@ -111,6 +113,10 @@ is open.
 
 ### Tracing an outline
 
+Built, as the viewer's **Trace** tool (⇧P). With no designer yet, a trace
+is the shape of the Path Mask picked in the effects panel, or of a new
+one at the end of the selected clip's stack.
+
 The fast way to select a drawn thing. Drag roughly along its black
 outline and the selection runs along the line itself; close the loop and
 everything within the lines is selected, whatever is drawn inside.
@@ -120,8 +126,9 @@ everything within the lines is selected, whatever is drawn inside.
   bright over the picture as the drag goes.
 - **It can finish the loop.** On letting go partway, the rest of the
   outline is looked for from where the drag ended back to where it
-  began, and shown dashed. **Return** or a click on it takes it; dragging
-  on from the end corrects it, up to wherever it went wrong. Where lines
+  began, and shown dashed. **Return** or a click on it takes it; a drag
+  that begins and ends on it replaces that stretch, and one that begins
+  on what was traced carries on from there. **Escape** lets it go. Where lines
   meet (an arm crossing a body) only the person knows which is meant, so
   it prefers to go straight on and leaves the rest to the drag.
 - **Inner lines don't matter.** Folds, hair and a face are inside the
@@ -130,7 +137,8 @@ everything within the lines is selected, whatever is drawn inside.
   waist, is traced too, as a Subtract.
 - **Edge** says which side of the line is cut: **With Line** (the
   default: the outline goes with the object, as Subject Mask's does),
-  **Middle** or **Without Line**.
+  **Middle** or **Without Line**. **Widest Line**, beside it, is how
+  thick a line may be: 8 pixels of a frame 1080 high unless changed.
 - **Breaks are bridged** straight across, and where there is no ink, as
   against a black background, it follows the change in brightness. Where
   there is neither, it goes where the pointer went.
@@ -138,10 +146,13 @@ everything within the lines is selected, whatever is drawn inside.
   be adjusted with the arrow and pen as any other.
 - **Next Drawing** takes the outline on. It goes to the next drawing,
   finds the lines near where the last ones were, and shows the new
-  outline dashed: Return takes it as a hold keyframe, a drag corrects a
-  stretch of it. Where too little of it lies on a line, since the object
-  jumped or turned, it says so and shows only the stretches it is sure
-  of, rather than a guess.
+  outline dashed: Return takes it as a hold keyframe, **⇧Return** also
+  goes on to the drawing after, and a drag corrects a stretch of it.
+  Where less than 93% of it lies on lines, since the object jumped or
+  turned, it says how much does.
+- **Snap Mask to Lines** moves the mask's own outline onto the lines near
+  it: the way to a trace without a drag, from a mask drawn with the pen's
+  keys.
 
 ### Frame by frame
 
@@ -272,31 +283,40 @@ that, with one thing added: `InkSnap` looks 3 pixels each way (at 1080),
 which finds lines up to about 6 pixels wide, so a wider one needs the
 reach as a setting, as Restore Lines' Widest Line is.
 
-1. **The picture** is the one that reaches the mask, drawn once at full
-   size when the tool is first used on a frame, whatever the viewer's
-   size or quality, so a trace doesn't depend on them.
+1. **The picture** (`MaskPicture`) is the one that reaches the mask: the
+   clip composed alone with the effects above it, at the timeline's full
+   size, once the playhead rests on a frame, whatever the viewer's size
+   or quality, so a trace doesn't depend on them.
 2. **The line** (`InkTrace`, new, in `Analysis/`) is the cheapest way
-   from the last settled point to the pointer, within the reach of where
-   the pointer has been: along ink costs little, off it a lot, and
-   turning sharply something. Paths already settled stay as they were.
-   Finishing the loop is the same search without the pointer, and so is
-   Next Drawing, with the last outline as where the pointer has been.
+   that passes within reach of each point of the drag in turn: along ink
+   costs little, off it a lot. The whole way is worked out at once, so a
+   point near a fold inside the object doesn't pull it off the outline.
+   Finishing the loop is the same search without the drag.
+   **Next Drawing** (`OutlineCarrying`) first finds where the object went,
+   by matching patches of the old drawing just inside the outline, then
+   follows the lines along the moved outline.
 3. **The area** is what the loop encloses. With Line takes in the ink
    joined to the loop as far out as the line is thick, so a line of
    changing width is followed on its outer side; Without Line leaves its
    inner half out.
-4. **The path** is fitted to that area's edge within half a pixel, with
+4. **The path** is fitted to that area's edge within 0.8 of a pixel, with
    corners kept as corners (tips of hair), in as few points as do it.
 
 Since the result is an ordinary path, drawing and exporting know nothing
 of lines: nothing is analyzed in the background, and footage changed
 later doesn't move a trace.
 
-The line following is the least certain part of this plan: it hasn't
-been tried on footage. It gets a benchmark of its own, on shots with
-outlines traced by hand, as `SubjectMaskBenchmark` is, before the tool is
-built on it: how much of the outline it finds from a rough drag, how
-often a loop finishes right, and how often Next Drawing needs help.
+`INK_TRACE_BENCH=<folder>` for `InkTraceBenchmark` scores it on real
+frames beside masks of them. On eight 1080p frames of cel animation, with
+drags up to 16 pixels off the line, a trace overlapped the frame's Subject
+Mask by 0.98 or more, from 0.93 to 0.98 for the drag alone. Those masks
+were snapped to lines themselves and not drawn by hand, so that says the
+two agree, not that both are right. Finishing a loop from two thirds of
+the way round is less sure: over 0.94 on most, but as low as 0.57 where a
+line of the background runs on from the outline, which is why it is shown
+before it is used. Carried to the next drawing of a figure walking,
+outlines overlapped by 0.97 on average, and the share on lines fell below
+0.93 where they went wrong.
 
 ### Showing it
 
@@ -355,9 +375,8 @@ without color.
 Each step leaves the app working.
 
 1. **Trace**, on a Path Mask as it is today: `InkTrace` and its
-   benchmark, then the tool, finishing the loop, and Edge. First because
-   it needs nothing else here, is useful at once, and is the part most
-   in doubt.
+   benchmark, then the tool, finishing the loop, Edge and Next Drawing.
+   **Built.**
 2. **Parts in the model**: `MaskPart`, `everyEffect`, lookups, saving,
    pasting. No UI.
 3. **Drawing it**: coverage, the modes, regions, the render key.
@@ -368,7 +387,7 @@ Each step leaves the app working.
    picked part, View and Solo; Trace making parts, with modes.
 6. **Marquee and lasso**, their modifiers and the mode control.
 7. **Frame by frame**: the strip, stepping by drawing, redraw as a hold,
-   Trace's Next Drawing, Only Here, Blend to Next. Stepping needs the
+   Only Here, Blend to Next. Stepping needs the
    drawings `SubjectMaskMaker.Drawings` works out while making mattes,
    found for footage without a Subject Mask too.
 8. **Shapes that belong to the footage**: drawn once for a drawing, and

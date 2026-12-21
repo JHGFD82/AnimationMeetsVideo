@@ -8,6 +8,9 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
     case arrow
     /// Draws paths: a press adds a point (see docs/pen-tool.md).
     case pen
+    /// Follows a drawing's outline from a rough drag along it, and masks
+    /// what is within it (see docs/mask-designer.md, "Tracing an outline").
+    case trace
     /// Paints a Subject Mask's fixes over the picture: what a stroke
     /// covers is added to the subject, or taken away with ⊖ or Option (see
     /// docs/subject-mask.md, "The brush").
@@ -24,6 +27,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "Arrow"
         case .pen: "Pen"
+        case .trace: "Trace"
         case .brush: "Brush"
         case .tape: "Tape Scrubber"
         }
@@ -33,6 +37,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "cursorarrow"
         case .pen: "pencil.tip"
+        case .trace: "lasso.badge.sparkles"
         case .brush: "paintbrush.pointed"
         case .tape: "dial.medium"
         }
@@ -42,6 +47,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "Arrow: drag the handles of the clip selected in the timeline"
         case .pen: "Pen (P): click to add points, drag to curve them"
+        case .trace: "Trace (⇧P): drag roughly along a drawn outline to mask everything within it"
         case .brush: "Brush: paint a Subject Mask's fixes, adding to the mask or, with Option or ⊖, removing from it; [ and ] change its size"
         case .tape: "Tape Scrubber: a dial that plays the Main timeline's sound like tape"
         }

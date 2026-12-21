@@ -1,0 +1,114 @@
+import AVFoundation
+import CoreGraphics
+import CoreMedia
+import Foundation
+
+/// The picture that reaches one effect of a clip, at any moment, drawn at
+/// the timeline's full size whatever the viewer shows: what a trace
+/// follows the lines of (see docs/mask-designer.md, "Following a line").
+/// The clip is composed alone, as the viewer composes it, with only the
+/// effects above that one; an adjustment clip with the layers it reaches.
+actor MaskPicture {
+    /// The project cut down to what the picture shows.
+    nonisolated let project: EditingProject
+    nonisolated let timelineID: UUID
+    nonisolated let key: CompositionKey
+
+    private var composing: Task<HandedOver<AVAssetImageGenerator>?, Never>?
+
+    init?(before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID, of project: EditingProject) {
+        guard let cut = Self.cut(project, before: effectID, ofClip: clipID, in: timelineID) else { return nil }
+        self.project = cut
+        self.timelineID = timelineID
+        var key = CompositionKey(project: cut)
+        let drawn = cut.timelinesDrawn(from: timelineID)
+        key.timelines = key.timelines.filter { drawn.contains($0.id) }
+        self.key = key
+    }
+
+    /// `project` with nothing in the timeline but the clip, what is above
+    /// the effect in its stack and, for an adjustment, what it reaches.
+    static func cut(_ project: EditingProject, before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID) -> EditingProject? {
+        guard let found = project.clipAndLayer(clipID, in: timelineID), let at = found.clip.effects.index(of: effectID) else { return nil }
+        var clip = found.clip
+        clip.effects = Array(clip.effects[..<at])
+        clip.audioEffects = []
+        // They take the next clip's picture, or bring this one in.
+        clip.transitionIn = nil
+        clip.transitionOut = nil
+        clip.shutter = ClipShutter()
+        var layer = found.layer
+        layer.clips = [clip]
+        layer.isHidden = false
+        var project = project
+        project.updateTimeline(timelineID) { timeline in
+            guard let index = timeline.layers.firstIndex(where: { $0.id == layer.id }) else { return }
+            var below: [TimelineLayer] = []
+            if clip.source == .adjustment {
+                for reached in timeline.layers[(index + 1)...] {
+                    below.append(reached)
+                    if reached.id == clip.reach { break }
+                }
+            }
+            timeline.layers = [layer] + below
+        }
+        return project
+    }
+
+    /// The picture at `time` of the timeline; nil when it can't be drawn.
+    func image(at time: CMTime) async -> SubjectPicture? {
+        guard let generator = await generator() else { return nil }
+        return (try? await generator.value.image(at: time).image).flatMap(SubjectPicture.init)
+    }
+
+    private func generator() async -> HandedOver<AVAssetImageGenerator>? {
+        if let composing { return await composing.value }
+        let project = project, timelineID = timelineID
+        let task = Task { () -> HandedOver<AVAssetImageGenerator>? in
+            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true),
+                  composed.hasPictures
+            else { return nil }
+            let generator = AVAssetImageGenerator(asset: composed.composition)
+            generator.videoComposition = composed.videoComposition
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            return HandedOver(value: generator)
+        }
+        composing = task
+        return await task.value
+    }
+
+    /// The time of the first frame after `time` that shows another drawing
+    /// than it does, looking no further than `end`: footage animated on
+    /// twos or threes holds each for several frames. Nil when there is
+    /// none, or none within a hundred frames.
+    func nextDrawing(after time: CMTime, frame: CMTime, before end: CMTime) async -> (time: CMTime, from: SubjectPicture, picture: SubjectPicture)? {
+        guard let from = await image(at: time) else { return nil }
+        let small = Self.small(from)
+        var next = CMTimeAdd(time, frame)
+        for _ in 0..<100 where next < end {
+            guard !Task.isCancelled, let picture = await image(at: next) else { return nil }
+            if Self.difference(small, Self.small(picture)) >= SubjectMaskMaker.Drawings.same { return (next, from, picture) }
+            next = CMTimeAdd(next, frame)
+        }
+        return nil
+    }
+
+    /// The brightness of a picture at 64×36, as `Drawings` compares them.
+    static func small(_ picture: SubjectPicture) -> [Double] {
+        let w = 64, h = 36
+        var sums = [Double](repeating: 0, count: w * h), counts = [Double](repeating: 0, count: w * h)
+        for y in stride(from: 0, to: picture.height, by: 3) {
+            for x in stride(from: 0, to: picture.width, by: 3) {
+                let i = (y * picture.width + x) * 4, at = y * h / picture.height * w + x * w / picture.width
+                sums[at] += Double(Int(picture.pixels[i + 2]) * 54 + Int(picture.pixels[i + 1]) * 183 + Int(picture.pixels[i]) * 19) / 256
+                counts[at] += 1
+            }
+        }
+        return zip(sums, counts).map { $1 > 0 ? $0 / $1 : 0 }
+    }
+
+    static func difference(_ a: [Double], _ b: [Double]) -> Double {
+        zip(a, b).reduce(0) { $0 + abs($1.0 - $1.1) } / Double(max(1, a.count))
+    }
+}

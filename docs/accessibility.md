@@ -80,7 +80,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ↑ / ↓ | Go to the previous or next edit (any clip's start or end, or the end of the timeline) |
 | Home / End | Go to the start or the end |
 | C | Loop playback over the loop region, on or off; with no region, make one over the selected clips, else the whole timeline (also Timeline > Loop Playback) |
-| [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Timeline > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too. With the Subject Mask brush picked and the viewer the active panel, they make the brush smaller or larger instead (`SubjectBrushOverlay.takesSizeKeys`); with any other panel active they stay the loop's |
+| [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Timeline > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too. With the Subject Mask brush picked and the viewer the active panel, they make the brush smaller or larger instead (`SubjectBrushOverlay.takesSizeKeys`); with any other panel active they stay the loop's. Trace takes them the same way for its reach (`TraceOverlay`) |
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
@@ -241,6 +241,11 @@ control with the keyboard keeps Space to press it.
   its hard frames as buttons named "Go to" and the frame's timecode,
   with whether it was repaired or is unsure (see
   [subject-mask.md](subject-mask.md#click-to-fix)).
+- **Trace** is an element named "Trace" over the picture that says
+  whether an outline is waiting, with actions Use Outline, Let Outline
+  Go, Snap Mask to Lines and Find on Next Drawing. Snap Mask to Lines is
+  the way to a trace without a drag, from a mask drawn with the pen's
+  keys; what is found is announced.
 - **The brush** is an element named "Subject Mask Brush" over the
   picture, adjustable for its size (as [ and ]), with actions Brush Out
   and Brush In at Fix Point; the size slider beside the tools in the

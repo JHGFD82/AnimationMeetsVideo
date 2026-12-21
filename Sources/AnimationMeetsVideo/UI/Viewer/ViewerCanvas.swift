@@ -38,7 +38,7 @@ struct ViewerCanvas: View {
     /// A pinch or a scroll during a drag is ignored: the drag works in the
     /// frame's pixels as they were mapped when it began. So is one during
     /// a press of the pen.
-    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed } ?? false }
+    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed || $0.state.isTracePressed } ?? false }
 
     var body: some View {
         GeometryReader { proxy in
@@ -54,6 +54,11 @@ struct ViewerCanvas: View {
                         // in place of the handles.
                         if handles.state.tool == .pen {
                             PenOverlay(
+                                source: handles, mapping: mapping, time: time, playback: playback,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        } else if handles.state.tool == .trace {
+                            TraceOverlay(
                                 source: handles, mapping: mapping, time: time, playback: playback,
                                 showsOtherPicture: showsOtherPicture
                             )
@@ -150,16 +155,17 @@ struct ViewerCanvas: View {
             .accessibilityHidden(true)
     }
 
-    /// P picks the pen, and P again puts the arrow back, while the viewer
+    /// P picks the pen and ⇧P Trace, and again puts the arrow back, while the viewer
     /// or the timeline has the keys (`KeyPressMonitor` leaves it alone
     /// while text is typed).
     private func toolKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard let state = handles?.state, flags.isDisjoint(with: [.command, .control, .option, .shift]),
+        guard let state = handles?.state, flags.isDisjoint(with: [.command, .control, .option]),
               event.charactersIgnoringModifiers?.lowercased() == "p",
               activePanel.map({ $0.current == .viewer || $0.current == .timeline }) ?? true
         else { return false }
-        state.pick(state.tool == .pen ? .arrow : .pen)
+        let tool: ViewerTool = flags.contains(.shift) ? .trace : .pen
+        state.pick(state.tool == tool ? .arrow : tool)
         return true
     }
 

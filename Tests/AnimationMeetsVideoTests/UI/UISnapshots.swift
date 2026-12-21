@@ -1862,6 +1862,73 @@ struct UISnapshots {
         try SnapshotSupport.render(view, "subject-brush-on-result", size: CGSize(width: 640, height: 360))
     }
 
+    /// Trace picked in the viewer's rail, with nothing found and with an
+    /// outline waiting to be used.
+    @Test func traceRail() throws {
+        let ready = ViewerCanvasState()
+        ready.pick(.trace)
+        let found = ViewerCanvasState()
+        found.pick(.trace)
+        found.trace.proposal = TraceModel.Proposal(traced: InkFigure.outline(), onLine: 1, time: .zero)
+        func rail(_ state: ViewerCanvasState) -> some View {
+            ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
+                .padding(.horizontal, Design.Space.rail)
+                .padding(.vertical, Design.Space.close)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .rail(.raised)
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 4) { rail(ready); rail(found) }
+                .background(Design.Surface.base.color)
+                .preferredColorScheme(.dark),
+            "trace-rail", size: CGSize(width: 520, height: 84)
+        )
+    }
+
+    /// Trace over a drawn figure: an outline traced most of the way, the
+    /// rest found and dashed; one carried from another drawing that isn't
+    /// sure; and the mask's own once it is kept.
+    @Test func traceOutline() throws {
+        let added = try halfDrawnPath()
+        var project = added.project
+        let timelineID = project.rootTimelineID
+        let size = CGSize(width: InkFigure.width, height: InkFigure.height)
+        project.timelines[0].frameSize = size
+        let selection = TimelineSelection(timelineID: timelineID, layerID: added.layerID, timelineClipID: added.clipID)
+        let outline = InkFigure.outline()
+        let aim = try TraceTool.aim(in: project, PenTool.Setting(timelineID: timelineID, time: .zero, selection: selection)).get()
+        let path = try #require(OutlineFitting.path(around: InkFigure.matte(outline)))
+        let kept = TraceTool.project(of: aim, tracing: path, timelineID: timelineID)
+        func canvas(_ project: EditingProject, _ proposal: TraceModel.Proposal?, effect: UUID? = nil) -> some View {
+            let state = ViewerCanvasState(), effects = EffectsPanelState()
+            state.tool = .trace
+            state.trace.proposal = proposal
+            if let effect { effects.select(effect: effect) }
+            return ZStack {
+                Image(decorative: InkFigure.image(), scale: 1).resizable()
+                ViewerCanvas(
+                    framing: ViewerFraming(fitMargin: 0), frameSize: size, playback: PlaybackModel(),
+                    handles: ViewerHandlesSource(
+                        project: .constant(project), timelineID: timelineID, selection: selection,
+                        effectsState: effects, playhead: PlayheadState(), state: state
+                    )
+                )
+            }
+            .frame(width: 480, height: 270)
+            .clipped()
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 4) {
+                canvas(project, TraceModel.Proposal(traced: Array(outline[..<230]), rest: Array(outline[230...]), onLine: 1, time: .zero))
+                canvas(project, TraceModel.Proposal(traced: [], rest: outline, onLine: 0.72, time: .zero, from: .zero))
+                canvas(kept, nil, effect: aim.target.effectID)
+            }
+            .environment(ProjectState(project))
+            .preferredColorScheme(.dark),
+            "trace-outline", size: CGSize(width: 480, height: 818)
+        )
+    }
+
     /// The Tape Scrubber picked in the viewer's rail, its dial beside the
     /// tools, ready, and dimmed while a timeline other than Main is open.
     @Test func tapeScrubber() throws {

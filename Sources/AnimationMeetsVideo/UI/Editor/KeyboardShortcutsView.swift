@@ -67,6 +67,13 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "[ ]", does: "With the viewer active: make the Subject Mask brush smaller or larger"),
             Shortcut(keys: "⌥ drag", does: "Paint the other way: remove from the mask rather than add, or with ⊖ picked, add"),
         ]),
+        Group(title: "Trace", shortcuts: [
+            Shortcut(keys: "⇧P", does: "Pick Trace in the viewer; again for the arrow"),
+            Shortcut(keys: "Return", does: "Mask what the outline shown goes round"),
+            Shortcut(keys: "⇧Return", does: "The same, then look for it on the next drawing"),
+            Shortcut(keys: "Esc", does: "Let the outline go; with none, back to the arrow"),
+            Shortcut(keys: "[ ]", does: "With the viewer active: look for lines nearer the drag, or further from it"),
+        ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),
             Shortcut(keys: "Return", does: "End the path being drawn (a mask is closed)"),

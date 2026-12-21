@@ -22,6 +22,10 @@ final class ViewerCanvasState {
     /// A stroke of the brush is under way, which a pinch or a scroll
     /// leaves alone too.
     var isBrushPressed = false
+    /// What the Trace tool has found, and whether a drag of it is under
+    /// way, which a pinch or a scroll leaves alone too.
+    let trace = TraceModel()
+    var isTracePressed = false
     /// What the brush's strokes do, picked with the ⊕ and ⊖ under the
     /// viewer: add to the subject unless told otherwise.
     var brushMode = SubjectBrush.Mode.add

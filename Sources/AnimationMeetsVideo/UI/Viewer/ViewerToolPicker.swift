@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
-/// Pen (P), the Subject Mask's Brush and, with a player to scrub, the Tape
+/// Pen (P), Trace (⇧P), the Subject Mask's Brush and, with a player to scrub, the Tape
 /// Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
 /// what a new path becomes, and the well of the path color (see
 /// docs/pen-tool.md, "Picking the pen"); while the brush is, ⊕ and ⊖,
@@ -50,6 +50,7 @@ struct ViewerToolPicker: View {
                 .accessibilityValue(state.pen.mode.name)
                 PenColorWell(hex: $penColor)
             }
+            if state.tool == .trace { TraceControls(model: state.trace) }
             if state.tool == .brush {
                 BrushModeControl(state: state)
                 BrushSizeControl()
