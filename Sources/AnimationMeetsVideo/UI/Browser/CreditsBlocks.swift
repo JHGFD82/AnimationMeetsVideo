@@ -55,12 +55,21 @@ extension ClipsTabModel {
             let places = sequence.members.compactMap { position[$0] }
             guard let first = places.min(), let last = places.max() else { continue }
             /// For credits of several seasons, outside the whole of the
-            /// season `clip` is in.
+            /// season `clip` is in. For others, out to the season's edge
+            /// when no episode of it out there has one of its kind, such
+            /// as a last episode that plays no ending: it stays inside
+            /// the season's credits rather than after its ending.
             func edge(_ index: Int, last: Bool) -> UUID {
                 let clip = snapshot.clips[index]
-                guard sequence.spansSeasons, snapshot.groupsBySeries else { return clip.id }
+                guard snapshot.groupsBySeries, clip.info.series != nil else { return clip.id }
                 let season = snapshot.clips.filter { series($0) == series(clip) && $0.info.season == clip.info.season }
-                return (last ? season.last : season.first)?.id ?? clip.id
+                if sequence.spansSeasons { return (last ? season.last : season.first)?.id ?? clip.id }
+                guard let at = season.firstIndex(where: { $0.id == clip.id }) else { return clip.id }
+                let beyond = last ? Array(season[(at + 1)...]) : season[..<at].reversed()
+                // Only to the season's very edge: a gap between two is
+                // left where the episodes are.
+                guard beyond.allSatisfy({ !$0.credits.contains { $0.kind == sequence.kind } }) else { return clip.id }
+                return beyond.last?.id ?? clip.id
             }
             switch sequence.kind {
             case .opening: snapshot.creditsBefore[edge(first, last: false), default: []].append(block)

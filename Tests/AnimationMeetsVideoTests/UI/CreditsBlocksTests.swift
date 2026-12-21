@@ -66,6 +66,24 @@ import Testing
         ])
     }
 
+    /// A season's last episode without the ending, as a finale playing
+    /// none, stays inside the season's credits; one with another ending
+    /// still parts them.
+    @Test func anEpisodeWithoutTheCreditsStaysInsideThem() {
+        let clips = (1...4).map { number in
+            episode(number, number < 4 ? [(.opening, op, 0, 5), (.ending, ed, 15, 20)] : [])
+        }
+        let headings = listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") }
+        #expect(headings == ["Show", "S01", "OP · E01–E03", "[S1E1]", "[S1E2]", "[S1E3]", "[S1E4]", "ED · E01–E03"])
+        // Without the opening either side of another opening.
+        let parted = [
+            episode(1), episode(2, [(.opening, op, 0, 5)]), episode(3), episode(4, [(.opening, op2, 0, 5)]), episode(5),
+        ]
+        #expect(listing(snapshot(parted)).filter { $0.hasPrefix("OP") || $0.hasPrefix("[") } == [
+            "OP 1 · E02", "[S1E1]", "[S1E2]", "[S1E3]", "OP 2 · E04", "[S1E4]", "[S1E5]",
+        ])
+    }
+
     @Test func creditsOfSeveralSeasonsGoOutsideTheirLabels() {
         let clips = [1, 2].flatMap { season in
             (1...2).map { episode($0, season: season, [(.opening, op, 0, 5), (.ending, ed, 15, 20)]) }
