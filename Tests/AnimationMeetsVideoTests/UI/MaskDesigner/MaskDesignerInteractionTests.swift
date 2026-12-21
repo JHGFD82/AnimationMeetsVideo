@@ -72,9 +72,10 @@ struct MaskDesignerInteractionTests {
 
     private func opened(_ rig: Rig) async throws -> (EventHarness, DraftCard) {
         let harness = EventHarness(Host(rig: rig), size: Self.size)
-        try await waitUntil("the surface to take the graphs") { rig.graphs.openMaskDesigner != nil }
+        try await waitUntil("the surface to take the graphs") { rig.graphs.playback != nil }
         try await harness.settle(400)
-        rig.graphs.openMaskDesigner?(rig.fixture.clipID, nil)
+        rig.graphs.openMaskDesigner(KeyframeDesignerKey(timelineID: rig.fixture.timelineID, clipID: rig.fixture.clipID))
+        try await waitUntil("the card to open") { rig.graphs.designerCard != nil }
         let card = try #require(rig.graphs.designerCard)
         try await waitUntil("the card and the viewer to be placed") { !card.frame.isNull && !card.liveFrame.isNull }
         try await harness.settle(500)

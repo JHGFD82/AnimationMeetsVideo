@@ -271,6 +271,18 @@ struct TimelineEditorSurface<Library: View>: View {
             .environment(\.musicView, musicView)
     }
 
+    /// The project as `shown`, read and written where it is kept, for the
+    /// card, which outlives the redraw it is made in (see
+    /// `EditorView.liveProject`).
+    private var liveShown: LiveProject {
+        let view = musicView
+        if let projectState {
+            return LiveProject(read: { projectState.value[musicIn: view] }, write: { projectState.value[musicIn: view] = $0 })
+        }
+        let shown = shown
+        return LiveProject(read: { shown.wrappedValue }, write: { shown.wrappedValue = $0 })
+    }
+
     private var designsMask: Bool { graphs.maskDesign != nil }
 
     /// The Mask Designer on a clip, selected so the viewer's tools draw on
@@ -285,13 +297,13 @@ struct TimelineEditorSurface<Library: View>: View {
         effectsState.showUpTo = nil
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
         if selection != selected { selection = selected }
-        let stored = shown
+        let stored = liveShown
         let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, session in
             MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead, session: session) {
                 EffectsPanel(
                     // Read through the graphs' project, which says when it
                     // changed: the card's content isn't this view's.
-                    project: Binding(get: { [graphs] in _ = graphs.project; return stored.wrappedValue }, set: { stored.wrappedValue = $0 }),
+                    project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
                     timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
                     onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyMask: design.maskID
                 )
@@ -536,11 +548,6 @@ struct TimelineEditorSurface<Library: View>: View {
         .onAppear {
             let selection = $selection
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
-            effectsState.drawWithPen = { [weak canvas = canvas, weak effectsState = effectsState, weak projectState = projectState, timelineID] clipID, effectID in
-                guard let effect = projectState?.value.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: effectID) else { return }
-                effectsState?.select(effect: effectID)
-                canvas?.drawWithPen(effectID, kind: effect.kind, onClip: clipID)
-            }
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)
                 canvas?.paintWithBrush()
@@ -549,7 +556,6 @@ struct TimelineEditorSurface<Library: View>: View {
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
             graphs.onSeek = { time in scrub(to: time) }
             graphs.onTogglePlayback = { playback.togglePlayback() }
-            graphs.openMaskDesigner = { openMaskDesigner(onClip: $0, mask: $1) }
             graphs.playback = playback
             graphs.undoManager = undoManager
             graphs.projectState = projectState
@@ -572,11 +578,22 @@ struct TimelineEditorSurface<Library: View>: View {
             graphs.onEdit = { _ in }
             graphs.onSeek = { _ in }
             graphs.onTogglePlayback = {}
-            graphs.openMaskDesigner = nil
             graphs.projectState = nil
             graphs.history = nil
         }
-        .onChange(of: timelineID, initial: true) { _, id in shownTimelineID = id }
+        .onChange(of: timelineID, initial: true) { _, id in
+            shownTimelineID = id
+            // Set again for each timeline: set as the window appeared, it
+            // looked for the clip in the empty project it starts with.
+            effectsState.drawWithPen = { [weak canvas = canvas, weak effectsState = effectsState, weak projectState = projectState] clipID, effectID in
+                guard let effect = projectState?.value.clipAndLayer(clipID, in: id)?.clip.effect(id: effectID) else { return }
+                effectsState?.select(effect: effectID)
+                canvas?.drawWithPen(effectID, kind: effect.kind, onClip: clipID)
+            }
+        }
+        .onChange(of: graphs.maskDesignRequest) { _, request in
+            if let request, request.key.timelineID == timelineID { openMaskDesigner(onClip: request.key.clipID, mask: request.mask) }
+        }
         .onChange(of: timelineID) { oldValue, newValue in
             if newValue != trailTarget {
                 trail = project.containingTimelines(of: newValue)
