@@ -49,7 +49,10 @@ Only videos can be marked. A sequence belongs to one series (see
   which. Taking that episode out of the project, or its mark off, gives
   the sequence to the next one.
 - An opening goes before the first file that has it, an ending after the
-  last, so they stand around the part of the season that uses them. One
+  last, so they stand around the part of the season that uses them. When
+  no episode of the season before it has an opening (or after it, an
+  ending), it goes to the season's edge instead: a finale that plays no
+  ending stays inside the season, not after its ED. One
   that files of **several seasons** have goes outside their season
   headings.
 - The heading says which episodes have it ("OP · E01–E12"). Where the
