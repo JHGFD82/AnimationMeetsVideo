@@ -3,9 +3,10 @@
 Status: **planned, not implemented**. A designer for alpha, beside the
 Motion and Keyframe Designers: it brings the keys, mattes and masks into
 one place, draws selections on the picture (tracing an ink outline,
-marquee, lasso, pen, brush), combines them by adding, subtracting and intersecting, frame by frame,
-and keeps the whole as one effect in the clip's stack. The effects it
-combines stay in the library and work on their own as they do now.
+marquee, lasso, pen, brush), combines them by adding, subtracting and
+intersecting, frame by frame, and keeps the whole as one effect in the
+clip's stack. The effects it combines stay in the library and work on
+their own as they do now.
 
 ## Why
 
