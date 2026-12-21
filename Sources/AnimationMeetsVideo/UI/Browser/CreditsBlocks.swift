@@ -71,6 +71,7 @@ extension ClipsTabModel {
                 guard beyond.allSatisfy({ !$0.credits.contains { $0.kind == sequence.kind } }) else { return clip.id }
                 return beyond.last?.id ?? clip.id
             }
+            if sequence.spansSeasons, snapshot.groupsBySeries { snapshot.seriesCredits.insert(sequence.id) }
             switch sequence.kind {
             case .opening: snapshot.creditsBefore[edge(first, last: false), default: []].append(block)
             case .ending: snapshot.creditsAfter[edge(last, last: true), default: []].append(block)

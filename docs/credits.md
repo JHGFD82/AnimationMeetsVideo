@@ -53,8 +53,10 @@ Only videos can be marked. A sequence belongs to one series (see
   no episode of the season before it has an opening (or after it, an
   ending), it goes to the season's edge instead: a finale that plays no
   ending stays inside the season, not after its ED. One
-  that files of **several seasons** have goes outside their season
-  headings.
+  that files of **several seasons** have belongs to the series, not to
+  one season: it goes outside their season headings and is set out at
+  the series' level, beside the seasons rather than in with their
+  episodes, its scenes too.
 - The heading says which episodes have it ("OP · E01–E12"). Where the
   series has several seasons each run of episodes says its season, and a
   whole season is said by its number: "S01", "S01, S03 E11",

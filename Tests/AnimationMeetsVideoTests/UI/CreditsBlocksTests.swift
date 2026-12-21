@@ -90,6 +90,19 @@ import Testing
         }
         let headings = listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") && !$0.hasPrefix("S2E") }
         #expect(headings == ["Show", "OP · S01–S02", "S01", "[S1E1]", "[S1E2]", "S02", "[S2E1]", "[S2E2]", "ED · S01–S02"])
+        // Beside the seasons, not in with their episodes; scenes too.
+        let shown = snapshot(clips)
+        let lines = ClipsTabModel.lines(snapshot: shown, used: [:], collapsed: []) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 400)
+        }
+        let outdented = lines.filter { ClipsTabModel.isAtSeriesLevel($0, snapshot: shown) }.map { line -> String in
+            switch line {
+            case .group(let group): group.title
+            case .credits(let block): block.sequence.title
+            default: "scene"
+            }
+        }
+        #expect(outdented == ["Show", "OP", "scene", "ED", "scene"])
     }
 
     /// Found in another episode, an opening can end a frame past the cut
