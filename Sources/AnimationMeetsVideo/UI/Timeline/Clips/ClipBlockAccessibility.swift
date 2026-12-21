@@ -122,6 +122,9 @@ extension ClipBlockView {
             Button("Music point one frame earlier") { onSetMusicPoint(clampedMusicPoint(CMTimeSubtract(time, frame))) }
             Button("Music point one frame later") { onSetMusicPoint(clampedMusicPoint(CMTimeAdd(time, frame))) }
         }
+        if let onMaskDesign = handlers.onMaskDesign, model.acceptsEffects, !model.isInGroup {
+            Button("Open in mask designer", action: onMaskDesign)
+        }
         if let onMotionDesign = handlers.onMotionDesign {
             Button(model.isInGroup ? "Open selection in motion designer" : "Open in motion designer", action: onMotionDesign)
         }

@@ -18,7 +18,7 @@ struct DraftCardStage: View {
         GeometryReader { proxy in
             ZStack(alignment: .bottom) {
                 if let card {
-                    dim(card)
+                    dim(card, in: proxy.frame(in: .global))
                         .transition(.opacity)
                     let maximum = max(card.minimumHeight, proxy.size.height - Self.roomAbove)
                     DraftCardChrome(card: card)
@@ -48,15 +48,28 @@ struct DraftCardStage: View {
     /// clicks never reach it (`WindowInputBlock` takes them, and gives the
     /// card the keyboard); this is for VoiceOver, and keeps SwiftUI's
     /// hovering off the editor.
-    private func dim(_ card: DraftCard) -> some View {
-        Color.black.opacity(0.32)
-            .contentShape(Rectangle())
+    /// What the card works on (`liveFrame`) shows through it, undimmed.
+    private func dim(_ card: DraftCard, in stage: CGRect) -> some View {
+        let hole = card.liveFrame.isNull ? CGRect.null : card.liveFrame.offsetBy(dx: -stage.minX, dy: -stage.minY)
+        return DimAround(hole: hole).fill(.black.opacity(0.32), style: FillStyle(eoFill: true))
+            .contentShape(DimAround(hole: hole), eoFill: true)
             .onTapGesture { card.focus() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(card.name) is open")
             .accessibilityHint("Editing waits until it closes. Scroll and zoom the timeline to look along it.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { card.focus() }
+    }
+}
+
+/// All of a rectangle but `hole`, filled even-odd.
+private struct DimAround: Shape {
+    let hole: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        if !hole.isNull { path.addRect(hole.intersection(rect)) }
+        return path
     }
 }
 

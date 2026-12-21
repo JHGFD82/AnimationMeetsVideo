@@ -1862,6 +1862,78 @@ struct UISnapshots {
         try SnapshotSupport.render(view, "subject-brush-on-result", size: CGSize(width: 640, height: 360))
     }
 
+    /// Trace picked in the viewer's rail, with nothing found and with an
+    /// outline waiting to be used.
+    @Test func traceRail() throws {
+        let ready = ViewerCanvasState()
+        ready.pick(.trace)
+        let found = ViewerCanvasState()
+        found.pick(.trace)
+        found.trace.proposal = TraceModel.Proposal(traced: InkFigure.outline(), onLine: 1, time: .zero)
+        let marquee = ViewerCanvasState()
+        marquee.pick(.marquee)
+        marquee.maskJoin = .subtract
+        let lasso = ViewerCanvasState()
+        lasso.pick(.lasso)
+        func rail(_ state: ViewerCanvasState) -> some View {
+            ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
+                .padding(.horizontal, Design.Space.rail)
+                .padding(.vertical, Design.Space.close)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .rail(.raised)
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 4) { rail(ready); rail(found); rail(marquee); rail(lasso) }
+                .background(Design.Surface.base.color)
+                .preferredColorScheme(.dark),
+            "trace-rail", size: CGSize(width: 520, height: 168)
+        )
+    }
+
+    /// Trace over a drawn figure: an outline traced most of the way, the
+    /// rest found and dashed; one carried from another drawing that isn't
+    /// sure; and the mask's own once it is kept.
+    @Test func traceOutline() throws {
+        let added = try halfDrawnPath()
+        var project = added.project
+        let timelineID = project.rootTimelineID
+        let size = CGSize(width: InkFigure.width, height: InkFigure.height)
+        project.timelines[0].frameSize = size
+        let selection = TimelineSelection(timelineID: timelineID, layerID: added.layerID, timelineClipID: added.clipID)
+        let outline = InkFigure.outline()
+        let aim = try TraceTool.aim(in: project, PenTool.Setting(timelineID: timelineID, time: .zero, selection: selection)).get()
+        let path = try #require(OutlineFitting.path(around: InkFigure.matte(outline)))
+        let kept = TraceTool.project(of: aim, tracing: path, timelineID: timelineID)
+        func canvas(_ project: EditingProject, _ proposal: TraceModel.Proposal?, effect: UUID? = nil) -> some View {
+            let state = ViewerCanvasState(), effects = EffectsPanelState()
+            state.tool = .trace
+            state.trace.proposal = proposal
+            if let effect { effects.select(effect: effect) }
+            return ZStack {
+                Image(decorative: InkFigure.image(), scale: 1).resizable()
+                ViewerCanvas(
+                    framing: ViewerFraming(fitMargin: 0), frameSize: size, playback: PlaybackModel(),
+                    handles: ViewerHandlesSource(
+                        project: .constant(project), timelineID: timelineID, selection: selection,
+                        effectsState: effects, playhead: PlayheadState(), state: state
+                    )
+                )
+            }
+            .frame(width: 480, height: 270)
+            .clipped()
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 4) {
+                canvas(project, TraceModel.Proposal(traced: Array(outline[..<230]), rest: Array(outline[230...]), onLine: 1, time: .zero))
+                canvas(project, TraceModel.Proposal(traced: [], rest: outline, onLine: 0.72, time: .zero, from: .zero))
+                canvas(kept, nil, effect: aim.target.effectID)
+            }
+            .environment(ProjectState(project))
+            .preferredColorScheme(.dark),
+            "trace-outline", size: CGSize(width: 480, height: 818)
+        )
+    }
+
     /// The Tape Scrubber picked in the viewer's rail, its dial beside the
     /// tools, ready, and dimmed while a timeline other than Main is open.
     @Test func tapeScrubber() throws {
@@ -1977,6 +2049,79 @@ struct UISnapshots {
             ),
             "restore-lines-effects-panel", size: CGSize(width: 520, height: 900)
         )
+    }
+
+    /// A Combined Mask with a region, a part taken away and one switched
+    /// off, the picked part's settings showing.
+    @Test func combinedMaskEffectsPanel() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let added = project.importClip(media, intoTimeline: id)
+        let placed = try #require(added)
+        let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
+        let mask = try #require(made)
+        let box = try #require(EffectKind(rawValue: "rectangleMask")), key = try #require(EffectKind(rawValue: "chromaKey"))
+        project.addMaskPart(.subjectMask, to: mask, ofClip: placed.clipID, in: id)
+        let region = project.addMaskPart(box, to: mask, ofClip: placed.clipID, in: id)
+        project.addMaskPart(key, to: mask, within: region, ofClip: placed.clipID, in: id)
+        let path = project.addMaskPart(.pathMask, .subtract, to: mask, ofClip: placed.clipID, in: id)
+        project.editEffect(try #require(region), ofClip: placed.clipID, in: id) { $0.name = "Hand" }
+        let off = project.addMaskPart(.pathMask, .difference, to: mask, ofClip: placed.clipID, in: id)
+        project.editEffect(try #require(off), ofClip: placed.clipID, in: id) { $0.enabled = false }
+        let state = EffectsPanelState()
+        state.select(effect: path)
+        state.expandedParts = [try #require(path)]
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: id,
+                selection: TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: state, onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "combined-mask-effects-panel", size: CGSize(width: 520, height: 700)
+        )
+    }
+
+    /// The Mask Designer open in the editor on a mask with a region holding
+    /// a key and a part taken away: its card along the bottom, the viewer
+    /// above it lit and the rest dimmed.
+    @Test func maskDesigner() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id)
+        let placed = try #require(added)
+        let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
+        let mask = try #require(made)
+        let box = try #require(EffectKind(rawValue: "rectangleMask")), luma = try #require(EffectKind(rawValue: "lumaKey"))
+        let region = project.addMaskPart(box, to: mask, ofClip: placed.clipID, in: id)
+        project.addMaskPart(luma, to: mask, within: region, ofClip: placed.clipID, in: id)
+        project.addMaskPart(.pathMask, .subtract, to: mask, ofClip: placed.clipID, in: id)
+        project.redrawShape(of: try #require(region), at: CMTime(value: 24, timescale: 24), ofClip: placed.clipID, in: id)
+        let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
+        let state = EffectsPanelState()
+        state.select(effect: region)
+        state.expandedParts = [try #require(region)]
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        let playhead = PlayheadState(time: .zero)
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, session in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead, session: session) {
+                EffectsPanel(
+                    project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
+                    onSeek: { _ in }, onSelectTransition: { _ in }, onlyMask: design.maskID
+                )
+            }
+        }
+        defer { hud.closeAll() }
+        hud.designerCard?.liveFrame = CGRect(x: 330, y: 50, width: 700, height: 420)
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        .overlay { DraftCardStage(card: hud.designerCard) }
+        try SnapshotSupport.render(editor, "mask-designer-card", size: CGSize(width: 1500, height: 900))
+        // As narrow as the window gets.
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
     }
 
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a

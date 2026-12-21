@@ -38,7 +38,7 @@ struct ViewerCanvas: View {
     /// A pinch or a scroll during a drag is ignored: the drag works in the
     /// frame's pixels as they were mapped when it began. So is one during
     /// a press of the pen.
-    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed } ?? false }
+    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed || $0.state.isTracePressed || $0.state.isMaskPressed } ?? false }
 
     var body: some View {
         GeometryReader { proxy in
@@ -54,6 +54,16 @@ struct ViewerCanvas: View {
                         // in place of the handles.
                         if handles.state.tool == .pen {
                             PenOverlay(
+                                source: handles, mapping: mapping, time: time, playback: playback,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        } else if handles.state.tool == .trace {
+                            TraceOverlay(
+                                source: handles, mapping: mapping, time: time, playback: playback,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        } else if handles.state.tool == .marquee || handles.state.tool == .lasso {
+                            MaskDrawingOverlay(
                                 source: handles, mapping: mapping, time: time, playback: playback,
                                 showsOtherPicture: showsOtherPicture
                             )
@@ -150,17 +160,27 @@ struct ViewerCanvas: View {
             .accessibilityHidden(true)
     }
 
-    /// P picks the pen, and P again puts the arrow back, while the viewer
-    /// or the timeline has the keys (`KeyPressMonitor` leaves it alone
+    /// P picks the pen, ⇧P Trace, ⇧M Marquee and ⇧O Lasso, and again puts
+    /// the arrow back, while the viewer or the timeline has the keys (`KeyPressMonitor` leaves it alone
     /// while text is typed).
     private func toolKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard let state = handles?.state, flags.isDisjoint(with: [.command, .control, .option, .shift]),
-              event.charactersIgnoringModifiers?.lowercased() == "p",
+        guard let state = handles?.state, flags.isDisjoint(with: [.command, .control, .option]),
+              let tool = Self.tool(event.charactersIgnoringModifiers?.lowercased(), shift: flags.contains(.shift)),
               activePanel.map({ $0.current == .viewer || $0.current == .timeline }) ?? true
         else { return false }
-        state.pick(state.tool == .pen ? .arrow : .pen)
+        state.pick(state.tool == tool ? .arrow : tool)
         return true
+    }
+
+    private static func tool(_ key: String?, shift: Bool) -> ViewerTool? {
+        switch (key, shift) {
+        case ("p", false): .pen
+        case ("p", true): .trace
+        case ("m", true): .marquee
+        case ("o", true): .lasso
+        default: nil
+        }
     }
 
     /// Two fingers zoom about where they began: the spot of the picture

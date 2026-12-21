@@ -218,6 +218,8 @@ stack its button puts it and what it reads.
   corners, size and angle have handles in the viewer while the mask is
   selected, with its outline drawn
   ([viewer-handles.md](viewer-handles.md#an-effects-own-handles)).
-- **Several outlines in one Path Mask** (holes) and mask modes (Add,
-  Subtract, Intersect); see [pen-tool.md](pen-tool.md#not-in-this-plan).
+- **Several outlines in one Path Mask** (holes); see
+  [pen-tool.md](pen-tool.md#not-in-this-plan). Masks that add to and
+  subtract from each other are Combined Mask's parts
+  ([mask-designer.md](mask-designer.md)).
 - **Light wrap** and edge color correction for composites.

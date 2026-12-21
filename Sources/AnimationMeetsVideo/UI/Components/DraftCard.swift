@@ -69,6 +69,10 @@ final class DraftCard {
     /// SwiftUI's global space; set by `DraftCardStage`. Its input is its
     /// own.
     @ObservationIgnored var frame: CGRect = .null
+    /// The part of the editor the card works on, which keeps its input:
+    /// the viewer, for the Mask Designer. In the same space; null for a
+    /// card that dims it all.
+    var liveFrame: CGRect = .null
 
     @ObservationIgnored let content: AnyView
     @ObservationIgnored let undo: DraftUndo
@@ -126,6 +130,10 @@ final class DraftCard {
     /// Where the card is, in its window's coordinates (bottom left at
     /// zero), as events give their locations.
     var frameInWindow: CGRect? {
+        inWindow(frame)
+    }
+
+    private func inWindow(_ frame: CGRect) -> CGRect? {
         guard let content = window?.contentView, !frame.isNull else { return nil }
         return CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
     }
@@ -150,9 +158,10 @@ final class DraftCard {
         detach()
         guard let window else { return }
         self.window = window
-        inputBlock = WindowInputBlock(window: window, except: { [weak self] in self?.frameInWindow }) { [weak self] in
-            self?.focus()
-        }
+        inputBlock = WindowInputBlock(
+            window: window, except: { [weak self] in self?.frameInWindow },
+            live: { [weak self] in self.flatMap { $0.inWindow($0.liveFrame) } }, onClick: { [weak self] in self?.focus() }
+        )
         observers = [
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.focus() }
@@ -300,6 +309,14 @@ final class DraftCard {
     /// Whether a card works over `window`.
     static func isOpen(over window: NSWindow) -> Bool {
         open.contains { $0.window === window }
+    }
+
+    /// For a card that leaves the viewer working, which panel's keys a
+    /// click at `point` (top left at zero) is for.
+    static func panel(at point: CGPoint, of window: NSWindow) -> EditorPanel? {
+        guard let card = open.first(where: { $0.window === window && !$0.liveFrame.isNull }) else { return nil }
+        if card.frame.contains(point) { return .sidePanel }
+        return card.liveFrame.contains(point) ? .viewer : nil
     }
 
     /// Asks each open card before the app quits, so a draft isn't lost,

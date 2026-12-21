@@ -110,6 +110,14 @@ final class KeyframeGraphHUDs {
     /// draws, and the clip it shows.
     private(set) var designerCard: DraftCard?
     @ObservationIgnored private var designerKey: KeyframeDesignerKey?
+    /// Which designer the card is.
+    @ObservationIgnored private var designerTone = Design.ToolTone.keyframeDesigner
+    /// The Mask Designer's mask and how the viewer shows it, while it is
+    /// open.
+    private(set) var maskDesign: MaskDesign?
+    /// Opens the Mask Designer on a clip, and its mask when one is named;
+    /// set by the surface, which has the panels it shows.
+    @ObservationIgnored var openMaskDesigner: ((_ clipID: UUID, _ maskID: UUID?) -> Void)?
     /// The designer's run, with its own undo, while it is open.
     private(set) var designerSession: KeyframeDesignSession?
 
@@ -159,9 +167,25 @@ final class KeyframeGraphHUDs {
         history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
         let focus = KeyframeDesignerFocus(target: target)
         designerFocus[key] = focus
+        present(
+            session, tone: .keyframeDesigner, defaultHeight: 480, minimumHeight: 400, heightKey: Preferences.keyframeDesignerCardHeight,
+            content: KeyframeDesigner(
+                hud: self, key: key, focus: focus, input: GraphInput(), session: session,
+                onDone: { [weak self] in self?.closeDesigner() },
+                onCancel: { [weak self] in self?.cancelDesigner() }
+            )
+        )
+        watchSpace()
+    }
+
+    /// Puts a designer's card up over the editor, undoing with `session`.
+    private func present<Content: View>(
+        _ session: KeyframeDesignSession, tone: Design.ToolTone, defaultHeight: CGFloat, minimumHeight: CGFloat, heightKey: String, content: Content
+    ) {
+        designerTone = tone
         let card = DraftCard(
-            title: title(of: .designer(key)), name: Design.ToolTone.keyframeDesigner.name,
-            defaultHeight: 480, minimumHeight: 400, heightKey: Preferences.keyframeDesignerCardHeight,
+            title: title(of: .designer(session.key)), name: tone.name,
+            defaultHeight: defaultHeight, minimumHeight: minimumHeight, heightKey: heightKey,
             undo: DraftUndo(
                 manager: session.undoManager,
                 canUndo: { [weak session] in session?.canUndo ?? false },
@@ -169,20 +193,53 @@ final class KeyframeGraphHUDs {
                 undo: { [weak session] in session?.undo() },
                 redo: { [weak session] in session?.redo() }
             ),
-            content: KeyframeDesigner(
-                hud: self, key: key, focus: focus, input: GraphInput(), session: session,
-                onDone: { [weak self] in self?.closeDesigner() },
-                onCancel: { [weak self] in self?.cancelDesigner() }
-            )
-            .environment(projectState)
-            .environment(\.projectHistory, history),
+            content: content
+                .environment(projectState)
+                .environment(\.projectHistory, history),
             onClose: { [weak self] in self?.cancelDesigner() }
         )
         card.onQuit = { [weak self] in self?.closeDesignerForQuitting() ?? true }
-        designerKey = key
+        designerKey = session.key
         designerSession = session
         designerCard = card
-        watchSpace()
+    }
+
+    /// Opens the Mask Designer (docs/mask-designer.md) on a clip's Combined
+    /// Mask `maskID`, or its last, or a new one at the end of its stack,
+    /// with `content` to show in the card. False when it can't.
+    @discardableResult
+    func showMaskDesigner<Content: View>(
+        _ key: KeyframeDesignerKey, mask maskID: UUID?, @ViewBuilder content: (MaskDesign, KeyframeDesignSession) -> Content
+    ) -> Bool {
+        if let maskDesign, maskDesign.clipID == key.clipID, maskID == nil || maskDesign.maskID == maskID {
+            designerCard?.focus()
+            return true
+        }
+        guard closeDesigner(), let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
+        var edited = project
+        let found = maskID ?? clip.effects.last { $0.kind == .combinedMask }?.id
+        guard let mask = found ?? edited.addEffect(.combinedMask, toClip: key.clipID, in: key.timelineID),
+              let started = edited.clipAndLayer(key.clipID, in: key.timelineID)?.clip
+        else { return false }
+        let session = KeyframeDesignSession(
+            key: key, opened: .init(of: clip), started: .init(of: started),
+            write: { [weak self] parts in
+                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
+            },
+            isInGesture: { [weak history] in history?.isInGesture ?? false }
+        )
+        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        if found == nil {
+            let parts = session.started
+            onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
+        }
+        let design = MaskDesign(clipID: key.clipID, maskID: mask)
+        maskDesign = design
+        present(
+            session, tone: .maskDesigner, defaultHeight: 360, minimumHeight: 240, heightKey: Preferences.maskDesignerCardHeight,
+            content: content(design, session)
+        )
+        return true
     }
 
     /// Whether the designer's clip differs from how it was when it opened.
@@ -197,12 +254,15 @@ final class KeyframeGraphHUDs {
     @discardableResult
     func closeDesigner() -> Bool {
         guard let designerCard else { return true }
+        // A mask made to work on and left as it was isn't kept.
+        if let designerSession, designerSession.started != designerSession.opened, !isDesignerChanged { designerSession.revert() }
         if let designerSession, !endSession(of: designerSession) { return false }
         designerCard.end()
         self.designerCard = nil
         if let designerKey { forget(.designer(designerKey)) }
         designerKey = nil
         designerSession = nil
+        maskDesign = nil
         return true
     }
 
@@ -219,7 +279,7 @@ final class KeyframeGraphHUDs {
         var elsewhere = current
         elsewhere.editClip(session.key.clipID, in: session.key.timelineID) { session.opened.write(into: &$0) }
         do {
-            try history.endDesigner(.session, elsewhere: elsewhere, designed: current, name: Design.ToolTone.keyframeDesigner.name)
+            try history.endDesigner(.session, elsewhere: elsewhere, designed: current, name: designerTone.name)
             return true
         } catch {
             history.onRefused?()
@@ -232,7 +292,8 @@ final class KeyframeGraphHUDs {
     func cancelDesigner() {
         guard let designerCard else { return }
         guard isDesignerChanged else {
-            closeDesigner()
+            // What it made to work on goes too.
+            if let designerSession, designerSession.started != designerSession.opened { discardDesignerChanges() } else { closeDesigner() }
             return
         }
         designerCard.askToDiscard { [weak self] in self?.discardDesignerChanges() }
@@ -477,7 +538,7 @@ final class KeyframeGraphHUDs {
             let titles = (links[id]?.keys ?? []).map { project.parameterTitle(of: $0) }
             return titles.count > 1 ? "Linked: \(titles.joined(separator: ", "))" : titles.first ?? "Graph"
         case .designer(let key):
-            return "\(Design.ToolTone.keyframeDesigner.name): \(project.clipName(key.clipID, in: key.timelineID))"
+            return "\(designerTone.name): \(project.clipName(key.clipID, in: key.timelineID))"
         }
     }
 

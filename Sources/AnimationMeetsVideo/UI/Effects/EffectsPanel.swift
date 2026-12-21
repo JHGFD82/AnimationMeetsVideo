@@ -22,11 +22,13 @@ struct EffectsPanel: View {
     /// rest of the panel stays at the parked playhead, so playing redraws
     /// only the line. Nil leaves the line parked.
     var playback: PlaybackModel?
+    /// The Combined Mask the Mask Designer shows alone, with its parts.
+    var onlyMask: UUID?
 
     init(
         project: Binding<EditingProject>, timelineID: UUID, selection: TimelineSelection?, playhead: PlayheadState,
         state: EffectsPanelState, onSeek: @escaping (CMTime) -> Void, onSelectTransition: @escaping (TransitionEdge) -> Void,
-        playback: PlaybackModel? = nil
+        playback: PlaybackModel? = nil, onlyMask: UUID? = nil
     ) {
         _project = project
         self.timelineID = timelineID
@@ -36,6 +38,7 @@ struct EffectsPanel: View {
         self.onSeek = onSeek
         self.onSelectTransition = onSelectTransition
         self.playback = playback
+        self.onlyMask = onlyMask
     }
 
     /// A panel with the playhead parked at `playheadTime`.
@@ -377,6 +380,17 @@ struct EffectsPanel: View {
 
     @ViewBuilder
     private func rows(_ c: RowContext) -> some View {
+        if let onlyMask {
+            VStack(spacing: 0) {
+                if let mask = c.clip.effect(id: onlyMask) { effectRows(mask, c) }
+            }
+        } else {
+            allRows(c)
+        }
+    }
+
+    @ViewBuilder
+    private func allRows(_ c: RowContext) -> some View {
         let clip = c.clip
         VStack(spacing: 0) {
             // A shape or text clip's drawing is what the clip is, so it
@@ -646,7 +660,7 @@ struct EffectsPanel: View {
     /// of the Keyframing effects that came along with them.
     private func shownLast(_ ids: [UUID], of clip: TimelineClip) -> UUID? {
         let pasted = project.clipAndLayer(clip.id, in: timelineID)?.clip
-        return ids.last { pasted?.effect(id: $0)?.kind.isKeyframing == false }
+        return ids.last { id in pasted?.effect(id: id).map { !$0.kind.isKeyframing && $0.part == nil } ?? false }
     }
 
     private func applyPreset(_ id: String, to clip: TimelineClip, at index: Int?) -> Bool {
@@ -691,15 +705,20 @@ struct EffectsPanel: View {
     /// The panel's effects and their listed controls, top to bottom, which
     /// Shift-click picks a run of.
     func rowOrder(_ clip: TimelineClip) -> [UUID] {
-        (clip.effects + clip.audioEffects).filter { !$0.kind.isKeyframing }.flatMap { effect in
-            [effect.id] + effect.panelSections().flatMap(\.controls).map(\.id)
+        func rows(_ effect: Effect) -> [UUID] { [effect.id] + effect.panelSections().flatMap(\.controls).map(\.id) }
+        return (clip.effects + clip.audioEffects).filter { !$0.kind.isKeyframing && $0.part == nil }.flatMap { effect in
+            rows(effect) + clip.effects.everyMaskPart(of: effect.id).flatMap(rows)
         }
     }
 
     /// The picked effects that can be copied, in stack order: not a shape
-    /// or text clip's drawing.
+    /// or text clip's drawing, nor a part of a mask picked with it, which
+    /// goes wherever the mask does.
     func pickedEffects(of clip: TimelineClip) -> [Effect] {
-        (clip.effects + clip.audioEffects).filter { state.isPicked($0.id) && !clip.isDrawing($0.id) }
+        (clip.effects + clip.audioEffects).filter { effect in
+            guard state.isPicked(effect.id), !clip.isDrawing(effect.id) else { return false }
+            return effect.part.map { !state.isPicked($0.mask) && !($0.within.map(state.isPicked) ?? false) } ?? true
+        }
     }
 
     /// What an item of an effect's menu acts on: the effects picked with

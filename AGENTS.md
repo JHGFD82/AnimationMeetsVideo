@@ -154,6 +154,10 @@ Follow Google's change-description conventions for every commit.
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is
   in the suite's comment; the footage isn't in the repository).
+- After a change to `Analysis/InkTrace`, score it on real frames:
+  `INK_TRACE_BENCH=<folder> swift test -c release -Xswiftc
+  -enable-testing --filter InkTraceBenchmark` (the folder's layout is in
+  the suite's comment; a debug build takes minutes a frame).
 - After a change to `Analysis/CreditsMatcher.swift`, try it on a real
   season: `CREDITS_BENCH=<folder> CREDITS_MARKS=S02E01,12.2,45 swift test
   --filter CreditsMatchBenchmark` lists where each episode has the stretch

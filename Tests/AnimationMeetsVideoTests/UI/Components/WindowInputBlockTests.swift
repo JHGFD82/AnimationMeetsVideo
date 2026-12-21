@@ -49,6 +49,25 @@ struct WindowInputBlockTests {
         #expect(WindowInputBlock.blocks(.mouseMoved, at: aboveCard, for: editor))
     }
 
+    /// The Mask Designer's viewer: a view in it keeps its clicks, one
+    /// elsewhere doesn't, and where the card covers it they are the card's.
+    @Test func whatTheCardLeavesLiveKeepsItsInput() {
+        let (window, editor, _) = window()
+        let viewer = Monitor(frame: NSRect(x: 100, y: 40, width: 100, height: 60))
+        window.contentView?.addSubview(viewer)
+        let block = WindowInputBlock(window: window, except: { Self.card }, live: { NSRect(x: 100, y: 40, width: 100, height: 60) }) {}
+        defer { block.end() }
+        let onViewer = NSPoint(x: 150, y: 80), covered = NSPoint(x: 150, y: 50)
+
+        #expect(!WindowInputBlock.isBlocked(viewer))
+        #expect(!WindowInputBlock.blocks(.leftMouseDown, at: onViewer, for: viewer))
+        #expect(WindowInputBlock.blocks(.leftMouseDown, at: covered, for: viewer))
+        #expect(WindowInputBlock.isBlocked(editor))
+        #expect(WindowInputBlock.blocks(.leftMouseDown, at: onViewer, for: editor))
+        #expect(block.contains(onViewer))
+        #expect(!block.contains(NSPoint(x: 50, y: 80)))
+    }
+
     @Test func theCardsEventsAreItsOwn() {
         let (window, editor, card) = window()
         let block = block(window)

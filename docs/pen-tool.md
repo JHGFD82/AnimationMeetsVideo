@@ -24,8 +24,9 @@ brings the free paths that [graphic-layers.md](graphic-layers.md) and
 - The viewer's rail gains a **tool picker** (`ViewerToolPicker`, built
   as `TimelineToolPicker` is): Arrow (`cursorarrow`) and Pen
   (`pencil.tip`), with the Subject Mask's Brush (`paintbrush.pointed`,
-  [subject-mask.md](subject-mask.md#the-brush)) and the Tape Scrubber
-  beside them.
+  [subject-mask.md](subject-mask.md#the-brush)), Trace (**⇧P**,
+  [mask-designer.md](mask-designer.md#tracing-an-outline)) and the Tape
+  Scrubber beside them.
   **P** picks the pen and P again puts the arrow back, while the viewer
   or the timeline has the keys (left alone while text is typed). The
   timeline's own tools keep A, B and Y.
@@ -54,7 +55,10 @@ Decided when its first point is placed:
    makes one.
 3. Otherwise, **Mask**: a new **Path Mask** at the end of the selected
    clip's stack, above trailing Blending effects (where a drag adds a
-   Transform). With no clip selected that can take one, the press is
+   Transform); with a Combined Mask or a part of one picked in the
+   effects panel, a new part of it
+   ([mask-designer.md](mask-designer.md#drawing-on-the-picture)). With
+   no clip selected that can take one, the press is
    refused with a notice: "Select a clip to mask."
 
 What the draw made is selected (the clip in the timeline, the effect in
@@ -597,10 +601,11 @@ settled while building:
 
 ## Not in this plan
 
-- **Several outlines in one path** (compound paths, holes), and **mask
-  modes**. Two Path Masks on a clip each cut what the one above left,
-  so two set to Keep Inside leave only where they overlap. Add,
-  Subtract and Intersect belong with path operations
+- **Several outlines in one path** (compound paths, holes). Two Path
+  Masks on a clip each cut what the one above left, so two set to Keep
+  Inside leave only where they overlap; to add or subtract them, make
+  them parts of a Combined Mask ([mask-designer.md](mask-designer.md)).
+  Path operations are another matter
   ([graphic-layers.md](graphic-layers.md#strokes)).
 - **A `path` control in effect packages**, handed to a kernel as a
   drawn picture.

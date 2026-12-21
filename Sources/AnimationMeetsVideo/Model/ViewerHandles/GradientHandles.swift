@@ -119,7 +119,7 @@ struct GradientHandles: ViewerHandleSet {
                 edges.append((shape.edge, .identity))
             case .outlineStroke(let style):
                 if let outline = union() { edges.append((style.area(around: outline), .identity)) }
-            case .matte, .pathMask, .subjectMask, .blend:
+            case .matte, .pathMask, .subjectMask, .combinedMask, .blend:
                 // These change what the shapes cover, as the compositor
                 // has it: a Stroke below follows the alpha, over the frame.
                 edges = []

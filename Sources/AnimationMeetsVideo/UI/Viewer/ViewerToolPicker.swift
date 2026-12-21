@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
-/// Pen (P), the Subject Mask's Brush and, with a player to scrub, the Tape
-/// Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
+/// Pen (P), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject Mask's Brush
+/// and, with a player to scrub, the Tape Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
 /// what a new path becomes, and the well of the path color (see
 /// docs/pen-tool.md, "Picking the pen"); while the brush is, ⊕ and ⊖,
 /// which say whether it adds to the mask or removes from it, and its size;
@@ -50,6 +50,21 @@ struct ViewerToolPicker: View {
                 .accessibilityValue(state.pen.mode.name)
                 PenColorWell(hex: $penColor)
             }
+            if state.tool == .marquee {
+                Picker("Marquee", selection: Binding(get: { state.marquee }, set: { state.marquee = $0 })) {
+                    ForEach(TraceTool.Marquee.Shape.allCases) { shape in
+                        Image(systemName: shape.systemImage).help(shape.name).accessibilityLabel(shape.name).tag(shape)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .controlSize(.small)
+                .accessibilityLabel("Marquee")
+                .accessibilityValue(state.marquee.name)
+            }
+            if [.trace, .marquee, .lasso].contains(state.tool) || state.tool == .pen && state.pen.mode == .mask { MaskJoinControl(state: state) }
+            if state.tool == .trace { TraceControls(model: state.trace) }
             if state.tool == .brush {
                 BrushModeControl(state: state)
                 BrushSizeControl()
@@ -103,6 +118,32 @@ private struct PenColorWell: View {
         .accessibilityLabel("Path Color")
         .accessibilityValue(color.name)
     }
+}
+
+/// How a mask drawn joins the one picked: in its place, or added to it,
+/// taken from it and so on, which makes them one Combined Mask.
+private struct MaskJoinControl: View {
+    let state: ViewerCanvasState
+
+    var body: some View {
+        Menu {
+            Picker("New Shape", selection: Binding(get: { state.maskJoin }, set: { state.maskJoin = $0 })) {
+                Label("Replace", systemImage: "arrow.triangle.swap").tag(MaskCombining?.none)
+                ForEach(MaskCombining.allCases) { Label($0.name, systemImage: $0.systemImage).tag(Optional($0)) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: state.maskJoin?.systemImage ?? "arrow.triangle.swap")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("What a shape you draw does to the mask picked in the effects panel: \(name). Hold Shift as you start to add, Option to take away, both to intersect.")
+        .accessibilityLabel("New Shape")
+        .accessibilityValue(name)
+    }
+
+    private var name: String { state.maskJoin?.name ?? "Replace" }
 }
 
 /// Whether the brush adds to the Subject Mask or removes from it: a circle

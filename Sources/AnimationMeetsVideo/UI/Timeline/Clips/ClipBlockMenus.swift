@@ -160,6 +160,10 @@ extension ClipBlockView {
                 .disabled(group && model.groupSpansLayers)
                 .help(group && model.groupSpansLayers ? "The motion designer opens on clips on one layer" : "")
         }
+        if let onMaskDesign = handlers.onMaskDesign, model.acceptsEffects {
+            Button("Mask Designer…", action: onMaskDesign)
+                .disabled(group)
+        }
         if model.acceptsEffects || model.acceptsSoundEffects {
             Divider()
             Button("Paste Effects", action: handlers.onPasteEffects)

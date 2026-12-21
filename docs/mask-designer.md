@@ -1,0 +1,459 @@
+# Mask Designer
+
+Status: **built**, but for the two later steps, shapes that belong to the
+footage and a wand, and what [The designer](#the-designer) lists as left
+out ([Building it](#building-it)). A designer for alpha, beside the
+Motion and Keyframe Designers: it brings the keys, mattes and masks into
+one place, draws selections on the picture (tracing an ink outline,
+marquee, lasso, pen, brush), combines them by adding, subtracting and
+intersecting, frame by frame, and keeps the whole as one effect in the
+clip's stack. The effects it combines stay in the library and work on
+their own as they do now.
+
+## Why
+
+Each key or mask cuts the picture the one above it left, so masks
+stacked today can only intersect. Two Path Masks set to Keep Inside
+leave only where they overlap
+([pen-tool.md](pen-tool.md#not-in-this-plan)). "The character Subject
+Mask finds, and this prop, but not the window behind her arm" can't be
+said with a stack; nor can "key the green, but only in this corner". The
+one exception, Subject Mask's Path, adds to the subject because it was
+built into that effect.
+
+## What the person sees
+
+### One effect
+
+A new effect, **Combined Mask**, in Keying & Masks. It holds a list of
+**parts** and cuts the picture once, by what they make together. In the
+effects panel it is one row: Expand, Feather, Keep and Amount for the
+whole, a line that says what it holds ("4 parts"), and **Mask
+Designer…**. It moves, turns off, copies, pastes and saves as a preset as
+one effect, on a clip or an adjustment clip, anywhere in a stack: its
+parts look at the picture that reaches it there.
+
+Its parts are listed under it in the effects panel, each with a switch, its mode, its settings behind an arrow, and a
+menu to move it, put it in a region or add to it; **Add Part** adds one.
+
+**Mask Designer…** in a clip's menu opens the clip's Combined Mask, or
+adds one at the end of its stack and opens that. One added this way and
+left as it was goes again when the designer closes.
+
+### Parts
+
+A part is one of the effects there are now, or a drawn selection, which
+is one of them too:
+
+| Part | Made with | What it is |
+| --- | --- | --- |
+| Trace | dragging along a drawn outline ([below](#tracing-an-outline)) | Path Mask |
+| Marquee | dragging a rectangle or an ellipse | Box Mask, Ellipse Mask |
+| Lasso, Pen | dragging freehand, or placing points | Path Mask |
+| Corners, Gradient | the + menu | Corner Mask, Gradient Mask |
+| Color, Brightness, Difference | the + menu | Chroma Key, Luma Key, Difference Key |
+| Subject | the + menu, then clicks and the brush | Subject Mask |
+| Picture | dropping one from the browser | Matte |
+| Region | see [Regions](#regions) | an outline with parts inside it |
+
+Nothing drawn is final. A marquee keeps its handles for size, corners
+and angle, and a lasso is a path whose points and tangents move, months
+later as well as at once.
+
+Each part has a **mode**: **Add**, **Subtract**, **Intersect** or
+**Difference** (kept where one of the two is, not both). They combine
+from the top of the list down, in the order listed, as a stack is drawn.
+Each also has its effect's own settings (Keep or Invert, Expand, Feather,
+Amount), a switch, and a name.
+
+### Regions
+
+A **region** is an outline with parts of its own, which count only
+inside it. Draw a lasso round a hand, choose **Select Within**, and
+whatever is added next goes inside: a Color part there keys the hand's
+corner and nothing else, and a Subtract takes a bit back out. The region
+then joins the rest by its own mode, as any part does. With nothing in
+it, it is its outline.
+
+Regions don't go inside regions. Two levels say everything in the
+request, keep the list readable, and leave a file's shape finite.
+
+### The designer
+
+A card along the bottom of the editor (`DraftCard`), as the Keyframe
+Designer's (`MaskDesigner`). The picture being cut is the viewer's, above
+it, which stays lit and works as always, with its tools, handles and
+zoom; the rest of the editor is dimmed and keeps still. What is drawn
+becomes a part of the mask, since the mask, or a part of it, is picked.
+
+- **The parts and their settings** are the effects panel's own rows for
+  this one mask, keyframes along time included, in the place the side
+  panel leaves free while the designer is open. Picking a part puts its
+  handles on the picture.
+- **Along the top**: buttons to step a frame or a **drawing**, back or
+  on: the next frame that differs from this one, since footage animated
+  on twos or threes holds each for several. Then Redraw, Blend to Next
+  and Only Here ([below](#frame-by-frame)).
+- **View**: Result, Matte, or Matte Over Picture. It is what the viewer
+  shows while the designer is open and nothing else. Subject Mask's own
+  View renders and exports as shown and has to be set back; this one
+  can't be left on by mistake. **Solo** shows the picked part alone, with
+  what is in it.
+- **Undo, Redo, Cancel (⌘.) and Done (⌘Return)** work as in the other
+  designers: a run is one step in the editor's history, and Cancel puts
+  the clip back.
+
+Left out for now: small pictures of each part's matte, a strip of the
+clip's frames, and dragging a part to another place in the list or into a
+region, which its menu does.
+
+### Drawing on the picture
+
+Built. The viewer's tool picker has **Trace** (⇧P), **Marquee** (⇧M), a
+rectangle or an ellipse, and **Lasso** (⇧O), beside the pen. They need no
+designer, which uses the same ones: they mask the selected clip.
+
+What a shape drawn does to the mask picked in the effects panel is set
+beside the tools, or for one drag by the keys held as it begins, as in
+Photoshop:
+
+| Held | The new shape |
+| --- | --- |
+| nothing | **Replaces** the drawn mask picked, keeping its settings, its mode and its place; it is what the control beside the tools starts at |
+| **Shift** | adds |
+| **Option** | takes away |
+| both | leaves only where the two overlap |
+
+- Picked is a Combined Mask or a part of one: the new shape is a part of
+  it, in the same region. Picked is any other mask or key: the two become
+  a Combined Mask. So drawing a second shape with Shift held is all it
+  takes to combine masks.
+- Nothing is picked: a new mask at the end of the stack.
+- A part from Add Part with no shape yet is filled by the next shape
+  drawn. A marquee with keyframes is never replaced, only joined.
+- Shift pressed after a marquee's drag has begun keeps it square. Return
+  adds one in the middle of the frame, for the arrows to move and size.
+- A marquee is a Box or Ellipse Mask, upright on the screen as it was
+  dragged, whatever the clip is turned by, with hard edges.
+- A lasso's line is fitted to few points with tangents, within a pixel
+  and a half, to be adjusted by hand. Escape drops a drag in progress.
+- The pen and Subject Mask's clicks keep their own uses of Option and
+  Shift, so for the pen the way comes from the control alone: a new mask
+  begun with a Combined Mask picked is a part of it.
+
+`MaskDrawing` holds the rules, shared by the three (`TraceTool.aim`).
+
+### Tracing an outline
+
+Built, as the viewer's **Trace** tool (⇧P). What it does to the mask
+picked is [as for any shape drawn](#drawing-on-the-picture).
+
+The fast way to select a drawn thing. Drag roughly along its black
+outline and the selection runs along the line itself; close the loop and
+everything within the lines is selected, whatever is drawn inside.
+
+- **It needn't be exact.** The line within a reach of the pointer (a
+  circle shows it; **[** and **]** change it) is what is followed, drawn
+  bright over the picture as the drag goes.
+- **It can finish the loop.** On letting go partway, the rest of the
+  outline is looked for from where the drag ended back to where it
+  began, and shown dashed. **Return** or a click on it takes it; a drag
+  that begins and ends on it replaces that stretch, and one that begins
+  on what was traced carries on from there. **Escape** lets it go. Where lines
+  meet (an arm crossing a body) only the person knows which is meant, so
+  it prefers to go straight on and leaves the rest to the drag.
+- **Inner lines don't matter.** Folds, hair and a face are inside the
+  loop and come along. That is what tells it from a wand, which stops at
+  the first line it meets. A gap to see through, as between arm and
+  waist, is traced too, as a Subtract.
+- **Edge** says which side of the line is cut: **With Line** (the
+  default: the outline goes with the object, as Subject Mask's does),
+  **Middle** or **Without Line**. **Widest Line**, beside it, is how
+  thick a line may be: 8 pixels of a frame 1080 high unless changed.
+- **Breaks are bridged** straight across, and where there is no ink, as
+  against a black background, it follows the change in brightness. Where
+  there is neither, it goes where the pointer went.
+- **What it leaves is a path**: a Path Mask with points and tangents, to
+  be adjusted with the arrow and pen as any other.
+- **Next Drawing** takes the outline on. It goes to the next drawing,
+  finds the lines near where the last ones were, and shows the new
+  outline dashed: Return takes it as a hold keyframe, **⇧Return** also
+  goes on to the drawing after, and a drag corrects a stretch of it.
+  Where less than 93% of it lies on lines, since the object jumped or
+  turned, it says how much does.
+- **Snap Mask to Lines** moves the mask's own outline onto the lines near
+  it: the way to a trace without a drag, from a mask drawn with the pen's
+  keys.
+
+### Frame by frame
+
+- **Redraw** gives the picked part a shape of its own from this drawing
+  on: a keyframe at the drawing's first frame, where the playhead goes,
+  with the shape it had, to be adjusted or drawn again. It holds, and so
+  does the one before it, rather than blend, since a new drawing is a new
+  outline. A path that is keyframed is redrawn by just drawing on another
+  frame, and needn't have as many points.
+- **Adjust.** Moving points or handles on a keyframed part sets a
+  keyframe there, as now. **Blend to Next** eases a shape into the one
+  after it instead, for a mask following a pan.
+- **Only Here.** A part can count on this drawing alone: its Amount gets
+  hold keyframes, 0% on either side. Used again on another drawing, it
+  counts there instead.
+- **Subject** parts need none of this; their mattes already follow the
+  footage by frame, and a fix holds for its whole drawing.
+
+Shapes are keyframed in the clip's source time, so they follow it when
+it is moved, trimmed or retimed. They don't follow the footage to
+another clip: the same drawing placed twice is masked twice, unless the
+effect is copied. [Step 8](#building-it) is about that.
+
+### From a stack and back
+
+**Combine into Mask** in the effects panel gathers picked keys and masks
+that are next to each other into one Combined Mask, each set to
+Intersect, which is what a stack does; with one picked, it is the first
+part of a new one. **Separate** turns it back, and
+is offered only while every part is a plain Intersect, as nothing else
+can be said by a stack. A feathered edge crossing another can come out
+slightly different ([below](#combining)). Chroma Key's Spill Suppression
+becomes a Despill after the mask.
+
+## How it works
+
+### The model
+
+A part is an ordinary `Effect` in the clip's own list, which says whose
+part it is (`CombinedMask.swift`):
+
+```swift
+struct MaskPart: Equatable, Sendable {
+    var mask: UUID                  // the Combined Mask's effect
+    var mode = MaskCombining.add    // add, subtract, intersect, difference
+    var within: UUID?               // the region, another part, it is in
+}
+
+extension Effect { var part: MaskPart? }
+```
+
+The first plan nested the parts inside the Combined Mask's effect. Much
+of the code walks `clip.effects` or looks an ID up in it (handles, the
+pen, the brush, keyframe graphs, Subject Mask's matte maker, inputs,
+missing packages, pasting), and each place would have had to learn to
+look inside. Kept beside it they are all found as they are, the way the
+Keyframing effects that drive a control already are. What it costs is
+that code about the stack's order must leave them out:
+
+- **What the stack is** skips them: `TimelineClip.stackEffects`, Against
+  (`effectsAbove`), the clip's count of effects, thumbnails, and
+  `StackFolding`, which draws them only through their mask.
+- **Order.** `settleMaskParts` puts parts just above their mask, a
+  region's after it, and lets go of what no longer stands: a part whose
+  mask is gone is an effect of its own. Every edit that moves effects ends
+  with it. Drawing doesn't depend on it, only on the order among parts.
+- **Together.** Deleting, duplicating, copying and saving as a preset
+  take a mask's parts, and a region's, with it; pasting gives them new
+  IDs and points them at each other.
+
+Every mask has Keep and every key Invert, so a part has no switch of its
+own for that.
+
+### Combining
+
+`StackFolding` makes one new step, `ResolvedStep.combinedMask`, of the
+parts' settings at that moment. The compositor draws each part's
+**coverage** (0 to 1 a pixel) and combines them:
+
+| Mode | Kept so far `k`, the part `p` |
+| --- | --- |
+| Add | max(k, p) |
+| Subtract | min(k, 1 − p) |
+| Intersect | min(k, p) |
+| Difference | abs(k − p) |
+
+A part's Amount then mixes between `k` and the result, so at 0% it does
+nothing. Greatest and least, not sums and products, so that a shape
+added twice is the same shape with the same feather; Subject Mask adds
+its Path this way already. Stacked masks multiply, hence the slight
+difference in Combine into Mask where two soft edges cross.
+
+The list starts from nothing when its first part is an Add or a
+Difference, and from the whole picture when it is a Subtract or an
+Intersect, so "everything but this" needs no part for everything. A
+region's list is the same, then cut to its outline.
+
+A part that has nothing to say (an open path, no picture dropped, a
+matte not made yet) is left out as if it were off, as each does nothing
+in a stack today. With none left the effect cuts nothing.
+
+Then the whole is expanded, feathered, turned by Keep and mixed by
+Amount, and cuts the picture once with the compositor's `cut`.
+
+### Coverage of each part
+
+Each part's own step is drawn on the picture made opaque, and the alpha
+that comes back is its coverage (`MaskCoverage`), whether it is a path, a
+matte or a package's kernel, so a part cuts exactly as its effect does
+alone. A Subject Mask's matte not made yet, or a picture that can't be
+read, leaves the part out. Every key therefore sees the picture that reaches the Combined Mask,
+not what the part above it left, which is what makes the order of Adds
+not matter. A person's own keying package works as a part unchanged.
+
+Only alpha is taken from a part, so what a key does to color is lost:
+a Color part's Spill Suppression and View do nothing, and Despill goes
+after the mask in the stack. Restore Lines works Against a Combined Mask
+as against any cut (`EffectKind.cutsPicture`).
+
+### Following a line
+
+Restore Lines finds outlines too, but in a kernel, to paint them: it
+gives back a picture, not where a line goes. `InkSnap.lines`, which
+Subject Mask snaps with, gives the same knowledge to code: how much
+darker than both its sides each pixel is (`ink`), and how strong the edge
+is there (`barrier`, ink and steps in brightness). Trace is built on
+that, with one thing added: `InkSnap` looks 3 pixels each way (at 1080),
+which finds lines up to about 6 pixels wide, so a wider one needs the
+reach as a setting, as Restore Lines' Widest Line is.
+
+1. **The picture** (`MaskPicture`) is the one that reaches the mask: the
+   clip composed alone with the effects above it, at the timeline's full
+   size, once the playhead rests on a frame, whatever the viewer's size
+   or quality, so a trace doesn't depend on them.
+2. **The line** (`InkTrace`, new, in `Analysis/`) is the cheapest way
+   that passes within reach of each point of the drag in turn: along ink
+   costs little, off it a lot. The whole way is worked out at once, so a
+   point near a fold inside the object doesn't pull it off the outline.
+   Finishing the loop is the same search without the drag.
+   **Next Drawing** (`OutlineCarrying`) first finds where the object went,
+   by matching patches of the old drawing just inside the outline, then
+   follows the lines along the moved outline.
+3. **The area** is what the loop encloses. With Line takes in the ink
+   joined to the loop as far out as the line is thick, so a line of
+   changing width is followed on its outer side; Without Line leaves its
+   inner half out.
+4. **The path** is fitted to that area's edge within 0.8 of a pixel, with
+   corners kept as corners (tips of hair), in as few points as do it.
+
+Since the result is an ordinary path, drawing and exporting know nothing
+of lines: nothing is analyzed in the background, and footage changed
+later doesn't move a trace.
+
+`INK_TRACE_BENCH=<folder>` for `InkTraceBenchmark` scores it on real
+frames beside masks of them. On eight 1080p frames of cel animation, with
+drags up to 16 pixels off the line, a trace overlapped the frame's Subject
+Mask by 0.98 or more, from 0.93 to 0.98 for the drag alone. Those masks
+were snapped to lines themselves and not drawn by hand, so that says the
+two agree, not that both are right. Finishing a loop from two thirds of
+the way round is less sure: over 0.94 on most, but as low as 0.57 where a
+line of the background runs on from the outline, which is why it is shown
+before it is used. Carried to the next drawing of a figure walking,
+outlines overlapped by 0.97 on average, and the share on lines fell below
+0.93 where they went wrong.
+
+### Showing it
+
+The designer's View and Solo are settings of the project the viewer is
+given and no other (`EditingProject.viewingMask`, applied where Show Up
+to Here is): renders, exports and the saved file never see them, so they
+can't be baked in.
+
+### Saving
+
+A part is written as any effect is, with `part`: `mask`, `mode` and, in a
+region, `within`. Only kinds that can be parts take it, so the strict
+reader still refuses what doesn't belong. It is a new kind in the format
+there is: older projects open unchanged, and an app from before it
+refuses a project that uses it, as with every built-in effect added
+since. A part whose package is missing stays its mask's and is written
+back.
+
+### Undo
+
+`KeyframeDesignSession` does it, and `KeyframeGraphHUDs` opens and closes
+the card, for this designer as for the Keyframe Designer. A mask made to
+work on isn't a step: undo stops at it.
+
+### The live viewer
+
+A draft card keeps every click from the window under it. This one names
+the part it leaves working (`DraftCard.liveFrame`, the viewer's): the dim
+has a hole there, `WindowInputBlock` lets its events through, and the
+surface disables its other panels one by one rather than all together. A
+monitor counts as the viewer's only when all of it is inside, so one that
+spans the editor is still kept quiet.
+
+## Accessibility
+
+By [accessibility.md](accessibility.md): each part is an element that
+says its name, mode and whether it is on, with actions to change mode,
+and move up or down or into a region. A marquee can be added
+without a drag, in the middle of the frame, and moved and sized with the
+arrows through its handles; a path has the pen's keys. Matte Over
+Picture's tint is never the only sign of what is cut: Matte shows it
+without color.
+
+## Testing
+
+- **Model**: parts found, edited, copied, pasted with new IDs, saved and
+  read back; every place listed under [The model](#the-model) meets a
+  Subject Mask, an input and a missing package inside a part.
+- **Compositor**, on pictures whose answer is known, as `KeyingTests`:
+  each mode, hard and feathered; both starting cases; a key inside a
+  region clearing nothing outside it; a shape added twice unchanged; a
+  part left out; one plain part the same as its effect alone.
+- **Tracing**, on drawn test pictures: a line followed from a drag
+  several pixels off it, across a break, past a junction, on black; inner
+  lines ignored; each Edge on a line of changing width; an outline moved
+  between two drawings found again, and one gone refused.
+- **Conversion**: a stack of hard masks combined, and separated, draws
+  the same.
+- **Real events**: marquee, lasso, modifiers, Escape, redrawing on a
+  second frame. **Snapshots** of the card.
+
+## Building it
+
+Each step leaves the app working.
+
+1. **Trace**, on a Path Mask as it is today: `InkTrace` and its
+   benchmark, then the tool, finishing the loop, Edge and Next Drawing.
+   **Built.**
+2. **Parts in the model**: `MaskPart`, saving, pasting. **Built.**
+3. **Drawing it**: coverage, the modes, regions, the render key.
+   **Built.**
+4. **The effect in the panel**: Combine into Mask, Separate, and the list
+   of parts with modes and switches. Combining masks is usable here,
+   without the designer. A trace with a Combined Mask picked is a new
+   part of it. **Built.**
+5. **The designer**: the card, its session, settings, handles on the
+   picked part, View and Solo; Trace making parts, with modes. **Built.**
+6. **Marquee and lasso**, their modifiers and the mode control. **Built.**
+7. **Frame by frame**: stepping by drawing (`MaskPicture`, which tells
+   drawings apart as `SubjectMaskMaker.Drawings` does), redraw as a hold,
+   Only Here, Blend to Next. **Built**, without the strip.
+8. **Shapes that belong to the footage**: drawn once for a drawing, and
+   there wherever that frame plays, as Subject Mask's fixes are. The shot
+   in [subject-mask.md](subject-mask.md#why), placed seven times, is why.
+   A new kind of part, so nothing before it changes.
+9. **A wand**: a click selects the flat area under it out to its lines
+   (`SubjectFixing.area`), made by frame in the background as mattes are.
+
+Steps 1 to 7 are the request.
+
+## Decisions made here
+
+- **Mask Designer**, not Alpha Designer: the library, the pen and Subject
+  Mask all say mask.
+- **An effect with parts**, not modes on the masks in the stack.
+  Modes there would have to say which effects they span and what happens
+  when another is dragged between them, and wouldn't be one effect to
+  save. The parts are kept [beside it](#the-model), not inside it.
+- **Redrawing holds** rather than blending, as animation does.
+- **A trace becomes a path**, not a matte found again on every frame: it
+  can be adjusted by hand, and what was approved is what exports.
+- **Regions one level deep.**
+- **Spill suppression stays out**: a mask changes alpha only.
+
+## Not in this plan
+
+- Tracking a shape to the footage's motion, and feather by point.
+- Light wrap and edge color correction.
+- Using one clip's Combined Mask on another layer without copying it.

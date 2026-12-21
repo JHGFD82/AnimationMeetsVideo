@@ -67,6 +67,20 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "[ ]", does: "With the viewer active: make the Subject Mask brush smaller or larger"),
             Shortcut(keys: "⌥ drag", does: "Paint the other way: remove from the mask rather than add, or with ⊖ picked, add"),
         ]),
+        Group(title: "Trace", shortcuts: [
+            Shortcut(keys: "⇧P", does: "Pick Trace in the viewer; again for the arrow"),
+            Shortcut(keys: "Return", does: "Mask what the outline shown goes round"),
+            Shortcut(keys: "⇧Return", does: "The same, then look for it on the next drawing"),
+            Shortcut(keys: "Esc", does: "Let the outline go; with none, back to the arrow"),
+            Shortcut(keys: "[ ]", does: "With the viewer active: look for lines nearer the drag, or further from it"),
+        ]),
+        Group(title: "Marquee and Lasso", shortcuts: [
+            Shortcut(keys: "⇧M ⇧O", does: "Pick Marquee or Lasso in the viewer; again for the arrow"),
+            Shortcut(keys: "⇧ drag", does: "Add to the mask picked, with Trace too; ⌥ takes away, both intersect"),
+            Shortcut(keys: "⇧", does: "Pressed after a marquee's drag has begun: keep it square"),
+            Shortcut(keys: "Return", does: "Marquee: add one in the middle of the frame, to move with the arrows"),
+            Shortcut(keys: "Esc", does: "Drop the drag; with none, back to the arrow"),
+        ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),
             Shortcut(keys: "Return", does: "End the path being drawn (a mask is closed)"),

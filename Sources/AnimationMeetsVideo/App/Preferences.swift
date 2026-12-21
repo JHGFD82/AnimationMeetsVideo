@@ -24,6 +24,15 @@ enum Preferences {
     /// The Subject Mask brush's width, in the timeline frame's pixels
     /// (`SubjectBrush`).
     static let subjectBrushSize = "subjectBrushSize"
+    /// How far from a line the Trace tool finds it, in the timeline
+    /// frame's pixels (`TraceTool.reaches`).
+    static let traceReach = "traceReach"
+    /// How tall the Mask Designer's card was last made.
+    static let maskDesignerCardHeight = "maskDesignerCardHeight"
+    /// Which side of the line a trace ends on: an `InkTrace.Edge`.
+    static let traceEdge = "traceEdge"
+    /// The widest line traced, in pixels of a frame 1080 high.
+    static let traceLineWidth = "traceLineWidth"
 
     // MARK: Timeline
 

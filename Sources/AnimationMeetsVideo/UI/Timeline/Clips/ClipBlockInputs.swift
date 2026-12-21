@@ -183,6 +183,7 @@ struct ClipBlockHandlers {
     /// Opens the motion designer on the clip, or on the clips picked with
     /// it; nil for songs and clips that play backwards.
     var onMotionDesign: (() -> Void)?
+    var onMaskDesign: (() -> Void)?
     /// Gives the timeline the clip's frame size, frame rate and colour
     /// space; nil for clips without pictures of their own.
     var onConformTimeline: (() -> Void)?

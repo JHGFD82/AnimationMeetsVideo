@@ -679,6 +679,7 @@ extension TimelineView {
                             let ids = groupSelection.contains(clipID) ? groupSelection : [clipID]
                             motionDesign?.open(clips: ids, in: timelineID, of: project)
                         },
+                        onMaskDesign: { clipID in graphs?.openMaskDesigner?(clipID, nil) },
                         onConformTimeline: { clip in conformTimeline(to: clip) },
                         onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) }
                     )
