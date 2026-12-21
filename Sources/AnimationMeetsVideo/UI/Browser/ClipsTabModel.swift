@@ -35,6 +35,9 @@ enum ClipsTabModel {
         var creditsAfter: [UUID: [CreditsBlock]] = [:]
         /// The sequence each scene listed under one is in.
         var creditsOf: [BrowserItemID: UUID] = [:]
+        /// Sequences of several seasons, listed at their series' level,
+        /// beside its seasons rather than in with their episodes.
+        var seriesCredits: Set<UUID> = []
 
         func scenes(of assetID: UUID) -> [SceneRange] { coverage[assetID]?.scenes ?? [] }
     }
@@ -430,6 +433,22 @@ enum ClipsTabModel {
     /// How far the files under a series heading, and its seasons, sit in
     /// from it, so the series reads as the top of the list's hierarchy.
     static let seriesIndent: CGFloat = 12
+
+    /// Whether `line` is set at its series' level rather than in under
+    /// it: the series' heading, and an opening or ending of several of
+    /// its seasons with its scenes, which belongs to no one season.
+    static func isAtSeriesLevel(_ line: Line, snapshot: Snapshot) -> Bool {
+        func isSeriesWide(_ entry: BrowserEntry) -> Bool {
+            snapshot.creditsOf[entry.id].map(snapshot.seriesCredits.contains) ?? false
+        }
+        return switch line {
+        case .group(let group): group.level == .series
+        case .credits(let block): snapshot.seriesCredits.contains(block.sequence.id)
+        case .title(let entry, _), .strip(let entry, _, _, _): isSeriesWide(entry)
+        case .grid(let cells): cells.first.map { isSeriesWide($0.entry) } ?? false
+        case .heading, .note: false
+        }
+    }
 
     /// `clips`, in the order chosen, with every file of a series brought
     /// together: the series first, by name, each file of one in season,

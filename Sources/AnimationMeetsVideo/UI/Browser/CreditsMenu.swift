@@ -46,14 +46,14 @@ struct CreditsMenu: View {
 
     private func item(_ choice: CreditsChoice, _ kind: CreditsKind) -> some View {
         Button(Self.title(of: choice)) { onMark(kind, choice.id) }
-            .help(choice.effect == .moves ? "This file has \(choice.sequence.title) elsewhere: its mark moves here" : "")
+            .help(choice.effect == .moves ? "This file has \(choice.sequence.label) elsewhere: its mark moves here" : "")
     }
 
     /// What an item for `choice` says.
     static func title(of choice: CreditsChoice) -> String {
         switch choice.effect {
         case .adds: "Add to \(choice.sequence.label)"
-        case .moves: "Move \(choice.sequence.title) Here"
+        case .moves: "Move \(choice.sequence.label) Here"
         case .joins: "Same as \(choice.sequence.label)"
         }
     }
@@ -75,7 +75,7 @@ struct CreditsActions: ViewModifier {
             if isCredits { Button("Not Part of Opening or Ending", action: onExclude) }
             if isVideo {
                 ForEach(adds) { sequence in
-                    Button("Add to \(sequence.title)") { onAdd(sequence) }
+                    Button("Add to \(sequence.label)") { onAdd(sequence) }
                 }
                 ForEach(CreditsKind.allCases, id: \.self) { kind in
                     Button("Mark as \(kind.name)") { onMark(kind) }

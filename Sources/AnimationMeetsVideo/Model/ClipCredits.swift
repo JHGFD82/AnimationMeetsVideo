@@ -84,8 +84,8 @@ extension MediaClip {
 struct CreditsSequence: Equatable, Identifiable {
     var id: UUID
     var kind: CreditsKind
-    /// "OP", or "OP 2" where the series has several: numbered over the
-    /// whole series, so no two are called the same.
+    /// "OP", or "OP 2" where its season has several, or the series
+    /// several that more than one season has.
     var title: String
     /// The episodes that have it: "E01–E12", "E01, E03", "S01–S02", and
     /// in a series of several seasons "S01", "S01, S03 E11".
@@ -264,14 +264,21 @@ extension CreditsSequence {
                 members: having.map(\.id), spansSeasons: Set(having.map(\.info.season)).count > 1
             )
         }
-        // Numbered over the whole series, in the order they first appear,
-        // as a series' openings are: each then has a name of its own,
-        // whichever season it is offered in.
+        // Numbered only where a season has several, or the series several
+        // of its seasons have: the episodes each says it is in tell the
+        // others apart.
         struct Place: Hashable {
             var kind: CreditsKind
             var series: String?
+            var spansSeasons: Bool
+            var season: Int?
         }
-        let places = zip(keys, sequences).map { key, sequence in Place(kind: sequence.kind, series: key.series) }
+        let places = zip(keys, sequences).map { key, sequence in
+            Place(
+                kind: sequence.kind, series: key.series, spansSeasons: sequence.spansSeasons,
+                season: sequence.spansSeasons ? nil : members[key]?.first?.info.season
+            )
+        }
         let totals = Dictionary(places.map { ($0, 1) }, uniquingKeysWith: +)
         var counted: [Place: Int] = [:]
         for (index, place) in places.enumerated() {

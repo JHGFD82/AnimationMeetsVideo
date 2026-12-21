@@ -632,13 +632,14 @@ struct ClipsTab: View {
     }
 
     /// One line of the list, with the room around it: set in under its
-    /// series' heading when the files are grouped by series.
+    /// series' heading when the files are grouped by series, but for
+    /// credits of several of its seasons (`isAtSeriesLevel`).
     private func lineView(
         _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
     ) -> some View {
-        let isSeriesHeading = if case .group(let group) = line { group.level == .series } else { false }
+        let isAtSeriesLevel = ClipsTabModel.isAtSeriesLevel(line, snapshot: snapshot)
         return lineContent(line, rule: rule, picked: picked, snapshot: snapshot)
-            .padding(.leading, snapshot.groupsBySeries && !isSeriesHeading ? ClipsTabModel.seriesIndent : 0)
+            .padding(.leading, snapshot.groupsBySeries && !isAtSeriesLevel ? ClipsTabModel.seriesIndent : 0)
     }
 
     @ViewBuilder

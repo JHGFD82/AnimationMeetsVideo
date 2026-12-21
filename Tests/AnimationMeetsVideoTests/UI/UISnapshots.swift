@@ -738,6 +738,60 @@ struct UISnapshots {
         )
     }
 
+    /// Two seasons of two, as an anime has them: an opening both seasons
+    /// have, at the series' level beside the seasons; the first season's
+    /// own opening; and each season's own ending, unnumbered.
+    @Test func clipsTabSeriesCredits() async throws {
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-series-credits-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await writeMovie(to: movie, segments: [(60, 24), (200, 24), (120, 24), (230, 24), (90, 24)])
+        var scores = [UInt8](repeating: 2, count: 120)
+        scores[0] = 0
+        for frame in [24, 48, 72, 96] { scores[frame] = 200 }
+        let track = ChangeScoreTrack(timescale: 24, times: (0..<120).map(Int64.init), scores: scores)
+        let stamp = try #require(FileStamp(url: movie))
+        var project = EditingProject.empty
+        let seriesOpening = UUID(), firstOpening = UUID(), endings = [UUID(), UUID()]
+        func seconds(_ from: Int64, _ to: Int64) -> CMTimeRange {
+            CMTimeRange(start: CMTime(value: from, timescale: 1), end: CMTime(value: to, timescale: 1))
+        }
+        for season in 1...2 {
+            for episode in 1...2 {
+                var clip = MediaClip(
+                    name: "", kind: .video, url: movie, duration: CMTime(value: 5, timescale: 1),
+                    frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                )
+                clip.info = MediaInfo(series: "Night Shift", season: season, episode: episode)
+                clip.markCredits(.opening, sequence: seriesOpening, range: seconds(0, 1))
+                if season == 1 { clip.markCredits(.opening, sequence: firstOpening, range: seconds(1, 2)) }
+                clip.markCredits(.ending, sequence: endings[season - 1], range: seconds(4, 5))
+                project.addMedia(clip)
+            }
+        }
+        let access = ProjectAccess()
+        access.value = project
+        let analysis = AssetAnalysis()
+        analysis.reset(
+            tracks: Dictionary(uniqueKeysWithValues: project.clips.map { ($0.id, track) }),
+            sources: AnalysisSources(scores: Dictionary(uniqueKeysWithValues: project.clips.map { ($0.id, stamp) }))
+        )
+        let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-series-credits"))
+        defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
+        defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
+        let size = CGSize(width: 340, height: 1100)
+        try await SnapshotSupport.render(
+            ClipsTab(
+                access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: analysis,
+                replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
+            )
+            .defaultAppStorage(defaults)
+            .frame(width: size.width, height: size.height)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "clips-tab-series-credits", size: size, settle: .seconds(2)
+        )
+    }
+
     /// Where an opening marked in E01 was found: E02 the same, E03 in part,
     /// E04 its song over other pictures, and the many files without it,
     /// listed, over those marked as another, only counted.
