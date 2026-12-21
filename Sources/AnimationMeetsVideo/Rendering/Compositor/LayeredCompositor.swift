@@ -606,6 +606,8 @@ struct Drawing {
             case .subjectMask:
                 // Its matte may be made while the clip is kept.
                 return nil
+            case .combinedMask(let mask) where mask.readsOtherPictures:
+                return nil
             case .look(let look):
                 if let package = look.kind.definition.package,
                    package.pictures.contains(where: { $0.source != .against }) { return nil }
@@ -1232,7 +1234,50 @@ struct Drawing {
                 case .result:
                     picture = cut(picture, by: matte, mode: mask.keepsOutside ? .invertedLuma : .luma, amount: mask.amount, frame: frameSize)
                 case .matte, .overlay:
-                    picture = showing(matte, of: mask, over: picture, frame: frameSize)
+                    picture = showing(matte, keepsOutside: mask.keepsOutside, view: mask.view, over: picture, frame: frameSize)
+                }
+            case .combinedMask(let mask):
+                settleOpacity()
+                drawShapes()
+                edges = []
+                let canvas = canvasRect(of: frameSize)
+                // Keys see the picture whole: what another part would cut
+                // of it is no matter to them.
+                let opaque = picture.composited(over: CIImage(color: .clear).cropped(to: canvas)).cropped(to: canvas)
+                    .applyingFilter("CIColorMatrix", parameters: [
+                        "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                    ]).cropped(to: canvas)
+                func coverage(of step: ResolvedStep) -> CIImage? {
+                    switch step {
+                    case .subjectMask(let subject):
+                        guard let matte = subjectMatte(
+                            subject, of: clip, at: time, frame: frameSize, frameToOutput: frameToOutput, moved: moved, inOutput: inOutput, placed: placed
+                        ) else { return nil }
+                        let cut = cut(opaque, by: matte, mode: subject.keepsOutside ? .invertedLuma : .luma, amount: 1, frame: frameSize)
+                        return MaskCoverage.alpha(of: cut, over: canvas)
+                    case .matte(let effectID, _, _):
+                        guard let input = clip.inputs[effectID], matteImage(input, frame: frameSize, start: start, space: clip.stack.colorSpace) != nil
+                        else { return nil }
+                    case .look(let look) where look.kind.definition.package?.pictures.contains(where: { $0.source == .input }) == true:
+                        guard let input = clip.inputs[look.effectID],
+                              matteImage(input, frame: frameSize, start: start, space: clip.stack.colorSpace) != nil
+                        else { return nil }
+                    default:
+                        break
+                    }
+                    var whole = 1.0
+                    let cut = runStack(
+                        [step], on: opaque, at: time, opacity: &whole, backdrop: .empty(), clip: clip, frame: frameSize, start: start,
+                        inOutput: inOutput, placed: placed
+                    )
+                    return MaskCoverage.alpha(of: cut, over: canvas)
+                }
+                guard var matte = MaskCoverage.combined(mask.parts, over: canvas, of: coverage) else { continue }
+                matte = grown(matte, by: mask.expand, feathered: mask.feather, over: canvas)
+                if mask.view == .result {
+                    picture = cut(picture, by: matte, mode: mask.keepsOutside ? .invertedLuma : .luma, amount: mask.amount, frame: frameSize)
+                } else {
+                    picture = showing(matte, keepsOutside: mask.keepsOutside, view: mask.view, over: picture, frame: frameSize)
                 }
             case .blend(let mode, let amount, let against):
                 settleOpacity()
@@ -1337,28 +1382,34 @@ struct Drawing {
                     .applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: matte.composited(over: black)])
             }
         }
-        let canvas = canvasRect(of: frameSize).union(matte.extent)
-        let grow = mask.expand * Double(scale.width)
+        return grown(matte, by: mask.expand, feathered: mask.feather, over: canvasRect(of: frameSize).union(matte.extent))
+    }
+
+    /// `matte`, white on black, grown by `expand` of the frame's pixels
+    /// (shrunk when negative) and softened across `feather`.
+    private func grown(_ matte: CIImage, by expand: Double, feathered feather: Double, over canvas: CGRect) -> CIImage {
+        var matte = matte
+        let grow = expand * Double(scale.width)
         if abs(grow) >= 0.5 {
             matte = matte.composited(over: CIImage(color: .black).cropped(to: canvas.insetBy(dx: -abs(grow) - 2, dy: -abs(grow) - 2)))
                 .applyingFilter(grow > 0 ? "CIMorphologyMaximum" : "CIMorphologyMinimum", parameters: [kCIInputRadiusKey: abs(grow)])
                 .cropped(to: matte.extent.insetBy(dx: -max(grow, 0), dy: -max(grow, 0)))
         }
-        if mask.feather > 0 {
+        if feather > 0 {
             // As Path Mask's: half covered at the edge.
-            matte = matte.clampedToExtent().applyingGaussianBlur(sigma: mask.feather * Double(scale.width) / 4).cropped(to: matte.extent)
+            matte = matte.clampedToExtent().applyingGaussianBlur(sigma: feather * Double(scale.width) / 4).cropped(to: matte.extent)
         }
         return matte
     }
 
-    /// A Subject Mask's matte to judge it by: white where it keeps, black
+    /// A Subject or Combined Mask's matte to judge it by: white where it keeps, black
     /// where it cuts, over the whole frame; or `picture` uncut, tinted
     /// red where it would be cut.
-    private func showing(_ matte: CIImage, of mask: SubjectMaskStep, over picture: CIImage, frame frameSize: CGSize) -> CIImage {
+    private func showing(_ matte: CIImage, keepsOutside: Bool, view: SubjectMaskView, over picture: CIImage, frame frameSize: CGSize) -> CIImage {
         let canvas = canvasRect(of: frameSize)
         var kept = matte.composited(over: CIImage(color: .black).cropped(to: canvas)).cropped(to: canvas)
-        if mask.keepsOutside { kept = kept.applyingFilter("CIColorInvert") }
-        guard mask.view == .overlay else { return kept }
+        if keepsOutside { kept = kept.applyingFilter("CIColorInvert") }
+        guard view == .overlay else { return kept }
         let tint = CIImage(color: CIColor(red: 1, green: 0.15, blue: 0.1, alpha: 0.55)).cropped(to: canvas)
         let where_ = kept.applyingFilter("CIColorInvert")
         let tinted = tint.applyingFilter("CIBlendWithMask", parameters: [

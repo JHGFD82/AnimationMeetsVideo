@@ -22,9 +22,10 @@ extension TimelineClip {
     /// Keyframing effects: its stack, as the effects panel lists it. A
     /// Keyframing effect shows instead as a badge on the control it drives,
     /// and is made and changed in the Keyframe Designer
-    /// (docs/keyframing-effects.md).
+    /// (docs/keyframing-effects.md). A Combined Mask's parts are listed
+    /// under it.
     var stackEffects: [Effect] {
         let drawing = Set(drawingEffects.map(\.id))
-        return effects.filter { !drawing.contains($0.id) && !$0.kind.isKeyframing }
+        return effects.filter { !drawing.contains($0.id) && !$0.kind.isKeyframing && $0.part == nil }
     }
 }

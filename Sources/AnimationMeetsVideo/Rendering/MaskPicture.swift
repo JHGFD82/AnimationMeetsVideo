@@ -27,11 +27,14 @@ actor MaskPicture {
     }
 
     /// `project` with nothing in the timeline but the clip, what is above
-    /// the effect in its stack and, for an adjustment, what it reaches.
+    /// the effect in its stack (above its Combined Mask, for a part) and, for an adjustment, what it reaches.
     static func cut(_ project: EditingProject, before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID) -> EditingProject? {
-        guard let found = project.clipAndLayer(clipID, in: timelineID), let at = found.clip.effects.index(of: effectID) else { return nil }
+        guard let found = project.clipAndLayer(clipID, in: timelineID), let effect = found.clip.effect(id: effectID),
+              let at = found.clip.effects.index(of: effect.part?.mask ?? effectID)
+        else { return nil }
         var clip = found.clip
-        clip.effects = Array(clip.effects[..<at])
+        // A part of a Combined Mask sees what reaches the whole.
+        clip.effects = clip.effects[..<at].filter { effect.part == nil || $0.part?.mask != effect.part?.mask }
         clip.audioEffects = []
         // They take the next clip's picture, or bring this one in.
         clip.transitionIn = nil

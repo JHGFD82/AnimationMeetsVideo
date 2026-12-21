@@ -151,6 +151,7 @@ extension EffectsPanel {
                     waveformGraphRow(effect, c, effectDimmed: dimmed)
                 }
                 controlSections(effect, c, effectDimmed: dimmed)
+                if effect.kind == .combinedMask { maskPartRows(effect, c, effectDimmed: dimmed) }
                 if effect.kind == .subjectMask {
                     PlayheadReader(playhead: playhead) { _ in besideLane(subjectMaskSection(effect, c)) }
                 }
@@ -177,7 +178,7 @@ extension EffectsPanel {
     /// section under its header, a Text effect's font axes after its
     /// Character controls. A section with nothing to show has no header.
     @ViewBuilder
-    private func controlSections(_ effect: Effect, _ c: RowContext, effectDimmed: Bool) -> some View {
+    func controlSections(_ effect: Effect, _ c: RowContext, effectDimmed: Bool) -> some View {
         let axes = effect.kind == .text ? effect.text.map { FontCatalog.axes(of: $0.fontName) } ?? [] : []
         let groups = effect.panelSections()
         // Controls move only where the order is theirs alone: a sectioned
@@ -261,6 +262,7 @@ extension EffectsPanel {
             Button("Rename") { renamingEffectID = effect.id }
         }
         convertToPathItem(effect, in: clip)
+        maskItems(effect, actedOn: actedOn, in: clip)
         if effect.kind.cutsPicture, effect.missing == nil {
             Button("Restore Lines") { restoreLines(cutBy: effect, in: clip) }
                 .disabled(clip.lineRestorer(of: effect.id) != nil)
@@ -386,7 +388,7 @@ extension EffectsPanel {
     }
 
     /// A Subject Mask's mattes at the playhead, and its fixes.
-    private func subjectMaskSection(_ effect: Effect, _ c: RowContext) -> SubjectMaskSection {
+    func subjectMaskSection(_ effect: Effect, _ c: RowContext) -> SubjectMaskSection {
         let time = c.now.frameTime
         let maker = renderer?.subjectMasks
         // Read so the section follows the mattes as they are made.

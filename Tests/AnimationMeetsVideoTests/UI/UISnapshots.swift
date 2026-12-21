@@ -2046,6 +2046,37 @@ struct UISnapshots {
         )
     }
 
+    /// A Combined Mask with a region, a part taken away and one switched
+    /// off, the picked part's settings showing.
+    @Test func combinedMaskEffectsPanel() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let added = project.importClip(media, intoTimeline: id)
+        let placed = try #require(added)
+        let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
+        let mask = try #require(made)
+        let box = try #require(EffectKind(rawValue: "rectangleMask")), key = try #require(EffectKind(rawValue: "chromaKey"))
+        project.addMaskPart(.subjectMask, to: mask, ofClip: placed.clipID, in: id)
+        let region = project.addMaskPart(box, to: mask, ofClip: placed.clipID, in: id)
+        project.addMaskPart(key, to: mask, within: region, ofClip: placed.clipID, in: id)
+        let path = project.addMaskPart(.pathMask, .subtract, to: mask, ofClip: placed.clipID, in: id)
+        project.editEffect(try #require(region), ofClip: placed.clipID, in: id) { $0.name = "Hand" }
+        let off = project.addMaskPart(.pathMask, .difference, to: mask, ofClip: placed.clipID, in: id)
+        project.editEffect(try #require(off), ofClip: placed.clipID, in: id) { $0.enabled = false }
+        let state = EffectsPanelState()
+        state.select(effect: path)
+        state.expandedParts = [try #require(path)]
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: id,
+                selection: TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: state, onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "combined-mask-effects-panel", size: CGSize(width: 520, height: 700)
+        )
+    }
+
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a
     /// compressor, then volume and pan.
     @Test func soundEffectsPanel() throws {

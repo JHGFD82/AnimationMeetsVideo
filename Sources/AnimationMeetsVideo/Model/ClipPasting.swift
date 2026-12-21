@@ -42,6 +42,9 @@ extension TimelineClip {
         func remap(_ stack: inout [Effect]) {
             for e in stack.indices {
                 if let against = stack[e].against { stack[e].against = effectIDs[against] }
+                if let part = stack[e].part {
+                    stack[e].part = effectIDs[part.mask].map { MaskPart(mask: $0, mode: part.mode, within: part.within.flatMap { effectIDs[$0] }) }
+                }
                 if var setup = stack[e].keyframing, case .control(let effectID, let controlID)? = setup.target,
                    let newEffect = effectIDs[effectID], let newControl = controlIDs[controlID] {
                     // A new target lets go of the base; this is the same one.

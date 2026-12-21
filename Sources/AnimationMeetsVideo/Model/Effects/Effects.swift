@@ -571,6 +571,13 @@ struct Effect: Identifiable, Equatable, Sendable {
     /// For a Subject Mask: the person's clicks on its footage (empty for
     /// every other kind).
     var subjectFixes: [SubjectFix] = []
+    /// For a mask, key or matte that is part of a Combined Mask: which, and
+    /// how it joins the rest. The stack skips it.
+    var part: MaskPart?
+    /// For a Combined Mask in a project made for the viewer alone
+    /// (`EditingProject.viewingMask`): its cut, or the matte to judge it
+    /// by. Never saved.
+    var maskView = SubjectMaskView.result
     /// For an effect whose package isn't installed, of kind `.missing`:
     /// what it was saved as, kept to be written back.
     var missing: MissingEffect?
@@ -646,7 +653,7 @@ struct Effect: Identifiable, Equatable, Sendable {
             guard let amount = control(.amount) else { return false }
             return amount.enabled && !amount.number.isAnimated && amount.number.value.values.first == 0
         }
-        if kind == .subjectMask {
+        if kind == .subjectMask || kind == .combinedMask {
             // At 0% nothing is cut. Without a matte made yet, nothing is
             // either, but that is a moment's state, not the effect's.
             guard let amount = control(.amount) else { return false }
@@ -798,9 +805,9 @@ extension Array where Element == Effect {
     }
 
     /// The effects above `index`, which a Blending step there may blend
-    /// against.
+    /// against. Not a Combined Mask's parts, which aren't steps of it.
     func effectsAbove(_ index: Int) -> [Effect] {
-        Array(prefix(index))
+        prefix(index).filter { $0.part == nil }
     }
 
     /// Whether the Blending effect at `index` can read the picture it is
@@ -995,7 +1002,8 @@ extension EditingProject {
         restoreKeyframingBase(ofEffect: effectID, onClip: clipID, in: timelineID)
         editClip(clipID, in: timelineID) { clip in
             guard let stack = clip.stack(holding: effectID) else { return }
-            clip[keyPath: stack].removeAll { $0.id == effectID }
+            // A Combined Mask goes with its parts, a region with those in it.
+            clip[keyPath: stack].removeAll { $0.id == effectID || $0.part?.mask == effectID || $0.part?.within == effectID }
         }
         removeOrphanedKeyframing(onClip: clipID, in: timelineID)
     }
@@ -1022,6 +1030,7 @@ extension EditingProject {
             guard let (stack, from) = clip.location(ofEffect: effectID) else { return }
             let effect = clip[keyPath: stack].remove(at: from)
             clip[keyPath: stack].insert(effect, clampedAt: index)
+            clip[keyPath: stack].settleMaskParts()
         }
     }
 
@@ -1061,6 +1070,27 @@ extension EditingProject {
             }
             copyID = copy.id
         }
+        // A Combined Mask's copy has copies of its parts, and a region's of
+        // those in it.
+        guard let copyID, let clip = clipAndLayer(clipID, in: timelineID)?.clip, let original = clip.effect(id: effectID) else { return copyID }
+        let parts: [Effect] = original.kind == .combinedMask ? clip.effects.maskParts(of: effectID)
+            : original.part.map { clip.effects.maskParts(of: $0.mask, within: effectID) } ?? []
+        // Last first: each copy goes above those made before it.
+        for part in parts.reversed() {
+            let inside = clip.effects.maskParts(of: part.part?.mask ?? effectID, within: part.id).map(\.id)
+            guard let made = duplicateEffect(part.id, ofClip: clipID, in: timelineID) else { continue }
+            editClip(clipID, in: timelineID) { clip in
+                for index in clip.effects.indices {
+                    let within = clip.effects[index].part?.within
+                    if clip.effects[index].id == made {
+                        if original.kind == .combinedMask { clip.effects[index].part?.mask = copyID } else { clip.effects[index].part?.within = copyID }
+                    } else if original.kind == .combinedMask, within == made, !inside.contains(clip.effects[index].id) {
+                        clip.effects[index].part?.mask = copyID
+                    }
+                }
+            }
+        }
+        editClip(clipID, in: timelineID) { $0.effects.settleMaskParts() }
         return copyID
     }
 }

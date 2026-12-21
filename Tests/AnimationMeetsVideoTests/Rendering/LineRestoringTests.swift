@@ -201,7 +201,7 @@ import Testing
         let cuts = EffectKind.all.filter(\.cutsPicture).map(\.rawValue)
         #expect(cuts == [
             "matte", "chromaKey", "lumaKey", "differenceKey", "rectangleMask", "ellipseMask", "fourPointMask", "pathMask",
-            "subjectMask", "gradientMask",
+            "subjectMask", "combinedMask", "gradientMask",
         ])
     }
 }

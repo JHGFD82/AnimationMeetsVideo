@@ -598,10 +598,11 @@ settled while building:
 
 ## Not in this plan
 
-- **Several outlines in one path** (compound paths, holes), and **mask
-  modes**. Two Path Masks on a clip each cut what the one above left,
-  so two set to Keep Inside leave only where they overlap. Add,
-  Subtract and Intersect belong with path operations
+- **Several outlines in one path** (compound paths, holes). Two Path
+  Masks on a clip each cut what the one above left, so two set to Keep
+  Inside leave only where they overlap; to add or subtract them, make
+  them parts of a Combined Mask ([mask-designer.md](mask-designer.md)).
+  Path operations are another matter
   ([graphic-layers.md](graphic-layers.md#strokes)).
 - **A `path` control in effect packages**, handed to a kernel as a
   drawn picture.

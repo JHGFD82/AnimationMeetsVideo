@@ -479,7 +479,7 @@ struct LayerClipRow: View {
             tool: tool,
             acceptsEffects: project.hasEffectStack(clip),
             acceptsSoundEffects: project.playsAudio(clip),
-            effectCount: clip.effects.count + clip.audioEffects.count,
+            effectCount: clip.effects.count { $0.part == nil } + clip.audioEffects.count,
             showsVolumeLine: showsVolumeLines && project.playsAudio(clip),
             passesThrough: clip.passThrough,
             hasPasteChanges: project.hasUnresolvedPasteChanges(clip),

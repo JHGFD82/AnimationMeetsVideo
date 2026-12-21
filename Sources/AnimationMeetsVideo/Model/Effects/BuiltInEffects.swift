@@ -25,6 +25,9 @@ extension EffectKind {
     /// Cuts the picture to the drawn character in its footage, found and
     /// kept frame by frame in the background (docs/subject-mask.md).
     static let subjectMask = EffectKind(builtIn: "subjectMask")
+    /// Cuts the picture to what its parts, other masks and keys, make
+    /// together (`CombinedMask.swift`).
+    static let combinedMask = EffectKind(builtIn: "combinedMask")
     /// A block of text whose outline is its glyphs, set with Core Text.
     static let text = EffectKind(builtIn: "text")
     /// Moves, scales, turns, fades and recolors a range of the letters of
@@ -379,7 +382,7 @@ enum BuiltInEffects {
         "gaussianBlur", "directionalBlur", "zoomBlur", "spinBlur", "lensBlur", "tiltShift", "surfaceBlur", "sharpen", "unsharpMask",
         // Keying & Masks
         "chromaKey", "lumaKey", "differenceKey", "spillSuppressor", "matteChoker",
-        "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "gradientMask", "alphaTools", "restoreLines",
+        "rectangleMask", "ellipseMask", "fourPointMask", "pathMask", "subjectMask", "combinedMask", "gradientMask", "alphaTools", "restoreLines",
         // Light
         "glow", "bloom", "halation", "lightRays", "lensFlare", "lightLeak", "spotlight", "vignette",
         // Shadows
@@ -449,6 +452,11 @@ enum BuiltInEffects {
         EffectDefinition(
             .subjectMask, "Subject Mask", .keying, "person.crop.rectangle",
             controls: [.subjectView, .subjectFollows, .subjectFixPoint, .path, .subjectSnap, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
+        ),
+        // Cuts the picture once, to what its parts make together.
+        EffectDefinition(
+            .combinedMask, "Combined Mask", .keying, "square.on.square.intersection.dashed",
+            controls: [.maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
         ),
         // Its outline is its glyphs, so it fills, strokes and stays sharp
         // as the other shapes do.

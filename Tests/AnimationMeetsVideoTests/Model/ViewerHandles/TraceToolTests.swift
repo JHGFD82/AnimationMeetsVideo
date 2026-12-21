@@ -52,6 +52,26 @@ import Testing
         #expect(path(second, clipID)?.vertices[0].point.x == 105 - aim.center.x)
     }
 
+    /// With a Combined Mask picked a trace is a new part of it, and with a
+    /// part picked, one beside it when another is asked for.
+    @Test func aTraceIsAPartOfTheCombinedMaskPicked() throws {
+        var (project, setting, clipID) = try timeline()
+        let id = setting.timelineID
+        let made = project.addEffect(.combinedMask, toClip: clipID, in: id)
+        let mask = try #require(made)
+        project.addEffect(.transform, toClip: clipID, in: id)
+        setting.selectedEffectID = mask
+        let first = try TraceTool.aim(in: project, setting, adding: .subtract).get()
+        let traced = TraceTool.project(of: first, tracing: square, timelineID: id)
+        #expect(traced.clipAndLayer(clipID, in: id)?.clip.effect(id: first.target.effectID)?.part == MaskPart(mask: mask, mode: .subtract))
+        #expect(traced.clipAndLayer(clipID, in: id)?.clip.stackEffects.last?.kind == .transform)
+        setting.selectedEffectID = first.target.effectID
+        #expect(try TraceTool.aim(in: traced, setting).get().target == first.target)
+        let second = try TraceTool.aim(in: traced, setting, adding: .intersect, adds: true).get()
+        let parts = second.project.clipAndLayer(clipID, in: id)?.clip.effects.maskParts(of: mask).map(\.id)
+        #expect(parts == [first.target.effectID, second.target.effectID])
+    }
+
     @Test func nothingSelectedOrLockedIsRefused() throws {
         let (project, start, clipID) = try timeline()
         var setting = start

@@ -23,6 +23,8 @@ final class EffectsPanelState {
     @ObservationIgnored var paintWithBrush: ((_ clipID: UUID, _ effectID: UUID) -> Void)?
     /// Effects folded up in the stack; the rest show their controls.
     var collapsed: Set<UUID> = []
+    /// Parts of Combined Masks showing their settings; the rest are folded.
+    var expandedParts: Set<UUID> = []
     /// The clip's own sections folded up, the same for every clip.
     var collapsedSections: Set<ClipSection> = []
 

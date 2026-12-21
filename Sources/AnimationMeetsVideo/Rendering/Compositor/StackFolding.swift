@@ -72,6 +72,9 @@ enum ResolvedStep: Equatable, Sendable {
     case pathMask(PathMaskStep)
     /// Cuts the picture to the subject of its footage (`SubjectMaskStep`).
     case subjectMask(SubjectMaskStep)
+    /// Cuts the picture to what several masks and keys make together
+    /// (`CombinedMaskStep`).
+    case combinedMask(CombinedMaskStep)
     /// Strokes the outline of the shapes above, their strokes included.
     case outlineStroke(ShapeStroke)
     /// One of the looks of docs/psychedelic-effects.md (`LookRenderer`).
@@ -226,6 +229,8 @@ enum StackFolding {
         let targets = Set(effects.compactMap { $0.kind.readsAgainst && $0.enabled ? $0.against : nil })
 
         for (position, effect) in effects.enumerated() {
+            // Its Combined Mask draws it.
+            guard effect.part == nil else { continue }
             if targets.contains(effect.id) {
                 flush()
                 steps.append(.mark(effect.id))
@@ -276,6 +281,10 @@ enum StackFolding {
                 guard let mask = SubjectMaskStep(effect, at: time, center: center) else { continue }
                 flush()
                 steps.append(.subjectMask(mask))
+            case .combinedMask:
+                guard let mask = CombinedMaskStep(effect, among: effects, at: time, center: center) else { continue }
+                flush()
+                steps.append(.combinedMask(mask))
             case .stroke:
                 guard let style = ShapeStroke(effect, at: time) else { continue }
                 flush()

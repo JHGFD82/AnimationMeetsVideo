@@ -296,32 +296,34 @@ extension CompositionExporter {
         /// One frame's resolved stack and transition, as the key reads them.
         func frameText(_ resolved: ResolvedClip, of clip: DrawClip) -> String {
             var text = ""
-            for step in resolved.steps {
+            func stepText(_ step: ResolvedStep) -> String {
                 switch step {
-                case .place(let m, let opacity): text += "p \(matrix(m)) \(number(opacity))"
-                case .mark(let id): text += "m \(id.uuidString)"
-                case .matte(let effect, let mode, let amount): text += "k \(effect.uuidString) \(mode.rawValue) \(number(amount))"
-                case .blend(let mode, let amount, let against): text += "b \(mode.rawValue) \(number(amount)) \(against?.uuidString ?? "-")"
+                case .place(let m, let opacity): return "p \(matrix(m)) \(number(opacity))"
+                case .mark(let id): return "m \(id.uuidString)"
+                case .matte(let effect, let mode, let amount): return "k \(effect.uuidString) \(mode.rawValue) \(number(amount))"
+                case .blend(let mode, let amount, let against): return "b \(mode.rawValue) \(number(amount)) \(against?.uuidString ?? "-")"
                 case .color(let ops):
-                    text += "g \(clip.stack.colorSpace.rawValue) " + ops.map { op in
+                    return "g \(clip.stack.colorSpace.rawValue) " + ops.map { op in
                         "\(op.kind.rawValue):" + (0..<4).map { number(Double(op.value[$0])) }.joined(separator: ",")
                     }.joined(separator: " ")
                 case .shape(let shape):
-                    text += shape.keyText
+                    return shape.keyText
                 case .outlineStroke(let style):
-                    text += "o " + style.keyText
+                    return "o " + style.keyText
                 case .pathMask(let mask):
-                    text += mask.keyText
+                    return mask.keyText
                 case .subjectMask(let mask):
-                    text += mask.keyText
+                    return mask.keyText
+                case .combinedMask(let mask):
+                    return mask.keyText(stepText)
                 case .look(let look):
-                    text += "l \(clip.stack.colorSpace.rawValue) " + look.keyText
+                    return "l \(clip.stack.colorSpace.rawValue) " + look.keyText
                 case .waveform(let wave):
                     // What it hears is part of what it draws.
-                    text += wave.keyText + " " + String(clip.stack.sounds[wave.effectID]?.fingerprint ?? 0, radix: 16)
+                    return wave.keyText + " " + String(clip.stack.sounds[wave.effectID]?.fingerprint ?? 0, radix: 16)
                 }
-                text += " "
             }
+            for step in resolved.steps { text += stepText(step) + " " }
             if let transition = resolved.transition {
                 text += "t \(number(transition.opacity)) \(matrix(transition.transform))"
                 if let visible = transition.visibleRect {

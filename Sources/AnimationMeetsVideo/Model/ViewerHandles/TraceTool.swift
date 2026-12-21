@@ -48,13 +48,15 @@ enum TraceTool {
 
     /// The mask a trace goes to: the Path Mask picked in the effects
     /// panel, whose shape it replaces, or a new one at the end of the
-    /// selected clip's stack, as the pen makes it.
-    static func aim(in project: EditingProject, _ setting: PenTool.Setting) -> Result<Aim, PenTool.Refusal> {
+    /// selected clip's stack, as the pen makes it. With a Combined Mask
+    /// picked, or another of its parts, the new one is a part of it, joined
+    /// by `mode`; `adds` makes one even with a Path Mask of it picked.
+    static func aim(in project: EditingProject, _ setting: PenTool.Setting, adding mode: MaskCombining = .add, adds: Bool = false) -> Result<Aim, PenTool.Refusal> {
         guard let timeline = project.timeline(id: setting.timelineID) else { return .failure(.nothingToMask) }
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
         if let selection = setting.selection, selection.timelineID == setting.timelineID, let effectID = setting.selectedEffectID,
            let clip = project.clipAndLayer(selection.timelineClipID, in: setting.timelineID)?.clip,
-           clip.effect(id: effectID)?.kind == .pathMask {
+           let picked = clip.effect(id: effectID), picked.kind == .pathMask, !(adds && picked.part != nil) {
             let target = PenTarget(clipID: clip.id, effectID: effectID)
             guard !setting.locked.contains(clip.id) else { return .failure(.locked) }
             guard let located = PenTool.locate(target, in: project, setting) else { return .failure(.nothingToMask) }
@@ -62,11 +64,33 @@ enum TraceTool {
             return .success(Aim(project: project, target: target, located: located, center: center))
         }
         if let selection = setting.selection, setting.locked.contains(selection.timelineClipID) { return .failure(.locked) }
+        let mask = Self.mask(picked: setting, in: project)
         var fresh = setting
         fresh.selectedEffectID = nil
-        return PenTool.begin(.place, on: nil, state: PenState(mode: .mask), in: project, fresh).map {
-            Aim(project: $0.project, target: $0.target, located: $0.located, center: center, made: $0.made)
+        return PenTool.begin(.place, on: nil, state: PenState(mode: .mask), in: project, fresh).flatMap { begun in
+            var aim = Aim(project: begun.project, target: begun.target, located: begun.located, center: center, made: begun.made)
+            guard let mask else { return .success(aim) }
+            aim.project.editClip(begun.target.clipID, in: setting.timelineID) { clip in
+                guard let index = clip.effects.index(of: begun.target.effectID) else { return }
+                clip.effects[index].part = MaskPart(mask: mask.id, mode: mode, within: mask.region)
+                clip.effects.settleMaskParts()
+            }
+            // What is above it in the stack may not be what was above it at
+            // the end.
+            guard let located = PenTool.locate(aim.target, in: aim.project, setting) else { return .failure(.nothingToMask) }
+            aim.located = located
+            return .success(aim)
         }
+    }
+
+    /// The Combined Mask picked in the effects panel, or the one a picked
+    /// part belongs to, and the region that part is in.
+    private static func mask(picked setting: PenTool.Setting, in project: EditingProject) -> (id: UUID, region: UUID?)? {
+        guard let selection = setting.selection, selection.timelineID == setting.timelineID, let effectID = setting.selectedEffectID,
+              let effect = project.clipAndLayer(selection.timelineClipID, in: setting.timelineID)?.clip.effect(id: effectID)
+        else { return nil }
+        if effect.kind == .combinedMask { return (effect.id, nil) }
+        return effect.part.map { ($0.mask, $0.within) }
     }
 
     /// `aim`'s project with `outline`, in the picture's pixels, as the

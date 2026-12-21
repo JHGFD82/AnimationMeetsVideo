@@ -1,7 +1,8 @@
 # Mask Designer
 
 Status: **partly built**: [tracing an outline](#tracing-an-outline), its
-Next Drawing included, works on a Path Mask today; the rest is planned
+Next Drawing included, and the **Combined Mask** effect with its parts
+listed in the effects panel work today; the designer itself is planned
 ([Building it](#building-it)). A designer for alpha, beside the
 Motion and Keyframe Designers: it brings the keys, mattes and masks into
 one place, draws selections on the picture (tracing an ink outline,
@@ -33,6 +34,10 @@ Designer**. It moves, turns off, copies, pastes and saves as a preset as
 one effect, on a clip or an adjustment clip, anywhere in a stack: its
 parts look at the picture that reaches it there.
 
+Until the designer is built its parts are listed under it in the effects
+panel, each with a switch, its mode, its settings behind an arrow, and a
+menu to move it, put it in a region or add to it; **Add Part** adds one.
+
 **Mask Designer…** in a clip's menu opens the clip's Combined Mask, or
 adds one at the end of its stack and opens that.
 
@@ -59,8 +64,8 @@ later as well as at once.
 Each part has a **mode**: **Add**, **Subtract**, **Intersect** or
 **Difference** (kept where one of the two is, not both). They combine
 from the top of the list down, in the order listed, as a stack is drawn.
-Each also has Invert, Expand, Feather and Amount, a switch, and a name;
-those its effect already has are the effect's own, not shown twice.
+Each also has its effect's own settings (Keep or Invert, Expand, Feather,
+Amount), a switch, and a name.
 
 ### Regions
 
@@ -178,7 +183,8 @@ effect is copied. [Step 8](#building-it) is about that.
 
 **Combine into Mask** in the effects panel gathers picked keys and masks
 that are next to each other into one Combined Mask, each set to
-Intersect, which is what a stack does. **Separate** turns it back, and
+Intersect, which is what a stack does; with one picked, it is the first
+part of a new one. **Separate** turns it back, and
 is offered only while every part is a plain Intersect, as nothing else
 can be said by a stack. A feathered edge crossing another can come out
 slightly different ([below](#combining)). Chroma Key's Spill Suppression
@@ -188,40 +194,40 @@ becomes a Despill after the mask.
 
 ### The model
 
-A part holds an ordinary `Effect`:
+A part is an ordinary `Effect` in the clip's own list, which says whose
+part it is (`CombinedMask.swift`):
 
 ```swift
-struct MaskPart: Identifiable, Equatable, Sendable {
-    var id = UUID()
-    var mode: MaskCombining         // add, subtract, intersect, difference
-    var inverted = false
-    var effect: Effect              // .pathMask, .subjectMask, a key, …
-    var inside: [MaskPart]? = nil   // a region's parts; nil for the rest
+struct MaskPart: Equatable, Sendable {
+    var mask: UUID                  // the Combined Mask's effect
+    var mode = MaskCombining.add    // add, subtract, intersect, difference
+    var within: UUID?               // the region, another part, it is in
 }
 
-extension Effect { var maskParts: [MaskPart] }   // Combined Mask only
+extension Effect { var part: MaskPart? }
 ```
 
-That is what lets the rest be reused: a part's controls, keyframes,
-handles, input, Subject Mask fixes and saving are its effect's. The cost
-is that a clip's effects are no longer all in `clip.effects`, which much
-of the code walks or looks an ID up in. Two things settle it, before
-anything else is built:
+The first plan nested the parts inside the Combined Mask's effect. Much
+of the code walks `clip.effects` or looks an ID up in it (handles, the
+pen, the brush, keyframe graphs, Subject Mask's matte maker, inputs,
+missing packages, pasting), and each place would have had to learn to
+look inside. Kept beside it they are all found as they are, the way the
+Keyframing effects that drive a control already are. What it costs is
+that code about the stack's order must leave them out:
 
-- **Looking one up** goes through one place. `clip.effect(id:)` and
-  `editEffect` find parts too, and the handle sets, the pen, the brush
-  and the keyframe graphs, many of which index `clip.effects`
-  themselves, go through them.
-- **Walking them all** goes through `clip.everyEffect`, for what must not
-  miss one: `SubjectMaskMaker.stretches`, `EditingProject.subjectFixes`
-  and `SubjectMaskFollowing` (a Subject part's mattes are never made
-  otherwise), inputs (`CompositionFlattening`, `EditingProject`'s check
-  for a timeline inside itself, `TimelineTree`, `ItemUses`,
-  `PasteSources`, `ExportPreflight`), missing effects and packages,
-  keyframing targets, and pasting, which gives parts new IDs.
+- **What the stack is** skips them: `TimelineClip.stackEffects`, Against
+  (`effectsAbove`), the clip's count of effects, thumbnails, and
+  `StackFolding`, which draws them only through their mask.
+- **Order.** `settleMaskParts` puts parts just above their mask, a
+  region's after it, and lets go of what no longer stands: a part whose
+  mask is gone is an effect of its own. Every edit that moves effects ends
+  with it. Drawing doesn't depend on it, only on the order among parts.
+- **Together.** Deleting, duplicating, copying and saving as a preset
+  take a mask's parts, and a region's, with it; pasting gives them new
+  IDs and points them at each other.
 
-Code that is about the stack's order (moves, Against, dragging) stays on
-`clip.effects`. A part can't be read Against.
+Every mask has Keep and every key Invert, so a part has no switch of its
+own for that.
 
 ### Combining
 
@@ -256,19 +262,16 @@ Amount, and cuts the picture once with the compositor's `cut`.
 
 ### Coverage of each part
 
-- **Path Mask and Subject Mask** already make a matte before they cut
-  (`cut(_:by:frameToOutput:frame:)`, `subjectMatte`); that is split off
-  and shared.
-- **Matte**: its picture's alpha or brightness, as its mode says.
-- **Packages** (keys, Box, Ellipse, Corner, Gradient): a kernel gives
-  back the picture with its alpha changed, not a matte. It is handed the
-  picture made opaque, and the alpha that comes back is the coverage.
-  Every key therefore sees the picture that reaches the Combined Mask,
-  not what the part above it left, which is what makes the order of Adds
-  not matter. A person's own keying package works as a part unchanged.
+Each part's own step is drawn on the picture made opaque, and the alpha
+that comes back is its coverage (`MaskCoverage`), whether it is a path, a
+matte or a package's kernel, so a part cuts exactly as its effect does
+alone. A Subject Mask's matte not made yet, or a picture that can't be
+read, leaves the part out. Every key therefore sees the picture that reaches the Combined Mask,
+not what the part above it left, which is what makes the order of Adds
+not matter. A person's own keying package works as a part unchanged.
 
 Only alpha is taken from a part, so what a key does to color is lost:
-a Color part doesn't offer Spill Suppression or View, and Despill goes
+a Color part's Spill Suppression and View do nothing, and Despill goes
 after the mask in the stack. Restore Lines works Against a Combined Mask
 as against any cut (`EffectKind.cutsPicture`).
 
@@ -320,21 +323,20 @@ outlines overlapped by 0.97 on average, and the share on lines fell below
 
 ### Showing it
 
-The designer's View and Solo go through `DrawingOptions`, which the
-viewer's drawing has and renders and exports don't, so they can't be
-baked in. While one is on, the viewer neither keeps the clip's finished
-picture (`ClipPictureCache`) nor plays its background renders.
+The designer's View and Solo are settings of the project the viewer is
+given and no other (`EditingProject.viewingMask`, applied where Show Up
+to Here is): renders, exports and the saved file never see them, so they
+can't be baked in.
 
 ### Saving
 
-A Combined Mask has `maskParts`, each with `id`, `mode`, `inverted` when
-set, `effect` (written as any effect is) and `inside` for a region. The
-key is taken on that kind alone, and only kinds that can be parts are
-taken in it, so the strict reader still refuses what doesn't belong. It
-is a new kind in the format there is: older projects open unchanged, and
-an app from before it refuses a project that uses it, as with every
-built-in effect added since. A part whose package is missing is held
-within the mask and written back.
+A part is written as any effect is, with `part`: `mask`, `mode` and, in a
+region, `within`. Only kinds that can be parts take it, so the strict
+reader still refuses what doesn't belong. It is a new kind in the format
+there is: older projects open unchanged, and an app from before it
+refuses a project that uses it, as with every built-in effect added
+since. A part whose package is missing stays its mask's and is written
+back.
 
 ### Undo
 
@@ -377,12 +379,13 @@ Each step leaves the app working.
 1. **Trace**, on a Path Mask as it is today: `InkTrace` and its
    benchmark, then the tool, finishing the loop, Edge and Next Drawing.
    **Built.**
-2. **Parts in the model**: `MaskPart`, `everyEffect`, lookups, saving,
-   pasting. No UI.
+2. **Parts in the model**: `MaskPart`, saving, pasting. **Built.**
 3. **Drawing it**: coverage, the modes, regions, the render key.
+   **Built.**
 4. **The effect in the panel**: Combine into Mask, Separate, and the list
    of parts with modes and switches. Combining masks is usable here,
-   without the designer.
+   without the designer. A trace with a Combined Mask picked is a new
+   part of it. **Built.**
 5. **The designer**: the card, its session, settings, handles on the
    picked part, View and Solo; Trace making parts, with modes.
 6. **Marquee and lasso**, their modifiers and the mode control.
@@ -403,10 +406,10 @@ Steps 1 to 7 are the request.
 
 - **Mask Designer**, not Alpha Designer: the library, the pen and Subject
   Mask all say mask.
-- **An effect holding effects**, not modes on the masks in the stack.
+- **An effect with parts**, not modes on the masks in the stack.
   Modes there would have to say which effects they span and what happens
   when another is dragged between them, and wouldn't be one effect to
-  save.
+  save. The parts are kept [beside it](#the-model), not inside it.
 - **Redrawing holds** rather than blending, as animation does.
 - **A trace becomes a path**, not a matte found again on every frame: it
   can be adjusted by hand, and what was approved is what exports.

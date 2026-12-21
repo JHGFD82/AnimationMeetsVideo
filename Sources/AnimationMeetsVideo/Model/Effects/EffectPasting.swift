@@ -69,6 +69,10 @@ extension EditingProject {
     /// copy.
     func bundle(ofEffects ids: Set<UUID>?, fromClip clipID: UUID, in timelineID: UUID) -> EffectBundle? {
         guard let clip = clipAndLayer(clipID, in: timelineID)?.clip else { return nil }
+        // A Combined Mask's parts come with it, and a region's with it.
+        let ids = ids.map { picked in
+            picked.union(clip.effects.filter { $0.part.map { picked.contains($0.mask) || $0.within.map(picked.contains) == true } ?? false }.map(\.id))
+        }
         let drives = { (effect: Effect) -> Bool in
             guard let ids, case .control(let effectID, _)? = effect.keyframing?.target else { return false }
             return ids.contains(effectID)
@@ -204,6 +208,12 @@ extension EditingProject {
             }
             pasted.append(effect)
         }
+        // A part stays one of the Combined Mask that came with it, and
+        // without it is an effect of its own.
+        for p in pasted.indices {
+            guard let part = pasted[p].part else { continue }
+            pasted[p].part = newIDs[part.mask].map { MaskPart(mask: $0, mode: part.mode, within: part.within.flatMap { newIDs[$0] }) }
+        }
         // A Keyframing effect follows the control it wrote to when that came
         // along, and otherwise waits to be pointed at one. What it wrote
         // there is marked as the pasted effect's.
@@ -231,6 +241,7 @@ extension EditingProject {
         }
         let at = (index ?? kept.count).clamped(between: 0, and: kept.count)
         stack.insert(contentsOf: pasted, at: at)
+        stack.settleMaskParts()
         pastedIDs += pasted.map(\.id)
         return stack
     }

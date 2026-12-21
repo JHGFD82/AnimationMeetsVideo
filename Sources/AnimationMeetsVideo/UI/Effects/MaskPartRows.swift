@@ -1,0 +1,224 @@
+import SwiftUI
+
+/// A Combined Mask's parts, under its own controls (docs/mask-designer.md,
+/// "Parts"): each a row with its way of joining the ones above it, its
+/// settings folded, and what is in a region indented below it.
+extension EffectsPanel {
+    @ViewBuilder
+    func maskPartRows(_ mask: Effect, _ c: RowContext, effectDimmed: Bool) -> some View {
+        let parts = c.clip.effects.maskParts(of: mask.id)
+        labelled(MaskPartsHeader(count: c.clip.effects.everyMaskPart(of: mask.id).count) { addPartItems(to: mask.id, in: c.clip) }, lane: emptyLane(c))
+        ForEach(parts) { part in
+            maskPartRow(part, c, effectDimmed: effectDimmed)
+            ForEach(c.clip.effects.maskParts(of: mask.id, within: part.id)) { inner in
+                maskPartRow(inner, c, effectDimmed: effectDimmed || !part.enabled)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func maskPartRow(_ effect: Effect, _ c: RowContext, effectDimmed: Bool) -> some View {
+        let clip = c.clip
+        let expanded = state.expandedParts.contains(effect.id)
+        let dimmed = effectDimmed || !effect.enabled
+        VStack(alignment: .leading, spacing: 0) {
+            labelled(
+                MaskPartRow(
+                    effect: effect,
+                    isExpanded: expanded,
+                    isDimmed: dimmed,
+                    onToggleExpanded: {
+                        if expanded { state.expandedParts.remove(effect.id) } else { state.expandedParts.insert(effect.id) }
+                    },
+                    onSetEnabled: { value in editEffect(effect.id, in: clip) { $0.enabled = value } },
+                    onSetMode: { mode in editEffect(effect.id, in: clip) { $0.part?.mode = mode } },
+                    onSelect: { state.click(effect: effect.id, in: rowOrder(clip)) },
+                    onRename: { name in editEffect(effect.id, in: clip) { $0.name = name } },
+                    isRenaming: Binding(
+                        get: { renamingEffectID == effect.id },
+                        set: { renamingEffectID = $0 && effect.missing == nil ? effect.id : nil }
+                    )
+                ) { partMenu(effect, in: clip) },
+                lane: emptyLane(c)
+            )
+            if expanded, effect.missing == nil {
+                controlSections(effect, c, effectDimmed: dimmed)
+                if effect.kind == .subjectMask {
+                    PlayheadReader(playhead: playhead) { _ in besideLane(subjectMaskSection(effect, c)) }
+                }
+                if effect.kind.takesInput { inputRow(effect, c, effectDimmed: dimmed) }
+            }
+        }
+        .selectedRow(state.isPicked(effect.id))
+        .rowPicking(isSelected: state.isPicked(effect.id), onToggle: { state.click(effect: effect.id, in: rowOrder(clip), as: .toggle) })
+    }
+
+    @ViewBuilder
+    private func addPartItems(to mask: UUID, within region: UUID? = nil, in clip: TimelineClip) -> some View {
+        ForEach(EffectRegistry.current.effects.map(\.kind).filter(\.canBeMaskPart)) { kind in
+            Button(kind.name, systemImage: kind.systemImage) {
+                guard let added = project.addMaskPart(kind, to: mask, within: region, ofClip: clip.id, in: timelineID) else { return }
+                state.expandedParts.insert(added)
+                state.select(effect: added)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func partMenu(_ effect: Effect, in clip: TimelineClip) -> some View {
+        if let part = effect.part {
+            let listed = clip.effects.maskParts(of: part.mask, within: part.within).map(\.id)
+            let inside = clip.effects.maskParts(of: part.mask, within: effect.id)
+            Button("Move Up") { project.moveMaskPart(effect.id, by: -1, ofClip: clip.id, in: timelineID) }
+                .disabled(listed.first == effect.id)
+            Button("Move Down") { project.moveMaskPart(effect.id, by: 1, ofClip: clip.id, in: timelineID) }
+                .disabled(listed.last == effect.id)
+            if part.within == nil {
+                Menu("Select Within") { addPartItems(to: part.mask, within: effect.id, in: clip) }
+                    .help("Add a part that counts only inside this one")
+                let regions = clip.effects.maskParts(of: part.mask).filter { $0.id != effect.id }
+                if inside.isEmpty, !regions.isEmpty {
+                    Menu("Move Inside") {
+                        ForEach(regions) { region in
+                            Button(region.displayName) { project.setRegion(region.id, ofPart: effect.id, ofClip: clip.id, in: timelineID) }
+                        }
+                    }
+                }
+            } else {
+                Button("Move Out") { project.setRegion(nil, ofPart: effect.id, ofClip: clip.id, in: timelineID) }
+            }
+            Divider()
+        }
+        Button("Duplicate") { duplicate(effect, in: clip) }
+        Button("Copy") { copy(effect, from: clip) }
+        if effect.missing == nil {
+            Button("Rename") { renamingEffectID = effect.id }
+            keyframeDesignerItem(effect, in: clip)
+        }
+        Divider()
+        Button("Delete", role: .destructive) { delete(effect, from: clip) }
+    }
+
+    /// Combine into Mask and Separate, in an effect's menu.
+    @ViewBuilder
+    func maskItems(_ effect: Effect, actedOn: [Effect], in clip: TimelineClip) -> some View {
+        if effect.kind == .combinedMask {
+            Button("Separate") {
+                project.separateMask(effect.id, onClip: clip.id, in: timelineID)
+                state.clear()
+            }
+            .disabled(!project.canSeparateMask(effect.id, onClip: clip.id, in: timelineID))
+            .help("Put its parts back in the stack: only while each is an Intersect, which is all a stack can do")
+        } else if effect.kind.canBeMaskPart {
+            let ids = actedOn.map(\.id)
+            Button("Combine into Mask") {
+                guard let made = project.combineIntoMask(ids, onClip: clip.id, in: timelineID) else { return }
+                state.select(effect: made)
+            }
+            .disabled(!project.canCombineIntoMask(ids, onClip: clip.id, in: timelineID))
+            .help("Make the picked keys and masks, next to each other in the stack, one mask whose parts can add, subtract and intersect")
+        }
+    }
+}
+
+/// The line above a Combined Mask's parts: how many, and a menu to add one.
+struct MaskPartsHeader<Items: View>: View {
+    let count: Int
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(count == 0 ? "No parts yet, so nothing is cut" : count == 1 ? "1 part" : "\(count) parts")
+                .font(Design.Typeface.micro)
+                .foregroundStyle(Design.textTertiary)
+            Spacer(minLength: 2)
+            Menu("Add Part", content: items)
+                .fixedSize()
+                .controlSize(.small)
+                .help("Add a mask, key or matte that joins the others")
+        }
+        .padding(.leading, EffectsPanelMetrics.controlIndent)
+        .padding(.trailing, 8)
+        .frame(height: EffectsPanelMetrics.rowHeight + 4)
+    }
+}
+
+/// One part: its settings' arrow, its switch, how it joins, its name and
+/// its menu. One in a region is set further in.
+struct MaskPartRow<MenuContent: View>: View {
+    let effect: Effect
+    let isExpanded: Bool
+    let isDimmed: Bool
+    let onToggleExpanded: () -> Void
+    let onSetEnabled: @MainActor (Bool) -> Void
+    let onSetMode: @MainActor (MaskCombining) -> Void
+    let onSelect: () -> Void
+    let onRename: (String?) -> Void
+    @Binding var isRenaming: Bool
+    @ViewBuilder let menu: () -> MenuContent
+
+    @State private var draft = ""
+    @FocusState private var nameFocused: Bool
+
+    private var mode: MaskCombining { effect.part?.mode ?? .add }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            DisclosureChevron(isExpanded: isExpanded, label: "\(effect.displayName)'s settings", action: onToggleExpanded)
+            Toggle("", isOn: Binding(get: { effect.enabled }, set: { onSetEnabled($0) }))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .controlSize(.small)
+                .help(effect.enabled ? "Leave this part out" : "Count this part")
+                .accessibilityLabel("\(effect.displayName) on")
+            Picker("", selection: Binding(get: { mode }, set: { onSetMode($0) })) {
+                ForEach(MaskCombining.allCases) { Label($0.name, systemImage: $0.systemImage).tag($0) }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(width: 104)
+            .help(mode.help)
+            .accessibilityLabel("How \(effect.displayName) joins the parts above it")
+            Image(systemName: effect.kind.systemImage)
+                .font(Design.Typeface.glyphSmall)
+                .foregroundStyle(Design.textSecondary)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            if isRenaming {
+                TextField("Name", text: $draft)
+                    .textFieldStyle(.plain)
+                    .focused($nameFocused)
+                    .onSubmit(commitRename)
+                    .onExitCommand { isRenaming = false }
+                    .onChange(of: nameFocused) { _, focused in if !focused { commitRename() } }
+                    .onAppear {
+                        draft = effect.displayName
+                        nameFocused = true
+                    }
+            } else {
+                Text(effect.displayName)
+                    .foregroundStyle(effect.enabled ? Design.textPrimary : Design.textTertiary)
+                    .lineLimit(1)
+                    .onMouseDown { clicks in if clicks == 2 { isRenaming = true } }
+                    .accessibilityLabel("\(effect.displayName), \(mode.name)" + (effect.part?.within == nil ? "" : ", in a region"))
+            }
+            Spacer(minLength: 2)
+            RowMenu(name: effect.displayName, content: menu)
+        }
+        .font(Design.Typeface.label)
+        .opacity(isDimmed ? 0.5 : 1)
+        .padding(.leading, effect.part?.within == nil ? 16 : 32)
+        .padding(.trailing, 4)
+        .frame(height: EffectsPanelMetrics.rowHeight)
+        .onMouseDown { _ in onSelect() }
+        .background(Design.Surface.raised.color.opacity(0.35))
+        .contextMenu { menu() }
+    }
+
+    private func commitRename() {
+        guard isRenaming else { return }
+        isRenaming = false
+        let name = draft.trimmingCharacters(in: .whitespaces)
+        onRename(name.isEmpty || name == effect.kind.name ? nil : name)
+    }
+}

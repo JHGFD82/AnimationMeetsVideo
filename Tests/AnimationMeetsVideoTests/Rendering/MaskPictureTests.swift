@@ -28,6 +28,22 @@ import Testing
         #expect(before?.key == source.key)
     }
 
+    /// A part is drawn on what reaches the whole mask, not on what the
+    /// parts before it left.
+    @Test func aPartSeesWhatReachesItsCombinedMask() async throws {
+        let fixture = try await InkFixture()
+        defer { fixture.cleanUp() }
+        var project = fixture.project
+        let made = project.addEffect(.combinedMask, toClip: fixture.clipID, in: fixture.timelineID)
+        let mask = try #require(made)
+        let first = project.addMaskPart(.pathMask, to: mask, ofClip: fixture.clipID, in: fixture.timelineID)
+        let second = project.addMaskPart(.pathMask, to: mask, ofClip: fixture.clipID, in: fixture.timelineID)
+        _ = try #require(first)
+        let cut = MaskPicture.cut(project, before: try #require(second), ofClip: fixture.clipID, in: fixture.timelineID)
+        let clip = cut?.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip
+        #expect(clip?.effects.map(\.id) == fixture.project.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip.effects.map(\.id))
+    }
+
     @Test func theNextDrawingIsFoundPastTheFramesThatRepeat() async throws {
         let fixture = try await InkFixture()
         defer { fixture.cleanUp() }
