@@ -15,7 +15,7 @@ extension Design {
     /// writes the graph editor's keyframes. The main timeline, where they all
     /// come back to, has none.
     enum ToolTone {
-        case sceneSplitter, beatMatcher, motionDesigner, graphEditor, keyframeDesigner
+        case sceneSplitter, beatMatcher, motionDesigner, graphEditor, keyframeDesigner, maskDesigner
 
         var color: Color {
             switch self {
@@ -23,6 +23,7 @@ extension Design {
             case .beatMatcher: ClipTone.music.color
             case .motionDesigner: ClipTone.graphic.color
             case .graphEditor, .keyframeDesigner: ClipTone.adjustment.color
+            case .maskDesigner: ClipTone.video.color
             }
         }
 
@@ -33,6 +34,7 @@ extension Design {
             case .motionDesigner: "point.topleft.down.to.point.bottomright.curvepath"
             case .graphEditor: "chart.xyaxis.line"
             case .keyframeDesigner: "wand.and.stars"
+            case .maskDesigner: "square.on.square.intersection.dashed"
             }
         }
 
@@ -44,6 +46,7 @@ extension Design {
             case .motionDesigner: "Motion Designer"
             case .graphEditor: "Graph Editor"
             case .keyframeDesigner: "Keyframe Designer"
+            case .maskDesigner: "Mask Designer"
             }
         }
     }

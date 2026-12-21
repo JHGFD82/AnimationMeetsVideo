@@ -97,9 +97,14 @@ struct ActivePanelMonitor: NSViewRepresentable {
         }
 
         private func handle(_ event: NSEvent) {
-            guard let window, event.window === window, !WindowInputBlock.isBlocked(self),
-                  let height = window.contentView?.bounds.height
-            else { return }
+            guard let window, event.window === window, let height = window.contentView?.bounds.height else { return }
+            if WindowInputBlock.isBlocked(self) {
+                // The Mask Designer: the viewer it leaves working, or the
+                // card, which has the effects panel's rows.
+                guard let panel = DraftCard.panel(at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y), of: window) else { return }
+                if active?.current != panel { active?.current = panel }
+                return
+            }
             active?.click(at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y))
         }
 

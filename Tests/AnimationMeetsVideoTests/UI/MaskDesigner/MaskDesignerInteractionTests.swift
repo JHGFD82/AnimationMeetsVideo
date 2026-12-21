@@ -1,0 +1,138 @@
+import AppKit
+import CoreMedia
+import SwiftUI
+import Testing
+@testable import AnimationMeetsVideo
+
+extension EventSuites {
+/// The Mask Designer over the whole editor with real events (see
+/// `EventHarness`; run with `UI_EVENTS=1`): the viewer goes on working
+/// under its card, and nothing else does (docs/mask-designer.md, "The
+/// designer").
+@MainActor
+@Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
+struct MaskDesignerInteractionTests {
+    @MainActor @Observable
+    fileprivate final class Rig {
+        let state: ProjectState
+        let history: ProjectHistory
+        let undoManager = UndoManager()
+        let fixture: InkFixture
+        let playback = PlaybackModel()
+        let canvas = ViewerCanvasState()
+        let graphs = KeyframeGraphHUDs()
+        var selection: TimelineSelection?
+
+        init() async throws {
+            fixture = try await InkFixture()
+            state = ProjectState(fixture.project)
+            history = ProjectHistory(project: fixture.project)
+            history.undoManager = undoManager
+            history.current = { [unowned state] in state.value }
+            history.restore = { [unowned state] in state.value = $0 }
+            ClickKeys.install()
+        }
+
+        var clip: TimelineClip? { state.value.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip }
+
+        func close() {
+            graphs.closeAll()
+            playback.clearItem()
+            fixture.cleanUp()
+        }
+    }
+
+    fileprivate struct Host: View {
+        @Bindable var rig: Rig
+        @State private var renderer = RenderScheduler()
+        @State private var imports = MediaImports()
+        @State private var beatMatch = BeatMatchController()
+        @State private var motionDesign = MotionDesignController()
+        @State private var skim = BrowserSkim()
+        @State private var sceneSplitter = SceneSplitter()
+        @State private var usesFinder = UsesFinder()
+
+        var body: some View {
+            TimelineEditorSurface(
+                stored: Binding(get: { rig.state.value }, set: { value in
+                    rig.state.value = value
+                    rig.history.projectDidChange(value)
+                }),
+                timelineID: rig.fixture.timelineID, selectTimeline: { _ in }, selection: $rig.selection,
+                playback: rig.playback, analysis: AssetAnalysis(), canvasState: rig.canvas, sharedGraphs: rig.graphs
+            ) { EmptyView() }
+            .environment(rig.state)
+            .environment(\.projectHistory, rig.history)
+            .environment(renderer).environment(imports).environment(beatMatch).environment(motionDesign)
+            .environment(skim).environment(sceneSplitter).environment(usesFinder)
+        }
+    }
+
+    private static let size = CGSize(width: 1300, height: 900)
+
+    private func opened(_ rig: Rig) async throws -> (EventHarness, DraftCard) {
+        let harness = EventHarness(Host(rig: rig), size: Self.size)
+        try await waitUntil("the surface to take the graphs") { rig.graphs.openMaskDesigner != nil }
+        try await harness.settle(400)
+        rig.graphs.openMaskDesigner?(rig.fixture.clipID, nil)
+        let card = try #require(rig.graphs.designerCard)
+        try await waitUntil("the card and the viewer to be placed") { !card.frame.isNull && !card.liveFrame.isNull }
+        try await harness.settle(500)
+        return (harness, card)
+    }
+
+    /// The part of the viewer the card leaves uncovered.
+    private func uncovered(_ card: DraftCard) -> CGRect {
+        CGRect(x: card.liveFrame.minX, y: card.liveFrame.minY, width: card.liveFrame.width, height: min(card.liveFrame.maxY, card.frame.minY) - card.liveFrame.minY)
+    }
+
+    @Test func aMarqueeDrawnUnderItIsAPartOfItsMask() async throws {
+        let rig = try await Rig()
+        defer { rig.close() }
+        let (harness, card) = try await opened(rig)
+        let mask = try #require(rig.graphs.maskDesign?.maskID)
+        #expect(rig.selection?.timelineClipID == rig.fixture.clipID)
+
+        rig.canvas.tool = .marquee
+        try await harness.settle(200)
+        let viewer = uncovered(card)
+        #expect(viewer.height > 150)
+        let a = CGPoint(x: viewer.midX - 40, y: viewer.midY - 30), b = CGPoint(x: viewer.midX + 40, y: viewer.midY + 30)
+        try await harness.press(at: a, dragTo: b)
+        harness.mouse(.leftMouseUp, at: b)
+        try await harness.settle(300)
+        let parts = rig.clip?.effects.maskParts(of: mask) ?? []
+        #expect(parts.map(\.kind.rawValue) == ["rectangleMask"])
+        #expect(rig.graphs.designerSession?.canUndo == true)
+        #expect(!rig.undoManager.canUndo)
+    }
+
+    /// A click on the timeline, dimmed beside the card, changes nothing.
+    @Test func theRestOfTheEditorIsLeftAlone() async throws {
+        let rig = try await Rig()
+        defer { rig.close() }
+        let (harness, card) = try await opened(rig)
+        let before = rig.state.value, selection = rig.selection
+        // Left of the viewer or, with no browser shown, in the header.
+        let point = card.liveFrame.minX > 40 ? CGPoint(x: card.liveFrame.minX / 2, y: card.liveFrame.midY) : CGPoint(x: 60, y: 12)
+        try await harness.click(at: point)
+        #expect(rig.state.value == before)
+        #expect(rig.selection == selection)
+        #expect(rig.graphs.designerCard === card)
+    }
+
+    @Test func commandReturnKeepsAndCommandPeriodPutsBack() async throws {
+        for keeps in [true, false] {
+            let rig = try await Rig()
+            defer { rig.close() }
+            let (harness, _) = try await opened(rig)
+            let mask = try #require(rig.graphs.maskDesign?.maskID)
+            if keeps { rig.graphs.onEdit { $0.addMaskPart(.pathMask, to: mask, ofClip: rig.fixture.clipID, in: rig.fixture.timelineID) } }
+            try await harness.settle(200)
+            harness.key(code: keeps ? 36 : 47, characters: keeps ? "\r" : ".", flags: .command)
+            try await waitUntil("the card to close") { rig.graphs.designerCard == nil }
+            #expect((rig.clip?.effect(id: mask) != nil) == keeps)
+        }
+    }
+}
+}

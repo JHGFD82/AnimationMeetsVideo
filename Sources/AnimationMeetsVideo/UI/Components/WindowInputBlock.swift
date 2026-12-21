@@ -43,8 +43,16 @@ final class WindowInputBlock {
     static func isBlocked(_ view: NSView) -> Bool {
         guard let window = view.window else { return false }
         if window.attachedSheet != nil { return true }
-        guard active[ObjectIdentifier(window)] != nil else { return false }
-        return !Self.isInCard(view)
+        guard let block = active[ObjectIdentifier(window)] else { return false }
+        return !Self.isInCard(view) && !block.isLive(view)
+    }
+
+    /// Whether `view` is in the part of the window the card leaves working
+    /// (`live`): all of it there, as the viewer's own views are. A monitor
+    /// that spans the editor isn't, though the viewer is in its middle.
+    private func isLive(_ view: NSView) -> Bool {
+        guard let live = live() else { return false }
+        return live.insetBy(dx: -2, dy: -2).contains(view.convert(view.bounds, to: nil))
     }
 
     /// Whether `view` is a monitor's in a draft card.
@@ -72,7 +80,8 @@ final class WindowInputBlock {
         if window.attachedSheet != nil { return true }
         guard let block = active[ObjectIdentifier(window)], !isInCard(view) else { return false }
         // The card's events are its own, though the view lies under it.
-        if block.contains(location) { return true }
+        if block.isOnCard(location) { return true }
+        if block.isLive(view) { return false }
         return !lookingEvents.contains(NSEvent.EventTypeMask(type: type))
     }
 
@@ -100,6 +109,9 @@ final class WindowInputBlock {
     private weak var window: NSWindow?
     /// Where the card is, which keeps its input.
     private var exempt: () -> CGRect? = { nil }
+    /// The part of the window the card works on and leaves its input: the
+    /// viewer, for the Mask Designer.
+    private var live: () -> CGRect? = { nil }
     private var monitor: Any?
     /// Whether the button held now went down on the card, whose drag
     /// goes on wherever the pointer goes.
@@ -121,10 +133,11 @@ final class WindowInputBlock {
 
     /// Blocks `window` but where `exempt` says the card is, in the
     /// window's coordinates, until `end`.
-    init(window: NSWindow?, except exempt: @escaping () -> CGRect?, onClick: @escaping () -> Void) {
+    init(window: NSWindow?, except exempt: @escaping () -> CGRect?, live: @escaping () -> CGRect? = { nil }, onClick: @escaping () -> Void) {
         guard let window else { return }
         self.window = window
         self.exempt = exempt
+        self.live = live
         Self.active[ObjectIdentifier(window)] = self
         self.onClick = onClick
         monitor = NSEvent.addLocalMonitorForEvents(matching: Self.pointerEvents) { [weak self] event in
@@ -170,8 +183,14 @@ final class WindowInputBlock {
     }
 
     /// Whether `location`, in the window's coordinates, is on the card.
-    func contains(_ location: NSPoint) -> Bool {
+    private func isOnCard(_ location: NSPoint) -> Bool {
         exempt()?.contains(location) ?? false
+    }
+
+    /// Whether what is at `location` keeps its input: the card, and what
+    /// it leaves working.
+    func contains(_ location: NSPoint) -> Bool {
+        isOnCard(location) || live()?.contains(location) == true
     }
 
     /// Gives the window its pointer back.

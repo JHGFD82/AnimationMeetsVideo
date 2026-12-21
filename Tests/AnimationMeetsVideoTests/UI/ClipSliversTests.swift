@@ -113,7 +113,7 @@ struct ClipSliversEventTests {
             onAddEffect: { _, _ in }, onApplyPreset: { _, _ in }, onPasteEffects: { _ in }, onClipboard: { _, _ in },
             onCopyClip: { _, _, _, _ in }, onDropFiles: { _, _ in }, onDropGenerator: { _, _ in }, onSetPassThrough: { _, _ in },
             showsVolumeLines: false, onEditTime: { _, _ in }, onEditClip: { _, _ in }, onSetReach: { _, _ in },
-            onAttachToMusic: { _, _ in }, onMotionDesign: { _ in }, onConformTimeline: { _ in }
+            onAttachToMusic: { _, _ in }, onMotionDesign: { _ in }, onMaskDesign: { _ in }, onConformTimeline: { _ in }
         )
         return EventHarness(view, size: CGSize(width: 600, height: 40))
     }

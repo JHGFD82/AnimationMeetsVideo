@@ -2082,6 +2082,48 @@ struct UISnapshots {
         )
     }
 
+    /// The Mask Designer open in the editor on a mask with a region holding
+    /// a key and a part taken away: its card along the bottom, the viewer
+    /// above it lit and the rest dimmed.
+    @Test func maskDesigner() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id)
+        let placed = try #require(added)
+        let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
+        let mask = try #require(made)
+        let box = try #require(EffectKind(rawValue: "rectangleMask")), luma = try #require(EffectKind(rawValue: "lumaKey"))
+        let region = project.addMaskPart(box, to: mask, ofClip: placed.clipID, in: id)
+        project.addMaskPart(luma, to: mask, within: region, ofClip: placed.clipID, in: id)
+        project.addMaskPart(.pathMask, .subtract, to: mask, ofClip: placed.clipID, in: id)
+        project.redrawShape(of: try #require(region), at: CMTime(value: 24, timescale: 24), ofClip: placed.clipID, in: id)
+        let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
+        let state = EffectsPanelState()
+        state.select(effect: region)
+        state.expandedParts = [try #require(region)]
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        let playhead = PlayheadState(time: .zero)
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, session in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead, session: session) {
+                EffectsPanel(
+                    project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
+                    onSeek: { _ in }, onSelectTransition: { _ in }, onlyMask: design.maskID
+                )
+            }
+        }
+        defer { hud.closeAll() }
+        hud.designerCard?.liveFrame = CGRect(x: 330, y: 50, width: 700, height: 420)
+        let editor = EditorView(
+            project: .constant(project), history: ProjectHistory(project: project), analysis: AssetAnalysis(),
+            replacement: MediaReplacementController(), packageURL: nil
+        )
+        .overlay { DraftCardStage(card: hud.designerCard) }
+        try SnapshotSupport.render(editor, "mask-designer-card", size: CGSize(width: 1500, height: 900))
+        // As narrow as the window gets.
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
+    }
+
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a
     /// compressor, then volume and pan.
     @Test func soundEffectsPanel() throws {

@@ -7,7 +7,13 @@ extension EffectsPanel {
     @ViewBuilder
     func maskPartRows(_ mask: Effect, _ c: RowContext, effectDimmed: Bool) -> some View {
         let parts = c.clip.effects.maskParts(of: mask.id)
-        labelled(MaskPartsHeader(count: c.clip.effects.everyMaskPart(of: mask.id).count) { addPartItems(to: mask.id, in: c.clip) }, lane: emptyLane(c))
+        labelled(
+            MaskPartsHeader(
+                count: c.clip.effects.everyMaskPart(of: mask.id).count,
+                onDesign: onlyMask == nil ? graphs?.openMaskDesigner.map { open in { open(c.clip.id, mask.id) } } : nil
+            ) { addPartItems(to: mask.id, in: c.clip) },
+            lane: emptyLane(c)
+        )
         ForEach(parts) { part in
             maskPartRow(part, c, effectDimmed: effectDimmed)
             ForEach(c.clip.effects.maskParts(of: mask.id, within: part.id)) { inner in
@@ -124,6 +130,8 @@ extension EffectsPanel {
 /// The line above a Combined Mask's parts: how many, and a menu to add one.
 struct MaskPartsHeader<Items: View>: View {
     let count: Int
+    /// Opens the Mask Designer; nil in it.
+    var onDesign: (() -> Void)?
     @ViewBuilder let items: () -> Items
 
     var body: some View {
@@ -132,6 +140,11 @@ struct MaskPartsHeader<Items: View>: View {
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textTertiary)
             Spacer(minLength: 2)
+            if let onDesign {
+                Button("Mask Designer…", action: onDesign)
+                    .controlSize(.small)
+                    .help("Draw, combine and step through this mask frame by frame, with the viewer beside it")
+            }
             Menu("Add Part", content: items)
                 .fixedSize()
                 .controlSize(.small)

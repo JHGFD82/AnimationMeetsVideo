@@ -230,6 +230,64 @@ extension EditingProject {
         }
     }
 
+    /// Makes a part count only from `start` to `end` of the clip's source,
+    /// by its Amount holding at 0% on either side: a part for one drawing.
+    /// Nil for `end` is the clip's end.
+    mutating func countPart(_ id: UUID, onlyFrom start: CMTime, to end: CMTime?, ofClip clipID: UUID, in timelineID: UUID) {
+        guard let clip = clipAndLayer(clipID, in: timelineID)?.clip else { return }
+        editEffect(id, ofClip: clipID, in: timelineID) { effect in
+            guard effect.part != nil else { return }
+            effect.changeControl(.amount) { control in
+                control.enabled = true
+                let shown = control.values(at: start)
+                let nothing = ComponentValue(values: [0])
+                control.number.setAnimated(false, at: start)
+                control.number.setAnimated(true, at: start)
+                control.number.set(ComponentValue(values: (shown.first ?? 0) > 0 ? shown : [100]), at: start)
+                TraceTool.hold(&control, at: start)
+                if clip.trimStart < start {
+                    control.number.set(nothing, at: clip.trimStart)
+                    TraceTool.hold(&control, at: clip.trimStart)
+                }
+                if let end, end < clip.trimEnd {
+                    control.number.set(nothing, at: end)
+                    TraceTool.hold(&control, at: end)
+                }
+            }
+        }
+    }
+
+    /// Gives a drawn mask a shape of its own from `time` (in the clip's
+    /// source) on, to be drawn again or adjusted there: the shape it has,
+    /// in a hold keyframe, with what was drawn before held until it.
+    mutating func redrawShape(of id: UUID, at time: CMTime, ofClip clipID: UUID, in timelineID: UUID) {
+        guard let clip = clipAndLayer(clipID, in: timelineID)?.clip else { return }
+        editEffect(id, ofClip: clipID, in: timelineID) { effect in
+            for index in effect.controls.indices where effect.isMaskShape(effect.controls[index]) {
+                let shown = effect.controls[index].number.value(at: time)
+                if !effect.controls[index].isAnimated {
+                    effect.controls[index].number.setAnimated(true, at: CMTimeMinimum(clip.trimStart, time))
+                }
+                effect.controls[index].number.set(shown, at: time)
+                if let before = effect.controls[index].number.keyframes.last(where: { $0.time < time })?.time {
+                    TraceTool.hold(&effect.controls[index], at: before)
+                }
+                TraceTool.hold(&effect.controls[index], at: time)
+            }
+        }
+    }
+
+    /// Eases a drawn mask's shape at `time` to the next one, or holds it
+    /// until then.
+    mutating func setShape(of id: UUID, blendsToNext blends: Bool, at time: CMTime, ofClip clipID: UUID, in timelineID: UUID) {
+        editEffect(id, ofClip: clipID, in: timelineID) { effect in
+            for index in effect.controls.indices where effect.isMaskShape(effect.controls[index]) {
+                guard let keyframe = effect.controls[index].number.keyframes.last(where: { $0.time <= time }), keyframe.hold == blends else { continue }
+                effect.controls[index].number.toggleHold(at: keyframe.time)
+            }
+        }
+    }
+
     /// The project as the viewer shows it for a designer's View and Solo:
     /// never saved, rendered or exported, since only the viewer is given it.
     func viewingMask(_ maskID: UUID, as view: SubjectMaskView, solo: UUID?, ofClip clipID: UUID, in timelineID: UUID) -> EditingProject {
@@ -348,5 +406,32 @@ struct CombinedMaskStep: Equatable, Sendable {
             "[" + parts.map { "\($0.mode.rawValue) \(n($0.amount)) \(text($0.step)) \(list($0.inside))" }.joined(separator: "; ") + "]"
         }
         return "c \(n(expand)) \(n(feather)) \(keepsOutside ? "o" : "i") \(n(amount)) \(view.rawValue) " + list(parts)
+    }
+}
+
+extension Effect {
+    /// Whether this is a mask of a shape drawn or dragged, which can have
+    /// another on another drawing.
+    var isDrawnMask: Bool {
+        [.pathMask, EffectKind(rawValue: "rectangleMask"), EffectKind(rawValue: "ellipseMask"), EffectKind(rawValue: "fourPointMask")].contains(kind)
+    }
+
+    /// Whether `control` is part of a drawn mask's shape, rather than how
+    /// its edge or strength is.
+    func isMaskShape(_ control: EffectControl) -> Bool {
+        isDrawnMask && ![.maskFeather, .maskExpand, .maskKeep, .amount].contains(control.kind)
+            && !["maskFeather", "maskExpand", "maskKeep", "amount"].contains(control.kind.savedName)
+    }
+
+    /// Whether the shape at `time` eases to a later one; nil when there is
+    /// no later one to ease to.
+    func shapeBlendsToNext(at time: CMTime) -> Bool? {
+        for control in controls where isMaskShape(control) {
+            guard control.number.keyframes.contains(where: { $0.time > time }),
+                  let keyframe = control.number.keyframes.last(where: { $0.time <= time })
+            else { continue }
+            return !keyframe.hold
+        }
+        return nil
     }
 }

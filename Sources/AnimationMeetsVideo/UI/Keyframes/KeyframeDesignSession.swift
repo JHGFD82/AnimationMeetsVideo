@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// A Keyframe Designer's run, from opening to Done or Cancel, with an undo
+/// A Keyframe or Mask Designer's run, from opening to Done or Cancel, with an undo
 /// of its own, as the motion designer's is (`MotionDesignSession`): its
 /// changes reach the project as they are made, so the viewer and the
 /// timeline follow, while the editor's history holds them back
@@ -40,6 +40,10 @@ final class KeyframeDesignSession {
     let key: KeyframeDesignerKey
     /// The clip's parts as they were when the designer opened.
     let opened: Parts
+    /// The parts the person started from: `opened`, but for what the
+    /// designer made to work on (a Combined Mask), which isn't a change of
+    /// theirs to ask about or undo.
+    let started: Parts
     @ObservationIgnored let undoManager = UndoManager()
 
     /// The parts as the last step left them.
@@ -55,10 +59,11 @@ final class KeyframeDesignSession {
     /// publish, so Undo and Redo follow it.
     private var undoRevision = 0
 
-    init(key: KeyframeDesignerKey, opened: Parts, write: @escaping (Parts) -> Void, isInGesture: @escaping () -> Bool = { false }) {
+    init(key: KeyframeDesignerKey, opened: Parts, started: Parts? = nil, write: @escaping (Parts) -> Void, isInGesture: @escaping () -> Bool = { false }) {
         self.key = key
         self.opened = opened
-        last = opened
+        self.started = started ?? opened
+        last = self.started
         self.write = write
         self.isInGesture = isInGesture
         // Each step opens its own group (`register`).
@@ -70,9 +75,9 @@ final class KeyframeDesignSession {
         project.clipAndLayer(key.clipID, in: key.timelineID).map { Parts(of: $0.clip) }
     }
 
-    /// Whether the clip differs from how it was when the designer opened.
+    /// Whether the clip differs from how the person found it.
     func isChanged(in project: EditingProject) -> Bool {
-        parts(in: project).map { $0 != opened } ?? false
+        parts(in: project).map { $0 != started } ?? false
     }
 
     // MARK: Steps

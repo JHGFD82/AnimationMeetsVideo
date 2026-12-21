@@ -97,6 +97,31 @@ actor MaskPicture {
         return nil
     }
 
+    /// The first frame of the drawing shown at `time`, looking no further
+    /// back than `start` nor a hundred frames; nil when it can't be drawn.
+    func drawingStart(at time: CMTime, frame: CMTime, from start: CMTime) async -> CMTime? {
+        guard let shown = await image(at: time) else { return nil }
+        let first = Self.small(shown)
+        var at = time
+        for _ in 0..<100 {
+            let earlier = CMTimeSubtract(at, frame)
+            guard earlier >= start else { break }
+            guard !Task.isCancelled, let picture = await image(at: earlier) else { return nil }
+            if Self.difference(first, Self.small(picture)) >= SubjectMaskMaker.Drawings.same { break }
+            at = earlier
+        }
+        return at
+    }
+
+    /// The first frame of the drawing before the one shown at `time`; nil
+    /// when that is the first.
+    func previousDrawing(before time: CMTime, frame: CMTime, from start: CMTime) async -> CMTime? {
+        guard let began = await drawingStart(at: time, frame: frame, from: start) else { return nil }
+        let earlier = CMTimeSubtract(began, frame)
+        guard earlier >= start else { return nil }
+        return await drawingStart(at: earlier, frame: frame, from: start)
+    }
+
     /// The brightness of a picture at 64×36, as `Drawings` compares them.
     static func small(_ picture: SubjectPicture) -> [Double] {
         let w = 64, h = 36

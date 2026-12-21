@@ -161,7 +161,7 @@ extension EffectsPanel {
                 if effect.kind.takesInput {
                     inputRow(effect, c, effectDimmed: dimmed)
                 }
-                if effect.kind.cutsPicture, effect.missing == nil, clip.lineRestorer(of: effect.id) == nil {
+                if onlyMask == nil, effect.kind.cutsPicture, effect.missing == nil, clip.lineRestorer(of: effect.id) == nil {
                     besideLane(RestoreLinesRow { restoreLines(cutBy: effect, in: clip) })
                 }
             }

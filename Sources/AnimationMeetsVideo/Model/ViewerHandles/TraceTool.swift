@@ -67,6 +67,8 @@ enum TraceTool {
                     hold(&control, at: earlier)
                 }
                 control.setPath(path, at: time)
+                // What was drawn before stays until this one.
+                if let before = control.number.keyframes.last(where: { $0.time < time })?.time { hold(&control, at: before) }
                 hold(&control, at: time)
             }
         }

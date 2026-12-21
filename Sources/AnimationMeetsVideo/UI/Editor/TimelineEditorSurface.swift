@@ -39,6 +39,9 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Through which clip each timeline is open, shared with the toolbar's
     /// export; the surface keeps its own when not given one.
     var musicUses: MusicUses? = nil
+    /// The graph editors and designers, for a test to open one; the
+    /// surface keeps its own when not given one.
+    var sharedGraphs: KeyframeGraphHUDs? = nil
     @ViewBuilder let library: () -> Library
     /// Renders in the background; absent in windows that don't render.
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
@@ -112,7 +115,10 @@ struct TimelineEditorSurface<Library: View>: View {
     @State private var activePanel = ActivePanel()
     @AppStorage(Preferences.showsAudioMeter) private var showsMeter = false
     /// The graph editors this surface has open, one HUD per parameter.
-    @State private var graphs = KeyframeGraphHUDs()
+    @State private var ownGraphs = KeyframeGraphHUDs()
+    private var graphs: KeyframeGraphHUDs { sharedGraphs ?? ownGraphs }
+    /// Where the viewer is, in the window.
+    @State private var viewerFrame = CGRect.null
     /// Carries out what the timeline asks for (`TimelineHost`).
     @State private var timelineHost = SurfaceTimelineHost<Library>()
 
@@ -185,7 +191,14 @@ struct TimelineEditorSurface<Library: View>: View {
     /// always use the real one.
     private var viewedProject: EditingProject { viewed(project) }
 
+    /// What the Mask Designer has the viewer show, unless that is the
+    /// project as it is.
+    private var maskShowing: MaskDesign.Showing? {
+        graphs.maskDesign?.showing(picked: effectsState.selectedEffectID, in: project, timelineID: timelineID)
+    }
+
     private func viewed(_ project: EditingProject) -> EditingProject {
+        if let maskShowing { return maskShowing.applied(to: project, in: timelineID) }
         guard let showing = partialView else { return project }
         return project.showing(upTo: showing.effectID, ofClip: showing.clipID, in: timelineID)
     }
@@ -193,6 +206,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// What the viewer shows besides the project.
     private struct ViewerInputs: Equatable {
         var showUpTo: EffectsPanelState.ShowUpTo?
+        var mask: MaskDesign.Showing?
         var offlineMedia: Set<UUID>
     }
 
@@ -209,7 +223,7 @@ struct TimelineEditorSurface<Library: View>: View {
     private func source(of project: EditingProject, held: Bool = false) -> ViewerSource {
         ViewerSource(
             project: viewed(project), renderProject: project, timelineID: timelineID,
-            isPartial: partialView != nil, offlineMedia: offlineMedia, isHeld: held
+            isPartial: partialView != nil || maskShowing != nil, offlineMedia: offlineMedia, isHeld: held
         )
     }
 
@@ -257,6 +271,48 @@ struct TimelineEditorSurface<Library: View>: View {
             .environment(\.musicView, musicView)
     }
 
+    private var designsMask: Bool { graphs.maskDesign != nil }
+
+    /// The Mask Designer on a clip, selected so the viewer's tools draw on
+    /// it, with its mask picked so what they draw is a part of it.
+    private func openMaskDesigner(onClip clipID: UUID, mask maskID: UUID?) {
+        guard let found = project.clipAndLayer(clipID, in: timelineID), project.hasEffectStack(found.clip) else { return }
+        guard projectState?.lockedClipIDs.contains(clipID) != true else {
+            projectState?.onRefused(.lockedClip)
+            return
+        }
+        graphs.update(project: project)
+        effectsState.showUpTo = nil
+        let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
+        if selection != selected { selection = selected }
+        let stored = shown
+        let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, session in
+            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead, session: session) {
+                EffectsPanel(
+                    // Read through the graphs' project, which says when it
+                    // changed: the card's content isn't this view's.
+                    project: Binding(get: { [graphs] in _ = graphs.project; return stored.wrappedValue }, set: { stored.wrappedValue = $0 }),
+                    timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
+                    onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyMask: design.maskID
+                )
+            }
+            .environment(graphs)
+            .environment(activePanel)
+        }
+        guard shows, let mask = graphs.maskDesign?.maskID else { return }
+        graphs.designerCard?.liveFrame = viewerFrame
+        activePanel.current = .viewer
+        let picked = effectsState.selectedEffectID
+        let isPart = picked.flatMap { project.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: $0) }?.part?.mask == mask
+        // The selection's change clears what is picked, in its own turn.
+        Task { @MainActor in if !isPart || effectsState.selectedEffectID == nil { effectsState.select(effect: isPart ? picked : mask) } }
+        // Inside the clip, or there is nothing to draw on.
+        let frame = timeline?.frameDuration ?? .zero
+        if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
+            scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))
+        }
+    }
+
     private var editor: some View {
         GeometryReader { geometry in
             let maxTimelineHeight = max(minTimelineHeight, geometry.size.height - minTopAreaHeight)
@@ -273,6 +329,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 ) {
                     headerActions
                 }
+                .disabled(designsMask)
 
                 HStack(spacing: 0) {
                     library()
@@ -290,6 +347,7 @@ struct TimelineEditorSurface<Library: View>: View {
                                 help: "Drag to resize the browser"
                             )
                         }
+                        .disabled(designsMask)
                     ViewerPanel(
                         playback: playback,
                         hasContent: timeline?.layers.contains { !$0.clips.isEmpty } ?? false,
@@ -306,7 +364,12 @@ struct TimelineEditorSurface<Library: View>: View {
                         )
                     )
                     .editorPanel(.viewer, activePanel)
-                    if showsSidePanel {
+                    // The Mask Designer works on the picture, which it
+                    // leaves lit and live.
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewerFrame = $0 }
+                    .onChange(of: graphs.maskDesign == nil ? .null : viewerFrame, initial: true) { _, frame in graphs.designerCard?.liveFrame = frame }
+                    // Its card has the mask's rows, so they aren't here too.
+                    if showsSidePanel, !designsMask {
                         VStack(spacing: 0) {
                             // The tabs name the panel, so neither panel
                             // has a title row of its own; the effects
@@ -400,14 +463,16 @@ struct TimelineEditorSurface<Library: View>: View {
                     }
                 }
                 .frame(height: resolvedTimelineHeight)
+                .disabled(designsMask)
                 .editorAnimation(Design.Motion.panel, value: showsEffectsLibrary)
                 .editorAnimation(Design.Motion.panel, value: showsMeter)
             }
         }
         // While the Keyframe Designer is open, its card stands along the
         // bottom and the rest of the editor is dimmed and takes no input,
-        // as for the motion designer (see `EditorView`).
-        .disabled(graphs.designerCard != nil)
+        // as for the motion designer (see `EditorView`). The Mask Designer
+        // leaves the viewer, so the other panels are disabled one by one.
+        .disabled(graphs.designerCard != nil && !designsMask)
         .overlay { DraftCardStage(card: graphs.designerCard) }
         .environment(graphs)
         .environment(activePanel)
@@ -484,6 +549,7 @@ struct TimelineEditorSurface<Library: View>: View {
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
             graphs.onSeek = { time in scrub(to: time) }
             graphs.onTogglePlayback = { playback.togglePlayback() }
+            graphs.openMaskDesigner = { openMaskDesigner(onClip: $0, mask: $1) }
             graphs.playback = playback
             graphs.undoManager = undoManager
             graphs.projectState = projectState
@@ -506,6 +572,7 @@ struct TimelineEditorSurface<Library: View>: View {
             graphs.onEdit = { _ in }
             graphs.onSeek = { _ in }
             graphs.onTogglePlayback = {}
+            graphs.openMaskDesigner = nil
             graphs.projectState = nil
             graphs.history = nil
         }
@@ -520,7 +587,7 @@ struct TimelineEditorSurface<Library: View>: View {
             let time = showParked(newValue)
             send(.timelineChanged(source(of: project), at: time))
         }
-        .onChange(of: ViewerInputs(showUpTo: partialView, offlineMedia: offlineMedia)) { _, _ in
+        .onChange(of: ViewerInputs(showUpTo: partialView, mask: maskShowing, offlineMedia: offlineMedia)) { _, _ in
             showProject()
         }
     }

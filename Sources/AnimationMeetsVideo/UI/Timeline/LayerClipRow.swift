@@ -170,6 +170,7 @@ struct LayerClipRow: View {
     var musicMarks: [UUID: [CMTime]] = [:]
     /// Opens the motion designer on a clip, with the clips picked with it.
     let onMotionDesign: (UUID) -> Void
+    let onMaskDesign: (UUID) -> Void
     /// Gives the timeline a clip's frame size, frame rate and colour space.
     let onConformTimeline: (TimelineClip) -> Void
     /// Other… in a clip's Color menu: the color picker on it and the
@@ -592,6 +593,7 @@ struct LayerClipRow: View {
             onAttachToMusic: !tiesToMusic ? nil : { onAttachToMusic(clip.id, nil) },
             onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
             onMotionDesign: !offersMotionDesign(for: clip) ? nil : { onMotionDesign(clip.id) },
+            onMaskDesign: project.hasEffectStack(clip) ? { onMaskDesign(clip.id) } : nil,
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },

@@ -56,6 +56,22 @@ import Testing
         #expect(last == nil)
     }
 
+    @Test func aDrawingIsFoundBackFromAnyOfItsFrames() async throws {
+        let fixture = try await InkFixture()
+        defer { fixture.cleanUp() }
+        let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
+        let source = try #require(MaskPicture(before: aim.target.effectID, ofClip: fixture.clipID, in: fixture.timelineID, of: aim.project))
+        func time(_ frame: Int64) -> CMTime { CMTime(value: frame, timescale: 24) }
+        for (at, start) in [(0, 0), (2, 0), (3, 3), (5, 3), (8, 6)] as [(Int64, Int64)] {
+            let found = await source.drawingStart(at: time(at), frame: frame, from: .zero)
+            #expect(found == time(start))
+        }
+        let before = await source.previousDrawing(before: time(7), frame: frame, from: .zero)
+        #expect(before == time(3))
+        let none = await source.previousDrawing(before: time(2), frame: frame, from: .zero)
+        #expect(none == nil)
+    }
+
     /// From the drag to the mask, then on to the next drawing, as the
     /// viewer runs it.
     @MainActor @Test func aTraceIsCarriedToTheNextDrawing() async throws {

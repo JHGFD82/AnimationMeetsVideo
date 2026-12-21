@@ -241,6 +241,10 @@ control with the keyboard keeps Space to press it.
   its hard frames as buttons named "Go to" and the frame's timecode,
   with whether it was repaired or is unsure (see
   [subject-mask.md](subject-mask.md#click-to-fix)).
+- **The Mask Designer** opens from "Open in mask designer" on a clip, or
+  the button in the Combined Mask's rows. Its stepping buttons say what
+  they go to, and Redraw, Only Here and a step with no drawing left are
+  announced. Command-Return and Command-Period close it.
 - **Marquee** and **Lasso** are elements over the picture named after the
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its

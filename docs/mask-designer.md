@@ -1,9 +1,8 @@
 # Mask Designer
 
-Status: **partly built**: [tracing an outline](#tracing-an-outline), its
-Next Drawing included, **marquee** and **lasso**, and the **Combined
-Mask** effect with its parts listed in the effects panel work today; the designer itself is planned
-([Building it](#building-it)). A designer for alpha, beside the
+Status: **built**, but for the two later steps, shapes that belong to the
+footage and a wand, and what [The designer](#the-designer) lists as left
+out ([Building it](#building-it)). A designer for alpha, beside the
 Motion and Keyframe Designers: it brings the keys, mattes and masks into
 one place, draws selections on the picture (tracing an ink outline,
 marquee, lasso, pen, brush), combines them by adding, subtracting and
@@ -29,17 +28,17 @@ built into that effect.
 A new effect, **Combined Mask**, in Keying & Masks. It holds a list of
 **parts** and cuts the picture once, by what they make together. In the
 effects panel it is one row: Expand, Feather, Keep and Amount for the
-whole, a line that says what it holds ("4 parts"), and **Open Mask
-Designer**. It moves, turns off, copies, pastes and saves as a preset as
+whole, a line that says what it holds ("4 parts"), and **Mask
+Designer…**. It moves, turns off, copies, pastes and saves as a preset as
 one effect, on a clip or an adjustment clip, anywhere in a stack: its
 parts look at the picture that reaches it there.
 
-Until the designer is built its parts are listed under it in the effects
-panel, each with a switch, its mode, its settings behind an arrow, and a
+Its parts are listed under it in the effects panel, each with a switch, its mode, its settings behind an arrow, and a
 menu to move it, put it in a region or add to it; **Add Part** adds one.
 
 **Mask Designer…** in a clip's menu opens the clip's Combined Mask, or
-adds one at the end of its stack and opens that.
+adds one at the end of its stack and opens that. One added this way and
+left as it was goes again when the designer closes.
 
 ### Parts
 
@@ -82,31 +81,37 @@ request, keep the list readable, and leave a file's shape finite.
 ### The designer
 
 A card along the bottom of the editor (`DraftCard`), as the Keyframe
-Designer's. The picture being cut is the viewer's, above it, at any zoom.
+Designer's (`MaskDesigner`). The picture being cut is the viewer's, above
+it, which stays lit and works as always, with its tools, handles and
+zoom; the rest of the editor is dimmed and keeps still. What is drawn
+becomes a part of the mask, since the mask, or a part of it, is picked.
 
-- **Left: the parts**, top first, each with a small picture of its matte,
-  its mode, its switch and its name. Drag to reorder or to move into a
-  region. **Solo** shows one alone.
-- **Right: the picked part's settings**, the effects panel's own rows,
-  keyframe buttons included.
-- **Along the top: the frames.** A strip of the clip's frames, with the
-  picked part's keyframes under it, and buttons to step a frame or a
-  **drawing**: the next frame that differs from this one, since footage
-  animated on twos or threes holds each for several.
+- **The parts and their settings** are the effects panel's own rows for
+  this one mask, keyframes along time included, in the place the side
+  panel leaves free while the designer is open. Picking a part puts its
+  handles on the picture.
+- **Along the top**: buttons to step a frame or a **drawing**, back or
+  on: the next frame that differs from this one, since footage animated
+  on twos or threes holds each for several. Then Redraw, Blend to Next
+  and Only Here ([below](#frame-by-frame)).
 - **View**: Result, Matte, or Matte Over Picture. It is what the viewer
   shows while the designer is open and nothing else. Subject Mask's own
   View renders and exports as shown and has to be set back; this one
-  can't be left on by mistake.
+  can't be left on by mistake. **Solo** shows the picked part alone, with
+  what is in it.
 - **Undo, Redo, Cancel (⌘.) and Done (⌘Return)** work as in the other
   designers: a run is one step in the editor's history, and Cancel puts
   the clip back.
+
+Left out for now: small pictures of each part's matte, a strip of the
+clip's frames, and dragging a part to another place in the list or into a
+region, which its menu does.
 
 ### Drawing on the picture
 
 Built. The viewer's tool picker has **Trace** (⇧P), **Marquee** (⇧M), a
 rectangle or an ellipse, and **Lasso** (⇧O), beside the pen. They need no
-designer: they mask the selected clip, and the designer will use the
-same ones.
+designer, which uses the same ones: they mask the selected clip.
 
 What a shape drawn does to the mask picked in the effects panel is set
 beside the tools, or for one drag by the keys held as it begins, as in
@@ -182,16 +187,18 @@ everything within the lines is selected, whatever is drawn inside.
 
 ### Frame by frame
 
-- **Redraw.** With a part picked and its shape keyframed, drawing again
-  on another frame replaces its shape from there on: a hold keyframe,
-  not a blend, since a new drawing is a new outline. The redrawn outline
-  needn't have as many points; a path keyframe already holds until the
-  next where the counts differ.
+- **Redraw** gives the picked part a shape of its own from this drawing
+  on: a keyframe at the drawing's first frame, where the playhead goes,
+  with the shape it had, to be adjusted or drawn again. It holds, and so
+  does the one before it, rather than blend, since a new drawing is a new
+  outline. A path that is keyframed is redrawn by just drawing on another
+  frame, and needn't have as many points.
 - **Adjust.** Moving points or handles on a keyframed part sets a
-  keyframe there, as now. **Blend to Next** on a keyframe eases between
-  two shapes instead, for a mask following a pan.
+  keyframe there, as now. **Blend to Next** eases a shape into the one
+  after it instead, for a mask following a pan.
 - **Only Here.** A part can count on this drawing alone: its Amount gets
-  hold keyframes, 0% on either side.
+  hold keyframes, 0% on either side. Used again on another drawing, it
+  counts there instead.
 - **Subject** parts need none of this; their mattes already follow the
   footage by frame, and a fix holds for its whole drawing.
 
@@ -361,15 +368,24 @@ back.
 
 ### Undo
 
-`KeyframeDesignSession` already does what this needs, for the parts of a
-clip it changes. It is made general and shared, rather than copied a
-third time.
+`KeyframeDesignSession` does it, and `KeyframeGraphHUDs` opens and closes
+the card, for this designer as for the Keyframe Designer. A mask made to
+work on isn't a step: undo stops at it.
+
+### The live viewer
+
+A draft card keeps every click from the window under it. This one names
+the part it leaves working (`DraftCard.liveFrame`, the viewer's): the dim
+has a hole there, `WindowInputBlock` lets its events through, and the
+surface disables its other panels one by one rather than all together. A
+monitor counts as the viewer's only when all of it is inside, so one that
+spans the editor is still kept quiet.
 
 ## Accessibility
 
 By [accessibility.md](accessibility.md): each part is an element that
 says its name, mode and whether it is on, with actions to change mode,
-move up or down, move into a region and solo. A marquee can be added
+and move up or down or into a region. A marquee can be added
 without a drag, in the middle of the frame, and moved and sized with the
 arrows through its handles; a path has the pen's keys. Matte Over
 Picture's tint is never the only sign of what is cut: Matte shows it
@@ -408,12 +424,11 @@ Each step leaves the app working.
    without the designer. A trace with a Combined Mask picked is a new
    part of it. **Built.**
 5. **The designer**: the card, its session, settings, handles on the
-   picked part, View and Solo; Trace making parts, with modes.
+   picked part, View and Solo; Trace making parts, with modes. **Built.**
 6. **Marquee and lasso**, their modifiers and the mode control. **Built.**
-7. **Frame by frame**: the strip, stepping by drawing, redraw as a hold,
-   Only Here, Blend to Next. Stepping needs the
-   drawings `SubjectMaskMaker.Drawings` works out while making mattes,
-   found for footage without a Subject Mask too.
+7. **Frame by frame**: stepping by drawing (`MaskPicture`, which tells
+   drawings apart as `SubjectMaskMaker.Drawings` does), redraw as a hold,
+   Only Here, Blend to Next. **Built**, without the strip.
 8. **Shapes that belong to the footage**: drawn once for a drawing, and
    there wherever that frame plays, as Subject Mask's fixes are. The shot
    in [subject-mask.md](subject-mask.md#why), placed seven times, is why.

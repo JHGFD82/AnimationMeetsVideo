@@ -237,4 +237,63 @@ import Testing
         let on = clip.effects.everyMaskPart(of: rig.mask).filter(\.enabled).map(\.id)
         #expect(on == [rig.region, rig.key])
     }
+
+    // MARK: Frame by frame
+
+    private func time(_ frame: Int64) -> CMTime { CMTime(value: frame, timescale: 24) }
+
+    @Test func aPartCanCountOnOneDrawingAlone() throws {
+        var rig = try Rig()
+        rig.project.countPart(rig.path, onlyFrom: time(6), to: time(9), ofClip: rig.clipID, in: rig.timelineID)
+        let control = rig.clip.effect(id: rig.path)?.control(.amount)
+        let amount = try #require(control)
+        let shown = [0, 5, 6, 8, 9, 30].map { amount.values(at: time($0)).first ?? -1 }
+        #expect(shown == [0, 0, 100, 100, 0, 0])
+    }
+
+    /// Moved to another drawing, a part counts there alone.
+    @Test func onlyHereAgainReplacesTheDrawingItCountedOn() throws {
+        var rig = try Rig()
+        rig.project.countPart(rig.path, onlyFrom: time(6), to: time(9), ofClip: rig.clipID, in: rig.timelineID)
+        rig.project.countPart(rig.path, onlyFrom: time(12), to: nil, ofClip: rig.clipID, in: rig.timelineID)
+        let control = rig.clip.effect(id: rig.path)?.control(.amount)
+        let amount = try #require(control)
+        let shown = [0, 6, 11, 12, 30].map { amount.values(at: time($0)).first ?? -1 }
+        #expect(shown == [0, 0, 0, 100, 100])
+    }
+
+    @Test func aRedrawnShapeHoldsUntilTheNextUnlessItBlends() throws {
+        var rig = try Rig()
+        let id = rig.timelineID
+        func center(_ frame: Int64) throws -> Double {
+            let effect = try #require(rig.clip.effect(id: rig.region))
+            let control = try #require(effect.controls.first { $0.kind.savedName == "maskCenter" })
+            return control.values(at: time(frame))[0]
+        }
+        rig.project.redrawShape(of: rig.region, at: time(10), ofClip: rig.clipID, in: id)
+        rig.project.editEffect(rig.region, ofClip: rig.clipID, in: id) { effect in
+            for index in effect.controls.indices where effect.controls[index].kind.savedName == "maskCenter" {
+                effect.controls[index].setComponent(0, to: 100, at: time(10))
+            }
+        }
+        #expect(try [0, 5, 9, 10, 20].map(center) == [0, 0, 0, 100, 100])
+        let feather = rig.clip.effect(id: rig.region)?.controls.first { $0.kind.savedName == "maskFeather" }
+        #expect(feather?.isAnimated == false)
+
+        #expect(rig.clip.effect(id: rig.region)?.shapeBlendsToNext(at: time(5)) == false)
+        #expect(rig.clip.effect(id: rig.region)?.shapeBlendsToNext(at: time(10)) == nil)
+        rig.project.setShape(of: rig.region, blendsToNext: true, at: time(5), ofClip: rig.clipID, in: id)
+        #expect(rig.clip.effect(id: rig.region)?.shapeBlendsToNext(at: time(5)) == true)
+        #expect(try abs(center(5) - 50) < 1)
+        rig.project.setShape(of: rig.region, blendsToNext: false, at: time(5), ofClip: rig.clipID, in: id)
+        #expect(try center(5) == 0)
+    }
+
+    /// A key has no shape to redraw.
+    @Test func onlyADrawnMaskHasAShape() throws {
+        var rig = try Rig()
+        let before = rig.project
+        rig.project.redrawShape(of: rig.key, at: time(10), ofClip: rig.clipID, in: rig.timelineID)
+        #expect(rig.project == before)
+    }
 }

@@ -178,7 +178,7 @@ struct KeyframeDesigner: View {
 /// Undo and Redo, and the ways out, as in the motion designer's sidebar
 /// and Beat Match's footer. Undo and Redo are the run's own
 /// (`KeyframeDesignSession`), as the motion designer's are.
-private struct KeyframeDesignerFooter: View {
+struct KeyframeDesignerFooter: View {
     let session: KeyframeDesignSession?
     let onDone: () -> Void
     let onCancel: () -> Void
