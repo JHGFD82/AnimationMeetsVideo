@@ -37,6 +37,8 @@ struct PenState: Equatable, Sendable {
     }
 
     var mode = Mode.shape
+    /// How a new mask joins the Combined Mask picked.
+    var join = MaskCombining.add
     /// The path it last worked on, which it draws on while it is open.
     var target: PenTarget?
     var added: Added?
@@ -365,7 +367,7 @@ enum PenTool {
         var target: PenTarget
         var starts = false
         if action == .place, !isDrawing(state, in: project, setting) {
-            switch start(state.mode, in: &project, setting) {
+            switch start(state.mode, joining: state.join, in: &project, setting) {
             case .failure(let refusal): return .failure(refusal)
             case .success(let started):
                 target = started.target
@@ -408,8 +410,9 @@ enum PenTool {
     /// in the selected clip if it is a shape clip under the playhead (below
     /// the shapes it has) or on a new shape layer at the top holding a
     /// five-second clip at the playhead; for Mask a new Path Mask at the
-    /// end of the selected clip's stack, above trailing Blending effects.
-    private static func start(_ mode: PenState.Mode, in project: inout EditingProject, _ setting: Setting) -> Result<Started, Refusal> {
+    /// end of the selected clip's stack, above trailing Blending effects,
+    /// or with a Combined Mask or a part of one picked, a new part of it.
+    private static func start(_ mode: PenState.Mode, joining join: MaskCombining, in project: inout EditingProject, _ setting: Setting) -> Result<Started, Refusal> {
         let selected = setting.selection.flatMap { selection -> (clip: TimelineClip, layer: TimelineLayer)? in
             guard selection.timelineID == setting.timelineID,
                   let found = project.clipAndLayer(selection.timelineClipID, in: setting.timelineID),
@@ -445,6 +448,14 @@ enum PenTool {
         }
         guard mode == .mask, let selected, project.hasEffectStack(selected.clip), !setting.locked.contains(selected.clip.id) else {
             return .failure(.nothingToMask)
+        }
+        if let effectID = setting.selectedEffectID, let effect = selected.clip.effect(id: effectID),
+           let mask = effect.kind == .combinedMask ? effect.id : effect.part?.mask,
+           let added = project.addMaskPart(.pathMask, join, to: mask, within: effect.part?.within, ofClip: selected.clip.id, in: setting.timelineID) {
+            return .success(Started(
+                target: PenTarget(clipID: selected.clip.id, effectID: added), made: (selected.layer.id, selected.clip.id, added),
+                existingLayer: selected.layer.id, isNew: true
+            ))
         }
         let effects = selected.clip.effects
         var at = effects.count

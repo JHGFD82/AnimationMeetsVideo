@@ -1870,6 +1870,11 @@ struct UISnapshots {
         let found = ViewerCanvasState()
         found.pick(.trace)
         found.trace.proposal = TraceModel.Proposal(traced: InkFigure.outline(), onLine: 1, time: .zero)
+        let marquee = ViewerCanvasState()
+        marquee.pick(.marquee)
+        marquee.maskJoin = .subtract
+        let lasso = ViewerCanvasState()
+        lasso.pick(.lasso)
         func rail(_ state: ViewerCanvasState) -> some View {
             ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
                 .padding(.horizontal, Design.Space.rail)
@@ -1878,10 +1883,10 @@ struct UISnapshots {
                 .rail(.raised)
         }
         try SnapshotSupport.render(
-            VStack(spacing: 4) { rail(ready); rail(found) }
+            VStack(spacing: 4) { rail(ready); rail(found); rail(marquee); rail(lasso) }
                 .background(Design.Surface.base.color)
                 .preferredColorScheme(.dark),
-            "trace-rail", size: CGSize(width: 520, height: 84)
+            "trace-rail", size: CGSize(width: 520, height: 168)
         )
     }
 

@@ -26,6 +26,16 @@ final class ViewerCanvasState {
     /// way, which a pinch or a scroll leaves alone too.
     let trace = TraceModel()
     var isTracePressed = false
+    /// How a mask drawn (Trace, Marquee, Lasso, the pen) joins the one
+    /// picked, set beside the tools: nil replaces its shape. Shift and
+    /// Option as a drag begins say otherwise for that one.
+    var maskJoin: MaskCombining? {
+        didSet { if pen.join != maskJoin ?? .add { pen.join = maskJoin ?? .add } }
+    }
+    var marquee = TraceTool.Marquee.Shape.rectangle
+    /// A drag of Marquee or Lasso is under way, which a pinch or a scroll
+    /// leaves alone too.
+    var isMaskPressed = false
     /// What the brush's strokes do, picked with the ⊕ and ⊖ under the
     /// viewer: add to the subject unless told otherwise.
     var brushMode = SubjectBrush.Mode.add

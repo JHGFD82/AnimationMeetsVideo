@@ -23,6 +23,8 @@ struct TraceOverlay: View {
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// The drag so far, in view points.
     @State private var drag: [CGPoint] = []
+    /// How the outline being traced, or shown, joins the mask picked.
+    @State private var join: MaskCombining?
     @State private var pointer: CGPoint?
     /// The drag was refused, or Escape ended it.
     @State private var isDead = false
@@ -50,7 +52,11 @@ struct TraceOverlay: View {
         )
     }
 
-    private var aim: TraceTool.Aim? { try? TraceTool.aim(in: project, setting).get() }
+    /// The mask picked, whose outline shows, goes on to the next drawing
+    /// and snaps to lines.
+    private var aim: TraceTool.Aim? { aim(nil) }
+
+    private func aim(_ join: MaskCombining?) -> TraceTool.Aim? { try? TraceTool.aim(in: project, setting, adding: join).get() }
 
     /// The proposal, on the frame it is for.
     private var proposal: TraceModel.Proposal? { model.proposal.flatMap { $0.time == time ? $0 : nil } }
@@ -218,7 +224,12 @@ struct TraceOverlay: View {
         guard !isDead else { return }
         if drag.isEmpty {
             isFocused = true
-            guard case .success = TraceTool.aim(in: project, setting) else {
+            // A drag on an outline waiting is about that one.
+            if model.proposal == nil {
+                let flags = ClickKeys.current
+                join = MaskDrawing.joining(shift: flags.contains(.shift), option: flags.contains(.option), picked: source.state.maskJoin)
+            }
+            guard case .success = TraceTool.aim(in: project, setting, adding: join) else {
                 refuse()
                 isDead = true
                 return
@@ -281,7 +292,8 @@ struct TraceOverlay: View {
 
     /// `path` as the mask's shape here, one undo step.
     private func keep(_ path: FreePath, from earlier: CMTime? = nil, goingOn: Bool = false) {
-        guard let aim else { return refuse() }
+        guard let aim = aim(earlier == nil ? join : nil) else { return refuse() }
+        join = nil
         model.drop()
         let edited = TraceTool.project(of: aim, tracing: path, from: earlier, timelineID: source.timelineID)
         history?.nameNextStep("Trace Outline")
@@ -324,6 +336,7 @@ struct TraceOverlay: View {
     private func snap() {
         guard let aim else { return refuse() }
         guard let outline = aim.outline else { return show(notice: "Pick a Path Mask with a shape in the effects panel to snap it.") }
+        join = nil
         run(TraceTool.points(along: outline), closed: true, aim)
     }
 

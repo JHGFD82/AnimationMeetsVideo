@@ -223,6 +223,27 @@ import Testing
         #expect(stacked == [false, true, false, false])
     }
 
+    /// A marquee dragged on a clip turned after its mask covers what it was
+    /// dragged over on the screen.
+    @Test func aMarqueeOnATurnedClipCoversWhereItWasDragged() async throws {
+        var rig = try await Rig()
+        defer { rig.fixture.cleanUp() }
+        let id = rig.fixture.timelineID
+        let turn = rig.fixture.project.addEffect(.transform, toClip: rig.clipID, in: id)
+        rig.edit(try #require(turn)) { $0.changeControl(.rotation) { $0.number.value = ComponentValue(values: [35]) } }
+        let layer = try #require(rig.fixture.project.clipAndLayer(rig.clipID, in: id)).layer
+        let setting = PenTool.Setting(
+            timelineID: id, time: second, selection: TimelineSelection(timelineID: id, layerID: layer.id, timelineClipID: rig.clipID),
+            selectedEffectID: rig.mask
+        )
+        let aim = try TraceTool.aim(in: rig.fixture.project, setting).get()
+        let marquee = try #require(TraceTool.Marquee(from: CGPoint(x: 64 - 26, y: 36 - 6), to: CGPoint(x: 64 + 26, y: 36 + 6), aim))
+        rig.fixture.project = TraceTool.project(of: aim, drawing: marquee, .rectangle, timelineID: id)
+        #expect(try await kept(rig, at: [-22, 0, 22, 32]) == [true, true, true, false])
+        let beside = try await levels(rig, at: [-15, 0, 15], y: 12)
+        #expect(beside.max() ?? 255 < 12)
+    }
+
     /// A render made with one way of combining isn't played for another.
     @Test func everySettingIsInTheStep() throws {
         let mask = Effect(kind: .combinedMask)

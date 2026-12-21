@@ -67,7 +67,7 @@ import Testing
         #expect(traced.clipAndLayer(clipID, in: id)?.clip.stackEffects.last?.kind == .transform)
         setting.selectedEffectID = first.target.effectID
         #expect(try TraceTool.aim(in: traced, setting).get().target == first.target)
-        let second = try TraceTool.aim(in: traced, setting, adding: .intersect, adds: true).get()
+        let second = try TraceTool.aim(in: traced, setting, adding: .intersect).get()
         let parts = second.project.clipAndLayer(clipID, in: id)?.clip.effects.maskParts(of: mask).map(\.id)
         #expect(parts == [first.target.effectID, second.target.effectID])
     }

@@ -11,10 +11,10 @@ extension EventSuites {
 @MainActor
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
 struct TraceInteractionTests {
-    private static let well = CGSize(width: 1032, height: 612)
+    fileprivate static let well = CGSize(width: 1032, height: 612)
 
     @MainActor
-    private final class Rig {
+    final class Rig {
         let state: ProjectState
         let history: ProjectHistory
         let undoManager = UndoManager()
@@ -26,7 +26,7 @@ struct TraceInteractionTests {
         let framing = ViewerFraming()
         var selection: TimelineSelection?
 
-        init() async throws {
+        init(_ tool: ViewerTool = .trace) async throws {
             fixture = try await InkFixture()
             state = ProjectState(fixture.project)
             history = ProjectHistory(project: fixture.project)
@@ -34,7 +34,8 @@ struct TraceInteractionTests {
             history.current = { [unowned state] in state.value }
             history.restore = { [unowned state] in state.value = $0 }
             selection = fixture.selection
-            canvas.tool = .trace
+            ClickKeys.install()
+            canvas.tool = tool
             canvas.select = { [unowned self] in selection = $0 }
         }
 
@@ -68,7 +69,7 @@ struct TraceInteractionTests {
         }
     }
 
-    private struct Host: View {
+    fileprivate struct Host: View {
         let rig: Rig
 
         var body: some View {

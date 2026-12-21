@@ -1,8 +1,8 @@
 # Mask Designer
 
 Status: **partly built**: [tracing an outline](#tracing-an-outline), its
-Next Drawing included, and the **Combined Mask** effect with its parts
-listed in the effects panel work today; the designer itself is planned
+Next Drawing included, **marquee** and **lasso**, and the **Combined
+Mask** effect with its parts listed in the effects panel work today; the designer itself is planned
 ([Building it](#building-it)). A designer for alpha, beside the
 Motion and Keyframe Designers: it brings the keys, mattes and masks into
 one place, draws selections on the picture (tracing an ink outline,
@@ -103,24 +103,45 @@ Designer's. The picture being cut is the viewer's, above it, at any zoom.
 
 ### Drawing on the picture
 
-The viewer's tool picker gains **Trace**, beside the pen and offered
-wherever it is, and **Marquee** and **Lasso**, offered while the designer
-is open.
+Built. The viewer's tool picker has **Trace** (⇧P), **Marquee** (⇧M), a
+rectangle or an ellipse, and **Lasso** (⇧O), beside the pen. They need no
+designer: they mask the selected clip, and the designer will use the
+same ones.
 
-- A new shape takes the mode set beside the tools. Holding **Shift** when
-  the drag starts adds, **Option** subtracts and both intersect, as in
-  Photoshop. Shift pressed after the drag has started keeps a marquee
-  square.
+What a shape drawn does to the mask picked in the effects panel is set
+beside the tools, or for one drag by the keys held as it begins, as in
+Photoshop:
+
+| Held | The new shape |
+| --- | --- |
+| nothing | **Replaces** the drawn mask picked, keeping its settings, its mode and its place; it is what the control beside the tools starts at |
+| **Shift** | adds |
+| **Option** | takes away |
+| both | leaves only where the two overlap |
+
+- Picked is a Combined Mask or a part of one: the new shape is a part of
+  it, in the same region. Picked is any other mask or key: the two become
+  a Combined Mask. So drawing a second shape with Shift held is all it
+  takes to combine masks.
+- Nothing is picked: a new mask at the end of the stack.
+- A part from Add Part with no shape yet is filled by the next shape
+  drawn. A marquee with keyframes is never replaced, only joined.
+- Shift pressed after a marquee's drag has begun keeps it square. Return
+  adds one in the middle of the frame, for the arrows to move and size.
+- A marquee is a Box or Ellipse Mask, upright on the screen as it was
+  dragged, whatever the clip is turned by, with hard edges.
+- A lasso's line is fitted to few points with tangents, within a pixel
+  and a half, to be adjusted by hand. Escape drops a drag in progress.
 - The pen and Subject Mask's clicks keep their own uses of Option and
-  Shift, so for them the mode comes from the control alone.
-- A lasso's trail is fitted to few points with tangents, so it can be
-  adjusted by hand. Escape drops a drag in progress.
+  Shift, so for the pen the way comes from the control alone: a new mask
+  begun with a Combined Mask picked is a part of it.
+
+`MaskDrawing` holds the rules, shared by the three (`TraceTool.aim`).
 
 ### Tracing an outline
 
-Built, as the viewer's **Trace** tool (⇧P). With no designer yet, a trace
-is the shape of the Path Mask picked in the effects panel, or of a new
-one at the end of the selected clip's stack.
+Built, as the viewer's **Trace** tool (⇧P). What it does to the mask
+picked is [as for any shape drawn](#drawing-on-the-picture).
 
 The fast way to select a drawn thing. Drag roughly along its black
 outline and the selection runs along the line itself; close the loop and
@@ -388,7 +409,7 @@ Each step leaves the app working.
    part of it. **Built.**
 5. **The designer**: the card, its session, settings, handles on the
    picked part, View and Solo; Trace making parts, with modes.
-6. **Marquee and lasso**, their modifiers and the mode control.
+6. **Marquee and lasso**, their modifiers and the mode control. **Built.**
 7. **Frame by frame**: the strip, stepping by drawing, redraw as a hold,
    Only Here, Blend to Next. Stepping needs the
    drawings `SubjectMaskMaker.Drawings` works out while making mattes,

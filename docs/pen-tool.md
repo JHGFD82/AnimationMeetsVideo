@@ -55,7 +55,10 @@ Decided when its first point is placed:
    makes one.
 3. Otherwise, **Mask**: a new **Path Mask** at the end of the selected
    clip's stack, above trailing Blending effects (where a drag adds a
-   Transform). With no clip selected that can take one, the press is
+   Transform); with a Combined Mask or a part of one picked in the
+   effects panel, a new part of it
+   ([mask-designer.md](mask-designer.md#drawing-on-the-picture)). With
+   no clip selected that can take one, the press is
    refused with a notice: "Select a clip to mask."
 
 What the draw made is selected (the clip in the timeline, the effect in

@@ -11,6 +11,11 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
     /// Follows a drawing's outline from a rough drag along it, and masks
     /// what is within it (see docs/mask-designer.md, "Tracing an outline").
     case trace
+    /// Masks what a rectangle or an ellipse dragged out covers
+    /// (docs/mask-designer.md, "Drawing on the picture").
+    case marquee
+    /// Masks what a freehand loop goes round.
+    case lasso
     /// Paints a Subject Mask's fixes over the picture: what a stroke
     /// covers is added to the subject, or taken away with ⊖ or Option (see
     /// docs/subject-mask.md, "The brush").
@@ -28,6 +33,8 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         case .arrow: "Arrow"
         case .pen: "Pen"
         case .trace: "Trace"
+        case .marquee: "Marquee"
+        case .lasso: "Lasso"
         case .brush: "Brush"
         case .tape: "Tape Scrubber"
         }
@@ -38,6 +45,8 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         case .arrow: "cursorarrow"
         case .pen: "pencil.tip"
         case .trace: "lasso.badge.sparkles"
+        case .marquee: "rectangle.dashed"
+        case .lasso: "lasso"
         case .brush: "paintbrush.pointed"
         case .tape: "dial.medium"
         }
@@ -48,6 +57,8 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         case .arrow: "Arrow: drag the handles of the clip selected in the timeline"
         case .pen: "Pen (P): click to add points, drag to curve them"
         case .trace: "Trace (⇧P): drag roughly along a drawn outline to mask everything within it"
+        case .marquee: "Marquee (⇧M): drag out a rectangle or an ellipse to mask; Shift adds to the mask, Option takes away, both intersect"
+        case .lasso: "Lasso (⇧O): drag round something freehand to mask it; Shift adds to the mask, Option takes away, both intersect"
         case .brush: "Brush: paint a Subject Mask's fixes, adding to the mask or, with Option or ⊖, removing from it; [ and ] change its size"
         case .tape: "Tape Scrubber: a dial that plays the Main timeline's sound like tape"
         }
