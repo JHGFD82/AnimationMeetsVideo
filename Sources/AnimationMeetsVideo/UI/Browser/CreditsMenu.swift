@@ -1,35 +1,41 @@
 import SwiftUI
 
-/// Mark as Opening and Mark as Ending in a clip's menu in the Clips tab.
-/// Once the series has some, each is a submenu offering them, for an
-/// episode that repeats one, beside a new one. See docs/credits.md.
+/// The credits items in a clip's menu in the Clips tab. A stretch that runs
+/// up to or on from a sequence in its own video is offered **Add to OP 2**
+/// first, by itself, as what was most likely meant. Then Mark as Opening
+/// and Mark as Ending: once the series has some, each a submenu offering
+/// them, those of the file's own season before the others, beside a new
+/// one. See docs/credits.md.
 struct CreditsMenu: View {
-    let sequences: (CreditsKind) -> [CreditsSequence]
+    let choices: (CreditsKind) -> [CreditsChoice]
     /// Off without a stretch of one video to mark.
     let canMark: Bool
-    /// Whether that stretch runs on from a sequence in its own video, so it
-    /// is added to it.
-    let adds: (UUID) -> Bool
     /// What to call the sequence it is part of; nil when it isn't of any.
     let partOf: String?
     let onMark: (CreditsKind, UUID?) -> Void
     let onExclude: () -> Void
 
     var body: some View {
+        let all = CreditsKind.allCases.map { ($0, choices($0)) }
         if let partOf {
             Button("Not Part of \(partOf)", action: onExclude)
                 .disabled(!canMark)
         }
-        ForEach(CreditsKind.allCases, id: \.self) { kind in
-            let existing = sequences(kind)
-            if existing.isEmpty {
-                Button("Mark as \(kind.name)") { onMark(kind, nil) }
+        ForEach(all.flatMap { kind, choices in choices.filter { $0.effect == .adds }.map { (kind, $0) } }, id: \.1.id) { kind, choice in
+            Button("Add to \(choice.sequence.label)") { onMark(kind, choice.id) }
+                .disabled(!canMark)
+        }
+        ForEach(all, id: \.0) { kind, choices in
+            let others = choices.filter { $0.effect != .adds }
+            if others.isEmpty {
+                Button(choices.isEmpty ? "Mark as \(kind.name)" : "Mark as New \(kind.name)") { onMark(kind, nil) }
                     .disabled(!canMark)
             } else {
                 Menu("Mark as \(kind.name)") {
-                    ForEach(existing) { sequence in
-                        Button("\(adds(sequence.id) ? "Add to" : "Same as") \(sequence.label)") { onMark(kind, sequence.id) }
-                    }
+                    let nearby = others.filter(\.isNearby), far = others.filter { !$0.isNearby }
+                    ForEach(nearby) { item($0, kind) }
+                    if !nearby.isEmpty, !far.isEmpty { Divider() }
+                    ForEach(far) { item($0, kind) }
                     Divider()
                     Button("New \(kind.name)") { onMark(kind, nil) }
                 }
@@ -37,19 +43,40 @@ struct CreditsMenu: View {
             }
         }
     }
+
+    private func item(_ choice: CreditsChoice, _ kind: CreditsKind) -> some View {
+        Button(Self.title(of: choice)) { onMark(kind, choice.id) }
+            .help(choice.effect == .moves ? "This file has \(choice.sequence.title) elsewhere: its mark moves here" : "")
+    }
+
+    /// What an item for `choice` says.
+    static func title(of choice: CreditsChoice) -> String {
+        switch choice.effect {
+        case .adds: "Add to \(choice.sequence.label)"
+        case .moves: "Move \(choice.sequence.title) Here"
+        case .joins: "Same as \(choice.sequence.label)"
+        }
+    }
 }
 
-/// Mark as Opening and Mark as Ending as a video's VoiceOver actions.
+/// The credits items as a video's VoiceOver actions: the menu's Add to
+/// items, and Mark as Opening and Mark as Ending, which take the sequence
+/// of its season the menu offers first, or begin one.
 struct CreditsActions: ViewModifier {
     let isVideo: Bool
     let isCredits: Bool
+    let adds: [CreditsSequence]
     let onMark: (CreditsKind) -> Void
+    let onAdd: (CreditsSequence) -> Void
     let onExclude: () -> Void
 
     func body(content: Content) -> some View {
         content.accessibilityActions {
             if isCredits { Button("Not Part of Opening or Ending", action: onExclude) }
             if isVideo {
+                ForEach(adds) { sequence in
+                    Button("Add to \(sequence.title)") { onAdd(sequence) }
+                }
                 ForEach(CreditsKind.allCases, id: \.self) { kind in
                     Button("Mark as \(kind.name)") { onMark(kind) }
                 }

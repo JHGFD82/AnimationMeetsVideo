@@ -84,9 +84,11 @@ extension MediaClip {
 struct CreditsSequence: Equatable, Identifiable {
     var id: UUID
     var kind: CreditsKind
-    /// "OP", or "OP 2" where its season has several.
+    /// "OP", or "OP 2" where the series has several: numbered over the
+    /// whole series, so no two are called the same.
     var title: String
-    /// The episodes that have it: "E01–E12", "E01, E03", "S01–S02".
+    /// The episodes that have it: "E01–E12", "E01, E03", "S01–S02", and
+    /// in a series of several seasons "S01", "S01, S03 E11".
     var span: String
     /// The files that have it, the first first: the one its footage is
     /// taken from.
@@ -181,6 +183,49 @@ extension EditingProject {
     }
 }
 
+/// One of a series' sequences, as offered for marking a stretch of a file:
+/// what marking it as that would do. See docs/credits.md, "Marking".
+struct CreditsChoice: Equatable, Identifiable {
+    enum Effect: Equatable {
+        /// The stretch runs up to or on from it in its own file, so it is
+        /// added to it there and where the others have it.
+        case adds
+        /// The file has it elsewhere: marking moves its mark here.
+        case moves
+        /// The file hasn't it: it is marked as having it here.
+        case joins
+    }
+
+    var sequence: CreditsSequence
+    var effect: Effect
+    /// Whether files of the file's own season have it, so it is offered
+    /// before those of other seasons.
+    var isNearby: Bool
+
+    var id: UUID { sequence.id }
+}
+
+extension EditingProject {
+    /// The sequences of `kind` that `range` of `asset` could be marked as,
+    /// each with what it would do: those it adds to first, then those of
+    /// its own season, then the rest, each in the order they begin.
+    func creditsChoices(_ kind: CreditsKind, forAsset asset: UUID, range: CMTimeRange?) -> [CreditsChoice] {
+        guard let clip = mediaClip(id: asset) else { return [] }
+        let season = Dictionary(clips.map { ($0.id, $0.info.season) }, uniquingKeysWith: { first, _ in first })
+        let choices = creditsSequences(kind, forAsset: asset).map { sequence in
+            let effect: CreditsChoice.Effect =
+                if let range, clip.creditsTouch(sequence.id, range) { .adds }
+                else if sequence.members.contains(asset) { .moves }
+                else { .joins }
+            let isNearby = sequence.members.contains { season[$0].flatMap { $0 } == clip.info.season }
+            return CreditsChoice(sequence: sequence, effect: effect, isNearby: isNearby)
+        }
+        func rank(_ choice: CreditsChoice) -> Int { choice.effect == .adds ? 0 : choice.isNearby ? 1 : 2 }
+        // Stable: within each, the order they begin.
+        return choices.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+}
+
 extension CreditsSequence {
     private struct Key: Hashable {
         var sequence: UUID
@@ -219,20 +264,14 @@ extension CreditsSequence {
                 members: having.map(\.id), spansSeasons: Set(having.map(\.info.season)).count > 1
             )
         }
-        // Numbered where a season has several; those of several seasons
-        // are counted apart.
+        // Numbered over the whole series, in the order they first appear,
+        // as a series' openings are: each then has a name of its own,
+        // whichever season it is offered in.
         struct Place: Hashable {
             var kind: CreditsKind
             var series: String?
-            var spansSeasons: Bool
-            var season: Int?
         }
-        let places = zip(keys, sequences).map { key, sequence in
-            Place(
-                kind: sequence.kind, series: key.series, spansSeasons: sequence.spansSeasons,
-                season: sequence.spansSeasons ? nil : members[key]?.first?.info.season
-            )
-        }
+        let places = zip(keys, sequences).map { key, sequence in Place(kind: sequence.kind, series: key.series) }
         let totals = Dictionary(places.map { ($0, 1) }, uniquingKeysWith: +)
         var counted: [Place: Int] = [:]
         for (index, place) in places.enumerated() {
@@ -244,17 +283,11 @@ extension CreditsSequence {
     }
 
     /// Which of a series' files (`files`, in order) `members` are, in runs
-    /// of files next to each other: "E01–E12, E14". Over several seasons,
-    /// from the first to the last: "S01–S02", with the episodes where it
-    /// starts or ends partway through one.
+    /// of files next to each other: "E01–E12, E14". Where the series has
+    /// several seasons each run says its season, once for runs in the
+    /// same one, and a whole season is said by its number: "S01, S03 E11",
+    /// "S01 E01–E06, E08", "S01–S02".
     private static func span(of members: [MediaClip], among files: [MediaClip]) -> String {
-        guard let first = members.first, let last = members.last else { return "" }
-        if first.info.season != last.info.season {
-            let startsSeason = files.first { $0.info.season == first.info.season }?.id == first.id
-            let endsSeason = files.last { $0.info.season == last.info.season }?.id == last.id
-            let isWhole = startsSeason && endsSeason
-            return "\(name(first, season: true, episode: !isWhole))–\(name(last, season: true, episode: !isWhole))"
-        }
         let having = Set(members.map(\.id))
         var runs: [(first: MediaClip, last: MediaClip)] = []
         var isOpen = false
@@ -266,10 +299,21 @@ extension CreditsSequence {
             if isOpen { runs[runs.count - 1].last = file } else { runs.append((file, file)) }
             isOpen = true
         }
+        guard !runs.isEmpty else { return "" }
         // More would say little in the room there is.
         guard runs.count <= 3 else { return "\(members.count) files" }
-        return runs.map { run in
-            let from = name(run.first, season: false, episode: true)
+        let hasSeasons = Set(files.map(\.info.season)).count > 1
+        func startsSeason(_ clip: MediaClip) -> Bool { files.first { $0.info.season == clip.info.season }?.id == clip.id }
+        func endsSeason(_ clip: MediaClip) -> Bool { files.last { $0.info.season == clip.info.season }?.id == clip.id }
+        var season: Int??
+        return runs.map { run -> String in
+            defer { season = run.last.info.season }
+            let isWhole = startsSeason(run.first) && endsSeason(run.last)
+            if run.first.info.season != run.last.info.season {
+                return "\(name(run.first, season: true, episode: !isWhole))–\(name(run.last, season: true, episode: !isWhole))"
+            }
+            if hasSeasons, isWhole, run.first.info.season != nil { return name(run.first, season: true, episode: false) }
+            let from = name(run.first, season: hasSeasons && season != run.first.info.season, episode: true)
             return run.first.id == run.last.id ? from : "\(from)–\(name(run.last, season: false, episode: true))"
         }.joined(separator: ", ")
     }

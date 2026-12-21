@@ -27,6 +27,9 @@ final class ClipRowActions {
         /// Gives the open timeline the clip's frame rate.
         case matchFrameRate
         case markCredits(CreditsKind)
+        /// Adds the clip, or what it is picked with, to a sequence it runs
+        /// up to or on from.
+        case addToCredits(CreditsKind, UUID)
         case excludeCredits
         case setRenaming(Bool)
         case commitName(String)
