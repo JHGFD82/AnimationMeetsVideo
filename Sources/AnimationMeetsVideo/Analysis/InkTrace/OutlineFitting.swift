@@ -12,13 +12,14 @@ extension InkTrace {
         var values = Self.filled(loop.points, width: width, height: height)
         guard edge != .middle else { return SubjectMatte(width: width, height: height, values: values) }
         // The line the loop runs along: ink joined to it, about as dark as
-        // it is where the loop passes.
-        var onLine = [Bool](repeating: false, count: values.count)
+        // it is where the loop passes, each pixel reached from one of the
+        // loop's.
+        var from = [Int32](repeating: -1, count: values.count)
         var front: [(at: Int, least: UInt8)] = []
-        for point in loop.points {
+        for (k, point) in loop.points.enumerated() {
             let i = Int(point.y) * width + Int(point.x)
-            guard !onLine[i] else { continue }
-            onLine[i] = true
+            guard from[i] < 0 else { continue }
+            from[i] = Int32(k)
             // A loop over a step of brightness has no line to take in.
             if ink[i] >= InkSnap.inked { front.append((i, max(InkSnap.inked, UInt8(Double(ink[i]) * 0.35)))) }
         }
@@ -33,16 +34,102 @@ extension InkTrace {
                 for dy in -1...1 where y + dy >= 0 && y + dy < height {
                     for dx in -1...1 where x + dx >= 0 && x + dx < width && (step % 2 == 1 || dx == 0 || dy == 0) {
                         let j = i + dy * width + dx
-                        guard !onLine[j], ink[j] >= least else { continue }
-                        onLine[j] = true
+                        guard from[j] < 0, ink[j] >= least else { continue }
+                        from[j] = from[i]
                         next.append((j, least))
                     }
                 }
             }
             front = next
         }
-        for i in values.indices where onLine[i] { values[i] = edge == .withLine ? 255 : 0 }
+        // How far the line reached from each of the loop's pixels. Dark
+        // background touching the line (rocks, foliage) reaches further
+        // in places, and a line meeting it leaves a nick: the reach is
+        // taken as it mostly is along a stretch, so the edge keeps an
+        // even distance from the loop as the line itself does.
+        // Measured from the loop evened out: it zigzags within the line.
+        let n = loop.points.count
+        let middle: [CGPoint] = (0..<n).map { k in
+            let near = (-4...4).map { loop.points[(k + $0 + n) % n] }
+            return CGPoint(
+                x: near.reduce(0) { $0 + Double($1.x) } / 9 + 0.5, y: near.reduce(0) { $0 + Double($1.y) } / 9 + 0.5
+            )
+        }
+        // Neighbors share the line's pixels between them: each is
+        // measured over its own and theirs, across the loop, each side.
+        var owned = [[Int]](repeating: [], count: n)
+        for i in from.indices where from[i] >= 0 { owned[Int(from[i])].append(i) }
+        var across = [CGVector](repeating: .zero, count: n)
+        var left = [Double](repeating: 0, count: n), right = [Double](repeating: 0, count: n)
+        for k in 0..<n {
+            let p = middle[k], ahead = middle[(k + 3) % n], behind = middle[(k + n - 3) % n]
+            let tx = ahead.x - behind.x, ty = ahead.y - behind.y, length = (tx * tx + ty * ty).squareRoot()
+            guard length > 0 else { continue }
+            across[k] = CGVector(dx: -ty / length, dy: tx / length)
+            for j in -3...3 {
+                for i in owned[(k + j + n) % n] {
+                    let d = (Double(i % width) + 0.5 - p.x) * across[k].dx + (Double(i / width) + 0.5 - p.y) * across[k].dy
+                    if d > 0 { left[k] = max(left[k], d) } else { right[k] = max(right[k], -d) }
+                }
+            }
+        }
+        // A third of the way up what the stretch reached each side: what
+        // the line alone reaches, below where background beside it adds.
+        let stretch = 25
+        func steady(_ reached: [Double], _ k: Int) -> Double {
+            let around = (-stretch...stretch).map { reached[(k + $0 + n) % n] }.sorted()
+            return around[around.count / 3]
+        }
+        // Each side's edge, evened out, as an outline drawn smooth: marked
+        // pixel by pixel it would step, and the path fitted to it with it.
+        let lefts = (0..<n).map { steady(left, $0) }, rights = (0..<n).map { steady(right, $0) }
+        func even(_ reached: [Double], _ k: Int) -> Double { (-6...6).reduce(0) { $0 + reached[(k + $1 + n) % n] } / 13 }
+        // Which side is outside: the loop's turn, as rows run down.
+        var turned = 0.0
+        for k in 0..<n {
+            let a = loop.points[k], b = loop.points[(k + 1) % n]
+            turned += Double(a.x) * Double(b.y) - Double(b.x) * Double(a.y)
+        }
+        let leftIsOutside = turned < 0
+        func side(outside: Bool) -> [CGPoint] {
+            (0..<n).map { k in
+                let onLeft = outside == leftIsOutside
+                let d = onLeft ? even(lefts, k) : -even(rights, k)
+                return CGPoint(x: middle[k].x + across[k].dx * d, y: middle[k].y + across[k].dy * d)
+            }
+        }
+        switch edge {
+        case .withLine:
+            let outer = Self.filled(side(outside: true), width: width, height: height)
+            for i in values.indices where outer[i] > 0 { values[i] = 255 }
+        case .withoutLine:
+            let inner = Self.filled(side(outside: false), width: width, height: height)
+            for i in values.indices where inner[i] == 0 { values[i] = 0 }
+        case .middle:
+            break
+        }
         return SubjectMatte(width: width, height: height, values: values)
+    }
+
+    /// The pixels whose middles `points` go round.
+    static func filled(_ points: [CGPoint], width: Int, height: Int) -> [UInt8] {
+        var values = [UInt8](repeating: 0, count: width * height)
+        guard let first = points.first else { return values }
+        values.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            ) else { return }
+            context.setShouldAntialias(false)
+            context.setFillColor(gray: 1, alpha: 1)
+            // Rows from the top, as the picture's are.
+            func place(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: Double(height) - p.y) }
+            context.move(to: place(first))
+            for point in points.dropFirst() { context.addLine(to: place(point)) }
+            context.closePath()
+            context.fillPath(using: .winding)
+        }
+        return values
     }
 
     /// The pixels `points` go round, and those they go through.

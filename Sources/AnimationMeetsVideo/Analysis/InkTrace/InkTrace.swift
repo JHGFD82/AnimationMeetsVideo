@@ -128,7 +128,8 @@ struct InkTrace: Sendable {
         // Round again, so where it began is as settled by what comes
         // before as by what comes after; the lap is taken from the middle.
         let lap = stations.count, extra = min(lap, 12)
-        let around = (0..<(lap + 2 * extra)).map { stations[$0 % lap] }
+        let guided = guided(stations, reach: reach)
+        let around = (0..<(lap + 2 * extra)).map { guided[$0 % lap] }
         guard let found = way(through: around, reach: reach) else { return nil }
         // Where it passes one station and the same one a lap later.
         let from = found.passes[extra], to = found.passes[extra + lap]
@@ -139,11 +140,49 @@ struct InkTrace: Sendable {
         return Loop(points: points, onLine: share(of: points))
     }
 
-    /// The way a drag goes that hasn't closed: nil for a drag of a point.
+    /// Stations along an outline given, round and closed: where it turns
+    /// sharply (a lock's tip, a corner) the way must pass the line nearest,
+    /// as through a point clicked, so a hairpin the outline has is kept;
+    /// elsewhere the reach narrows near other lines and turns as the
+    /// brush's does, about the line nearest.
+    private func guided(_ points: [CGPoint], reach: Double) -> [Station] {
+        let n = points.count
+        // Over two stations each way: a turn rounded off over a few.
+        let arm = n >= 12 ? 2 : 1
+        func turn(at i: Int) -> Double {
+            let a = points[i], before = points[(i + n - arm) % n], after = points[(i + arm) % n]
+            let u = CGVector(dx: a.x - before.x, dy: a.y - before.y), v = CGVector(dx: after.x - a.x, dy: after.y - a.y)
+            return abs(atan2(Double(u.dx * v.dy - u.dy * v.dx), Double(u.dx * v.dx + u.dy * v.dy)))
+        }
+        let turns = (0..<n).map(turn)
+        return (0..<n).map { i in
+            let point = points[i]
+            // The sharpest of a turn of more than 100°.
+            let sharpest = (1...arm).allSatisfy { turns[i] >= turns[(i + n - $0) % n] && turns[i] > turns[(i + $0) % n] }
+            if n >= 6, turns[i] > 100 * .pi / 180, sharpest {
+                return Station(point: fixed(near: point, reach: reach * 1.25), radius: Self.fixedRadius)
+            }
+            let before = points[(i + n - 1) % n], after = points[(i + 1) % n]
+            let narrowed = narrowed(at: point, heading: CGVector(dx: after.x - before.x, dy: after.y - before.y), most: reach)
+            return Station(point: narrowed.radius < reach ? narrowed.on : point, radius: narrowed.radius)
+        }
+    }
+
+    /// The way a drag goes that hasn't closed, ending as near its end as
+    /// the line lets it: nil for a drag of a point.
     func path(along drag: [CGPoint], reach: Double) -> [SIMD2<Int32>]? {
-        let stations = Self.stations(along: drag, every: max(3, reach * 0.7)).map(held)
-        guard stations.count >= 2 else { return nil }
-        return way(through: stations, reach: reach)?.points
+        var following = Following(reach: reach)
+        return path(along: drag, continuing: &following)
+    }
+
+    /// `path(along:reach:)` for a drag that grows: what `following` has
+    /// worked out for the stations the drag still passes is kept, and only
+    /// the rest is worked out, so a long drag is followed as fast as a
+    /// short one.
+    func path(along drag: [CGPoint], continuing following: inout Following) -> [SIMD2<Int32>]? {
+        let stations = stations(along: drag, reach: following.reach, fixedStart: false, known: &following.radii)
+        guard stations.count >= 2, follow(&following, through: stations), let end = stations.last else { return nil }
+        return way(of: following, toward: end.point)?.points
     }
 
     /// The share of `points` on a line.
@@ -152,25 +191,222 @@ struct InkTrace: Sendable {
         return Double(points.reduce(0) { $0 + (line[Int($1.y) * width + Int($1.x)] >= 110 ? 1 : 0) }) / Double(points.count)
     }
 
-    /// The cheapest way that passes within `reach` of each of `stations`
-    /// in turn, and where in it each is passed. Worked out a station at a
-    /// time: from what it costs to be at each pixel round one, what it
-    /// costs to be at each pixel round the next.
-    private func way(through stations: [CGPoint], reach: Double) -> (points: [SIMD2<Int32>], passes: [Int])? {
-        struct Layer {
-            var x0: Int, y0: Int, w: Int
-            /// Where each pixel was come to from, as an index in the
-            /// layer; itself where the layer was entered.
-            var from: [Int32]
+    /// A place the way passes within `radius` of.
+    fileprivate struct Station: Equatable, Sendable {
+        var point: CGPoint
+        var radius: Double
+    }
+
+    /// How near a point fixed by a click the way passes: through its pixel.
+    private static let fixedRadius = 0.5
+
+    /// The stations of a drag, or of the pointer's way from a fixed point:
+    /// the first then passed through, not anywhere within reach.
+    /// With `fixedStart`, each of the others within the reach the brush
+    /// has there (`reach(at:heading:most:)`), as clicks are followed.
+    /// `known` keeps the reach worked out at each station, for the next
+    /// time the pointer has moved.
+    private func stations(along drag: [CGPoint], reach: Double, fixedStart: Bool, known: inout [SIMD4<Double>: Double]) -> [Station] {
+        guard let first = drag.first else { return [] }
+        let points = Self.stations(along: drag, every: max(3, reach * 0.7)).map(held)
+        var found = points.indices.map { k in
+            guard fixedStart, k > 0 else { return Station(point: points[k], radius: reach) }
+            let heading = CGVector(dx: points[k].x - points[k - 1].x, dy: points[k].y - points[k - 1].y)
+            let key = SIMD4(Double(points[k].x), Double(points[k].y), Double(heading.dx), Double(heading.dy))
+            let radius = known[key] ?? self.reach(at: points[k], heading: heading, most: reach)
+            known[key] = radius
+            return Station(point: points[k], radius: radius)
         }
-        let r = max(1, reach)
-        var layers: [Layer] = []
-        layers.reserveCapacity(stations.count)
-        /// The cost of being at each pixel round the station reached.
-        var start: [(x: Int, y: Int, cost: Float)] = []
-        func disc(_ center: CGPoint) -> [(x: Int, y: Int)] {
+        if fixedStart { found[0] = Station(point: held(first), radius: Self.fixedRadius) }
+        return found
+    }
+
+    /// The smallest the brush is made.
+    static let leastReach = 6.0
+
+    /// The reach the brush has at `point`, the pointer going on `heading`:
+    /// `most`, but less where ink not joined to the line nearest it comes
+    /// nearer, as a fold or a strand beside it, or that line turns more
+    /// than 60° ahead, as at a corner or a tip; then a little short of
+    /// there, and no less than `leastReach`. The pointer must be nearer the
+    /// line there, and the line can't be lost to the other.
+    func reach(at point: CGPoint, heading: CGVector?, most: Double) -> Double {
+        narrowed(at: point, heading: heading, most: most).radius
+    }
+
+    /// `reach(at:heading:most:)`, with the place on the line nearest
+    /// `point` it was worked out about.
+    private func narrowed(at point: CGPoint, heading: CGVector?, most: Double) -> (radius: Double, on: CGPoint) {
+        let r = max(Self.leastReach, most)
+        let on = fixed(near: point, reach: r)
+        let ex = Int(on.x), ey = Int(on.y)
+        guard ex >= 0, ey >= 0, ex < width, ey < height, line[ey * width + ex] >= 110 else { return (r, on) }
+        let x0 = max(0, ex - Int(r)), x1 = min(width - 1, ex + Int(r)), y0 = max(0, ey - Int(r)), y1 = min(height - 1, ey + Int(r))
+        let w = x1 - x0 + 1, h = y1 - y0 + 1
+        func isInk(_ x: Int, _ y: Int, _ least: UInt8) -> Bool { line[y * width + x] >= least }
+        // The line under the pointer: the ink joined to it, within reach.
+        var joined = [Bool](repeating: false, count: w * h)
+        var front = [(ey - y0) * w + ex - x0]
+        joined[front[0]] = true
+        while let i = front.popLast() {
+            let x = i % w + x0, y = i / w + y0
+            for ny in max(y0, y - 1)...min(y1, y + 1) {
+                for nx in max(x0, x - 1)...min(x1, x + 1) {
+                    let j = (ny - y0) * w + nx - x0
+                    let dx = Double(nx - ex), dy = Double(ny - ey)
+                    guard !joined[j], dx * dx + dy * dy <= r * r, isInk(nx, ny, 80) else { continue }
+                    joined[j] = true
+                    front.append(j)
+                }
+            }
+        }
+        let length = heading.map { hypot(Double($0.dx), Double($0.dy)) } ?? 0
+        let ux = length > 0 ? Double(heading!.dx) / length : 0, uy = length > 0 ? Double(heading!.dy) / length : 0
+        // Its own width, edges and all, is no turn: one goes further aside.
+        let own = max(5, lineWidth * Double(height) / 1080 + 2)
+        var nearest = r
+        for y in y0...y1 {
+            for x in x0...x1 {
+                let dx = Double(x - ex), dy = Double(y - ey), d = (dx * dx + dy * dy).squareRoot()
+                guard d <= r, d < nearest else { continue }
+                if !joined[(y - y0) * w + x - x0] {
+                    if isInk(x, y, 110) { nearest = d }
+                } else if length > 0 {
+                    let forward = dx * ux + dy * uy, aside = abs(dx * uy - dy * ux)
+                    if forward > 0, forward < d * 0.5, aside > own { nearest = d }
+                }
+            }
+        }
+        guard nearest < r else { return (r, on) }
+        return (min(r, max(Self.leastReach, nearest * 0.8)), on)
+    }
+
+    // MARK: Clicking
+
+    /// Where a click at `point` fixes the way: on the line nearest it
+    /// within `reach`, its middle where it is wide; where there is none,
+    /// the place clicked, in the picture. Past the frame, that is on its
+    /// edge.
+    func fixed(near point: CGPoint, reach: Double) -> CGPoint {
+        let at = held(point), r = max(1, reach), cx = Double(at.x), cy = Double(at.y)
+        var best: (point: CGPoint, score: Double)?
+        for y in max(0, Int(cy - r))...max(0, min(height - 1, Int(cy + r))) {
+            for x in max(0, Int(cx - r))...max(0, min(width - 1, Int(cx + r))) where line[y * width + x] >= 110 {
+                let dx = Double(x) - cx, dy = Double(y) - cy, d = (dx * dx + dy * dy).squareRoot()
+                guard d <= r else { continue }
+                // Nearest first; of the nearest, the most a line.
+                let score = d - Double(line[y * width + x]) / 255
+                if score < (best?.score ?? .infinity) { best = (CGPoint(x: x, y: y), score) }
+            }
+        }
+        return best?.point ?? CGPoint(x: Int(at.x), y: Int(at.y))
+    }
+
+    /// The way between two points clicks fixed, `from` and `to`, along the
+    /// line the pointer went by (`moved`, brushed over as `brushed` says),
+    /// through both of them.
+    func way(from: CGPoint, by moved: [CGPoint], to: CGPoint, reach: Double) -> [SIMD2<Int32>]? {
+        var known: [SIMD4<Double>: Double] = [:]
+        var stations = stations(along: brushed([from] + moved, reach: reach) + [to], reach: reach, fixedStart: true, known: &known)
+        if stations.count < 2 { stations.append(Station(point: held(to), radius: Self.fixedRadius)) }
+        stations[stations.count - 1] = Station(point: held(to), radius: Self.fixedRadius)
+        var following = Following(reach: reach)
+        guard follow(&following, through: stations) else { return nil }
+        return way(of: following, toward: held(to))?.points
+    }
+
+    /// The line from `from`, a point a click fixed, by the way the pointer
+    /// went (`moved`) to as near where it is now as the line goes, for
+    /// the pointer moving on: what `following` worked out for it before is
+    /// gone on from.
+    func way(from: CGPoint, by moved: [CGPoint], continuing following: inout Following) -> [SIMD2<Int32>]? {
+        let stations = stations(along: brushed([from] + moved, reach: following.reach), reach: following.reach, fixedStart: true, known: &following.radii)
+        guard stations.count >= 2, follow(&following, through: stations), let end = stations.last else { return nil }
+        return way(of: following, toward: end.point)?.points
+    }
+
+    /// The loop that `ways`, one after the other, go round, with a straight
+    /// line from the end of the last back to the start of the first where
+    /// they don't meet: nil for one too small to go round anything.
+    func loop(joining ways: [[SIMD2<Int32>]]) -> Loop? {
+        var points: [SIMD2<Int32>] = []
+        for way in ways {
+            guard let first = way.first else { continue }
+            if let last = points.last {
+                points += Self.straight(from: last, to: first).dropFirst()
+                points += way.dropFirst()
+            } else {
+                points = way
+            }
+        }
+        if let first = points.first, let last = points.last { points += Self.straight(from: last, to: first).dropFirst().dropLast() }
+        guard points.count >= 8 else { return nil }
+        return Loop(points: points, onLine: share(of: points))
+    }
+
+    /// The cost of being at a pixel round a station.
+    fileprivate struct Reached: Sendable {
+        var x: Int32, y: Int32
+        var cost: Float
+    }
+
+    /// The way from one station to the next.
+    fileprivate struct Layer: Sendable {
+        var x0: Int, y0: Int, w: Int
+        /// Where each pixel was come to from, as an index in the layer;
+        /// itself where the layer was entered.
+        var from: [Int32]
+    }
+
+    /// The cheapest ways through a drag's stations so far, kept to go on
+    /// from as it grows.
+    struct Following: Sendable {
+        let reach: Double
+        fileprivate private(set) var stations: [Station] = []
+        /// `layers[k]` goes from `stations[k]` to `stations[k + 1]`.
+        fileprivate var layers: [Layer] = []
+        /// What it costs to be at each pixel round `stations[k]`.
+        fileprivate var reached: [[Reached]] = []
+        /// The brush's reach at stations met so far, by place and heading.
+        fileprivate var radii: [SIMD4<Double>: Double] = [:]
+
+        init(reach: Double) { self.reach = reach }
+
+        /// Keeps the first `count` stations.
+        fileprivate mutating func keep(_ count: Int) {
+            guard count < stations.count else { return }
+            stations.removeSubrange(count...)
+            reached.removeSubrange(count...)
+            layers.removeSubrange(max(0, count - 1)...)
+        }
+
+        fileprivate mutating func add(_ station: Station, _ costs: [Reached], by layer: Layer?) {
+            stations.append(station)
+            reached.append(costs)
+            if let layer { layers.append(layer) }
+        }
+    }
+
+    /// The cheapest way that passes within `reach` of each of `stations`
+    /// in turn, and where in it each is passed.
+    private func way(through stations: [Station], reach: Double) -> (points: [SIMD2<Int32>], passes: [Int])? {
+        var following = Following(reach: reach)
+        guard follow(&following, through: stations) else { return nil }
+        return way(of: following, toward: nil)
+    }
+
+    /// Brings `following` to `stations`: what it has for the stations they
+    /// begin with is kept, and from there it is worked out a station at a
+    /// time, from what it costs to be at each pixel round one, what it
+    /// costs to be at each pixel round the next. False when a station
+    /// can't be reached.
+    private func follow(_ following: inout Following, through stations: [Station]) -> Bool {
+        let same = zip(following.stations, stations).prefix { $0 == $1 }.count
+        following.keep(same)
+        guard !stations.isEmpty else { return false }
+        func disc(_ station: Station) -> [(x: Int, y: Int)] {
             var found: [(Int, Int)] = []
-            let cx = Double(center.x), cy = Double(center.y)
+            let cx = Double(station.point.x), cy = Double(station.point.y), r = max(0.5, station.radius)
             for y in max(0, Int(cy - r))...max(max(0, Int(cy - r)), min(height - 1, Int(cy + r))) {
                 for x in max(0, Int(cx - r))...max(max(0, Int(cx - r)), min(width - 1, Int(cx + r))) {
                     let dx = Double(x) - cx, dy = Double(y) - cy
@@ -179,10 +415,16 @@ struct InkTrace: Sendable {
             }
             return found
         }
-        start = disc(stations[0]).map { ($0.x, $0.y, Self.costs[Int(line[$0.y * width + $0.x])]) }
+        if following.stations.isEmpty {
+            let first = disc(stations[0]).map { Reached(x: Int32($0.x), y: Int32($0.y), cost: Self.costs[Int(line[$0.y * width + $0.x])]) }
+            following.add(stations[0], first, by: nil)
+        }
         var heap = CostHeap()
-        for (a, b) in zip(stations, stations.dropFirst()) {
-            // The corridor between the two, reach either side.
+        for station in stations[following.stations.count...] {
+            let before = following.stations[following.stations.count - 1]
+            let a = before.point, b = station.point, start = following.reached[following.reached.count - 1]
+            // The corridor between the two, as wide as either reaches.
+            let r = max(1, before.radius, station.radius)
             let x0 = max(0, Int(min(a.x, b.x) - r) - 1), x1 = min(width - 1, Int(max(a.x, b.x) + r) + 1)
             let y0 = max(0, Int(min(a.y, b.y) - r) - 1), y1 = min(height - 1, Int(max(a.y, b.y) + r) + 1)
             let w = x1 - x0 + 1, h = y1 - y0 + 1
@@ -203,13 +445,13 @@ struct InkTrace: Sendable {
             }
             heap.removeAll()
             let least = start.lazy.map(\.cost).min() ?? 0
-            for (x, y, c) in start {
-                let i = (y - y0) * w + x - x0
-                cost[i] = c - least
+            for reached in start {
+                let i = (Int(reached.y) - y0) * w + Int(reached.x) - x0
+                cost[i] = reached.cost - least
                 from[i] = Int32(i)
-                heap.push(c - least, Int32(i))
+                heap.push(reached.cost - least, Int32(i))
             }
-            let goal = disc(b)
+            let goal = disc(station)
             var isGoal = [Bool](repeating: false, count: w * h)
             for (x, y) in goal { isGoal[(y - y0) * w + x - x0] = true }
             var left = goal.count
@@ -231,18 +473,35 @@ struct InkTrace: Sendable {
                     }
                 }
             }
-            layers.append(Layer(x0: x0, y0: y0, w: w, from: from))
-            start = goal.compactMap { x, y in
+            let next = goal.compactMap { x, y -> Reached? in
                 let c = cost[(y - y0) * w + x - x0]
-                return c.isFinite ? (x, y, c) : nil
+                return c.isFinite ? Reached(x: Int32(x), y: Int32(y), cost: c) : nil
             }
-            guard !start.isEmpty else { return nil }
+            guard !next.isEmpty else { return false }
+            following.add(station, next, by: Layer(x0: x0, y0: y0, w: w, from: from))
         }
-        // Back from the cheapest end.
-        guard let end = start.min(by: { $0.cost < $1.cost }) else { return nil }
-        var points = [SIMD2(Int32(end.x), Int32(end.y))]
+        return true
+    }
+
+    /// What a pixel's distance from where a way is to end costs, beside
+    /// what reaching it does: more than going along a line, less than
+    /// leaving one, so the way runs on along its line as near to the end
+    /// as it comes and stops there.
+    private static let endPull: Float = 4
+
+    /// The way `following` has found, and where in it each station is
+    /// passed: back from the cheapest end, or with `end`, from the one as
+    /// near it as the line goes.
+    private func way(of following: Following, toward end: CGPoint?) -> (points: [SIMD2<Int32>], passes: [Int])? {
+        guard let last = following.reached.last else { return nil }
+        func price(_ reached: Reached) -> Float {
+            guard let end else { return reached.cost }
+            return reached.cost + Self.endPull * Float(hypot(Double(reached.x) - Double(end.x), Double(reached.y) - Double(end.y)))
+        }
+        guard let chosen = last.min(by: { price($0) < price($1) }) else { return nil }
+        var points = [SIMD2(chosen.x, chosen.y)]
         var passes = [0]
-        for layer in layers.reversed() {
+        for layer in following.layers.reversed() {
             var i = (Int(points.last!.y) - layer.y0) * layer.w + Int(points.last!.x) - layer.x0
             while layer.from[i] >= 0, Int(layer.from[i]) != i {
                 i = Int(layer.from[i])
@@ -250,8 +509,8 @@ struct InkTrace: Sendable {
             }
             passes.append(points.count - 1)
         }
-        let last = points.count - 1
-        return (points.reversed(), passes.reversed().map { last - $0 })
+        let count = points.count - 1
+        return (points.reversed(), passes.reversed().map { count - $0 })
     }
 
     // MARK: Finishing a loop
@@ -308,6 +567,59 @@ struct InkTrace: Sendable {
         while let at = back.last, from[at] >= 0 { back.append(Int(from[at])) }
         let rough = back.reversed().map { CGPoint(x: Double($0 % w) * 2 + 0.5, y: Double($0 / w) * 2 + 0.5) }
         return self.path(along: rough, reach: 4) ?? nil
+    }
+
+    // MARK: Brushing over
+
+    /// `drag`, in the picture's pixels, with what it brushed over again
+    /// redrawn (`retraced`), within half of `reach`. A turn to keep, as
+    /// round the tip of a lock of hair, is kept by a click there.
+    func brushed(_ drag: [CGPoint], reach: Double) -> [CGPoint] {
+        Self.retraced(drag, near: reach / 2)
+    }
+
+    /// `drag` with what it went back over let go, so brushing over a
+    /// stretch again redraws it rather than adding a loop there: a point
+    /// that comes back within `near` of where the drag already went,
+    /// against the way it went there, takes the drag back to that place.
+    /// Only the last `near * 12` of it is looked back over, and none of its
+    /// first `near * 2`, so a loop closing over its start keeps all of it.
+    static func retraced(_ drag: [CGPoint], near: Double) -> [CGPoint] {
+        guard near > 0 else { return drag }
+        let window = near * 12, head = near * 2
+        var kept: [CGPoint] = [], along: [Double] = []
+        var previous: CGPoint?
+        func distance(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(Double(a.x - b.x), Double(a.y - b.y)) }
+        for point in drag {
+            defer { previous = point }
+            guard let tip = kept.last, let at = along.last else {
+                kept.append(point)
+                along.append(0)
+                continue
+            }
+            if let previous, kept.count >= 2 {
+                let moved = CGVector(dx: point.x - previous.x, dy: point.y - previous.y)
+                var best: (index: Int, distance: Double)?
+                var i = kept.count - 2
+                while i >= 0, at - along[i] <= window {
+                    let gone = CGVector(dx: kept[i + 1].x - kept[i].x, dy: kept[i + 1].y - kept[i].y)
+                    if at - along[i] > near, along[i] > head, moved.dx * gone.dx + moved.dy * gone.dy < 0 {
+                        let d = distance(point, kept[i])
+                        if d < near, d < (best?.distance ?? .infinity) { best = (i, d) }
+                    }
+                    i -= 1
+                }
+                if let best {
+                    kept.removeSubrange((best.index + 1)...)
+                    along.removeSubrange((best.index + 1)...)
+                }
+            }
+            let last = kept.last ?? tip
+            guard distance(last, point) > 0 else { continue }
+            along.append((along.last ?? 0) + distance(last, point))
+            kept.append(point)
+        }
+        return kept
     }
 
     // MARK: Helpers

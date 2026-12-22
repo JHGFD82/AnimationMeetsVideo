@@ -69,10 +69,14 @@ struct KeyboardShortcutsView: View {
         ]),
         Group(title: "Trace", shortcuts: [
             Shortcut(keys: "⇧P", does: "Pick Trace in the viewer; again for the arrow"),
-            Shortcut(keys: "Return", does: "Mask what the outline shown goes round"),
-            Shortcut(keys: "⇧Return", does: "The same, then look for it on the next drawing"),
-            Shortcut(keys: "Esc", does: "Let the outline go; with none, back to the arrow"),
-            Shortcut(keys: "[ ]", does: "With the viewer active: look for lines nearer the drag, or further from it"),
+            Shortcut(keys: "Click", does: "Start the outline, or fix a point on it, at a corner or a sharp turn; on the first point, close it"),
+            Shortcut(keys: "Double-click", does: "Close the outline straight back to its first point; on the outline shown, end a correction"),
+            Shortcut(keys: "Delete", does: "Take back the last point"),
+            Shortcut(keys: "Return", does: "While clicking: look for the rest of the outline; then mask what it goes round"),
+            Shortcut(keys: "⇧Return", does: "Mask what the outline shown goes round, then look for it on the next drawing"),
+            Shortcut(keys: "Esc", does: "Let the points or the outline go; with none, back to the arrow"),
+            Shortcut(keys: "[ ]", does: "With the viewer active: the most the brush reaches; it narrows by itself near corners and other lines"),
+            Shortcut(keys: "⇧ ⌥ click", does: "Held at the first click: add to the mask picked, take away, or both to intersect"),
         ]),
         Group(title: "Marquee and Lasso", shortcuts: [
             Shortcut(keys: "⇧M ⇧O", does: "Pick Marquee or Lasso in the viewer; again for the arrow"),

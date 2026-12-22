@@ -3,12 +3,15 @@ import CoreMedia
 import SwiftUI
 
 /// Trace on the viewer's canvas (see docs/mask-designer.md, "Tracing an
-/// outline"): a drag roughly along a drawn outline finds the line and
-/// follows it. Closed, everything within it is the shape of the Path Mask
-/// picked in the effects panel, or of a new one on the selected clip. Let
-/// go partway, the rest of the way round is found and shown dashed: Return
-/// takes it, another drag corrects it, Escape lets it go. Next Drawing
-/// finds the mask's outline on the next drawing and shows it the same way.
+/// outline"): a click begins an outline, and the line from it follows the
+/// pointer along the drawn lines, past the viewer's edge too; a click fixes
+/// a point, as at a corner or the tip of a lock of hair. Clicking the first
+/// point closes it along the line, a double-click straight back, and
+/// everything within it is the shape of the Path Mask picked in the effects
+/// panel, or of a new one on the selected clip. Return finds the rest of the
+/// way round and shows it dashed: Return again takes it, clicks begun and
+/// ended on it correct a stretch, Escape lets it go. Next Drawing finds the
+/// mask's outline on the next drawing and shows it the same way.
 struct TraceOverlay: View {
     let source: ViewerHandlesSource
     let mapping: ViewerMapping
@@ -21,14 +24,20 @@ struct TraceOverlay: View {
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
-    /// The drag so far, in view points.
-    @State private var drag: [CGPoint] = []
     /// How the outline being traced, or shown, joins the mask picked.
     @State private var join: MaskCombining?
+    /// The drawing the outline shown was carried from, kept for one
+    /// traced again in its place.
+    @State private var carriedFrom: CMTime?
     @State private var pointer: CGPoint?
-    /// The drag was refused, or Escape ended it.
-    @State private var isDead = false
+    /// The brush's reach where the pointer is, in the picture's pixels,
+    /// and where in the picture that is: smaller near other lines and
+    /// turns (`InkTrace.reach(at:heading:most:)`).
+    @State private var brush: (reach: Double, at: CGPoint)?
     @State private var notice: String?
+    /// The click count of the last press, as AppKit counted it: by the
+    /// time the press's gesture ends, its event may be gone.
+    @State private var pressCount = 1
     @FocusState private var isFocused: Bool
 
     private static let keys: Set<KeyEquivalent> = [.return, .escape]
@@ -81,22 +90,37 @@ struct TraceOverlay: View {
         .frame(width: mapping.wellSize.width, height: mapping.wellSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .allowsHitTesting(live)
+        // A press is a click where it is let go; moved while down, it moves
+        // the pointer as moving without it does.
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { moved($0) }
-                .onEnded { _ in ended() }
+                .onChanged { value in
+                    source.state.isTracePressed = true
+                    pointerMoved(to: value.location)
+                }
+                .onEnded { value in
+                    source.state.isTracePressed = false
+                    clicked(at: value.location, count: pressCount)
+                }
         )
         .onContinuousHover { phase in
-            if case .active(let location) = phase { pointer = location } else { pointer = nil }
+            if case .active(let location) = phase { pointerMoved(to: location) } else if model.clicking == nil { pointer = nil }
         }
+        // Past the viewer's edge, where hover isn't seen.
+        .background(WindowPointerMonitor(
+            isActive: live, followsMoves: model.clicking != nil, onMove: { pointerMoved(to: $0) }, onPress: { pressCount = $0 }
+        ))
         .focusable(live)
         .focusEffectDisabled()
         .focused($isFocused)
         .claimsKeys(Self.keys, while: $isFocused)
         .onKeyPress(keys: Self.keys) { key($0) }
         .background(KeyClaim(keys: Self.sizeKeys, isActive: takesSizeKeys, onOutsidePress: {}))
-        .background(KeyPressMonitor(handler: { sizeKey($0) }, takesClaimedKeys: true))
-        // The picture and its lines are ready by the time a drag needs them.
+        // Delete takes back the last point; SwiftUI's key presses don't
+        // see it, so it is heard here, and claimed while there is one.
+        .background(KeyClaim(keys: [.delete, .deleteForward], isActive: takesSizeKeys && model.clicking != nil, onOutsidePress: {}))
+        .background(KeyPressMonitor(handler: { sizeKey($0) || deleteKey($0) }, takesClaimedKeys: true))
+        // The picture and its lines are ready by the time a click needs them.
         .task(id: Place(time: time, isLive: live, clipID: source.selection?.timelineClipID, effectID: source.effectsState.selectedEffectID)) {
             // real time: the playhead rests before its frame is read.
             guard live, (try? await Task.sleep(for: .milliseconds(120))) != nil, let aim = self.aim else { return }
@@ -123,13 +147,17 @@ struct TraceOverlay: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trace")
-        .accessibilityValue(proposal == nil ? "No outline" : "Outline found, not yet used")
-        .accessibilityHint("Drag along a drawn outline to mask what is within it. Without a drag, draw a rough mask with the pen, then Snap Mask to Lines.")
+        .accessibilityValue(model.clicking != nil ? "Tracing" : proposal == nil ? "No outline" : "Outline found, not yet used")
+        .accessibilityHint("Click on a drawn outline, then click round it to mask what is within it. Without clicks, draw a rough mask with the pen, then Snap Mask to Lines.")
         .accessibilityHidden(!live)
         .accessibilityActions {
             if proposal != nil {
                 Button("Use Outline") { take() }
                 Button("Let Outline Go") { model.drop() }
+            }
+            if model.clicking != nil {
+                Button("Find the Rest of the Outline") { findTheRest() }
+                Button("Take Back the Last Point") { model.takeBack() }
             }
             Button("Snap Mask to Lines") { snap() }
             Button("Find on Next Drawing") { next() }
@@ -155,32 +183,40 @@ struct TraceOverlay: View {
             context.stroke(dashed, with: .color(.black.opacity(0.5)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
             context.stroke(dashed, with: .color(color), style: StrokeStyle(lineWidth: 1.75, lineCap: .butt, lineJoin: .round, dash: [6, 4]))
             if !proposal.traced.isEmpty { PathDrawing.line(line(proposal.traced), color: color, in: &context) }
-        } else if drag.isEmpty, let outline = aim?.outline {
+        } else if model.clicking == nil, let outline = aim?.outline {
             var points = TraceTool.points(along: outline)
             if let first = points.first { points.append(first) }
             PathDrawing.line(line(points), color: color, in: &context)
         }
-        if !drag.isEmpty {
-            var rough = Path()
-            rough.addLines(drag)
-            context.stroke(
-                rough, with: .color(.white.opacity(0.28)),
-                style: StrokeStyle(lineWidth: max(2, 2 * reach * mapping.pointsPerPixel), lineCap: .round, lineJoin: .round)
-            )
+        if let clicking = model.clicking, clicking.time == time {
+            for way in clicking.ways { PathDrawing.line(line(TraceModel.points(way)), color: color, in: &context) }
             if model.live.count > 1 { PathDrawing.line(line(model.live), color: color, in: &context) }
-            if let first = drag.first, TraceTool.closes(drag, near: closing) { PathDrawing.closingRing(at: first, color: color, in: &context) }
+            for point in clicking.points {
+                let at = view(point, aim), side = 6.0
+                let square = Path(CGRect(x: at.x - side / 2, y: at.y - side / 2, width: side, height: side))
+                context.fill(square, with: .color(.white))
+                context.stroke(square, with: .color(color), lineWidth: 1.5)
+            }
+            if let first = clicking.points.first, !clicking.ways.isEmpty, !clicking.corrects, let pointer,
+               TraceTool.distance(pointer, view(first, aim)) <= closing {
+                PathDrawing.closingRing(at: view(first, aim), color: color, in: &context)
+            }
         }
         if let pointer {
-            let width = 2 * reach * mapping.pointsPerPixel
+            let width = 2 * (brush?.reach ?? reach) * mapping.pointsPerPixel
             let circle = Path(ellipseIn: CGRect(x: pointer.x - width / 2, y: pointer.y - width / 2, width: width, height: width))
             context.stroke(circle, with: .color(.black.opacity(0.6)), lineWidth: 3)
             context.stroke(circle, with: .color(.white), lineWidth: 1)
         }
     }
 
-    /// How near its start a drag closes, in view points.
+    /// How near its first point a click closes an outline, in view points.
     private var closing: Double { max(12, reach * mapping.pointsPerPixel) }
 
+    /// A place in the picture, in the view.
+    private func view(_ point: CGPoint, _ aim: TraceTool.Aim?) -> CGPoint {
+        mapping.toView(aim?.toFrame(CGPoint(x: point.x + 0.5, y: point.y + 0.5)) ?? point)
+    }
     @ViewBuilder private var chip: some View {
         if let text = notice ?? hint {
             Text(text)
@@ -197,15 +233,20 @@ struct TraceOverlay: View {
 
     private var hint: String? {
         if model.isWorking { return "Finding the outline…" }
-        guard drag.isEmpty else { return nil }
+        if let clicking = model.clicking {
+            if clicking.corrects { return "Click round the stretch that is wrong, then double-click on the outline again" }
+            return clicking.ways.isEmpty
+                ? "Move along the outline; click at corners and tips"
+                : "Click the first point to close, or double-click to close straight; Return finds the rest"
+        }
         if let proposal {
             if proposal.from != nil, !proposal.isSure {
-                return "Only \(Int(proposal.onLine * 100))% of this is on lines: drag along what is wrong, then press Return"
+                return "Only \(Int(proposal.onLine * 100))% of this is on lines: click on it round what is wrong, then press Return"
             }
-            return "Return uses this outline; drag along any part that is wrong"
+            return "Return uses this outline; click on it round any part that is wrong"
         }
         guard let aim else { return "Select a clip to trace on" }
-        return aim.outline == nil ? "Drag along a drawn outline" : nil
+        return aim.outline == nil ? "Click on a drawn outline to trace it" : nil
     }
 
     private func show(notice text: String) {
@@ -218,74 +259,45 @@ struct TraceOverlay: View {
         }
     }
 
-    // MARK: Dragging
+    // MARK: Clicking
 
-    private func moved(_ value: DragGesture.Value) {
-        guard !isDead else { return }
-        if drag.isEmpty {
-            isFocused = true
-            // A drag on an outline waiting is about that one.
+    private func picture(_ point: CGPoint, _ aim: TraceTool.Aim) -> CGPoint? { aim.toPicture(mapping.toFrame(point)) }
+
+    private func pointerMoved(to location: CGPoint) {
+        pointer = location
+        guard let aim, let at = picture(location, aim) else { return }
+        let heading = brush.map { CGVector(dx: at.x - $0.at.x, dy: at.y - $0.at.y) }
+        brush = (model.reach(at: at, heading: heading, at: time, most: reach), at)
+        guard model.clicking != nil else { return }
+        model.move(to: at, reach: reach)
+    }
+
+    /// A click, the second of a double-click with `count` 2.
+    private func clicked(at location: CGPoint, count: Int) {
+        guard isLive else { return }
+        isFocused = true
+        pointer = location
+        if model.clicking == nil {
+            guard count == 1 else { return }
+            // Clicks begun on an outline waiting are about that one.
             if model.proposal == nil {
                 let flags = ClickKeys.current
                 join = MaskDrawing.joining(shift: flags.contains(.shift), option: flags.contains(.option), picked: source.state.maskJoin)
             }
-            guard case .success = TraceTool.aim(in: project, setting, adding: join) else {
-                refuse()
-                isDead = true
-                return
-            }
-            source.state.isTracePressed = true
-            drag = [value.startLocation]
+            guard case .success = TraceTool.aim(in: project, setting, adding: join) else { return refuse() }
+            carriedFrom = proposal?.from
         }
-        pointer = value.location
-        // Points closer than two of the view add nothing.
-        guard let last = drag.last, TraceTool.distance(last, value.location) >= 2 else { return }
-        drag.append(value.location)
-        guard let aim else { return }
-        model.follow(drag.compactMap { picture($0, aim) }, aim: aim, timelineID: source.timelineID, at: time, reach: reach)
-    }
-
-    private func picture(_ point: CGPoint, _ aim: TraceTool.Aim) -> CGPoint? { aim.toPicture(mapping.toFrame(point)) }
-
-    private func ended() {
-        let drawn = drag
-        drag = []
-        source.state.isTracePressed = false
-        defer { isDead = false }
-        guard !isDead, let aim, TraceTool.length(of: drawn) >= 8 else {
-            // A click takes the outline shown.
-            if !isDead, let proposal, let aim, let at = drawn.first.flatMap({ picture($0, aim) }),
-               let nearest = TraceTool.nearest(at, on: proposal.outline), nearest.distance <= reach {
-                take()
-            }
-            return
-        }
-        let points = drawn.compactMap { picture($0, aim) }
-        let near = reach * 1.5
-        if let proposal {
-            if let corrected = TraceTool.correcting(proposal.outline, with: points, near: near) {
-                propose(corrected, aim, from: proposal.from)
-            } else if !proposal.traced.isEmpty {
-                let joined = TraceTool.carryingOn(proposal.traced, with: points, near: near)
-                run(joined, closed: TraceTool.closes(joined, near: near), aim)
-            } else {
-                run(points, closed: TraceTool.closes(drawn, near: closing), aim, from: proposal.from)
-            }
-        } else {
-            run(points, closed: TraceTool.closes(drawn, near: closing), aim)
-        }
-    }
-
-    private func run(_ points: [CGPoint], closed: Bool, _ aim: TraceTool.Aim, from earlier: CMTime? = nil) {
-        model.finish(
-            points, closed: closed, aim: aim, timelineID: source.timelineID, at: time, reach: reach, from: earlier,
-            onLoop: { keep($0, from: earlier) }, onNothing: { show(notice: $0) }
+        guard let aim, let at = picture(location, aim) else { return }
+        let earlier = carriedFrom
+        model.click(
+            count >= 2 ? .double : .single, at: at, aim: aim, timelineID: source.timelineID, at: time, reach: reach,
+            closing: closing / max(mapping.pointsPerPixel, 1e-6),
+            onLoop: { path, _ in keep(path, from: earlier) }, onNothing: { show(notice: $0) }
         )
     }
 
-    /// A corrected outline, whole, shown again to be taken.
-    private func propose(_ outline: [CGPoint], _ aim: TraceTool.Aim, from earlier: CMTime?) {
-        model.proposal = TraceModel.Proposal(traced: outline, onLine: 1, time: time, from: earlier)
+    private func findTheRest() {
+        model.findTheRest(onNothing: { show(notice: $0) })
     }
 
     // MARK: Taking it
@@ -332,12 +344,15 @@ struct TraceOverlay: View {
     }
 
     /// The mask's own outline moved onto the lines near it: the way to a
-    /// trace without a drag, from a mask drawn by the pen's keys.
+    /// trace without clicks, from a mask drawn by the pen's keys.
     private func snap() {
         guard let aim else { return refuse() }
         guard let outline = aim.outline else { return show(notice: "Pick a Path Mask with a shape in the effects panel to snap it.") }
         join = nil
-        run(TraceTool.points(along: outline), closed: true, aim)
+        model.snap(
+            TraceTool.points(along: outline), aim: aim, timelineID: source.timelineID, at: time, reach: reach,
+            onLoop: { keep($0) }, onNothing: { show(notice: $0) }
+        )
     }
 
     private func refuse() {
@@ -353,20 +368,30 @@ struct TraceOverlay: View {
 
     private func key(_ press: KeyPress) -> KeyPress.Result {
         guard isLive else { return .ignored }
-        if press.key == .return {
-            guard proposal != nil else { return .ignored }
-            take(goingOn: press.modifiers.contains(.shift))
-        } else if !drag.isEmpty {
-            drag = []
-            isDead = true
-            source.state.isTracePressed = false
-            model.drop()
-        } else if model.proposal != nil || model.isWorking {
-            model.drop()
-        } else {
-            source.state.pick(.arrow)
+        switch press.key {
+        case .return:
+            if model.clicking != nil { findTheRest() } else if proposal != nil { take(goingOn: press.modifiers.contains(.shift)) } else { return .ignored }
+        case .escape:
+            if model.clicking != nil {
+                model.cancelClicking()
+            } else if model.proposal != nil || model.isWorking {
+                model.drop()
+            } else {
+                source.state.pick(.arrow)
+            }
+        default:
+            return .ignored
         }
         return .handled
+    }
+
+    private func deleteKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard event.keyCode == 51 || event.keyCode == 117, flags.isDisjoint(with: [.command, .control, .option]), takesSizeKeys,
+              model.clicking != nil
+        else { return false }
+        model.takeBack()
+        return true
     }
 
     private var takesSizeKeys: Bool { (activePanel?.current ?? .viewer) == .viewer }
@@ -430,7 +455,7 @@ struct TraceControls: View {
                 value: Binding(get: { TraceTool.held(storedReach) }, set: { storedReach = TraceTool.held($0) }), in: TraceTool.reaches
             )
             .frame(width: 70)
-            .help("How far from your drag a line is looked for, in the frame's pixels: [ and ] change it while the viewer is active")
+            .help("How far from the pointer a line is looked for, and how much moving back over the line redraws it, in the frame's pixels: [ and ] change it while the viewer is active")
             .accessibilityLabel("Trace Reach")
             .accessibilityValue("\(Int(TraceTool.held(storedReach))) pixels")
         }

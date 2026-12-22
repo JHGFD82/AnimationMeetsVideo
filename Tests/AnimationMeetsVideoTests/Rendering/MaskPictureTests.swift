@@ -72,16 +72,16 @@ import Testing
         #expect(none == nil)
     }
 
-    /// From the drag to the mask, then on to the next drawing, as the
-    /// viewer runs it.
+    /// From a rough outline onto the lines, then on to the next drawing,
+    /// as the viewer runs it.
     @MainActor @Test func aTraceIsCarriedToTheNextDrawing() async throws {
         let fixture = try await InkFixture()
         defer { fixture.cleanUp() }
         let model = TraceModel(), id = fixture.timelineID
         let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
         var traced: FreePath?
-        model.finish(
-            InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 6), closed: true, aim: aim, timelineID: id, at: .zero, reach: 14,
+        model.snap(
+            InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 6), aim: aim, timelineID: id, at: .zero, reach: 14,
             onLoop: { traced = $0 }, onNothing: { Issue.record("\($0)") }
         )
         await model.settle()
@@ -105,14 +105,14 @@ import Testing
         #expect(InkFigure.matte(proposal.outline).overlap(with: there) > 0.95)
     }
 
-    /// What a drag finds after it was dropped is let go.
+    /// What is found after it was dropped is let go.
     @MainActor @Test func whatIsFoundAfterADropIsLetGo() async throws {
         let fixture = try await InkFixture()
         defer { fixture.cleanUp() }
         let model = TraceModel()
         let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
-        model.finish(
-            InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 4), closed: true, aim: aim, timelineID: fixture.timelineID,
+        model.snap(
+            InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 4), aim: aim, timelineID: fixture.timelineID,
             at: .zero, reach: 14, onLoop: { _ in Issue.record("dropped") }, onNothing: { Issue.record("\($0)") }
         )
         model.drop()

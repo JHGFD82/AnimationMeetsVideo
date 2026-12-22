@@ -47,7 +47,7 @@ is one of them too:
 
 | Part | Made with | What it is |
 | --- | --- | --- |
-| Trace | dragging along a drawn outline ([below](#tracing-an-outline)) | Path Mask |
+| Trace | clicking round a drawn outline ([below](#tracing-an-outline)) | Path Mask |
 | Marquee | dragging a rectangle or an ellipse | Box Mask, Ellipse Mask |
 | Lasso, Pen | dragging freehand, or placing points | Path Mask |
 | Corners, Gradient | the + menu | Corner Mask, Gradient Mask |
@@ -114,8 +114,8 @@ rectangle or an ellipse, and **Lasso** (⇧O), beside the pen. They need no
 designer, which uses the same ones: they mask the selected clip.
 
 What a shape drawn does to the mask picked in the effects panel is set
-beside the tools, or for one drag by the keys held as it begins, as in
-Photoshop:
+beside the tools, or for one drag (or Trace's first click) by the keys
+held as it begins, as in Photoshop:
 
 | Held | The new shape |
 | --- | --- |
@@ -148,20 +148,31 @@ Photoshop:
 Built, as the viewer's **Trace** tool (⇧P). What it does to the mask
 picked is [as for any shape drawn](#drawing-on-the-picture).
 
-The fast way to select a drawn thing. Drag roughly along its black
-outline and the selection runs along the line itself; close the loop and
-everything within the lines is selected, whatever is drawn inside.
+The fast way to select a drawn thing. Click on its black outline, move
+roughly along it and the selection runs along the line itself; click
+again on the first point and everything within the lines is selected,
+whatever is drawn inside.
 
+- **Clicks fix points.** A click starts the outline, and each one after
+  fixes a point on the line nearest it, at a corner or a sharp turn (a
+  lock of hair's tip): the way goes through it, so a hairpin's two sides
+  are both kept. Between clicks nothing is fixed: the line from the last
+  point follows the pointer, drawn bright, and moving back over a stretch
+  redraws it. A click on the first point (a ring shows when it is near)
+  closes the outline; a **double-click** closes it straight back from
+  there. **Delete** takes back the last point and **Escape** all of them.
 - **It needn't be exact.** The line within a reach of the pointer (a
-  circle shows it; **[** and **]** change it) is what is followed, drawn
-  bright over the picture as the drag goes.
-- **It can finish the loop.** On letting go partway, the rest of the
-  outline is looked for from where the drag ended back to where it
-  began, and shown dashed. **Return** or a click on it takes it; a drag
-  that begins and ends on it replaces that stretch, and one that begins
-  on what was traced carries on from there. **Escape** lets it go. Where lines
+  circle shows it) is what is followed. The brush narrows by itself
+  where another line comes near or the line turns ahead, so the pointer
+  has to be nearer there; **[** and **]** set the most it reaches.
+- **The pointer can leave the viewer.** Past its edge the line goes on
+  along the frame's edge, as near the pointer as it can be.
+- **It can finish the loop.** **Return** while clicking looks for the
+  rest of the outline from the last point back to the first, and shows
+  it dashed. **Return** or a click on it takes it; clicks that begin and
+  end on it replace that stretch. **Escape** lets it go. Where lines
   meet (an arm crossing a body) only the person knows which is meant, so
-  it prefers to go straight on and leaves the rest to the drag.
+  it prefers to go straight on and leaves the rest to clicks.
 - **Inner lines don't matter.** Folds, hair and a face are inside the
   loop and come along. That is what tells it from a wand, which stops at
   the first line it meets. A gap to see through, as between arm and
@@ -178,12 +189,17 @@ everything within the lines is selected, whatever is drawn inside.
 - **Next Drawing** takes the outline on. It goes to the next drawing,
   finds the lines near where the last ones were, and shows the new
   outline dashed: Return takes it as a hold keyframe, **⇧Return** also
-  goes on to the drawing after, and a drag corrects a stretch of it.
+  goes on to the drawing after, and clicks correct a stretch of it,
+  begun with a click on it and ended with a double-click on it.
   Where less than 93% of it lies on lines, since the object jumped or
   turned, it says how much does.
 - **Snap Mask to Lines** moves the mask's own outline onto the lines near
-  it: the way to a trace without a drag, from a mask drawn with the pen's
+  it: the way to a trace without clicks, from a mask drawn with the pen's
   keys.
+- **Both keep hairpins.** Where the outline they start from turns
+  sharply (more than 100°, as round a lock's tip), the line nearest
+  there is a fixed point, as if clicked; elsewhere their reach narrows
+  near other lines and turns as the brush does.
 
 ### Frame by frame
 
@@ -318,18 +334,25 @@ reach as a setting, as Restore Lines' Widest Line is.
    clip composed alone with the effects above it, at the timeline's full
    size, once the playhead rests on a frame, whatever the viewer's size
    or quality, so a trace doesn't depend on them.
-2. **The line** (`InkTrace`, new, in `Analysis/`) is the cheapest way
-   that passes within reach of each point of the drag in turn: along ink
-   costs little, off it a lot. The whole way is worked out at once, so a
-   point near a fold inside the object doesn't pull it off the outline.
-   Finishing the loop is the same search without the drag.
+2. **The line** (`InkTrace`, new, in `Analysis/`) is, between two
+   clicks, the cheapest way that passes through the clicked points and
+   within reach of each place the pointer passed in turn: along ink costs
+   little, off it a lot. The way from the last point is kept as the
+   pointer moves and only extended, so it keeps up, past the viewer too.
+   The reach at each place is narrowed to a little short of the nearest
+   ink not joined to the line there, or of a turn of more than 60°
+   ahead, down to 6 pixels. Finishing the loop is the same search
+   without the pointer.
    **Next Drawing** (`OutlineCarrying`) first finds where the object went,
    by matching patches of the old drawing just inside the outline, then
    follows the lines along the moved outline.
 3. **The area** is what the loop encloses. With Line takes in the ink
    joined to the loop as far out as the line is thick, so a line of
    changing width is followed on its outer side; Without Line leaves its
-   inner half out.
+   inner half out. How far that is, each side of the loop, is taken as
+   it mostly is along some 50 pixels of it (a third of the way up), not
+   pixel by pixel: dark background touching the line, as rocks or
+   foliage, would otherwise add bumps, and a line meeting it nicks.
 4. **The path** is fitted to that area's edge within 0.8 of a pixel, with
    corners kept as corners (tips of hair), in as few points as do it.
 
@@ -408,8 +431,10 @@ without color.
   each mode, hard and feathered; both starting cases; a key inside a
   region clearing nothing outside it; a shape added twice unchanged; a
   part left out; one plain part the same as its effect alone.
-- **Tracing**, on drawn test pictures: a line followed from a drag
-  several pixels off it, across a break, past a junction, on black; inner
+- **Tracing**, on drawn test pictures: a line followed from a pointer
+  several pixels off it, a click at a lock's tip keeping both sides, the
+  brush narrowing beside another line and before a corner, the pointer
+  past the viewer followed along the frame's edge (with real events), across a break, past a junction, on black; inner
   lines ignored; each Edge on a line of changing width; an outline moved
   between two drawings found again, and one gone refused.
 - **Conversion**: a stack of hard masks combined, and separated, draws
