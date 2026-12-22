@@ -6,7 +6,8 @@ import SwiftUI
 /// a zoom redraws every clip's shape without building its label again.
 struct ClipLabelRow: View, Equatable {
     var name: String
-    var isNestedTimeline: Bool
+    /// The symbol of a nested timeline or pattern; nil for other clips.
+    var nestedSymbol: String?
     var isAudioStream: Bool
     var hasLinkedAudio: Bool
     /// Shows the sound's badge struck through.
@@ -24,8 +25,8 @@ struct ClipLabelRow: View, Equatable {
 
     var body: some View {
         HStack(spacing: Design.Space.tight) {
-            if isNestedTimeline {
-                Image(systemName: "rectangle.stack")
+            if let nestedSymbol {
+                Image(systemName: nestedSymbol)
                     .font(Design.Typeface.micro)
             } else if isAudioStream {
                 Image(systemName: "waveform")

@@ -15,13 +15,16 @@ struct ClipThumbnails: View {
     enum Footage: Equatable {
         case file(MediaClip)
         /// A nested timeline, by ID, drawn from its `TimelinePreview`, and
-        /// how long its frames are.
-        case timeline(UUID, frame: CMTime)
+        /// how long its frames are; with `isStill`, one picture throughout,
+        /// as a pattern's in which nothing moves.
+        case timeline(UUID, frame: CMTime, isStill: Bool = false)
     }
 
     /// The clip as drawn (a drag's preview included).
     let clip: TimelineClip
     let footage: Footage
+    /// How it goes on past the end of its source (`AfterItsEnd`), if it does.
+    var fold: SourceFold?
     let pixelsPerSecond: CGFloat
     /// Where the clip starts, and the stretch of it that is drawn, in the
     /// row's points.
@@ -56,21 +59,19 @@ struct ClipThumbnails: View {
                                     .offset(x: CGFloat(index) * tile - into)
                             }
                         }
-                        ForEach(Self.restarts(of: clip, in: media, pixelsPerSecond: pixelsPerSecond, from: drawnX - liveX, width: width), id: \.self) { x in
-                            Rectangle()
-                                .fill(Design.ClipTone.video.color)
-                                .frame(width: 2, height: height)
-                                .offset(x: x - (drawnX - liveX) - 1)
-                        }
+                        restartMarks(Design.ClipTone.video.color)
                     }
-                case .timeline(let timelineID, _):
+                case .timeline(let timelineID, _, _):
                     if let preview = nestedPreviews?.preview(of: timelineID) {
                         ForEach(first..<last, id: \.self) { index in
-                            TimelineFrame(preview: preview, time: time(atTile: index, width: tile) ?? .zero, height: height, loads: loads)
-                                .frame(width: tile, height: height)
-                                .clipped()
-                                .offset(x: CGFloat(index) * tile - into)
+                            if let time = time(atTile: index, width: tile) {
+                                TimelineFrame(preview: preview, time: time, height: height, loads: loads)
+                                    .frame(width: tile, height: height)
+                                    .clipped()
+                                    .offset(x: CGFloat(index) * tile - into)
+                            }
                         }
+                        restartMarks(Design.ClipTone.nested.color)
                     }
                 }
             }
@@ -79,6 +80,16 @@ struct ClipThumbnails: View {
         .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// A line at each start over.
+    private func restartMarks(_ color: Color) -> some View {
+        ForEach(Self.restarts(of: clip, folding: fold, pixelsPerSecond: pixelsPerSecond, from: drawnX - liveX, width: width), id: \.self) { x in
+            Rectangle()
+                .fill(color)
+                .frame(width: 2, height: height)
+                .offset(x: x - (drawnX - liveX) - 1)
+        }
     }
 
     /// Where tile 0 starts, in the row's points.
@@ -100,7 +111,7 @@ struct ClipThumbnails: View {
         switch footage {
         case .file(let media):
             let time = CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)
-            if let fold = clip.sourceFold(in: media) {
+            if let fold {
                 return fold.time(time).map {
                     Self.frameTime(
                         at: media.fileTime(forSourceTime: $0).seconds, from: media.fileTime(forSourceTime: .zero),
@@ -116,7 +127,14 @@ struct ClipThumbnails: View {
                 from: media.fileTime(forSourceTime: clip.trimStart), to: media.fileTime(forSourceTime: clip.trimEnd),
                 frame: Timeline.frameDuration(for: media.frameRate), showsMiddle: true, backwards: clip.isReversed
             )
-        case .timeline(_, let frame):
+        case .timeline(_, _, isStill: true):
+            return .zero
+        case .timeline(_, let frame, _):
+            if let fold {
+                return fold.time(CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)).map {
+                    Self.frameTime(at: $0.seconds, from: .zero, to: fold.length, frame: frame, showsMiddle: false, backwards: clip.isReversed)
+                }
+            }
             // Drawn, not read: at the frame's own time, as it plays.
             return Self.frameTime(at: source, from: clip.trimStart, to: clip.trimEnd, frame: frame, showsMiddle: false, backwards: clip.isReversed)
         }
@@ -129,8 +147,8 @@ struct ClipThumbnails: View {
     /// Where `clip` starts its picture over, in points from its start,
     /// across the `width` points of it from `from`; empty for a clip that
     /// doesn't loop, and zoomed out too far to tell them apart.
-    static func restarts(of clip: TimelineClip, in media: MediaClip, pixelsPerSecond: CGFloat, from: CGFloat, width: CGFloat) -> [CGFloat] {
-        guard let fold = clip.sourceFold(in: media), fold.mode == .loop, width > 0, pixelsPerSecond > 0 else { return [] }
+    static func restarts(of clip: TimelineClip, folding fold: SourceFold?, pixelsPerSecond: CGFloat, from: CGFloat, width: CGFloat) -> [CGFloat] {
+        guard let fold, fold.mode == .loop, width > 0, pixelsPerSecond > 0 else { return [] }
         func source(atX x: CGFloat) -> CMTime {
             clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, CMTime(
                 seconds: Double(x / pixelsPerSecond), preferredTimescale: EditingProject.audioPlacementTimescale

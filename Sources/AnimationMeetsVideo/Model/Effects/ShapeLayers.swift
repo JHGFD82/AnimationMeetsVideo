@@ -61,7 +61,9 @@ extension Effect {
     static func shapeValues(of control: ControlKind, in kind: EffectKind, sizedTo frame: CGSize) -> [Double]? {
         let side = Double(frame.height / 2).rounded()
         switch (kind, control) {
-        case (.solid, .shapeSize): return [Double(frame.width), Double(frame.height)]
+        case (.solid, .shapeSize), (.patternClip, .patternSize): return [Double(frame.width), Double(frame.height)]
+        case (.patternCell, .cellSize): return [Double(frame.width) / 4, Double(frame.height) / 4]
+        case (.patternCell, .cellSide): return [Double(min(frame.width, frame.height)) / 4]
         case (.rectangle, .shapeSize): return [Double(frame.width / 2).rounded(), side]
         case (.ellipse, .shapeSize): return [side, side]
         case (.polygon, .radius), (.star, .radius): return [side / 2]
@@ -108,7 +110,7 @@ extension EditingProject {
     func stack(of clip: TimelineClip, takes kind: EffectKind) -> Bool {
         // A Waveform is a generator and an effect alike: it draws over
         // whatever picture it is handed.
-        !kind.drawsShape || clip.source == .graphic || kind == .waveform
+        kind.category != .pattern && (!kind.drawsShape || clip.source == .graphic || kind == .waveform)
     }
 
     /// A graphic clip from `start` lasting `duration` (at least a frame),
@@ -173,7 +175,13 @@ extension EditingProject {
     }
 
     private mutating func insertGraphicLayer(_ clip: TimelineClip, at index: Int, in tIndex: Int) -> (layerID: UUID, clipID: UUID) {
-        let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
+        var layer = TimelineLayer(customName: nil, kind: .video, clips: [throughoutPattern(clip, in: timelines[tIndex])])
+        // A background ends where the next instance's begins.
+        if timelines[tIndex].isPattern, clip.effects.contains(where: { $0.kind == .solid }) { layer.cellReach = .cutToCell }
+        if let empty = emptyLayer(for: layer, at: index, in: timelines[tIndex]) {
+            timelines[tIndex].layers[empty].clips = layer.clips
+            return (timelines[tIndex].layers[empty].id, clip.id)
+        }
         timelines[tIndex].layers.insert(layer, clampedAt: index)
         return (layer.id, clip.id)
     }
@@ -201,8 +209,11 @@ extension EditingProject {
         let timeline = timelines[tIndex]
         let layer = timeline.layers[lIndex]
         guard self.layer(layer, accepts: clip) else { return nil }
+        if layer.clips.isEmpty { clip = throughoutPattern(clip, in: timeline) }
         var others = layer.clips
-        let move = insertion(lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: start)
+        let move = insertion(
+            lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: others.isEmpty && timeline.isPattern ? .zero : start
+        )
         others.makeRoom(for: move)
         clip.startOffset = move.start
         others.append(clip)

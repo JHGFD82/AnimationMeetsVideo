@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import Foundation
 
 /// What makes a group of clips a pattern (docs/pattern-designer.md,
@@ -44,6 +45,62 @@ struct PatternDraw: Sendable {
     /// The clip's bounds in that frame.
     func bounds(in frame: CGSize) -> CGRect {
         CGRect(x: (frame.width - bounds.width) / 2, y: (frame.height - bounds.height) / 2, width: bounds.width, height: bounds.height)
+    }
+}
+
+/// A pattern clip's pattern throughout its range, as the timeline is built:
+/// `drawn(atRoot:in:)` is what it is at one moment.
+struct PatternPlan: @unchecked Sendable {
+    /// What doesn't change over time; all of it, when `cell` is nil.
+    var still: PatternDraw
+    /// The pattern's cell and Offset, as a clip of the pattern's own time
+    /// holding them (`Timeline.cellClip`).
+    var cell: ClipStack?
+    /// The pattern's frame, and that of the timeline the clip is in.
+    var frameSize = CGSize.zero
+    var outerFrame = CGSize.zero
+
+    /// One that stays as it is.
+    init(_ still: PatternDraw) { self.still = still }
+
+    init(layout: PatternLayout, cell: ClipStack, frameSize: CGSize, outerFrame: CGSize, cutLayers: Set<UUID>) {
+        still = PatternDraw(layout: layout, fit: PatternDraw.fit(frameSize, in: outerFrame), cutLayers: cutLayers)
+        self.cell = cell
+        self.frameSize = frameSize
+        self.outerFrame = outerFrame
+    }
+
+    /// The pattern at root time `time`, placed as `stack`, the clip's, says.
+    func drawn(atRoot time: CMTime, in stack: ClipStack) -> PatternDraw {
+        guard let cell, let effect = cell.effects.first(where: { $0.kind == .patternCell }) else { return still }
+        let pattern = ResolvedPattern(layout: still.layout, cell: effect, at: cell.sourceTime(atLocal: cell.localTime(atRoot: time)))
+        let placement = ResolvedPlacement(stack.effects.first { $0.kind == .patternClip }, at: stack.sourceTime(atLocal: stack.localTime(atRoot: time)))
+        var drawn = still
+        drawn.cell = pattern.cell
+        drawn.center = CGPoint(x: frameSize.width / 2 + pattern.center.x, y: frameSize.height / 2 + pattern.center.y)
+        drawn.offset = pattern.offset
+        drawn.bounds = placement.size ?? outerFrame
+        // A stride as it is on the timeline, before Contents.
+        let strides = pattern.geometry.strides
+        drawn.contents = placement.matrix(strides: [strides.0, strides.1].map { stride in
+            let end = CGPoint(x: stride.dx, y: stride.dy).applying(pattern.offset), start = CGPoint.zero.applying(pattern.offset)
+            return CGVector(dx: (end.x - start.x) * drawn.fit, dy: (end.y - start.y) * drawn.fit)
+        })
+        return drawn
+    }
+
+    /// The root times its cell or Offset changes in.
+    var animatedRanges: [CMTimeRange] { cell?.animatedRanges ?? [] }
+}
+
+extension PatternDraw {
+    /// All it is but which layers it cuts, for a render's key.
+    var keyText: String {
+        func number(_ value: Double) -> String { String(format: "%.5f", value) }
+        func matrix(_ t: CGAffineTransform) -> [Double] { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(Double.init) }
+        let values = [cell.width, cell.height, cell.stagger, cell.lean, cell.point, cell.size, center.x, center.y, bounds.width, bounds.height, fit]
+            + matrix(offset) + matrix(contents)
+        return "P \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ")
     }
 }
 

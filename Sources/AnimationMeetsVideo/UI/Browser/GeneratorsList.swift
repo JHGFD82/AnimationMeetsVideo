@@ -46,6 +46,8 @@ extension ClipDropPayload {
 struct GeneratorsList: View {
     /// Makes a new layer at the playhead holding one, and selects it.
     let onAdd: (EffectKind) -> Void
+    /// Makes a pattern and opens it.
+    var onNewPattern: () -> Void = {}
     /// Adds one to the selected text or shape clip; nil when none is
     /// selected.
     let onAddToSelected: ((EffectKind) -> Void)?
@@ -83,6 +85,17 @@ struct GeneratorsList: View {
             }
             .sunken(.sunken)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+
+            Button(action: onNewPattern) {
+                Label("New Pattern", systemImage: "square.grid.3x3")
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.small)
+            .help("Make a pattern: art repeated without seams, drawn on a timeline of its own, which opens")
+            .padding(.horizontal, Design.Space.group)
+            .padding(.vertical, Design.Space.step)
+            .background(Design.Surface.base.color)
+            .overlay(alignment: .top) { Groove() }
 
             Text("Drag onto the timeline, or double-click to add at the playhead.")
                 .help("Double-clicking adds a layer with the clip at the playhead. Dropped on a text or shape clip, it joins that clip.")

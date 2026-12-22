@@ -1,0 +1,211 @@
+import CoreMedia
+import SwiftUI
+
+/// The settings of the pattern open in the editor, shown while nothing on
+/// it is selected: its layout, its cell and its Offset
+/// (docs/pattern-designer.md, "A pattern"). They are keyframed here, in the
+/// pattern's own time, since the effects panel shows only clips.
+struct PatternInspectorGroups: View {
+    @Binding var project: EditingProject
+    let timelineID: UUID
+    let playhead: PlayheadState
+    let onSeek: (CMTime) -> Void
+    @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
+
+    var body: some View {
+        if let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern {
+            VStack(alignment: .leading, spacing: Design.Space.group) {
+                InspectorGroup("Pattern") {
+                    PatternRow("Layout") {
+                        PanelMenuField(
+                            glyph: nil, name: "Layout", options: PatternArrangement.offered.map { ($0, $0.name) }, selection: pattern.arrangement
+                        ) { picked in project.editPattern(timelineID) { $0.arrange(picked) } }
+                    }
+                    rows(pattern.freeControls, of: pattern, in: timeline)
+                }
+                InspectorGroup("Offset") {
+                    rows([.offsetPosition, .offsetScale, .offsetRotation], of: pattern, in: timeline)
+                    note("Moves every instance at once, for a scroll or a zoom the cell and its art don't follow.")
+                }
+                InspectorGroup("Length") {
+                    if project.isStill(timeline), timeline.duration > .zero {
+                        length(of: timeline)
+                        note("Nothing in it moves, so it has no end where it is placed. This is how long its keyframes would have before they loop.")
+                    } else {
+                        InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
+                        note(timeline.duration > .zero ? "It loops, holds or stops after this, as each clip of it says." : "It has no art yet. Add shapes, text, stills or footage to its layers.")
+                    }
+                }
+            }
+        }
+    }
+
+    private func rows(_ kinds: [ControlKind], of pattern: PatternSetup, in timeline: Timeline) -> some View {
+        ForEach(kinds.compactMap { pattern.cell.control($0) }) { control in
+            InspectorControlRow(
+                control: control, playhead: PlayheadTime(playhead) { timeline.snappedToFrame($0) }, keyframing: true,
+                onEdit: { change in project.editPattern(timelineID) { $0.cell.changeControl(control.kind, change) } },
+                onSeek: onSeek
+            )
+            .modifier(GraphItem(show: control.isAnimated ? graphs.map { graphs in
+                { graphs.show(ParameterKey(timelineID: timelineID, parameter: .patternCell(control.kind))) }
+            } : nil))
+        }
+    }
+
+    /// How long a still pattern lasts, with all that is on it.
+    private func length(of timeline: Timeline) -> some View {
+        PatternRow("Duration") {
+            PanelField(glyph: nil, name: "Duration") {
+                NumericField(
+                    value: timeline.duration.seconds, unit: " s", fractionDigits: 2, dragStep: 0.1, dragRange: timeline.frameDuration.seconds...86_400,
+                    accessibilityName: "Duration in seconds"
+                ) { seconds in project.setLength(ofStillPattern: timelineID, to: CMTime(seconds: seconds, preferredTimescale: 90_000)) }
+            } accessory: {
+                EmptyView()
+            }
+        }
+    }
+
+    /// Show Keyframe Graph in the menu of a row with keyframes.
+    private struct GraphItem: ViewModifier {
+        let show: (() -> Void)?
+
+        func body(content: Content) -> some View {
+            if let show {
+                content
+                    .contextMenu { Button("Show Keyframe Graph", action: show) }
+                    .accessibilityAction(named: "Show keyframe graph", show)
+            } else {
+                content
+            }
+        }
+    }
+}
+
+/// A selected pattern clip's Pattern group: the Size of its bounds and its
+/// Contents, animated in the effects panel as a shape's settings are.
+struct PatternClipInspectorGroup: View {
+    @Binding var project: EditingProject
+    let timelineID: UUID
+    let clip: TimelineClip
+    let playhead: PlayheadState
+    let onSeek: (CMTime) -> Void
+    /// Contents are closed at first, so they aren't taken for Transform's.
+    @State private var showsContents: Bool
+
+    init(
+        project: Binding<EditingProject>, timelineID: UUID, clip: TimelineClip, playhead: PlayheadState,
+        showsContents: Bool = false, onSeek: @escaping (CMTime) -> Void
+    ) {
+        _project = project
+        self.timelineID = timelineID
+        self.clip = clip
+        self.playhead = playhead
+        self.onSeek = onSeek
+        _showsContents = State(initialValue: showsContents)
+    }
+
+    var body: some View {
+        if let timeline = project.timeline(id: timelineID), let placement = clip.patternPlacement {
+            let now = PlayheadTime(playhead) {
+                timeline.snappedToFrame(clip.shownSourceTime(atTimelineTime: $0, frame: timeline.frameDuration))
+            }
+            InspectorGroup("Pattern", rowsOf: placement.id) {
+                Toggle("Fit to Frame", isOn: Binding(
+                    get: { placement.control(.patternSize)?.enabled != true },
+                    set: { fits in edit(placement) { $0.setPatternSize(isOwn: !fits, in: timeline.frameSize) } }
+                ))
+                .toggleStyle(.checkbox)
+                .font(Design.Typeface.label)
+                .foregroundStyle(Design.textSecondary)
+                .help("Fill the timeline\u{2019}s frame, whatever its size. Off, the pattern has a size of its own.")
+                if placement.control(.patternSize)?.enabled == true {
+                    controls([.patternSize], of: placement, now)
+                }
+                DisclosureGroup(isExpanded: $showsContents) {
+                    VStack(alignment: .leading, spacing: Design.Space.close) {
+                        controls([.contentsPosition, .contentsUnits, .contentsScale, .contentsRotation], of: placement, now)
+                        Button("Actual Size") {
+                            let time = now.current
+                            project.setActualSize(ofPatternClips: [clip.id], in: timelineID) { _ in time }
+                        }
+                        .controlSize(.small)
+                        .help("Set the Scale at which a pixel of the pattern is a pixel of the timeline")
+                        note("Moves the pattern inside its bounds. Transform moves the bounds with it.")
+                    }
+                    .padding(.top, Design.Space.close)
+                } label: {
+                    Text("Contents").font(Design.Typeface.label).foregroundStyle(Design.textSecondary)
+                }
+            }
+            .environment(\.parameterRowMenuTarget, ParameterRowMenuTarget(timelineID: timelineID, clip: clip))
+        }
+    }
+
+    private func controls(_ kinds: [ControlKind], of placement: Effect, _ now: PlayheadTime) -> some View {
+        InspectorControls(
+            effect: placement, kinds: kinds, playhead: now, onEdit: { edit(placement, $0) },
+            onSeek: { [clip] time in
+                guard let timeline = project.timeline(id: timelineID) else { return }
+                onSeek(clip.timelineTime(forShownSourceTime: time, frame: timeline.frameDuration))
+            }
+        )
+    }
+
+    private func edit(_ placement: Effect, _ change: (inout Effect) -> Void) {
+        project.editEffect(placement.id, ofClip: clip.id, in: timelineID, change)
+    }
+}
+
+/// In a pattern: whether the selected clip's layer stops at the cell's edge.
+struct CellReachGroup: View {
+    @Binding var project: EditingProject
+    let timelineID: UUID
+    let layerID: UUID
+
+    var body: some View {
+        if let layer = project.timeline(id: timelineID)?.layer(id: layerID), layer.kind == .video {
+            InspectorGroup("Its Layer") {
+                PatternRow("At the Cell\u{2019}s Edge") {
+                    PanelMenuField(
+                        glyph: nil, name: "At the Cell\u{2019}s Edge", options: CellReach.allCases.map { ($0, $0.name) }, selection: layer.cellReach
+                    ) { picked in project.updateLayer(layerID, in: timelineID) { $0.cellReach = picked } }
+                }
+                note(layer.cellReach == .cutToCell
+                     ? "The layer stops at the cell\u{2019}s edge, as a background does."
+                     : "The layer\u{2019}s art reaches whole into the neighboring instances.")
+            }
+        }
+    }
+}
+
+/// A named control in a pattern's groups, as wide as the others' names.
+private struct PatternRow<Content: View>: View {
+    let name: String
+    @ViewBuilder let content: () -> Content
+
+    init(_ name: String, @ViewBuilder content: @escaping () -> Content) {
+        self.name = name
+        self.content = content
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name)
+                .font(Design.Typeface.label)
+                .foregroundStyle(Design.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: InspectorControlRow.nameWidth, alignment: .leading)
+            content().frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private func note(_ text: String) -> some View {
+    Text(text)
+        .font(Design.Typeface.label)
+        .foregroundStyle(Design.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+}

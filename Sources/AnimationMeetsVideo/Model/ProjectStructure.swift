@@ -20,6 +20,7 @@ extension EditingProject {
     func structure(withoutClipsIn timelineID: UUID?) -> EditingProject {
         var copy = self
         for t in copy.timelines.indices {
+            if let cell = copy.timelines[t].pattern?.cell { copy.timelines[t].pattern?.cell = .bare(cell) }
             let dropsClips = copy.timelines[t].id == timelineID
             for l in copy.timelines[t].layers.indices {
                 copy.timelines[t].layers[l].volume = AnimatedValue(0)

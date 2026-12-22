@@ -1402,6 +1402,9 @@ struct ProjectFile: Codable {
         /// True for a layer drawn though it masks others (Also Show);
         /// absent otherwise.
         var showsAsMask: Bool?
+        /// `CellReach`'s raw value, on a pattern's layers; absent for
+        /// Overhangs.
+        var cellReach: String?
     }
 
     struct LayerMaskEntry: Codable {
@@ -1434,6 +1437,24 @@ struct ProjectFile: Codable {
         var previewBackground: [Double]?
         /// Absent while the timeline has none.
         var guides: [GuideEntry]?
+        /// Absent for a timeline that isn't a pattern.
+        var pattern: PatternEntry?
+    }
+
+    struct PatternEntry: Codable {
+        /// `PatternLayout`'s raw value.
+        var layout: String
+        /// The cell's and the Offset's controls.
+        var cell: EffectEntry
+
+        init(_ pattern: PatternSetup) {
+            layout = pattern.layout.rawValue
+            cell = EffectEntry(pattern.cell)
+        }
+
+        var pattern: PatternSetup {
+            PatternSetup(layout: PatternLayout(rawValue: layout) ?? .grid, cell: cell.effect ?? Effect(kind: .patternCell))
+        }
     }
 
     struct GuideEntry: Codable {
@@ -1971,6 +1992,7 @@ extension ProjectFile {
                 .optional("layer", .uuid), .required("mode", .choice(MatteMode.allCases.map(\.rawValue), noun: "mask mode")),
             ]))),
             .optional("showsAsMask", .bool),
+            .optional("cellReach", .choice(CellReach.allCases.map(\.rawValue), noun: "setting for a layer at its cell's edge")),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),
@@ -1986,6 +2008,12 @@ extension ProjectFile {
                 .required("id", .uuid), .required("axis", .choice(TimelineGuide.Axis.allCases.map(\.rawValue), noun: "guide direction")),
                 .required("position", .number),
             ])))),
+            .optional("pattern", .object(object([
+                .required("layout", .choice(PatternLayout.allCases.map(\.rawValue), noun: "pattern layout")),
+                .required("cell", .tagged(key: "kind", noun: "pattern cell", [
+                    EffectKind.patternCell.rawValue: ShapeKit.effect(.patternCell, extra: pasteChanges),
+                ])),
+            ]))),
         ]))
         let sceneEdits = JSONShape.object(object([
             .optional("sensitivity", .number),

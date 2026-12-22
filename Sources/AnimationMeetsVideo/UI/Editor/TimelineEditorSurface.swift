@@ -876,8 +876,10 @@ struct TimelineEditorSurface<Library: View>: View {
             return
         case .timeline(let nestedID):
             guard let preview = nestedPreviews.preview(of: nestedID) else { break }
+            // A pattern's picture there, which goes on past its end.
+            let fold = project.sourceFold(of: clip), isStill = project.isStillPattern(clip)
             trimPreview.show(
-                .timeline(preview), first: first, last: last, labelFirst: first, labelLast: last,
+                .timeline(preview), first: isStill ? .zero : fold?.nearest(first) ?? first, last: isStill ? .zero : fold?.nearest(last) ?? last, labelFirst: first, labelLast: last,
                 labelFrameRate: project.timeline(id: nestedID)?.frameRate, frames: frames
             )
             return

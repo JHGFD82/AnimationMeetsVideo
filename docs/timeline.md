@@ -1413,6 +1413,9 @@ The lasso's rectangle fades out when the button comes up.
 
 ## Going into a nested timeline
 
+A **pattern** ([pattern-designer.md](pattern-designer.md)) opens as a
+nested timeline does, its menu saying Open Pattern.
+
 **Double-click a nested timeline's clip** (Arrow tool) to go into the
 timeline it plays (except on one of its transitions, where the click
 selects the transition and shows its details, as on any clip); **Open Timeline** in its right-click menu and its

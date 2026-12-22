@@ -77,7 +77,7 @@ extension EditingProject {
             guard let ids, case .control(let effectID, _)? = effect.keyframing?.target else { return false }
             return ids.contains(effectID)
         }
-        let chosen = (clip.effects + clip.audioEffects).filter { ids?.contains($0.id) ?? true || drives($0) }
+        let chosen = (clip.effects + clip.audioEffects).filter { $0.kind != .patternClip && (ids?.contains($0.id) ?? true || drives($0)) }
         guard !chosen.isEmpty else { return nil }
         let names = Dictionary(clip.effects.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
         return EffectBundle(

@@ -650,9 +650,10 @@ frame, whatever the time's form.
 
 | Object | Reads | Changes, and the `EditingProject` call behind each |
 | --- | --- | --- |
-| `amv.project` | `name`, `assets`, `timelines`, `timeline(name)`, `document()` (the project as `project.json` has it, as a dictionary) | `add_timeline()` (`addTimeline`) |
-| `amv.timeline` (the one shown), any timeline | `name`, `frame_size`, `frame_rate`, `frame`, `duration`, `layers`, `layer(name)`, `sections` | `name` (`renameTimeline`), `place(asset)` (`placeAsset`) |
-| Layer | `name`, `kind`, `clips`, `clip_at(time)`, `beats` | `name` (`renameLayer`), `move()` (`moveLayer`), `delete()` (`deleteLayer`) |
+| `amv.project` | `name`, `assets`, `timelines`, `timeline(name)`, `document()` (the project as `project.json` has it, as a dictionary) | `add_timeline()` (`addTimeline`), `add_pattern()` (`addNewPattern`) |
+| `amv.timeline` (the one shown), any timeline | `name`, `frame_size`, `frame_rate`, `frame`, `duration`, `layers`, `layer(name)`, `sections` | `name` (`renameTimeline`), `place(asset)` (`placeAsset`), `place(timeline)` (`embedTimeline`) |
+| `timeline.pattern`, None unless it is a pattern | `layout`, `is_still`, its cell's and Offset's controls by `[…]`, in the pattern's own time | `layout`, a control's `value` and `keyframes` (`editPattern`); Keyframing methods are refused |
+| Layer | `name`, `kind`, `clips`, `clip_at(time)`, `beats`, `cell_reach` (in a pattern) | `name` (`renameLayer`), `cell_reach` (`updateLayer`), `move()` (`moveLayer`), `delete()` (`deleteLayer`) |
 | Clip | `start`, `end`, `trim_start`, `trim_end`, `after_its_end`, `source`, `effects`, `sound_effects`, `volume`, `source_time(time)`, `timeline_time(time)` | `start` (`moveClip`), `trim_start`, `trim_end` (`trimClipStart`, `trimClipEnd`), `split(at)` (`split`), `delete()` (`deleteClip`) |
 | Effect | `kind`, `name`, `enabled`, its controls by `[…]` | `effects.add(kind)` (`addEffect`), `remove()` (`removeEffect`), `move()` (`moveEffect`), `name`, `enabled` (`editEffect`) |
 | Control | `value`, `keyframes`, `at(time)`, `driven_by` | `value`, `keyframes` (`editEffect`), `drive(method, …)` (`setKeyframing`), `bake()` (`bakeKeyframing`) |

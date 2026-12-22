@@ -9,6 +9,8 @@ struct EditMenuActions {
     var cut: (() -> Void)?
     var copy: (() -> Void)?
     var paste: (() -> Void)?
+    /// Pastes a copied pattern clip with a pattern of its own.
+    var pasteAsNewPattern: (() -> Void)?
     var duplicate: (() -> Void)?
     var delete: (() -> Void)?
     /// Offered by a part whose own keys don't take Command-A first.
@@ -27,7 +29,7 @@ extension EditMenuActions: Equatable {
     }
 
     private nonisolated var offered: [Bool] {
-        [cut != nil, copy != nil, paste != nil, duplicate != nil, delete != nil, selectAll != nil]
+        [cut != nil, copy != nil, paste != nil, pasteAsNewPattern != nil, duplicate != nil, delete != nil, selectAll != nil]
     }
 }
 
@@ -89,6 +91,8 @@ struct EditCommands: Commands {
             command("Cut", key: "x", text: #selector(NSText.cut(_:)), \.cut, refusal: "Nothing is selected to cut.")
             command("Copy", key: "c", text: #selector(NSText.copy(_:)), \.copy, refusal: "Nothing is selected to copy.")
             command("Paste", key: "v", text: #selector(NSText.paste(_:)), \.paste, refusal: "Nothing has been copied to paste here.")
+            Button("Paste as New Pattern") { editorAction(\.pasteAsNewPattern)?() }
+                .disabled(editorAction(\.pasteAsNewPattern) == nil)
             // Text has no Duplicate of its own; while typing, ⌘D does
             // nothing rather than duplicate what is selected behind it.
             Button("Duplicate") {

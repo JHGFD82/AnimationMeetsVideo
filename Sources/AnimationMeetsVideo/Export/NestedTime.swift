@@ -8,7 +8,8 @@ import Foundation
 // pictures' tracks, its clips' stacks and transitions, and its volumes.
 
 /// The way from root time into a retimed nested timeline's time, through
-/// every retimed clip it is nested in. Empty for what is in none: its times
+/// every retimed clip it is nested in, and every pattern that loops or is
+/// held (`CompositionExporter.patternParts`). Empty for what is in none: its times
 /// are root times.
 struct NestedTime: Sendable {
     struct Level: Sendable {
@@ -21,19 +22,41 @@ struct NestedTime: Sendable {
         /// frames, or inside another retimed clip, what that plays of it.
         /// Backwards, a clip shows the lower end of it.
         var frame: CMTime
+        /// Set where the timeline stands still instead, in place of the
+        /// clip's own times.
+        var held: Held?
+
+        fileprivate func inner(at time: CMTime) -> CMTime {
+            if let held { return held.moment }
+            return clip.shownSourceTime(atTimelineTime: CMTimeSubtract(time, shift), frame: frame)
+        }
+
+        fileprivate func outer(of time: CMTime) -> CMTime {
+            let outer = if let held { time <= held.moment ? held.from : held.to } else { clip.timelineTime(forShownSourceTime: time, frame: frame) }
+            return CMTimeAdd(outer, shift)
+        }
+    }
+
+    /// One moment of a timeline shown from `from` to `to` of the one its
+    /// clip is in. What is on there then is there throughout, and nothing
+    /// else is.
+    struct Held: Sendable {
+        var moment: CMTime
+        var from: CMTime
+        var to: CMTime
     }
 
     /// Outermost first.
     private(set) var levels: [Level] = []
 
     var isEmpty: Bool { levels.isEmpty }
-    var isReversed: Bool { levels.count(where: \.clip.isReversed) % 2 == 1 }
+    var isReversed: Bool { levels.count { $0.held == nil && $0.clip.isReversed } % 2 == 1 }
     /// Whether it passes at one pace throughout.
-    var isSteady: Bool { !levels.contains { $0.clip.time.speed.isAnimated } }
+    var isSteady: Bool { !levels.contains { $0.held == nil && $0.clip.time.speed.isAnimated } }
 
     /// Puts it all inside another retimed clip.
     mutating func nest(in level: Level) {
-        if !levels.isEmpty {
+        if !levels.isEmpty, level.held == nil {
             // At 50%, a frame shows half of one in there: taken for a whole
             // one, a backwards clip ran out half a frame early. A ramp's is
             // what it shows at its end, where running out would show.
@@ -46,16 +69,12 @@ struct NestedTime: Sendable {
 
     /// The nested moment shown at root time `time`.
     func inner(atRoot time: CMTime) -> CMTime {
-        levels.reduce(time) { time, level in
-            level.clip.shownSourceTime(atTimelineTime: CMTimeSubtract(time, level.shift), frame: level.frame)
-        }
+        levels.reduce(time) { $1.inner(at: $0) }
     }
 
     /// The root time the nested moment `time` is shown at.
     func root(forInner time: CMTime) -> CMTime {
-        levels.reversed().reduce(time) { time, level in
-            CMTimeAdd(level.clip.timelineTime(forShownSourceTime: time, frame: level.frame), level.shift)
-        }
+        levels.reversed().reduce(time) { $1.outer(of: $0) }
     }
 
     /// The root frames, of `frame` each, that show a moment of `range`

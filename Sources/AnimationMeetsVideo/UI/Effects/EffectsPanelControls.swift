@@ -440,7 +440,16 @@ extension EffectsPanel {
     /// is keyframed.
     @ViewBuilder
     func fitToFrameItem(_ effect: Effect, in clip: TimelineClip) -> some View {
-        if effect.fitsToFrame, let timeline {
+        if effect.kind == .patternClip {
+            Button("Fit to Frame") { editEffect(effect.id, in: clip) { $0.changeControl(.patternSize) { $0.enabled = false } } }
+                .disabled(effect.control(.patternSize)?.enabled != true)
+            Button("Actual Size") {
+                let time = { (clip: TimelineClip) in
+                    timeline.map { $0.snappedToFrame(clip.shownSourceTime(atTimelineTime: playhead.time, frame: $0.frameDuration)) } ?? .zero
+                }
+                project.setActualSize(ofPatternClips: [clip.id], in: timelineID, at: time)
+            }
+        } else if effect.fitsToFrame, let timeline {
             Button("Fit to Frame") {
                 let time = timeline.snappedToFrame(clip.shownSourceTime(atTimelineTime: playhead.time, frame: timeline.frameDuration))
                 editEffect(effect.id, in: clip) { $0.fitToFrame(timeline.frameSize, at: time) }

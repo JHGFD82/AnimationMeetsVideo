@@ -748,7 +748,7 @@ struct Drawing {
                 frame: frameSize
             )
         case .group(let group) where group.isPattern:
-            guard let drawn = patternPicture(of: group, resolved, at: time, frame: frameSize, start: start) else { return nil }
+            guard let drawn = patternPicture(of: group, in: clip.stack, resolved, at: time, frame: frameSize, start: start) else { return nil }
             picture = drawn.picture
             opacity = drawn.opacity
             steps.removeFirst(drawn.stepsTaken)
@@ -901,9 +901,9 @@ struct Drawing {
     /// moves do, so that it is drawn once, at the size and angle it ends up.
     @inline(never)
     private func patternPicture(
-        of group: GroupDraw, _ resolved: ResolvedClip, at time: CMTime, frame: CGSize, start: CGAffineTransform
+        of group: GroupDraw, in stack: ClipStack, _ resolved: ResolvedClip, at time: CMTime, frame: CGSize, start: CGAffineTransform
     ) -> (picture: CIImage, opacity: Double, stepsTaken: Int, tookTransition: Bool)? {
-        guard let pattern = group.pattern else { return nil }
+        guard let pattern = group.pattern?.drawn(atRoot: time, in: stack) else { return nil }
         var moves = CGAffineTransform.identity, opacity = 1.0, taken = 0
         if case .place(let matrix, let factor)? = resolved.steps.first {
             (moves, opacity, taken) = (matrix, factor, 1)

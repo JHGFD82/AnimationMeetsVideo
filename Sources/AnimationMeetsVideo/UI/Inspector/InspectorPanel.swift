@@ -76,7 +76,12 @@ struct InspectorPanel: View {
 
     @ViewBuilder private var panelContent: some View {
         VStack(spacing: 0) {
-            if info == nil {
+            if info == nil, project.timeline(id: timelineID)?.isPattern == true {
+                ScrollView {
+                    PatternInspectorGroups(project: $project, timelineID: timelineID, playhead: playhead, onSeek: onSeek)
+                        .padding(Design.Space.group)
+                }
+            } else if info == nil {
                 ContentUnavailableView(
                     "Nothing selected",
                     systemImage: "square.dashed",
@@ -144,6 +149,13 @@ struct InspectorPanel: View {
             }
 
             shapeGroups
+
+            if let timelineClip, project.pattern(of: timelineClip) != nil {
+                PatternClipInspectorGroup(project: $project, timelineID: timelineID, clip: timelineClip, playhead: playhead, onSeek: onSeek)
+            }
+            if let selection, let timeline = project.timeline(id: timelineID), timeline.isPattern {
+                CellReachGroup(project: $project, timelineID: timelineID, layerID: selection.layerID)
+            }
 
             if let selection, let timelineClip, let maxDurationSeconds {
                 InspectorGroup("Trim") {

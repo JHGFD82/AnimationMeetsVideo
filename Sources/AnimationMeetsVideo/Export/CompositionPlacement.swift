@@ -404,6 +404,22 @@ enum BuildInput {
     case group(frameSize: CGSize, toOuter: CGAffineTransform, children: [BuildNode])
 }
 
+/// What makes a nested timeline a pattern, on its way to being a
+/// `PatternPlan`.
+struct BuildPattern {
+    var layout: PatternLayout
+    /// Holds the cell's stack, so that it is put in root time with the
+    /// layers' clips.
+    var cell: BuildNode
+    /// The frame of the timeline the clip is in.
+    var outerFrame: CGSize
+    var cutLayers: Set<UUID>
+
+    func plan(of frameSize: CGSize) -> PatternPlan {
+        PatternPlan(layout: layout, cell: cell.stack, frameSize: frameSize, outerFrame: outerFrame, cutLayers: cutLayers)
+    }
+}
+
 /// A clip on its way to being a `DrawClip`, once the composition's tracks
 /// exist.
 final class BuildNode {
@@ -412,7 +428,7 @@ final class BuildNode {
         /// A still, drawn throughout the node's range with no track. Its
         /// trails are its own picture at earlier moments.
         case still(StillPicture, url: URL, base: CGAffineTransform, trails: [(delay: CMTime, strength: Double)])
-        case group(frameSize: CGSize, toOuter: CGAffineTransform, passThrough: Bool, children: [BuildNode])
+        case group(frameSize: CGSize, toOuter: CGAffineTransform, passThrough: Bool, children: [BuildNode], pattern: BuildPattern? = nil)
         case adjustment(reachedLayerIDs: Set<UUID>, reachesAll: Bool)
         /// A shape clip, drawn throughout the node's range.
         case graphic
@@ -452,7 +468,10 @@ final class BuildNode {
         func visit(_ node: BuildNode) {
             guard seen.insert(ObjectIdentifier(node)).inserted else { return }
             found.append(node)
-            if case .group(_, _, _, let children) = node.content { children.forEach(visit) }
+            if case .group(_, _, _, let children, let pattern) = node.content {
+                children.forEach(visit)
+                if let pattern { visit(pattern.cell) }
+            }
             if case .masked(let clips, let mask, _, _, _) = node.content { (clips + mask).forEach(visit) }
             for case .group(_, _, let children) in node.inputs.values { children.forEach(visit) }
         }
@@ -558,13 +577,14 @@ final class BuildNode {
                 content: .adjustment(AdjustmentDraw(reachedLayerIDs: reachedLayerIDs, reachesAll: reachesAll)),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )
-        case .group(let frameSize, let toOuter, let passThrough, let children):
+        case .group(let frameSize, let toOuter, let passThrough, let children, let pattern):
             let drawn = children.compactMap { $0.frozen() }
             guard !drawn.isEmpty else { return nil }
             return DrawClip(
                 content: .group(GroupDraw(
                     frameSize: frameSize, toOuter: toOuter, passThrough: passThrough, children: drawn,
-                    pushesTransforms: !drawn.contains { $0.everyClip.contains { $0.stack.dependsOnPixelSize } }
+                    pushesTransforms: !drawn.contains { $0.everyClip.contains { $0.stack.dependsOnPixelSize } },
+                    pattern: pattern?.plan(of: frameSize)
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )

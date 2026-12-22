@@ -12,6 +12,12 @@ final class NestingLimit {
     /// timeline it is in is used where it shows. A timeline's own clips
     /// aren't limited: they cost a file its size.
     static let mostClips = 20_000
+    /// The most clips that patterns play again, each counted every time
+    /// round after the first. They can't double as nested timelines do,
+    /// only add up with the length of a clip, at some 8 KB each: 1,440
+    /// rounds of 13 clips, a second's loop under a 24-minute episode, took
+    /// 200 MB, and 5,760 took 640 (`LOAD_LIMITS=loops`).
+    static let mostRepeatedClips = 100_000
 
     /// The most adjustment clips and nested timelines inside one another,
     /// as they are drawn. An adjustment clip holds those it reaches, so
@@ -24,9 +30,17 @@ final class NestingLimit {
     static let mostDrawings = 20_000
 
     private var clips = 0
+    private var repeatedClips = 0
+    /// Whether what is being resolved is a pattern's, going round again.
+    var isRepeating = false
 
     /// Counts a clip about to be resolved in a nested timeline.
     func countClip() throws {
+        if isRepeating {
+            repeatedClips += 1
+            guard repeatedClips <= Self.mostRepeatedClips else { throw CompositionError.tooManyRepeatedClips }
+            return
+        }
         clips += 1
         guard clips <= Self.mostClips else { throw CompositionError.tooManyNestedClips }
     }

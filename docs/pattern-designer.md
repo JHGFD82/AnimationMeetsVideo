@@ -1156,7 +1156,8 @@ always, and the line moves to suit.
   so it can't be made friendlier from here; the release notes say which
   features need the new version.
 
-A script sees a pattern as a timeline with those settings.
+A script sees a pattern as a timeline with those settings, under
+`timeline.pattern`.
 
 ## Alternating colors
 
@@ -1444,9 +1445,9 @@ Each step leaves the app working, and the first five are useful alone.
 2. (Done.) **Layer masks** ([layer-masks.md](layer-masks.md)).
 3. **Formats** (done): animated pictures as videos, through a movie,
    `.apng`, PDF and `.ai` pages.
-4. **After Its End** (done for animated pictures): clips with no end,
+4. **After Its End** (done): clips with no end,
    through trims, filmstrips and transitions; Reimport as Video. A
-   pattern's, in nested time with its sound, comes with pattern clips
+   pattern's, in nested time with its sound, came with pattern clips
    (step 8), on the same `SourceFold`.
 5. (Done.) **Snapping in the viewer**, with guides, the magnet, N and Command.
 6. (Done, in `Model/Patterns/`.) **The geometry**, in the model alone,
@@ -1458,7 +1459,7 @@ Each step leaves the app working, and the first five are useful alone.
    Overhangs, then Grid, Brick, Half Drop and Hexagon, with its tests,
    before any interface. It goes no further until they pass, on these
    layouts, within the frame-time budget.
-8. **Pattern clips**: patterns in the browser and on the timeline, Size,
+8. (Done; [what was built](#what-step-8-built).) **Pattern clips**: patterns in the browser and on the timeline, Size,
    Contents and After Its End, saving, exporting, paste between
    projects. New Pattern makes one, which opens as any timeline does,
    with its layout, cell and Offset in the inspector, so patterns can be
@@ -1559,6 +1560,52 @@ Found on the way:
 The **period picture** isn't made yet: every frame is drawn directly. It
 is a saving and not a difference in the picture, and is left until
 patterns are used (step 9).
+
+### What step 8 built
+
+- **New Pattern** is in the File menu, the browser's Generators tab and
+  the timeline's New Shape popover. It makes `Pattern 1` with the main
+  timeline's settings and opens it: an empty layer over an empty
+  Background layer that is Cut to Cell, which the first shape and the
+  first Solid go onto (`emptyLayer`), later ones making layers of their
+  own.
+- **Its settings** are in the inspector while it is open with nothing
+  selected (`PatternInspectorGroups`): Layout, with Brick and Half Drop
+  as names for a Grid's Stagger, the cell and the Offset, keyframed on
+  the pattern's own ruler. Each layer says whether it stops at the
+  cell's edge there and in its header's menu.
+- **The Pattern group is saved as an effect** (`.patternClip`), so its
+  keyframes, lanes, graph and copying are those every effect has, and
+  the cell's as one too (`.patternCell`, in `PatternSetup.cell`). It is
+  always first, can't be removed, moved, duplicated or put on another
+  clip (`keepPatternGroup`), and isn't copied with a clip's effects or
+  saved in a preset. A clip playing only a pattern's sound has none.
+- **Every round of a looping pattern is a nested timeline of its own**
+  while flattened (`PatternFlattening`). The first counts toward the
+  limit of 20,000 clips in nested timelines, and later ones toward one of
+  their own, 100,000 (`NestingLimit`, [rendering.md](rendering.md)),
+  since they add up only with the clip's length. `LOAD_LIMITS=loops`
+  measured, in a debug build, a one-second pattern of 13 clips:
+
+  | Rounds | Length | Building | Peak memory |
+  | --- | --- | --- | --- |
+  | 360 | 6 min | 0.6 s | 74 MB |
+  | 1,440 | 24 min | 2.4 s | 196 MB |
+  | 5,760 | 96 min | 9.7 s | 635 MB |
+
+- Contents' keyframes are kept in the clip's source time, as every
+  effect's are. At a steady speed they stay where they were on the
+  timeline when it is changed; where Speed is itself keyframed they can
+  drift from it.
+- **Scripts** read and set a pattern as `timeline.pattern`, make one
+  with `project.add_pattern()` and place one with `timeline.place()`
+  ([python-scripting.md](python-scripting.md)).
+
+Left for later steps: Contents' dashed handle in the viewer (step 11);
+Edit in Pattern Designer (step 10), in place of which double-clicking
+opens the pattern as a timeline; and in a pattern, effects that read
+around a pixel, blending and layer masks work on each instance's own
+picture until step 9.
 
 ## Decisions made here
 

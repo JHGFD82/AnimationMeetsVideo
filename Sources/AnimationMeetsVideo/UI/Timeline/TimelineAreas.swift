@@ -310,6 +310,10 @@ extension TimelineView {
                         onToggleHidden: {
                             host.dispatch(TimelineAction.editProject { $0.setLayerHidden(!layer.isHidden, layer.id, in: timelineID) })
                         },
+                        inPattern: timeline.isPattern,
+                        onSetCellReach: { reach in
+                            host.dispatch(TimelineAction.editProject { $0.updateLayer(layer.id, in: timelineID) { $0.cellReach = reach } })
+                        },
                         masks: LayerMaskSummary(of: layer, in: timeline, project: project),
                         maskActions: LayerMaskActions(
                             onSetSource: { source in

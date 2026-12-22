@@ -265,7 +265,11 @@ extension EditingProject {
             switch read.kind {
             case .control(let clipID, let effectID, let controlID):
                 fingerprint.add(UInt64(2))
-                guard let clip = clipAndLayer(clipID, in: timeline.id)?.clip else { fingerprint.add(UInt64(3)); continue }
+                // A pattern's cell goes by the pattern's ID.
+                guard let clip = clipAndLayer(clipID, in: timeline.id)?.clip ?? (clipID == timeline.id ? timeline.cellClip : nil) else {
+                    fingerprint.add(UInt64(3))
+                    continue
+                }
                 // Read on its own clip's clock, which its place maps.
                 for time in [clip.startOffset, clip.trimStart, clip.trimEnd] { fingerprint.add(time) }
                 fingerprint.add(clip.time.speed)

@@ -56,6 +56,12 @@ struct ClipBlockModel: Equatable {
     var effectCount: Int
     /// Draws the clip's volume as a line across it.
     var showsVolumeLine: Bool
+    /// How the clip goes on past its source's end; nil for one that ends.
+    var fold: SourceFold?
+    /// Whether it places a pattern whose picture never changes.
+    var isStillPattern = false
+    /// Whether it places a pattern.
+    var isPattern: Bool { clip.patternPlacement != nil }
     /// For a nested clip: whether its layers are drawn into the timeline it
     /// is placed in.
     var passesThrough: Bool

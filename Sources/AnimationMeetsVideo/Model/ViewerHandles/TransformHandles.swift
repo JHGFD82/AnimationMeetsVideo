@@ -203,6 +203,8 @@ struct TransformHandles: ViewerHandleSet {
         switch clip.source {
         case .media:
             return pictureSize.map(fitted) ?? frame
+        case .timeline where project.pattern(of: clip) != nil:
+            return project.patternBounds(of: clip, frameSize: frameSize, at: sourceTime)
         case .timeline(let id):
             return project.timeline(id: id).map { fitted($0.frameSize) } ?? frame
         case .graphic:

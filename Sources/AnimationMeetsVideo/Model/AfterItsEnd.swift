@@ -179,6 +179,7 @@ extension EditingProject {
     }
 
     func sourceFold(of clip: TimelineClip) -> SourceFold? {
+        if let pattern = pattern(of: clip) { return patternFold(of: clip, in: pattern) }
         guard case .media(let id) = clip.source, let media = mediaClip(id: id) else { return nil }
         return clip.sourceFold(in: media)
     }
@@ -195,7 +196,8 @@ extension EditingProject {
     /// How long a source of `clip`'s the trims have to go by: without end
     /// for one that plays on.
     func sourceDuration(of clip: TimelineClip) -> CMTime? {
-        sourceFold(of: clip) == nil ? sourceDuration(for: clip.source) : Self.unboundedLength
+        // A still pattern has no end to run past.
+        sourceFold(of: clip) == nil && pattern(of: clip) == nil ? sourceDuration(for: clip.source) : Self.unboundedLength
     }
 
     /// How many clips, in every timeline, play the asset.

@@ -12,11 +12,11 @@ nothing: one that raises changes nothing. See docs/python-scripting.md.
 """
 
 from ._bridge import Gone, NotConnected, Refused
-from .objects import Asset, Clip, Control, Effect, EffectList, Layer, Project, Scene, Section, Timeline
+from .objects import Asset, Clip, Control, Effect, EffectList, Layer, Pattern, Project, Scene, Section, Timeline
 from .values import Vector
 
 __all__ = [
-    "Asset", "Clip", "Control", "Effect", "EffectList", "Gone", "Layer", "NotConnected", "Project", "Refused",
+    "Asset", "Clip", "Control", "Effect", "EffectList", "Gone", "Layer", "NotConnected", "Pattern", "Project", "Refused",
     "Scene", "Section", "Timeline", "Vector", "playhead", "project", "selection", "timeline",
 ]
 

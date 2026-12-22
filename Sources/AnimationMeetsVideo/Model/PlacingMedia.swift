@@ -97,10 +97,17 @@ extension EditingProject {
             clipIDs.append(clip.id)
             offset = clip.endOffset
         }
+        if timeline.isPattern { layers = layers.map { fittedToCell($0, in: timeline) } }
         // Each new layer goes at the top; the first piece's ends up first.
-        for layer in layers.reversed() {
-            timelines[index].layers.insert(layer, at: 0)
+        for l in layers.indices.reversed() {
+            if let empty = emptyLayer(for: layers[l], in: timelines[index]) {
+                layers[l].id = timelines[index].layers[empty].id
+                timelines[index].layers[empty].clips = layers[l].clips
+            } else {
+                timelines[index].layers.insert(layers[l], at: 0)
+            }
         }
+        settlePatternClips()
         return (layers[0].id, clipIDs)
     }
 
@@ -133,6 +140,7 @@ extension EditingProject {
             cursor = clip.endOffset
         }
         timelines[tIndex].layers[lIndex].clips = layerClips.sorted { $0.startOffset < $1.startOffset }
+        settlePatternClips()
         return clips.map(\.id)
     }
 

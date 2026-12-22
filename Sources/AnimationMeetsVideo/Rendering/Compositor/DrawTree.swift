@@ -232,7 +232,7 @@ struct GroupDraw: @unchecked Sendable {
     var pushesTransforms = true
     /// What makes it a pattern: its layers' clips are drawn in every
     /// instance (`Drawing.patternPicture`), and `toOuter` isn't used.
-    @Boxed var pattern: PatternDraw? = nil
+    @Boxed var pattern: PatternPlan? = nil
 
     var isPattern: Bool { pattern != nil }
 }
@@ -481,6 +481,11 @@ extension DrawClip {
         return Set((masked.clips + masked.mask).flatMap(\.owners))
     }
 
+    /// Whether it is a pattern clip, or one is inside it.
+    var hasPattern: Bool {
+        everyClip.contains { if case .group(let group) = $0.content { group.isPattern } else { false } }
+    }
+
     /// Whether it is an adjustment clip.
     var isAdjustment: Bool {
         if case .adjustment = content { true } else { false }
@@ -488,7 +493,10 @@ extension DrawClip {
 
     /// The root times in which anything in it changes from frame to frame.
     var animatedRanges: [CMTimeRange] {
-        everyClip.flatMap(\.stack.animatedRanges).merged()
+        everyClip.flatMap { clip -> [CMTimeRange] in
+            guard case .group(let group) = clip.content, let pattern = group.pattern else { return clip.stack.animatedRanges }
+            return clip.stack.animatedRanges + pattern.animatedRanges
+        }.merged()
     }
 
     var hasTransitions: Bool {
@@ -530,6 +538,9 @@ extension DrawClip {
                 children.append(patched)
             }
             group.children = children
+            if let cell = group.pattern?.cell, let id = cell.clipID, let clip = clips[id] {
+                group.pattern?.cell?.effects = clip.effects
+            }
             copy.content = .group(group)
         case .adjustment(var adjustment):
             var reached: [DrawClip] = []
@@ -557,10 +568,12 @@ extension DrawClip {
 }
 
 extension EditingProject {
-    /// Every clip of every timeline, by ID.
+    /// Every clip of every timeline, by ID, and for each pattern the one
+    /// that holds its cell, by the pattern's.
     var clipsByID: [UUID: TimelineClip] {
         var clips: [UUID: TimelineClip] = [:]
         for timeline in timelines {
+            if let cell = timeline.cellClip { clips[cell.id] = cell }
             for layer in timeline.layers {
                 for clip in layer.clips { clips[clip.id] = clip }
             }

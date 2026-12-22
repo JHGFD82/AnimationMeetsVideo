@@ -447,6 +447,11 @@ struct TimelineView: View {
                         } onChooseSVG: {
                             showingNewShape = false
                             chooseSVG()
+                        } onNewPattern: {
+                            showingNewShape = false
+                            var made: UUID?
+                            host.dispatch(.editProject { made = $0.addNewPattern(like: timelineID) })
+                            if let made { host.dispatch(.openTimeline(made, clip: nil)) }
                         }
                     }
                 }
