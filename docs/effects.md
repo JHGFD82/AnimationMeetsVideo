@@ -222,7 +222,7 @@ footage gets replaced):
 
 ## Shapes
 
-**Shapes** (Rectangle, Ellipse, Polygon, Star) and **Text** are
+**Shapes** (Solid, Rectangle, Ellipse, Polygon, Star) and **Text** are
 generators, not effects: each makes a clip of its own, from the browser's
 Generators tab, and goes only into such a clip's stack. There they draw
 over the picture handed down to them, and the steps below act on both.

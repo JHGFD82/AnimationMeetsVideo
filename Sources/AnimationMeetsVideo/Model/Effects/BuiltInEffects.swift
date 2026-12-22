@@ -12,6 +12,9 @@ extension EffectKind {
     /// docs/graphic-layers.md, "Shapes").
     static let rectangle = EffectKind(builtIn: "rectangle")
     static let ellipse = EffectKind(builtIn: "ellipse")
+    /// One flat color, the frame's size until told otherwise: a background,
+    /// or something for masks to give a shape.
+    static let solid = EffectKind(builtIn: "solid")
     static let polygon = EffectKind(builtIn: "polygon")
     static let star = EffectKind(builtIn: "star")
     /// A free path drawn with the pen (see docs/pen-tool.md).
@@ -158,6 +161,7 @@ extension ControlKind {
     static let matteMode = ControlKind(builtIn: "matteMode")
     // Rectangle
     static let shapeSize = ControlKind(builtIn: "shapeSize")
+    static let solidColor = ControlKind(builtIn: "solidColor")
     static let cornerRadius = ControlKind(builtIn: "cornerRadius")
     static let shapePosition = ControlKind(builtIn: "shapePosition")
     static let fill = ControlKind(builtIn: "fill")
@@ -395,7 +399,7 @@ enum BuiltInEffects {
         "grain", "staticNoise", "fractalNoise", "cells", "dither", "interference", "blockGlitch",
         "displace", "liquid", "twirl", "wave", "kaleidoscope", "mirrorTile", "chromaticAberration",
         "flowSmear", "slitScan", "feedback",
-        "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
+        "solid", "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
         "equalizer", "compressor", "limiter", "voiceIsolation",
         "audioKeys", "beatKeys", "strobeKeys", "wiggler", "oscillator", "smoother", "looper", "timeStep", "overshoot", "expression",
     ]
@@ -423,6 +427,10 @@ enum BuiltInEffects {
         ),
         // Shapes draw over the picture handed down to them (see
         // docs/graphic-layers.md, "Shapes").
+        // Placed by Transform alone, so it has no Position of its own, and
+        // sized apart from Transform's Scale, so a mask on it keeps its
+        // shape as Size changes.
+        EffectDefinition(.solid, "Solid", .shapes, "square.fill", sections: [ControlSection("Solid", [.solidColor, .shapeSize])]),
         EffectDefinition(
             .rectangle, "Rectangle", .shapes, "rectangle",
             sections: EffectKind.shapeSections([.shapeSize, .cornerRadius, .shapePosition])
@@ -609,6 +617,8 @@ enum BuiltInEffects {
         ),
         // Matte
         ControlDefinition(.matteMode, "Take", .matte, choice: MatteMode.alpha),
+        // Solid
+        ControlDefinition(.solidColor, "Color", .solid, defaults: [1, 1, 1, 1], dragStep: 0.01, range: 0...1, isColor: true),
         // Rectangle
         ControlDefinition(
             .shapeSize, "Size", .rectangle, defaults: [640, 360], unit: " px", range: 0...100_000,

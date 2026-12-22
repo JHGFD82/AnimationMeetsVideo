@@ -160,6 +160,13 @@ and saving all work on shapes as they are.
   stack order; `stackEffects` are the rest. It is the one place that
   says where a clip's drawing is kept. The model still keeps the drawing
   in the stack, where it draws in stack order.
+- **Solid.** One flat **Color**, with a **Size** that starts at the
+  timeline's frame. It has no Position: Transform places it, and Size is
+  apart from Transform's Scale, so a mask on it keeps its shape as Size
+  changes. It keeps its size when the timeline's frame changes; **Fit to
+  Frame**, in the inspector and in the menus of the effect and of its
+  Size, makes it the frame's again. Its handles are the width, the height
+  and the corner.
 - **Controls.** Rectangle and Ellipse have a Size (width and height,
   which can be linked, but aren't at first); Polygon and Star have Points
   (a whole number, 3 to 100), Radius, Rotation and, for a star, Inner

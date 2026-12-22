@@ -436,11 +436,24 @@ extension EffectsPanel {
         )
     }
 
+    /// Makes a Solid the frame's size again, at the playhead when its Size
+    /// is keyframed.
+    @ViewBuilder
+    func fitToFrameItem(_ effect: Effect, in clip: TimelineClip) -> some View {
+        if effect.fitsToFrame, let timeline {
+            Button("Fit to Frame") {
+                let time = timeline.snappedToFrame(clip.shownSourceTime(atTimelineTime: playhead.time, frame: timeline.frameDuration))
+                editEffect(effect.id, in: clip) { $0.fitToFrame(timeline.frameSize, at: time) }
+            }
+        }
+    }
+
     @ViewBuilder
     private func controlMenu(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> some View {
         let fresh = effect.freshControl(control.kind, in: timeline?.frameSize)
         Button("Reset") { editControl(control.id, of: effect, in: clip) { $0.reset(to: fresh) } }
             .disabled(control.isAtDefault(like: fresh))
+        if control.kind == .shapeSize, effect.fitsToFrame { fitToFrameItem(effect, in: clip) }
         if control.kind == .cornerRadius, effect.kind == .rectangle {
             Toggle("Squircle", isOn: Binding(
                 get: { control.squircle },
