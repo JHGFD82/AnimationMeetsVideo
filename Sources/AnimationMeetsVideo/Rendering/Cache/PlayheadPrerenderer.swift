@@ -120,6 +120,8 @@ extension LayeredInstruction {
                 return group.children.contains(where: worth) || clip.stack.effects.contains(where: \.enabled)
             case .adjustment(let adjustment):
                 return adjustment.reached.contains(where: worth)
+            case .masked(let masked):
+                return (masked.clips + masked.mask).contains(where: worth)
             case .media(let media) where media.nextFrame != nil || !media.echoes.isEmpty:
                 return true
             case .media, .graphic:

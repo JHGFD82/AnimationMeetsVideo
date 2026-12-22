@@ -39,6 +39,9 @@ extension CompositionExporter {
                         breakpoints.append(copy.range.start)
                         breakpoints.append(copy.range.end)
                     }
+                case .masked(let masked):
+                    collect(masked.clips)
+                    collect(masked.mask)
                 case .adjustment, .graphic:
                     break
                 }
@@ -87,7 +90,7 @@ extension CompositionExporter {
             guard drawings > 0 else { throw CompositionError.stackedTooDeep }
             let clips = assembled.withoutHidden(in: frameSize, over: whole, frame: frame)
             let leaves = clips.flatMap(\.leaves)
-            let owners = Set(clips.map(\.owner))
+            let owners = clips.reduce(into: Set<UUID>()) { $0.formUnion($1.owners) }
 
             // One picture drawn the same way throughout plays from its file;
             // stacking it with others, or anything changing over time, is
@@ -110,7 +113,7 @@ extension CompositionExporter {
                     return clip.stack.shutter.motionBlur != nil
                 }
             }
-            let needsRender = whole.duration >= frame && (leaves.count > 1 || animated || changesPixels || drawsTwice)
+            let needsRender = whole.duration >= frame && (leaves.count > 1 || animated || changesPixels || drawsTwice || clips.contains(where: \.hasLayerMask))
 
             // A single picture with nothing done to it, no fitting, and
             // tagged as its timeline's colors is the stretch's frames as
@@ -191,6 +194,16 @@ extension CompositionExporter {
         var text = "v\(RenderSegment.formatVersion) \(number(frameSize.width))x\(number(frameSize.height)) \(number(frameRate)) \(colorSpace.rawValue) \(number(canvasMargin)) \(frames)\n"
 
         func describe(_ clip: DrawClip) {
+            if case .masked(let masked) = clip.content {
+                // Its clips, then what cuts them; what its adjustments
+                // reach is in theirs.
+                text += "M \(masked.mode.rawValue)\n(\n"
+                masked.clips.forEach(describe)
+                text += ")\n(\n"
+                masked.mask.forEach(describe)
+                text += ")\n"
+                return
+            }
             switch clip.content {
             case .media(let media) where media.still != nil:
                 // The same picture throughout, so no file time: moving it
@@ -216,6 +229,8 @@ extension CompositionExporter {
                 text += "A \(adjustment.reachesAll ? "all" : "some")\n"
             case .graphic:
                 text += "S\n"
+            case .masked:
+                break
             }
             if let blur = clip.stack.shutter.motionBlur {
                 text += "B \(number(blur.angle)) \(blur.samples) \(number(clip.stack.frameDuration.seconds))\n"
@@ -264,7 +279,7 @@ extension CompositionExporter {
                 text += "(\n"
                 adjustment.reached.forEach(describe)
                 text += ")\n"
-            case .media, .graphic:
+            case .media, .graphic, .masked:
                 break
             }
             // The pictures its effects take, which the steps above name

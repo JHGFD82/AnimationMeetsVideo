@@ -201,6 +201,11 @@ extension EditingProject {
         copy.customName = copy.customName.map { "\($0) copy" }
         copy.clips = copy.clips.map { $0.duplicated() }
         copy.audioEffects = copy.audioEffects.map { $0.duplicated() }
+        // Just below it, Layer Above would be the layer copied: the copy is
+        // cut by what cuts that one.
+        if copy.mask?.source == .above {
+            if let mask = timelines[tIndex].maskLayer(of: layerID) { copy.mask?.source = .layer(mask.id) } else { copy.mask = nil }
+        }
         timelines[tIndex].layers.insert(copy, at: from + 1)
         if let position { moveLayer(copy.id, in: timelineID, toPositionInKind: position) }
         return copy.id

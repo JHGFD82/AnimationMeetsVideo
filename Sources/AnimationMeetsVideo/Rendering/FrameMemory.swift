@@ -110,6 +110,16 @@ enum FrameMemory {
         // Bottom first, as they are drawn.
         for clip in clips.reversed() {
             defer { overNothing = false }
+            if case .masked(let masked) = clip.content {
+                // Mixed as it is drawn; the mask, cutting several layers,
+                // is counted for each.
+                for part in masked.drawn(overNothing: overNothing) {
+                    sum += Self.load(
+                        of: part.clips, frame: frame, at: time, scale: scale, margin: margin, overNothing: part.overNothing, again: again
+                    )
+                }
+                continue
+            }
             // A clip blurred by its motion, or with trails, is drawn once
             // for each moment.
             var moments = Double(clip.stack.shutter.motionBlur?.clamped.samples ?? 1)

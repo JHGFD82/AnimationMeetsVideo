@@ -309,7 +309,28 @@ extension TimelineView {
                         onClear: { clearLayer(layer.id) },
                         onToggleHidden: {
                             host.dispatch(TimelineAction.editProject { $0.setLayerHidden(!layer.isHidden, layer.id, in: timelineID) })
-                        }
+                        },
+                        masks: LayerMaskSummary(of: layer, in: timeline, project: project),
+                        maskActions: LayerMaskActions(
+                            onSetSource: { source in
+                                host.dispatch(TimelineAction.editProject { project in
+                                    if let source {
+                                        project.setMaskSource(source, ofLayer: layer.id, in: timelineID)
+                                    } else {
+                                        project.setMask(nil, ofLayer: layer.id, in: timelineID)
+                                    }
+                                })
+                            },
+                            onSetMode: { mode in
+                                host.dispatch(TimelineAction.editProject { project in
+                                    project.updateLayer(layer.id, in: timelineID) { $0.mask?.mode = mode }
+                                })
+                            },
+                            onSetShowsAsMask: { shows in
+                                host.dispatch(TimelineAction.editProject { $0.setShowsAsMask(shows, ofLayer: layer.id, in: timelineID) })
+                            }
+                        ),
+                        playhead: playhead
                     )
                     .equatable()
                     if let joint = block.joint {

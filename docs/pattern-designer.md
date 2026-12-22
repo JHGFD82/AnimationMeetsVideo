@@ -730,77 +730,20 @@ machines and the compositor itself.
 
 ## Layer masks
 
-For all timelines. A video layer can be **Masked By** another, from its
-header's menu: **Layer Above**, or any other video layer in the
-timeline. The mode is Matte's: Alpha, Luma, or either inverted.
+Built; see [layer-masks.md](layer-masks.md). In short: a video layer can
+be masked by the layer above or by any other video layer, by its alpha
+or luma, inverted or not. Both uses of a pattern follow. Under a layer
+with a mask, it shows through the hole. Used as a mask, it cuts what it
+masks to the shapes of its art, one video running on across all the
+instances.
 
-- **The mask is a layer like any other**: its clips have their places in
-  time, effects, Transform and keyframes, and what cuts is their
-  finished picture, drawn alone over nothing, as a nested timeline is. A
-  Blending step on the mask layer so has nothing to read and does
-  nothing to the mask; nor has an adjustment clip there, and its header
-  says so. A nested timeline that hands its move down to its layers
-  hands the same one to both, so they stay in line. A pattern clip on it
-  masks with its own three levels of animation. Its sound still plays,
-  and its header says so.
-- **What is cut** is what the masked layer does to the picture: its
-  clips are drawn over what is below as if there were no mask, and the
-  mask then mixes that with what was below. With `B` the picture below,
-  `D` the picture with the layer drawn over it and `m` the mask, the
-  result is `B(1 − m) + D·m`, premultiplied. `m` is what Matte uses: the
-  picture's alpha, or for Luma its brightness over black, so a
-  half-clear white counts as half. For a layer that only covers what is
-  below, this is exactly its picture with its alpha cut.
-- **Why it is mixed rather than cut first.** Three things in a layer
-  read what is below them: a Blending step, which is part of a clip's
-  own stack; an adjustment clip; and a transition drawn from two whole
-  pictures. Drawn alone over nothing, the layer would give them nothing
-  to read, and Multiply under a mask would look like Normal. Mixed
-  after, all three look as they do unmasked, and masking an adjustment
-  limits where it adjusts.
-- **Layer Above** means the nearest video layer above; audio layers are
-  skipped, and a layer with none above can't choose it. It is whichever
-  layer is above now, so one moved or added in between becomes the mask,
-  and the header names it. To keep one layer as the mask, pick it by
-  name.
-- **The mask layer isn't drawn itself** while something uses it, and
-  says so in its header; **Also Show** draws it a second time in its own
-  place, blending and all, which doesn't change the mask. Hidden with
-  its eye, it masks nothing. Its clips' thumbnails and filmstrips, and
-  the masked layer's, show the clips unmasked.
-- One layer can mask several. The mask's picture is made once a frame
-  and shared; each layer is mixed by it on its own. A mask can be
-  masked, and then cuts with its masked picture, but not in a circle:
-  the menu doesn't offer it, and a file that has one, as only a hand
-  edit makes, is refused with the layer named, as a timeline that
-  contains itself is. Deleting a mask layer leaves the others uncut.
-- **Where it has no clip** it covers nothing, so what it masks is gone
-  there, or whole when inverted. The masked layer's header says so over
-  that stretch.
-- An opaque pattern clip covers everything, so as a mask it wants Luma;
-  one with gaps wants Alpha. The menu picks Luma when every clip on the
-  mask layer is plainly opaque, by its settings alone and nothing
-  analyzed: a Solid with no effects, or a pattern with such a Solid on a
-  Cut to Cell layer that covers its cell. Otherwise it picks Alpha. Dark
-  shapes on a Solid background therefore start on Luma and cut little;
-  Inverted Luma is the one that cuts to them. The rule for patterns
-  comes with pattern clips.
-
-Both uses of a pattern then follow. Under a layer with a mask, it shows
-through the hole. Used as a mask, it cuts what it masks to the shapes of
-its art, one video running on across all the instances.
-
-Matte stays, for a picture that belongs to one clip. On a clip in a
-masked layer both work: Matte in its place in the clip's stack, then the
-layer's mask on the result.
-
-`TimelineLayer.mask` holds the mode and either `.above`, which follows
-the layer when layers move, or a layer's ID, which stays put as an
-adjustment's reach does. In `DrawClip` a masked layer's clips are
-gathered into one node, which draws them over what is below and mixes by
-the mask; everything that walks the tree has to count it: tracks, render
-keys, animated ranges, memory, the nesting limits, and value drags. A
-masked clip never passes straight through to an export.
+An opaque pattern clip covers everything, so as a mask it wants Luma;
+one with gaps wants Alpha. The menu picks Luma when every clip on the
+mask layer is plainly opaque, by its settings alone: a Solid with no
+effects is so now, and a pattern with such a Solid on a Cut to Cell
+layer that covers its cell will be, with pattern clips. Dark shapes on a
+Solid background therefore start on Luma and cut little; Inverted Luma
+is the one that cuts to them.
 
 ## Snapping
 
@@ -1525,7 +1468,7 @@ Each step leaves the app working, and the first five are useful alone.
    gradient, a stroke, text, and a flipped instance overlapping one that
    isn't, from the start. Nothing of the model is shaped until these are
    known.
-2. **Layer masks.**
+2. (Done.) **Layer masks** ([layer-masks.md](layer-masks.md)).
 3. **Formats**: animated pictures as videos, by movie or by provider as
    measured, `.apng`, PDF and `.ai` pages.
 4. **After Its End**, for them and for patterns: clips with no end,

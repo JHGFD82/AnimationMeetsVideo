@@ -402,6 +402,9 @@ final class BuildNode {
         case adjustment(reachedLayerIDs: Set<UUID>, reachesAll: Bool)
         /// A shape clip, drawn throughout the node's range.
         case graphic
+        /// A masked layer's clips with the mask layer's (`MaskedDraw`),
+        /// drawn wherever the layer has one.
+        case masked(clips: [BuildNode], mask: [BuildNode], mode: MatteMode, maskID: UUID, isShared: Bool)
     }
 
     let content: Content
@@ -436,6 +439,7 @@ final class BuildNode {
             guard seen.insert(ObjectIdentifier(node)).inserted else { return }
             found.append(node)
             if case .group(_, _, _, let children) = node.content { children.forEach(visit) }
+            if case .masked(let clips, let mask, _, _, _) = node.content { (clips + mask).forEach(visit) }
             for case .group(_, _, let children) in node.inputs.values { children.forEach(visit) }
         }
         nodes.forEach(visit)
@@ -521,6 +525,16 @@ final class BuildNode {
                     still: picture
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
+            )
+        case .masked(let clips, let mask, let mode, let maskID, let isShared):
+            let drawn = clips.compactMap { $0.frozen() }
+            guard let first = drawn.first else { return nil }
+            let range = drawn.dropFirst().reduce(first.range) { $0.union($1.range) }
+            return DrawClip(
+                content: .masked(MaskedDraw(
+                    clips: drawn, mask: mask.compactMap { $0.frozen() }, mode: mode, maskID: maskID, isShared: isShared
+                )),
+                stack: .none, range: range, owner: owner, layerID: layerID
             )
         case .graphic:
             return DrawClip(content: .graphic, stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs())
