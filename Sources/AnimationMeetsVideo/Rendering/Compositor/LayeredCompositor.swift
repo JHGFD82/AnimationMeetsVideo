@@ -469,10 +469,13 @@ struct Drawing {
     /// whatever moment `time` is moved to.
     let frameTime: CMTime
     /// Output pixels per frame pixel, in each direction.
-    let scale: CGSize
+    var scale: CGSize
     /// How far past a frame's edges pictures are kept, as a fraction of its
     /// size.
-    let canvasMargin: Double
+    var canvasMargin: Double
+    /// For a pattern's art drawn to be repeated: the cell whose edges its
+    /// own go on past.
+    @Boxed var carry: PatternCarry? = nil
     /// What the viewer asks of drawing while it plays, if it is the viewer.
     var options: DrawingOptions?
     /// Whether it is drawn as the viewer plays, read once for the frame.
@@ -740,9 +743,16 @@ struct Drawing {
         case .media(let media):
             guard let image = sourcePicture(of: media, clip: clip, at: time, trail: trail) else { return nil }
             picture = placedInOutput(
-                image, by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
+                carried(image, base: media.base, start: start, frame: frameSize, through: steps, inOutput: inOutput),
+                by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
                 frame: frameSize
             )
+        case .group(let group) where group.isPattern:
+            guard let drawn = patternPicture(of: group, resolved, at: time, frame: frameSize, start: start) else { return nil }
+            picture = drawn.picture
+            opacity = drawn.opacity
+            steps.removeFirst(drawn.stepsTaken)
+            transitionPushed = drawn.tookTransition
         case .group(let group):
             let placement = resolved.placement
             if group.passThrough {
@@ -883,6 +893,47 @@ struct Drawing {
         return picture
     }
 
+    // These are functions of their own to keep their values out of
+    // `finishedPicture`'s part of the stack, which is taken again for every
+    // timeline nested in another (`NestingLimit`).
+
+    /// A pattern, with what of its clip's stack joined its geometry: its
+    /// moves do, so that it is drawn once, at the size and angle it ends up.
+    @inline(never)
+    private func patternPicture(
+        of group: GroupDraw, _ resolved: ResolvedClip, at time: CMTime, frame: CGSize, start: CGAffineTransform
+    ) -> (picture: CIImage, opacity: Double, stepsTaken: Int, tookTransition: Bool)? {
+        guard let pattern = group.pattern else { return nil }
+        var moves = CGAffineTransform.identity, opacity = 1.0, taken = 0
+        if case .place(let matrix, let factor)? = resolved.steps.first {
+            (moves, opacity, taken) = (matrix, factor, 1)
+        }
+        let transition = taken == resolved.steps.count ? resolved.transition : nil
+        if let transition { moves = moves.concatenating(transition.transform) }
+        guard let drawn = patternPicture(group, pattern, at: time, frame: frame, movedBy: moves.concatenating(start)) else { return nil }
+        return (drawn, opacity, taken, transition != nil)
+    }
+
+    /// `image` going on past the cell a pattern's art is drawn for, where
+    /// the stack's moves leave its sides on it.
+    @inline(never)
+    private func carried(
+        _ image: CIImage, base: CGAffineTransform, start: CGAffineTransform, frame: CGSize, through steps: [ResolvedStep],
+        inOutput: (CGAffineTransform) -> CGAffineTransform
+    ) -> CIImage {
+        guard let carry = carry(through: steps, inOutput: inOutput) else { return image }
+        let place = Self.flip(height: image.extent.height).concatenating(base).concatenating(start)
+            .concatenating(Self.flip(height: frame.height)).concatenating(CGAffineTransform(scaleX: scale.width, y: scale.height))
+        return carry.carried(image, placedBy: place)
+    }
+
+    /// `carry` for a clip whose stack is `steps`.
+    private func carry(through steps: [ResolvedStep], inOutput: (CGAffineTransform) -> CGAffineTransform) -> PatternCarry? {
+        guard var carry else { return nil }
+        for case .place(let matrix, _) in steps { carry.moves = carry.moves.concatenating(inOutput(matrix)) }
+        return carry
+    }
+
     /// A decoded frame as the compositor reads it, its values unmanaged, in
     /// the colors of the timeline it is drawn in (`space`): converted from
     /// its source's (`MediaTrackInfo.colors`), not from the frame's own
@@ -909,7 +960,7 @@ struct Drawing {
     /// to it: the frame it is at, mixed with the next by how far between
     /// the two the moment falls (Blend), with earlier frames layered under
     /// it (Echo). With `trail`, that copy's footage as it is.
-    private func sourcePicture(of media: MediaDraw, clip: DrawClip, at time: CMTime, trail: TrackCopy?) -> CIImage? {
+    func sourcePicture(of media: MediaDraw, clip: DrawClip, at time: CMTime, trail: TrackCopy?) -> CIImage? {
         func frame(_ trackID: CMPersistentTrackID) -> CIImage? {
             source(trackID).map { Self.picture(of: $0, from: media.colors, in: clip.stack.colorSpace) }
         }
@@ -1144,6 +1195,9 @@ struct Drawing {
         }
         func drawShapes() {
             guard !shapes.isEmpty else { return }
+            if carry != nil, let carry = carry(through: steps, inOutput: inOutput) {
+                shapes = shapes.map { carry.carried($0, after: moved) }
+            }
             if let drawn = ShapeRendering.draw(shapes, within: canvasRect(of: frameSize)) {
                 picture = drawn.composited(over: picture)
             }
@@ -1527,7 +1581,7 @@ struct Drawing {
 
     /// The frame and the margin round it that pictures are kept in, in
     /// output pixels.
-    private func canvasRect(of frameSize: CGSize) -> CGRect {
+    func canvasRect(of frameSize: CGSize) -> CGRect {
         CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
             .insetBy(dx: -frameSize.width * scale.width * canvasMargin, dy: -frameSize.height * scale.height * canvasMargin)
     }

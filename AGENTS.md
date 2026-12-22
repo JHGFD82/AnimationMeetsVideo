@@ -157,6 +157,12 @@ Follow Google's change-description conventions for every commit.
   larger projects (the cases are in its comment), and
   `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up; run each
   alone.
+- After a change to `Rendering/Patterns` or `Model/Patterns`, run
+  `PATTERN_BUDGET=1 swift test -c release -Xswiftc -enable-testing
+  --filter PatternBudget`, alone: a frame of 1,000 instances has a budget
+  on an M4 Pro (`docs/pattern-designer.md`, "What step 7 measured").
+  `PatternSeamTests` runs with the suite; before a release, run it on each
+  kind of Mac on the list there.
 - After a change to `Analysis/SubjectMask`, score it on real shots:
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is

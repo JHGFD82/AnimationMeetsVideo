@@ -230,6 +230,29 @@ struct GroupDraw: @unchecked Sendable {
     /// is the same picture only while every step inside works on single
     /// pixels. An effect that depends on pixel size stops it.
     var pushesTransforms = true
+    /// What makes it a pattern: its layers' clips are drawn in every
+    /// instance (`Drawing.patternPicture`), and `toOuter` isn't used.
+    @Boxed var pattern: PatternDraw? = nil
+
+    var isPattern: Bool { pattern != nil }
+}
+
+/// A value kept to one side, so that what holds it is no bigger for it:
+/// drawing goes as deep as timelines are nested, on a small stack.
+@propertyWrapper struct Boxed<Value: Sendable>: Sendable {
+    private final class Box: Sendable {
+        let value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    private var box: Box
+
+    init(wrappedValue: Value) { box = Box(wrappedValue) }
+
+    var wrappedValue: Value {
+        get { box.value }
+        set { box = Box(newValue) }
+    }
 }
 
 extension AdjustmentDraw {
