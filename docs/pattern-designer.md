@@ -116,8 +116,11 @@ second form where a language needs one in a sentence).
 | **Symmetry** | Which slides, turns and flips a layout uses. There are 17, the wallpaper groups; layouts with different cells, as Grid and Hexagon, may share one. |
 | **Cut to Cell**, **Overhangs** | What a layer does at the edge of its cell: stop there, as a background does, or reach whole into the neighboring instances. |
 | **Tile** | The shape one instance really fills: its cell, as [reshaped](#sizing-the-cell-to-the-art) by art that overhangs it. With no overhang it is the cell. |
-| **Stride** | One of the two slides the layout is built on: on Grid, the cell's two edges. Sliding the art by a whole stride leaves it where it was. Where there are colorings, a stride of the colored pattern may be several of these. |
+| **Stride** | One of the two shortest slides that leave the whole pattern looking as it did: on Grid, the cell's two edges; on others [longer](#layouts). Sliding the art by a whole stride leaves it where it was. Where there are colorings, a stride of the colored pattern may be several of these. |
 | **Lattice** | All the places the two strides lead to from one point: the grid under the pattern, whatever its cells look like. A place given in strides rather than pixels is in lattice coordinates. |
+| **Mirror line**, **turning point** | A line the layout flips the art over; a point it turns the art about. |
+| **Glide** | A flip over a line together with a slide along it. The line is the glide's **axis**. |
+| **Fit** | The scale at which a pattern's whole frame fits the frame of the timeline it is placed in. |
 | **Period** | The block of instances the two strides span: sliding it makes all the rest. |
 | **Home position** | Position 0, Scale 100% and Rotation 0, for the Offset and for Contents. |
 | **Join** | A point or edge of the art held to a mirror line, a turning point, or its own image in the next instance. Made when a snap to one of those is accepted and kept in the model, so both sides of a shared edge come from one line. |
@@ -178,12 +181,16 @@ timeline with privileges:
 - It has settings a timeline doesn't: its [layout](#layouts), the cell's
   size and shape, and its Offset. All but the layout have keyframes, in
   the pattern's own time, and they loop with it.
-- Its canvas is the pattern's frame, centered on the cell's center, with
-  the usual margin round it, or the cell with that margin where the cell
-  is larger. Making the cell smaller therefore never loses art. Art
-  outside the canvas isn't drawn, as in any timeline, and comes back
-  when moved in. Stills and footage dropped in are fitted inside the
-  cell, whole, not the frame.
+- Its cell has a **Center**, a point of the pattern's frame, at first
+  the middle. The cell sizes about it, and it is what lies in the middle
+  of the bounds.
+- Its canvas is the pattern's frame with the usual margin round it, made
+  larger where the cell with that margin reaches past it. The Offset is
+  applied after, to the instances, and moves neither cell nor canvas, so
+  a scroll loses no art. Making the cell smaller therefore never loses
+  art. Art outside the canvas isn't drawn, as in any timeline, and comes
+  back when moved in. Stills and footage dropped in are fitted inside
+  the cell, whole, not the frame.
 - **It is fitted to the frame it is placed in**, as footage and nested
   timelines are ([viewer-handles.md](viewer-handles.md)). Inside, a
   pattern has pixels of its own, those of its frame. On a clip,
@@ -196,16 +203,21 @@ timeline with privileges:
   4K as at 1080p. It scales the art, cells and Offset, and the distances
   in effects inside, a blur's radius for one. It doesn't letterbox: the
   bounds are filled whatever the two frames' proportions. The pattern's
-  frame also sets the first cell, a Solid's size and the canvas.
+  frame also sets the canvas, the size of a new Solid, and the first
+  cell, a quarter of its width and height.
 
 A pattern, or a timeline nested in one, is **still** when its picture
 doesn't depend on time. That is so when no layer has keyframes, the cell
-and Offset have none, no clip holds video, sound, a source with an end,
-an effect or generator that reads time, or a keyframed mask, and every
-timeline and pattern inside it is still. A still pattern has no end, as
-a shape has none. Which effects read time is something each has to
-declare, as each declares now whether it depends on pixel size
-(`dependsOnPixelSize`); one that doesn't say counts as reading it.
+and Offset have none, no clip holds video, sound, an effect or generator
+that reads time, or a keyframed mask, every picture clip lasts from the
+pattern's first frame to its last, and every timeline and pattern inside
+it is still. So a shape that starts or ends partway makes the pattern
+animated. Shapes, text and stills added to a pattern take its whole
+length, and while it is still, changing the length of the pattern
+changes theirs. A still pattern has no end, as a shape has none. Which
+effects read time is something each has to declare, as each declares now
+whether it depends on pixel size (`dependsOnPixelSize`); one that
+doesn't say counts as reading it.
 
 Used twice, it is one pattern: a change to it shows in both pattern
 clips, as for any timeline. Duplicate makes another pattern to vary.
@@ -243,22 +255,31 @@ effects panel's as for shapes and text, pinned above the stack:
   is the pattern as fitted. **Actual Size** in the menu sets the Scale
   that undoes the fit, 50% for a 1080p pattern in a 4K timeline, for
   matching a pattern to art measured in pixels. Position is in the
-  timeline's pixels or in **strides**. Moved by a whole number of
-  strides a pattern looks as it did, so a scroll set that way loops
-  exactly. Where the pattern has colorings, the unit is a stride of the
+  timeline's pixels or in **strides**. Strides are measured before
+  Contents' own Scale and Rotation, and are those of the frame being
+  drawn, so they stay true where the cell is keyframed or follows the
+  art: a position of 1.5 strides is halfway between two instances
+  whatever their size. Moved by a whole number of strides a pattern
+  looks as it did, so a scroll set that way loops exactly, and it is
+  unchanged when the timeline's frame is, which a position in pixels
+  isn't. Where the pattern has colorings, the unit is a stride of the
   colored pattern: two cells on a two-color checkerboard. The group is
   closed at first, and its handle in the viewer is dashed, so it isn't
   taken for Transform's.
 - **After Its End**: Loop (the default), Hold or Stop. A still pattern
   has no end and doesn't show this. Under Loop, sound inside the pattern
-  loops with it; under Hold and Stop it is silent after the end.
-  Contents' keyframes count in the clip's time and run on through a
-  loop. Speed works on the pattern's time, so a clip at twice the speed
-  loops twice as often, while Contents keep to the clip's own time. A
-  pattern that becomes animated, or still, leaves its clips the lengths
-  they have; one that gains an end loops unless told otherwise. Animated
-  pictures brought in as video have the same setting, with the same
-  three values.
+  loops with it; under Hold and Stop it is silent after the end. A
+  transition inside the pattern doesn't reach across the loop: one at
+  its end plays out there, as at the end of any timeline. Contents'
+  keyframes count in the clip's time and run on through a loop. Speed
+  works on the pattern's time, keyframed or reversed as on footage, and
+  the pattern's time is what is looped or held: reversed past its start,
+  Loop goes on from its end, Hold keeps its first frame and Stop shows
+  nothing. A clip at twice the speed loops twice as often, while
+  Contents keep to the clip's own time. A pattern that becomes animated,
+  or still, leaves its clips the lengths they have; one that gains an
+  end loops unless told otherwise. Animated pictures brought in as video
+  have the same setting, with the same three values.
 - **Edit in Pattern Designer**, which double-clicking the clip does too.
 
 A still pattern dragged in takes the length a shape does. Everything
@@ -266,10 +287,11 @@ else is footage's: trims, speed, transitions, blending, grading,
 keyframes, copying, and masking or being [a mask](#layer-masks).
 
 **Thumbnails.** The browser shows a pattern's first frame, finished, in
-bounds the size of the pattern's frame. A clip's filmstrip shows the
-finished pattern; in a loop the pictures are made once and a mark shows
-each restart; after Hold the last picture repeats, after Stop the strip
-is empty. A still clip repeats its one picture.
+bounds the size of the pattern's frame, or of its cell where that is
+larger. A clip's filmstrip shows the finished pattern; in a loop the
+pictures are made once and a mark shows each restart; after Hold the
+last picture repeats, after Stop the strip is empty. A still clip
+repeats its one picture.
 
 **Between projects.** Copy and paste brings the clip's settings, the
 pattern, every timeline and pattern it uses, and the media its clips
@@ -277,19 +299,21 @@ reference (`PasteSources`). At the next save, media inside the other
 project's package is copied into this one's, and media that project
 referenced in place stays where it is, as for any pasted clip. A mask on
 the clip's layer stays behind, since it belongs to the layer. Paste
-never overwrites a pattern the project already has: if that version has
-changed, the pasted clip shows the project's version and a note says so,
-and **Paste as New Pattern** brings the other in beside it. The copy
+never overwrites anything the project already has, and that is asked of
+each pattern, nested timeline and media file by itself: where the two
+versions differ the project's is used, one note names all that did, and
+**Paste as New Pattern** brings the others in beside them. The copy
 carries the whole timeline, so whether it has changed is asked by
 comparing the two (`==`, which leaves out the edit count in
 `Timeline.version`), along with the timelines inside them. A paste keeps
 the IDs of the media it brings, so an unchanged pattern compares equal
 in both projects. Timelines are told apart by ID and may share a name,
-so a paste leaves names alone; Paste as New Pattern makes new IDs, and
-adds a number to the name so the two can be told apart in the browser.
-Dragging between projects is refused with a note to copy and paste,
-because the app's drags carry only IDs and times, which mean nothing to
-a project without the item.
+so a paste leaves names alone; Paste as New Pattern makes new IDs for
+the pattern and for every timeline and pattern in it, so the two share
+nothing but media, and adds a number to the name so the two can be told
+apart in the browser. Dragging between projects is refused with a note
+to copy and paste, because the app's drags carry only IDs and times,
+which mean nothing to a project without the item.
 
 ### The designer
 
@@ -301,12 +325,13 @@ It opens from a pattern in the browser or on the timeline, or from:
 - **New Pattern from Clips** in the menu of selected clips: they are
   copied in, separate from then on, with **Hide Originals** to turn off
   the ones they came from. The copies keep their times relative to one
-  another, slid so the earliest starts at zero. The frame's center
-  becomes the cell's center, so a clip's Transform means what it did.
-  The lowest layer becomes Cut to Cell, the rest Overhangs. Transitions
-  and adjustment clips come along; clips of sound alone don't. Fit Cell
-  to Art is run once on the result, so nothing overhangs until the
-  person makes the cell smaller or moves art over its edge.
+  another, slid so the earliest starts at zero. The pattern takes the
+  timeline's frame, so a clip's Transform means what it did. The lowest
+  layer becomes Cut to Cell, the rest Overhangs. Adjustment clips come
+  along, and transitions whose clips both do, or that have only the one;
+  clips of sound alone don't. Fit Cell to Art is run once on the result,
+  so nothing overhangs until the person makes the cell smaller or moves
+  art over its edge.
 
 The designer is a **mode of the window**. The card (`DraftCard`) along
 the bottom holds the pattern's own timeline, with its settings and
@@ -323,8 +348,12 @@ around it dimmed, changing as it is dragged, drawn by the same rules and
 in the same order as the finished pattern, so what wins an overlap there
 wins in the pattern. Pattern shows it finished, drawn exactly as a
 pattern clip is whose bounds are the pattern's frame and whose Contents
-are at their home position. **Show Last Frame** puts the last frame
-beside the first, for judging a loop.
+are at their home position. The cell's handles show when nothing is
+selected, and a selected clip's when one is. The Offset shows in the
+Pattern view only, where its handle is. The neighbors are dimmed after
+the picture is put together, each pixel by the share the home instance
+doesn't have, so dimming never opens a seam. **Show Last Frame** puts
+the last frame beside the first, for judging a loop.
 
 ### Undo, Done and Cancel
 
@@ -332,7 +361,8 @@ The designer changes the pattern and nothing else: no pattern clip and
 no timeline that uses it. That makes each of them simple:
 
 - **Undo and Redo** go through the designer's own steps, in an
-  `UndoManager` of the session's own that the Edit menu follows.
+  `UndoManager` of the session's own that the Edit menu follows; with no
+  step to undo, Undo is dimmed.
 - **Done** keeps the pattern in the project. In the editor's history it
   is one step, "Edit Pattern" or "New Pattern". If the pattern's length
   changed, pattern clips keep their trims and After Its End covers the
@@ -353,11 +383,11 @@ no timeline that uses it. That makes each of them simple:
   movement of a drag.
 - **The pattern is locked** while the session is open
   (`ProjectState.lock` learns to lock a timeline): another window can't
-  edit it, delete it, change its rate, or delete a media file its clips
-  use. In the designer's own window the pattern is refused deletion too,
-  and a change of its name, frame size, rate or color space made in the
-  live browser is a step of the session. Its clips on other timelines
-  stay editable.
+  edit it, rename it, delete it, change its rate, or delete, replace or
+  reimport a media file its clips use. In the designer's own window the
+  pattern is refused deletion too, and a change of its name, frame size,
+  rate or color space made in the live browser is a step of the session.
+  Its clips on other timelines stay editable.
 - What does touch the timeline happens outside the session. New Pattern
   from Clips, with the originals' hiding and the detaching of their
   sound, is one ordinary step made before the designer opens, so Cancel
@@ -386,11 +416,11 @@ for the reader, not a second source:
 | Hexagon | Upright hexagon, even about its middle | Width, Height, Point | p1 |
 | Hexagon Half Turn | The same | Width, Height, Point | p2 |
 | Mirror | Rectangle: left and right are mirrors, top and bottom slide | Width, Height | pm |
-| Glide | Rectangle: left and right slide, top and bottom glide | Width, Height | pg |
-| Mirror and Glide | Rectangle: left and right are mirrors, top and bottom glide | Width, Height | cm |
+| Glide | Rectangle: left and right slide; the cell above and below is flipped left to right, a glide along an upright axis through the cell's middle | Width, Height | pg |
+| Mirror and Glide | Rectangle: left and right are mirrors; the cell above and below is flipped left to right, a glide along the upright axis | Width, Height | cm |
 | Double Mirror | Rectangle: four mirrors | Width, Height | pmm |
 | Mirror and Turn | Rectangle: left and right are mirrors, top and bottom turn about their middles | Width, Height | pmg |
-| Double Glide | Rectangle: all four glide, with turning points at the corners | Width, Height | pgg |
+| Double Glide | Rectangle: the cells above and below are flipped left to right, those beside it top to bottom; the glide axes cross in the cell's middle and the turning points are its corners | Width, Height | pgg |
 | Three Mirrors | Rectangle: three mirrors, the fourth side turns about its middle | Width, Height | cmm |
 | Pinwheel, Quarter Mirror | Square | Size | p4, p4g |
 | Not named yet | Right triangle, two equal sides | Size | p4m |
@@ -414,21 +444,44 @@ the layout can't.
 
 Lean is measured from upright, so 30° with the matching height gives a
 cell with 60° corners, and Grid the lattice of the hexagonal layouts.
-Stagger and Lean may both be set: the second stride is the sum of the
-two shifts and the height. The strides are always the cell's edges as
-set, so two settings that happen to give the same lattice still have
-strides of their own, and what is counted in strides, colorings
-included, goes by those.
+Stagger and Lean may both be set. With rows staggered, one stride is the
+cell's width and the other its height with the two shifts added; with
+columns staggered, the first stride has the Stagger's shift. Grid's
+strides are always those, as set, so two settings that happen to give
+the same lattice still have strides of their own, and what is counted in
+strides, colorings included, goes by them.
+
+**Size** is the length of a cell's side: of the square, the regular
+hexagon and the equilateral triangle; one of the two equal sides of
+p4m's triangle, the long side of p31m's, and the longer of the two sides
+at the right angle of p6m's. The strides of the other layouts, with W
+and H the cell's Width and Height, P the height of the Hexagon's slanted
+top, S its Size, and across and up written as a pair:
+
+| Layout | Strides |
+| --- | --- |
+| Half Turn | (W, 0) and twice the height with the Lean's shift twice and the Stagger's once, for staggered rows |
+| Hexagon | (W, 0) and (W/2, H − P) |
+| Hexagon Half Turn | (W, 0) and (0, 2(H − P)) |
+| Mirror | (2W, 0) and (0, H) |
+| Glide | (W, 0) and (0, 2H) |
+| Mirror and Glide | (W, H) and (−W, H) |
+| Double Mirror, Mirror and Turn, Double Glide | (2W, 0) and (0, 2H) |
+| Three Mirrors | (2W, H) and (0, 2H), its left side the mirror |
+| Pinwheel, p4m | (2S, 0) and (0, 2S) |
+| Quarter Mirror | (2S, 2S) and (−2S, 2S) |
+| Three Turn | Two of length 3S, 60° apart |
+| Six Turn, Triangle Mirror | Two of length √3 S, 60° apart |
+| p31m | Two of length S, 60° apart |
+| Kaleidoscope | Two of length 2S, 60° apart |
 
 The hexagon's Point is how much of its height the slanted top takes; a
 quarter makes it regular when the width suits. Hexagons that lean aren't
-offered at first. Pinwheel's Size is the side of its square and its
-strides are twice that; Quarter Mirror's strides run at 45° to its
-square, and are 2√2 times its side. p4m has mirrors on every side of its
-triangle and so no square cell; p4g has them on two sides of its square,
-the other two meeting at a turning point. The menu shows a small picture
-of each layout with its mirror lines and turning points drawn in, since
-those are what limit the art.
+offered at first. p4m has mirrors on every side of its triangle and so
+no square cell; p4g has them on two sides of its square, the other two
+meeting at a turning point. The menu shows a small picture of each
+layout with its mirror lines and turning points drawn in, since those
+are what limit the art.
 
 ### Sizing the cell to the art
 
@@ -436,17 +489,20 @@ those are what limit the art.
   a layout with one free Size, a corner resizes the whole cell; Shift
   there has nothing to free and does nothing.
 - **Fit Cell to Art** makes the cell the smallest of the layout's shape
-  that holds the art plus Spacing, and says when the layout's free
-  values couldn't make it exact (a Size layout fits the larger side).
-  All the art counts, so nothing overhangs a cell just fitted; a Spacing
-  below zero fits it smaller, for art meant to overhang.
+  that holds the art plus Spacing, and moves its Center to the art's; no
+  clip is moved, and says when the layout's free values couldn't make it
+  exact (a Size layout fits the larger side). All the art counts, so
+  nothing overhangs a cell just fitted; a Spacing below zero fits it
+  smaller, for art meant to overhang.
 - **Follow Art** does the same for every frame, from the art as it is in
-  that frame, in place of keyframes on the cell. The file and scripts
-  hold the setting, not the sizes it gives. During a drag the cell is
-  held still, so the art snaps to a cell that doesn't move under it; the
-  cell follows when the drag ends. Art with a Join is left out of what
-  it measures, since that art follows the layout and the two would chase
-  each other; with nothing else to measure, Follow Art isn't offered.
+  that frame, in place of keyframes on the cell. It sizes the cell and
+  leaves the Center, or art moving across would seem to stand still. The
+  file and scripts hold the setting, not the sizes it gives. During a
+  drag the cell is held still, so the art snaps to a cell that doesn't
+  move under it; the cell follows when the drag ends. Art with a Join is
+  left out of what it measures, since that art follows the layout and
+  the two would chase each other; with nothing else to measure, Follow
+  Art isn't offered.
 - **The art reshapes the cell into a tile.** Each layer is **Cut to
   Cell** (a background) or **Overhangs** (the default for art). Art that
   overhangs one edge pushes the tile out there, and in on the matching
@@ -461,16 +517,20 @@ same art in every other instance `gA`, the tile is
     (C − every gA) ∪ A
 
 Tiles of this shape fit together exactly, in every layout, so long as
-`A` doesn't overlap any `gA`, its own slide by a stride included. Where
-it does, the overlap is hatched and reported by Check, and the instance
-drawn later wins: instances are drawn in the order the table gives,
-later over earlier, and across the period's edge in the same order
-continued, so the rule is the same in every view and in the finished
-pattern. Two consequences: art can't cross a mirror line, since it
-would meet its own reflection there, so those edges of a tile stay
-straight; nor can it cover a point the layout turns about. It can cross
-a glide axis, since its glided image lies further along. To draw an
-edge by hand, draw a shape across it with the pen.
+`A` doesn't overlap any `gA`, its own slide by a stride included. Art
+that lands exactly on its own image, a circle on a turning point, isn't
+an overlap, since the two are the same picture. Art of different layers
+may overlap freely; only an instance over another is meant. Where art
+does overlap its image, it is hatched and reported by Check, and the
+instance drawn later wins: instances are drawn in the order the table
+gives, later over earlier, and across the period's edge in the same
+order continued, so the rule is the same in every view and in the
+finished pattern. Two consequences: art can't cross a mirror line, since
+it would meet its own reflection there, so those edges of a tile stay
+straight; nor can it cover a point the layout turns about, unless it is
+the same after the turn. It can cross a glide axis, since its glided
+image lies further along. To draw an edge by hand, draw a shape across
+it with the pen.
 
 **Joins.** When a snap to a mirror line, a turning point, or the art's
 own image in the next instance is accepted, the model keeps it as a
@@ -482,29 +542,41 @@ keyframes: the point goes where its keyframes and the art's own movement
 put it, and is then brought onto its line by the shortest way, so it
 slides along a mirror line that moves. Where two edges are joined, one
 is the source, with whatever keyframes it has, and the other is worked
-out from it and shows none of its own. A Join is released by moving the
-point away with snapping lifted.
+out from it and shows none of its own. A point may have two Joins, and
+is then where their lines cross; a third, or a second whose line never
+crosses the first, isn't made and the snap is only a snap. The arrow
+keys slide a joined point along its line and don't release it. A Join is
+released by dragging the point away with snapping lifted, or from the
+point's menu; the lane of a joined point says that a Join has the last
+word.
 
 A Join has to name a point for good, and a path's points are known today
 only by their number, which adding or removing one changes. So path
-points get IDs of their own, kept through edits and in the file. Art
-that only happens to lie near such a line, with no Join, is drawn where
-it is, and Check reports the gap or overlap as it would any other.
+points get IDs of their own, kept through edits and in the file, and a
+Join names the clip, the effect and the point. Moving or trimming a clip
+keeps its Joins, and splitting one gives them to both halves, which are
+where it was. A duplicated or pasted clip has a new ID and starts
+without Joins. Art that only happens to lie near such a line, with no
+Join, is drawn where it is, and Check reports the gap or overlap as it
+would any other.
 
 The tile's outline is for the eye, for snapping and for Check; the
-drawing never needs it. It is found from paths for vector art and from
-alpha for the rest, cached, and made as a drag ends or in the
+drawing never needs it. It is found from paths for vector art and for
+the rest from where alpha is a half or more, which puts a smoothed or
+feathered edge in its middle, cached, and made as a drag ends or in the
 background at low priority, never on the render path.
 
-Most drawings aren't the shape of a tile, and finding the nearest one
-that is is [not in this plan](#not-in-this-plan).
+A tile made from any drawing fits its neighbors, but mostly by way of
+the background round the art. Few drawings fill the plane by themselves,
+and finding the nearest one that does is [not in this
+plan](#not-in-this-plan).
 
 ### Over time
 
-- The cell's Width, Height, Stagger, Lean, the Offset's Position, Scale
-  and Rotation, and the clip's Contents, are keyframed, with lanes,
-  eases and the graph editor. Spacing isn't: it is a setting of Fit
-  Cell to Art and Follow Art.
+- The cell's Width, Height, Stagger, Lean and Center, the Offset's
+  Position, Scale and Rotation, and the clip's Contents, are keyframed,
+  with lanes, eases and the graph editor. Spacing isn't: it is a setting
+  of Fit Cell to Art and Follow Art.
 - The art's outline is taken each frame, so the tile changes shape as
   the art does. A Join holds at every frame.
 - The layout itself is a choice and can't be keyframed. Grid, Brick and
@@ -529,10 +601,11 @@ already means finer. Command lifts snapping when it is pressed with the
 drag under way. Held as the press begins it keeps the meanings it has:
 with the arrow it adds a path's point to those picked, and with the pen
 it is the arrow for as long as it is held ([pen-tool.md](pen-tool.md)).
-A drag begun so snaps as any other, until Command is let go and pressed
-again. Letting go of Command brings snapping back within the same drag.
-Cells and Solids already size from their center, so there is no "from
-center" modifier.
+Pressed while the pen is drawing, it lifts snapping, and the pen becomes
+the arrow only once the drag ends. A drag begun with it held snaps as
+any other, until Command is let go and pressed again. Letting go of
+Command brings snapping back within the same drag. Cells and Solids size
+from their center, so there is no "from center" modifier.
 
 | Handle | Drag | Shift | Option |
 | --- | --- | --- | --- |
@@ -550,8 +623,9 @@ Option does nothing on Scale and Rotation, as on a clip's own handles
 Offset scales and turns about the center of the home instance's cell,
 Contents about the center of the bounds.
 
-The arrow keys move the selected handle by a pixel; with Shift by ten,
-with Option by a tenth. On Scale they go by 1%, 10% and 0.1%, on
+The arrow keys move the selected handle by a pixel, left and right for
+the Width, up and down for the Height, either for a Size; with Shift by
+ten, with Option by a tenth. On Scale they go by 1%, 10% and 0.1%, on
 Rotation by 1°, 15° and 0.1°, as on a clip. They never snap: snapping is
 for drags, so a nudge of one pixel is always possible without touching
 N.
@@ -569,19 +643,19 @@ what is behind shows as a hairline. Hiding that by growing every
 instance a pixel would blur or double the art. Instead, no such edges
 are made:
 
-1. **Cells have no edges to smooth.** A cut layer is drawn uncut, past
-   its cell, and each output pixel is worked out once, by one program
-   that knows every cell touching it. It finds the share of the pixel
-   each of those cells has, divides the shares by their sum, and adds up
-   the instances' colors by them, in 32-bit float, before anything is
-   stored. Nothing is drawn over anything, so the "over" rule, by which
-   two halves cover three quarters, never applies. On a straight edge
-   the shares are `c` and `1 − c`, whose sum is exactly 1 for every
-   32-bit `c` from 0 to 1 (tried for all of them on the CPU and on an M4
-   Pro's GPU). At a corner, where three or four cells meet inside one
-   pixel, they are areas, exact only to rounding, which is why the
-   shares are divided by their sum. Along curves the shares are counts:
-   several points in the pixel, each belonging to exactly one instance.
+1. **Cells have no edges to smooth.** A layer Cut to Cell is put
+   together in one of two ways. **Paths** are cut to the cell as paths,
+   once, and then joined across all the instances as in point 3, so what
+   shared edges there were are inside one shape. It makes no difference
+   whether the art ended on the cell's edge, as a Solid fitted to it
+   does, or ran past it. **Pictures** are drawn uncut, past the cell,
+   and each output pixel is worked out once, by one program that knows
+   which instance has each point: a pixel wholly in one instance is that
+   instance's, and any other is the average of several points in it,
+   each belonging to exactly one instance. With 16 or 64 points the
+   shares are whole sixteenths or sixty-fourths, which 32-bit float adds
+   up to exactly 1. Nothing is drawn over anything, so the "over" rule,
+   by which two halves cover three quarters, never applies.
 2. **Overhanging art is drawn whole**, over the neighboring instances,
    so there is no edge at the cell to see.
 3. **Art that meets itself edge to edge** in the next instance (a Solid
@@ -599,10 +673,13 @@ are made:
    rule, as a GPU fills two triangles on one edge. The union fill is
    tried first because it is the renderer the app already has. Two
    subpaths of different fills meeting inside one shape smooth apart
-   today, as a shape clip, and are not made worse here. Footage and
-   stills have their outermost pixels carried on past an edge that lies
-   on the cell's or has a Join, since scaling would fade it. Any other
-   edge of theirs is smoothed and shows what is behind, so footage
+   today, as a shape clip, and are not made worse here. A picture that
+   ends on the cell's edge, or at a Join, has its outermost pixels
+   carried on past it, since scaling would fade it: as far as is read on
+   a Cut to Cell layer, where the neighbor's points are never taken from
+   it, and by one output pixel where it overhangs. That goes for
+   footage, stills, and paths that had to become pictures first. Any
+   other edge of theirs is smoothed and shows what is behind, so footage
    smaller than its cell has a plain edge and not a smear.
 4. **The pattern goes on past every edge.** Nothing is read from beyond
    an instance, or beyond the bounds, that isn't drawn there. An effect
@@ -623,17 +700,20 @@ are made:
    outer move into its geometry and is drawn at the root's pixels. Where
    a step inside depends on pixel size, a blur say, the nested timeline
    is drawn at its own frame and resampled; opaque stays opaque through
-   that, and only sharpness is lost. Of the clip's own stack, the
-   Transforms that come before any other effect join the geometry. One
-   further down works on the finished picture, as the order of the stack
-   asks and as on every other clip.
+   that, but for the smoothed edge of the nested timeline's own frame,
+   which it has with footage too, and only sharpness is lost. Of the
+   clip's own stack, the Transforms that come before any other effect
+   join the geometry. One further down works on the finished picture, as
+   the order of the stack asks and as on every other clip.
 7. **Sums are finished in 32-bit float** before a pixel is stored,
    however the pictures are kept, so an average of opaque samples can't
    round down. A color split and added up again may differ in its last
    bit; the test for a flat color is that it is unchanged once rounded
    to the output's format. The test of a seam is that alpha is the
-   largest value the output's format holds, since that is what every
-   format and GPU can deliver and what shows.
+   largest value the output's format holds. The pattern's stage writes
+   half floats, as the compositor's pictures are, but both ways of
+   putting a layer together give 1 in 32-bit float already, so the test
+   doesn't lean on rounding.
 
 A feathered or see-through edge is still see-through: the person asked
 for it. Check tells the two apart and names the layer. Frame blending
@@ -643,7 +723,7 @@ the same rules.
 The **spike** is a small trial, thrown away afterwards, built first to
 answer what can't be settled on paper ([step 1](#building-it)). What was
 tried ahead of it is given with its numbers under
-[Drawing](#drawing-it); what is left is color in blocks, footage, slower
+[Drawing](#drawing-it); what is left is gradients, footage, slower
 machines and the compositor itself.
 
 ## Layer masks
@@ -656,8 +736,11 @@ timeline. The mode is Matte's: Alpha, Luma, or either inverted.
   time, effects, Transform and keyframes, and what cuts is their
   finished picture, drawn alone over nothing, as a nested timeline is. A
   Blending step on the mask layer so has nothing to read and does
-  nothing to the mask. A pattern clip on it masks with its own three
-  levels of animation. Its sound still plays, and its header says so.
+  nothing to the mask; nor has an adjustment clip there, and its header
+  says so. A nested timeline that hands its move down to its layers
+  hands the same one to both, so they stay in line. A pattern clip on it
+  masks with its own three levels of animation. Its sound still plays,
+  and its header says so.
 - **What is cut** is what the masked layer does to the picture: its
   clips are drawn over what is below as if there were no mask, and the
   mask then mixes that with what was below. With `B` the picture below,
@@ -683,11 +766,12 @@ timeline. The mode is Matte's: Alpha, Luma, or either inverted.
   place, blending and all, which doesn't change the mask. Hidden with
   its eye, it masks nothing. Its clips' thumbnails and filmstrips, and
   the masked layer's, show the clips unmasked.
-- One layer can mask several. Its picture is made once a frame and
-  shared. A mask can be masked, but not in a circle: the menu doesn't
-  offer it, and a file that has one, as only a hand edit makes, is
-  refused with the layer named, as a timeline that contains itself is.
-  Deleting a mask layer leaves the others uncut.
+- One layer can mask several. The mask's picture is made once a frame
+  and shared; each layer is mixed by it on its own. A mask can be
+  masked, and then cuts with its masked picture, but not in a circle:
+  the menu doesn't offer it, and a file that has one, as only a hand
+  edit makes, is refused with the layer named, as a timeline that
+  contains itself is. Deleting a mask layer leaves the others uncut.
 - **Where it has no clip** it covers nothing, so what it masks is gone
   there, or whole when inverted. The masked layer's header says so over
   that stretch.
@@ -695,7 +779,10 @@ timeline. The mode is Matte's: Alpha, Luma, or either inverted.
   one with gaps wants Alpha. The menu picks Luma when every clip on the
   mask layer is plainly opaque, by its settings alone and nothing
   analyzed: a Solid with no effects, or a pattern with such a Solid on a
-  Cut to Cell layer that covers its cell. Otherwise it picks Alpha.
+  Cut to Cell layer that covers its cell. Otherwise it picks Alpha. Dark
+  shapes on a Solid background therefore start on Luma and cut little;
+  Inverted Luma is the one that cuts to them. The rule for patterns
+  comes with pattern clips.
 
 Both uses of a pattern then follow. Under a layer with a mask, it shows
 through the hole. Used as a mask, it cuts what it masks to the shapes of
@@ -726,8 +813,8 @@ For the viewer everywhere, not only here; the designer adds targets.
   points.
 - **Guides** are new: dragged out from the viewer's edges, saved with
   the timeline, hidden and shown from the View menu, removed by dragging
-  them off. In a pattern they are placed from the cell's center, so they
-  keep their place as the cell changes size. No rulers at first.
+  them off. In a pattern they are placed in its frame, as anywhere, and
+  don't move when the cell is resized. No rulers at first.
 - **The dragged art's own images** move with it, so they can't be
   gathered as fixed targets. Let `f` and `h` be features of the dragged
   art, the same one or two, `d` the drag, and `g` a move of the layout
@@ -764,17 +851,21 @@ For the viewer everywhere, not only here; the designer adds targets.
 
 `SpatialSnapping` (`Model/ViewerHandles`) is a plain function from the
 moving features, the targets, the group elements and the reach to a
-correction, so it is tested without a view. Fixed targets are gathered
-once, as a drag begins.
+correction, so it is tested without a view. The reach is given in the
+timeline's pixels, worked out from the viewer's zoom. Fixed targets are
+gathered once, as a drag begins, and only from what is in view, the
+nearest first, up to a thousand; an instance of a detailed path gives
+its corners and not every point.
 
 ## Solid
 
-`EffectKind.solid`, a generator: a Color, a Size that starts at the
-timeline's frame, and Position. Size is set in the inspector and by the
-handles; Transform's Scale is apart from it, so a mask on it keeps its
-shape and place when Size changes, and follows its Position. It keeps
-its size if the timeline's frame is changed later, and has **Fit to
-Frame** in its menu. Rectangle stays, for corners and strokes.
+`EffectKind.solid`, a generator with a Color and a Size that starts at
+the timeline's frame, which is set in the inspector and by the handles.
+Its place is Transform's Position: it has none of its own. Size is apart
+from Transform's Scale, so a mask on it keeps its shape when Size
+changes, which is what it is for. It keeps its size if the timeline's
+frame is changed later, and has **Fit to Frame** in its menu. Rectangle
+stays, for corners and strokes.
 
 ## Formats
 
@@ -790,23 +881,26 @@ WebP, HEICS, `.ai` and `.apng` differs by version.
   of 10 ms or less as 100 ms, as browsers do, in its delay time (the
   unclamped one has the file's own figure), so nothing is added to that.
   The movie's frames are uneven where the file's are; the pipeline has
-  to take that, which `FrameIdentityTests` proves. They then trim,
-  retime and preview as footage does, with **After Its End** as a
-  pattern clip has. A file with one frame stays a still. A file's own
-  loop count is ignored; After Its End decides.
+  to take that, which `FrameIdentityTests` proves, at changed and
+  keyframed speeds too. They then trim, retime and preview as footage
+  does, with **After Its End** as a pattern clip has. A file with one
+  frame stays a still. A file's own loop count is ignored; After Its End
+  decides.
 - **Size.** A reference movie holds no frames and is a few megabytes, so
   that folder has no size cap (only `Renders/` has); these movies hold
   every frame, and in ProRes 4444 a ten-second 1080p file is well over a
   hundred megabytes. Step 3 measures two ways before the cap is set: the
   movie, in ProRes 4444 or HEVC with alpha where any frame of the file
   has transparency, and HEVC otherwise, looking at what HEVC does to
-  flat color and hard edges; and no movie, a frame provider over
-  `CGImageSource`, which gives frames and their delays in place. The
-  movie leaves the pipeline as it is; the provider needs no
-  frame-building of its own, since ImageIO gives whole frames in any
-  order, though a late one may cost it all those before; and it is a new
-  kind of source for every file that reads one. Whichever is chosen, a
-  limit is set, past which a file is refused with the reason.
+  flat color and hard edges, since the usual kind keeps color at half
+  the resolution, and at one that keeps it whole if the encoder has it;
+  and no movie, a frame provider over `CGImageSource`, which gives
+  frames and their delays in place. The movie leaves the pipeline as it
+  is; the provider needs no frame-building of its own, since ImageIO
+  gives whole frames in any order, though a late one may cost it all
+  those before; and it is a new kind of source for every file that reads
+  one. Whichever is chosen, a limit is set, past which a file is refused
+  with the reason.
 - **Partial frames.** GIF and APNG frames may cover only part of the
   picture and say how the last is disposed; ImageIO puts them together.
   On macOS 27.3 GIFs and APNGs made by hand, with partial frames, clear
@@ -817,7 +911,9 @@ WebP, HEICS, `.ai` and `.apng` differs by version.
   it is read as PNG by its extension.
 - **PDF** isn't taken today: its first page, or the one set as Page in
   the clip's inspector, drawn at the size it is needed, as an SVG is, so
-  it stays sharp at any export size; as paths, like SVG, later.
+  it stays sharp at any export size; in a pattern, once a frame at twice
+  the size of an instance, and sampled from that; as paths, like SVG,
+  later.
 - **`.ai`** passes the import filter, since macOS 27.3 gives it a type
   (`com.adobe.illustrator.ai-image`) that conforms to `public.image`,
   but ImageIO can't read it. Most hold a PDF, and are read as one; the
@@ -826,7 +922,8 @@ WebP, HEICS, `.ai` and `.apng` differs by version.
 - JPEG XL, AVIF, PSD, EXR and TGA are readable as stills already.
 
 GIFs already in a project stay stills until imported again; **Reimport
-as Video** in the clip's menu does it in place.
+as Video**, in the menu of the file in the browser and of a clip, does
+it in place, for every clip of that file, and says how many there are.
 
 ## Drawing it
 
@@ -847,9 +944,19 @@ combine depends on what the layer is, and no layer mixes the ways:
 
 | Layer | Its instances | Done by |
 | --- | --- | --- |
-| Cut to Cell | Share each pixel by the cells' shares of it, which sum to one | One Metal compute pass |
+| Cut to Cell, paths | Cut to the cell as paths. Alpha from the union, color from the instances added up | The fill the spike picks |
+| Cut to Cell, footage, stills or layers with effects | Share each pixel by the points of it each has | One Metal compute pass |
 | Overhangs, made of paths | Alpha from the union, color from instances laid one over another in the table's order | The fill the spike picks |
 | Overhangs, footage, stills or layers with effects | Laid one over another in the table's order, later over earlier | The same compute pass, in that order at each pixel |
+
+Which way is taken is asked of each clip, not of the layer for good: a
+layer may hold a shape and then footage. Effects that work on each pixel
+alone, a grade or an opacity, don't make a picture of a path. They are
+applied to the color of the fill, at the output's pixels, so graded
+shapes stay as sharp as plain ones. A dissolve between two clips on a
+layer mixes their two instanced pictures. A transition that moves or
+cuts its clips makes a picture for each instance, and so does any effect
+that can't be applied to a color alone.
 
 "The instance drawn later wins" is about the last two, where art
 overlaps its own image. On a Cut to Cell layer there is no later or
@@ -892,9 +999,13 @@ and below 4 it is that color, flat. What is measured is the cell's
 narrowest width in pixels of the outermost timeline, after every scale,
 at full size. So the viewer at Half or Quarter and an export change over
 at the same moment, and a Scale animation crosses it without a jump. The
-average is of premultiplied colors with their alpha: opaque for a
-pattern without gaps, and as see-through as the gaps make it for one
-with them.
+average is got by drawing one period, by these same rules, into a
+picture 64 pixels across and averaging that; an animated pattern does it
+each frame, but only while its cell is under 8 pixels, and below 4 that
+small picture is all that is drawn. The period is the colored one where
+there are colorings. The average is of premultiplied colors with their
+alpha: opaque for a pattern without gaps, and as see-through as the gaps
+make it for one with them.
 
 **Viewer quality.** At Half and Quarter the pattern is drawn afresh at
 that size, by the same rules, and the viewer enlarges the picture as it
@@ -929,7 +1040,7 @@ two straight-edged shapes filled one after the other fall to an alpha of
 0.75 along a slanted shared edge; joined, they are at 1 everywhere, as
 are 60 leaning grids of 361 cells at various sizes, turns and fractions
 of a pixel. The same holds for 60 grids of tiles with curved edges. It
-has three conditions:
+has four conditions:
 
 - **Every path is made simple first**, with `CGPath.normalized(using:)`,
   which gives the same area as a path without overlaps for the nonzero
@@ -940,7 +1051,19 @@ has three conditions:
   that isn't. And a stroke, which is filled as an outline already
   (`ShapeStroke.area`), may cross itself. Text and even-odd rings came
   out the same to the bit; a stroke crossing itself differed by up to 3%
-  of alpha in pixels on its edge.
+  of alpha in pixels on its edge. It is done once a frame for the
+  layer's path, not for each instance, and once more for its flipped
+  form if the layout has flips, reversed so that both run the same way
+  round: 0.004 ms for 40 points and 0.07 for a thousand, and as much
+  again to cut it to the cell.
+- **Edges that meet have the same points.** Where one instance's corner
+  lies partway along another's edge, that edge is given a point there,
+  after the cutting and normalizing. Without it the two sides are
+  rounded apart, and the union shows a fault of 1 to 4 parts in 255: it
+  did on Brick, on Grid with a Stagger, and on Half Turn with one. With
+  it, all the layouts above, at 24 sizes and turns each, had an alpha of
+  exactly 1 at every pixel. `PatternGeometry` gives the points for
+  cells, and a Join gives them for the two edges it holds together.
 - **It is filled in blocks.** One path of all the instances takes a time
   that grows with about the square of its points. So the picture is
   divided into blocks whose edges are whole output pixels, and in each
@@ -952,21 +1075,31 @@ has three conditions:
   pixels were the fastest or near it but for detailed instances some 14
   pixels across, where 32 or 64 was.
 - **It gives alpha, not color**, so the instances are filled twice. Once
-  joined, for the alpha. Once each on its own, one over another in the
-  table's order, with its own [coloring](#alternating-colors) or
-  gradient; that picture has the thin places a seam is made of, so its
-  color is divided by its own alpha, which leaves the color alone, and
-  multiplied by the union's: `color = separate fills ÷ their alpha ×
-  union alpha`.
+  joined, for the alpha. Once each on its own, with its own
+  [coloring](#alternating-colors) or gradient: added up on a Cut to Cell
+  layer, where the parts never overlap, and one over another in the
+  table's order where art overhangs; that picture has the thin places a
+  seam is made of, so its color is divided by its own alpha, which
+  leaves the color alone, and multiplied by the union's: `color =
+  separate fills ÷ their alpha × union alpha`.
+
+Adding gives each side of a shared edge its true share. Laying one over
+another favors the later by up to a sixth of the difference between the
+colors, in the one row of pixels on the edge, which is accepted where
+art overhangs. What is added is filled at half its opacity, since Core
+Graphics stops at 1 and two halves of an edge can come to a little more;
+the division takes the half out again.
 
 Where the union's alpha is 0 the result is nothing, and there is no
 division. Tried on the leaning grids with three colors: alpha 1
 everywhere, where the separate fills alone went down to 0.68; a single
 flat color came back to within a ten-millionth; and no color fell
-outside the ones used. The cost is the same two fills however many
-colorings there are. An opacity below 1 on the whole art is applied
-after; art whose parts have different opacities is filled a part at a
-time.
+outside the ones used, whether laid over or added, filled in blocks, on
+Grid and Brick. The union was above 0 at no pixel where the separate
+fills were empty. Gradients weren't tried. The cost is the same two
+fills however many colorings there are. An opacity below 1 on the whole
+art is applied after; art whose parts have different opacities is filled
+a part at a time.
 
 Times for the union's alpha on an M4 Pro, in a release build, in
 milliseconds, for tiles with wavy edges:
@@ -983,9 +1116,13 @@ milliseconds, for tiles with wavy edges:
 The separate fills for color, on one core and not in blocks, took 11 ms
 for the third row and 86 for the fourth; they divide into the same
 blocks. Ten thousand instances in a 1080p frame are 14 pixels across,
-near where the pattern [fades to a flat color](#drawing-it). The exact
-division by blocks was tried for alpha; the spike does it for color too,
-on a slower Mac, and inside the compositor.
+near where the pattern [fades to a flat color](#drawing-it). The fills
+cover the bounds, and the room round them where an effect reads that
+far. Both are handed to the GPU without a copy, as shared memory the
+contexts draw into and Metal reads as textures. Reading the two and
+combining them into one half-float picture took 0.6 ms of the GPU's time
+at 1080p and 2.1 at 4K, 0.8 and 2.6 in all. The spike does it on a
+slower Mac and inside the compositor.
 
 If the spike finds the union fill fails the seam tests there, or is too
 slow, a Metal fill with hard shared edges and several samples a pixel is
@@ -1021,7 +1158,8 @@ below. With neither, it is instanced after the whole stack.
   Grid a slide of the same picture, on Pinwheel a turn of it, which the
   layer's own canvas can't supply. A gradient or a vignette here is
   still each instance's own, worked out at each pixel from its place in
-  the instance that has it.
+  the instance that has it, or that was drawn there last where art
+  overhangs.
 - **That picture is on the output's own pixels**, and covers the bounds
   with room around them for what the effects read, filled with the
   instances that lie there. It isn't one period made to wrap: a stride
@@ -1039,6 +1177,9 @@ below. With neither, it is instanced after the whole stack.
   off the lattice. Its Position, Scale and Rotation are dimmed with a
   note and do nothing, as steps that can't work are on a clip set to
   [Pass Through](effects.md#pass-through); its Opacity works.
+- **Masks** on the art don't move the line, feathered or not: a mask is
+  worked out from its own shape and not from the pixels around. After
+  the line it is, as a gradient is, each instance's own.
 - **Adjustment clips** adjust the instanced result of the layers below
   them, in such a picture. A mask on one is art like any other and is
   instanced with it. An adjustment over the pattern clip adjusts the
@@ -1059,13 +1200,13 @@ always, and the line moves to suit.
 ## The model
 
 - `Timeline.pattern: PatternSetup?` makes a timeline a pattern: the
-  layout, and the cell's and Offset's controls keyframed in the
-  timeline's time. A layer's volume is keyframed so today
-  (`AnimatedParameter.layerVolume`), so the lanes and graph editor have
-  a way to reach it. Joins live here, as relations between a layer's
-  path points, by ID, and the layout's lines and moves. Its keyframes
-  have to be counted wherever a clip's are: the render key, the ranges
-  in which the picture changes, and `alignToFrames`.
+  layout, and the cell's, its Center's and the Offset's controls
+  keyframed in the timeline's time. A layer's volume is keyframed so
+  today (`AnimatedParameter.layerVolume`), so the lanes and graph editor
+  have a way to reach it. Joins live here, as relations between a
+  layer's path points, by ID, and the layout's lines and moves. Its
+  keyframes have to be counted wherever a clip's are: the render key,
+  the ranges in which the picture changes, and `alignToFrames`.
 - A pattern clip keeps the source it would have, `.timeline(id)`. Some
   70 files read a clip's source, for loops, uses, saving, sound and
   more. Each is checked rather than assumed, and these first: duration
@@ -1077,9 +1218,10 @@ always, and the line moves to suit.
   is. The fit isn't saved: it is worked out from the two frames, as for
   a nested timeline.
 - `TimelineClip.afterItsEnd`, apart from it, since clips of animated
-  pictures have it too and have no Size or Contents.
+  pictures have it too and have no Size or Contents. Other clips can't
+  have it: scripts and loading refuse it there.
 - `TimelineLayer.cellReach`: `.cutToCell` or `.overhangs`, used only in
-  a pattern, and dropped from a layer that leaves one.
+  a pattern.
 - `TimelineLayer.mask`, for any timeline.
 - `Timeline.guides`, for any timeline.
 - `PatternGeometry` (`Model/Patterns/`): the table of symmetries, the
@@ -1090,11 +1232,11 @@ always, and the line moves to suit.
   `formatVersion` stays as it is. Loading is strict
   ([effects.md](effects.md#loading-is-strict)): a field it doesn't know
   is refused by name. So an older version of the app refuses a project
-  with masks or patterns rather than dropping them, and still opens one
-  without. What the person reads there is that version's own message,
-  which gives the unknown key and its place, so it can't be made
-  friendlier from here; the release notes say which features need the
-  new version.
+  with masks, patterns or guides rather than dropping them, even for one
+  guide, and still opens one without. What the person reads there is
+  that version's own message, which gives the unknown key and its place,
+  so it can't be made friendlier from here; the release notes say which
+  features need the new version.
 
 A script sees a pattern as a timeline with those settings.
 
@@ -1148,6 +1290,9 @@ What to decide, the brief for whoever designs it:
 4. **Where it is set**: in the pattern, or also for one pattern clip, so
    one pattern can be used in two sets of colors.
 5. **The number of colorings allowed.**
+6. **What happens to Contents set in strides** when colorings are added
+   or taken away, since a stride may then be longer: whether the number
+   or the place is kept.
 
 The answer should give the model, the additions to the table of
 symmetries, tests with known answers, and what it changes above.
@@ -1196,7 +1341,8 @@ instance.
 **Art**
 
 - Dragging rounds Position to whole pixels, which would leave gaps of up
-  to half a pixel beside a hexagon. A snapped value keeps its fraction.
+  to half a pixel beside a hexagon. A snapped value keeps its fraction,
+  and so does a typed one.
 - A mask ends a shape's vector outline, so a masked Solid would snap and
   shape the tile as its whole rectangle. Hard-edged path, box and
   ellipse masks are cut from the outline as paths; feathered masks,
@@ -1244,8 +1390,9 @@ instance.
   release, on a list of machines kept with the tests.
 - The union fill joins a path repeated once an instance, block by block,
   and fills it twice; a path of a thousand points in a hundred instances
-  is a hundred thousand points for Core Graphics each frame. The spike
-  measures where that stops being cheaper than a Metal fill.
+  is a hundred thousand points for Core Graphics each frame. At those
+  sizes it is within the [times measured](#drawing-it) on an M4 Pro; the
+  slowest Mac is the question.
 
 ## Accessibility
 
@@ -1267,18 +1414,21 @@ its sound plays. Guides are elements with a position.
   stills and video; at cell corners where three and four cells meet in
   one pixel; with a blur on a cut layer on Grid and on Pinwheel; through
   a pattern clip inside a nested timeline that is itself scaled and
-  turned. One flat color stays that color, in the timeline's encoding
-  and once rounded to it; so do two colorings on either side of an edge.
-  The picture is unmoved by the stages after it. The direct draw and the
-  period picture, where it is exact, agree to the bit. The frame-time
-  budget is a number the tests enforce, for one cut layer and one
-  overhanging layer of paths, 1,000 instances of 200 points: 8 ms at
-  1080p and 12 ms at 4K on an M4 Pro, about half a frame at 60 frames a
-  second, which the [times measured](#drawing-it) leave room for. The
-  number for the slowest machine the app supports is set by the spike,
-  by running it there. CI has neither that machine nor every GPU, so
-  both the timing and the seams are run by hand on a list of machines
-  kept with the tests, before each release.
+  turned. A Solid exactly the size of its cell, on a Cut to Cell layer,
+  in every layout, as the plainest case; staggers of every kind, whose
+  corners meet edges; a gradient across a Join; a nested timeline drawn
+  at its own frame and resampled. One flat color stays that color, in
+  the timeline's encoding and once rounded to it; so do two colorings on
+  either side of an edge. The picture is unmoved by the stages after it.
+  The direct draw and the period picture, where it is exact, agree to
+  the bit. The frame-time budget is a number the tests enforce, for one
+  cut layer and one overhanging layer of paths, 1,000 instances of 200
+  points: 8 ms at 1080p and 12 ms at 4K on an M4 Pro, about half a frame
+  at 60 frames a second, which the [times measured](#drawing-it) leave
+  room for. The number for the slowest machine the app supports is set
+  by the spike, by running it there. CI has neither that machine nor
+  every GPU, so both the timing and the seams are run by hand on a list
+  of machines kept with the tests, before each release.
 - **Geometry**: for all 17 symmetries, points tried at random, and
   points made to lie on edges and corners, belong to exactly one
   instance; every cell the handles allow leaves no gap; a tile has its
@@ -1303,7 +1453,9 @@ its sound plays. Guides are elements with a position.
 - **Joins and Follow Art**: a keyframed point with a Join stays on a
   mirror line that moves; IDs outlast adding and removing points; Follow
   Art gives each frame its own cell, leaves joined art out, and isn't
-  offered when nothing else is left; a smaller cell loses no art.
+  offered when nothing else is left; two Joins on a point, a third
+  refused, Joins after a split, a duplicate and a paste; a smaller cell
+  loses no art.
 - **Small cells**: a Scale animation through 8 and 4 pixels has no jump,
   and Full, Half, Quarter and an export change over at the same moment.
 - **Effects inside**: on Grid and on Pinwheel against golden images,
@@ -1328,7 +1480,9 @@ its sound plays. Guides are elements with a position.
   image of the opposite one; ties; guides; one state for viewer and
   timeline; off with N and Command; a drag begun with Command held, by
   the arrow and by the pen, snaps until it is pressed again;
-  Command-click still adds to a selection.
+  Command-click still adds to a selection. A press of Command during a
+  drag is a change of modifiers and not a mouse event, and is sent as
+  one.
 - **Handles and keys**: each row of the table, by real events; arrows
   nudge by a pixel with snapping on.
 - **Session**: after Cancel the project equals what it was, imports
@@ -1359,8 +1513,8 @@ Each step leaves the app working, and the first five are useful alone.
    cells, a hexagon, and one layout with a flip, with one cut and one
    overhanging layer, scrolling, and a flat shape meeting itself through
    a Join, run against the seam tests at fractional strides. It answers,
-   with numbers: whether the union fill, in blocks, passes with color as
-   it did for alpha, and is fast enough on the slowest Mac the app
+   with numbers: whether the union fill passes with gradients and inside
+   the compositor, and is fast enough on the slowest Mac the app
    supports; what both passes cost inside the compositor, with footage
    in the cells, at 1080p and 4K, with a hundred instances and with ten
    thousand, which sets the frame-time budget there; and whether 16
@@ -1382,7 +1536,10 @@ Each step leaves the app working, and the first five are useful alone.
    layouts, within the frame-time budget.
 8. **Pattern clips**: patterns in the browser and on the timeline, Size,
    Contents and After Its End, saving, exporting, paste between
-   projects. What ships here has those four layouts only.
+   projects. New Pattern makes one, which opens as any timeline does,
+   with its layout, cell and Offset in the inspector, so patterns can be
+   made and edited before there is a designer. What ships here has those
+   four layouts only.
 9. **The other layouts**, each with the seam tests of step 7, tiles,
    and effects inside a pattern with theirs.
 10. **The designer**: the window mode, session, lock, live panels, the
@@ -1408,9 +1565,10 @@ Each step leaves the app working, and the first five are useful alone.
 - **Masking is set on the layer**, mixes the layer's result with what is
   below it, so blending, adjustments and transitions keep working, and
   is for every timeline.
-- **No seams by construction**, not by hiding them: shares of a pixel
-  that sum to one, one line for both sides of a shared edge through a
-  Join, alpha from a union, and sums finished in float.
+- **No seams by construction**, not by hiding them: paths cut to the
+  cell and joined, pictures shared out by points that each have one
+  owner, the same points on both sides of a shared edge, alpha from a
+  union, and sums finished in float.
 - **Paths are joined in blocks** of whole pixels, for alpha, and filled
   again separately for color.
 - **Instances are drawn directly**; a period picture only where it is
