@@ -96,6 +96,26 @@ struct TraceProbe {
             try write(area.values, width: area.width, height: area.height, to: folder.appending(path: "\(name).area.png"))
             try loop.points.map { "\($0.x) \($0.y)" }.joined(separator: "\n").write(to: folder.appending(path: "\(name).loop.txt"), atomically: true, encoding: .utf8)
             print(String(format: "%@: %d points, %.2f on lines, %d in path, %.1f s", name, loop.points.count, loop.onLine, path?.vertices.count ?? 0, Date().timeIntervalSince(started)))
+            if let path, let outline = OutlineFitting.outline(of: area) {
+                // How near the path keeps to the area's edge, and how much
+                // it turns all told: a wobble turns more.
+                let drawn = PathHandles.flattened(path)
+                try drawn.map { "\($0.x) \($0.y)" }.joined(separator: "\n")
+                    .write(to: folder.appending(path: "\(name).path.txt"), atomically: true, encoding: .utf8)
+                let offs = outline.enumerated().filter { $0.offset % 4 == 0 }.map { item in
+                    drawn.map { hypot($0.x - item.element.x, $0.y - item.element.y) }.min() ?? 0
+                }
+                var turning = 0.0
+                for i in drawn.indices {
+                    let a = drawn[(i + drawn.count - 1) % drawn.count], b = drawn[i], c = drawn[(i + 1) % drawn.count]
+                    let u = CGVector(dx: b.x - a.x, dy: b.y - a.y), v = CGVector(dx: c.x - b.x, dy: c.y - b.y)
+                    turning += abs(atan2(u.dx * v.dy - u.dy * v.dx, u.dx * v.dx + u.dy * v.dy))
+                }
+                print(String(
+                    format: "  fit: %d vertices, off the edge %.2f mean, %.2f at most, turns %.1f times",
+                    path.vertices.count, offs.reduce(0, +) / Double(max(1, offs.count)), offs.max() ?? 0, turning / (2 * .pi)
+                ))
+            }
         }
     }
 

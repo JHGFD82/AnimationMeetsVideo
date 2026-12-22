@@ -193,7 +193,7 @@ whatever is drawn inside.
   Where less than 93% of it lies on lines, since the object jumped or
   turned, it says how much does.
 - **Snap Mask to Lines** moves the mask's own outline onto the lines near
-  it: the way to a trace without a drag, from a mask drawn with the pen's
+  it: the way to a trace without clicks, from a mask drawn with the pen's
   keys.
 
 ### Frame by frame
@@ -344,7 +344,10 @@ reach as a setting, as Restore Lines' Widest Line is.
 3. **The area** is what the loop encloses. With Line takes in the ink
    joined to the loop as far out as the line is thick, so a line of
    changing width is followed on its outer side; Without Line leaves its
-   inner half out.
+   inner half out. How far that is, each side of the loop, is taken as
+   it mostly is along some 50 pixels of it (a third of the way up), not
+   pixel by pixel: dark background touching the line, as rocks or
+   foliage, would otherwise add bumps, and a line meeting it nicks.
 4. **The path** is fitted to that area's edge within 0.8 of a pixel, with
    corners kept as corners (tips of hair), in as few points as do it.
 
