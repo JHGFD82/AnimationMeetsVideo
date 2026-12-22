@@ -234,7 +234,7 @@ struct TraceOverlay: View {
     private var hint: String? {
         if model.isWorking { return "Finding the outline…" }
         if let clicking = model.clicking {
-            if clicking.corrects { return "Click round the stretch that is wrong, then on the outline again" }
+            if clicking.corrects { return "Click round the stretch that is wrong, then double-click on the outline again" }
             return clicking.ways.isEmpty
                 ? "Move along the outline; click at corners and tips"
                 : "Click the first point to close, or double-click to close straight; Return finds the rest"

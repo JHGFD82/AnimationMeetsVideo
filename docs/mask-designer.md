@@ -189,7 +189,8 @@ whatever is drawn inside.
 - **Next Drawing** takes the outline on. It goes to the next drawing,
   finds the lines near where the last ones were, and shows the new
   outline dashed: Return takes it as a hold keyframe, **⇧Return** also
-  goes on to the drawing after, and clicks correct a stretch of it.
+  goes on to the drawing after, and clicks correct a stretch of it,
+  begun with a click on it and ended with a double-click on it.
   Where less than 93% of it lies on lines, since the object jumped or
   turned, it says how much does.
 - **Snap Mask to Lines** moves the mask's own outline onto the lines near

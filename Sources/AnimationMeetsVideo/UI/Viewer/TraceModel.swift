@@ -126,8 +126,9 @@ final class TraceModel {
 
     /// A click at `point`: begins an outline, fixes a point on it, closes
     /// it along the line by the first point (within `closing`) or straight
-    /// by a double-click (`onLoop`), and with an outline shown, begun and
-    /// ended on it, corrects the stretch between.
+    /// by a double-click (`onLoop`), and with an outline shown, begun on
+    /// it and ended there by a double-click, corrects the stretch between:
+    /// clicks between, however near it, are points of the correction.
     func click(
         _ kind: Click, at point: CGPoint, aim: TraceTool.Aim, timelineID: UUID, at time: CMTime, reach: Double, closing: Double,
         onLoop: @escaping (FreePath, CMTime?) -> Void, onNothing: @escaping (String) -> Void
@@ -159,7 +160,9 @@ final class TraceModel {
         let closes = kind == .single && !now.ways.isEmpty && !now.corrects && TraceTool.distance(point, first) <= closing
         let target = closes ? first : trace.fixed(near: point, reach: reach)
         if kind == .double {
-            // The first click put the point; the loop goes straight back.
+            // The first click put the point: a correction ends there, and
+            // a loop goes straight back.
+            if now.corrects { return correct(now, on: trace, time: time, reach: reach, onNothing: onNothing) }
             return close(now, on: trace, time: time, onLoop: onLoop, onNothing: onNothing)
         }
         let found = await Task.detached(priority: .userInitiated) {
@@ -172,16 +175,19 @@ final class TraceModel {
         now.moved = Array(current.moved.dropFirst(moved.count))
         live = []
         if closes { return close(now, on: trace, time: time, onLoop: onLoop, onNothing: onNothing) }
-        if now.corrects, let shown, onShown(point), now.points.count >= 2 {
-            let traced = now.ways.flatMap { Self.points($0) }
-            clicking = nil
-            guard let corrected = TraceTool.correcting(shown.outline, with: traced, near: reach * 1.5) else {
-                return onNothing("Begin and end a correction on the outline shown.")
-            }
-            proposal = Proposal(traced: corrected, onLine: trace.share(of: corrected.map(Self.pixel)), time: time, from: shown.from)
-            return
-        }
         clicking = now
+    }
+
+    /// The outline shown with the stretch `clicking` went round in place
+    /// of its own.
+    private func correct(_ clicking: Clicking, on trace: InkTrace, time: CMTime, reach: Double, onNothing: @escaping (String) -> Void) {
+        self.clicking = nil
+        live = []
+        let traced = clicking.ways.flatMap { Self.points($0) }
+        guard let shown = proposal.flatMap({ $0.time == time ? $0 : nil }), clicking.points.count >= 2,
+              let corrected = TraceTool.correcting(shown.outline, with: traced, near: reach * 1.5)
+        else { return onNothing("Begin and end a correction on the outline shown, with a double-click to end it.") }
+        proposal = Proposal(traced: corrected, onLine: trace.share(of: corrected.map(Self.pixel)), time: time, from: shown.from)
     }
 
     /// The loop of `clicking`'s ways, closed straight back to its start,

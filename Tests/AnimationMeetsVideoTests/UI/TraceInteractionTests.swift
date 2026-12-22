@@ -194,6 +194,41 @@ struct TraceInteractionTests {
         }
     }
 
+    /// A correction of the outline shown goes on past clicks near it and
+    /// ends at a double-click on it.
+    @Test func aCorrectionEndsAtADoubleClick() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            let part = Array(round.prefix(40))
+            try await click(part[0], rig, harness)
+            try await move(part.dropFirst(), rig, harness)
+            try await click(part[part.count - 1], rig, harness)
+            harness.key(code: 36, characters: "\r")
+            try await harness.settle()
+            await rig.canvas.trace.settle()
+            try await harness.settle(100)
+            let shown = try #require(rig.canvas.trace.proposal)
+            let on = shown.outline
+            let a = on[on.count / 2], b = on[on.count / 2 + 30], c = on[on.count / 2 + 60]
+            try await click(a, rig, harness)
+            #expect(rig.canvas.trace.clicking?.corrects == true)
+            try await move([b], rig, harness)
+            try await click(b, rig, harness)
+            // On the outline, but not the end.
+            #expect(rig.canvas.trace.clicking?.points.count == 2)
+            try await move([c], rig, harness)
+            try await harness.doubleClick(at: rig.view(c))
+            await rig.canvas.trace.settle()
+            try await harness.settle(100)
+            #expect(rig.canvas.trace.clicking == nil)
+            #expect(rig.canvas.trace.proposal != nil)
+            #expect(rig.control == nil)
+        }
+    }
+
     /// Past the viewer's edge, the line follows the pointer along the
     /// frame's edge, as near it as it can be.
     @Test func pastTheViewerTheLineRunsToTheFramesEdge() async throws {
