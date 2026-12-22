@@ -40,6 +40,9 @@ struct FrameIdentityTests {
         /// Whether its stamps are its frame grid to within the nudge, so
         /// the frame its maker meant is the one shown (rule 4).
         var meantIsShown = true
+        /// Written as an animated GIF, and read through the movie made of
+        /// it, as the app does (`AnimatedPicture`).
+        var isAnimatedPicture = false
     }
 
     static let sources: [String: Source] = [
@@ -52,6 +55,10 @@ struct FrameIdentityTests {
         "variable": Source(timing: .variable([
             CMTime(value: 1, timescale: 60), CMTime(value: 1, timescale: 30), CMTime(value: 1, timescale: 24), CMTime(value: 1, timescale: 50),
         ]), mediaTimeScale: 600, meantIsShown: false),
+        // An animated GIF's: drawings held for as long as each is wanted.
+        "GIF": Source(timing: .variable([
+            CMTime(value: 4, timescale: 100), CMTime(value: 12, timescale: 100), CMTime(value: 3, timescale: 100), CMTime(value: 7, timescale: 100),
+        ]), count: 60, meantIsShown: false, isAnimatedPicture: true),
         // Remuxed from Matroska (1 ms), from MPEG-TS (90 kHz), and stamped
         // in 1/30 s, coarser than a quarter frame.
         "23.976@1000": Source(timing: .constant(CMTime(value: 1001, timescale: 24000)), mediaTimeScale: 1000),
@@ -106,6 +113,13 @@ struct FrameIdentityTests {
         for timeline in [t24, t60] {
             cases.append(Case(source: "variable", timeline: timeline))
             cases.append(Case(source: "variable", timeline: timeline, speed: AnimatedValue(-100)))
+        }
+        // An animated picture's uneven frames, at each kind of speed.
+        for speed in [AnimatedValue(100.0), AnimatedValue(-100), AnimatedValue(37.5), AnimatedValue(200), AnimatedValue(100.0, keyframes: [
+            Keyframe(time: CMTime(value: 1, timescale: 4), value: 50), Keyframe(time: CMTime(value: 2, timescale: 1), value: 200),
+        ])] {
+            cases.append(Case(source: "GIF", timeline: t24, speed: speed))
+            cases.append(Case(source: "GIF", timeline: t60, speed: speed))
         }
         // Coarse timescales.
         cases.append(Case(source: "23.976@1000", timeline: t2997))
@@ -329,6 +343,11 @@ struct FrameIdentityTests {
             let folder = folder
             let making = Task {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                if source.isAnimatedPicture {
+                    let gif = folder.appending(path: "\(name).gif")
+                    try ReviewFixtures.writeGIF(to: gif, picture: .held(hold: 1), timing: source.timing, count: source.count)
+                    return try MatroskaMedia.prepare(gif, in: folder)
+                }
                 let url = folder.appending(path: "\(name.replacingOccurrences(of: "@", with: "-")).mov")
                 try await ReviewFixtures.writeMovie(
                     to: url, picture: .held(hold: 1), timing: source.timing, count: source.count, keyFrameInterval: 24, mediaTimeScale: source.mediaTimeScale

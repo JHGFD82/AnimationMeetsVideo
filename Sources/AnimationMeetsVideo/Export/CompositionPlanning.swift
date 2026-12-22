@@ -209,7 +209,8 @@ extension CompositionExporter {
                 // The same picture throughout, so no file time: moving it
                 // keeps its render.
                 let stamp = FileStamp(url: media.url)
-                text += "I \(media.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(matrix(media.base))"
+                let page = media.still.map { $0.page == 1 ? "" : " page:\($0.page)" } ?? ""
+                text += "I \(media.url.path)\(page) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(matrix(media.base))"
                 text += " trails:" + media.trails.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",") + "\n"
             case .media(let media):
                 let stamp = FileStamp(url: media.url)

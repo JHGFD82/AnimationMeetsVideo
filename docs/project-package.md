@@ -57,7 +57,7 @@ MyProject.amv/
       thumbs/ ...         pictures of the original at cuts and intervals
   Cache/              disposable, excluded from backup
     Renders/            rendered timeline segments (see rendering.md)
-    References/         reference movies of Matroska files (see matroska.md)
+    References/         movies of Matroska files and animated pictures
     ViewerCopies/       ProRes copies of the clips timelines use (see rendering.md)
   Backups/            autosaves
   .lock               single-writer lock (an flock held while the project is open;
@@ -414,7 +414,7 @@ lengths now, and a damaged one is left out.
 | Folder | May the app delete it? |
 | --- | --- |
 | `Reference/` | No, only through an explicit "forget original" action, applied at the next save. It may be the only record of a replaced file, so Save As copies each asset's folder into the new package. |
-| `Cache/` | Yes. `Renders/` has a size cap and evicts oldest-first; its entries are keyed by a hash of the exact content they render, so any upstream edit invalidates them. `References/` holds one movie per Matroska file, named by a hash of the file's path, size and date; opening the project deletes those no asset uses, and remakes any missing. `ViewerCopies/` holds the ProRes copies of clips, listed in its `index.json`; those no clip uses, or of a file replaced since, are deleted. Every timeline path, export included, reads them; deleted ones are made again in the background, and before the next export. |
+| `Cache/` | Yes. `Renders/` has a size cap and evicts oldest-first; its entries are keyed by a hash of the exact content they render, so any upstream edit invalidates them. `References/` holds one movie per Matroska file (an index) and per animated picture (its frames, up to 2 GB), named by a hash of the file's path, size and date; opening the project deletes those no asset uses, and remakes any missing. `ViewerCopies/` holds the ProRes copies of clips, listed in its `index.json`; those no clip uses, or of a file replaced since, are deleted. Every timeline path, export included, reads them; deleted ones are made again in the background, and before the next export. |
 | `Backups/` | Yes, by count: each autosave deletes all but the newest 20. |
 | `Scripts/` | No: it is the person's work, like `project.json`. The app writes to it only for New Script… (through `PackageCoordinator`), and Save As and backups copy it whole. |
 

@@ -47,10 +47,10 @@ struct ViewerHandlesOverlay: View {
     @Environment(\.projectHistory) private var history
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// Footage's and stills' sizes as shown, read from their files.
-    @State private var pictureSizes: [UUID: CGSize] = [:]
+    @State private var pictureSizes: [ShownPicture: CGSize] = [:]
     /// Media whose size was looked for and couldn't be read (no file, no
     /// picture): its box is the frame's.
-    @State private var unmeasurable: Set<UUID> = []
+    @State private var unmeasurable: Set<ShownPicture> = []
     @State private var book = HandleDragBook()
     @State private var hovered: HandleID?
     /// Where the pointer rests on a handle with hover text (the anchor, a
@@ -156,8 +156,9 @@ struct ViewerHandlesOverlay: View {
             // Until the picture's size is read the box would be the
             // frame's, and jump to the picture's a moment later: nothing
             // shows until it is known.
-            guard Self.isMeasured(id, sizes: pictureSizes, unmeasurable: unmeasurable) else { return nil }
-            pictureSize = pictureSizes[id]
+            let picture = ShownPicture(mediaID: id, page: original.page)
+            guard Self.isMeasured(picture, sizes: pictureSizes, unmeasurable: unmeasurable) else { return nil }
+            pictureSize = pictureSizes[picture]
         }
         let showing = source.effectsState.showUpTo
         let context = HandleContext(
@@ -191,9 +192,15 @@ struct ViewerHandlesOverlay: View {
         return held?.clipAndLayer(original.id, in: timelineID)?.clip ?? original
     }
 
+    /// A media file's picture, or one page of it, whose size is its own.
+    struct ShownPicture: Hashable {
+        var mediaID: UUID
+        var page: Int
+    }
+
     /// Whether a media's size has been looked for, so its box can be drawn
     /// where the picture is.
-    static func isMeasured(_ id: UUID, sizes: [UUID: CGSize], unmeasurable: Set<UUID>) -> Bool {
+    static func isMeasured<Picture: Hashable>(_ id: Picture, sizes: [Picture: CGSize], unmeasurable: Set<Picture>) -> Bool {
         sizes[id] != nil || unmeasurable.contains(id)
     }
 
@@ -224,21 +231,21 @@ struct ViewerHandlesOverlay: View {
         return targets.first { $0.target.handle == source.state.picked } ?? targets.first
     }
 
-    private var mediaToMeasure: UUID? {
+    private var mediaToMeasure: ShownPicture? {
         guard showsHandles, let selection = source.selection,
               let clip = project.clipAndLayer(selection.timelineClipID, in: source.timelineID)?.clip,
               case .media(let id) = clip.source
         else { return nil }
-        return id
+        return ShownPicture(mediaID: id, page: clip.page)
     }
 
     private func measure() async {
         guard let id = mediaToMeasure, !Self.isMeasured(id, sizes: pictureSizes, unmeasurable: unmeasurable) else { return }
-        guard let media = project.mediaClip(id: id) else {
+        guard let media = project.mediaClip(id: id.mediaID) else {
             unmeasurable.insert(id)
             return
         }
-        if let size = await MediaFile.pictureSize(of: media) {
+        if let size = await MediaFile.pictureSize(of: media, page: id.page) {
             pictureSizes[id] = size
         } else if !Task.isCancelled {
             unmeasurable.insert(id)

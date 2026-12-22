@@ -1360,6 +1360,36 @@ struct UISnapshots {
         )
     }
 
+    /// The inspector for a clip of a PDF with three pages, its Page at 2.
+    @Test func pageInspector() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-page-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Crests.pdf")
+        var box = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let context = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+        for _ in 0..<3 {
+            context.beginPDFPage(nil)
+            context.fillEllipse(in: box)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let added = project.importClip(try MediaImporter.importStill(at: url), intoTimeline: t)
+        let placed = try #require(added)
+        project.editClip(placed.clipID, in: t) { $0.page = 2 }
+        let clip = try #require(project.clipAndLayer(placed.clipID, in: t)?.clip)
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: t,
+                selection: TimelineSelection(timelineID: t, layerID: placed.layerID, timelineClipID: placed.clipID),
+                info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "page-inspector", size: CGSize(width: 340, height: 420)
+        )
+    }
+
     /// The inspector for a text layer of two lines, right-aligned, with its
     /// size keyframed (shown read-only, with the keyframe badge): the
     /// words; Character and Paragraph as fields with icons two to a row,

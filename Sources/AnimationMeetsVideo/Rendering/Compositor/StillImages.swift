@@ -8,10 +8,13 @@ import Foundation
 /// docs/graphic-layers.md, "Stills").
 final class StillPicture: @unchecked Sendable {
     let buffer: CVPixelBuffer
+    /// The page it is of, for a PDF.
+    let page: Int
     var size: CGSize { CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)) }
 
-    init(buffer: CVPixelBuffer) {
+    init(buffer: CVPixelBuffer, page: Int = 1) {
         self.buffer = buffer
+        self.page = page
     }
 
     /// The picture as the compositor reads a frame: its values as they
@@ -40,6 +43,7 @@ actor StillImages {
         var stamp: FileStamp?
         var colorSpace: ProjectColorSpace
         var size: CGSize
+        var page = 1
 
         func hash(into hasher: inout Hasher) {
             hasher.combine(path)
@@ -48,6 +52,7 @@ actor StillImages {
             hasher.combine(colorSpace)
             hasher.combine(size.width)
             hasher.combine(size.height)
+            hasher.combine(page)
         }
     }
 
@@ -79,8 +84,10 @@ actor StillImages {
     }
 
     /// The picture of the still at `url` for a timeline whose frame is
-    /// `frameSize`, in `colorSpace`. Nil when the file can't be read.
-    func picture(at url: URL, frameSize: CGSize, colorSpace: ProjectColorSpace) -> StillPicture? {
+    /// `frameSize`, in `colorSpace`; for a PDF, of `page`. Nil when the
+    /// file can't be read.
+    func picture(at url: URL, page: Int = 1, frameSize: CGSize, colorSpace: ProjectColorSpace) -> StillPicture? {
+        if DocumentPages.isDocument(url) { return pagePicture(at: url, page: page, frameSize: frameSize, colorSpace: colorSpace) }
         var options: [CIImageOption: Any] = [.applyOrientationProperty: true]
         // An HDR picture's gain map is applied only where it can be shown.
         if colorSpace.isHDR { options[.expandToHDR] = true }
@@ -96,10 +103,36 @@ actor StillImages {
             return cached
         }
         guard let picture = decode(image, to: size, in: colorSpace) else { return nil }
+        return keep(picture, as: key)
+    }
+
+    private func keep(_ picture: StillPicture, as key: Key) -> StillPicture {
         entries[key] = picture
         order.append(key)
         trim()
         return picture
+    }
+
+    /// A page of a PDF, drawn at the size a large picture would be kept at,
+    /// however small the page says it is, so it is as sharp in a 4K
+    /// timeline as in an HD one.
+    private func pagePicture(at url: URL, page number: Int, frameSize: CGSize, colorSpace: ProjectColorSpace) -> StillPicture? {
+        guard let page = (try? DocumentPages.open(url)).flatMap({ DocumentPages.page(number, of: $0) }) else { return nil }
+        let shown = DocumentPages.size(of: page)
+        guard shown.width > 0, shown.height > 0 else { return nil }
+        let grown = Self.maximumSide / max(shown.width, shown.height)
+        let size = Self.keptSize(of: CGSize(width: shown.width * grown, height: shown.height * grown), frameSize: frameSize)
+        let key = Key(path: url.path, stamp: FileStamp(url: url), colorSpace: colorSpace, size: size, page: page.pageNumber)
+        if let cached = entries[key] {
+            order.removeAll { $0 == key }
+            order.append(key)
+            return cached
+        }
+        // Drawn in sRGB, for the conversion a picture's pixels go through.
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let image = DocumentPages.image(of: page, size: size, in: space),
+              let picture = decode(CIImage(cgImage: image), to: size, in: colorSpace, page: page.pageNumber)
+        else { return nil }
+        return keep(picture, as: key)
     }
 
     /// Lets go of every picture read from the file at `url`, for when it
@@ -120,7 +153,7 @@ actor StillImages {
         return CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded()))
     }
 
-    private func decode(_ image: CIImage, to size: CGSize, in colorSpace: ProjectColorSpace) -> StillPicture? {
+    private func decode(_ image: CIImage, to size: CGSize, in colorSpace: ProjectColorSpace, page: Int = 1) -> StillPicture? {
         var picture = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
         if size != image.extent.size {
             picture = picture.applyingFilter("CILanczosScaleTransform", parameters: [
@@ -140,7 +173,7 @@ actor StillImages {
         CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_64RGBAHalf, attributes as CFDictionary, &buffer)
         guard let buffer, let space = colorSpace.cgColorSpace else { return nil }
         context.render(picture, to: buffer, bounds: bounds, colorSpace: space)
-        return StillPicture(buffer: buffer)
+        return StillPicture(buffer: buffer, page: page)
     }
 
     private func trim() {
