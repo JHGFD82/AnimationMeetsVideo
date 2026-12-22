@@ -140,6 +140,10 @@ held as it begins, as in Photoshop:
 - The pen and Subject Mask's clicks keep their own uses of Option and
   Shift, so for the pen the way comes from the control alone: a new mask
   begun with a Combined Mask picked is a part of it.
+- With the Mask Designer open, a Trace, marquee or lasso on its clip is
+  always a part of its mask: with nothing picked yet, as for a moment
+  after it opens, or something else picked, it counts as the mask
+  picked.
 
 `MaskDrawing` holds the rules, shared by the three (`TraceTool.aim`).
 

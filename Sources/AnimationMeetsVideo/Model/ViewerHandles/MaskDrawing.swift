@@ -33,6 +33,10 @@ extension TraceTool {
     /// - otherwise a new Path Mask at the end of the clip's stack, as the
     ///   pen makes it, or to take away from the picture, a Combined Mask of
     ///   one.
+    /// While the Mask Designer is open on the clip, what isn't a part of
+    /// its mask counts as its mask picked: a shape drawn there is always a
+    /// part of it, even before the mask is picked, as it is a moment after
+    /// the designer opens.
     static func aim(in project: EditingProject, _ setting: PenTool.Setting, adding mode: MaskCombining? = nil) -> Result<Aim, PenTool.Refusal> {
         guard let timeline = project.timeline(id: setting.timelineID), let selection = setting.selection,
               selection.timelineID == setting.timelineID, let found = project.clipAndLayer(selection.timelineClipID, in: setting.timelineID)
@@ -40,7 +44,11 @@ extension TraceTool {
         let clip = found.clip, id = setting.timelineID
         guard !setting.locked.contains(clip.id) else { return .failure(.locked) }
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
-        let picked = setting.selectedEffectID.flatMap { clip.effect(id: $0) }
+        var picked = setting.selectedEffectID.flatMap { clip.effect(id: $0) }
+        if let designed = setting.designedMask, designed.clipID == clip.id, let mask = clip.effect(id: designed.maskID),
+           picked?.id != mask.id, picked?.part?.mask != mask.id {
+            picked = mask
+        }
 
         func at(_ effectID: UUID, in project: EditingProject, made: Bool, replaced: Effect? = nil) -> Result<Aim, PenTool.Refusal> {
             let target = PenTarget(clipID: clip.id, effectID: effectID)

@@ -372,7 +372,8 @@ struct TimelineEditorSurface<Library: View>: View {
                         onClearBanner: { effectsState.showUpTo = nil },
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
-                            effectsState: effectsState, playhead: playhead, state: canvas
+                            effectsState: effectsState, playhead: playhead, state: canvas,
+                            designedMask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) }
                         )
                     )
                     .editorPanel(.viewer, activePanel)

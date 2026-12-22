@@ -40,7 +40,7 @@ struct MaskDrawingOverlay: View {
         PenTool.Setting(
             timelineID: source.timelineID, time: time, selection: source.selection,
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
-            locked: projectState?.lockedClipIDs ?? []
+            locked: projectState?.lockedClipIDs ?? [], designedMask: source.designedMask
         )
     }
 

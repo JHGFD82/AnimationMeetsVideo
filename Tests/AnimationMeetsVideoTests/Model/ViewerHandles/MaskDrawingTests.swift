@@ -68,6 +68,27 @@ import Testing
         #expect(rig.numbers(id, "maskAngle") == [0])
     }
 
+    /// With the Mask Designer open, a shape drawn before its mask is
+    /// picked, or with another effect picked, is a part of its mask.
+    @Test(arguments: [false, true])
+    func inTheMaskDesignerAShapeIsAPartOfItsMask(otherPicked: Bool) throws {
+        var rig = try Rig()
+        let id = rig.setting.timelineID
+        let added = rig.project.addEffect(.combinedMask, toClip: rig.clipID, in: id)
+        let mask = try #require(added)
+        rig.setting.designedMask = PenTool.DesignedMask(clipID: rig.clipID, maskID: mask)
+        if otherPicked {
+            let other = rig.project.addEffect(.pathMask, toClip: rig.clipID, in: id)
+            rig.setting.selectedEffectID = other
+        }
+        let drawn = try rig.draw()
+        #expect(rig.clip.effect(id: drawn)?.part?.mask == mask)
+        // The next is a part beside it, not in its place, when added.
+        let next = try rig.draw(.ellipse, .add)
+        #expect(next != drawn)
+        #expect(rig.clip.effect(id: next)?.part?.mask == mask)
+    }
+
     /// With nothing held a second one takes the first's place, and keeps
     /// what isn't its shape.
     @Test func anotherReplacesTheOnePicked() throws {

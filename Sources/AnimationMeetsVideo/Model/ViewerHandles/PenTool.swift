@@ -63,6 +63,14 @@ enum PenTool {
         var shownUpTo: UUID?
         /// Clips a tool has locked.
         var locked: Set<UUID> = []
+        /// The Mask Designer's mask, while it is open.
+        var designedMask: DesignedMask?
+    }
+
+    /// The mask the Mask Designer is open on.
+    struct DesignedMask: Equatable {
+        var clipID: UUID
+        var maskID: UUID
     }
 
     // MARK: Finding

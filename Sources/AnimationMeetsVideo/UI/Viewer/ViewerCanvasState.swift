@@ -158,6 +158,9 @@ struct ViewerHandlesSource {
     var effectsState: EffectsPanelState
     var playhead: PlayheadState
     var state: ViewerCanvasState
+    /// The Mask Designer's mask, while it is open: what a shape drawn on
+    /// its clip goes into.
+    var designedMask: PenTool.DesignedMask?
 }
 
 /// Points of one path picked together (`ViewerCanvasState.pointSelection`).
