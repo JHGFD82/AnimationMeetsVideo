@@ -145,6 +145,7 @@ struct ClipsTab: View {
     @Environment(SceneSplitter.self) private var splitter: SceneSplitter?
     /// Files on their way in, listed after the clips.
     @Environment(MediaImports.self) private var imports: MediaImports?
+    @Environment(\.stillReimport) private var stillReimport
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
     /// Removing media the timelines use, waiting to be agreed to.
@@ -1251,6 +1252,10 @@ struct ClipsTab: View {
             }
         }
         Divider()
+        if let stillReimport, let title = StillReimport.title(for: clip, clipCount: { project.clipCount(ofAsset: clip.id) }) {
+            Button(title) { stillReimport.run(clip.id) }
+                .help("Play its frames as a video, in every clip of it")
+        }
         ReplaceMediaMenuItems(clip: clip, project: access.binding, analysis: analysis, controller: replacement, packageURL: packageURL)
         Divider()
         // Asks first when the timelines use it.

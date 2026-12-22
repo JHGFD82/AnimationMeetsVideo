@@ -94,7 +94,8 @@ struct MotionRun: Equatable {
             timelineID: timelineID, layerID: layer.id, frameDuration: frame,
             pieces: picked.map { clip in
                 let trim = CMTimeRange(start: clip.trimStart, end: clip.trimEnd)
-                let file = CMTimeRange(start: .zero, end: project.sourceDuration(for: clip.source) ?? clip.trimEnd)
+                let end = project.sourceDuration(of: clip) ?? clip.trimEnd
+                let file = CMTimeRange(start: project.sourceFold(of: clip) == nil ? .zero : CMTimeSubtract(.zero, end), end: end)
                 return Piece(
                     clip: clip, map: ClipTimeMap(reading: clip, frameDuration: frame),
                     footage: (footage(clip) ?? file).union(trim)
@@ -341,7 +342,7 @@ extension EditingProject {
     /// placed whole reaches the whole file. Merged scenes are one scene.
     /// Nil for anything but video, which may use all of its source.
     func sceneFootage(of clip: TimelineClip, track: ChangeScoreTrack?) -> CMTimeRange? {
-        guard case .media(let id) = clip.source, mediaClip(id: id)?.kind == .video else { return nil }
+        guard case .media(let id) = clip.source, mediaClip(id: id)?.kind == .video, sourceFold(of: clip) == nil else { return nil }
         let scenes = scenes(ofAsset: id, track: track)
         guard let first = scenes.first(where: { $0.start <= clip.trimStart && clip.trimStart < $0.end }),
               let last = scenes.last(where: { $0.start < clip.trimEnd && clip.trimEnd <= $0.end })

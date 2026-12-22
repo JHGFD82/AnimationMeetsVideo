@@ -59,7 +59,8 @@ struct InspectorPanel: View {
     }
 
     private var maxDurationSeconds: Double? {
-        switch info {
+        if let timelineClip, project.sourceFold(of: timelineClip) != nil { return EditingProject.unboundedLength.seconds }
+        return switch info {
         case .media(let clip) where clip.kind == .image: EditingProject.unboundedLength.seconds
         case .media(let clip): clip.sourceEnd.seconds
         case .timeline(let timeline): timeline.duration.seconds

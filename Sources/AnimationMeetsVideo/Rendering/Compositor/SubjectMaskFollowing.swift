@@ -37,7 +37,7 @@ enum SubjectMaskFollowing {
     private static func frame(of clip: DrawClip, _ media: MediaDraw, at time: CMTime) -> Followed? {
         guard media.still == nil, media.frameDuration.seconds > 0 else { return nil }
         let local = clip.stack.localTime(atRoot: time)
-        let seconds = clip.stack.sourceTime(atLocal: local).seconds + media.alignmentOffset.seconds
+        let seconds = media.fileSeconds(at: clip.stack.sourceTime(atLocal: local))
         return Followed(clip: clip, media: media, frame: SubjectMaskStore.frame(at: seconds, frameDuration: media.frameDuration.seconds))
     }
 

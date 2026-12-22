@@ -275,6 +275,9 @@ final class Placement {
     }
 
     let info: MediaTrackInfo
+    /// How its footage runs on past the file's end, and where the file's
+    /// original time starts in it; nil when it ends.
+    var fold: (times: SourceFold, alignment: CMTime)?
     /// In order, one after the other.
     private(set) var pieces: [Piece]
     /// The retimed nested timelines it is in, whose time its pieces are in
@@ -311,7 +314,9 @@ final class Placement {
     }
 
     func copy() -> Placement {
-        Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        let copy = Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        copy.fold = fold
+        return copy
     }
 
     /// The same footage later in root time by `delay`, and later in the file
@@ -325,12 +330,19 @@ final class Placement {
         let end = self.end
         let copy = Placement(
             info: info,
-            pieces: pieces.compactMap {
-                Piece(file: CMTimeRange(start: CMTimeAdd($0.file.start, fileShift), duration: $0.file.duration), at: CMTimeAdd($0.at, delay), duration: $0.duration)
-                    .ending(by: end)
-            },
+            pieces: pieces.flatMap { piece in
+                let moved = Piece(
+                    file: CMTimeRange(start: CMTimeAdd(piece.file.start, fileShift), duration: piece.file.duration),
+                    at: CMTimeAdd(piece.at, delay), duration: piece.duration
+                )
+                // Shifted past the end of footage that runs on, it goes
+                // on as the footage does.
+                guard let fold, fileShift != .zero else { return [moved] }
+                return moved.folded(by: fold.times, alignment: fold.alignment)
+            }.compactMap { $0.ending(by: end) },
             includesVideo: includesVideo, includesAudio: includesAudio
         )
+        copy.fold = fold
         copy.delay = CMTimeAdd(self.delay, delay)
         return copy
     }
@@ -364,6 +376,8 @@ struct PlacementExtras {
     var alignmentOffset = CMTime.zero
     /// The end of the clip's trim, in its source time (`MediaDraw.trimEnd`).
     var trimEnd: CMTime?
+    /// How the clip's source time falls in the file (`MediaDraw.fold`).
+    var fold: SourceFold?
 }
 
 /// An ordered run of non-overlapping placements that share composition
@@ -500,6 +514,7 @@ final class BuildNode {
                     nextFrame: extras.next.flatMap { copy($0, 1) },
                     opticalFlow: extras.opticalFlow,
                     trimEnd: extras.trimEnd,
+                    fold: extras.fold,
                     echoes: extras.echoes.compactMap { copy($0.placement, $0.strength) },
                     trails: extras.trails.compactMap { copy($0.placement, $0.strength) },
                     moments: extras.moments.compactMap { copy($0, 1) },
@@ -571,6 +586,38 @@ struct PlannedRange {
 }
 
 extension Placement.Piece {
+    /// The piece, whose file time runs on past the file's end, as pieces
+    /// that each read what plays there. Restarts are placed on a grid the
+    /// file's reads are exact on (`CompositionExporter.reversedPieceTimescale`).
+    func folded(by fold: SourceFold, alignment: CMTime) -> [Placement.Piece] {
+        let start = CMTimeSubtract(file.start, alignment), end = CMTimeSubtract(file.end, alignment)
+        // One moment held for the piece's length, or so short a stretch
+        // that it can hold no restart to see.
+        guard file.duration > SourceFold.tolerance, file.duration > CompositionExporter.reversedPieceSpan else {
+            return fold.time(start).map {
+                [Placement.Piece(file: CMTimeRange(start: CMTimeAdd($0, alignment), duration: file.duration), at: at, duration: duration)]
+            } ?? []
+        }
+        let isPlain = duration == file.duration
+        let pace = duration.seconds / file.duration.seconds
+        func placed(_ time: CMTime) -> CMTime {
+            if time == start { return at }
+            if time == end { return CMTimeAdd(at, duration) }
+            let into = CMTimeSubtract(time, start)
+            return CMTimeAdd(at, isPlain ? into : CMTime(
+                seconds: into.seconds * pace, preferredTimescale: CompositionExporter.reversedPieceTimescale
+            ))
+        }
+        return fold.stretches(from: start, to: end).compactMap { stretch in
+            let from = placed(stretch.from), to = placed(stretch.to)
+            guard to > from else { return nil }
+            let read = stretch.isHeld ? CompositionExporter.reversedPieceSpan : stretch.source.duration
+            return Placement.Piece(
+                file: CMTimeRange(start: CMTimeAdd(stretch.source.start, alignment), duration: read), at: from, duration: CMTimeSubtract(to, from)
+            )
+        }
+    }
+
     /// The part of the piece the file has frames for, where it plays in
     /// root time, and for how long: the piece itself unless the file runs
     /// out at one end, when the footage that is left plays for the share of

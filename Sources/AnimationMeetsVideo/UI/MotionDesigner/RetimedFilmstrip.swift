@@ -55,10 +55,12 @@ struct RetimedFilmstrip: View {
                     .fill(tone.opacity(0.22))
                 if case .media(let media) = info, let url = media.url {
                     ForEach(tiles(of: drafted, x0: x0), id: \.index) { tile in
-                        FilmstripTile(url: url, time: media.fileTime(forSourceTime: tile.source), height: tileHeight)
-                            .frame(width: tile.width, height: tileHeight, alignment: .leading)
-                            .clipped()
-                            .offset(x: tile.x - x0, y: 5)
+                        if let time = drafted.fileTime(in: media, forSourceTime: tile.source) {
+                            FilmstripTile(url: url, time: time, height: tileHeight)
+                                .frame(width: tile.width, height: tileHeight, alignment: .leading)
+                                .clipped()
+                                .offset(x: tile.x - x0, y: 5)
+                        }
                     }
                 }
                 Text(info?.name ?? "Clip")

@@ -66,7 +66,7 @@ enum ScrubStandIn {
               abs(placed.width - frame.width) < 1, abs(placed.height - frame.height) < 1
         else { return nil }
         let source = clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: time))
-        return (media.url, CMTimeAdd(source, media.alignmentOffset), instruction.colorSpace)
+        return (media.url, CMTimeAdd(media.fold?.nearest(source) ?? source, media.alignmentOffset), instruction.colorSpace)
     }
 
     /// `image` in a buffer the viewer shows, tagged as the timeline's.

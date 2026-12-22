@@ -932,7 +932,7 @@ struct Drawing {
         if let next = media.nextFrame, media.frameDuration.seconds > 0, let later = frame(next.trackID) {
             // How far past the frame the moment is in the file.
             let local = clip.stack.localTime(atRoot: time)
-            let position = (clip.stack.sourceTime(atLocal: local).seconds + media.alignmentOffset.seconds) / media.frameDuration.seconds
+            let position = media.fileSeconds(at: clip.stack.sourceTime(atLocal: local)) / media.frameDuration.seconds
             let fraction = position - (position + 1e-6).rounded(.down)
             // The next frame's start in the file, against the trim's end there.
             let nextStart = ((position + 1e-6).rounded(.down) + 1) * media.frameDuration.seconds

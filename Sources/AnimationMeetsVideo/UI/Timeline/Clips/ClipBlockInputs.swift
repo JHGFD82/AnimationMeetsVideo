@@ -190,6 +190,13 @@ struct ClipBlockHandlers {
     /// Other… in the Color menu: the Mac's color picker, recoloring the
     /// clip and those picked with it (`BarColorPanel`).
     var onPickColor: () -> Void = {}
+    /// Sets what an animated picture plays past its end, on the clip and
+    /// those picked with it.
+    var onSetAfterItsEnd: (AfterItsEnd) -> Void = { _ in }
+    /// Reimport as Video, for a still of an animated picture: the item's
+    /// title, nil for any other file, and what it does.
+    var reimportTitle: (MediaClip) -> String? = { _ in nil }
+    var onReimportAsVideo: (UUID) -> Void = { _ in }
     /// The clip after the Retime tool drags an edge to a timeline time
     /// (`EditingProject.resolvedRetime`).
     var resolveRetime: (ClipEdge, CMTime) -> TimelineClip? = { _, _ in nil }

@@ -219,6 +219,13 @@ extension CompositionExporter {
                 // Drawn from ProRes copies, the frames differ from the
                 // original's by the codec's loss, so the copies read count.
                 text += media.copiesRead.isEmpty ? "\n" : " copies:" + media.copiesRead.joined(separator: ",") + "\n"
+                if let fold = media.fold {
+                    // Where its restarts fall, which the file time it
+                    // starts at doesn't say.
+                    let source = clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: range.start))
+                    let from = fold.mode == .loop ? fold.nearest(source) : source
+                    text += "E \(fold.mode.rawValue) \(number(from.seconds)) \(number(fold.length.seconds))\n"
+                }
                 // What is done to the footage's time, which the picture
                 // depends on beyond the file time it starts at.
                 text += "T \(number(media.frameDuration.seconds)) \(number(media.alignmentOffset.seconds)) next:\(media.nextFrame != nil) flow:\(media.opticalFlow)"

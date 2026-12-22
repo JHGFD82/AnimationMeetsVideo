@@ -2115,6 +2115,49 @@ struct UISnapshots {
         )
     }
 
+    /// The Time group of an animated picture's clip, with After Its End,
+    /// and its filmstrip under Loop, with a mark at each restart, and Stop.
+    @Test func afterItsEnd() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-after-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Loop.gif")
+        try AnimatedFixtures.gif([3, 4, 5, 7].map { .fill($0, delay: 25) }).write(to: url)
+        let media = try await MediaImporter.importClip(at: url, packageURL: nil)
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let added = project.importClip(media, intoTimeline: timelineID)
+        let placed = try #require(added)
+        project.editClip(placed.clipID, in: timelineID) {
+            $0.trimEnd = CMTime(value: 5, timescale: 2)
+            $0.afterItsEnd = .hold
+        }
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "after-its-end-effects-panel", size: CGSize(width: 520, height: 420)
+        )
+        let clip = try #require(project.clipAndLayer(placed.clipID, in: timelineID)?.clip)
+        // Kept in memory first, since a render doesn't wait for them.
+        for tenth in 0..<10 {
+            _ = await FrameThumbnails.image(url: url, time: CMTime(value: Int64(tenth), timescale: 10), height: 40)
+        }
+        try SnapshotSupport.render(
+            VStack(spacing: 8) {
+                ForEach(AfterItsEnd.allCases) { mode in
+                    let shown = { var shown = clip; shown.afterItsEnd = mode; return shown }()
+                    ClipThumbnails(clip: shown, footage: .file(media), pixelsPerSecond: 200, liveX: 0, drawnX: 0, width: 500, height: 40)
+                }
+            }
+            .padding(8)
+            .background(Design.Surface.well.color),
+            "after-its-end-filmstrips", size: CGSize(width: 520, height: 152)
+        )
+    }
+
     /// The effects panel for a clip with a key nothing restores the lines
     /// of, so with its Restore Lines button, and below it a Luma Key whose
     /// lines a Restore Lines does, so without.

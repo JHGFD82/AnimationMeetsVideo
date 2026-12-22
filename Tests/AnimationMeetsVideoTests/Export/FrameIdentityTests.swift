@@ -59,6 +59,14 @@ struct FrameIdentityTests {
         "GIF": Source(timing: .variable([
             CMTime(value: 4, timescale: 100), CMTime(value: 12, timescale: 100), CMTime(value: 3, timescale: 100), CMTime(value: 7, timescale: 100),
         ]), count: 60, meantIsShown: false, isAnimatedPicture: true),
+        // Short ones, to go round in a clip: the second round more than
+        // once a timeline frame when sped up.
+        "short GIF": Source(timing: .variable([
+            CMTime(value: 4, timescale: 100), CMTime(value: 12, timescale: 100), CMTime(value: 3, timescale: 100), CMTime(value: 7, timescale: 100),
+        ]), count: 12, meantIsShown: false, isAnimatedPicture: true),
+        "tiny GIF": Source(timing: .variable([
+            CMTime(value: 2, timescale: 100), CMTime(value: 3, timescale: 100),
+        ]), count: 2, meantIsShown: false, isAnimatedPicture: true),
         // Remuxed from Matroska (1 ms), from MPEG-TS (90 kHz), and stamped
         // in 1/30 s, coarser than a quarter frame.
         "23.976@1000": Source(timing: .constant(CMTime(value: 1001, timescale: 24000)), mediaTimeScale: 1000),
@@ -76,10 +84,12 @@ struct FrameIdentityTests {
         var trimEnd = CMTime(value: 2, timescale: 1)
         /// A timeline frame to split the clip at.
         var splitAt: Int?
+        /// For an animated picture, played past both its ends.
+        var afterItsEnd: AfterItsEnd?
         var testDescription: String {
             let rate = Double(timeline.timescale) / Double(timeline.value)
             let speeds = speed.keyframes.isEmpty ? "\(speed.value)%" : speed.keyframes.map { "\($0.value)%" }.joined(separator: "→")
-            return "\(source) on \(String(format: "%.3f", rate)) at \(speeds)\(splitAt.map { ", split at \($0)" } ?? "")"
+            return "\(source) on \(String(format: "%.3f", rate)) at \(speeds)\(splitAt.map { ", split at \($0)" } ?? "")\(afterItsEnd.map { ", then \($0)" } ?? "")"
         }
     }
 
@@ -121,6 +131,19 @@ struct FrameIdentityTests {
             cases.append(Case(source: "GIF", timeline: t24, speed: speed))
             cases.append(Case(source: "GIF", timeline: t60, speed: speed))
         }
+        // Past the end of an animated picture, and before its start.
+        let before = CMTime(value: -13, timescale: 24), after = CMTime(value: 21, timescale: 10)
+        let ramp = AnimatedValue(100.0, keyframes: [Keyframe(time: before, value: 50), Keyframe(time: after, value: 200)])
+        for mode in AfterItsEnd.allCases {
+            for speed in [AnimatedValue(100.0), AnimatedValue(-100), AnimatedValue(37.5), AnimatedValue(-37.5), AnimatedValue(200), ramp] {
+                cases.append(Case(source: "short GIF", timeline: t24, speed: speed, trimStart: before, trimEnd: after, afterItsEnd: mode))
+            }
+            cases.append(Case(source: "short GIF", timeline: t2997, trimStart: before, trimEnd: after, afterItsEnd: mode))
+        }
+        cases.append(Case(source: "short GIF", timeline: t24, trimStart: before, trimEnd: after, splitAt: 17, afterItsEnd: .loop))
+        for speed in [100.0, 400, -400] {
+            cases.append(Case(source: "tiny GIF", timeline: t24, speed: AnimatedValue(speed), trimStart: before, trimEnd: after, afterItsEnd: .loop))
+        }
         // Coarse timescales.
         cases.append(Case(source: "23.976@1000", timeline: t2997))
         cases.append(Case(source: "23.976@1000", timeline: t24))
@@ -143,7 +166,9 @@ struct FrameIdentityTests {
         try #require(frames > 4)
 
         let expected: [Set<Int>] = (0..<frames).map { k in
-            file.shown(atSource: oracle.shownSource(timelineFrame: k, frame: frame))
+            let moment = oracle.shownSource(timelineFrame: k, frame: frame)
+            guard let mode = testCase.afterItsEnd else { return file.shown(atSource: moment) }
+            return file.shown(atSource: moment, after: mode)
         }
         // The frame its maker meant, where the stamps allow it (rule 4):
         // within the nudge and half a tick of a frame's time, a stamp
@@ -174,7 +199,8 @@ struct FrameIdentityTests {
         let exported = try await Self.exportedFrames(of: project, count: frames, frame: frame)
         Self.census("\(label), export read")
         for (what, shown) in [("viewer", viewer), ("export", exported)] {
-            let wrong = (0..<frames).filter { k in shown[k].map { !expected[k].contains($0) } ?? true }
+            // An empty frame reads as number 0.
+            let wrong = (0..<frames).filter { k in shown[k].map { !expected[k].contains($0) && !(expected[k].isEmpty && $0 == 0) } ?? !expected[k].isEmpty }
             let listed = wrong.prefix(6).map { "\($0): \(shown[$0].map(String.init) ?? "unread") for \(expected[$0].sorted())" }
             #expect(wrong.isEmpty, "\(what): \(wrong.count) of \(frames) frames wrong: \(listed.joined(separator: "; "))")
         }
@@ -186,11 +212,13 @@ struct FrameIdentityTests {
         project.timelines[0].frameRate = 1 / testCase.timeline.seconds
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         let media = MediaClip(
-            name: "Numbered", kind: .video, url: movie, duration: file.duration, frameRate: file.nominalRate, colorSpace: .rec709, codecName: "H.264"
+            name: "Numbered", kind: .video, url: movie, duration: testCase.afterItsEnd == nil ? file.duration : CMTimeSubtract(file.duration, AnimatedPicture.tail), frameRate: file.nominalRate, colorSpace: .rec709,
+            codecName: testCase.afterItsEnd == nil ? "H.264" : "GIF"
         )
         project.addMedia(media)
         var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: testCase.trimStart, trimEnd: testCase.trimEnd)
         clip.time.speed = testCase.speed
+        clip.afterItsEnd = testCase.afterItsEnd
         let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
         project.timelines[0].layers = [layer]
         if let split = testCase.splitAt {
@@ -299,7 +327,8 @@ struct FrameIdentityTests {
                     guard time.isNumeric, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
                     let image = CIImage(cvPixelBuffer: pixels)
                     if let number = context.createCGImage(image, from: image.extent).flatMap(FrameIdentityTests.numbered) {
-                        presented[number] = time.seconds
+                        // An animated picture's last is there twice.
+                        if presented[number] == nil { presented[number] = time.seconds }
                     }
                 }
             }
@@ -315,6 +344,24 @@ struct FrameIdentityTests {
             return FileFacts(
                 stamps: stamps, nudge: nudge, nominalRate: rate, duration: try await asset.load(.duration), tick: tick, exactGrid: exactGrid
             )
+        }
+
+        /// The frames right at `moment` for a clip that plays on past the
+        /// file's ends; none where it has stopped.
+        func shown(atSource moment: Double, after mode: AfterItsEnd) -> Set<Int> {
+            let length = duration.seconds - AnimatedPicture.tail.seconds, last = stamps.count - 1
+            let rounds = moment / length
+            // On an end, rounding says which side of it.
+            if abs(rounds - rounds.rounded()) * length < 1e-5 {
+                if mode == .loop { return [0, last] }
+                if abs(moment) < 1e-5 { return [0] }
+            }
+            if rounds >= 0, rounds < 1 { return shown(atSource: moment) }
+            return switch mode {
+            case .loop: shown(atSource: moment - rounds.rounded(.down) * length)
+            case .hold: [rounds < 0 ? 0 : last]
+            case .stop: []
+            }
         }
 
         /// Rule 2: the last frame stamped at or before `moment` plus the

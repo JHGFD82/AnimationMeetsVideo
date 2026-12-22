@@ -179,6 +179,7 @@ extension ClipBlockView {
                     .disabled(group)
                     .help("Give the timeline this clip's frame size, frame rate and SDR or HDR colour space")
             }
+            reimportItem
             Divider()
             timeMenu
             if model.acceptsEffects { shutterMenu }
@@ -206,6 +207,31 @@ extension ClipBlockView {
         }
     }
 
+    /// Reimport as Video, for a clip of an animated picture still held as
+    /// a still.
+    @ViewBuilder
+    private var reimportItem: some View {
+        if case .media(let media)? = model.info, let title = handlers.reimportTitle(media) {
+            Button(title) { handlers.onReimportAsVideo(media.id) }
+                .disabled(model.isInGroup)
+                .help("Play its frames as a video, in every clip of it")
+        }
+    }
+
+    @ViewBuilder
+    private var afterItsEndMenu: some View {
+        if case .media(let media)? = model.info, let fold = model.clip.sourceFold(in: media) {
+            Menu("After Its End") {
+                ForEach(AfterItsEnd.allCases) { mode in
+                    Button { handlers.onSetAfterItsEnd(mode) } label: {
+                        if fold.mode == mode { Image(systemName: "checkmark") }
+                        Text(mode.name)
+                    }
+                }
+            }
+        }
+    }
+
     /// Speed, frame blending, echo and the sound choice, set on the clip
     /// (and shown in the effects panel). A nested timeline has no frame
     /// blending or echo.
@@ -225,6 +251,7 @@ extension ClipBlockView {
                 Button("Remove Speed Ramp") { handlers.onEditTime { $0.speed = AnimatedValue(100) } }
             }
         }
+        afterItsEndMenu
         if model.acceptsEffects, model.clip.footagePiece != nil {
             Menu("Frame Blending") {
                 ForEach(FrameBlending.allCases) { mode in

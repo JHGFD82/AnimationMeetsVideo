@@ -107,7 +107,9 @@ import UniformTypeIdentifiers
         #expect(MediaFile.readableURL(for: url).path.hasPrefix(MatroskaMedia.folder(in: package).path))
 
         let shown = try await movieFrames(of: url)
-        #expect(shown.count == frames.count)
+        // Its last frame is there again after its end (`AnimatedPicture.tail`).
+        #expect(shown.count == frames.count + 1)
+        #expect(abs((shown.last?.time ?? 0) - 1.46) < 1e-6)
         for (time, expected) in zip(shown.map(\.time), [0, 0.04, 0.29, 1.29, 1.39]) { #expect(abs(time - expected) < 1e-6) }
         let mistakes = wrong(shown, Fixture.shown(frames))
         #expect(mistakes.isEmpty, "\(mistakes.prefix(4))")
@@ -150,7 +152,7 @@ import UniformTypeIdentifiers
         #expect(clip.kind == .video)
         #expect(clip.codecName == "HEICS")
         let shown = try await movieFrames(of: url)
-        #expect(shown.count == 3)
+        #expect(shown.count == 4)
         #expect(zip(shown.map(\.time), [0, 0.04, 0.12]).allSatisfy { abs($0 - $1) < 0.002 }, "\(shown.map(\.time))")
     }
 

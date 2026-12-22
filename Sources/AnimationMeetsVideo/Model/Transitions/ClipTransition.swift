@@ -528,15 +528,16 @@ extension EditingProject {
     /// it), and a backwards clip's runs on toward its file's start after
     /// its end and toward its file's end before its start.
     /// A still is the same picture before its in point as after it, so it
-    /// has as much as anyone wants on either side.
+    /// has as much as anyone wants on either side, as a source that runs
+    /// on has.
     /// Given `footage`, only what is in each clip's part of it counts.
     func spareFootage(
         outgoing: TimelineClip, incoming: TimelineClip, within footage: (outgoing: CMTimeRange?, incoming: CMTimeRange?) = (nil, nil)
     ) -> (tail: CMTime, head: CMTime) {
-        let tail = outgoing.spareFootage(sourceLength: sourceDuration(for: outgoing.source) ?? outgoing.trimEnd, within: footage.outgoing).tail
-        let head = isStill(incoming)
+        let tail = outgoing.spareFootage(sourceLength: sourceDuration(of: outgoing) ?? outgoing.trimEnd, within: footage.outgoing).tail
+        let head = isStill(incoming) || sourceFold(of: incoming) != nil
             ? Self.unboundedLength
-            : incoming.spareFootage(sourceLength: sourceDuration(for: incoming.source) ?? incoming.trimEnd, within: footage.incoming).head
+            : incoming.spareFootage(sourceLength: sourceDuration(of: incoming) ?? incoming.trimEnd, within: footage.incoming).head
         return (tail, head)
     }
 
@@ -559,7 +560,7 @@ extension EditingProject {
     /// all of the source, without `sceneTracks`, and for anything but a
     /// video's picture.
     func jointFootage(of clip: TimelineClip, frame: CMTime, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTimeRange? {
-        guard let sceneTracks, clip.streams != .audio, case .media(let id) = clip.source, mediaClip(id: id)?.kind == .video else { return nil }
+        guard let sceneTracks, clip.streams != .audio, case .media(let id) = clip.source, mediaClip(id: id)?.kind == .video, sourceFold(of: clip) == nil else { return nil }
         let scenes = scenes(ofAsset: id, track: sceneTracks[id])
         let opening = clip.shownSourceTime(atTimelineTime: clip.startOffset, frame: frame)
         let closing = clip.shownSourceTime(atTimelineTime: CMTimeSubtract(clip.endOffset, frame), frame: frame)

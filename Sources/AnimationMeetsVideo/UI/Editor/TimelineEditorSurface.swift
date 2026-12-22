@@ -83,6 +83,7 @@ struct TimelineEditorSurface<Library: View>: View {
     @State private var pipeline: ViewerPipeline?
     /// Why a file dragged in from the Finder couldn't be imported.
     @State private var dropError: String?
+    @State private var stillReimport = StillReimport()
     /// The timeline shown now, kept where work that finishes later (a
     /// drop's import) reads it then: `timelineID` in such a closure is the
     /// one shown when it began.
@@ -489,6 +490,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .environment(graphs)
         .environment(activePanel)
         .environment(nestedPreviews)
+        .environment(\.stillReimport, stillReimport)
         .background(ActivePanelMonitor(active: activePanel))
         .background {
             if let projectState {
@@ -573,6 +575,7 @@ struct TimelineEditorSurface<Library: View>: View {
             // These hold this surface, whose state holds them: kept, they
             // would keep it, and the project, alive.
             timelineHost.surface = nil
+            stillReimport.run = { _ in }
             effectsState.drawWithPen = nil
             effectsState.paintWithBrush = nil
             graphs.onEdit = { _ in }
@@ -651,6 +654,7 @@ struct TimelineEditorSurface<Library: View>: View {
         // The host acts through this surface as it is now: its bindings,
         // and what it was given at this redraw (the timeline, the analysis).
         let _ = timelineHost.surface = self
+        let _ = stillReimport.run = { reimportAsVideo($0) }
         if let timeline {
             TimelineView(
                 project: project,
@@ -707,6 +711,14 @@ struct TimelineEditorSurface<Library: View>: View {
             if !place(pieces, onLayer: layerID, at: time, kind: kind), kind != nil {
                 place(pieces, onLayer: nil, at: time, kind: nil)
             }
+        }
+    }
+
+    private func reimportAsVideo(_ assetID: UUID) {
+        Task {
+            await MediaImportFlow.reimportAsVideo(
+                assetID, packageURL: renderer?.packageURL, project: shown, imports: imports, onError: { dropError = $0 }
+            )
         }
     }
 
@@ -852,10 +864,11 @@ struct TimelineEditorSurface<Library: View>: View {
         switch clip.source {
         case .media(let mediaID):
             guard let media = project.mediaClip(id: mediaID), media.kind == .video, let url = media.url else { break }
+            let fold = clip.sourceFold(in: media)
             trimPreview.show(
                 .file(url),
-                first: media.fileTime(forSourceTime: first),
-                last: media.fileTime(forSourceTime: last),
+                first: media.fileTime(forSourceTime: fold?.nearest(first) ?? first),
+                last: media.fileTime(forSourceTime: fold?.nearest(last) ?? last),
                 labelFirst: first,
                 labelLast: last,
                 frames: frames

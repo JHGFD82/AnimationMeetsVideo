@@ -141,6 +141,7 @@ extension ProjectStore {
                                 pan: clipEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                                 passThrough: clipEntry.passThrough ?? false,
                                 page: max(1, clipEntry.page ?? 1),
+                                afterItsEnd: clipEntry.afterItsEnd.flatMap(AfterItsEnd.init).flatMap { $0 == .loop ? nil : $0 },
                                 time: clipEntry.time?.time ?? ClipTime(),
                                 shutter: clipEntry.shutter?.shutter ?? ClipShutter(),
                                 // A reach that names no layer of this timeline

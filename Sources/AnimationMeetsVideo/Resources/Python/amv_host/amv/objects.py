@@ -309,6 +309,12 @@ class Clip(_Proxy):
         return self._read()["enabled"]
 
     @property
+    def after_its_end(self):
+        """What an animated picture plays past its end: "loop", "hold" or
+        "stop". None for a clip that can't play on."""
+        return self._read()["after_its_end"]
+
+    @property
     def source(self):
         """The asset or timeline it plays, or None for an adjustment or a
         graphic clip."""

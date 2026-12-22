@@ -151,6 +151,7 @@ struct TimelineView: View {
     /// Where a script reads what is selected (`amv.selection`), in the
     /// project's own window; nil in a timeline window.
     @Environment(\.scriptWindow) var scriptWindow
+    @Environment(\.stillReimport) var stillReimport
     /// The clip last clicked or Command-clicked, where a Shift-click's
     /// range of clips begins.
     @State var selectionAnchor: UUID?

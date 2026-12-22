@@ -160,6 +160,9 @@ struct MediaDraw: @unchecked Sendable {
     /// after the trim, and at 50% its last showed half the next shot's
     /// first (F105). Nil for none.
     var trimEnd: CMTime?
+    /// How the clip's source time falls in the file, when it runs on past
+    /// the file's end.
+    var fold: SourceFold?
     /// For Echo: earlier frames, nearest first, layered under the current one.
     var echoes: [TrackCopy] = []
     /// For Trails: the footage as it was at earlier moments, nearest first,
@@ -186,6 +189,11 @@ struct MediaDraw: @unchecked Sendable {
     /// (`ViewerCopies`), by file name, for the render key: a render drawn
     /// from the original before its copy was made is drawn again.
     var copiesRead: [String] = []
+
+    /// The file time, in seconds, that `sourceTime` of the clip shows.
+    func fileSeconds(at sourceTime: CMTime) -> Double {
+        (fold?.nearest(sourceTime) ?? sourceTime).seconds + alignmentOffset.seconds
+    }
 
     /// Every track the picture may be read from.
     var trackIDs: [CMPersistentTrackID] {

@@ -46,7 +46,7 @@ struct ClipThumbnailsTests {
         return (first..<last).map { index in
             let along = max(0, (CGFloat(index) * Self.tile - into) / pixelsPerSecond)
             let time = view.time(atTile: index, width: Self.tile)
-            return (Double(along), Int((time.seconds * media.frameRate + 0.001).rounded(.down)))
+            return (Double(along), Int(((time?.seconds ?? -1) * media.frameRate + 0.001).rounded(.down)))
         }
     }
 
@@ -96,7 +96,8 @@ struct ClipThumbnailsTests {
         for index in first..<(first + 3) {
             let x = max(view.liveX, view.originX + CGFloat(index) * Self.tile)
             let played = 37 + Int((Double((x - view.liveX) / 160) * media.frameRate + 0.01).rounded(.down))
-            let image = try #require(await FrameThumbnails.image(url: url, time: view.time(atTile: index, width: Self.tile), height: 180))
+            let time = try #require(view.time(atTile: index, width: Self.tile))
+            let image = try #require(await FrameThumbnails.image(url: url, time: time, height: 180))
             let cgImage = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
             #expect(ReviewFixtures.frameNumber(in: cgImage) == played, "tile \(index)")
         }

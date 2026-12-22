@@ -87,19 +87,25 @@ enum MediaImporter {
             }
         }
 
-        // The movie's codec is the app's choice, not the file's.
-        if isAnimated, let type = AnimatedPicture.typeName(of: url) { codecName = type }
-
         var frameRate: Double = 0
         if let videoTrack = videoTracks.first {
             frameRate = Double(try await videoTrack.load(.nominalFrameRate))
+        }
+
+        // The movie's codec is the app's choice, not the file's, and it
+        // runs on a little past the animation (`AnimatedPicture.tail`).
+        var length = duration
+        if isAnimated, let type = AnimatedPicture.typeName(of: url), let frames = AnimatedPicture.frames(of: url) {
+            codecName = type
+            length = frames.duration
+            frameRate = frames.frameRate
         }
 
         return MediaClip(
             name: url.deletingPathExtension().lastPathComponent,
             kind: kind,
             url: url,
-            duration: duration,
+            duration: length,
             frameRate: frameRate,
             colorSpace: colorSpace,
             codecName: codecName,
