@@ -12,25 +12,29 @@ designed.
 ## How the existing designers work
 
 The Motion, Keyframe and Mask Designers share one shape, which this one
-takes:
+takes. They are built in two places: the Motion Designer has a
+controller and session of its own (`MotionDesignController`,
+`MotionDesignSession`), and the Keyframe and Mask Designers share
+`KeyframeGraphHUDs` and `KeyframeDesignSession`.
 
-- Each opens on one clip, named at the click, and runs in a session of
-  its own (`KeyframeDesignSession`, or `MotionDesignSession`).
+- The Motion Designer opens on a run of clips on one layer, the other
+  two on one clip, named at the click.
 - Changes reach the project as they are made, so the viewer and the
   timeline show them at once. The editor's history holds them back
-  meanwhile (`ProjectHistory.beginSession`).
-- A `DraftCard` rises along the bottom of the window with the designer's
-  own controls. One rectangle of the surface, `DraftCard.liveFrame`,
-  stays lit and takes clicks; the rest is dimmed.
-- `KeyframeGraphHUDs` holds the one open designer. Opening another
-  closes it.
+  meanwhile (`ProjectHistory`).
+- A card (`DraftCard`) rises along the bottom of the window with the
+  designer's own controls, and the rest is dimmed and takes no input.
+  The Mask Designer alone keeps a part of the window working, the
+  viewer, by giving the card its rectangle (`DraftCard.liveFrame`).
+- Opening the Keyframe or Mask Designer replaces whichever of those two
+  is open.
 - Undo and Redo work within the session. **Done** records its changes
-  as one step in the editor's history; **Cancel** puts the clip back as
-  it was when the designer opened, and leaves no step.
-  ⌘Return is Done and ⌘. is Cancel; Escape only lets go of a drag or
-  a selection.
-- `ProjectState.lock` keeps the clip being edited from being changed
-  elsewhere, in another window say, until the session ends.
+  as one step in the editor's history; **Cancel** puts the clips back as
+  they were when the designer opened, and leaves no step. ⌘Return is
+  Done and ⌘. is Cancel; Escape only lets go of a drag or a selection.
+- The Motion Designer locks its clips (`ProjectState.lock`), so an edit
+  from another window is refused. The other two don't lock: an edit made
+  elsewhere meanwhile is recorded as a step of its own when they close.
 
 Each of these has to grow for a session that holds a whole timeline;
 [Issues expected](#issues-expected) says how.
@@ -164,14 +168,18 @@ picture.
 
 **Between projects.** Copy and paste brings the clip's settings, the
 pattern, every timeline and pattern it uses, and the media its clips
-reference, copied or relinked into the library. A mask on the clip's
-layer stays behind, since it belongs to the layer. Paste never
-overwrites a pattern the project already has: if that version has
-changed, the pasted clip shows the project's version and a note says
-so, and **Paste as New Pattern** brings the other in beside it. Names
-that collide are numbered as timelines' are. Dragging between projects
+reference (`PasteSources`). At the next save, media inside the other
+project's package is copied into this one's, and media that project
+referenced in place stays where it is, as for any pasted clip. A mask on
+the clip's layer stays behind, since it belongs to the layer. Paste
+never overwrites a pattern the project already has: if that version has
+changed, the pasted clip shows the project's version and a note says so,
+and **Paste as New Pattern** brings the other in beside it. Timelines
+are told apart by ID and may share a name, so a paste leaves names
+alone; Paste as New Pattern makes new IDs, and adds a number to the name
+so the two can be told apart in the browser. Dragging between projects
 is refused with a note to copy and paste, because the app's drags carry
-only an ID.
+only IDs and times, which mean nothing to a project without the item.
 
 ### The designer
 
@@ -227,16 +235,21 @@ change only what is free.
 | --- | --- | --- | --- |
 | Any parallelogram | Width, Height, Stagger, Lean | Grid, Brick, Half Drop, Half Turn | p1, p2 |
 | Rectangle | Width, Height | Mirror, Glide, Mirror and Glide | pm, pg, cm, pmm, pmg, pgg, cmm |
-| Square | Size | Pinwheel, Quarter Mirror | p4, p4m, p4g |
+| Square | Size | Pinwheel, Quarter Mirror | p4, p4g |
+| Right triangle with two equal sides | Size | Not named yet | p4m |
 | Hexagon, opposite sides parallel | Width, Height | Hexagon | p1 |
 | Regular hexagon, triangle, kite | Size | Three Turn, Six Turn, Kaleidoscope | p3, p3m1, p31m, p6, p6m |
 
 All 17 symmetries come from one table, which gives each its two strides
 and the turns and flips within a period. The layouts above are the ones
 named so far; the rest are variants of the mirrored, glided and
-three-turn ones. The menu shows a small picture of each layout with its
-mirror lines and turning points drawn in, since those are what limit the
-art. Brick is Grid with a Stagger of 50%, so the two share a symmetry.
+three-turn ones. A cell holds one instance, so where mirrors cross it
+can only be the shape they enclose: p4m has mirrors on every side of a
+triangle and so no square cell, while p4g has them on two sides of its
+square, the other two meeting at a turning point. The menu shows a small
+picture of each layout with its mirror lines and turning points drawn
+in, since those are what limit the art. Brick is Grid with a Stagger of
+50%, so the two share a symmetry.
 
 ### Sizing the cell to the art
 
@@ -258,7 +271,7 @@ That last needs no solving. With the cell `C`, the home instance's
 overhanging art `A`, and the same art in every other instance `gA`, the
 tile is
 
-(C − every gA) ∪ A
+    (C − every gA) ∪ A
 
 Tiles of this shape fit together exactly, in every layout, so long as
 `A` doesn't overlap any `gA`, its own slide by a stride included. Where
@@ -295,9 +308,11 @@ that is is [not in this plan](#not-in-this-plan).
 
 ### Handles and keys
 
-The app's rules hold: Shift constrains, Option moves finer, Command
-lifts snapping for the drag. Cells and Solids already size from their
-center, so there is no "from center" modifier.
+Shift constrains and Option moves finer, as on the app's other handles.
+Command lifts snapping for the drag, which is new: the timeline's
+snapping has no key to hold, and Option, which stops the anchor catching
+on its box, already means finer. Cells and Solids already size from
+their center, so there is no "from center" modifier.
 
 | Handle | Drag | Shift | Option |
 | --- | --- | --- | --- |
@@ -313,7 +328,7 @@ Option does nothing on Scale and Rotation, as on a clip's own handles
 ([viewer-handles.md](viewer-handles.md)).
 
 The arrow keys move the selected handle by a pixel, or to the next snap
-with snapping on; with Shift by ten pixels.
+with snapping on; with Shift by ten pixels, with Option by a tenth.
 
 ## No seams
 
@@ -381,11 +396,19 @@ timeline. The mode is Matte's: Alpha, Luma, or either inverted.
   time, effects, Transform and keyframes, and what cuts is their
   finished picture. A pattern clip on it masks with its own three levels
   of animation. Its sound still plays.
-- **What is cut** is the masked layer's finished picture: after each
-  clip's own effects and Transform and after transitions between its
-  own clips, before it is blended with what is below. Masking an
-  adjustment layer limits where it adjusts. A transition then needs
-  nothing kept apart.
+- **What is cut** is what the masked layer does to the picture: its
+  clips are drawn over what is below as if there were no mask, and the
+  mask then mixes that with what was below. With `B` the picture below,
+  `D` the picture with the layer drawn over it and `m` the mask, the
+  result is `B(1 − m) + D·m`, premultiplied. For a layer that only
+  covers what is below, this is exactly its picture with its alpha cut.
+- **Why it is mixed rather than cut first.** Three things in a layer
+  read what is below them: a Blending step, which is part of a clip's
+  own stack; an adjustment clip; and a transition drawn from two whole
+  pictures. Drawn alone over nothing, the layer would give them nothing
+  to read, and Multiply under a mask would look like Normal. Mixed
+  after, all three look as they do unmasked, and masking an adjustment
+  limits where it adjusts.
 - **The mask layer isn't drawn itself** while something uses it, and
   says so in its header; **Also Show** draws it too. Hidden with its
   eye, it masks nothing.
@@ -409,10 +432,10 @@ Matte stays, for a picture that belongs to one clip.
 `TimelineLayer.mask` holds the mode and either `.above`, which follows
 the layer when layers move, or a layer's ID, which stays put as an
 adjustment's reach does. In `DrawClip` a masked layer's clips are
-gathered into one node, the layer's composite, which the mask cuts;
-everything that walks the tree has to count it: tracks, render keys,
-animated ranges, memory, the nesting limits, and value drags. A masked
-clip never passes straight through to an export.
+gathered into one node, which draws them over what is below and mixes by
+the mask; everything that walks the tree has to count it: tracks, render
+keys, animated ranges, memory, the nesting limits, and value drags. A
+masked clip never passes straight through to an export.
 
 ## Snapping
 
@@ -458,21 +481,24 @@ Frame** in its menu. Rectangle stays, for corners and strokes.
 
 ## Formats
 
-Checked with ImageIO on macOS 27.3, build 26C62, on 22 December 2026. The lowest
-macOS the app runs on must be checked the same way before this ships:
-what ImageIO makes of animated WebP, HEICS, `.ai` and `.apng` differs by
-version.
+Checked with ImageIO on macOS 27.3, build 26C62, on 22 December 2026.
+The lowest macOS the app runs on must be checked the same way before
+this ships: what ImageIO makes of animated WebP, HEICS, `.ai` and
+`.apng` differs by version.
 
 - **Animated GIF, PNG, WebP and HEICS** become videos: a movie made once
-  in the package's cache, as Matroska's reference movies are and thrown
-  away by the same rule, in ProRes 4444, each frame as long as the file
-  says (one under 20 ms as 100 ms, as browsers do). The movie's frames
-  are uneven where the file's are; the pipeline has to take that, which
-  `FrameIdentityTests` proves. They then trim, retime and preview as
-  footage does. **Loop**, on by default for them, lets a clip run on
-  past its end, as a [pattern's](#on-the-timeline) does. A file with one
-  frame stays a still. A file whose movie would pass the cache's size
-  limit is shown while it is made and refused past it.
+  in the package's cache, as Matroska's reference movies are and
+  deleted, as they are, when a project is opened and no asset uses it,
+  in ProRes 4444, each frame as long as the file says (one under 20 ms
+  as 100 ms, as browsers do). The movie's frames are uneven where the
+  file's are; the pipeline has to take that, which `FrameIdentityTests`
+  proves. They then trim, retime and preview as footage does. **Loop**,
+  on by default for them, lets a clip run on past its end, as a
+  [pattern's](#on-the-timeline) does. A file with one frame stays a
+  still. A reference movie holds no frames and is a few megabytes, so
+  that folder has no size cap (only `Renders/` has); these movies hold
+  every frame, so they need a limit of their own, past which a file is
+  refused with the reason.
 - **`.apng`** isn't a type macOS knows, so such a file is refused today;
   it is read as PNG by its extension.
 - **PDF** isn't taken today: its first page, or one asked for, drawn at
@@ -490,11 +516,10 @@ as Video** in the clip's menu does it in place.
 ## Drawing it
 
 A group (`GroupDraw`) that knows its pattern, drawn in Metal by code of
-its own; nothing on this path goes through Core Image, which would
-resample unasked. In order: the art; its instances; the Offset; the
-clip's Contents; the clip's Transform, taken from the stack; the clip's
-bounds, cut in that final space; then the rest of its stack, transitions
-and the layer mask.
+its own. In order: the art; its instances; the Offset; the clip's
+Contents; the clip's Transform, taken from the stack; the clip's bounds,
+cut in that final space; then the rest of its stack, transitions and the
+layer mask.
 
 1. **One period** is drawn into a picture, at the size and angle it ends
    up on screen. Each layer in turn, bottom first, is drawn in every
@@ -511,6 +536,26 @@ period that won't fit a texture (`fitsTexture`) isn't made into a
 picture: the instances in sight are drawn directly, by the same rules,
 and the two give the same samples. The pattern's settings and the
 clip's join the render key.
+
+**Where it sits in the compositor.** The compositor builds each frame as
+one Core Image graph: every clip's picture, stack and transition is a
+`CIImage`, and the app's own Metal code (blending, grading) runs inside
+it as compute kernels (`CIImageProcessorKernel`, as `BlendProcessor`
+is). The pattern is one more such stage. Between its input and its
+output Core Image isn't asked to move or scale anything: the art's
+pictures come in already at the size and angle they end up, whole pixels
+to whole pixels, and the finished picture goes out in the frame's own
+pixels. Any other handover would be a second resampling.
+
+**Filling paths is new work.** Shapes and text are filled today by Core
+Graphics (`ShapeRendering`), which smooths every edge by itself. That is
+right for a shape alone and is what makes a seam where two instances
+meet. So art that meets itself edge to edge needs its paths filled in
+Metal with hard, shared edges, several samples a pixel. The app has
+compute pipelines but no render pipeline yet, so this is a renderer to
+write: outlines, strokes, holes and gradients, first for flat fills. Art
+that doesn't meet itself can keep the Core Graphics picture, whose
+smoothed edges lie over other art or are meant to show.
 
 **Color.** The period's picture is in the pattern timeline's own encoded
 values (Rec. 709, PQ or HLG), without color management, in half floats
@@ -529,10 +574,11 @@ the art inside comes before, and shows in every instance.
   (`AnimatedParameter.layerVolume`), so the lanes and graph editor have
   a way to reach it.
 - A pattern clip keeps the source it would have, `.timeline(id)`. Some
-  40 files ask what a clip's source is, for loops, uses, saving, sound
-  and more. Each is checked rather than assumed, and these first:
-  duration for clips with no end, filmstrips, sound extraction, Find
-  Uses before a delete, paste between projects, and relinking.
+  70 files read a clip's source, for loops, uses, saving, sound and
+  more. Each is checked rather than assumed, and these first: duration
+  for clips with no end, filmstrips, sound extraction, Find All
+  and the question before a delete, paste between projects, and locating
+  missing files.
 - `TimelineClip.patternView`: Size, Contents and After Its End,
   keyframed in the clip's time as its anchor point is.
 - `TimelineLayer.cellEdge`: `cut` or `overhangs`, used only in a
@@ -541,9 +587,12 @@ the art inside comes before, and shows in every instance.
 - `PatternGeometry` (`Model/Patterns/`): the table of symmetries, the
   cells each layout allows, a tile's outline, which instance a point
   belongs to and the instances touching a rectangle. No UI, no drawing.
-- The file format gains a required feature for each of these, so an
-  older version of the app refuses the project rather than dropping
-  masks or patterns without a word.
+- In the file these are optional fields, left out at their defaults, and
+  `formatVersion` stays as it is. Loading is strict
+  ([effects.md](effects.md#loading-is-strict)): a field it doesn't know
+  is refused by name. So an older version of the app refuses a project
+  with masks or patterns rather than dropping them, and still opens one
+  without.
 
 A script sees a pattern as a timeline with those settings.
 
@@ -561,8 +610,8 @@ What is known:
 - **It can't be any assignment.** To repeat, colorings must follow the
   symmetry: each of its slides, turns and flips either keeps them or
   swaps them consistently. These are the colored wallpaper groups, 46
-  with two colors, more with three and four; each is a symmetry with a
-  rule sending its moves to swaps of the colorings. The table of
+  with two colors, 23 with three and 96 with four; each is a symmetry
+  with a rule sending its moves to swaps of the colorings. The table of
   symmetries can list them.
 - **The period may grow, or may not.** If a coloring is a tint, a hue
   shift or a lookup applied to the whole instance, the kernel that fills
@@ -623,11 +672,16 @@ mean a picture an instance, not one period.
   panel adds and moves keyframes on the art as it does anywhere, so the
   art can be animated without the Keyframe Designer. A pattern inside a
   pattern is edited by finishing this one first.
-- Deleting or renaming a pattern in use, or changing its frame rate, is
-  refused or asked about, as for a timeline. A pattern placed in itself,
-  at any depth, is refused as a timeline loop is.
+- Deleting a pattern in use asks first, saying which uses go with it, as
+  for a timeline (`RemovalRequest`). Renaming one needs no question,
+  since uses are by ID. Changing its frame rate moves the art onto the
+  new frames, as a timeline's does (`alignToFrames`), and is a step in
+  the designer. A pattern placed in itself, at any depth, is refused as
+  a timeline loop is.
 - A 24p pattern on a 30p timeline falls between host frames at its loop
-  point; nested timelines' rate conversion decides which frame shows.
+  point. Nothing converts rates: a nested timeline is resolved at the
+  parent's frame times, so the loop has to be taken in exact time, not
+  in frames counted at either rate.
 - It opens on what is named at the click, and is tested from its menu
   item in a project set after the window shows, as `AGENTS.md` says.
 
@@ -711,7 +765,9 @@ masked layer's header says what masks it, and a mask's what it masks.
   clip moved, each alone and together, land where worked out by hand;
   Contents never bares an edge; one whole stride looks the same; Size
   keyframes don't slide the home instance.
-- **Layer masks**: each mode; Layer Above after a reorder, and by ID
+- **Layer masks**: each mode; a mask that covers everything changes
+  nothing, with each blend mode, an adjustment and a two-picture
+  transition on the masked layer; Layer Above after a reorder, and by ID
   after one; a mask moved, trimmed, with effects, masked itself; a
   transition between the masked layer's own clips, against a golden
   image; a gap; circles refused in the interface and broken on loading;
@@ -739,8 +795,10 @@ masked layer's header says what masks it, and a mask's what it masks.
 Each step leaves the app working, and the first four are useful alone.
 
 1. **Solid.** Beside it, a throwaway spike of step 7 (Grid, one cut and
-   one overhanging layer, scrolling) against the seam tests, so the
-   sampling cost is known before the model takes any shape.
+   one overhanging layer, scrolling, and a flat shape meeting itself
+   with its path filled in Metal) against the seam tests, so the
+   sampling cost and the size of the path renderer are known before the
+   model takes any shape.
 2. **Layer masks.**
 3. **Formats**: animated pictures as videos, `.apng`, PDF and `.ai`
    pages.
@@ -749,9 +807,9 @@ Each step leaves the app working, and the first four are useful alone.
 5. **Snapping in the viewer**, with the magnet, N and Command.
 6. **The geometry**, in the model alone, with its tests. The
    [colors](#alternating-colors-to-be-designed) are designed by now.
-7. **Drawing without seams**: Grid, Brick, Half Drop and Hexagon, with
-   its tests, before any interface. It goes no further until they pass
-   within the frame-time budget.
+7. **Drawing without seams**: the path renderer, then Grid, Brick, Half
+   Drop and Hexagon, with its tests, before any interface. It goes no
+   further until they pass within the frame-time budget.
 8. **Pattern clips**: patterns in the browser and on the timeline, Size,
    Contents and After Its End, saving, exporting, paste between
    projects.
@@ -774,8 +832,9 @@ Each step leaves the app working, and the first four are useful alone.
 - **The designer changes only the pattern**, never what uses it, and
   other windows show the draft.
 - **Clips brought in are copied**, separate from their originals.
-- **Masking is set on the layer**, cuts the layer's finished picture,
-  and works in every timeline.
+- **Masking is set on the layer**, mixes the layer's result with what is
+  below it, so blending, adjustments and transitions keep working, and
+  is for every timeline.
 - **No seams by construction**, not by hiding them: split coverage on
   straight edges, one fill rule on shared edges, no overlap, float
   throughout.
@@ -787,8 +846,8 @@ Each step leaves the app working, and the first four are useful alone.
   edges to edit in pairs; the outline is derived and never on the
   render path.
 - **One word for each idea**, as the [Glossary](#glossary) has them, and
-  the app's modifiers: Shift constrains, Option is finer, Command lifts
-  snapping.
+  one set of modifiers: Shift constrains and Option is finer, as now,
+  and Command lifts snapping.
 - **Snapping for the whole viewer**, not a private one.
 - **Paste keeps the project's pattern**; drags between projects are
   refused.
