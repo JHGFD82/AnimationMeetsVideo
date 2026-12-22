@@ -172,7 +172,10 @@ playhead to the middle of the view when it lands out of view.
   region have Choose color… and Use default color too, rather than an
   action per swatch.
 - **Layer headers** also have Choose color for its clips…, Use default
-  color for its clips, and Clear layer.
+  color for its clips, and Clear layer. A masked layer's icon is a menu
+  that reads what masks it and how ("Masked by Video 1, the layer above
+  (Luma)"), a mask layer's what it masks; Mask by the layer above and
+  Remove mask are among the header's actions.
 - **The loop bar** is a group named "Loop". The region in it reads "Loop
   region" and whether it is on, with its span ("On, from 00:00:04:00 to
   00:00:08:00"); pressing selects it, for Delete, and its actions turn

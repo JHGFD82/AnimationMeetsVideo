@@ -489,6 +489,41 @@ struct UISnapshots {
         try SnapshotSupport.render(UsesFinderView(finder: finder), "uses-finder", size: CGSize(width: 620, height: 260))
     }
 
+    /// Layer headers with masks: one that only masks, one cut by it, one
+    /// Also Shown that blends, and one whose mask has no clip at the
+    /// playhead (docs/layer-masks.md).
+    @Test func layerMaskHeaders() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.updateTimeline(t) { $0.layers = [] }
+        for _ in 0..<4 { project.addShapeLayer(.solid, to: t) }
+        let ids = project.timelines[0].layers.map(\.id)
+        project.setMaskSource(.above, ofLayer: ids[1], in: t)
+        project.setMaskSource(.layer(ids[2]), ofLayer: ids[3], in: t)
+        project.setShowsAsMask(true, ofLayer: ids[2], in: t)
+        project.editClip(project.timelines[0].layers[2].clips[0].id, in: t) { clip in
+            clip.effects.append(Effect(kind: .blending))
+            clip.startOffset = CMTime(value: 1, timescale: 1)
+        }
+        let timeline = project.timelines[0]
+        let rows = VStack(spacing: 0) {
+            ForEach(Array(timeline.layers.enumerated()), id: \.element.id) { index, layer in
+                LayerHeaderRow(
+                    number: index + 1, layer: layer, displayName: project.displayName(of: layer, in: timeline),
+                    height: 40, canMoveUp: true, canMoveDown: true,
+                    isExpanded: nil, onToggleExpanded: {},
+                    isAudioExpanded: nil, onToggleAudio: {}, onDetachAudio: {},
+                    isChannelsExpanded: nil, onToggleChannels: {},
+                    onRename: { _ in }, onMove: { _ in },
+                    onDragChanged: { _ in }, onDragEnded: { _ in }, onDragCancelled: {},
+                    isSelected: false, onSelect: {}, onDelete: {},
+                    masks: LayerMaskSummary(of: layer, in: timeline, project: project), playhead: PlayheadState()
+                )
+            }
+        }
+        try SnapshotSupport.render(rows.background(Design.Surface.base.color), "layer-mask-headers", size: CGSize(width: 200, height: 170))
+    }
+
     /// The Export window: ready, with pasted changes still blocking it,
     /// after a WAV Mix export with what mastering did, after two timelines'
     /// exports ended, each row naming its timeline, with a short queue,

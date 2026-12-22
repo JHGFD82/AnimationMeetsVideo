@@ -151,7 +151,12 @@ extension ProjectStore {
                         pan: layerEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                         audioEffects: (layerEntry.audioEffects ?? []).compactMap(\.effect).filter(\.kind.isAudio),
                         isAdjustment: layerEntry.adjustment ?? false,
-                        isHidden: (layerEntry.hidden ?? false) && (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
+                        isHidden: (layerEntry.hidden ?? false) && (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video,
+                        // A mask that names no layer of this timeline cuts
+                        // nothing.
+                        mask: (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
+                            ? layerEntry.mask.flatMap { $0.layer.map(layerIDs.contains) == false ? nil : $0.mask } : nil,
+                        showsAsMask: layerEntry.showsAsMask ?? false
                     )
                 },
                 frameSize: CGSize(width: entry.width, height: entry.height),
@@ -167,6 +172,15 @@ extension ProjectStore {
 
         guard let first = timelines.first else {
             throw ProjectStoreError.noTimelines
+        }
+        // A layer that masks itself, as only a hand edit makes, can't be
+        // drawn.
+        for timeline in timelines {
+            guard let layer = timeline.layerMaskingItself else { continue }
+            let name = EditingProject.empty.displayName(of: layer, in: timeline)
+            throw ProjectStoreError.invalidFile(
+                "The layer \u{201C}\(name)\u{201D} of the timeline \u{201C}\(timeline.name)\u{201D} (\(layer.id.uuidString.lowercased())) masks itself, directly or through other masks."
+            )
         }
         let rootID = timelineIDs.contains(file.rootTimelineID) ? file.rootTimelineID : first.id
 

@@ -434,6 +434,14 @@ private struct Describer {
             edit = ClipEdit(template: "Rename Layer to %@", what: "rename-layer")
         } else if old.isHidden != new.isHidden {
             edit = ClipEdit(template: new.isHidden ? "Hide %@" : "Show %@", what: new.isHidden ? "hide-layer" : "show-layer")
+        } else if old.mask != new.mask {
+            if old.mask != nil, let mask = new.mask, old.mask?.source == mask.source {
+                edit = ClipEdit(template: "Change Mask Mode of %@", what: "layer-mask-mode")
+            } else {
+                edit = ClipEdit(template: new.mask == nil ? "Unmask %@" : "Mask %@", what: new.mask == nil ? "unmask-layer" : "mask-layer")
+            }
+        } else if old.showsAsMask != new.showsAsMask {
+            edit = ClipEdit(template: new.showsAsMask ? "Also Show %@" : "Use %@ Only as Mask", what: "shows-as-mask")
         } else if old.audioEffects != new.audioEffects {
             edit = effectsEdit(old.audioEffects, new.audioEffects, stack: "layer-sound-effects")
         } else if old.volume != new.volume {

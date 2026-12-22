@@ -24,12 +24,12 @@ enum SubjectMaskFollowing {
             return frame(of: clip, media, at: time)
         case .adjustment(let adjustment):
             // Top first: the clip of footage nearest under it.
-            let footage = adjustment.reached.lazy.filter { $0.range.containsTime(time) }.compactMap { reached -> Followed? in
+            let footage = adjustment.reached.lazy.flatMap(\.layerClips).filter { $0.range.containsTime(time) }.compactMap { reached -> Followed? in
                 guard case .media(let media) = reached.content else { return nil }
                 return frame(of: reached, media, at: time)
             }
             return follows == .top ? footage.first : follows.pick(Array(footage))
-        case .group, .graphic:
+        case .group, .graphic, .masked:
             return nil
         }
     }

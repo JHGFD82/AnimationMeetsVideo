@@ -46,6 +46,16 @@ extension Effect {
         }
     }
 
+    /// Whether it is a Solid that covers a frame of this size with an opaque
+    /// color throughout, by its values alone.
+    func coversFrame(_ frame: CGSize) -> Bool {
+        guard kind == .solid, let color = control(.solidColor), let size = control(.shapeSize),
+              controls.allSatisfy({ $0.enabled && !$0.number.isAnimated })
+        else { return false }
+        let sides = size.values(at: .zero), channels = color.values(at: .zero)
+        return sides.count == 2 && sides[0] >= frame.width && sides[1] >= frame.height && channels.count == 4 && channels[3] >= 1
+    }
+
     /// What `sizeShape` sets a control of `control` kind to in an effect of
     /// `kind`; nil for one it leaves alone.
     static func shapeValues(of control: ControlKind, in kind: EffectKind, sizedTo frame: CGSize) -> [Double]? {

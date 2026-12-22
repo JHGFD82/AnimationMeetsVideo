@@ -207,6 +207,18 @@ class Layer(_Proxy):
         return self._read()["hidden"]
 
     @property
+    def masked_by(self):
+        """The layer whose picture cuts this one, or None."""
+        layer = self._read()["masked_by"]
+        return None if layer is None else Layer(self._key[0], layer)
+
+    @property
+    def mask_mode(self):
+        """"alpha", "luma", "invertedAlpha" or "invertedLuma", or None
+        for a layer without a mask."""
+        return self._read()["mask_mode"]
+
+    @property
     def clips(self):
         return [Clip(self._key[0], clip[0]) for clip in self._read()["clips"]]
 

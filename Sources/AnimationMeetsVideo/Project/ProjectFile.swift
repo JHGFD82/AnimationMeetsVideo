@@ -1393,6 +1393,27 @@ struct ProjectFile: Codable {
         var reach: UUID?
         /// True for a hidden video layer; absent otherwise.
         var hidden: Bool?
+        /// What cuts a masked video layer; absent for none.
+        var mask: LayerMaskEntry?
+        /// True for a layer drawn though it masks others (Also Show);
+        /// absent otherwise.
+        var showsAsMask: Bool?
+    }
+
+    struct LayerMaskEntry: Codable {
+        /// The layer that masks; absent for the nearest video layer above.
+        var layer: UUID?
+        /// `MatteMode`'s raw value.
+        var mode: String
+
+        init(_ mask: LayerMask) {
+            if case .layer(let id) = mask.source { layer = id }
+            mode = mask.mode.rawValue
+        }
+
+        var mask: LayerMask {
+            LayerMask(source: layer.map { .layer($0) } ?? .above, mode: MatteMode(rawValue: mode) ?? .alpha)
+        }
     }
 
     struct TimelineEntry: Codable {
@@ -1930,6 +1951,10 @@ extension ProjectFile {
             .required("clips", .array(clip)), .optional("volume", property(.number)), .optional("pan", property(.number)),
             .optional("audioEffects", audioEffects),
             .optional("adjustment", .bool), .optional("reach", .uuid), .optional("hidden", .bool),
+            .optional("mask", .object(object([
+                .optional("layer", .uuid), .required("mode", .choice(MatteMode.allCases.map(\.rawValue), noun: "mask mode")),
+            ]))),
+            .optional("showsAsMask", .bool),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),

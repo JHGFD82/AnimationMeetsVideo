@@ -33,7 +33,7 @@ extension CompositionExporter {
         visiting.insert(timelineID)
 
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
-        var result: [BuildNode] = []
+        var drawn: [UUID: [BuildNode]] = [:]
         // Main's music shown where Main is nested is heard through it.
         for layer in timeline.layers where layer.shared?.isHeard ?? true {
             // Sound and Music layers act as a fader and pan over their
@@ -459,13 +459,48 @@ extension CompositionExporter {
                 }
             }
 
-            result += overlayNodes + ownNodes + underlayNodes
+            drawn[layer.id] = overlayNodes + ownNodes + underlayNodes
             hosts += [overlay, own, underlay].filter { !$0.placements.isEmpty }
             hosts += clipSound
             hosts += copyHosts
             hosts += nestedHosts
         }
-        return result
+        return try stacked(drawn, in: timeline)
+    }
+
+    /// The clips of a timeline's layers, by layer, as they are drawn, top
+    /// first: a masked layer's in one node with its mask's, and those of a
+    /// layer that only masks others left out.
+    static func stacked(_ drawn: [UUID: [BuildNode]], in timeline: Timeline) throws -> [BuildNode] {
+        let masks = timeline.maskLayerIDs
+        guard !masks.isEmpty else { return timeline.layers.flatMap { drawn[$0.id] ?? [] } }
+        guard timeline.layerMaskingItself == nil else { throw CompositionError.cyclicMask }
+        var finished: [UUID: [BuildNode]] = [:]
+        let maskIDs = Dictionary(uniqueKeysWithValues: masks.map { ($0, UUID()) })
+        /// A layer's clips, cut by its mask, `depth` masks inside one
+        /// another. Hidden, a mask cuts nothing.
+        func clips(of layer: TimelineLayer, depth: Int) throws -> [BuildNode] {
+            if let made = finished[layer.id] { return made }
+            guard depth <= NestingLimit.deepest else { throw CompositionError.stackedTooDeep }
+            var nodes = drawn[layer.id] ?? []
+            if let mode = layer.mask?.mode, let mask = timeline.maskLayer(of: layer.id), !mask.isHidden {
+                let cutting = try clips(of: mask, depth: depth + 1)
+                if let first = nodes.first {
+                    nodes = [BuildNode(
+                        content: .masked(
+                            clips: nodes, mask: cutting, mode: mode, maskID: maskIDs[mask.id] ?? UUID(),
+                            isShared: timeline.layersMasked(by: mask.id).count > 1
+                        ),
+                        stack: .none, range: .invalid, owner: first.owner, layerID: layer.id
+                    )]
+                }
+            }
+            finished[layer.id] = nodes
+            return nodes
+        }
+        return try timeline.layers.flatMap { layer in
+            masks.contains(layer.id) && !layer.showsAsMask ? [] : try clips(of: layer, depth: 0)
+        }
     }
 
     /// How far a nested timeline's clip plays under its neighbors'

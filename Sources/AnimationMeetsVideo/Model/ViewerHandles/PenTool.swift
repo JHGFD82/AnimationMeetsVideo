@@ -636,7 +636,7 @@ enum PenTool {
         switch state.added {
         case .effect(let layerID)?:
             if let layerID {
-                project.updateTimeline(setting.timelineID) { $0.layers.removeAll { $0.id == layerID } }
+                project.updateTimeline(setting.timelineID) { $0.deleteLayer(layerID) }
             } else {
                 project.removeEffect(target.effectID, fromClip: target.clipID, in: setting.timelineID)
             }

@@ -93,7 +93,7 @@ extension EditingProject {
     /// Puts a copy of a timeline right after it, named as the Finder names
     /// a copy, with new IDs for it, its layers and its clips (see
     /// `TimelineClip.duplicated()`). An adjustment clip that reached a layer
-    /// reaches that layer's copy, and an effect that listens to, or follows
+    /// reaches that layer's copy, a layer masked by one is masked by its copy, and an effect that listens to, or follows
     /// the beats of, one of its layers or clips does the copy's. Timelines it embeds are shared, not
     /// copied, as clips of them anywhere else are. Returns the copy's ID.
     @discardableResult
@@ -113,6 +113,9 @@ extension EditingProject {
             copy.layers[l].audioEffects = copy.layers[l].audioEffects.map { $0.duplicated() }
         }
         for l in copy.layers.indices {
+            if case .layer(let mask)? = copy.layers[l].mask?.source {
+                if let renewed = layerIDs[mask] { copy.layers[l].mask?.source = .layer(renewed) } else { copy.layers[l].mask = nil }
+            }
             for c in copy.layers[l].clips.indices {
                 if let reach = copy.layers[l].clips[c].reach { copy.layers[l].clips[c].reach = layerIDs[reach] }
             }

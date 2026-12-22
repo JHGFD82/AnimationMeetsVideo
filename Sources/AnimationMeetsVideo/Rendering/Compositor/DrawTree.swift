@@ -14,6 +14,9 @@ struct DrawClip: @unchecked Sendable {
         case adjustment(AdjustmentDraw)
         /// A shape clip: transparency, which its stack draws shapes on.
         case graphic
+        /// The clips of a masked layer, with what cuts them. It has no
+        /// stack of its own.
+        case masked(MaskedDraw)
     }
 
     var content: Content
@@ -59,6 +62,34 @@ struct AdjustmentDraw: @unchecked Sendable {
     /// The clips of those layers drawn while it plays, top first. Filled in
     /// by `DrawClip.assembled` as the tree is cut down to a stretch.
     var reached: [DrawClip] = []
+}
+
+/// The clips of a layer masked by another (see docs/layer-masks.md): drawn
+/// over what is below as if there were no mask, then mixed with what was
+/// below by the mask.
+struct MaskedDraw: @unchecked Sendable {
+    /// The layer's clips, top first.
+    var clips: [DrawClip]
+    /// The mask layer's, top first, drawn alone over nothing.
+    var mask: [DrawClip]
+    var mode: MatteMode
+    /// The same for every layer the mask cuts, for them to share its
+    /// picture; not known outside one build.
+    var maskID: UUID
+    /// Whether it cuts more than one layer.
+    var isShared = false
+    /// The clips the layer's adjustment clips took, top first: what is
+    /// below, where the mask leaves them out, as they are unadjusted.
+    /// Filled in by `DrawClip.assembled`.
+    var under: [DrawClip] = []
+}
+
+extension MaskedDraw {
+    /// The clips `Drawing.drawMasked` draws for it, and whether each time
+    /// is over nothing. `overNothing` is whether the layer itself is.
+    func drawn(overNothing: Bool) -> [(clips: [DrawClip], overNothing: Bool)] {
+        [(under, overNothing), (clips, overNothing), (mask, true)].filter { !$0.clips.isEmpty }
+    }
 }
 
 /// Another composition track holding the same footage, put earlier or later
@@ -229,6 +260,13 @@ extension DrawClip {
             copy.content = .media(media.covering(range))
             return copy
         }
+        if case .masked(var masked) = content {
+            masked.clips = try masked.clips.compactMap { try $0.pruned(to: range) }
+            guard !masked.clips.isEmpty else { return nil }
+            masked.mask = try Self.assembled(masked.mask.compactMap { try $0.pruned(to: range) })
+            copy.content = .masked(masked)
+            return copy
+        }
         guard case .group(var group) = content else { return copy }
         group.children = try Self.assembled(group.children.compactMap { try $0.pruned(to: range) })
         guard !group.children.isEmpty else { return nil }
@@ -246,10 +284,12 @@ extension DrawClip {
         var below: [DrawClip] = []
         /// How many adjustments deep those on each layer go.
         var levels: [UUID: Int] = [:]
-        for clip in clips.reversed() {
+        /// Puts `clip` over those in `below`, an adjustment holding those
+        /// it reaches, which are returned.
+        func add(_ clip: DrawClip, over below: inout [DrawClip]) throws -> [DrawClip] {
             guard case .adjustment(var adjustment) = clip.content else {
                 below.insert(clip, at: 0)
-                continue
+                return []
             }
             let reaches: (DrawClip) -> Bool = { adjustment.reachesAll || adjustment.reachedLayerIDs.contains($0.layerID) }
             adjustment.reached = below.filter(reaches)
@@ -260,6 +300,30 @@ extension DrawClip {
             var taken = clip
             taken.content = .adjustment(adjustment)
             below.insert(taken, at: 0)
+            return adjustment.reached
+        }
+        for clip in clips.reversed() {
+            guard case .masked(var masked) = clip.content else {
+                _ = try add(clip, over: &below)
+                continue
+            }
+            // A masked layer's adjustments take what they reach into the
+            // mask with them, where it is drawn unadjusted too.
+            var inside: [DrawClip] = [], left = below
+            for own in masked.clips.reversed() {
+                guard own.isAdjustment else {
+                    inside.insert(own, at: 0)
+                    continue
+                }
+                let reached = try add(own, over: &left)
+                inside.insert(left.removeFirst(), at: 0)
+                masked.under += reached
+            }
+            masked.clips = inside
+            if !masked.under.isEmpty { levels[clip.layerID] = (levels[clip.layerID] ?? 0) + 1 }
+            var gathered = clip
+            gathered.content = .masked(masked)
+            below = [gathered] + left
         }
         return below
     }
@@ -276,6 +340,8 @@ extension DrawClip {
             case .group(let group): countDrawn(group.children, overNothing: !group.passThrough, left: &left)
             case .adjustment(let adjustment):
                 for part in adjustment.drawn(overNothing: overNothing) { countDrawn(part.clips, overNothing: part.overNothing, left: &left) }
+            case .masked(let masked):
+                for part in masked.drawn(overNothing: overNothing) { countDrawn(part.clips, overNothing: part.overNothing, left: &left) }
             case .media, .graphic: break
             }
             for case .group(let group) in clip.inputs.values { countDrawn(group.children, overNothing: true, left: &left) }
@@ -292,6 +358,8 @@ extension DrawClip {
             let inside = switch clip.content {
             case .group(let group): group.children
             case .adjustment(let adjustment): adjustment.reached
+            // `under` is in the adjustments among `clips` too.
+            case .masked(let masked): masked.clips + masked.mask
             case .media, .graphic: [DrawClip]()
             }
             waiting += inside.map { ($0, level + 1) }
@@ -310,6 +378,14 @@ extension DrawClip {
     /// it reaches from what it doesn't (F168).
     static func limited(_ clips: [DrawClip], to keeps: (UUID) -> Bool) -> [DrawClip] {
         clips.compactMap { clip in
+            if case .masked(var masked) = clip.content {
+                masked.clips = limited(masked.clips, to: keeps)
+                guard !masked.clips.isEmpty else { return nil }
+                masked.under = limited(masked.under, to: keeps)
+                var copy = clip
+                copy.content = .masked(masked)
+                return copy
+            }
             guard case .adjustment(var adjustment) = clip.content else { return keeps(clip.layerID) ? clip : nil }
             adjustment.reached = limited(adjustment.reached, to: keeps)
             guard !adjustment.reached.isEmpty else { return nil }
@@ -325,6 +401,7 @@ extension DrawClip {
         case .media(let media): [(self, media)]
         case .group(let group): group.children.flatMap(\.leaves)
         case .adjustment(let adjustment): adjustment.reached.flatMap(\.leaves)
+        case .masked(let masked): (masked.clips + masked.mask).flatMap(\.leaves)
         case .graphic: []
         }
     }
@@ -336,17 +413,41 @@ extension DrawClip {
         case .media(let media): return media.trackIDs + own
         case .group(let group): return group.children.flatMap(\.allTrackIDs) + own
         case .adjustment(let adjustment): return adjustment.reached.flatMap(\.allTrackIDs) + own
+        case .masked(let masked): return (masked.clips + masked.mask).flatMap(\.allTrackIDs)
         case .graphic: return own
         }
     }
 
-    /// This clip and every clip inside it.
+    /// This clip and every clip inside it, a masked layer's mask's too.
     var everyClip: [DrawClip] {
         switch content {
         case .media, .graphic: [self]
         case .group(let group): [self] + group.children.flatMap(\.everyClip)
         case .adjustment(let adjustment): [self] + adjustment.reached.flatMap(\.everyClip)
+        case .masked(let masked): (masked.clips + masked.mask).flatMap(\.everyClip)
         }
+    }
+
+    /// The clips of its layer it draws: itself, or a masked layer's.
+    var layerClips: [DrawClip] {
+        if case .masked(let masked) = content { masked.clips } else { [self] }
+    }
+
+    /// Whether a layer mask cuts it, or anything inside it.
+    var hasLayerMask: Bool {
+        switch content {
+        case .masked: true
+        case .media, .graphic: false
+        case .group(let group): group.children.contains(where: \.hasLayerMask)
+        case .adjustment(let adjustment): adjustment.reached.contains(where: \.hasLayerMask)
+        }
+    }
+
+    /// The clips of the root timeline that take part in it, those of a
+    /// masked layer and of its mask.
+    var owners: Set<UUID> {
+        guard case .masked(let masked) = content else { return [owner] }
+        return Set((masked.clips + masked.mask).flatMap(\.owners))
     }
 
     /// Whether it is an adjustment clip.
@@ -373,6 +474,17 @@ extension DrawClip {
     /// picture in it isn't drawn from a clip's own stack, as a render
     /// isn't, so it can't follow the edit.
     func withValues(from clips: [UUID: TimelineClip]) -> DrawClip? {
+        if case .masked(var masked) = content {
+            func patched(_ drawn: [DrawClip]) -> [DrawClip]? {
+                let patched = drawn.compactMap { $0.withValues(from: clips) }
+                return patched.count == drawn.count ? patched : nil
+            }
+            guard let own = patched(masked.clips), let mask = patched(masked.mask), let under = patched(masked.under) else { return nil }
+            (masked.clips, masked.mask, masked.under) = (own, mask, under)
+            var copy = self
+            copy.content = .masked(masked)
+            return copy
+        }
         guard let id = stack.clipID else { return nil }
         var copy = self
         if let clip = clips[id] {
@@ -396,7 +508,7 @@ extension DrawClip {
             }
             adjustment.reached = reached
             copy.content = .adjustment(adjustment)
-        case .media, .graphic:
+        case .media, .graphic, .masked:
             break
         }
         for (effectID, input) in inputs {

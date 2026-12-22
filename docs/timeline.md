@@ -1278,6 +1278,9 @@ and Waveform and Audio Keys don't hear them. Sound and Music layers
 have no eye: their sound has a volume of its own. Scripts read it as
 `layer.is_hidden`.
 
+A video layer's menu also has **Masked By**, which cuts it with another
+layer's picture; see [layer-masks.md](layer-masks.md).
+
 ## Copy, paste and duplicate
 
 The Edit menu's **Cut** (⌘X), **Copy** (⌘C), **Paste** (⌘V),
