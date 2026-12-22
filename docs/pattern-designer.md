@@ -689,7 +689,7 @@ are made:
    instances around it, so a cut background blurs into its neighbors and
    not into nothing ([Effects inside a
    pattern](#effects-inside-a-pattern)).
-5. **Nothing is rounded to whole pixels.** A hexagon's height never is
+5. (Done.) **Nothing is rounded to whole pixels.** A hexagon's height never is
    one, and rounding would make a gap in one row and an overlap in the
    next. Snapped art keeps its fraction, or its Join.
 6. **It is drawn once, at its final size and angle in its own
@@ -748,6 +748,10 @@ is the one that cuts to them.
 ## Snapping
 
 For the viewer everywhere, not only here; the designer adds targets.
+Built as step 5 but for what the designer adds, and described in
+[viewer-handles.md](viewer-handles.md#snapping). `SpatialSnapping` already
+takes the group elements (`SnapImage`) and says which features met, for a
+Join.
 
 - **What moves**: the corners, edges, edge middles and center of the box
   being moved or resized, as it is turned, a path's points, and the

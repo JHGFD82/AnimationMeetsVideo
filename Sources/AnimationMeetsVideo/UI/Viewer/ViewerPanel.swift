@@ -36,6 +36,7 @@ struct ViewerPanel: View {
     /// rebuild the panel.
     @State private var framing = ViewerFraming()
     @AppStorage(Preferences.viewerHandles) private var showsHandles = false
+    @AppStorage(Preferences.snapping) private var snapping = true
 
     private var isSkimming: Bool { skim?.isActive ?? false }
 
@@ -149,6 +150,16 @@ struct ViewerPanel: View {
                     .help("Show handles on the clip selected in the timeline (H)")
                     .accessibilityLabel("Show Handles")
                     .accessibilityValue(showsHandles ? "On" : "Off")
+                    // The app's one switch for snapping, as the timeline's.
+                    Toggle(isOn: $snapping) {
+                        Image(systemName: Design.Symbol.snap)
+                    }
+                    .toggleStyle(.icon)
+                    .help(snapping
+                        ? "Snapping on: drags catch on the frame, other layers and guides, and edges in the timeline on each other (N). Press \u{2318} during a drag to lift it."
+                        : "Snapping off (N)")
+                    .accessibilityLabel("Snapping")
+                    .accessibilityValue(snapping ? "On" : "Off")
                 }
                 Menu {
                     Toggle("Motion Blur in Preview", isOn: Binding(
@@ -173,7 +184,7 @@ struct ViewerPanel: View {
         }
         // The View menu's zoom acts on the viewer in the window with the
         // keys.
-        .focusedSceneValue(\.viewerActions, ViewerActions(framing: framing))
+        .focusedSceneValue(\.viewerActions, ViewerActions(framing: framing, guides: handles.map(GuideActions.init)))
         // Skimming takes the viewer, so the timeline stops playing; where
         // its playhead was is kept.
         .onChange(of: isSkimming) { _, skimming in

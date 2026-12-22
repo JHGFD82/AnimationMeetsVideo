@@ -230,7 +230,10 @@ extension ProjectStore {
                         color: section.color?.hex
                     )
                 },
-                previewBackground: timeline.previewBackground
+                previewBackground: timeline.previewBackground,
+                guides: timeline.guides.isEmpty ? nil : timeline.guides.map {
+                    ProjectFile.GuideEntry(id: $0.id, axis: $0.axis.rawValue, position: $0.position)
+                }
             )
         }
 

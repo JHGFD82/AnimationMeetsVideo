@@ -1432,6 +1432,16 @@ struct ProjectFile: Codable {
         var sections: [SectionEntry]?
         /// Red, green and blue; absent for black.
         var previewBackground: [Double]?
+        /// Absent while the timeline has none.
+        var guides: [GuideEntry]?
+    }
+
+    struct GuideEntry: Codable {
+        var id: UUID
+        /// `"vertical"` or `"horizontal"`.
+        var axis: String
+        /// Pixels from the frame's left or top edge.
+        var position: Double
     }
 
     struct SectionEntry: Codable {
@@ -1972,6 +1982,10 @@ extension ProjectFile {
                 .optional("color", .color),
             ])))),
             .optional("previewBackground", .numbers(count: 3)),
+            .optional("guides", .array(.object(object([
+                .required("id", .uuid), .required("axis", .choice(TimelineGuide.Axis.allCases.map(\.rawValue), noun: "guide direction")),
+                .required("position", .number),
+            ])))),
         ]))
         let sceneEdits = JSONShape.object(object([
             .optional("sensitivity", .number),

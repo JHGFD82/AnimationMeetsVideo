@@ -2834,6 +2834,18 @@ struct UISnapshots {
             handle: .rotate(.topRight), clipID: shape.clipID, clip: clip, readout: "37.5\u{00B0}", pointer: CGPoint(x: 600, y: 110)
         )
         try SnapshotSupport.render(canvas(turning), "viewer-handles-turning", size: size)
+        // A move caught on a guide and the frame's middle.
+        project.setGuide(TimelineGuide(axis: .vertical, position: 420), in: timelineID)
+        project.setGuide(TimelineGuide(axis: .horizontal, position: 900), in: timelineID)
+        let caught = ViewerCanvasState()
+        caught.drag = ViewerCanvasState.Drag(
+            handle: .move, clipID: shape.clipID, clip: clip, readout: "\u{2212}120, 0", pointer: CGPoint(x: 420, y: 260),
+            marks: [
+                SnapMark(from: CGPoint(x: 420, y: 0), to: CGPoint(x: 420, y: 1080), name: "Guide"),
+                SnapMark(from: CGPoint(x: 0, y: 540), to: CGPoint(x: 1920, y: 540), name: "Center of Frame"),
+            ]
+        )
+        try SnapshotSupport.render(canvas(caught), "viewer-handles-caught", size: size)
     }
 
     /// A shape layer whose Path is half drawn: three points, the middle one

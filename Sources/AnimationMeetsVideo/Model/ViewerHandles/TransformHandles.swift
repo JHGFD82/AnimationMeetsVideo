@@ -379,6 +379,14 @@ struct TransformHandles: ViewerHandleSet {
         }
     }
 
+    /// A move and a scale carry the whole box.
+    func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        switch handle {
+        case .move, .scale: SnapFeature.box(Self.corners(Self.fold(context.clip, context), context.pictureRect), name: nil)
+        default: []
+        }
+    }
+
     // MARK: Dragging
 
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
@@ -395,10 +403,7 @@ struct TransformHandles: ViewerHandleSet {
     /// Inside the box: Position follows the pointer, in whole pixels; with
     /// Shift kept to the axis the drag is nearer.
     private static func moveEdit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
-        var delta = drag.delta
-        if drag.shift {
-            if abs(delta.dx) >= abs(delta.dy) { delta.dy = 0 } else { delta.dx = 0 }
-        }
+        let delta = drag.deltaOnAxis
         let (clip, index) = prepared(context.clip, context, for: .position)
         let start = values(.position, in: clip, at: index, context)
         guard start.count == 2 else { return nil }
@@ -409,11 +414,11 @@ struct TransformHandles: ViewerHandleSet {
         let moreX = grabbed.applying(fold(trying(.position, [start[0] + 1, start[1]], in: clip, at: index, context), context).matrix)
         let moreY = grabbed.applying(fold(trying(.position, [start[0], start[1] + 1], in: clip, at: index, context), context).matrix)
         guard let change = solve(difference(moreX, here), difference(moreY, here), delta) else { return nil }
-        let moved = [(start[0] + change.0).rounded(), (start[1] + change.1).rounded()]
+        let moved = [drag.settled(start[0] + change.0, to: 1), drag.settled(start[1] + change.1, to: 1)]
         guard moved != start else { return nil }
         var result = clip
         write(.position, moved, into: &result, at: index, context)
-        return HandleEdit(change: { $0 = result }, readout: HandleFormat.pair(moved[0], moved[1], digits: 0), actionName: Part.position.actionName)
+        return HandleEdit(change: { $0 = result }, readout: HandleFormat.pair(moved[0], moved[1], digits: drag.exact ? 1 : 0), actionName: Part.position.actionName)
     }
 
     /// A scale handle: about the anchor, so only Scale changes. A corner is
@@ -451,7 +456,7 @@ struct TransformHandles: ViewerHandleSet {
                 if length > 1e-12 { scaled[axis] += dot(delta, column) / length }
             }
         }
-        scaled = scaled.map { ($0 * 10).rounded() / 10 }
+        scaled = scaled.map { drag.settled($0, to: 0.1) }
         guard scaled != start else { return nil }
         let unlinking = !proportional && scaled[0] != scaled[1] || point.axis != nil && !drag.shift
         var result = clip

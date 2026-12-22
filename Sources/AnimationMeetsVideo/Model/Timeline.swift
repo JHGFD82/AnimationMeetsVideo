@@ -19,6 +19,8 @@ struct Timeline: Identifiable, Equatable {
     /// viewer draws it: exports, renders and the timeline nested in another
     /// draw over black and transparency as before.
     var previewBackground: [Double]?
+    /// Lines drags in the viewer catch on, drawn only there.
+    var guides: [TimelineGuide] = []
     var versionStamp = EditStamp()
 
     /// The `EditingProject.editCount` of the last edit that changed this

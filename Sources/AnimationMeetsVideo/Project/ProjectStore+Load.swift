@@ -175,7 +175,10 @@ extension ProjectStore {
                     .map { TimelineSection(id: $0.id, name: $0.name, start: $0.start.time, end: $0.end.time, color: $0.color.flatMap(BarColor.init(hex:))) }
                     .filter { $0.end > $0.start }
                     .sorted { $0.start < $1.start },
-                previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } }
+                previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } },
+                guides: (entry.guides ?? []).compactMap { guide in
+                    TimelineGuide.Axis(rawValue: guide.axis).map { TimelineGuide(id: guide.id, axis: $0, position: guide.position) }
+                }
             )
         }
 

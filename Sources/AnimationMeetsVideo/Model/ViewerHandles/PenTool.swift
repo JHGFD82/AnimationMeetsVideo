@@ -246,6 +246,9 @@ enum PenTool {
         /// Shift now, which keeps a tangent on a multiple of 45°.
         var shift = false
         var option = false
+        /// How much further a point being placed goes, onto what it caught
+        /// on (`SpatialSnapping`), from the whole pixel it is on.
+        var caught = CGVector.zero
         /// The in tangent kept since Option went down mid-drag.
         private(set) var keptIn: CGVector?
         /// How far Space has moved the point being placed.
@@ -485,7 +488,7 @@ enum PenTool {
             if stroke.shiftAtPress, let last = path.vertices.last {
                 point = wholePixels(last.point + snapped45(point - last.point))
             }
-            point = CGPoint(x: point.x + stroke.moved.dx.rounded(), y: point.y + stroke.moved.dy.rounded())
+            point = CGPoint(x: point.x + stroke.moved.dx.rounded(), y: point.y + stroke.moved.dy.rounded()) + stroke.caught
             let out = stroke.outTangent(from: point)
             let vertex = FreePath.Vertex(point, in: stroke.inTangent(mirroring: out), out: out)
             // Every keyframe gets the point, so they keep one count.
