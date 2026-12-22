@@ -165,7 +165,7 @@ region", as in [loop-region.md](loop-region.md).
 | A layer masking another | **Not possible.** Matte cuts one clip with a picture dropped from the browser, which has no place, effects or keyframes in the timeline | [Layer masks](#layer-masks) |
 | Snapping | Times snap in the timeline and Motion Designer (N). **Nothing snaps to a place in the viewer**, but the anchor to its own box | [Snapping](#snapping) |
 | Guides | None; no rulers | [Snapping](#snapping) |
-| Animated GIF | Imports, but shows its **first frame** | [Formats](#formats) |
+| Animated GIF | Plays, as a video | [Formats](#formats) |
 | A clip past its end | Every clip ends; trims, filmstrips, transitions and nested time assume it | [After Its End](#on-the-timeline) |
 | Repeating | Mirror Tile, an effect: squares only, of the finished picture, cut at its edges | [Drawing](#drawing-it) |
 
@@ -814,61 +814,29 @@ stays, for corners and strokes.
 
 ## Formats
 
-Checked with ImageIO on macOS 27.3, build 26C62 (as `sw_vers` gives
-them), on 22 December 2026. The lowest macOS the app runs on must be
-checked the same way before this ships: what ImageIO makes of animated
-WebP, HEICS, `.ai` and `.apng` differs by version.
+Built as step 3, and described in [graphic-layers.md](graphic-layers.md)
+("PDF and Illustrator files" and "Animated pictures"): animated GIF, PNG,
+WebP and HEICS files are videos, through a ProRes 4444 movie, chosen over
+reading them in place by measuring both; `.apng` is read by its extension;
+PDF pages, and Illustrator files that hold one, are stills; EPS and other
+Illustrator files are refused with what to save instead.
 
-- **Animated GIF, PNG, WebP and HEICS** become videos: a movie made once
-  in the package's cache, as Matroska's reference movies are and
-  deleted, as they are, when a project is opened and no asset uses it,
-  each frame as long as the file says. ImageIO already gives a GIF frame
-  of 10 ms or less as 100 ms, as browsers do, in its delay time (the
-  unclamped one has the file's own figure), so nothing is added to that.
-  The movie's frames are uneven where the file's are; the pipeline has
-  to take that, which `FrameIdentityTests` proves, at changed and
-  keyframed speeds too. They then trim, retime and preview as footage
-  does, with **After Its End** as a pattern clip has. A file with one
-  frame stays a still. A file's own loop count is ignored; After Its End
-  decides.
-- **Size.** A reference movie holds no frames and is a few megabytes, so
-  that folder has no size cap (only `Renders/` has); these movies hold
-  every frame, and in ProRes 4444 a ten-second 1080p file is well over a
-  hundred megabytes. Step 3 measures two ways before the cap is set: the
-  movie, in ProRes 4444 or HEVC with alpha where any frame of the file
-  has transparency, and HEVC otherwise, looking at what HEVC does to
-  flat color and hard edges, since the usual kind keeps color at half
-  the resolution, and at one that keeps it whole if the encoder has it;
-  and no movie, a frame provider over `CGImageSource`, which gives
-  frames and their delays in place. The movie leaves the pipeline as it
-  is; the provider needs no frame-building of its own, since ImageIO
-  gives whole frames in any order, though a late one may cost it all
-  those before; and it is a new kind of source for every file that reads
-  one. Whichever is chosen, a limit is set, past which a file is refused
-  with the reason.
-- **Partial frames.** GIF and APNG frames may cover only part of the
-  picture and say how the last is disposed; ImageIO puts them together.
-  On macOS 27.3 GIFs and APNGs made by hand, with partial frames, clear
-  pixels and each of the three disposals, alone and mixed, came out
-  right frame by frame, read forward, backward and each alone. The tests
-  hold such files, for the other versions of macOS the app runs on.
-- **`.apng`** isn't a type macOS knows, so such a file is refused today;
-  it is read as PNG by its extension.
-- **PDF** isn't taken today: its first page, or the one set as Page in
-  the clip's inspector, drawn at the size it is needed, as an SVG is, so
-  it stays sharp at any export size; in a pattern, once a frame at twice
-  the size of an instance, and sampled from that; as paths, like SVG,
+Checked on macOS 27.3 only. What ImageIO makes of animated WebP, HEICS and
+`.apng` differs by version, so the tests are to be run on the lowest macOS
+the app runs on before this ships.
+
+Left for later steps:
+
+- In a pattern, a PDF is drawn once a frame at twice the size of an
+  instance, and sampled from that (steps 7 and 9). As paths, like SVG,
   later.
-- **`.ai`** passes the import filter, since macOS 27.3 gives it a type
-  (`com.adobe.illustrator.ai-image`) that conforms to `public.image`,
-  but ImageIO can't read it. Most hold a PDF, and are read as one; the
-  others are refused with what to save instead. **EPS** is refused the
-  same way.
+- **After Its End** for these videos, as a pattern clip has (step 4).
+- GIFs already in a project stay stills until imported again; **Reimport
+  as Video**, in the menu of the file in the browser and of a clip, does
+  it in place, for every clip of that file, and says how many there are.
+  It comes with step 4: a clip held longer than the animation needs After
+  Its End to keep its length.
 - JPEG XL, AVIF, PSD, EXR and TGA are readable as stills already.
-
-GIFs already in a project stay stills until imported again; **Reimport
-as Video**, in the menu of the file in the browser and of a clip, does
-it in place, for every clip of that file, and says how many there are.
 
 ## Drawing it
 
@@ -1469,10 +1437,11 @@ Each step leaves the app working, and the first five are useful alone.
    isn't, from the start. Nothing of the model is shaped until these are
    known.
 2. (Done.) **Layer masks** ([layer-masks.md](layer-masks.md)).
-3. **Formats**: animated pictures as videos, by movie or by provider as
-   measured, `.apng`, PDF and `.ai` pages.
+3. **Formats** (done): animated pictures as videos, through a movie,
+   `.apng`, PDF and `.ai` pages.
 4. **After Its End**, for them and for patterns: clips with no end,
-   through trims, filmstrips, transitions and nested time.
+   through trims, filmstrips, transitions and nested time; Reimport as
+   Video.
 5. **Snapping in the viewer**, with guides, the magnet, N and Command.
 6. **The geometry**, in the model alone, with its tests: symmetries,
    cells, Joins, the coloring map.

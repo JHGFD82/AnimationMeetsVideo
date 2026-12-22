@@ -751,7 +751,7 @@ struct TimelineView: View {
         guard case .media(let id) = clip.source, let media = project.mediaClip(id: id) else { return }
         let timelineID = timelineID
         Task { @MainActor in
-            let size = await MediaFile.pictureSize(of: media)
+            let size = await MediaFile.pictureSize(of: media, page: clip.page)
             host.dispatch(.editProject { $0.conformTimeline(timelineID, to: media, frameSize: size) })
         }
     }

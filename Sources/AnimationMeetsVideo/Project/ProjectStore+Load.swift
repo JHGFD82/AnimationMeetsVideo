@@ -17,7 +17,6 @@ extension ProjectStore {
         importMedia: (@Sendable (URL) async throws -> MediaClip)? = nil
     ) async throws -> ProjectLoadResult {
         try validatePackage(at: packageURL)
-        let importMedia = importMedia ?? { try await MediaImporter.importClip(at: $0, packageURL: packageURL) }
         let fileURL = projectFile ?? packageURL.appending(path: projectFileName)
         let data = try Data(contentsOf: fileURL)
 
@@ -40,8 +39,16 @@ extension ProjectStore {
         let urls = file.assets.map { asset in
             asset.path.hasPrefix("/") ? URL(fileURLWithPath: asset.path) : packageURL.appending(path: asset.path)
         }
-        let read = await severalAtOnce(urls) { url in
-            do { return Result<MediaClip, any Error>.success(try await importMedia(url)) } catch { return .failure(error) }
+        // An animated picture brought in before they played stays a still
+        // until it is reimported as a video.
+        let toRead = zip(file.assets, urls).map { (url: $1, asStill: $0.kind == MediaKind.image.rawValue) }
+        let read = await severalAtOnce(toRead) { url, asStill in
+            do {
+                let clip = if let importMedia { try await importMedia(url) } else {
+                    try await MediaImporter.importClip(at: url, packageURL: packageURL, asStill: asStill)
+                }
+                return Result<MediaClip, any Error>.success(clip)
+            } catch { return .failure(error) }
         }
         // Cancelled, as when its window closes, the files not yet read fail
         // and would be taken for missing ones (F217).
@@ -133,6 +140,7 @@ extension ProjectStore {
                                 volume: clipEntry.volume?.property(default: 0.0) { AudioLevel.clamped($0) } ?? AnimatedValue(0.0),
                                 pan: clipEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                                 passThrough: clipEntry.passThrough ?? false,
+                                page: max(1, clipEntry.page ?? 1),
                                 time: clipEntry.time?.time ?? ClipTime(),
                                 shutter: clipEntry.shutter?.shutter ?? ClipShutter(),
                                 // A reach that names no layer of this timeline
@@ -267,7 +275,7 @@ extension ProjectStore {
         }
         // Reference movies of files since moved, changed or removed.
         MatroskaMedia.removeUnused(in: packageURL, keeping: Set(project.clips.compactMap { clip in
-            clip.url.flatMap { MatroskaMedia.needsMovie($0) ? MatroskaMedia.movieName(for: $0) : nil }
+            clip.kind == .image ? nil : clip.url.flatMap { MatroskaMedia.needsMovie($0) ? MatroskaMedia.movieName(for: $0) : nil }
         }))
         return ProjectLoadResult(project: project, missingMedia: missingMedia, offlineMedia: offlineMedia, changedMedia: changedMedia, changeScores: scores, beats: beats, references: references, assetsWithThumbnails: thumbnailed, analysisSources: sources, originalScores: original, rejectedAnalysis: rejected, musicConversion: musicConversion)
     }

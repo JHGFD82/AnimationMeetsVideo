@@ -92,6 +92,8 @@ struct ProjectFile: Codable {
         var pan: PropertyEntry<Double>?
         /// Nested timelines only; absent unless set.
         var passThrough: Bool?
+        /// A PDF's page, from 1; absent for the first.
+        var page: Int?
         /// Absent while the clip plays at its source's own speed with nothing
         /// else done to time.
         var time: ClipTimeEntry?
@@ -1917,6 +1919,7 @@ extension ProjectFile {
             .optional("volume", property(.number)),
             .optional("pan", property(.number)),
             .optional("passThrough", .bool),
+            .optional("page", .integer),
             .optional("reach", .uuid),
             .optional("enabled", .bool),
             .optional("soundMuted", .bool),

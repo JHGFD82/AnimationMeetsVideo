@@ -725,7 +725,9 @@ extension CompositionExporter {
             if skipsMissingMedia { return nil }
             throw CompositionError.missingMedia(media.name)
         }
-        guard let picture = await StillImages.shared.picture(at: url, frameSize: timeline.frameSize, colorSpace: timeline.colorSpace) else {
+        guard let picture = await StillImages.shared.picture(
+            at: url, page: clip.page, frameSize: timeline.frameSize, colorSpace: timeline.colorSpace
+        ) else {
             throw MediaImportError.unreadableImage
         }
         return (picture, url, fitTransform(from: picture.size, to: timeline.frameSize))

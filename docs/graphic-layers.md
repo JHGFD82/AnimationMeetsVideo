@@ -53,7 +53,9 @@ browser, kept by path, never modified, and replaceable.
 
 - **Kinds.** `MediaKind.image`, `"Image"` in the project file. Anything
   ImageIO reads as an image: PNG, JPEG, HEIC, TIFF, GIF, WebP, PSD (flattened)
-  and camera raw files. An animated GIF or PNG shows its first frame.
+  and camera raw files, and [PDF pages](#pdf-and-illustrator-files). An
+  [animated](#animated-pictures) GIF, PNG, WebP or HEICS is a video
+  instead.
 - **Import.** The browser's Import panel takes image files.
   `MediaImporter` asks ImageIO for the picture's size, orientation and
   color profile without decoding it. The asset's codec is the file's type
@@ -81,6 +83,55 @@ browser, kept by path, never modified, and replaceable.
 - **Transparency** is kept, premultiplied, as footage's alpha is.
 - **Fitting.** A still is fitted into the frame like footage: as large as
   fits, centered, its aspect kept.
+
+### PDF and Illustrator files
+
+A PDF comes in as a still, named "PDF" as its codec, drawn by Core
+Graphics (`DocumentPages`) at the size a large picture would be kept at:
+twice the size that fits the frame, however small the page says it is, so
+it is as sharp in a 4K timeline as in an HD one. A page paints no paper, so
+what is below shows where it has nothing. Its crop box is what is shown,
+turned as the page says.
+
+A clip shows the first page, or the one set as **Page** in its inspector,
+which is there when the file has several (`TimelineClip.page`, `"page"` in
+the project file). The browser and a clip's thumbnails show the first.
+
+Most Illustrator files (`.ai`) hold a PDF and are read as one. Those saved
+without it, and EPS and PostScript files, which macOS no longer reads, are
+refused with what to save instead, and a PDF that needs a password with
+that reason.
+
+### Animated pictures
+
+An animated GIF, PNG (`.apng` too, which macOS has no type for), WebP or
+HEICS comes in as a video, and trims, retimes, previews and exports as
+footage does. A file with one frame stays a still. How often the file says
+to repeat is ignored.
+
+- **Through a movie.** `AnimatedPicture` writes the frames once to a ProRes
+  4444 movie in the package's `Cache/References/`, kept and deleted as a
+  Matroska file's is ([matroska.md](matroska.md)), and `MediaFile` opens
+  that in the file's place. Read in place, a GIF's last frame took 1.1 s at
+  1080p after 119 others, since each is drawn over those before it. ProRes
+  4444 was at most 2 of 255 off on flat color with hard edges, where HEVC,
+  which keeps color at half the resolution, was off by up to all of a
+  channel. HEVC with whole color was as good and much smaller, but not every
+  Mac the app runs on is known to decode it as fast.
+- **Timing.** Each frame lasts as long as the file says, in 1/60000 s,
+  rounded from the whole sum so it never drifts; the movie's frames are as
+  uneven as the file's. 10 ms or less is 100 ms, as in browsers. ImageIO's
+  clamped delay isn't used: it makes every delay under 50 ms in an animated
+  PNG 50 ms.
+- **Partial frames** and how each is disposed of are put together by
+  ImageIO; the tests hold such files made by hand.
+- **Color** is converted to Rec. 709, as a still's is, and transparency
+  kept.
+- **Size.** A movie takes 0.2 to 0.7 bytes a pixel, so a file with more than
+  3 billion in all its frames (about a minute of 1080p at 24 fps), or a side
+  over 8192, is refused with the reason.
+- **Those already in a project** as stills, from before this, stay stills:
+  the file says what each asset was, and is read as that.
 
 ### How a still is drawn
 
@@ -790,7 +841,5 @@ display's markup once was, is in [pen-tool.md](pen-tool.md).
 ## Not in this plan
 
 - Editing an SVG's paths or colors in the app, and importing PDF
-  artwork. A PDF page could be a still drawn at the size it ends up,
-  later.
+  artwork as paths.
 - 3D text or extrusion.
-- Animated GIF and APNG playback; they show their first frame.

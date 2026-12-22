@@ -116,7 +116,7 @@ extension ProjectStore {
         // reference movies here. A movie is only an index, so one that
         // can't be made fails no save: it's tried again on opening.
         for clip in project.clips {
-            guard let url = clip.url, MatroskaMedia.needsMovie(url) else { continue }
+            guard clip.kind != .image, let url = clip.url, MatroskaMedia.needsMovie(url) else { continue }
             _ = try? MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL))
         }
         return project
@@ -199,6 +199,7 @@ extension ProjectStore {
                                 volume: clip.volume == AnimatedValue(0.0) ? nil : ProjectFile.PropertyEntry(clip.volume) { $0 },
                                 pan: clip.pan == AnimatedValue(0.0) ? nil : ProjectFile.PropertyEntry(clip.pan) { $0 },
                                 passThrough: clip.passThrough ? true : nil,
+                                page: clip.page == 1 ? nil : clip.page,
                                 time: ProjectFile.ClipTimeEntry(clip.time),
                                 shutter: ProjectFile.ShutterEntry(clip.shutter),
                                 reach: clip.source == .adjustment ? clip.reach : nil,

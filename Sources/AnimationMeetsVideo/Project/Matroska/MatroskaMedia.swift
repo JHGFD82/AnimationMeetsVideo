@@ -11,7 +11,8 @@ import Synchronization
 /// opens the file opens its movie instead (`MediaFile`).
 ///
 /// An MP4 or QuickTime file that misstates its keyframes is opened through
-/// a movie too (`OpenKeyframeMovie`), made and kept the same way.
+/// a movie too (`OpenKeyframeMovie`), made and kept the same way, and an
+/// animated picture through one that holds its frames (`AnimatedPicture`).
 enum MatroskaMedia {
     static let folderName = "References"
 
@@ -41,10 +42,12 @@ enum MatroskaMedia {
     }
 
     /// Whether the file is opened through a movie made for it: Matroska, or
-    /// an MP4 or QuickTime file that misstates its keyframes. Looked into
+    /// an animated picture, or an MP4 or QuickTime file that misstates its
+    /// keyframes. Asked only of files used as footage, since a project may
+    /// hold an animated picture as a still. Looked into
     /// once for each state of the file.
     static func needsMovie(_ url: URL) -> Bool {
-        if isMatroska(url) { return true }
+        if isMatroska(url) || AnimatedPicture.isAnimated(url) { return true }
         guard let state = FileStamp.cacheDigest(for: url) else { return false }
         if let known = misstated.withLock({ $0[state] }) { return known }
         let needed = !MediaImporter.isImage(url) && OpenKeyframeMovie.isNeeded(for: url)
@@ -78,10 +81,11 @@ enum MatroskaMedia {
     /// Makes the movie of a file that came back after the project was
     /// opened without it, when it needs one: opening makes none for a file
     /// that isn't there (F76). Returns whether the file can be read through
-    /// it; a Matroska file can't without one.
+    /// it; a Matroska file or an animated picture
+    /// can't without one.
     static func prepareReturned(_ url: URL, packageURL: URL?) -> Bool {
         guard needsMovie(url), referenceMovie(for: url) == nil else { return true }
-        return (try? prepare(url, in: folder(in: packageURL))) != nil || !isMatroska(url)
+        return (try? prepare(url, in: folder(in: packageURL))) != nil || !(isMatroska(url) || AnimatedPicture.isAnimated(url))
     }
 
     /// Makes the reference movie for the file at `url` in `folder`
@@ -113,6 +117,8 @@ enum MatroskaMedia {
                 try MatroskaReferenceMovie.write(index: index, source: url, to: partial) {
                     progress(readShare + $0 * (1 - readShare))
                 }
+            } else if AnimatedPicture.isAnimated(url) {
+                try AnimatedPicture.write(url, to: partial, progress: progress)
             } else {
                 try OpenKeyframeMovie.write(for: url, to: partial)
             }

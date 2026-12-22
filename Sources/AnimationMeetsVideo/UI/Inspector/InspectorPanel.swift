@@ -108,6 +108,11 @@ struct InspectorPanel: View {
                     }
                     InspectorRow("Codec", value: clip.codecName)
                     InspectorRow("Colour", value: clip.colorSpace.rawValue)
+                    if let timelineClip, let count = clip.url.flatMap(DocumentPages.pageCount), count > 1 {
+                        PageStepper(count: count, page: timelineClip.page) { page in
+                            project.editClip(timelineClip.id, in: timelineID) { $0.page = page }
+                        }
+                    }
                 case .timeline(let timeline):
                     InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
                     InspectorRow("Frame size", value: "\(Int(timeline.frameSize.width))×\(Int(timeline.frameSize.height))", numeric: true)
