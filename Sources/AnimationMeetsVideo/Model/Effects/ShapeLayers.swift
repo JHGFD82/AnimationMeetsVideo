@@ -19,7 +19,7 @@ extension EffectKind {
 }
 
 extension Effect {
-    /// Sizes a new shape to a frame `frame` big: a rectangle half its width
+    /// Sizes a new shape to a frame `frame` big: a solid all of it, a rectangle half its width
     /// and height, an ellipse a circle half its height, a polygon or star
     /// as tall (its inner points halfway in), and text a ninth of its
     /// height (120 pixels in HD).
@@ -31,11 +31,27 @@ extension Effect {
         }
     }
 
+    /// Whether it can be made the frame's size again (`fitToFrame`): a
+    /// Solid, which is sized for the frame it is made in and keeps that
+    /// size when the timeline's frame changes.
+    var fitsToFrame: Bool { kind == .solid }
+
+    /// Sets a Solid's Size to the frame's, at `time` when it is keyframed.
+    mutating func fitToFrame(_ frame: CGSize, at time: CMTime) {
+        guard fitsToFrame, let values = Self.shapeValues(of: .shapeSize, in: kind, sizedTo: frame) else { return }
+        if control(.shapeSize) == nil { addControl(.shapeSize) }
+        changeControl(.shapeSize) { control in
+            control.enabled = true
+            control.number.set(ComponentValue(values: values), at: time)
+        }
+    }
+
     /// What `sizeShape` sets a control of `control` kind to in an effect of
     /// `kind`; nil for one it leaves alone.
     static func shapeValues(of control: ControlKind, in kind: EffectKind, sizedTo frame: CGSize) -> [Double]? {
         let side = Double(frame.height / 2).rounded()
         switch (kind, control) {
+        case (.solid, .shapeSize): return [Double(frame.width), Double(frame.height)]
         case (.rectangle, .shapeSize): return [Double(frame.width / 2).rounded(), side]
         case (.ellipse, .shapeSize): return [side, side]
         case (.polygon, .radius), (.star, .radius): return [side / 2]

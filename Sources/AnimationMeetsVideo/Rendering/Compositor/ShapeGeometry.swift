@@ -36,7 +36,7 @@ struct ShapeStep: Equatable, Sendable {
     /// is laid out on.
     var frame: CGRect
 
-    /// The shape of a Rectangle, Ellipse, Polygon, Star, Path, SVG or Text
+    /// The shape of a Solid, Rectangle, Ellipse, Polygon, Star, Path, SVG or Text
     /// effect at source time `time`, centered on `center` plus its
     /// Position. Nil when it has no size, is text with no words, or a path
     /// of fewer than two points. A shape with neither a fill nor a stroke draws nothing
@@ -63,6 +63,11 @@ struct ShapeStep: Equatable, Sendable {
             outline = effect.kind == .ellipse
                 ? .ellipse(rect)
                 : .rectangle(rect, cornerRadius: max(0, single(.cornerRadius)), squircle: squircle)
+        case .solid:
+            let size = values(.shapeSize)
+            guard size.count == 2, size[0] > 0, size[1] > 0 else { return nil }
+            let rect = CGRect(x: middle.x - size[0] / 2, y: middle.y - size[1] / 2, width: size[0], height: size[1])
+            outline = .rectangle(rect, cornerRadius: 0, squircle: false)
         case .polygon, .star:
             let radius = single(.radius)
             guard radius > 0 else { return nil }
@@ -97,7 +102,7 @@ struct ShapeStep: Equatable, Sendable {
         default:
             return nil
         }
-        if let control = effect.control(.fill), control.enabled {
+        if let control = effect.control(effect.kind == .solid ? .solidColor : .fill), control.enabled {
             if let gradient = control.gradient(at: time), let style = control.paint {
                 fillGradient = GradientFill(gradient: gradient, style: style)
                 // Text's letters are gathered by color: the block's own

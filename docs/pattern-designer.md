@@ -1,6 +1,8 @@
 # Pattern Designer
 
-Status: **planned**, nothing built. Tessellations and repeating patterns
+Status: **being built**, in the order of [Building it](#building-it),
+where each step says whether it is done; the rest is **planned**.
+Tessellations and repeating patterns
 as items of the project: a **pattern** is a timeline of its own whose
 art repeats without end, made in a designer beside the Motion, Keyframe
 and Mask Designers, and placed on the timeline as footage is. It brings
@@ -1508,7 +1510,8 @@ its sound plays. Guides are elements with a position.
 
 Each step leaves the app working, and the first five are useful alone.
 
-1. **Solid**, and beside it a throwaway **spike** of the drawing, its
+1. (Done; the spike's answers are [below](#what-the-spike-found).)
+   **Solid**, and beside it a throwaway **spike** of the drawing, its
    cells written in by hand: Grid, Brick, whose corners join three
    cells, a hexagon, and one layout with a flip, with one cut and one
    overhanging layer, scrolling, and a flat shape meeting itself through
@@ -1548,6 +1551,45 @@ Each step leaves the app working, and the first five are useful alone.
     instances, mirror lines and turning points with Joins, Fit Cell to
     Art and Follow Art, then Check.
 12. **Alternating colors**, as designed.
+
+### What the spike found
+
+Run on 22 December 2026 on an M4 Pro (macOS 27.3), as a program of its
+own with a `CIContext` set up as the compositor's, drawing by a
+`CIImageProcessorKernel` into half floats. Then thrown away.
+
+- **The union fill is used.** For Grid, Brick, Hexagon and Mirror, at 24
+  sizes and random turns and offsets each, squeezed ones included, every
+  pixel had an alpha of exactly 1: flat and gradient fills, in three
+  colorings, added up and laid over, and with a stroke and text over the
+  cell, flipped instances overlapping ones that aren't.
+- **Areas are normalized one by one and joined as they are**, never
+  united with one another first. Uniting art with its cell gives the
+  cell's edge points where the art crosses it, which the neighbor's side
+  of that edge doesn't have, and the edge showed: an alpha of 0.98. The
+  same goes for a path cut to its cell: a point it gets on an edge has to
+  be given to the edge it meets.
+- **Its pictures are kept for the next frame.** New memory each frame
+  cost more than the filling: 4.9 ms in place of 2.8 for 179 instances at
+  1080p. Alpha is one float a pixel and color four half floats.
+- **64 samples at a boundary, not 16.** Against 1,024 of them on busy
+  footage, 16 were off by up to 13.7 parts in 255 (2.9 on average) and
+  64 by up to 3.9 (0.6).
+- **Times** in the graph, reading back included, in milliseconds. The
+  paths have 200 points, filled for alpha and for color; footage is
+  1080p, in Hexagon's cells:
+
+  | Frame | Instances | Paths | Footage, 16 | Footage, 64 |
+  | --- | --- | --- | --- | --- |
+  | 1080p | 179 | 2.8 | 1.5 | 2.9 |
+  | 1080p | 1,546 | 7.9 | 3.5 | 6.2 |
+  | 1080p | 14,716 | 60 | 9.1 | 29 |
+  | 4K | 178 | 5.7 | 3.4 | 5.2 |
+  | 4K | 1,541 | 10.7 | 5.8 | 11.2 |
+  | 4K | 14,667 | 61 | 14.0 | 41 |
+
+- **Not answered:** the slowest Mac the app supports. There was none to
+  run it on, so the frame-time budget is the M4 Pro's alone.
 
 ## Decisions made here
 

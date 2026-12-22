@@ -4,7 +4,8 @@ import Foundation
 
 /// The handles of the shape or text effect selected in the effects panel
 /// (see docs/graphic-layers.md, "Editing in the viewer"): its Position as
-/// a handle at its middle, a rectangle's or an ellipse's width and height
+/// a handle at its middle (but a Solid's, which Transform places), a
+/// solid's, rectangle's or an ellipse's width and height
 /// at its right and bottom edges and both at its corner, a rectangle's
 /// Corners along its top edge, a polygon's or a star's Radius and
 /// Rotation at its first point and a star's Inner Radius at its first
@@ -17,7 +18,7 @@ struct ShapeHandles: ViewerHandleSet {
     let effectID: UUID
 
     static func applies(to effect: Effect) -> Bool {
-        [EffectKind.rectangle, .ellipse, .polygon, .star, .svg, .text].contains(effect.kind)
+        [EffectKind.solid, .rectangle, .ellipse, .polygon, .star, .svg, .text].contains(effect.kind)
     }
 
     /// One of the handles.
@@ -88,6 +89,7 @@ struct ShapeHandles: ViewerHandleSet {
     /// The parts the shape's kind has.
     private static func parts(of kind: EffectKind) -> [Part] {
         switch kind {
+        case .solid: [.width, .height, .size]
         case .rectangle: [.center, .width, .height, .size, .corners]
         case .ellipse, .svg: [.center, .width, .height, .size]
         case .polygon: [.center, .radius]

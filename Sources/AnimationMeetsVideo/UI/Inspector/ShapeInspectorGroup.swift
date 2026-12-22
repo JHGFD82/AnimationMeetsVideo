@@ -13,6 +13,8 @@ import SwiftUI
 /// keep the stopwatch and keyframe buttons. Driven by the `Effect` it is given alone.
 struct ShapeInspectorGroup: View {
     let effect: Effect
+    /// The timeline's frame, which a Solid's Fit to Frame sizes it to.
+    let frameSize: CGSize
     let playhead: PlayheadTime
     let onEdit: ((inout Effect) -> Void) -> Void
     let onSeek: (CMTime) -> Void
@@ -47,6 +49,15 @@ struct ShapeInspectorGroup: View {
                     effect: effect, kinds: kinds, playhead: playhead, keyframing: effect.kind.animatesText,
                     onEdit: onEdit, onSeek: onSeek
                 )
+                if effect.fitsToFrame {
+                    Button("Fit to Frame") {
+                        let at = playhead.current
+                        onEdit { $0.fitToFrame(frameSize, at: at) }
+                    }
+                    .controlSize(.small)
+                    .disabled(effect.control(.shapeSize)?.isAnimated ?? false)
+                    .help("Make the solid the size of the timeline\u{2019}s frame")
+                }
                 if effect.kind == .svg {
                     Text(Self.svgNote(effect.vector))
                         .font(Design.Typeface.label)

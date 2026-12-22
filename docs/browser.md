@@ -132,7 +132,7 @@ before it moved) opens on Clips.
     drag as clips do (see "Dragging").
   - **Tree**: the tree described above, each row its icon, name, duration
     and settings, with no pictures.
-- **Generators**: **Text**, **Rectangle**, **Ellipse**, **Polygon** and
+- **Generators**: **Text**, **Solid**, **Rectangle**, **Ellipse**, **Polygon** and
   **Star**, which aren't effects but clips of their own (a graphic clip,
   see [graphic-layers.md](graphic-layers.md)), so the Effects Library
   doesn't list them (`GeneratorsList`, `EffectKind.generators`).

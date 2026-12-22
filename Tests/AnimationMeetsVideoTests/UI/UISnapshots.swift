@@ -1608,6 +1608,27 @@ struct UISnapshots {
         )
     }
 
+    /// The inspector for a Solid: its Color and Size in one group, with Fit
+    /// to Frame under them, and no Fill & Stroke.
+    @Test func solidInspector() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let added = project.addShapeLayer(.solid, to: t)
+        let solid = try #require(added)
+        project.editClip(solid.clipID, in: t) { clip in
+            clip.effects[0].changeControl(.solidColor) { $0.number = AnimatedValue(ComponentValue(values: [0.9, 0.4, 0.2, 1])) }
+        }
+        let clip = try #require(project.clipAndLayer(solid.clipID, in: t)?.clip)
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: t,
+                selection: TimelineSelection(timelineID: t, layerID: solid.layerID, timelineClipID: solid.clipID),
+                info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "solid-inspector", size: CGSize(width: 340, height: 520)
+        )
+    }
+
     /// The inspector for an imported SVG: its Size and Position, no Fill
     /// & Stroke, and the note naming the file and what it doesn't draw.
     @Test func svgInspector() throws {
