@@ -195,6 +195,10 @@ whatever is drawn inside.
 - **Snap Mask to Lines** moves the mask's own outline onto the lines near
   it: the way to a trace without clicks, from a mask drawn with the pen's
   keys.
+- **Both keep hairpins.** Where the outline they start from turns
+  sharply (more than 100°, as round a lock's tip), the line nearest
+  there is a fixed point, as if clicked; elsewhere their reach narrows
+  near other lines and turns as the brush does.
 
 ### Frame by frame
 

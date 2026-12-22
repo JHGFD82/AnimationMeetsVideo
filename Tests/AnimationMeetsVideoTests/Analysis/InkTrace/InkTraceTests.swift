@@ -175,6 +175,23 @@ import Testing
         #expect(loop.points.contains { $0.x >= 415 })
     }
 
+    /// An outline given (a mask's, or one carried to the next drawing)
+    /// that goes round a lock is followed out to its tip and back, not
+    /// across where its two sides come near.
+    @Test(arguments: [8.0, 16, 24])
+    func aLoopAlongALockGoesToItsTip(_ off: Double) throws {
+        let trace = try lock()
+        let out = stride(from: 110.0, through: 420, by: 3).map { CGPoint(x: $0, y: 180 + ($0 - 100) * 0.0625 - off) }
+        let round = (0...8).map { k -> CGPoint in
+            let angle = -Double.pi / 2 + Double(k) * .pi / 8
+            return CGPoint(x: 420 + off * cos(angle), y: 200 + off * sin(angle))
+        }
+        let back = stride(from: 420.0, through: 110, by: -3).map { CGPoint(x: $0, y: 220 - ($0 - 100) * 0.0625 + off) }
+        let loop = try #require(trace.loop(along: out + round + back, reach: 24))
+        #expect(loop.points.contains { $0.x >= 412 })
+        #expect(trace.share(of: loop.points.filter { $0.x > 130 }) > 0.95)
+    }
+
     /// A click snaps to the line nearest it; past the frame, to its edge.
     @Test func aClickIsFixedOnTheNearestLine() throws {
         let trace = try lock()

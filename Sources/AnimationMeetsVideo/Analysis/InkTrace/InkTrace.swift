@@ -128,8 +128,9 @@ struct InkTrace: Sendable {
         // Round again, so where it began is as settled by what comes
         // before as by what comes after; the lap is taken from the middle.
         let lap = stations.count, extra = min(lap, 12)
-        let around = (0..<(lap + 2 * extra)).map { stations[$0 % lap] }
-        guard let found = way(through: around.map { Station(point: $0, radius: reach) }, reach: reach) else { return nil }
+        let guided = guided(stations, reach: reach)
+        let around = (0..<(lap + 2 * extra)).map { guided[$0 % lap] }
+        guard let found = way(through: around, reach: reach) else { return nil }
         // Where it passes one station and the same one a lap later.
         let from = found.passes[extra], to = found.passes[extra + lap]
         guard to > from else { return nil }
@@ -137,6 +138,34 @@ struct InkTrace: Sendable {
         if let first = points.first, let last = points.last { points += Self.straight(from: last, to: first).dropFirst().dropLast() }
         guard points.count >= 8 else { return nil }
         return Loop(points: points, onLine: share(of: points))
+    }
+
+    /// Stations along an outline given, round and closed: where it turns
+    /// sharply (a lock's tip, a corner) the way must pass the line nearest,
+    /// as through a point clicked, so a hairpin the outline has is kept;
+    /// elsewhere the reach narrows near other lines and turns as the
+    /// brush's does, about the line nearest.
+    private func guided(_ points: [CGPoint], reach: Double) -> [Station] {
+        let n = points.count
+        // Over two stations each way: a turn rounded off over a few.
+        let arm = n >= 12 ? 2 : 1
+        func turn(at i: Int) -> Double {
+            let a = points[i], before = points[(i + n - arm) % n], after = points[(i + arm) % n]
+            let u = CGVector(dx: a.x - before.x, dy: a.y - before.y), v = CGVector(dx: after.x - a.x, dy: after.y - a.y)
+            return abs(atan2(Double(u.dx * v.dy - u.dy * v.dx), Double(u.dx * v.dx + u.dy * v.dy)))
+        }
+        let turns = (0..<n).map(turn)
+        return (0..<n).map { i in
+            let point = points[i]
+            // The sharpest of a turn of more than 100°.
+            let sharpest = (1...arm).allSatisfy { turns[i] >= turns[(i + n - $0) % n] && turns[i] > turns[(i + $0) % n] }
+            if n >= 6, turns[i] > 100 * .pi / 180, sharpest {
+                return Station(point: fixed(near: point, reach: reach * 1.25), radius: Self.fixedRadius)
+            }
+            let before = points[(i + n - 1) % n], after = points[(i + 1) % n]
+            let narrowed = narrowed(at: point, heading: CGVector(dx: after.x - before.x, dy: after.y - before.y), most: reach)
+            return Station(point: narrowed.radius < reach ? narrowed.on : point, radius: narrowed.radius)
+        }
     }
 
     /// The way a drag goes that hasn't closed, ending as near its end as
@@ -202,10 +231,16 @@ struct InkTrace: Sendable {
     /// there, and no less than `leastReach`. The pointer must be nearer the
     /// line there, and the line can't be lost to the other.
     func reach(at point: CGPoint, heading: CGVector?, most: Double) -> Double {
+        narrowed(at: point, heading: heading, most: most).radius
+    }
+
+    /// `reach(at:heading:most:)`, with the place on the line nearest
+    /// `point` it was worked out about.
+    private func narrowed(at point: CGPoint, heading: CGVector?, most: Double) -> (radius: Double, on: CGPoint) {
         let r = max(Self.leastReach, most)
         let on = fixed(near: point, reach: r)
         let ex = Int(on.x), ey = Int(on.y)
-        guard ex >= 0, ey >= 0, ex < width, ey < height, line[ey * width + ex] >= 110 else { return r }
+        guard ex >= 0, ey >= 0, ex < width, ey < height, line[ey * width + ex] >= 110 else { return (r, on) }
         let x0 = max(0, ex - Int(r)), x1 = min(width - 1, ex + Int(r)), y0 = max(0, ey - Int(r)), y1 = min(height - 1, ey + Int(r))
         let w = x1 - x0 + 1, h = y1 - y0 + 1
         func isInk(_ x: Int, _ y: Int, _ least: UInt8) -> Bool { line[y * width + x] >= least }
@@ -242,8 +277,8 @@ struct InkTrace: Sendable {
                 }
             }
         }
-        guard nearest < r else { return r }
-        return min(r, max(Self.leastReach, nearest * 0.8))
+        guard nearest < r else { return (r, on) }
+        return (min(r, max(Self.leastReach, nearest * 0.8)), on)
     }
 
     // MARK: Clicking
