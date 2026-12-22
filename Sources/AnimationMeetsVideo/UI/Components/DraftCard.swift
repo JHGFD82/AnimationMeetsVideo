@@ -306,6 +306,9 @@ final class DraftCard {
     /// The cards open now, in the order they opened.
     private static var open: [DraftCard] = []
 
+    /// The card over `window`, for a test.
+    static func shown(over window: NSWindow) -> DraftCard? { open.first { $0.window === window } }
+
     /// Whether a card works over `window`.
     static func isOpen(over window: NSWindow) -> Bool {
         open.contains { $0.window === window }

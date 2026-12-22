@@ -372,6 +372,14 @@ back.
 the card, for this designer as for the Keyframe Designer. A mask made to
 work on isn't a step: undo stops at it.
 
+### Opening it
+
+As the other designers open ([motion-designer.md](motion-designer.md)):
+whatever asks names the clip and timeline it shows at the click
+(`KeyframeGraphHUDs.openMaskDesigner`), and the surface answers with the
+project it has then. A closure set up as the window appears won't do: the
+window starts with an empty project, and the item did nothing in any.
+
 ### The live viewer
 
 A draft card keeps every click from the window under it. This one names

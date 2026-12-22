@@ -1,0 +1,161 @@
+import AppKit
+import CoreMedia
+import SwiftUI
+import Testing
+@testable import AnimationMeetsVideo
+
+extension EventSuites {
+/// Mask Designer… in a clip's menu, picked from the menu a right click
+/// would open, in the whole editor (run with `UI_EVENTS=1`). The project comes
+/// after the window has appeared with an empty one, as at launch: what
+/// the editor set up on appearing knew only that one, and the item did
+/// nothing in any project.
+@MainActor
+@Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
+struct MaskDesignerMenuTests {
+    private struct Host: View {
+        @Bindable var state: ProjectState
+        let history: ProjectHistory
+        let analysis: AssetAnalysis
+        let replacement: MediaReplacementController
+        let memory: TimelineViewMemory
+
+        var body: some View {
+            EditorView(
+                project: $state.value, history: history, analysis: analysis, replacement: replacement, packageURL: nil, viewMemory: memory
+            )
+            .equatable()
+            .environment(state)
+        }
+    }
+
+    /// Picks the item called `title` in the menu a right click at `point`
+    /// would open; whether there is one. The menu is asked for, not opened:
+    /// closing one posts to the app's event queue, which ends the test
+    /// process with status 0 (F2 in docs/code-review-notes.md).
+    private func pick(_ title: String, at point: CGPoint, _ harness: EventHarness) -> Bool {
+        guard let content = harness.window.contentView else { return false }
+        let location = content.convert(CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y), to: nil)
+        guard let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ) else { return false }
+        var view = content.superview.flatMap { content.hitTest($0.convert(location, from: nil)) }
+        while let at = view {
+            if let menu = at.menu(for: event) {
+                menu.delegate?.menuNeedsUpdate?(menu)
+                let index = menu.indexOfItem(withTitle: title)
+                guard index >= 0 else { return false }
+                menu.performActionForItem(at: index)
+                return true
+            }
+            view = at.superview
+        }
+        return false
+    }
+
+    /// Tries down the timeline until a clip's menu opens.
+    private func openFromMenu(_ harness: EventHarness, _ size: CGSize) async throws -> Bool {
+        for y in stride(from: size.height - 250, to: size.height - 10, by: 14) {
+            for x in [250.0, 330, 420] where pick("Mask Designer…", at: CGPoint(x: x, y: y), harness) {
+                try await harness.settle(500)
+                return true
+            }
+        }
+        return false
+    }
+
+    @Test func itOpensInAProjectLoadedAfterTheWindowAppeared() async throws {
+        let state = ProjectState(.empty)
+        let history = ProjectHistory(project: state.value)
+        let undo = UndoManager()
+        history.undoManager = undo
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            Host(state: state, history: history, analysis: AssetAnalysis(), replacement: MediaReplacementController(), memory: TimelineViewMemory()),
+            size: size
+        )
+        try await harness.settle(400)
+
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: main)
+        let clipID = try #require(added).clipID
+        #expect(main != state.value.rootTimelineID)
+        state.value = project
+        try await harness.settle(800)
+
+        let found = try await openFromMenu(harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let card = DraftCard.shown(over: harness.window)
+        #expect(card?.title.hasPrefix("Mask Designer") == true)
+        let mask = state.value.clipAndLayer(clipID, in: main)?.clip.effects.last
+        #expect(mask?.kind == .combinedMask)
+        #expect(state.value.timelines.count == project.timelines.count)
+        harness.key(code: 47, characters: ".", flags: .command)
+        try await harness.settle(300)
+        #expect(DraftCard.shown(over: harness.window) == nil)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
+    }
+
+    /// In a timeline gone into after the window appeared.
+    @Test func itOpensInATimelineGoneIntoLater() async throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        project.addShapeLayer(.rectangle, to: main)
+        let nested = project.addTimeline(name: "Verse", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)
+        let added = project.addShapeLayer(.ellipse, to: nested)
+        let clipID = try #require(added).clipID
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs()
+        let shown = Shown(timelineID: main)
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(SurfaceHost(state: state, history: history, graphs: graphs, shown: shown), size: size)
+        try await harness.settle(400)
+        shown.timelineID = nested
+        try await harness.settle(500)
+        let found = try await openFromMenu(harness, size)
+        #expect(found, "no clip menu with the item opened")
+        #expect(graphs.maskDesign?.clipID == clipID)
+        graphs.closeAll()
+    }
+
+    @MainActor @Observable
+    fileprivate final class Shown {
+        var timelineID: UUID
+        var selection: TimelineSelection?
+        init(timelineID: UUID) { self.timelineID = timelineID }
+    }
+
+    fileprivate struct SurfaceHost: View {
+        @Bindable var state: ProjectState
+        let history: ProjectHistory
+        let graphs: KeyframeGraphHUDs
+        @Bindable var shown: Shown
+        @State private var playback = PlaybackModel()
+        @State private var renderer = RenderScheduler()
+        @State private var imports = MediaImports()
+        @State private var beatMatch = BeatMatchController()
+        @State private var motionDesign = MotionDesignController()
+        @State private var skim = BrowserSkim()
+        @State private var sceneSplitter = SceneSplitter()
+        @State private var usesFinder = UsesFinder()
+
+        var body: some View {
+            TimelineEditorSurface(
+                stored: $state.value, timelineID: shown.timelineID, selectTimeline: { shown.timelineID = $0 }, selection: $shown.selection,
+                playback: playback, analysis: AssetAnalysis(), sharedGraphs: graphs
+            ) { EmptyView() }
+            .environment(state)
+            .environment(\.projectHistory, history)
+            .environment(renderer).environment(imports).environment(beatMatch).environment(motionDesign)
+            .environment(skim).environment(sceneSplitter).environment(usesFinder)
+        }
+    }
+}
+}

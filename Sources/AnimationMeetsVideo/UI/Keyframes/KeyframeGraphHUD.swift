@@ -115,9 +115,22 @@ final class KeyframeGraphHUDs {
     /// The Mask Designer's mask and how the viewer shows it, while it is
     /// open.
     private(set) var maskDesign: MaskDesign?
-    /// Opens the Mask Designer on a clip, and its mask when one is named;
-    /// set by the surface, which has the panels it shows.
-    @ObservationIgnored var openMaskDesigner: ((_ clipID: UUID, _ maskID: UUID?) -> Void)?
+    /// Asks for the Mask Designer on a clip, and its mask when one is
+    /// named. The surface answers as it next redraws, since it has the
+    /// panels the card shows: with the project and timeline it shows then,
+    /// which a closure set up as the window appeared doesn't know.
+    func openMaskDesigner(_ key: KeyframeDesignerKey, mask: UUID? = nil) {
+        maskDesignRequest = MaskDesignRequest(key: key, mask: mask)
+    }
+
+    private(set) var maskDesignRequest: MaskDesignRequest?
+
+    struct MaskDesignRequest: Equatable {
+        /// Tells asking again from asking once.
+        let id = UUID()
+        var key: KeyframeDesignerKey
+        var mask: UUID?
+    }
     /// The designer's run, with its own undo, while it is open.
     private(set) var designerSession: KeyframeDesignSession?
 
