@@ -14,16 +14,21 @@ designed.
 The Motion, Keyframe and Mask Designers share one shape, which this one
 takes:
 
-- Each opens on one clip from its menu item or by double-clicking, and
-  edits a copy of that clip's effects in a `KeyframeDesignSession`.
+- Each opens on one clip, named at the click, and runs in a session of
+  its own (`KeyframeDesignSession`, or `MotionDesignSession`).
+- Changes reach the project as they are made, so the viewer and the
+  timeline show them at once. The editor's history holds them back
+  meanwhile (`ProjectHistory.beginSession`).
 - A `DraftCard` rises along the bottom of the window with the designer's
   own controls. One rectangle of the surface, `DraftCard.liveFrame`,
   stays lit and takes clicks; the rest is dimmed.
 - `KeyframeGraphHUDs` holds the one open designer. Opening another
   closes it.
-- Undo and Redo work within the session. **Done** writes the copy back
-  as one step in the editor's history; **Cancel** throws it away.
-  Escape is Cancel and Return is Done.
+- Undo and Redo work within the session. **Done** records its changes
+  as one step in the editor's history; **Cancel** puts the clip back as
+  it was when the designer opened, and leaves no step.
+  ⌘Return is Done and ⌘. is Cancel; Escape only lets go of a drag or
+  a selection.
 - `ProjectState.lock` keeps the clip being edited from being changed
   elsewhere, in another window say, until the session ends.
 
@@ -300,9 +305,12 @@ center, so there is no "from center" modifier.
 | Cell edge | Width or Height | — | Finer |
 | Cell Stagger, Lean | The one value | Snaps to 0, 25, 50% or 0°, 30°, 45° | Finer |
 | Offset, Contents | Position | Along an axis or a stride | Finer |
-| Scale corner, either move | Scale | Frees the proportions | Finer |
-| Rotation ring, either move | Rotation | Steps of 15° | Finer |
+| Scale corner, either move | Scale | Frees the proportions | Nothing |
+| Rotation ring, either move | Rotation | Steps of 15° | Nothing |
 | Solid corner, edge | Size | Keeps the proportions | Finer |
+
+Option does nothing on Scale and Rotation, as on a clip's own handles
+([viewer-handles.md](viewer-handles.md)).
 
 The arrow keys move the selected handle by a pixel, or to the next snap
 with snapping on; with Shift by ten pixels.
@@ -450,7 +458,7 @@ Frame** in its menu. Rectangle stays, for corners and strokes.
 
 ## Formats
 
-Checked with ImageIO on macOS 27.3, build 26C62, on [date]. The lowest
+Checked with ImageIO on macOS 27.3, build 26C62, on 22 December 2026. The lowest
 macOS the app runs on must be checked the same way before this ships:
 what ImageIO makes of animated WebP, HEICS, `.ai` and `.apng` differs by
 version.
@@ -503,6 +511,15 @@ period that won't fit a texture (`fitsTexture`) isn't made into a
 picture: the instances in sight are drawn directly, by the same rules,
 and the two give the same samples. The pattern's settings and the
 clip's join the render key.
+
+**Color.** The period's picture is in the pattern timeline's own encoded
+values (Rec. 709, PQ or HLG), without color management, in half floats
+with alpha premultiplied. Samples are averaged in those values. Footage
+and stills are converted into them first, as in any timeline.
+
+**Grading a pattern clip comes after its bounds are filled**, with the
+rest of its stack, so it grades the finished pattern once. Grading on
+the art inside comes before, and shows in every instance.
 
 ## The model
 
@@ -644,8 +661,10 @@ mean a picture an instance, not one period.
   easy to mix up, and the Offset makes a third inside. The viewer's
   handles move the clip; Contents has a dashed one of its own, shown
   while its group is picked; the Offset's is only in the designer.
-- A pattern placed in a timeline with a different color space gets the
-  warning nested timelines give today. Converting is outside this plan.
+- A pattern placed in a timeline with a different color space isn't
+  converted, as no nested timeline is today
+  ([rendering.md](rendering.md)). Nothing says so now; placing such a
+  pattern should warn. Converting is outside this plan.
 
 **Drawing**
 
