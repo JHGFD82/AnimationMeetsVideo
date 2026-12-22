@@ -27,7 +27,7 @@ ProRes. Design notes for each area, and what each still lacks, are in
 
 ## Requirements
 
-- macOS 15 or newer
+- macOS 26 or newer
 - Xcode with the macOS 27 SDK
 - Apple silicon recommended; the renderer is designed for Metal-capable Macs
 
