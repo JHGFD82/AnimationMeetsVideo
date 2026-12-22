@@ -182,7 +182,7 @@ extension CompositionExporter {
                     } else {
                         placed = try await mediaPlacement(
                             of: source, from: sourceStart, at: placedStart, for: duration,
-                            project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                            project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                             includesVideo: true, includesAudio: false
                         )
                     }
@@ -230,7 +230,7 @@ extension CompositionExporter {
                     } else {
                         main = try await mediaPlacement(
                             of: clip, from: clip.trimStart, at: clip.startOffset, for: clip.trimmedDuration,
-                            project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                            project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                             includesVideo: clip.streams != .audio, includesAudio: clip.streams != .video
                         )
                     }
@@ -266,14 +266,14 @@ extension CompositionExporter {
                                 if audioFades.head > .zero, let (head, _) = try await mediaPlacement(
                                     of: clip, from: CMTimeSubtract(clip.trimStart, audioFades.head),
                                     at: CMTimeSubtract(clip.startOffset, audioFades.head), for: audioFades.head,
-                                    project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                                    project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                                     includesVideo: false, includesAudio: true
                                 ) {
                                     sounds.insert(head, at: 0)
                                 }
                                 if audioFades.tail > .zero, let (tail, _) = try await mediaPlacement(
                                     of: clip, from: clip.trimEnd, at: clip.endOffset, for: audioFades.tail,
-                                    project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                                    project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                                     includesVideo: false, includesAudio: true
                                 ) {
                                     sounds.append(tail)
@@ -289,7 +289,9 @@ extension CompositionExporter {
                             var extras = PlacementExtras(
                                 frameDuration: Timeline.frameDuration(for: media.map { $0.frameRate > 0 ? $0.frameRate : timeline.frameRate } ?? timeline.frameRate),
                                 alignmentOffset: media?.alignmentOffset ?? .zero,
-                                trimEnd: clip.trimEnd
+                                // Footage that runs on has no next shot.
+                                trimEnd: placement.fold == nil ? clip.trimEnd : nil,
+                                fold: placement.fold?.times
                             )
                             func copy(_ delay: CMTime, inFileBy fileShift: CMTime = .zero) -> Placement {
                                 let copy = placement.shifted(by: delay, inFileBy: fileShift)
@@ -525,7 +527,8 @@ extension CompositionExporter {
     /// the window, with the transform that orients and fits them into the
     /// timeline's frame. Nil when it falls outside the window, the clip
     /// isn't media, or its file is missing. Frames past either end of the
-    /// file are dropped when the tracks are built.
+    /// file are dropped when the tracks are built, unless the clip's
+    /// footage runs on (`SourceFold`).
     static func mediaPlacement(
         of clip: TimelineClip,
         from sourceStart: CMTime,
@@ -533,6 +536,7 @@ extension CompositionExporter {
         for duration: CMTime,
         project: EditingProject,
         frameSize: CGSize,
+        frameDuration: CMTime,
         window: CMTimeRange,
         offset: CMTime,
         includesVideo: Bool,
@@ -550,14 +554,38 @@ extension CompositionExporter {
         let wanted = CMTimeRange(start: media.fileTime(forSourceTime: CMTimeAdd(sourceStart, intoClip)), duration: visible.duration)
         let base = info.orientedTransform
             .concatenating(fitTransform(from: info.orientedSize, to: frameSize))
-        let placement = Placement(
-            info: info,
-            file: wanted,
-            at: CMTimeAdd(visible.start, offset),
-            includesVideo: includesVideo,
-            includesAudio: includesAudio
-        )
+        var pieces = [Placement.Piece(file: wanted, at: CMTimeAdd(visible.start, offset), duration: visible.duration)]
+        let fold = clip.sourceFold(in: media)
+        if let fold {
+            if fold.mode == .loop, fold.length < frameDuration {
+                // Round more than once a frame: only the moment each frame
+                // starts at is seen.
+                pieces = everyFrame(of: visible, frameDuration: frameDuration).map { a, b in
+                    Placement.Piece(
+                        file: CMTimeRange(start: CMTimeAdd(wanted.start, CMTimeSubtract(a, visible.start)), duration: reversedPieceSpan),
+                        at: CMTimeAdd(a, offset), duration: CMTimeSubtract(b, a)
+                    )
+                }
+            }
+            pieces = pieces.flatMap { $0.folded(by: fold, alignment: media.alignmentOffset) }
+            guard !pieces.isEmpty else { return nil }
+        }
+        let placement = Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        placement.fold = fold.map { ($0, media.alignmentOffset) }
         return (placement, base)
+    }
+
+    /// `range` cut into frames, the last what is left.
+    private static func everyFrame(of range: CMTimeRange, frameDuration: CMTime) -> [(CMTime, CMTime)] {
+        var frames: [(CMTime, CMTime)] = []
+        var from = range.start
+        while from < range.end {
+            var to = CMTimeMinimum(CMTimeAdd(from, frameDuration), range.end)
+            if CMTimeSubtract(range.end, to).seconds < shortestPiece { to = range.end }
+            frames.append((from, to))
+            from = to
+        }
+        return frames
     }
 
     /// What is known of the tracks of `media`'s file at `url`, for anything
@@ -599,7 +627,8 @@ extension CompositionExporter {
         guard visible.isValid, visible.duration > .zero else { return nil }
         guard let info = try await trackInfo(of: media, at: url) else { return nil }
 
-        func piece(from a: CMTime, to b: CMTime) -> Placement.Piece {
+        let fold = clip.sourceFold(in: media)
+        func piece(from a: CMTime, to b: CMTime, readsMoment: Bool) -> Placement.Piece {
             let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: b)
             // A piece plays its span of the source from its lower end, which
             // is what the clip shows at `a` (`shownSourceTime`): forwards its
@@ -614,8 +643,8 @@ extension CompositionExporter {
             // began inside the span on the next timeline frame, one frame
             // out of order, and at the clip's start one past its out point;
             // the viewer, which seeks, didn't (code-review-notes.md, F135).
-            let span = clip.isReversed ? Self.reversedPieceSpan : CMTimeSubtract(max(first, last), lower)
-            let start = clip.isReversed
+            let span = readsMoment ? Self.reversedPieceSpan : CMTimeSubtract(max(first, last), lower)
+            let start = readsMoment
                 ? CMTimeConvertScale(media.fileTime(forSourceTime: lower), timescale: Self.reversedPieceTimescale, method: .roundHalfAwayFromZero)
                 : media.fileTime(forSourceTime: lower)
             return Placement.Piece(
@@ -624,9 +653,20 @@ extension CompositionExporter {
             )
         }
         let edges = retimedEdges(of: clip, over: visible, frameDuration: frameDuration)
-        let pieces = zip(edges, edges.dropFirst()).map { piece(from: $0, to: $1) }
+        var pieces = zip(edges, edges.dropFirst()).map { piece(from: $0, to: $1, readsMoment: clip.isReversed) }
+        if let fold {
+            if !clip.isReversed, fold.mode == .loop, let whole = pieces.first,
+               fold.length.seconds * whole.duration.seconds < frameDuration.seconds * whole.file.duration.seconds {
+                // Round more than once a frame, as in `mediaPlacement`.
+                pieces = everyFrame(of: visible, frameDuration: frameDuration).map { piece(from: $0, to: $1, readsMoment: true) }
+            }
+            pieces = pieces.flatMap { $0.folded(by: fold, alignment: media.alignmentOffset) }
+            guard !pieces.isEmpty else { return nil }
+        }
         let base = info.orientedTransform.concatenating(fitTransform(from: info.orientedSize, to: frameSize))
-        return (Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio), base)
+        let placement = Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        placement.fold = fold.map { ($0, media.alignmentOffset) }
+        return (placement, base)
     }
 
     /// How much of the file a backwards piece reads at the moment it

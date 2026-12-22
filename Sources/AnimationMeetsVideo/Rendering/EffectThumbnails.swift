@@ -90,13 +90,15 @@ enum EffectThumbnails {
     private static func sourcePicture(of clip: TimelineClip, at sourceTime: CMTime, in project: EditingProject) async -> CGImage? {
         switch clip.source {
         case .media(let id):
-            guard let media = project.mediaClip(id: id), media.kind == .video, let url = media.url else { return nil }
+            guard let media = project.mediaClip(id: id), media.kind == .video, let url = media.url,
+                  let fileTime = clip.fileTime(in: media, forSourceTime: sourceTime)
+            else { return nil }
             let generator = AVAssetImageGenerator(asset: MediaFile.asset(at: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 384, height: 384)
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
-            return try? await generator.image(at: media.fileTime(forSourceTime: sourceTime)).image
+            return try? await generator.image(at: fileTime).image
         case .adjustment, .graphic:
             // No picture of its own.
             return nil

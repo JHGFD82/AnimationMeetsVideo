@@ -37,7 +37,7 @@ extension TimelineView {
         let packageURL = ProjectSession.packageNow(renderer?.packageURL)
         Task {
             do {
-                let still = try await FreezeFrameCapture.capture(media, at: target.sourceTime, packageURL: packageURL)
+                let still = try await FreezeFrameCapture.capture(media, at: target.shownTime, packageURL: packageURL)
                 var added: UUID?
                 host.dispatch(.editProject { added = $0.insertFreezeFrame(still, for: target, in: timelineID) })
                 if added == nil {

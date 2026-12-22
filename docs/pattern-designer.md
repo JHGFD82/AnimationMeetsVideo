@@ -821,6 +821,9 @@ reading them in place by measuring both; `.apng` is read by its extension;
 PDF pages, and Illustrator files that hold one, are stills; EPS and other
 Illustrator files are refused with what to save instead.
 
+Step 4 gave these videos **After Its End**, and stills brought in before
+**Reimport as Video**, described there too.
+
 Checked on macOS 27.3 only. What ImageIO makes of animated WebP, HEICS and
 `.apng` differs by version, so the tests are to be run on the lowest macOS
 the app runs on before this ships.
@@ -830,12 +833,6 @@ Left for later steps:
 - In a pattern, a PDF is drawn once a frame at twice the size of an
   instance, and sampled from that (steps 7 and 9). As paths, like SVG,
   later.
-- **After Its End** for these videos, as a pattern clip has (step 4).
-- GIFs already in a project stay stills until imported again; **Reimport
-  as Video**, in the menu of the file in the browser and of a clip, does
-  it in place, for every clip of that file, and says how many there are.
-  It comes with step 4: a clip held longer than the animation needs After
-  Its End to keep its length.
 - JPEG XL, AVIF, PSD, EXR and TGA are readable as stills already.
 
 ## Drawing it
@@ -1439,9 +1436,10 @@ Each step leaves the app working, and the first five are useful alone.
 2. (Done.) **Layer masks** ([layer-masks.md](layer-masks.md)).
 3. **Formats** (done): animated pictures as videos, through a movie,
    `.apng`, PDF and `.ai` pages.
-4. **After Its End**, for them and for patterns: clips with no end,
-   through trims, filmstrips, transitions and nested time; Reimport as
-   Video.
+4. **After Its End** (done for animated pictures): clips with no end,
+   through trims, filmstrips and transitions; Reimport as Video. A
+   pattern's, in nested time with its sound, comes with pattern clips
+   (step 8), on the same `SourceFold`.
 5. **Snapping in the viewer**, with guides, the magnet, N and Command.
 6. **The geometry**, in the model alone, with its tests: symmetries,
    cells, Joins, the coloring map.

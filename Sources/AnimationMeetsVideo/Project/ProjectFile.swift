@@ -94,6 +94,8 @@ struct ProjectFile: Codable {
         var passThrough: Bool?
         /// A PDF's page, from 1; absent for the first.
         var page: Int?
+        /// `hold` or `stop`, for an animated picture; absent to loop.
+        var afterItsEnd: String?
         /// Absent while the clip plays at its source's own speed with nothing
         /// else done to time.
         var time: ClipTimeEntry?
@@ -1920,6 +1922,7 @@ extension ProjectFile {
             .optional("pan", property(.number)),
             .optional("passThrough", .bool),
             .optional("page", .integer),
+            .optional("afterItsEnd", .choice(AfterItsEnd.allCases.map(\.rawValue), noun: "setting for after a clip's end")),
             .optional("reach", .uuid),
             .optional("enabled", .bool),
             .optional("soundMuted", .bool),

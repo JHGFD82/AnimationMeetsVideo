@@ -320,12 +320,12 @@ final class SubjectMaskMaker {
         for (timeline, clip, _) in reached {
             func add(_ clip: TimelineClip) {
                 guard clip.streams != .audio, case .media(let assetID) = clip.source,
-                      let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url
+                      let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url,
+                      let used = clip.usedRange(of: asset)
                 else { return }
                 let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
                 let frameSeconds = Timeline.frameDuration(for: rate).seconds
-                let usedStart = CMTimeMinimum(clip.trimStart, clip.trimEnd)
-                let usedEnd = CMTimeMaximum(clip.trimStart, clip.trimEnd)
+                let usedStart = used.start, usedEnd = used.end
                 let scenes = project.scenes(ofAsset: assetID, track: sceneTracks[assetID])
                 var spans = scenes.filter { $0.start < usedEnd && $0.end > usedStart }.map { ($0.start, $0.end) }
                 if spans.isEmpty { spans = [(usedStart, usedEnd)] }

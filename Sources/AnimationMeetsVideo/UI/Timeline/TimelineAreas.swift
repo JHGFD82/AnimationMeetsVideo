@@ -688,6 +688,10 @@ extension TimelineView {
                                 })
                             }
                         },
+                        onSetAfterItsEnd: { clipID, mode in
+                            let ids = clipsActedOn(clipID)
+                            host.dispatch(TimelineAction.editProject { $0.setAfterItsEnd(mode, ofClips: ids, in: timelineID) })
+                        },
                         onSetReach: { clipID, bottom in
                             host.dispatch(TimelineAction.editProject { $0.setReach(ofClip: clipID, in: timelineID, toLayer: bottom) })
                         },
@@ -702,7 +706,8 @@ extension TimelineView {
                         },
                         onMaskDesign: { clipID in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
                         onConformTimeline: { clip in conformTimeline(to: clip) },
-                        onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) }
+                        onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) },
+                        stillReimport: stillReimport
                     )
                     // Rows that would draw the same aren't redrawn, so
                     // dragging one clip's value redraws only its layer.

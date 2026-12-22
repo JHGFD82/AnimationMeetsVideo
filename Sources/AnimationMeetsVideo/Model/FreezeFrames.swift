@@ -17,6 +17,9 @@ struct FreezeFrameTarget: Equatable {
     /// The moment of the source that frame shows
     /// (`TimelineClip.shownSourceTime`), in the asset's original time.
     var sourceTime: CMTime
+    /// The same, within the asset's footage: they differ for a clip that
+    /// plays on past its end (`SourceFold`).
+    var shownTime: CMTime
 }
 
 extension EditingProject {
@@ -38,9 +41,12 @@ extension EditingProject {
                       case .media(let assetID) = clip.source, let media = mediaClip(id: assetID),
                       media.kind == .video, clip.streams != .audio
                 else { continue }
+                let sourceTime = clip.shownSourceTime(atTimelineTime: frame, frame: timeline.frameDuration)
+                // Stopped, it shows nothing to freeze.
+                guard let shown = clip.sourceFold(in: media).map({ $0.time(sourceTime) }) ?? sourceTime else { continue }
                 return FreezeFrameTarget(
                     layerID: layer.id, clipID: clip.id, assetID: assetID, time: frame,
-                    sourceTime: clip.shownSourceTime(atTimelineTime: frame, frame: timeline.frameDuration)
+                    sourceTime: sourceTime, shownTime: shown
                 )
             }
         }

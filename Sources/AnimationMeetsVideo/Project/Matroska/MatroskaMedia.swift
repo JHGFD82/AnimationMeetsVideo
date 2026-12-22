@@ -140,8 +140,8 @@ enum MatroskaMedia {
     /// made before are made again (and the old ones removed with the
     /// package's unused movies). 2: an open GOP's keyframes are partial
     /// sync samples (F162). 3: they are described in a sample group instead
-    /// (F214).
-    static let movieVersion = 3
+    /// (F214). 4: an animated picture's last frame is there twice.
+    static let movieVersion = 4
 
     /// The movie's file name: a hash of the file's path, size and
     /// modification date, so a moved or changed file gets a new movie, and

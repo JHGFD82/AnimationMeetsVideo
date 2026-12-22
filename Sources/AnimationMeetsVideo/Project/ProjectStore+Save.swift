@@ -200,6 +200,7 @@ extension ProjectStore {
                                 pan: clip.pan == AnimatedValue(0.0) ? nil : ProjectFile.PropertyEntry(clip.pan) { $0 },
                                 passThrough: clip.passThrough ? true : nil,
                                 page: clip.page == 1 ? nil : clip.page,
+                                afterItsEnd: clip.afterItsEnd?.rawValue,
                                 time: ProjectFile.ClipTimeEntry(clip.time),
                                 shutter: ProjectFile.ShutterEntry(clip.shutter),
                                 reach: clip.source == .adjustment ? clip.reach : nil,

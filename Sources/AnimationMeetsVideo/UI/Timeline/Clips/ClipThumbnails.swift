@@ -49,16 +49,24 @@ struct ClipThumbnails: View {
                 case .file(let media):
                     if let url = media.url {
                         ForEach(first..<last, id: \.self) { index in
-                            FilmstripThumbnail(url: url, time: time(atTile: index, width: tile), height: height, keepsPictureWhileLoading: true, loads: loads)
-                                .frame(width: tile, height: height)
-                                .clipped()
-                                .offset(x: CGFloat(index) * tile - into)
+                            if let time = time(atTile: index, width: tile) {
+                                FilmstripThumbnail(url: url, time: time, height: height, keepsPictureWhileLoading: true, loads: loads)
+                                    .frame(width: tile, height: height)
+                                    .clipped()
+                                    .offset(x: CGFloat(index) * tile - into)
+                            }
+                        }
+                        ForEach(Self.restarts(of: clip, in: media, pixelsPerSecond: pixelsPerSecond, from: drawnX - liveX, width: width), id: \.self) { x in
+                            Rectangle()
+                                .fill(Design.ClipTone.video.color)
+                                .frame(width: 2, height: height)
+                                .offset(x: x - (drawnX - liveX) - 1)
                         }
                     }
                 case .timeline(let timelineID, _):
                     if let preview = nestedPreviews?.preview(of: timelineID) {
                         ForEach(first..<last, id: \.self) { index in
-                            TimelineFrame(preview: preview, time: time(atTile: index, width: tile), height: height, loads: loads)
+                            TimelineFrame(preview: preview, time: time(atTile: index, width: tile) ?? .zero, height: height, loads: loads)
                                 .frame(width: tile, height: height)
                                 .clipped()
                                 .offset(x: CGFloat(index) * tile - into)
@@ -83,17 +91,28 @@ struct ClipThumbnails: View {
     /// `index`: the frame played where the tile starts. Tiles are laid out
     /// from the footage's start, so the clip's first one usually starts
     /// before the clip does; that one shows the clip's first frame, not a
-    /// frame of the shot before, which the clip never plays.
-    func time(atTile index: Int, width tile: CGFloat) -> CMTime {
+    /// frame of the shot before, which the clip never plays. Nil where the
+    /// clip has stopped (`AfterItsEnd`).
+    func time(atTile index: Int, width tile: CGFloat) -> CMTime? {
         let x = originX + CGFloat(index) * tile
         let along = CMTime(seconds: Double(max(0, x - liveX) / pixelsPerSecond), preferredTimescale: EditingProject.audioPlacementTimescale)
         let source = clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, along)).seconds
         switch footage {
         case .file(let media):
+            let time = CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)
+            if let fold = clip.sourceFold(in: media) {
+                return fold.time(time).map {
+                    Self.frameTime(
+                        at: media.fileTime(forSourceTime: $0).seconds, from: media.fileTime(forSourceTime: .zero),
+                        to: media.fileTime(forSourceTime: fold.length), frame: Timeline.frameDuration(for: media.frameRate),
+                        showsMiddle: true, backwards: clip.isReversed
+                    )
+                }
+            }
             // The middle of the frame, which a file whose times are
             // rounded a little off its rate's still shows that frame at.
             return Self.frameTime(
-                at: media.fileTime(forSourceTime: CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)).seconds,
+                at: media.fileTime(forSourceTime: time).seconds,
                 from: media.fileTime(forSourceTime: clip.trimStart), to: media.fileTime(forSourceTime: clip.trimEnd),
                 frame: Timeline.frameDuration(for: media.frameRate), showsMiddle: true, backwards: clip.isReversed
             )
@@ -101,6 +120,30 @@ struct ClipThumbnails: View {
             // Drawn, not read: at the frame's own time, as it plays.
             return Self.frameTime(at: source, from: clip.trimStart, to: clip.trimEnd, frame: frame, showsMiddle: false, backwards: clip.isReversed)
         }
+    }
+
+    /// Closest two marks of a restart are drawn: nearer, they would hide
+    /// the pictures.
+    static let nearestRestarts: CGFloat = 12
+
+    /// Where `clip` starts its picture over, in points from its start,
+    /// across the `width` points of it from `from`; empty for a clip that
+    /// doesn't loop, and zoomed out too far to tell them apart.
+    static func restarts(of clip: TimelineClip, in media: MediaClip, pixelsPerSecond: CGFloat, from: CGFloat, width: CGFloat) -> [CGFloat] {
+        guard let fold = clip.sourceFold(in: media), fold.mode == .loop, width > 0, pixelsPerSecond > 0 else { return [] }
+        func source(atX x: CGFloat) -> CMTime {
+            clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, CMTime(
+                seconds: Double(x / pixelsPerSecond), preferredTimescale: EditingProject.audioPlacementTimescale
+            )))
+        }
+        let ends = [fold.round(at: source(atX: from)), fold.round(at: source(atX: from + width))]
+        let rounds = ends.min()!...ends.max()!
+        guard CGFloat(rounds.count - 1) * nearestRestarts <= width else { return [] }
+        return rounds.map { round in
+            let time = clip.timelineTime(forSourceTime: fold.start(ofRound: round))
+            return CGFloat(CMTimeSubtract(time, clip.startOffset).seconds) * pixelsPerSecond
+        }
+        .filter { $0 > max(0, from) + 0.5 && $0 < from + width - 0.5 }
     }
 
     /// A time on the frame that holds `seconds`, of the frames from `start`

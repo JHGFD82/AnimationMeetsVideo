@@ -130,8 +130,27 @@ to repeat is ignored.
 - **Size.** A movie takes 0.2 to 0.7 bytes a pixel, so a file with more than
   3 billion in all its frames (about a minute of 1080p at 24 fps), or a side
   over 8192, is refused with the reason.
-- **Those already in a project** as stills, from before this, stay stills:
-  the file says what each asset was, and is read as that.
+- **After Its End.** A clip can be any length: past the last frame, and
+  before the first, it loops (the default), holds that frame or stops,
+  showing nothing. It is in the effects panel's Time group and the clip's
+  Speed menus. The clip's own source time has no end, as a still's hasn't,
+  so trims, slips, speed, keyframes and transitions work on it as they do
+  there; `SourceFold` says which moment of the file each is, and is asked by
+  everything that reads the file. In the composition each round is a piece
+  of its own (`Placement.Piece.folded`): an hour of a loop 0.2 s long, 18,000
+  pieces, builds in under half a second in a debug build. Rounds shorter
+  than a timeline frame are a piece a frame. The filmstrip marks each
+  restart, and is empty after Stop. A trim past the start keeps where in the
+  animation each frame is.
+- **The last frame twice.** The movie shows its last frame again for 0.2 s
+  after the animation's end (`AnimatedPicture.tail`), which no clip plays:
+  an export's reader gave nothing for a single moment read late in a
+  track's last sample, so a loop played backwards kept the frame before it,
+  and one stopping there stalled.
+- **Those already in a project** as stills, from before this, stay stills
+  until **Reimport as Video**, in the menu of the file in the browser and of
+  a clip of it. It changes the file in place, for all its clips, whose
+  number it gives; they keep their places and lengths, and loop.
 
 ### How a still is drawn
 

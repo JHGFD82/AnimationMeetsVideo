@@ -24,6 +24,14 @@ enum AnimatedPicture {
     /// the usual frame rates exactly.
     static let timescale: CMTimeScale = 60_000
 
+    /// How long the movie shows the last frame again after the animation's
+    /// end. A clip that loops or plays backwards reads single moments of
+    /// it, and an export's reader gave nothing for a moment late in a
+    /// track's last sample, leaving the frame before it shown: now that
+    /// sample is this one, which no clip reads. The
+    /// animation's own length is `Frames.duration`, never the movie's.
+    static let tail = CMTime(value: 1, timescale: 5)
+
     /// How long a frame is shown when the file gives none, or 10 ms or
     /// less, as browsers take it. Read from ImageIO's unclamped delay: the
     /// other does this for a GIF, but makes every delay under 50 ms in an
@@ -39,6 +47,9 @@ enum AnimatedPicture {
         var delays: [Double]
 
         var pixels: Double { Double(width) * Double(height) * Double(delays.count) }
+
+        var duration: CMTime { stamps[stamps.count - 1] }
+        var frameRate: Double { Double(delays.count) / duration.seconds }
 
         /// When each starts, and at the end, when the last stops. Each is
         /// rounded from the whole sum, so rounding never adds up.
@@ -93,6 +104,9 @@ enum AnimatedPicture {
         }
         return Frames(width: width, height: height, delays: delays)
     }
+
+    /// The names `typeName` gives.
+    static let typeNames = Set(kinds.compactMap { $0.type.preferredFilenameExtension?.uppercased() })
 
     /// The type the file holds, for its codec's name.
     static func typeName(of url: URL) -> String? {
@@ -162,11 +176,12 @@ enum AnimatedPicture {
         guard let space = ProjectColorSpace.rec709.cgColorSpace else { throw MediaImportError.unreadableImage }
         let bounds = CGRect(x: 0, y: 0, width: frames.width, height: frames.height)
         let stamps = frames.stamps
-        for index in frames.delays.indices {
+        // The last frame twice (`tail`).
+        for index in Array(frames.delays.indices) + [frames.delays.count] {
             try Task.checkCancellation()
             try autoreleasepool {
                 guard let pool = adaptor.pixelBufferPool,
-                      let image = CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCache: false] as CFDictionary)
+                      let image = CGImageSourceCreateImageAtIndex(source, min(index, frames.delays.count - 1), [kCGImageSourceShouldCache: false] as CFDictionary)
                 else { throw writer.error ?? MediaImportError.unreadableImage }
                 var made: CVPixelBuffer?
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
@@ -185,10 +200,10 @@ enum AnimatedPicture {
                     throw writer.error ?? MediaImportError.unreadableImage
                 }
             }
-            progress(Double(index + 1) / Double(frames.delays.count))
+            progress(Double(index + 1) / Double(frames.delays.count + 1))
         }
         input.markAsFinished()
-        writer.endSession(atSourceTime: stamps[stamps.count - 1])
+        writer.endSession(atSourceTime: CMTimeAdd(frames.duration, tail))
         finished = true
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }

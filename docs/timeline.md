@@ -1362,7 +1362,8 @@ The lasso's rectangle fades out when the button comes up.
   Copy, Duplicate, Delete**, **Put Selection in New Timeline**, moving and
   nudging, **V**, ⌘B, and from the right-click menu of any of them
   **Delete Selection** (**Delete** on a clip alone), **Turn Off**, **Mute Sound**, **Detach Audio**, **Pass Through**, **Follow
-  Music**, **Paste Effects**, **Speed**, **Frame Blending**, **Echo**,
+  Music**, **Paste Effects**, **Speed**, **After Its End** (animated
+  pictures), **Frame Blending**, **Echo**,
   **Sound at Other Speeds** and **Shutter** (each to those of them it
   applies to; a toggle sets them all to the opposite of the clip clicked).
   Items about one clip are greyed out: the reach of an adjustment, removing
