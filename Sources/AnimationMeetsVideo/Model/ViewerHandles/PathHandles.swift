@@ -235,10 +235,7 @@ struct PathHandles: ViewerHandleSet {
         var path = located.path
         switch part {
         case .vertex(let index):
-            var delta = drag.delta
-            if drag.shift {
-                if abs(delta.dx) >= abs(delta.dy) { delta.dy = 0 } else { delta.dx = 0 }
-            }
+            var delta = drag.deltaOnAxis
             if drag.option {
                 delta.dx *= 0.1
                 delta.dy *= 0.1
@@ -247,8 +244,8 @@ struct PathHandles: ViewerHandleSet {
             let step = drag.option || drag.fine ? 0.1 : 1
             let start = path.vertices[index].point
             let moved = CGPoint(
-                x: ((Double(start.x) + Double(change.dx)) / step).rounded() * step,
-                y: ((Double(start.y) + Double(change.dy)) / step).rounded() * step
+                x: drag.settled(Double(start.x) + Double(change.dx), to: step),
+                y: drag.settled(Double(start.y) + Double(change.dy), to: step)
             )
             guard moved != start else { return nil }
             let selected = Self.selected(context, in: path)
@@ -278,6 +275,15 @@ struct PathHandles: ViewerHandleSet {
             guard path != located.path else { return nil }
             return write(path, located, context, readout: "Tangent \(HandleFormat.pair(Double(tangent.dx), Double(tangent.dy)))", actionName: "Move Tangent")
         }
+    }
+
+    /// The points a drag of one moves; a tangent's end catches on nothing.
+    func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        guard case .vertex(let index)? = Part(handle), let located = Self.locate(effectID, context) else { return [] }
+        let selected = Self.selected(context, in: located.path)
+        let moved = selected.contains(index) ? selected.sorted() : [index]
+        return moved.filter { located.path.vertices.indices.contains($0) }
+            .map { .point(located.frame(located.path.vertices[$0].point), name: "Point \($0 + 1)") }
     }
 
     /// `path` with point `index`'s tangent on `side` at `tangent`; with

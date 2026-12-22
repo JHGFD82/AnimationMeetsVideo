@@ -101,6 +101,9 @@ enum Design {
     /// reads at 4.9:1; the accent itself gives only 3.2:1. Filled buttons
     /// take it with `.tint`, and everything else keeps the accent.
     static let accentFill = hex(0x3B6EC7)
+    /// The viewer's guides, and the lines a drag there catches on: apart
+    /// from the handles' accent, which they often lie along.
+    static let guide = hex(0x3BD6C6)
 
     // MARK: - Clips
 

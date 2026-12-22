@@ -269,6 +269,9 @@ struct HandleDrag: Equatable {
     /// itself: values go in their finest steps (tenths of a pixel for the
     /// anchor and a point), and the anchor doesn't catch.
     var fine = false
+    /// The drag is the last step onto something it caught on (`SnapDrag`):
+    /// values land where that says, not on whole pixels.
+    var exact = false
     private(set) var swept = 0.0
     /// The last point the sweep was measured from; nil while the pointer
     /// is too near the pivot to say which way it points.
@@ -305,8 +308,29 @@ struct HandleDrag: Equatable {
         previous = point
     }
 
+    /// `value` in steps of `step`, or as it is for an exact drag, but for
+    /// what arithmetic adds to it.
+    func settled(_ value: Double, to step: Double) -> Double {
+        exact ? (value * 1e6).rounded() / 1e6 : (value / step).rounded() * step
+    }
+
     /// How far the pointer has moved since the press.
     var delta: CGVector { CGVector(dx: now.x - start.x, dy: now.y - start.y) }
+
+    enum Axis: Sendable { case across, down }
+
+    /// The axis Shift keeps a drag to, when that was settled before this
+    /// one: a last step onto what was caught keeps the whole drag's.
+    var shiftAxis: Axis?
+
+    /// The axis the drag is nearer.
+    var nearerAxis: Axis { shiftAxis ?? (abs(delta.dx) >= abs(delta.dy) ? .across : .down) }
+
+    /// `delta`, with Shift only along the axis the drag is nearer.
+    var deltaOnAxis: CGVector {
+        guard shift else { return delta }
+        return nearerAxis == .across ? CGVector(dx: delta.dx, dy: 0) : CGVector(dx: 0, dy: delta.dy)
+    }
 }
 
 /// An arrow key's direction.
@@ -415,6 +439,10 @@ protocol ViewerHandleSet {
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit?
     /// The same for one press of an arrow key.
     func nudge(_ handle: HandleID, _ direction: NudgeDirection, step: NudgeStep, _ context: HandleContext) -> HandleEdit?
+    /// The places a drag of `handle` moves that can catch on others, where
+    /// they are with the clip in `context`; empty for a drag that doesn't
+    /// snap.
+    func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature]
     /// What the arrows can pick with Tab, in order.
     func keyTargets(_ context: HandleContext) -> [HandleKeyTarget]
     /// What a handle changes, back at its default: VoiceOver's Reset.
@@ -422,6 +450,10 @@ protocol ViewerHandleSet {
     /// Why a press on `handle` can't drag it, beyond the clip being
     /// locked: a Keyframing effect drives what it writes.
     func refusal(for handle: HandleID, _ context: HandleContext) -> HandleRefusal?
+}
+
+extension ViewerHandleSet {
+    func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] { [] }
 }
 
 /// Finding the handle under the pointer, in view points.

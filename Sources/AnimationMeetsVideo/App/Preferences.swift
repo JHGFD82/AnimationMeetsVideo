@@ -16,6 +16,7 @@ enum Preferences {
     /// Whether the viewer shows handles on the clip selected in the
     /// timeline (Show Handles, H). Off until asked for.
     static let viewerHandles = "viewerHandles"
+    static let viewerGuides = "viewerGuides"
     /// The color paths are drawn in over the picture (see
     /// docs/pen-tool.md, "The path color"), as `#RRGGBB`; hot magenta
     /// until changed.

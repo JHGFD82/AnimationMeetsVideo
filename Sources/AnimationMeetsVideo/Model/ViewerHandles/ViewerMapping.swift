@@ -91,6 +91,12 @@ struct ViewerMapping: Equatable {
         return CGRect(x: origin.x, y: origin.y, width: frameSize.width * ppp, height: frameSize.height * ppp)
     }
 
+    /// The part of the plane the well shows, in frame pixels.
+    var visibleRect: CGRect {
+        let origin = toFrame(.zero), far = toFrame(CGPoint(x: wellSize.width, y: wellSize.height))
+        return CGRect(x: origin.x, y: origin.y, width: far.x - origin.x, height: far.y - origin.y)
+    }
+
     // MARK: Changes
 
     /// Zoomed by `factor` about `point` in the well: the spot of the

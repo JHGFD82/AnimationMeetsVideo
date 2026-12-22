@@ -62,6 +62,16 @@ final class ViewerCanvasState {
     /// `picked` names the one whose tangents show.
     var pointSelection: PathPointSelection?
     var drag: Drag?
+    /// What a drag that isn't a handle's has caught on: the pen's point, a
+    /// guide. A handle's are in `drag`.
+    var snapMarks: [SnapMark] = []
+    /// Footage's and stills' sizes as shown, read from their files.
+    var pictureSizes: [ShownPicture: CGSize] = [:]
+    /// Media whose size was looked for and couldn't be read (no file, no
+    /// picture).
+    var unmeasurable: Set<ShownPicture> = []
+    /// A guide the View menu made, which takes the keys once it is drawn.
+    var newGuideID: UUID?
     /// The editor surface's parked playhead and effects panel, which a
     /// canvas outside the surface (the external display's) shows the
     /// handles at and picks the Transform by. Set by the surface while it
@@ -92,6 +102,23 @@ final class ViewerCanvasState {
     /// Picks the brush to paint the fixes of the Subject Mask `effectID`.
     func paintWithBrush() {
         pick(.brush)
+    }
+
+    /// Reads the sizes of those of `pictures` not looked for yet.
+    func measure(_ pictures: some Sequence<ShownPicture>, in project: EditingProject) async {
+        for picture in pictures where pictureSizes[picture] == nil && !unmeasurable.contains(picture) {
+            guard let media = project.mediaClip(id: picture.mediaID) else {
+                unmeasurable.insert(picture)
+                continue
+            }
+            if let size = await MediaFile.pictureSize(of: media, page: picture.page) {
+                pictureSizes[picture] = size
+            } else if Task.isCancelled {
+                return
+            } else {
+                unmeasurable.insert(picture)
+            }
+        }
     }
 
     /// The points picked together on the path of `effectID`, while it still
@@ -135,6 +162,8 @@ final class ViewerCanvasState {
         var readout: String
         /// Where the pointer is, in view points.
         var pointer: CGPoint
+        /// What the drag has caught on.
+        var marks: [SnapMark] = []
         /// The loupe, while a held press has opened it.
         var loupe: Loupe?
     }

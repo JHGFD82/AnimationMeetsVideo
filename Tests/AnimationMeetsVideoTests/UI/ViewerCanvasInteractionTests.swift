@@ -225,5 +225,118 @@ struct ViewerCanvasInteractionTests {
             #expect(abs(moved.height + 30 * rig.pixelsPerPoint) <= 2)
         }
     }
+
+    // MARK: Snapping and guides
+
+    private func withSnapping(_ body: () async throws -> Void) async throws {
+        let keys = [Preferences.snapping, Preferences.viewerGuides]
+        let remembered = keys.map { UserDefaults.standard.object(forKey: $0) }
+        for key in keys { UserDefaults.standard.set(true, forKey: key) }
+        defer { for (key, value) in zip(keys, remembered) { UserDefaults.standard.set(value, forKey: key) } }
+        try await withHandles(true, body)
+    }
+
+    private func guides(_ rig: Rig) -> [TimelineGuide] { rig.state.value.timeline(id: rig.timelineID)?.guides ?? [] }
+
+    /// Moved to 5 points short of a guide the box's left edge lands on it;
+    /// Command, pressed then, lets it back to where the pointer is, and
+    /// let go brings it onto the guide again.
+    @Test func aMoveCatchesOnAGuideAndCommandLiftsIt() async throws {
+        try await withSnapping {
+            let rig = try Rig()
+            let clip = try #require(rig.clip)
+            let left = TransformHandles.pictureRect(of: clip, in: rig.state.value, frameSize: rig.frameSize, pictureSize: nil, at: .zero).minX
+            let guide = Double(left) - (60 * rig.pixelsPerPoint).rounded()
+            var project = rig.state.value
+            project.setGuide(TimelineGuide(axis: .vertical, position: guide), in: rig.timelineID)
+            rig.state.value = project
+            let harness = EventHarness(rig.view, size: Self.well)
+            try await harness.settle(200)
+            let inside = try rig.boxInside()
+            let end = CGPoint(x: inside.x - 55, y: inside.y - 31)
+            @MainActor func moved() -> Double? { rig.canvas.drag.flatMap { position($0.clip) }?[0] }
+            try await harness.press(at: inside, dragTo: end)
+            #expect(try #require(moved()) == guide - Double(left))
+            #expect(rig.canvas.drag?.marks.contains { $0.name == "Guide" } == true)
+            harness.key(code: 55, characters: "", flags: .command, type: .flagsChanged)
+            try await harness.settle()
+            #expect(abs(try #require(moved()) + 55 * rig.pixelsPerPoint) <= 1)
+            harness.key(code: 55, characters: "", type: .flagsChanged)
+            try await harness.settle()
+            #expect(try #require(moved()) == guide - Double(left))
+            harness.mouse(.leftMouseUp, at: end)
+            try await harness.settle(200)
+            #expect(position(rig.clip)?[0] == guide - Double(left))
+        }
+    }
+
+    /// Out from the viewer's edge, moved, onto the middle of the frame, and
+    /// off again.
+    @Test func aGuideIsDraggedOutMovedAndOff() async throws {
+        try await withSnapping {
+            let rig = try Rig()
+            let harness = EventHarness(rig.view, size: Self.well)
+            try await harness.settle(200)
+            let mapping = ViewerMapping(frameSize: rig.frameSize, wellSize: Self.well)
+            // Clear of everything there is to catch on.
+            let spot = mapping.toView(CGPoint(x: rig.frameSize.width * 0.12, y: rig.frameSize.height * 0.9))
+            try await harness.press(at: CGPoint(x: 3, y: spot.y), dragTo: spot)
+            #expect(guides(rig).isEmpty, "written before it was let go")
+            harness.mouse(.leftMouseUp, at: spot)
+            try await harness.settle(200)
+            let made = try #require(guides(rig).first)
+            #expect(made.axis == .vertical)
+            #expect(abs(made.position - Double(rig.frameSize.width) * 0.12) <= 1)
+            // To 4 points from the middle, where it catches.
+            let near = CGPoint(x: mapping.toView(mapping.frameMiddle).x + 4, y: spot.y)
+            try await harness.press(at: spot, dragTo: near)
+            harness.mouse(.leftMouseUp, at: near)
+            try await harness.settle(200)
+            #expect(guides(rig) == [TimelineGuide(id: made.id, axis: .vertical, position: Double(rig.frameSize.width) / 2)])
+            // Escape leaves it.
+            let middle = CGPoint(x: mapping.toView(mapping.frameMiddle).x, y: spot.y)
+            try await harness.press(at: middle, dragTo: spot)
+            harness.escape()
+            harness.mouse(.leftMouseUp, at: spot)
+            try await harness.settle(200)
+            #expect(guides(rig).first?.position == Double(rig.frameSize.width) / 2)
+            try await harness.press(at: middle, dragTo: CGPoint(x: 2, y: spot.y))
+            harness.mouse(.leftMouseUp, at: CGPoint(x: 2, y: spot.y))
+            try await harness.settle(200)
+            #expect(guides(rig).isEmpty)
+        }
+    }
+
+    /// A guide clicked takes the arrows and Delete, and a handle lying on
+    /// one is still the handle's.
+    @Test func aGuideTakesTheKeysAndHandlesOnItStayReachable() async throws {
+        try await withSnapping {
+            let rig = try Rig()
+            let clip = try #require(rig.clip)
+            let rect = TransformHandles.pictureRect(of: clip, in: rig.state.value, frameSize: rig.frameSize, pictureSize: nil, at: .zero)
+            var project = rig.state.value
+            project.setGuide(TimelineGuide(axis: .vertical, position: Double(rect.maxX)), in: rig.timelineID)
+            rig.state.value = project
+            let harness = EventHarness(rig.view, size: Self.well)
+            try await harness.settle(200)
+            let mapping = ViewerMapping(frameSize: rig.frameSize, wellSize: Self.well)
+            let corner = mapping.toView(CGPoint(x: rect.maxX, y: rect.maxY))
+            let end = CGPoint(x: corner.x + 40, y: corner.y + 22)
+            try await harness.press(at: corner, dragTo: end)
+            #expect(rig.canvas.drag?.handle == .scale(.bottomRight))
+            harness.escape()
+            harness.mouse(.leftMouseUp, at: end)
+            try await harness.settle(200)
+            try await harness.click(at: CGPoint(x: corner.x, y: mapping.toView(.zero).y + 12))
+            harness.key(code: 124, characters: "\u{F703}")
+            try await harness.settle()
+            harness.key(code: 123, characters: "\u{F702}", flags: .shift)
+            try await harness.settle(200)
+            #expect(guides(rig).first?.position == Double(rect.maxX) - 9)
+            harness.key(code: 51, characters: "\u{7F}")
+            try await harness.settle(200)
+            #expect(guides(rig).isEmpty)
+        }
+    }
 }
 }
