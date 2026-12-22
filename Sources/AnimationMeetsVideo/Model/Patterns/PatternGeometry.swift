@@ -91,7 +91,10 @@ struct PatternGeometry: Equatable, Sendable {
 
     /// The narrowest the cell is across, which says when it is too small to
     /// see.
-    var narrowestWidth: Double {
+    var narrowestWidth: Double { Self.narrowest(corners) }
+
+    /// The narrowest the shape with these `corners` is across.
+    static func narrowest(_ corners: [CGPoint]) -> Double {
         corners.indices.map { index in
             let a = corners[index], edge = corners[(index + 1) % corners.count] - a
             return corners.map { abs(Double(edge.dx * ($0.y - a.y) - edge.dy * ($0.x - a.x))) / edge.length }.max() ?? 0

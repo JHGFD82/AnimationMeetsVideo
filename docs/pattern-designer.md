@@ -60,9 +60,7 @@ Code names that exist today, for finding the parts meant:
 | `ViewerHandleSet` | The handles drawn over the viewer's picture. |
 
 Names this plan adds, which aren't in the code yet: `PatternSetup`,
-`PatternGeometry`, `patternPlacement`, `afterItsEnd`, `cellReach`,
-`TimelineLayer.mask`, `Timeline.guides`, `SpatialSnapping`,
-`EffectKind.solid` and `WindowMode`. In this document the present tense
+`patternPlacement`, `cellReach` and `WindowMode`. In this document the present tense
 is used for both; [What is there already](#what-is-there-already) and
 "today" mark what exists.
 
@@ -1455,7 +1453,8 @@ Each step leaves the app working, and the first five are useful alone.
    with its tests: symmetries, cells, Joins, the coloring map. What a Join
    names in the file, and IDs for path points, come with step 11, which
    makes them.
-7. **Drawing without seams**: the chosen fill, Cut to Cell and
+7. (Done, in `Rendering/Patterns/`; [measured](#what-step-7-measured).)
+   **Drawing without seams**: the chosen fill, Cut to Cell and
    Overhangs, then Grid, Brick, Half Drop and Hexagon, with its tests,
    before any interface. It goes no further until they pass, on these
    layouts, within the frame-time budget.
@@ -1512,6 +1511,54 @@ own with a `CIContext` set up as the compositor's, drawing by a
 
 - **Not answered:** the slowest Mac the app supports. There was none to
   run it on, so the frame-time budget is the M4 Pro's alone.
+
+### What step 7 measured
+
+`PatternSeamTests` run with the suite. They passed on 22 December 2026 on
+an M4 Pro with macOS 27.3, the only Mac there was; before a release they
+are to be run on each GPU family the app supports, and this list added to:
+
+| Mac | macOS | Seams | Budget |
+| --- | --- | --- | --- |
+| M4 Pro | 27.3 | Pass | 5.7 of 8 ms at 1080p, 9.5 of 12 at 4K |
+
+`PatternBudget` (release build, by hand) has the frame-time budget, and
+gave these times for a whole frame, one layer cut and one overhanging,
+each of paths of 200 points, or with 1080p footage as the cut one, in
+milliseconds:
+
+| Frame | Instances | Paths | Footage |
+| --- | --- | --- | --- |
+| 1080p | 100 | 2.5 | 6.5 |
+| 1080p | 1,000 | 5.5 | 14.7 |
+| 1080p | 10,000 | 43 | 61 |
+| 4K | 100 | 7.0 | 14.1 |
+| 4K | 1,000 | 9.6 | 26 |
+| 4K | 10,000 | 41 | 86 |
+
+Found on the way:
+
+- **Core Image takes two stages with the same inputs for one**, however
+  their arguments differ, and draws the first in both places. Each stage
+  has a last input of its own, a pixel of a color no other has.
+- **A point one paint gets on an edge goes to the others on that edge**
+  too, in the same instance as well as its neighbors: a circle crossing
+  the edge of its cell gave the background under it an alpha of 0.988
+  there.
+- **A see-through gradient takes the place of the instances before it**
+  by its coverage, rather than being laid over them, which made it
+  thicker along the edges they share.
+- **Art drawn as a picture first goes on past the cell's edge** where it
+  ends there, by two and a half output pixels where it overhangs: that is
+  as far as its smaller sizes are read.
+- A layer that is one flat color is filled once, for its alpha alone.
+- What a pattern adds to the drawing is kept in functions of its own and
+  its values to one side (`Boxed`): room for them in `finishedPicture`'s
+  part of the stack put the deepest nesting past the end of it.
+
+The **period picture** isn't made yet: every frame is drawn directly. It
+is a saving and not a difference in the picture, and is left until
+patterns are used (step 9).
 
 ## Decisions made here
 

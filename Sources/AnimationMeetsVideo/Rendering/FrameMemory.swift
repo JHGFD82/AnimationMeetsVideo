@@ -144,6 +144,11 @@ enum FrameMemory {
                 // All of the group is drawn again for each moment.
                 inside.held *= moments
                 inside.last *= moments
+                if group.pattern != nil {
+                    // Each layer's instances are filled into, and drawn as,
+                    // a picture of the clip's bounds.
+                    inside.held += canvas(frame, scale: scale, margin: 0) * 2.5 * Double(group.children.count) * moments
+                }
                 sum += inside
             }
             if case .adjustment(let adjustment) = clip.content {
