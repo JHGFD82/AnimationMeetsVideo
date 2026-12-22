@@ -425,10 +425,10 @@ for the reader, not a second source:
 | Double Glide | Rectangle: the cells above and below are flipped left to right, those beside it top to bottom; the glide axes cross in the cell's middle and the turning points are its corners | Width, Height | pgg |
 | Three Mirrors | Rectangle: three mirrors, the fourth side turns about its middle | Width, Height | cmm |
 | Pinwheel, Quarter Mirror | Square | Size | p4, p4g |
-| Not named yet | Right triangle, two equal sides | Size | p4m |
+| Square Kaleidoscope | Right triangle, two equal sides | Size | p4m |
 | Three Turn | Regular hexagon | Size | p3 |
 | Six Turn, Triangle Mirror | Equilateral triangle | Size | p6, p3m1 |
-| Not named yet | Triangle of 30°, 30°, 120° | Size | p31m |
+| Three Turn and Mirror | Triangle of 30°, 30°, 120° | Size | p31m |
 | Kaleidoscope | Triangle of 30°, 60°, 90° | Size | p6m |
 
 The cells and what their sides do are enough to build each layout: the
@@ -444,6 +444,12 @@ what is saved, and the menu shows the name the numbers match now, else
 Grid. That is why Stagger can be keyframed from one to the other while
 the layout can't.
 
+Down is positive, as everywhere in a frame: Stagger slides each row
+right of the one above it, or each column down from the one to its left,
+and Lean moves the foot of the cell right. The **Center** of a triangle
+is its center of mass. `PatternTable` is the table, `PatternGeometry`
+answers from it.
+
 Lean is measured from upright, so 30° with the matching height gives a
 cell with 60° corners, and Grid the lattice of the hexagonal layouts.
 Stagger and Lean may both be set. With rows staggered, one stride is the
@@ -458,7 +464,7 @@ hexagon and the equilateral triangle; one of the two equal sides of
 p4m's triangle, the long side of p31m's, and the longer of the two sides
 at the right angle of p6m's. The strides of the other layouts, with W
 and H the cell's Width and Height, P the height of the Hexagon's slanted
-top, S its Size, and across and up written as a pair:
+top, S its Size, and across and down written as a pair:
 
 | Layout | Strides |
 | --- | --- |
@@ -689,7 +695,7 @@ are made:
    instances around it, so a cut background blurs into its neighbors and
    not into nothing ([Effects inside a
    pattern](#effects-inside-a-pattern)).
-5. (Done.) **Nothing is rounded to whole pixels.** A hexagon's height never is
+5. **Nothing is rounded to whole pixels.** A hexagon's height never is
    one, and rounding would make a gap in one row and an overlap in the
    next. Snapped art keeps its fraction, or its Join.
 6. **It is drawn once, at its final size and angle in its own
@@ -1444,9 +1450,11 @@ Each step leaves the app working, and the first five are useful alone.
    through trims, filmstrips and transitions; Reimport as Video. A
    pattern's, in nested time with its sound, comes with pattern clips
    (step 8), on the same `SourceFold`.
-5. **Snapping in the viewer**, with guides, the magnet, N and Command.
-6. **The geometry**, in the model alone, with its tests: symmetries,
-   cells, Joins, the coloring map.
+5. (Done.) **Snapping in the viewer**, with guides, the magnet, N and Command.
+6. (Done, in `Model/Patterns/`.) **The geometry**, in the model alone,
+   with its tests: symmetries, cells, Joins, the coloring map. What a Join
+   names in the file, and IDs for path points, come with step 11, which
+   makes them.
 7. **Drawing without seams**: the chosen fill, Cut to Cell and
    Overhangs, then Grid, Brick, Half Drop and Hexagon, with its tests,
    before any interface. It goes no further until they pass, on these
