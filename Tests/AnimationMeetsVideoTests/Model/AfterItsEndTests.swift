@@ -123,7 +123,7 @@ import Testing
         let media = project.clips[0]
         func marks(_ clip: TimelineClip, zoom: CGFloat = 100) -> [Int] {
             let width = CGFloat(clip.placedDuration.seconds) * zoom
-            return ClipThumbnails.restarts(of: clip, in: media, pixelsPerSecond: zoom, from: 0, width: width).map { Int($0.rounded()) }.sorted()
+            return ClipThumbnails.restarts(of: clip, folding: clip.sourceFold(in: media), pixelsPerSecond: zoom, from: 0, width: width).map { Int($0.rounded()) }.sorted()
         }
         #expect(marks(whole) == [50, 150, 250])
         var clip = whole

@@ -28,6 +28,37 @@ extension ProjectBridge {
             guard rate.isFinite, rate >= 1, rate <= 1000 else { throw ScriptCallError.value("A frame rate is from 1 to 1000") }
             let name = try nonEmpty(call["name"]?.string ?? "Timeline", what: "A timeline's name")
             result = JSONValue(project.addTimeline(name: name, frameSize: size, frameRate: rate, colorSpace: main.colorSpace))
+        case "add_pattern":
+            guard let id = project.addNewPattern(like: project.rootTimelineID) else { throw ScriptCallError.value("The pattern couldn't be made") }
+            if let name = call["name"]?.string { project.renameTimeline(id, to: try nonEmpty(name, what: "A pattern's name")) }
+            result = JSONValue(id)
+        case "set_layout":
+            let timeline = try self.timeline(call)
+            guard timeline.isPattern else { throw ScriptCallError.value("\u{201C}\(timeline.name)\u{201D} isn't a pattern") }
+            let offered = PatternArrangement.offered.compactMap { if case .layout(let layout) = $0 { layout } else { nil } }
+            guard let layout = offered.first(where: { $0.rawValue == call["layout"]?.string || $0.name == call["layout"]?.string }) else {
+                throw ScriptCallError.value("A layout is one of " + offered.map { "\"\($0.rawValue)\"" }.joined(separator: ", "))
+            }
+            project.editPattern(timeline.id) { $0.layout = layout }
+            result = .null
+        case "set_cell_reach":
+            let (timeline, layer) = try self.layer(call)
+            guard timeline.isPattern else { throw ScriptCallError.value("\u{201C}\(timeline.name)\u{201D} isn't a pattern, so its layers have no cell") }
+            guard let reach = call["reach"]?.string.flatMap(CellReach.init(rawValue:)) else {
+                throw ScriptCallError.value("cell_reach is one of " + CellReach.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", "))
+            }
+            project.updateLayer(layer.id, in: timeline.id) { $0.cellReach = reach }
+            result = .null
+        case "place_timeline":
+            let timeline = try self.timeline(call)
+            guard let id = call["source"]?.uuid, let source = project.timeline(id: id) else { throw ScriptCallError.gone("The timeline is no longer in the project.") }
+            guard source.duration > .zero else {
+                throw ScriptCallError.value("\u{201C}\(source.name)\u{201D} has nothing on it yet, so it can't be placed")
+            }
+            guard let placed = project.embedTimeline(id, intoTimeline: timeline.id) else {
+                throw ScriptCallError.value("\u{201C}\(source.name)\u{201D} can't be placed on \u{201C}\(timeline.name)\u{201D}")
+            }
+            result = JSONValue(placed.clipID)
         case "set_timeline_name":
             let timeline = try self.timeline(call)
             project.renameTimeline(timeline.id, to: try nonEmpty(call["name"]?.string, what: "A timeline's name"))
@@ -109,6 +140,7 @@ extension ProjectBridge {
             result = JSONValue(id)
         case "remove_effect":
             let (timelineID, clip, effect) = try self.effect(call)
+            guard effect.kind != .patternClip else { throw ScriptCallError.value("Pattern belongs to its clip and can't be removed") }
             project.removeEffect(effect.id, fromClip: clip.id, in: timelineID)
             result = .null
         case "move_effect":
@@ -130,7 +162,7 @@ extension ProjectBridge {
         // MARK: Controls
         case "set_control":
             let target = try self.target(call)
-            guard case .control(let control) = target.kind, case .control(let effectID, let controlID) = target.target else {
+            guard case .control(let control) = target.kind, case .control(_, let controlID) = target.target else {
                 throw ScriptCallError.type("A clip's volume can't be set from a script yet")
             }
             if control.kind.isChoice {
@@ -140,7 +172,7 @@ extension ProjectBridge {
                 guard control.kind.choiceOptions.contains(where: { $0.id == option }) else {
                     throw ScriptCallError.value("\(control.kind.name) has no option \u{201C}\(option)\u{201D}: give one of \(Self.options(of: control.kind))")
                 }
-                project.editEffect(effectID, ofClip: target.clip.id, in: target.timelineID) { effect in
+                target.edit(&project) { effect in
                     if let c = effect.controlIndex(controlID) { effect.controls[c].choice = option }
                 }
             } else {
@@ -148,14 +180,14 @@ extension ProjectBridge {
                     throw ScriptCallError.value("\(control.kind.name) is keyframed: set its keyframes, or set them to [] first")
                 }
                 let value = try ScriptValue.components(call["value"], for: control.kind, count: control.number.value.values.count)
-                project.editEffect(effectID, ofClip: target.clip.id, in: target.timelineID) { effect in
+                target.edit(&project) { effect in
                     if let c = effect.controlIndex(controlID) { effect.controls[c].number = AnimatedValue(value) }
                 }
             }
             result = .null
         case "set_keyframes":
             let target = try self.target(call)
-            guard case .control(let control) = target.kind, case .control(let effectID, let controlID) = target.target else {
+            guard case .control(let control) = target.kind, case .control(_, let controlID) = target.target else {
                 throw ScriptCallError.type("A clip's volume can't be set from a script yet")
             }
             guard !control.kind.isChoice else { throw ScriptCallError.type("\(control.kind.name) is a choice, which has no keyframes") }
@@ -167,7 +199,7 @@ extension ProjectBridge {
                 return Keyframe(time: try ScriptTime.time(parts[0], in: timeline), value: try ScriptValue.components(parts[1], for: control.kind, count: count))
             }
             let held = control.number.value(at: target.clip.trimStart)
-            project.editEffect(effectID, ofClip: target.clip.id, in: target.timelineID) { effect in
+            target.edit(&project) { effect in
                 if let c = effect.controlIndex(controlID) {
                     effect.controls[c].number = AnimatedValue(keyframes.first?.value ?? held, keyframes: keyframes)
                 }
@@ -175,6 +207,7 @@ extension ProjectBridge {
             result = .null
         case "drive":
             let target = try self.target(call)
+            guard !target.isPattern else { throw ScriptCallError.value("A pattern's settings take keyframes, not Keyframing methods") }
             let kind = try effectKind(call["method"]?.string)
             guard kind.isKeyframing else {
                 throw ScriptCallError.value("\(kind.name) isn't a Keyframing method, such as wiggler, oscillator or beatKeys")

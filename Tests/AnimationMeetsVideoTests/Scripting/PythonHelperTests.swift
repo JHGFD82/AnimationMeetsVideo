@@ -42,6 +42,27 @@ struct PythonHelperTests {
         await helper.shutDown()
     }
 
+    /// Through the app's own bridge, from Python to the project.
+    @Test func aScriptMakesAPattern() async throws {
+        let helper = helper()
+        let bridge = ProjectBridge(project: BridgeFixture().project)
+        let code = """
+        from fractions import Fraction
+        t = amv.project.add_pattern("Dots")
+        p = t.pattern
+        p.layout = "hexagon"
+        p["cellSize"].value = (300, 200)
+        p["offsetPosition"].keyframes = [(0, (0, 0)), (1, (300, 0))]
+        t.layers[0].cell_reach = "cutToCell"
+        t.place(amv.project.assets[0])
+        clip = amv.project.main_timeline.place(t)
+        (p.layout, p["cellSize"].value, p["Offset"].at(Fraction(1, 2)), t.layers[1].cell_reach, amv.project.main_timeline.pattern, clip.effects[0].kind)
+        """
+        let end = try await helper.run(HelperRequest(kind: .line, code: code), output: { _ in }, answer: { await bridge.answer($0) })
+        #expect(end == .finished(display: "('hexagon', Vector(300, 200), Vector(150, 0), 'cutToCell', None, 'patternClip')"))
+        await helper.shutDown()
+    }
+
     @Test func anErrorNamesItsLine() async throws {
         let helper = helper()
         let end = try await helper.run(HelperRequest(kind: .line, code: "x = 1\ntim"), output: { _ in }, answer: noCalls)

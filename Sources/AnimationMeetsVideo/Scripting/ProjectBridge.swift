@@ -143,6 +143,13 @@ actor ProjectBridge {
             "frame": ScriptTime.json(timeline.frameDuration),
             "duration": ScriptTime.json(timeline.duration),
             "layers": .array(timeline.layers.map { JSONValue($0.id) }),
+            "pattern": timeline.pattern.map { pattern in
+                [
+                    "layout": .string(pattern.layout.rawValue),
+                    "still": .bool(working.isStill(timeline)),
+                    "controls": .array(pattern.cell.controls.map { [JSONValue($0.id), .string($0.kind.rawValue), .string($0.kind.name)] }),
+                ]
+            } ?? nil,
             "sections": .array(timeline.sections.map { section in
                 ["name": .string(section.name), "start": ScriptTime.json(section.start), "end": ScriptTime.json(section.end)]
             }),
@@ -158,6 +165,7 @@ actor ProjectBridge {
             "adjustment": .bool(layer.isAdjustment),
             "hidden": .bool(layer.isHidden),
             "masked_by": timeline.maskLayer(of: layer.id).map { JSONValue($0.id) } ?? nil,
+            "cell_reach": timeline.isPattern ? .string(layer.cellReach.rawValue) : nil,
             "mask_mode": layer.mask.map { .string($0.mode.rawValue) } ?? nil,
             "clips": .array(layer.clips.map { clip in
                 [JSONValue(clip.id), ScriptTime.json(clip.startOffset), ScriptTime.json(clip.endOffset)]
@@ -450,6 +458,17 @@ actor ProjectBridge {
         var clip: TimelineClip
         var target: KeyframingTarget
         var kind: Kind
+        /// A pattern's cell or Offset: `clip` is `Timeline.cellClip`.
+        var isPattern = false
+
+        /// Changes the effect whose control this is.
+        func edit(_ project: inout EditingProject, _ change: (inout Effect) -> Void) {
+            if isPattern {
+                project.editPattern(timelineID) { change(&$0.cell) }
+            } else if case .control(let effectID, _) = target {
+                project.editEffect(effectID, ofClip: clip.id, in: timelineID, change)
+            }
+        }
     }
 
     func target(_ call: HelperCall) throws -> Target {
@@ -457,6 +476,18 @@ actor ProjectBridge {
         if arguments["property"] == "volume" {
             let (timelineID, clip, _) = try self.clip(call, in: arguments)
             return Target(timelineID: timelineID, clip: clip, target: .volume, kind: .volume)
+        }
+        if arguments["pattern"] == .bool(true) {
+            let timeline = try self.timeline(call, key: "target")
+            guard let clip = timeline.cellClip, let cell = timeline.pattern?.cell else {
+                throw ScriptCallError.gone("\u{201C}\(timeline.name)\u{201D} isn't a pattern.")
+            }
+            guard let control = cell.controls.first(id: try uuid(call, "control", in: arguments)) else {
+                throw ScriptCallError.gone("The control is no longer in the pattern.")
+            }
+            return Target(
+                timelineID: timeline.id, clip: clip, target: .control(effectID: cell.id, controlID: control.id), kind: .control(control), isPattern: true
+            )
         }
         let (timelineID, clip, effect) = try self.effect(call, in: arguments)
         guard let control = effect.controls.first(id: try uuid(call, "control", in: arguments)) else {

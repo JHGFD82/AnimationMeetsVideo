@@ -492,7 +492,9 @@ struct TimelinesList: View {
                     .foregroundStyle(Design.textTertiary)
             }
         } icon: {
-            Image(systemName: "rectangle.stack")
+            Image(systemName: timeline.systemImage)
+                .accessibilityLabel(timeline.isPattern ? "Pattern" : "")
+                .accessibilityHidden(!timeline.isPattern)
                 .foregroundStyle(Design.ClipTone.nested.color)
                 .alignmentGuide(.timelineIcon) { $0[VerticalAlignment.center] }
         }

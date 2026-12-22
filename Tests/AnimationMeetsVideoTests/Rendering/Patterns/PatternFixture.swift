@@ -101,7 +101,7 @@ struct PatternFixture {
     /// The pattern as a clip.
     var clip: DrawClip {
         DrawClip(
-            content: .group(GroupDraw(frameSize: frame, toOuter: .identity, passThrough: false, children: clips, pattern: pattern)),
+            content: .group(GroupDraw(frameSize: frame, toOuter: .identity, passThrough: false, children: clips, pattern: PatternPlan(pattern))),
             stack: ClipStack(effects: effects, center: CGPoint(x: size.width / 2, y: size.height / 2)),
             range: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), owner: UUID()
         )

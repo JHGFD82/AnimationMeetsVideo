@@ -165,7 +165,8 @@ extension ProjectStore {
                         // nothing.
                         mask: (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
                             ? layerEntry.mask.flatMap { $0.layer.map(layerIDs.contains) == false ? nil : $0.mask } : nil,
-                        showsAsMask: layerEntry.showsAsMask ?? false
+                        showsAsMask: layerEntry.showsAsMask ?? false,
+                        cellReach: layerEntry.cellReach.flatMap(CellReach.init) ?? .overhangs
                     )
                 },
                 frameSize: CGSize(width: entry.width, height: entry.height),
@@ -178,7 +179,8 @@ extension ProjectStore {
                 previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } },
                 guides: (entry.guides ?? []).compactMap { guide in
                     TimelineGuide.Axis(rawValue: guide.axis).map { TimelineGuide(id: guide.id, axis: $0, position: guide.position) }
-                }
+                },
+                pattern: entry.pattern?.pattern
             )
         }
 
@@ -225,6 +227,7 @@ extension ProjectStore {
         if let nesting, nesting > Self.deepestNesting {
             throw ProjectStoreError.invalidFile("Its timelines are nested \(nesting) deep; no project has more than \(Self.deepestNesting).")
         }
+        project.settlePatternClips()
         // Clips saved off their timeline's frames go onto them: starts a
         // ripple left between frames (F163) first, then lengths, as retimed
         // ones were before they were exact (F140). Each change is logged

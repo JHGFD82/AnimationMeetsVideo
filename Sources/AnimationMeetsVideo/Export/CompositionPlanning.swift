@@ -113,7 +113,7 @@ extension CompositionExporter {
                     return clip.stack.shutter.motionBlur != nil
                 }
             }
-            let needsRender = whole.duration >= frame && (leaves.count > 1 || animated || changesPixels || drawsTwice || clips.contains(where: \.hasLayerMask))
+            let needsRender = whole.duration >= frame && (leaves.count > 1 || animated || changesPixels || drawsTwice || clips.contains(where: \.hasLayerMask) || clips.contains(where: \.hasPattern))
 
             // A single picture with nothing done to it, no fitting, and
             // tagged as its timeline's colors is the stretch's frames as
@@ -233,6 +233,7 @@ extension CompositionExporter {
                 text += " trails:" + media.trails.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",") + "\n"
             case .group(let group):
                 text += "G \(number(group.frameSize.width))x\(number(group.frameSize.height)) \(matrix(group.toOuter)) \(group.passThrough ? "pass" : "closed")\n"
+                text += cutText(of: group)
             case .adjustment(let adjustment):
                 text += "A \(adjustment.reachesAll ? "all" : "some")\n"
             case .graphic:
@@ -243,41 +244,7 @@ extension CompositionExporter {
             if let blur = clip.stack.shutter.motionBlur {
                 text += "B \(number(blur.angle)) \(blur.samples) \(number(clip.stack.frameDuration.seconds))\n"
             }
-            // Between the ranges where its values change a clip is drawn
-            // the same way at every moment, so a frame with none of them
-            // since the last one resolved reads the same: its text is
-            // repeated rather than resolved again. Resolving every frame of
-            // titles that hold still between a fade in and out was nearly
-            // all of the time building a timeline nesting many took. The
-            // key comes out the same either way.
-            let changing = reusingStillFrames ? clip.stack.changingRanges : []
-            var lastResolved: (time: CMTime, text: String)?
-            for index in 0..<frames {
-                let time = CMTimeAdd(range.start, CMTimeMultiply(frame, multiplier: Int32(index)))
-                // Retimed, the file time each frame comes from isn't a
-                // straight line from where the stretch starts.
-                if clip.stack.retimed != nil || !clip.stack.nesting.isEmpty {
-                    text += "s \(number(clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: time)).seconds)) "
-                }
-                if reusingStillFrames, let last = lastResolved,
-                   !changing.contains(where: { $0.start <= time && $0.end >= last.time }) {
-                    text += last.text
-                } else {
-                    let resolvedText = frameText(clip.stack.resolve(atRoot: time), of: clip)
-                    text += resolvedText
-                    if reusingStillFrames { lastResolved = (time, resolvedText) }
-                }
-                // Which matte it cuts with, and whether it is made yet: a
-                // render drawn before it was is drawn again once it is.
-                text += SubjectMaskFollowing.keyText(of: clip, at: time)
-                if let drawn = clip.stack.transitionFrame(atRoot: time) {
-                    text += " x \(drawn.key)"
-                    if drawn.kind == .matteWipe, case .clip(let id) = drawn.options.matte {
-                        text += " \(mattes.stamps[id] ?? "noise")"
-                    }
-                }
-                text += "\n"
-            }
+            text += framesText(of: clip)
             switch clip.content {
             case .group(let group):
                 text += "(\n"
@@ -315,6 +282,57 @@ extension CompositionExporter {
                     text += ")\n"
                 }
             }
+        }
+        /// Each of the clip's frames as drawn. Kept out of `describe`,
+        /// which calls itself at every level of nesting: what this holds
+        /// would take room on the stack for each.
+        func framesText(of clip: DrawClip) -> String {
+            var text = ""
+            // Between the ranges where its values change a clip is drawn
+            // the same way at every moment, so a frame with none of them
+            // since the last one resolved reads the same: its text is
+            // repeated rather than resolved again. Resolving every frame of
+            // titles that hold still between a fade in and out was nearly
+            // all of the time building a timeline nesting many took. The
+            // key comes out the same either way.
+            let changing = reusingStillFrames ? clip.stack.changingRanges : []
+            let pattern: PatternPlan? = if case .group(let group) = clip.content { group.pattern } else { nil }
+            var lastResolved: (time: CMTime, text: String)?
+            for index in 0..<frames {
+                let time = CMTimeAdd(range.start, CMTimeMultiply(frame, multiplier: Int32(index)))
+                // Retimed, the file time each frame comes from isn't a
+                // straight line from where the stretch starts.
+                if clip.stack.retimed != nil || !clip.stack.nesting.isEmpty {
+                    text += "s \(number(clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: time)).seconds)) "
+                }
+                if reusingStillFrames, let last = lastResolved,
+                   !changing.contains(where: { $0.start <= time && $0.end >= last.time }) {
+                    text += last.text
+                } else {
+                    let resolvedText = frameText(clip.stack.resolve(atRoot: time), of: clip)
+                    text += resolvedText
+                    if reusingStillFrames { lastResolved = (time, resolvedText) }
+                }
+                // Where its instances are, and what is round them.
+                if let pattern { text += pattern.drawn(atRoot: time, in: clip.stack).keyText }
+                // Which matte it cuts with, and whether it is made yet: a
+                // render drawn before it was is drawn again once it is.
+                text += SubjectMaskFollowing.keyText(of: clip, at: time)
+                if let drawn = clip.stack.transitionFrame(atRoot: time) {
+                    text += " x \(drawn.key)"
+                    if drawn.kind == .matteWipe, case .clip(let id) = drawn.options.matte {
+                        text += " \(mattes.stamps[id] ?? "noise")"
+                    }
+                }
+                text += "\n"
+            }
+            return text
+        }
+        /// Which of a pattern's clips end at the cell, in the order they
+        /// are described in; empty for any other group.
+        func cutText(of group: GroupDraw) -> String {
+            guard let pattern = group.pattern else { return "" }
+            return "cut " + group.children.map { pattern.still.cutLayers.contains($0.layerID) ? "1" : "0" }.joined() + "\n"
         }
         /// One frame's resolved stack and transition, as the key reads them.
         func frameText(_ resolved: ResolvedClip, of clip: DrawClip) -> String {

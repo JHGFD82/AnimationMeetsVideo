@@ -45,6 +45,9 @@ struct LayerHeaderRow: View {
     var onClear: () -> Void = {}
     /// Hide Layer and Show Layer, for a video layer (`TimelineLayer.canHide`).
     var onToggleHidden: () -> Void = {}
+    /// Whether the layer is in a pattern, where it can stop at the cell.
+    var inPattern = false
+    var onSetCellReach: (CellReach) -> Void = { _ in }
     /// What masks the layer and what it masks, and what the menus about
     /// them do.
     var masks = LayerMaskSummary()
@@ -178,6 +181,11 @@ struct LayerHeaderRow: View {
                 if !masks.masked.isEmpty {
                     Toggle("Also Show", isOn: Binding(get: { masks.showsAsMask }, set: { maskActions.onSetShowsAsMask($0) }))
                 }
+                if inPattern {
+                    Picker("At the Cell\u{2019}s Edge", selection: Binding(get: { layer.cellReach }, set: { onSetCellReach($0) })) {
+                        ForEach(CellReach.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                }
             }
             if let isAudioExpanded {
                 Divider()
@@ -209,6 +217,10 @@ struct LayerHeaderRow: View {
                 beginRename()
             }
             if layer.canHide { Button(layer.isHidden ? "Show layer" : "Hide layer", action: onToggleHidden) }
+            if inPattern, layer.canHide {
+                let other: CellReach = layer.cellReach == .overhangs ? .cutToCell : .overhangs
+                Button(other == .overhangs ? "Let it overhang the cell" : "Cut it to the cell") { onSetCellReach(other) }
+            }
             if masks.mask != nil {
                 Button("Remove mask") { maskActions.onSetSource(nil) }
             } else if let above = masks.aboveName {

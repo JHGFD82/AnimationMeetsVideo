@@ -135,6 +135,32 @@ extension CompositionExporter {
                     case .timeline(let nestedID):
                         guard let nested = project.timeline(id: nestedID) else { continue }
                         guard !visiting.contains(nestedID) else { throw CompositionError.cyclicTimeline }
+                        if nested.isPattern {
+                            // As a clip of it would be, whole in the frame.
+                            let start = CMTimeSubtract(clip.startOffset, input.offset)
+                            let placed = TimelineClip(
+                                source: .timeline(nestedID), startOffset: start, trimStart: .zero,
+                                trimEnd: CMTimeSubtract(clip.endOffset, start), streams: .video
+                            )
+                            let (parts, inner) = try await flattenNested(
+                                nested, clip: placed, project: project, visiting: visiting, nesting: nesting, visible: visible, offset: offset,
+                                in: timeline, outer: [], owner: owner, silent: true
+                            )
+                            nestedHosts += inner
+                            let children = parts.filter { !$0.children.isEmpty }.map { part in
+                                BuildNode(
+                                    content: .group(
+                                        frameSize: nested.frameSize, toOuter: .identity, passThrough: false, children: part.children, pattern: part.pattern
+                                    ),
+                                    stack: stack(of: placed), range: CMTimeRange(start: CMTimeAdd(part.range.start, offset), duration: part.range.duration),
+                                    owner: owner, layerID: layer.id
+                                )
+                            }
+                            if !children.isEmpty {
+                                inputs[effect.id] = .group(frameSize: timeline.frameSize, toOuter: .identity, children: children)
+                            }
+                            continue
+                        }
                         var inner: [TrackHost] = []
                         let children = try await flatten(
                             project: project, timelineID: nestedID, visiting: visiting, nesting: nesting,
@@ -360,38 +386,15 @@ extension CompositionExporter {
                     }
                 case .timeline(let nestedID):
                     guard let nested = project.timeline(id: nestedID) else { continue }
-                    // Nested time = this timeline's time - clip.startOffset + clip.trimStart.
-                    let shift = CMTimeSubtract(clip.startOffset, clip.trimStart)
-                    // Retimed, it is resolved in its own time, and what
-                    // comes of it is put inside the clip (`nest`).
-                    let retimed = clip.isRetimed
                     let outerStages = [clipVolume] + fadeStages + volume
-                    let nestedWindow: CMTimeRange
-                    if retimed {
-                        let a = clip.sourceTime(atTimelineTime: visible.start), b = clip.sourceTime(atTimelineTime: visible.end)
-                        nestedWindow = CMTimeRange(start: CMTimeMinimum(a, b), end: CMTimeMaximum(a, b))
-                    } else {
-                        nestedWindow = CMTimeRange(start: CMTimeSubtract(visible.start, shift), duration: visible.duration)
-                    }
-                    var inner: [TrackHost] = []
-                    let children = try await flatten(
-                        project: project,
-                        timelineID: nestedID,
-                        visiting: visiting,
-                        nesting: nesting,
-                        window: nestedWindow,
-                        offset: retimed ? .zero : CMTimeAdd(offset, shift),
-                        outerVolume: retimed ? [] : outerStages,
-                        rootClipID: owner,
+                    let (parts, inner) = try await flattenNested(
+                        nested, clip: clip, project: project, visiting: visiting, nesting: nesting, visible: visible, offset: offset,
+                        in: timeline, outer: outerStages, owner: owner,
                         // Its picture alone, once its sound is detached.
                         // Retimed, it can be silent as a media clip is.
                         silent: silent || clip.soundMuted || clip.streams == .video
-                            || (retimed && (clip.time.sound == .mute || clip.isReversed)),
-                        hosts: &inner
+                            || (clip.isRetimed && (clip.time.sound == .mute || clip.isReversed))
                     )
-                    if retimed {
-                        nest(children, inner, in: clip, visible: visible, offset: offset, frameDuration: timeline.frameDuration, outer: outerStages)
-                    }
                     // Its detached sound alone: the tracks' sound, and
                     // nothing drawn.
                     if clip.streams == .audio {
@@ -403,41 +406,39 @@ extension CompositionExporter {
                         continue
                     }
                     nestedHosts += inner
-                    guard !children.isEmpty else { continue }
                     /// The nested timeline drawn over `range` of this
                     /// timeline's time, from the children flattened above:
-                    /// a group only draws within its range.
-                    func group(over range: CMTimeRange, stack: ClipStack) -> BuildNode? {
-                        let shown = range.intersection(window)
-                        guard shown.isValid, shown.duration > .zero else { return nil }
-                        return BuildNode(
-                            content: .group(
-                                frameSize: nested.frameSize, toOuter: fitTransform(from: nested.frameSize, to: timeline.frameSize),
-                                passThrough: clip.passThrough, children: children
-                            ),
-                            stack: stack,
-                            range: CMTimeRange(start: CMTimeAdd(shown.start, offset), duration: shown.duration),
-                            owner: owner,
-                            layerID: layer.id,
-                            inputs: inputs
-                        )
+                    /// a group only draws within its range. One for each of
+                    /// a pattern's parts there.
+                    func groups(over range: CMTimeRange, stack: ClipStack) -> [BuildNode] {
+                        parts.compactMap { part in
+                            let shown = range.intersection(window).intersection(part.range)
+                            guard !part.children.isEmpty, shown.isValid, shown.duration > .zero else { return nil }
+                            return BuildNode(
+                                content: .group(
+                                    frameSize: nested.frameSize, toOuter: fitTransform(from: nested.frameSize, to: timeline.frameSize),
+                                    passThrough: clip.passThrough && part.pattern == nil, children: part.children, pattern: part.pattern
+                                ),
+                                stack: stack,
+                                range: CMTimeRange(start: CMTimeAdd(shown.start, offset), duration: shown.duration),
+                                owner: owner,
+                                layerID: layer.id,
+                                inputs: inputs
+                            )
+                        }
                     }
-                    if let node = group(over: CMTimeRange(start: clip.startOffset, end: clip.endOffset), stack: clipStack) {
-                        ownNodes.append(node)
-                    }
+                    ownNodes += groups(over: CMTimeRange(start: clip.startOffset, end: clip.endOffset), stack: clipStack)
                     // Its frames before its in point over the clip before,
                     // and under its neighbors' transitions at its cuts, as
                     // a media neighbor's are below.
-                    if lead > .zero, let node = group(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, lead), end: clip.startOffset), stack: clipStack) {
-                        overlayNodes.append(node)
+                    if lead > .zero {
+                        overlayNodes += groups(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, lead), end: clip.startOffset), stack: clipStack)
                     }
-                    if underReach.head > .zero,
-                       let node = group(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, underReach.head), end: clip.startOffset), stack: stack(of: clip)) {
-                        underlayNodes.append(node)
+                    if underReach.head > .zero {
+                        underlayNodes += groups(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, underReach.head), end: clip.startOffset), stack: stack(of: clip))
                     }
-                    if underReach.tail > .zero,
-                       let node = group(over: CMTimeRange(start: clip.endOffset, duration: underReach.tail), stack: stack(of: clip)) {
-                        underlayNodes.append(node)
+                    if underReach.tail > .zero {
+                        underlayNodes += groups(over: CMTimeRange(start: clip.endOffset, duration: underReach.tail), stack: stack(of: clip))
                     }
                 case .graphic:
                     // Transparency, which its stack draws shapes on.
@@ -576,7 +577,7 @@ extension CompositionExporter {
     }
 
     /// `range` cut into frames, the last what is left.
-    private static func everyFrame(of range: CMTimeRange, frameDuration: CMTime) -> [(CMTime, CMTime)] {
+    static func everyFrame(of range: CMTimeRange, frameDuration: CMTime) -> [(CMTime, CMTime)] {
         var frames: [(CMTime, CMTime)] = []
         var from = range.start
         while from < range.end {

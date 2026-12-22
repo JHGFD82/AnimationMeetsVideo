@@ -424,6 +424,9 @@ struct EditorView: View {
             writeDerived { project = refreshed }
             return
         }
+        if newValue != history.baseline, newValue.id == oldValue.id, let note = newValue.colorSpaceNote(after: oldValue) {
+            RefusalNotice.shared.tell(note)
+        }
         history.projectDidChange(newValue)
         keepViewStateValid(for: newValue)
         beatMatch.update(project: newValue)

@@ -2115,6 +2115,96 @@ struct UISnapshots {
         )
     }
 
+    /// The settings of an open pattern, still and with a keyframed Offset;
+    /// a clip of it in the inspector and the effects panel; and the
+    /// filmstrip of the clip, finished, with a mark at each restart.
+    @Test func patterns() async throws {
+        var project = EditingProject.empty
+        let root = project.rootTimelineID
+        let made = project.addNewPattern(like: root)
+        let id = try #require(made)
+        let ellipse = project.addShapeLayer(.ellipse, to: id)
+        project.editClip(try #require(ellipse).clipID, in: id) { clip in
+            clip.effects[0].changeControl(.shapeSize) { $0.number = AnimatedValue(ComponentValue(values: [240, 200])) }
+        }
+        project.editPattern(id) { pattern in
+            pattern.arrange(.brick)
+            pattern.cell.changeControl(.cellSize) { $0.number = AnimatedValue(ComponentValue(values: [340, 300])) }
+        }
+        func settings(_ name: String) throws {
+            try SnapshotSupport.render(
+                InspectorPanel(
+                    project: .constant(project), timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                ),
+                name, size: CGSize(width: 340, height: 640)
+            )
+        }
+        try settings("pattern-settings")
+        let art = try #require(project.timeline(id: id)?.layers.first { !$0.clips.isEmpty })
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: id,
+                selection: TimelineSelection(timelineID: id, layerID: art.id, timelineClipID: art.clips[0].id),
+                info: .graphic(title: nil), timelineClip: art.clips[0], playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "pattern-art-inspector", size: CGSize(width: 340, height: 720)
+        )
+        project.setLength(ofStillPattern: id, to: CMTime(value: 1, timescale: 1))
+        project.editPattern(id) { pattern in
+            pattern.cell.changeControl(.offsetPosition) { control in
+                control.number.setAnimated(true, at: .zero)
+                control.number.set(ComponentValue(values: [340, 0]), at: CMTime(value: 1, timescale: 1))
+            }
+        }
+        try settings("pattern-settings-animated")
+        let embedded = project.embedTimeline(id, intoTimeline: root)
+        let placed = try #require(embedded)
+        project.editClip(placed.clipID, in: root) { clip in
+            clip.trimEnd = CMTime(value: 5, timescale: 2)
+            clip.effects[0].setPatternSize(isOwn: true, in: CGSize(width: 800, height: 600))
+        }
+        let clip = try #require(project.clipAndLayer(placed.clipID, in: root)?.clip)
+        let selection = TimelineSelection(timelineID: root, layerID: placed.layerID, timelineClipID: placed.clipID)
+        let playhead = PlayheadState(time: .zero)
+        try SnapshotSupport.render(
+            VStack {
+                PatternClipInspectorGroup(project: .constant(project), timelineID: root, clip: clip, playhead: playhead, showsContents: true) { _ in }
+                InspectorPanel(
+                    project: .constant(project), timelineID: root, selection: selection, info: project.resolvedInfo(for: clip), timelineClip: clip,
+                    playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                )
+            }
+            .padding(8),
+            "pattern-clip-inspector", size: CGSize(width: 340, height: 820)
+        )
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: root, selection: selection,
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "pattern-clip-effects-panel", size: CGSize(width: 520, height: 620)
+        )
+        let previews = NestedTimelinePreviews()
+        previews.projectChanged(project)
+        let preview = try #require(previews.preview(of: id))
+        _ = await preview.image(at: .zero, height: 40)
+        for frame in 1..<24 { _ = await preview.image(at: CMTime(value: Int64(frame), timescale: 24), height: 40) }
+        try SnapshotSupport.render(
+            VStack(spacing: 8) {
+                ForEach(AfterItsEnd.allCases) { mode in
+                    ClipThumbnails(
+                        clip: clip, footage: .timeline(id, frame: CMTime(value: 1, timescale: 24)), fold: SourceFold(mode: mode, length: CMTime(value: 1, timescale: 1)),
+                        pixelsPerSecond: 200, liveX: 0, drawnX: 0, width: 500, height: 40
+                    )
+                }
+            }
+            .padding(8)
+            .background(Design.Surface.well.color)
+            .environment(previews),
+            "pattern-filmstrips", size: CGSize(width: 520, height: 152)
+        )
+    }
+
     /// The Time group of an animated picture's clip, with After Its End,
     /// and its filmstrip under Loop, with a mark at each restart, and Stop.
     @Test func afterItsEnd() async throws {
@@ -2149,7 +2239,7 @@ struct UISnapshots {
             VStack(spacing: 8) {
                 ForEach(AfterItsEnd.allCases) { mode in
                     let shown = { var shown = clip; shown.afterItsEnd = mode; return shown }()
-                    ClipThumbnails(clip: shown, footage: .file(media), pixelsPerSecond: 200, liveX: 0, drawnX: 0, width: 500, height: 40)
+                    ClipThumbnails(clip: shown, footage: .file(media), fold: shown.sourceFold(in: media), pixelsPerSecond: 200, liveX: 0, drawnX: 0, width: 500, height: 40)
                 }
             }
             .padding(8)

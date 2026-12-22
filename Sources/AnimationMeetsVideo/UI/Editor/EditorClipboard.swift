@@ -65,4 +65,10 @@ final class EditorClipboard {
 
     /// Whether something that pastes as clips is on the clipboard.
     var hasClips: Bool { clip != nil || group != nil }
+
+    /// The clips copied, one or several.
+    var bundles: [ClipBundle] { clip.map { [$0] } ?? group?.bundles ?? [] }
+
+    /// Whether a clip that places a pattern is among them.
+    var hasPattern: Bool { bundles.contains { $0.pattern != nil } }
 }

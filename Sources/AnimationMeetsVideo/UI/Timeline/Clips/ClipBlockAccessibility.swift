@@ -9,6 +9,7 @@ extension ClipBlockView {
     /// What the clip is: its name and kind.
     var accessibilityName: String {
         let kind = switch model.info {
+        case .timeline(let timeline) where timeline.isPattern: "pattern"
         case .timeline: "nested timeline"
         case .adjustment: "adjustment clip"
         case .graphic(let title): title == nil ? "shape clip" : "text clip"
@@ -72,7 +73,7 @@ extension ClipBlockView {
             Button("Move up a layer") { handlers.onMoveLayers(-1) }
             Button("Move down a layer") { handlers.onMoveLayers(1) }
         }
-        if let onOpenNested = handlers.onOpenNested { Button("Open timeline", action: onOpenNested) }
+        if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Open pattern" : "Open timeline", action: onOpenNested) }
         if let piece = model.clip.footagePiece {
             Button("Show in clips browser") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
         }

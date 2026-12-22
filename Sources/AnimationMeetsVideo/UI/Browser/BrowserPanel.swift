@@ -121,6 +121,7 @@ struct BrowserPanel: View {
         .dropDestination(for: URL.self) { (urls, _) -> Bool in importDropped(urls) }
         .messageAlert("Import Failed", message: $importError)
         .focusedSceneValue(\.importMedia, FileMenuAction(run: importMedia))
+        .focusedSceneValue(\.newPattern, FileMenuAction(run: makePattern))
     }
 
     /// The Clips tab of a project with no media yet: where everything
@@ -229,6 +230,7 @@ struct BrowserPanel: View {
         }
         return GeneratorsList(
             onAdd: addGeneratorLayer,
+            onNewPattern: makePattern,
             onAddToSelected: selected.map { selected in
                 { kind in
                     if project.addEffect(kind, toClip: selected.timelineClipID, in: selected.timelineID) == nil {
@@ -237,6 +239,13 @@ struct BrowserPanel: View {
                 }
             }
         )
+    }
+
+    /// Makes an empty pattern with the active timeline's settings and opens
+    /// it.
+    private func makePattern() {
+        guard let id = project.addNewPattern(like: activeTimelineID) else { return }
+        onOpenTimeline(id)
     }
 
     /// Makes a layer at the top of the active timeline holding a clip of

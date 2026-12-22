@@ -110,6 +110,11 @@ class Project(_Proxy):
             arguments["frame_rate"] = float(frame_rate)
         return Timeline(call("add_timeline", **arguments))
 
+    def add_pattern(self, name=None):
+        """A new, empty pattern, with the main timeline's settings: a layer
+        for art over one that stops at the cell."""
+        return Timeline(call("add_pattern", name=None if name is None else str(name)))
+
     def __repr__(self):
         return "<Project %r>" % _try(lambda: self.name)
 
@@ -161,14 +166,72 @@ class Timeline(_Proxy):
     def sections(self):
         return [Section(s["name"], time_in(s["start"]), time_in(s["end"])) for s in self._read()["sections"]]
 
+    @property
+    def pattern(self):
+        """Its pattern settings, or None for a timeline that isn't one."""
+        return None if self._read()["pattern"] is None else Pattern(self._key[0])
+
     def place(self, asset):
-        """Puts a whole asset on a new layer at the top, and gives its clip."""
+        """Puts a whole asset, or another timeline or pattern, on a new
+        layer at the top, and gives its clip."""
+        if isinstance(asset, Timeline):
+            return Clip(self._key[0], call("place_timeline", timeline=self._key[0], source=asset.id))
         if not isinstance(asset, Asset):
-            raise TypeError("place() takes an Asset, such as amv.project.assets[0]")
+            raise TypeError("place() takes an Asset, such as amv.project.assets[0], or a Timeline")
         return Clip(self._key[0], call("place", timeline=self._key[0], asset=asset.id))
 
     def __repr__(self):
         return "<Timeline %r>" % _try(lambda: self.name)
+
+
+# MARK: - Pattern
+
+
+class Pattern(_Proxy):
+    """What makes a timeline a pattern: its layout, and its cell's and
+    Offset's controls, looked up as an effect's are, by kind ("cellSize")
+    or name. They are keyframed in the timeline's own time."""
+
+    __slots__ = ()
+
+    def _read(self):
+        pattern = call("timeline", timeline=self._key[0])["pattern"]
+        if pattern is None:
+            raise Gone("The timeline isn't a pattern")
+        return pattern
+
+    @property
+    def timeline(self):
+        return Timeline(self._key[0])
+
+    @property
+    def layout(self):
+        """"grid" or "hexagon". Brick and Half Drop are "grid" with a
+        cellStagger of 50."""
+        return self._read()["layout"]
+
+    @layout.setter
+    def layout(self, value):
+        call("set_layout", timeline=self._key[0], layout=str(value))
+
+    @property
+    def is_still(self):
+        """True while nothing in it moves, so that it has no end where it
+        is placed."""
+        return self._read()["still"]
+
+    @property
+    def controls(self):
+        return [PatternControl(self._key[0], None, None, c[0]) for c in self._read()["controls"]]
+
+    def __getitem__(self, name):
+        for cid, kind, title in self._read()["controls"]:
+            if name in (kind, title):
+                return PatternControl(self._key[0], None, None, cid)
+        raise LookupError("A pattern has no control called “%s”" % name)
+
+    def __repr__(self):
+        return "<Pattern %r>" % _try(lambda: self.timeline.name)
 
 
 # MARK: - Layer
@@ -217,6 +280,17 @@ class Layer(_Proxy):
         """"alpha", "luma", "invertedAlpha" or "invertedLuma", or None
         for a layer without a mask."""
         return self._read()["mask_mode"]
+
+    @property
+    def cell_reach(self):
+        """In a pattern, "cutToCell" for a layer that stops at the cell's
+        edge or "overhangs" for one that reaches whole into the neighboring
+        instances; None in any other timeline."""
+        return self._read()["cell_reach"]
+
+    @cell_reach.setter
+    def cell_reach(self, value):
+        call("set_cell_reach", timeline=self._key[0], layer=self._key[1], reach=str(value))
 
     @property
     def clips(self):
@@ -580,6 +654,23 @@ class Control(_Proxy):
 
     def __repr__(self):
         return "<Control %r>" % _try(lambda: self.name)
+
+
+class PatternControl(Control):
+    """One of a pattern's own controls, in its timeline's time."""
+
+    __slots__ = ()
+
+    def _target(self):
+        return {"timeline": self._key[0], "pattern": True, "control": self._key[3]}
+
+    @property
+    def clip(self):
+        return None
+
+    @property
+    def driven_by(self):
+        return None
 
 
 # MARK: - Asset

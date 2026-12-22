@@ -72,6 +72,10 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
     case noise
     /// Moves pixels, keeping their colors.
     case distortion
+    /// A pattern's cell and a pattern clip's own settings, each kept as an
+    /// effect so its controls are keyframed, edited and saved as any are
+    /// (`PatternSetup`). Not offered: neither can be added to a stack.
+    case pattern
     /// Effects that draw nothing and write keyframes onto other controls
     /// instead (see docs/keyframing-effects.md).
     case keyframing
@@ -93,6 +97,7 @@ enum EffectCategory: String, CaseIterable, Identifiable, Sendable {
         case .recolor: "Color"
         case .noise: "Noise"
         case .distortion: "Distortion"
+        case .pattern: "Pattern"
         case .keyframing: "Keyframing"
         case .sound: "Sound"
         }
@@ -274,11 +279,11 @@ struct ControlKind: RawRepresentable, Hashable, Identifiable, Sendable {
 
     /// Whether its two axes can be linked, so editing one changes the other
     /// in proportion.
-    var isLinkable: Bool { self == .scale || self == .shapeSize }
+    var isLinkable: Bool { linksByDefault || self == .shapeSize || self == .patternSize || self == .cellSize }
 
     /// Whether a new control's axes are linked: a scale's are, a shape's
     /// size, whose width is usually set on its own, isn't.
-    var linksByDefault: Bool { self == .scale }
+    var linksByDefault: Bool { self == .scale || self == .contentsScale || self == .offsetScale }
 
     /// Whether the control is a color: red, green, blue and alpha, 0...1,
     /// as the timeline's encoded values (as a transition's dip color is).
@@ -342,7 +347,8 @@ struct ControlKind: RawRepresentable, Hashable, Identifiable, Sendable {
     /// Whether a new control of this kind is on: an EQ's bands start off,
     /// to be switched on as they're needed, and so does a Text Animator's
     /// Fill, which would otherwise recolor the letters it selects.
-    var startsEnabled: Bool { equalizerBand == nil && self != .animatorFill && self != .animatorStroke }
+    /// A pattern clip's Size does too: until it is set, it is the frame's.
+    var startsEnabled: Bool { equalizerBand == nil && self != .animatorFill && self != .animatorStroke && self != .patternSize }
 
     /// The EQ band the control is, if it is one.
     var equalizerBand: EqualizerBand? { definition.equalizerBand }
@@ -881,7 +887,9 @@ extension EditingProject {
         guard let tIndex = timelines.firstIndex(id: timelineID) else { return }
         for lIndex in timelines[tIndex].layers.indices {
             if let cIndex = timelines[tIndex].layers[lIndex].clips.firstIndex(id: clipID) {
+                let placement = timelines[tIndex].layers[lIndex].clips[cIndex].patternPlacement
                 change(&timelines[tIndex].layers[lIndex].clips[cIndex])
+                timelines[tIndex].layers[lIndex].clips[cIndex].keepPatternGroup(placement)
                 return
             }
         }
@@ -912,6 +920,8 @@ extension EditingProject {
         case .layerVolume(let layerID), .layerPan(let layerID):
             guard let layer = timeline.layer(id: layerID) else { return key.parameter.name }
             return "\(displayName(of: layer, in: timeline)) · \(key.parameter.name)"
+        case .patternCell:
+            return "\(timeline.name) · Cell · \(key.parameter.name)"
         case .clipVolume(let clipID), .clipPan(let clipID), .anchorPoint(let clipID), .speed(let clipID):
             return "\(clipName(clipID, in: key.timelineID)) · \(key.parameter.name)"
         case .control(_, let clipID, let effectID, _), .textVariation(_, let clipID, let effectID):

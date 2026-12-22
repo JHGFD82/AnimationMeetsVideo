@@ -164,7 +164,7 @@ struct TimelineFilmstrips: View {
     // MARK: - Layout
 
     private func cellSize(of timeline: Timeline) -> CGSize {
-        let aspect = timeline.frameSize.height > 0 ? timeline.frameSize.width / timeline.frameSize.height : 16.0 / 9
+        let aspect = timeline.shownSize.height > 0 ? timeline.shownSize.width / timeline.shownSize.height : 16.0 / 9
         return CGSize(width: (thumbnailSize.height * aspect).rounded(), height: thumbnailSize.height)
     }
 
@@ -189,7 +189,7 @@ struct TimelineFilmstrips: View {
         let isSelected = picked.contains(timeline.id)
         let isActive = timeline.id == activeTimelineID
         return HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
-            Image(systemName: "rectangle.stack")
+            Image(systemName: timeline.systemImage)
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.ClipTone.nested.color)
             InlineNameField(
@@ -267,7 +267,7 @@ struct TimelineFilmstrips: View {
     }
 
     private func accessibilityName(_ timeline: Timeline) -> String {
-        var parts = [timeline.name, timecode(timeline.duration.seconds, timeline), timeline.timebaseSummary]
+        var parts = [timeline.isPattern ? "\(timeline.name), pattern" : timeline.name, timecode(timeline.duration.seconds, timeline), timeline.timebaseSummary]
         if timeline.id == activeTimelineID { parts.append("open") }
         if !project.usedRanges(ofTimeline: timeline.id).isEmpty { parts.append("embedded in a timeline") }
         if let range = picked.range, range.item == timeline.id {
@@ -349,7 +349,7 @@ struct TimelineFilmstrips: View {
         }
         guard !payload.pieces.isEmpty else { return nil }
         let image = BrowserDragImage.make(
-            picture: preview?.cachedImage(at: start, height: layout.cellSize.height), symbol: "rectangle.stack",
+            picture: preview?.cachedImage(at: start, height: layout.cellSize.height), symbol: timeline.systemImage,
             tone: NSColor(Design.ClipTone.nested.color), size: layout.cellSize, count: payload.pieces.count
         )
         return (payload.text, image)

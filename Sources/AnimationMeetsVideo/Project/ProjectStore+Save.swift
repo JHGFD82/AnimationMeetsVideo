@@ -220,7 +220,8 @@ extension ProjectStore {
                         adjustment: layer.isAdjustment ? true : nil,
                         hidden: layer.isHidden && layer.canHide ? true : nil,
                         mask: layer.kind == .video ? layer.mask.map(ProjectFile.LayerMaskEntry.init) : nil,
-                        showsAsMask: layer.kind == .video && layer.showsAsMask ? true : nil
+                        showsAsMask: layer.kind == .video && layer.showsAsMask ? true : nil,
+                        cellReach: layer.cellReach == .overhangs ? nil : layer.cellReach.rawValue
                     )
                 },
                 sections: timeline.sections.isEmpty ? nil : timeline.sections.map { section in
@@ -233,7 +234,8 @@ extension ProjectStore {
                 previewBackground: timeline.previewBackground,
                 guides: timeline.guides.isEmpty ? nil : timeline.guides.map {
                     ProjectFile.GuideEntry(id: $0.id, axis: $0.axis.rawValue, position: $0.position)
-                }
+                },
+                pattern: timeline.pattern.map(ProjectFile.PatternEntry.init)
             )
         }
 

@@ -21,6 +21,9 @@ struct Timeline: Identifiable, Equatable {
     var previewBackground: [Double]?
     /// Lines drags in the viewer catch on, drawn only there.
     var guides: [TimelineGuide] = []
+    /// What makes it a pattern (docs/pattern-designer.md); nil for a plain
+    /// timeline.
+    var pattern: PatternSetup?
     var versionStamp = EditStamp()
 
     /// The `EditingProject.editCount` of the last edit that changed this
@@ -90,6 +93,8 @@ struct TimelineLayer: Identifiable, Equatable {
     /// Also Show: whether the layer is drawn in its own place too while it
     /// masks others.
     var showsAsMask = false
+    /// In a pattern, what the layer does at the edge of its cell.
+    var cellReach = CellReach.overhangs
     /// Set on Main's Music layers shown in another timeline (see
     /// `EditingProject.subscript(musicIn:)`); nil on a timeline's own.
     var shared: SharedMusic?
