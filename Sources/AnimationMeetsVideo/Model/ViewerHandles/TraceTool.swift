@@ -89,7 +89,7 @@ enum TraceTool {
         )
     }
 
-    // MARK: Drags
+    // MARK: Outlines
 
     /// `path` as points close enough together to follow it by.
     static func points(along path: FreePath) -> [CGPoint] {
@@ -100,17 +100,10 @@ enum TraceTool {
         }
     }
 
-    /// Whether `drag` has come back to where it began, having gone
-    /// somewhere: within `near` of it.
-    static func closes(_ drag: [CGPoint], near: Double) -> Bool {
-        guard let first = drag.first, let last = drag.last, distance(first, last) <= near else { return false }
-        return length(of: drag) > near * 5
-    }
-
-    /// `outline`, a loop, with the stretch `drag` goes along replaced by
-    /// it; nil when the drag doesn't begin and end within `near` of the
-    /// outline. Of the two ways round between its ends the one nearer the
-    /// drag is what it corrects.
+    /// `outline`, a loop, with the stretch `drag` (a correction's way) goes
+    /// along replaced by it; nil when it doesn't begin and end within `near`
+    /// of the outline. Of the two ways round between its ends the one
+    /// nearer it is what it corrects.
     static func correcting(_ outline: [CGPoint], with drag: [CGPoint], near: Double) -> [CGPoint]? {
         guard outline.count >= 4, let first = drag.first, let last = drag.last,
               let from = nearest(first, on: outline), let to = nearest(last, on: outline),
@@ -125,13 +118,6 @@ enum TraceTool {
         }
         // What is kept goes on from the drag's end back to its start.
         return apart(ahead) <= apart(behind) ? drag + stretch(to.index, from.index) : drag + stretch(from.index, to.index).reversed()
-    }
-
-    /// An open trace carried on by another drag: from where it begins, if
-    /// that is within `near` of the trace, or else from the trace's end.
-    static func carryingOn(_ trace: [CGPoint], with drag: [CGPoint], near: Double) -> [CGPoint] {
-        guard let first = drag.first, let from = nearest(first, on: trace), from.distance <= near else { return trace + drag }
-        return trace[...from.index] + drag
     }
 
     static func nearest(_ point: CGPoint, on line: [CGPoint]) -> (index: Int, distance: Double)? {

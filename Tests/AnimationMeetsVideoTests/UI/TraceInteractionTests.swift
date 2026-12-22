@@ -7,11 +7,14 @@ import Testing
 extension EventSuites {
 /// Trace in the viewer with real events (see `EventHarness`; run with
 /// `UI_EVENTS=1`), over a movie of a drawn figure
-/// (docs/mask-designer.md, "Tracing an outline").
+/// (docs/mask-designer.md, "Tracing an outline"): clicks, and the pointer
+/// moving between them, in the viewer and past its edge.
 @MainActor
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
 struct TraceInteractionTests {
     fileprivate static let well = CGSize(width: 1032, height: 612)
+    /// Round the viewer in the window, for the pointer to leave it.
+    fileprivate static let margin = 60.0
 
     @MainActor
     final class Rig {
@@ -44,16 +47,18 @@ struct TraceInteractionTests {
         var backingScale = 2.0
 
         func harness() -> EventHarness {
-            let harness = EventHarness(view, size: TraceInteractionTests.well)
+            let well = TraceInteractionTests.well, margin = TraceInteractionTests.margin
+            let harness = EventHarness(view, size: CGSize(width: well.width + 2 * margin, height: well.height + 2 * margin))
             backingScale = Double(harness.window.backingScaleFactor)
             return harness
         }
 
-        /// Where a place in the figure's picture is in the well.
+        /// Where a place in the figure's picture is in the window.
         func view(_ point: CGPoint) -> CGPoint {
-            framing.mapping(
+            let at = framing.mapping(
                 frameSize: CGSize(width: InkFigure.width, height: InkFigure.height), wellSize: TraceInteractionTests.well, backingScale: backingScale
             ).toView(point)
+            return CGPoint(x: at.x + TraceInteractionTests.margin, y: at.y + TraceInteractionTests.margin)
         }
 
         var control: EffectControl? {
@@ -86,19 +91,35 @@ struct TraceInteractionTests {
                 ),
                 onPlay: { true }
             )
+            .frame(width: TraceInteractionTests.well.width, height: TraceInteractionTests.well.height)
+            .padding(TraceInteractionTests.margin)
         }
     }
 
-    private func drag(_ points: [CGPoint], _ rig: Rig, _ harness: EventHarness) async throws {
-        harness.mouse(.leftMouseDown, at: rig.view(points[0]))
-        try await harness.settle()
-        for point in points.dropFirst() {
-            harness.mouse(.leftMouseDragged, at: rig.view(point))
+    /// The pointer moved, with no button down, to each of `points`.
+    private func move(_ points: some Sequence<CGPoint>, _ rig: Rig, _ harness: EventHarness) async throws {
+        for point in points {
+            harness.mouse(.mouseMoved, at: rig.view(point))
             try await harness.settle(8)
         }
-        harness.mouse(.leftMouseUp, at: rig.view(points[points.count - 1]))
-        try await harness.settle()
+    }
+
+    private func click(_ point: CGPoint, _ rig: Rig, _ harness: EventHarness) async throws {
+        try await harness.click(at: rig.view(point))
         await rig.canvas.trace.settle()
+        try await harness.settle(60)
+    }
+
+    /// Clicks round `points`, a loop: at the first, moving on with a click
+    /// at every `every`th, and on the first again to close.
+    private func clickRound(_ points: [CGPoint], every: Int = 25, _ rig: Rig, _ harness: EventHarness) async throws {
+        try await click(points[0], rig, harness)
+        for (index, point) in points.enumerated().dropFirst() {
+            try await move([point], rig, harness)
+            if index % every == 0 { try await click(point, rig, harness) }
+        }
+        try await move([points[0]], rig, harness)
+        try await click(points[0], rig, harness)
         try await harness.settle(100)
     }
 
@@ -112,29 +133,55 @@ struct TraceInteractionTests {
         try await body()
     }
 
-    @Test func aDragRoundTheFigureMasksItInOneUndoStep() async throws {
+    @Test func clicksRoundTheFigureMaskItInOneUndoStep() async throws {
         try await withReach {
             let rig = try await Rig()
             defer { rig.fixture.cleanUp() }
             let harness = rig.harness()
             try await harness.settle(200)
-            try await drag(round + [round[0]], rig, harness)
+            try await clickRound(round, rig, harness)
             let covered = try #require(rig.covered())
             #expect(covered.overlap(with: truth) > 0.97)
             #expect(rig.effects.selectedEffectID != nil)
+            #expect(rig.canvas.trace.clicking == nil)
             rig.undoManager.undo()
             try await harness.settle(150)
             #expect(rig.control == nil)
         }
     }
 
-    @Test func aDragPartwayWaitsForReturn() async throws {
+    /// A double-click closes the outline straight back to its start.
+    @Test func aDoubleClickClosesStraight() async throws {
         try await withReach {
             let rig = try await Rig()
             defer { rig.fixture.cleanUp() }
             let harness = rig.harness()
             try await harness.settle(200)
-            try await drag(Array(round.prefix(32)), rig, harness)
+            let most = Array(round.prefix(round.count * 9 / 10))
+            try await click(most[0], rig, harness)
+            try await move(most.dropFirst(), rig, harness)
+            try await harness.doubleClick(at: rig.view(most[most.count - 1]))
+            await rig.canvas.trace.settle()
+            try await harness.settle(100)
+            let covered = try #require(rig.covered())
+            #expect(covered.overlap(with: truth) > 0.9)
+        }
+    }
+
+    @Test func returnFindsTheRestThenTakesIt() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            let part = Array(round.prefix(40))
+            try await click(part[0], rig, harness)
+            try await move(part.dropFirst(), rig, harness)
+            try await click(part[part.count - 1], rig, harness)
+            harness.key(code: 36, characters: "\r")
+            try await harness.settle()
+            await rig.canvas.trace.settle()
+            try await harness.settle(100)
             #expect(rig.control == nil)
             #expect(rig.canvas.trace.proposal?.rest.isEmpty == false)
             harness.key(code: 36, characters: "\r")
@@ -147,17 +194,55 @@ struct TraceInteractionTests {
         }
     }
 
-    @Test func escapeLetsTheOutlineGoThenPutsTheArrowBack() async throws {
+    /// Past the viewer's edge, the line follows the pointer along the
+    /// frame's edge, as near it as it can be.
+    @Test func pastTheViewerTheLineRunsToTheFramesEdge() async throws {
         try await withReach {
             let rig = try await Rig()
             defer { rig.fixture.cleanUp() }
             let harness = rig.harness()
             try await harness.settle(200)
-            try await drag(Array(round.prefix(30)), rig, harness)
-            #expect(rig.canvas.trace.proposal != nil)
+            let top = round.min { $0.y < $1.y }!
+            try await click(top, rig, harness)
+            // Up out of the picture and the viewer, then along.
+            // Above the viewer's well, in the window's margin.
+            let above = TraceInteractionTests.margin / 2
+            for step in 1...12 {
+                harness.mouse(.mouseMoved, at: CGPoint(x: rig.view(top).x, y: rig.view(top).y + (above - rig.view(top).y) * Double(step) / 12))
+                try await harness.settle(8)
+            }
+            for step in 1...10 {
+                harness.mouse(.mouseMoved, at: CGPoint(x: rig.view(top).x + Double(step) * 8, y: above))
+                try await harness.settle(8)
+            }
+            try await harness.settle(150)
+            await rig.canvas.trace.settle()
+            try await harness.settle(60)
+            let end = try #require(rig.canvas.trace.live.last)
+            #expect(end.y < 1)
+            let wanted = rig.view(top).x + 80
+            let reached = rig.view(end).x
+            #expect(abs(reached - wanted) < 6)
+        }
+    }
+
+    @Test func escapeLetsTheClicksGoThenPutsTheArrowBack() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            try await click(round[0], rig, harness)
+            try await move(round.prefix(20).dropFirst(), rig, harness)
+            try await click(round[19], rig, harness)
+            #expect(rig.canvas.trace.clicking?.points.count == 2)
+            // Delete takes back the last point.
+            harness.key(code: 51, characters: "\u{7f}")
+            try await harness.settle(100)
+            #expect(rig.canvas.trace.clicking?.points.count == 1)
             harness.escape()
             try await harness.settle(100)
-            #expect(rig.canvas.trace.proposal == nil)
+            #expect(rig.canvas.trace.clicking == nil)
             #expect(rig.canvas.tool == .trace)
             harness.escape()
             try await harness.settle(100)
@@ -174,7 +259,7 @@ struct TraceInteractionTests {
             defer { rig.fixture.cleanUp() }
             let harness = rig.harness()
             try await harness.settle(200)
-            try await drag(round + [round[0]], rig, harness)
+            try await clickRound(round, rig, harness)
             let first = try #require(rig.covered())
             rig.canvas.trace.request = .next
             try await harness.settle(100)

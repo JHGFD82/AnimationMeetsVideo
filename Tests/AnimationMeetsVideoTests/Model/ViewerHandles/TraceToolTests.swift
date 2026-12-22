@@ -104,18 +104,11 @@ import Testing
         #expect(control.freePath(at: aim.located.sourceTime).vertices[0].point.x == 140 - aim.center.x)
     }
 
-    // MARK: Drags
+    // MARK: Outlines
 
     private let ring = (0..<360).map { CGPoint(x: 100 * cos(Double($0) * .pi / 180), y: 100 * sin(Double($0) * .pi / 180)) }
 
-    @Test func aDragClosesNearItsStartOnceItHasGoneSomewhere() {
-        #expect(TraceTool.closes(ring, near: 10))
-        #expect(!TraceTool.closes(Array(ring.prefix(300)), near: 10))
-        #expect(!TraceTool.closes(Array(ring.prefix(5)), near: 10))
-        #expect(!TraceTool.closes([], near: 10))
-    }
-
-    /// A drag correcting a stretch replaces that stretch alone, whichever
+    /// Clicks correcting a stretch replace that stretch alone, whichever
     /// way it goes and wherever the outline begins.
     @Test(arguments: [false, true]) func aCorrectionReplacesItsStretch(backward: Bool) throws {
         var drag = stride(from: -30, through: 30, by: 5).map { degree in
@@ -135,14 +128,6 @@ import Testing
 
     @Test func aDragElsewhereCorrectsNothing() {
         #expect(TraceTool.correcting(ring, with: [CGPoint(x: 300, y: 300), CGPoint(x: 340, y: 300)], near: 12) == nil)
-    }
-
-    @Test func anOpenTraceIsCarriedOnFromWhereTheDragBegins() {
-        let line = (0..<10).map { CGPoint(x: Double($0) * 10, y: 0) }
-        let from = TraceTool.carryingOn(line, with: [CGPoint(x: 51, y: 1), CGPoint(x: 60, y: 30)], near: 5)
-        #expect(from.count == 8)
-        let far = TraceTool.carryingOn(line, with: [CGPoint(x: 200, y: 0)], near: 5)
-        #expect(far.count == 11)
     }
 
     @Test func reachStaysInItsRange() {
