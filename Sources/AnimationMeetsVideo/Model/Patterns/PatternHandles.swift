@@ -123,6 +123,8 @@ extension PatternPlane {
     struct EdgeImage: Equatable {
         /// The point it is the image of.
         var source: Int
+        /// The other path that is a point of; nil for the same one.
+        var path: UUID?
         /// In the frame's pixels: the point, and the ends of its handles;
         /// nil for one it hasn't.
         var place: CGPoint
@@ -199,7 +201,8 @@ extension HandleContext {
     /// `edited`, this context's clip with the path of `effectID` edited,
     /// with the handles changed taken to those they are linked to.
     func carryingHandles(_ edited: TimelineClip, _ effectID: UUID) -> TimelineClip {
-        guard let plane, let index = edited.effects.index(of: effectID), let control = edited.effects[index].control(.path), !control.joins.isEmpty,
+        // Another path's go along first, or they would take these back.
+        guard let plane = reaching(edited).plane, let index = edited.effects.index(of: effectID), let control = edited.effects[index].control(.path), !control.joins.isEmpty,
               let before = PathHandles.locate(effectID, self)
         else { return edited }
         // As its keyframes have it, or as its Joins do: an edit starts from

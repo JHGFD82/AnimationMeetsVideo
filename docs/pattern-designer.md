@@ -642,10 +642,16 @@ and in the file. A whole piece of art, dragged onto a line or its own
 image, is held by its Position in the same way. Moving or trimming a clip
 keeps its Joins, and splitting one gives them to both halves, which are
 where it was. A duplicated or pasted clip starts without Joins; a copy
-of the whole pattern keeps them. Another layout has other lines, so
-picking one releases them all, and says so. **Two pieces of art that
-meet** have no Join: that is a snap, and Check finds what opens between
-them. Art that only happens to lie near such a line, with no
+of the whole pattern keeps them, between its own paths. Another layout has other lines, so
+picking one releases them all, and says so. **Two paths** can be joined as one
+can to itself: a point dragged or drawn onto the image of another path's,
+in a neighboring instance, on this layer or another, is held to it, and
+a drag of either moves both. So an outline can leave one side of the cell
+as one path and come in at the other as the next, and the pen shows the
+other paths' points on the edges faintly too. Each may hold a point of
+the other. Points that meet inside one cell have no Join, nor do other
+**pieces of art that meet**: those are snaps, and Check finds what opens
+between them. Art that only happens to lie near such a line, with no
 Join, is drawn where it is, and Check reports the gap or overlap as it
 would any other.
 
@@ -1830,8 +1836,17 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   between two such points the curve too. A piece: one of the corners,
   edge middles or center of its box likewise, a shape's in parts of its
   Size, so a corner stays one as the shape grows; a clip moved by its
-  Transform is held by a fixed place in its picture. A point of one path
-  isn't held to another path's.
+  Transform is held by a fixed place in its picture.
+- **Another path's point** (`PatternOtherPaths`): the Join names that
+  path by its effect (`path` in the file) and the point by its ID, which a
+  path keeps once it has them, joined or not. Drawing works out one clip at
+  a time, so a clip whose Joins go by other paths carries those clips'
+  stacks (`PatternLattice.paths`), with their keyframes among the times it
+  changes at. They are put into the `PatternPlane` as paths in the frame's
+  pixels, and settled together, since each of two may go by the other. An
+  edit of a held point or handle becomes an edit of the other path as well
+  (`HandleContext.carries`), in one undo step. With the other path gone the
+  point is where its own keyframes have it.
 - **Releasing**: a drag with snapping lifted or off, Release Join in the
   control's menu and among VoiceOver's actions, and deleting the point,
   which says so. A mask that cuts a joined side leaves its Join: the

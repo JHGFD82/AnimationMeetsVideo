@@ -142,7 +142,7 @@ struct PatternCanvasInteractionTests {
         try await withRig(path: path) { rig, harness in
             rig.state.value.updateTimeline(rig.pattern) { timeline in
                 timeline.layers[0].clips[0].effects[0].changeControl(.path) { control in
-                    control.join([(1, PatternInstance(move: 1, across: 0, down: 0), nil)], count: 3)
+                    control.join([PatternMeeting(point: 1, instance: PatternInstance(move: 1, across: 0, down: 0))], count: 3)
                 }
             }
             try await harness.settle(300)
@@ -153,6 +153,32 @@ struct PatternCanvasInteractionTests {
             let at = located.path.vertices[1].point
             try await drag(harness, from: rig.place(at.x, at.y), to: rig.place(at.x + 40, at.y + 30))
             #expect(rig.state.value.timeline(id: rig.pattern)?.joinedPointCount == 0)
+        }
+    }
+
+    /// A point dragged near one of another layer's path, a cell over, is held
+    /// to it, and from then on a drag of it takes that one along.
+    @Test func aPointIsJoinedToAnotherPath() async throws {
+        let path = PatternFixture.path([CGPoint(x: 120, y: -40), CGPoint(x: 60, y: 30), CGPoint(x: 40, y: -30)])
+        try await withRig(snapping: true, path: path) { rig, harness in
+            let other = PatternFixture.path([CGPoint(x: -150, y: 20), CGPoint(x: -90, y: -30), CGPoint(x: -90, y: 40)])
+            rig.state.value.editPattern(rig.pattern) { $0.layout = .grid }
+            rig.state.value.updateTimeline(rig.pattern) { timeline in
+                var clip = TimelineClip(source: .graphic, startOffset: .zero, trimStart: .zero, trimEnd: PatternMeasuringTests.second, streams: .video)
+                clip.effects = [other]
+                timeline.layers.append(TimelineLayer(kind: .video, clips: [clip]))
+            }
+            try await harness.settle(300)
+            @MainActor func point(_ id: UUID) -> CGPoint? {
+                rig.state.value.timeline(id: rig.pattern)?.layers.flatMap(\.clips).flatMap(\.effects).first { $0.id == id }?
+                    .control(.path)?.freePath(at: .zero).vertices.first?.point
+            }
+            try await drag(harness, from: rig.place(120, -40), to: rig.place(148, 18))
+            #expect(rig.state.value.timeline(id: rig.pattern)?.joinedPointCount == 1)
+            #expect(point(path.id).map { ($0 - CGPoint(x: 150, y: 20)).length < 0.01 } == true, "\(String(describing: point(path.id)))")
+            try await drag(harness, from: rig.place(150, 20), to: rig.place(120, 60))
+            let held = try #require(point(path.id)), its = try #require(point(other.id))
+            #expect((held - (its + CGVector(dx: 300, dy: 0))).length < 0.01 && its.y > 50, "\(held) \(its)")
         }
     }
 

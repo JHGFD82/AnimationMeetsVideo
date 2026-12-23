@@ -78,7 +78,11 @@ import Testing
         var control = EffectControl(kind: .path)
         control.setPath(FreePath(vertices: [corner, top, corner + first, left + first + CGVector(dx: 9, dy: -5), corner + first + second,
                                             top + second + CGVector(dx: -4, dy: 6), corner + second, left].map { FreePath.Vertex($0) }, closed: true), at: .zero)
-        control.join([(3, across, 7), (5, down, 1), (2, across, 0), (6, down, 0), (4, across, 6)], count: 8)
+        control.join([
+            PatternMeeting(point: 3, instance: across, source: .own(7)), PatternMeeting(point: 5, instance: down, source: .own(1)),
+            PatternMeeting(point: 2, instance: across, source: .own(0)), PatternMeeting(point: 6, instance: down, source: .own(0)),
+            PatternMeeting(point: 4, instance: across, source: .own(6)),
+        ], count: 8)
         let path = plane.joining(control.freePath(at: .zero), control.joins, toFrame: CGAffineTransform(translationX: 160, y: 90))
         for (index, move) in PatternFixture.moves(12, seed: 8).enumerated() {
             var fixture = PatternFixture(.grid, cell)

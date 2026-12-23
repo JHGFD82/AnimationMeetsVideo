@@ -530,7 +530,10 @@ extension DrawClip {
             copy.stack.effects = clip.effects
             copy.stack.anchorPoint = clip.anchorPoint
         }
-        if let lattice = stack.lattice, let cell = clips[lattice.patternID]?.effects.first { copy.stack.lattice?.cell = cell }
+        if let lattice = stack.lattice {
+            guard let patched = lattice.withValues(from: clips, for: copy.stack.effects) else { return nil }
+            copy.stack.lattice = patched
+        }
         switch content {
         case .group(var group):
             var children: [DrawClip] = []

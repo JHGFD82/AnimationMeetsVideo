@@ -439,16 +439,21 @@ struct PathHandles: ViewerHandleSet {
         _ path: FreePath, _ located: Located, _ context: HandleContext, moving: Set<Int>, drag: HandleDrag? = nil, readout: String?, actionName: String
     ) -> HandleEdit? {
         var control = located.control, path = path, made = 0
-        if let plane = context.plane {
+        if var plane = context.plane {
             if drag?.releases == true { control.releaseJoins(of: moving) }
             for index in moving where !control.joins.isEmpty {
                 let (source, place) = plane.source(of: index, at: located.frame(path.vertices[index].point), in: path, control.joins)
                 if source != index, !moving.contains(source), let point = located.toPath(place) { path.vertices[source].point = point }
+                // Another path's point goes along (`HandleContext.carries`).
+                if let id = path.vertices[source].id, let join = control.joins.first(where: { $0.point == id && $0.path != nil }) {
+                    plane.carry(join, to: place)
+                }
             }
+            plane.settle()
             path = plane.joining(path, control.joins, toFrame: located.toFrame)
             if drag?.joins == true {
-                let met = plane.met(moving.sorted(), of: path, control.joins, toFrame: located.toFrame)
-                control.join(met, count: path.vertices.count)
+                let met = plane.met(moving.sorted(), of: path, control.joins, toFrame: located.toFrame, own: effectID)
+                control.join(met, count: path.vertices.count, ids: located.effect.pathPointIDs(count: path.vertices.count))
                 made = Set(met.map(\.point)).count
             }
         }

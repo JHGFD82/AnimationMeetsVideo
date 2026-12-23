@@ -84,7 +84,7 @@ enum PenTool {
         context(target, in: project, setting).flatMap { PathHandles.locate(target.effectID, $0) }
     }
 
-    private static func context(_ target: PenTarget, in project: EditingProject, _ setting: Setting) -> HandleContext? {
+    static func context(_ target: PenTarget, in project: EditingProject, _ setting: Setting) -> HandleContext? {
         guard let timeline = project.timeline(id: setting.timelineID),
               let found = project.clipAndLayer(target.clipID, in: setting.timelineID), found.layer.plays(found.clip),
               case let clip = found.clip, setting.time >= clip.startOffset, setting.time < clip.endOffset

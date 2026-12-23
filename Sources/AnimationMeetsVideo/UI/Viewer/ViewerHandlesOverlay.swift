@@ -839,7 +839,7 @@ struct ViewerHandlesOverlay: View {
             handle: drag.handle, clipID: start.id, clip: edited, readout: readout, pointer: book.pointer, marks: marks, loupe: loupe
         )
         let binding = source.project, timelineID = source.timelineID
-        let write = { binding.wrappedValue.editHandledClip(start.id, in: timelineID) { $0 = edited } }
+        let write = { binding.wrappedValue.editHandledClip(context, to: edited, in: timelineID) { $0 = edited } }
         if let projectState {
             projectState.hold(write)
             // The panel rows of what the drag changes show it as it goes.
@@ -934,7 +934,9 @@ struct ViewerHandlesOverlay: View {
         if project.handledClip(start.id, in: source.timelineID) != edited {
             // Only what the drag changed: the clip may have been written
             // from elsewhere since the drag began.
-            source.project.wrappedValue.editHandledClip(start.id, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
+            if let context = book.shown {
+                source.project.wrappedValue.editHandledClip(context, to: edited, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
+            }
         }
         source.state.drag = nil
         let history = self.history
@@ -1032,7 +1034,9 @@ struct ViewerHandlesOverlay: View {
         // The arrows slide what is held along its line.
         let edited = shown.context.held(edit.applied(to: shown.original))
         guard edited != shown.original else { return }
-        source.project.wrappedValue.editHandledClip(shown.original.id, in: source.timelineID) { $0 = edited }
+        var context = shown.context
+        context.clip = shown.original
+        source.project.wrappedValue.editHandledClip(context, to: edited, in: source.timelineID) { $0 = edited }
     }
 
     // MARK: VoiceOver

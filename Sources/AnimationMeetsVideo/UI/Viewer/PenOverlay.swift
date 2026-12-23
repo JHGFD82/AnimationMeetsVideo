@@ -165,6 +165,7 @@ struct PenOverlay: View {
     private func edgeImages(_ located: PathHandles.Located) -> [PatternPlane.EdgeImage] {
         guard snapping, isDrawing, let design = source.design, design.view != .pattern, let plane = source.plane(in: drawnProject, at: time) else { return [] }
         return plane.edgeImages(of: located.path, toFrame: located.toFrame)
+            + plane.otherEdgeImages(besides: located.effect.id, located.path, toFrame: located.toFrame)
     }
 
     // MARK: Drawing
@@ -419,6 +420,7 @@ struct PenOverlay: View {
         if stroke.action == .place, !source.state.snapMarks.isEmpty {
             outcome?.joinPlaced(begun.target, setting, plane: source.plane(in: project, at: time), dragged: stroke.dragged)
         }
+        outcome?.carryPaths(begun.target, from: begun.project, setting)
         book.outcome = outcome
         let edited = outcome?.project ?? begun.project
         let binding = source.project
@@ -623,7 +625,7 @@ struct PenOverlay: View {
         book.arrowEdited = edited
         book.arrowName = edit?.actionName ?? book.arrowName
         let binding = source.project, timelineID = source.timelineID
-        let write = { binding.wrappedValue.editClip(edited.id, in: timelineID) { $0 = edited } }
+        let write = { binding.wrappedValue.editHandledClip(context, to: edited, in: timelineID) { $0 = edited } }
         if let projectState { projectState.hold(write) } else { write() }
     }
 
@@ -642,7 +644,9 @@ struct PenOverlay: View {
         source.state.isPenPressed = false
         if let edited = book.arrowEdited, project.clipAndLayer(edited.id, in: source.timelineID)?.clip != edited {
             if let before = book.arrowContext?.clip { SnapMarkDrawing.announce(source.state.snapMarks, from: before, to: edited) }
-            source.project.wrappedValue.editClip(edited.id, in: source.timelineID) { $0 = edited }
+            if let context = book.arrowContext {
+                source.project.wrappedValue.editHandledClip(context, to: edited, in: source.timelineID) { $0 = edited }
+            }
             history?.nameNextStep(book.arrowName)
         }
         let history = self.history
@@ -704,7 +708,8 @@ struct PenOverlay: View {
 
     /// An edit of the project from a key or VoiceOver, as one undo step.
     private func apply(_ outcome: PenTool.Outcome?) {
-        guard let outcome else { return }
+        guard var outcome else { return }
+        if let target = outcome.state.target ?? source.state.pen.target { outcome.carryPaths(target, from: project, setting) }
         source.state.pen = outcome.state
         source.state.pointSelection = nil
         source.state.picked = outcome.picked.map { PathHandles.Part.vertex($0).handle } ?? source.state.picked

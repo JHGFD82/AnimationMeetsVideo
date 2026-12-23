@@ -2578,7 +2578,7 @@ struct UISnapshots {
             )
         }
         var piece = PatternFixture.path([CGPoint(x: -80, y: -60), CGPoint(x: 80, y: -60), CGPoint(x: 80, y: 60), CGPoint(x: -80, y: 60)])
-        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 4) }
+        piece.changeControl(.path) { $0.join([PatternMeeting(point: 1, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 4) }
         try await render("joined", art: [piece], caught: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         // Being drawn: a point on the left edge with its image, fainter, on the
         // right; and then placed there, both with their handles.
@@ -2593,7 +2593,7 @@ struct UISnapshots {
         try await render("pen-edge", art: [wave], pen: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         wave.changeControl(.path) { control in
             control.mapPath { $0.vertices.append(FreePath.Vertex(CGPoint(x: 80, y: 10))) }
-            control.join([(2, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3, linkingHandles: true)
+            control.join([PatternMeeting(point: 2, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 3, linkingHandles: true)
         }
         try await render("pen-edge-linked", art: [wave], pen: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("cell") { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
