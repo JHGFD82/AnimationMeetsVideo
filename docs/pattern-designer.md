@@ -1,7 +1,7 @@
 # Pattern Designer
 
-Status: **being built**, in the order of [Building it](#building-it),
-where each step says whether it is done; the rest is **planned**.
+Status: **built** but for [alternating colors](#alternating-colors),
+the last step of [Building it](#building-it), which is still a brief.
 Tessellations and repeating patterns
 as items of the project: a **pattern** is a timeline of its own whose
 art repeats without end, made in a designer beside the Motion, Keyframe
@@ -550,7 +550,7 @@ keyframes: the point goes where its keyframes and the art's own movement
 put it, and is then brought onto its line by the shortest way, so it
 slides along a mirror line that moves. Where two edges are joined, one
 is the source, with whatever keyframes it has, and the other is worked
-out from it and shows none of its own. A point may have two Joins, and
+out from it. A point may have two Joins, and
 is then where their lines cross; a third, or a second whose line never
 crosses the first, isn't made and the snap is only a snap. The arrow
 keys slide a joined point along its line and don't release it. A Join is
@@ -559,12 +559,16 @@ point's menu; the lane of a joined point says that a Join has the last
 word.
 
 A Join has to name a point for good, and a path's points are known today
-only by their number, which adding or removing one changes. So path
-points get IDs of their own, kept through edits and in the file, and a
-Join names the clip, the effect and the point. Moving or trimming a clip
+only by their number, which adding or removing one changes. So the
+points of a path with a Join get IDs of their own, kept through edits
+and in the file. A whole piece of art, dragged onto a line or its own
+image, is held by its Position in the same way. Moving or trimming a clip
 keeps its Joins, and splitting one gives them to both halves, which are
-where it was. A duplicated or pasted clip has a new ID and starts
-without Joins. Art that only happens to lie near such a line, with no
+where it was. A duplicated or pasted clip starts without Joins; a copy
+of the whole pattern keeps them. Another layout has other lines, so
+picking one releases them all, and says so. **Two pieces of art that
+meet** have no Join: that is a snap, and Check finds what opens between
+them. Art that only happens to lie near such a line, with no
 Join, is drawn where it is, and Check reports the gap or overlap as it
 would any other.
 
@@ -1124,8 +1128,8 @@ always, and the line moves to suit.
   layout, and the cell's, its Center's and the Offset's controls
   keyframed in the timeline's time. A layer's volume is keyframed so
   today (`AnimatedParameter.layerVolume`), so the lanes and graph editor
-  have a way to reach it. Joins live here, as relations between a
-  layer's path points, by ID, and the layout's lines and moves. Its
+  have a way to reach it. Joins aren't here but on the control they
+  hold ([what step 11 built](#what-step-11-built)). Its
   keyframes have to be counted wherever a clip's are: the render key,
   the ranges in which the picture changes, and `alignToFrames`.
 - A pattern clip keeps the source it would have, `.timeline(id)`. Some
@@ -1275,8 +1279,8 @@ instance.
   detaches the sound first and hides only the picture. Copies come in
   without sound; sound put in a pattern plays once, not once an
   instance.
-- A Join on a point that a later edit deletes, or on a path a mask
-  cuts, has to be released and said.
+- A Join on a point that a later edit deletes has to be released and
+  said.
 
 **On the timeline**
 
@@ -1474,9 +1478,8 @@ Each step leaves the app working, and the first five are useful alone.
 10. (Done: [what it built](#what-step-10-built).) **The designer**: the
     window mode, session, lock, live panels, the views, New Pattern and
     New Pattern from Clips.
-11. (Begun: [what it has built](#what-step-11-has-built); snapping to
-    neighbors, and Joins, are left.) **In the designer**: cell handles, snapping to neighboring
-    instances, mirror lines and turning points with Joins, Fit Cell to
+11. (Done: [what it built](#what-step-11-built).) **In the designer**:
+    cell handles, snapping to neighboring instances, mirror lines and turning points with Joins, Fit Cell to
     Art and Follow Art, then Check.
 12. **Alternating colors**, as designed.
 
@@ -1675,7 +1678,7 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   transition from a clip left behind is dropped, as is a mask or an
   adjustment's reach on one.
 
-### What step 11 has built
+### What step 11 built
 
 - **One measure of the art** (`Drawing.artOutlines`), made by the
   compositor's own drawing, for Fit Cell to Art, Follow Art, the tile's
@@ -1714,6 +1717,34 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   narrower than 4% of the cell; a wider one is taken as meant, or every
   pattern of dots would be nothing but gaps. A soft edge is told from a
   gap where only its layer covers that part, and the layer is named.
+- **Snapping in the designer** (`PatternSnapTargets`): the art of the
+  neighboring instances, by its corners and straight sides or, for a
+  detailed or curved outline, its box; the layout's mirror lines and
+  turning points; and the cell. The dragged art's own images are given as
+  moves (`SnapImage`). The cell's handles catch on the art where it is.
+- **Joins** (`PatternJoin`, `PatternHold`) are kept on the control they
+  hold, not in a list on the pattern: a path's control has them for its
+  points, and a Position (a Transform's or a shape's) for a whole piece.
+  So moving, trimming, splitting, undo and a drag being held carry them
+  without anything to keep in step. Each names an instance of the layout,
+  not numbers. They are made when a drag, or the pen, comes to rest on
+  what it caught on, and are worked out as the clip is drawn
+  (`[Effect].joined`), after its keyframes and the rest of its stack,
+  whole pieces first. In the file they are `points` and `joins` on a Path
+  control and `holds` on a Position, absent without any.
+- **What a Join holds.** A point: at a turning point, on a mirror line, on
+  two that cross, or at the image of another point of its path, and
+  between two such points the curve too. A piece: one of the corners,
+  edge middles or center of its box likewise, a shape's in parts of its
+  Size, so a corner stays one as the shape grows; a clip moved by its
+  Transform is held by a fixed place in its picture. A point of one path
+  isn't held to another path's.
+- **Releasing**: a drag with snapping lifted or off, Release Join in the
+  control's menu and among VoiceOver's actions, and deleting the point,
+  which says so. A mask that cuts a joined side leaves its Join: the
+  point is still on its line, and Check reports what the mask opened.
+- **Follow Art and Fit Cell to Art** leave joined art out, since it
+  follows the cell. Follow Art's row goes when every clip has a Join.
 
 ## Decisions made here
 
@@ -1752,6 +1783,8 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
 - **One word for each idea**, as the [Glossary](#glossary) has them, and
   one set of modifiers: Shift is a drag's other way and Option is finer,
   as now, and Command lifts snapping. Arrows nudge and never snap.
+- **A Join is kept by what it holds**, a path's points or a Position, so
+  every edit of a clip carries it.
 - **Snapping for the whole viewer**, one state with the timeline's.
 - **After Its End is one setting** for patterns and animated pictures.
 - **Paste keeps the project's pattern**; drags between projects are

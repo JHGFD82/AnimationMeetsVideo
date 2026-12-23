@@ -41,6 +41,9 @@ struct HandleContext {
     /// (`ViewerCanvasState.pointSelection`), which a drag of one of them
     /// and the arrows move as one.
     var pickedPoints: Set<Int> = []
+    /// Where the layout is at the playhead, for a clip in a pattern: what
+    /// the Joins of its paths hold their points to.
+    var plane: PatternPlane?
 
     var center: CGPoint { CGPoint(x: frameSize.width / 2, y: frameSize.height / 2) }
 
@@ -272,6 +275,11 @@ struct HandleDrag: Equatable {
     /// The drag is the last step onto something it caught on (`SnapDrag`):
     /// values land where that says, not on whole pixels.
     var exact = false
+    /// Where it lands is what it caught on, so the points it moves are held
+    /// there by a Join where the layout can hold them.
+    var joins = false
+    /// Snapping is lifted: a joined point it moves is let go of.
+    var releases = false
     private(set) var swept = 0.0
     /// The last point the sweep was measured from; nil while the pointer
     /// is too near the pivot to say which way it points.

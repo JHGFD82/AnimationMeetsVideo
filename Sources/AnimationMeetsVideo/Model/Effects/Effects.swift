@@ -439,6 +439,14 @@ struct EffectControl: Identifiable, Equatable, Sendable {
     /// paints a gradient, its numbers then the gradient's (`Gradient`);
     /// nil while it paints one color. Not keyframed. See docs/gradients.md.
     var paint: PaintStyle?
+    /// For a path in a pattern: what holds some of its points to the layout,
+    /// which has the last word on where they are, and the IDs those go by,
+    /// one for each point while there are any (`PatternJoin`).
+    var joins: [PatternJoin] = []
+    var pointIDs: [UUID] = []
+    /// For the Position of a pattern's art: what holds the whole of it to
+    /// the layout, which has the last word too (`PatternHold`).
+    var holds: [PatternHold] = []
 
     init(id: UUID = UUID(), kind: ControlKind, enabled: Bool = true) {
         self.id = id
@@ -513,6 +521,9 @@ struct EffectControl: Identifiable, Equatable, Sendable {
         squircle = fresh.squircle
         closed = fresh.closed
         paint = fresh.paint
+        joins = fresh.joins
+        pointIDs = fresh.pointIDs
+        holds = fresh.holds
     }
 
     /// Sets one component at `time` (a keyframe when animated). Linked

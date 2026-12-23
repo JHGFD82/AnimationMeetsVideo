@@ -21,11 +21,16 @@ struct FreePath: Equatable, Sendable {
         var inTangent = CGVector.zero
         /// Toward where the path goes on to, from `point`.
         var outTangent = CGVector.zero
+        /// Which point of its control it is, whatever its place in the path:
+        /// only in a path with a point held by a Join
+        /// (`EffectControl.pointIDs`).
+        var id: UUID?
 
-        init(_ point: CGPoint, in inTangent: CGVector = .zero, out outTangent: CGVector = .zero) {
+        init(_ point: CGPoint, in inTangent: CGVector = .zero, out outTangent: CGVector = .zero, id: UUID? = nil) {
             self.point = point
             self.inTangent = inTangent
             self.outTangent = outTangent
+            self.id = id
         }
 
         /// Its numbers as a control holds them.
@@ -424,7 +429,16 @@ extension EffectControl {
     /// keyframes with as many vertices every number blends; with
     /// different numbers the earlier holds until the next.
     func freePath(at time: CMTime) -> FreePath {
-        FreePath(values: pathValues(at: time), closed: closed)
+        named(FreePath(values: pathValues(at: time), closed: closed))
+    }
+
+    /// `path`, one of its own, with its points' IDs, when it has any and as
+    /// many of them.
+    private func named(_ path: FreePath) -> FreePath {
+        guard !pointIDs.isEmpty, pointIDs.count == path.vertices.count else { return path }
+        var path = path
+        for index in path.vertices.indices { path.vertices[index].id = pointIDs[index] }
+        return path
     }
 
     /// A path control's numbers at `time`, by `FreePath.blend`'s rule.
@@ -445,6 +459,7 @@ extension EffectControl {
         guard kind.isPath else { return }
         number.set(ComponentValue(values: path.values), at: time)
         closed = path.closed
+        followPoints(of: path)
     }
 
     /// Changes the path of every keyframe, and the single value, alike:
@@ -453,12 +468,16 @@ extension EffectControl {
     mutating func mapPath(_ change: (inout FreePath) -> Void) {
         guard kind.isPath else { return }
         var closedAfter = closed
+        var changed: FreePath?
+        let before = self
         number.mapValues { value in
-            var path = FreePath(values: value.values, closed: closed)
+            var path = before.named(FreePath(values: value.values, closed: before.closed))
             change(&path)
             closedAfter = path.closed
+            if changed == nil || path.vertices.contains(where: { $0.id != nil }) { changed = path }
             return ComponentValue(values: path.values)
         }
         closed = closedAfter
+        if let changed { followPoints(of: changed) }
     }
 }

@@ -867,6 +867,14 @@ drag, its undo, Escape, the arrows and VoiceOver work as on a clip.
 group is picked in the effects panel. A held drag of any of them draws
 without a rebuild.
 
+There a drag also snaps to the cell, the layout's lines and the
+neighboring instances, and one of a path's point, or of a whole shape or
+clip, that comes to rest on one makes a **Join** (`HandleDrag.joins`).
+`HandleContext.plane` is the layout at the playhead; a handle set reads
+held art through `HandleContext.held`, and `HandleContext.edit` keeps its
+drag to where the Join lets it go. With snapping lifted or off
+(`HandleDrag.releases`) the drag lets go of it.
+
 ## Where it appears
 
 ### The main viewer

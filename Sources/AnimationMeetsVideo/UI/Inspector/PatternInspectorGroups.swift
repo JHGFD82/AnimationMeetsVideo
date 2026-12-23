@@ -12,6 +12,15 @@ struct PatternInspectorGroups: View {
     let onSeek: (CMTime) -> Void
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
 
+    /// Picks a layout. Another has other lines, so it lets go of the Joins,
+    /// and says so.
+    private func arrange(_ picked: PatternArrangement) {
+        let joined = project.timeline(id: timelineID)?.joinedPointCount ?? 0
+        project.editPattern(timelineID) { $0.arrange(picked) }
+        guard joined > 0, project.timeline(id: timelineID)?.joinedPointCount == 0 else { return }
+        RefusalNotice.shared.tell("Another layout has other lines, so \(joined == 1 ? "a Join was" : "\(joined) Joins were") released.")
+    }
+
     var body: some View {
         if let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern {
             VStack(alignment: .leading, spacing: Design.Space.group) {
@@ -20,10 +29,15 @@ struct PatternInspectorGroups: View {
                         PanelMenuField(
                             glyph: nil, name: "Layout", options: PatternArrangement.offered.map { ($0, $0.name) }, selection: pattern.arrangement,
                             picture: PatternLayoutPicture.image
-                        ) { picked in project.editPattern(timelineID) { $0.arrange(picked) } }
+                        ) { picked in arrange(picked) }
                     }
                     rows(pattern.freeControls, of: pattern, in: timeline)
-                    rows([.cellFollowsArt, .cellSpacing], of: pattern, in: timeline, keyframing: false)
+                    // With every clip joined there is no art left to follow.
+                    rows(
+                        timeline.hasUnjoinedArt || pattern.cell.choice(.cellFollowsArt) == OnOff.on || timeline.joinedPointCount == 0
+                            ? [.cellFollowsArt, .cellSpacing] : [.cellSpacing],
+                        of: pattern, in: timeline, keyframing: false
+                    )
                     note(pattern.cell.choice(.cellFollowsArt) == OnOff.on
                          ? "The cell is as large as the art and its Spacing in each frame. Its Center stays where it is set."
                          : "Spacing is the room Fit Cell to Art and Follow Art leave between the art and the cell\u{2019}s edge. Below zero, art overhangs.")

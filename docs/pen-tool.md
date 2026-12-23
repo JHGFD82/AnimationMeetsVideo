@@ -368,7 +368,9 @@ Additions, so the format version stays, as for the other shapes
 ([graphic-layers.md](graphic-layers.md#saving)): effects of kind
 `"path"` and `"pathMask"`, whose Path control's `value` is its
 vertices, `[[x, y, inX, inY, outX, outY], …]`, with `"closed": true`
-(left out while open), each keyframe's `value` its own vertices. Loading
+(left out while open), each keyframe's `value` its own vertices. In a
+pattern, points held by a Join add `points`, an ID for each, and `joins`
+([pattern-designer.md](pattern-designer.md#what-step-11-built)). Loading
 stays strict: six finite numbers a vertex. An older version of the app
 reports a file with them as invalid, naming the kind.
 

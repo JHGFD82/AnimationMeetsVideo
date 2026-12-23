@@ -393,6 +393,23 @@ struct GuideActions: Equatable {
 
 /// The lines a drag has caught on, with what each is.
 enum SnapMarkDrawing {
+    /// Says that Joins went with a point an edit took away, or with the one
+    /// it was the image of.
+    @MainActor static func tellReleased(_ count: Int) {
+        guard count > 0 else { return }
+        RefusalNotice.shared.tell(count == 1 ? "The point\u{2019}s Join was released with it." : "\(count) Joins were released with their points.")
+    }
+
+    /// Says what a drag let go had caught on, and whether that made a Join
+    /// or let go of one (docs/accessibility.md).
+    static func announce(_ marks: [SnapMark], from before: TimelineClip, to after: TimelineClip) {
+        let change = after.joinCount - before.joinCount
+        var said = marks.isEmpty ? [] : ["Snapped to " + marks.map(\.name).joined(separator: " and ")]
+        if change > 0 { said.append("Joined") } else if change < 0 { said.append("Join released") }
+        guard !said.isEmpty else { return }
+        AccessibilityNotification.Announcement(said.joined(separator: ". ")).post()
+    }
+
     static func draw(_ marks: [SnapMark], through mapping: ViewerMapping, in context: inout GraphicsContext) {
         var labels: [CGRect] = []
         for mark in marks {

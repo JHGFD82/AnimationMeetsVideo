@@ -65,6 +65,29 @@ import Testing
         }
     }
 
+    /// A piece drawn by hand whose far sides are its near ones' images: a
+    /// Join puts them edge to edge, and no seam shows.
+    @Test(arguments: [0.0, 0.31]) func joinedSidesMeet(stagger: Double) throws {
+        let cell = PatternCell(width: 83.7, height: 51.3, stagger: stagger), w = 41.85, h = 25.65
+        let across = PatternInstance(move: 0, across: 1, down: 0), down = PatternInstance(move: 0, across: 0, down: 1)
+        let plane = PatternPlane(geometry: PatternGeometry(.grid, cell), center: CGPoint(x: 160, y: 90))
+        let (first, second) = plane.geometry.strides
+        // Top left, along the top, top right, down the right, bottom right,
+        // along the bottom, bottom left, up the left.
+        let top = CGPoint(x: -3, y: -h - 9), left = CGPoint(x: -w + 11, y: 4), corner = CGPoint(x: -w, y: -h)
+        var control = EffectControl(kind: .path)
+        control.setPath(FreePath(vertices: [corner, top, corner + first, left + first + CGVector(dx: 9, dy: -5), corner + first + second,
+                                            top + second + CGVector(dx: -4, dy: 6), corner + second, left].map { FreePath.Vertex($0) }, closed: true), at: .zero)
+        control.join([(3, across, 7), (5, down, 1), (2, across, 0), (6, down, 0), (4, across, 6)], count: 8)
+        let path = plane.joining(control.freePath(at: .zero), control.joins, toFrame: CGAffineTransform(translationX: 160, y: 90))
+        for (index, move) in PatternFixture.moves(12, seed: 8).enumerated() {
+            var fixture = PatternFixture(.grid, cell)
+            fixture.addShape([PatternFixture.path(path.vertices.map(\.point))], cut: false)
+            fixture.pattern.offset = move
+            try check(fixture, "\(index)", color: SIMD4(0.8, 0.4, 0.2, 1))
+        }
+    }
+
     /// Several paints, whose edges cross the cell's: circles over a
     /// background, a stroke, and a gradient.
     @Test(arguments: settings) func severalPaintsLeaveNoSeam(_ setting: Setting) throws {

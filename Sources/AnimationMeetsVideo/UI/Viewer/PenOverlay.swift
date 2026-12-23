@@ -386,7 +386,10 @@ struct PenOverlay: View {
                 source.state.snapMarks = caught.marks
             }
         }
-        let outcome = PenTool.step(begun, stroke, setting)
+        var outcome = PenTool.step(begun, stroke, setting)
+        if stroke.action == .place, !source.state.snapMarks.isEmpty {
+            outcome?.joinPlaced(begun.target, setting, plane: source.plane(in: project, at: time))
+        }
         book.outcome = outcome
         let edited = outcome?.project ?? begun.project
         let binding = source.project
@@ -398,13 +401,23 @@ struct PenOverlay: View {
     }
 
     /// What a press can catch on, with snapping on.
-    private func snapDrag(excluding clipID: UUID, at location: CGPoint, commandHeld: Bool) -> SnapDrag? {
+    /// `arrow` is the handle Command took, with what it was taken in.
+    private func snapDrag(
+        excluding clipID: UUID, at location: CGPoint, commandHeld: Bool, arrow: (handle: HandleID, context: HandleContext)? = nil
+    ) -> SnapDrag? {
         guard snapping else { return nil }
+        let extra = if let arrow {
+            source.patternTargets(for: arrow.handle, arrow.context, at: time)
+        } else {
+            source.patternTargets(placingOn: clipID, current()?.target.effectID, at: time)
+        }
         return SnapDrag(
             targets: ViewerSnapTargets.gather(
                 in: project, timelineID: source.timelineID, at: time, excluding: clipID, guides: showsGuides,
-                visible: mapping.visibleRect, near: mapping.toFrame(location), pictureSize: { source.state.pictureSizes[$0] }
+                visible: mapping.visibleRect, near: mapping.toFrame(location), pattern: extra.0,
+                pictureSize: { source.state.pictureSizes[$0] }
             ),
+            images: extra.1,
             reach: mapping.pixelsPerPoint * SpatialSnapping.reach, commandHeld: commandHeld
         )
     }
@@ -431,6 +444,9 @@ struct PenOverlay: View {
         source.state.isPenPressed = false
         if let outcome {
             if project != outcome.project { source.project.wrappedValue = outcome.project }
+            if let before = book.before?.clipAndLayer(begun.target.clipID, in: source.timelineID)?.clip {
+                SnapMarkDrawing.tellReleased(before.joinCount - joinCount(of: begun.target))
+            }
             source.state.pen = outcome.state
             // The pen's press picks the point it worked on alone.
             source.state.pointSelection = nil
@@ -506,7 +522,8 @@ struct PenOverlay: View {
             pixelsPerPoint: mapping.pixelsPerPoint,
             isLocked: projectState?.lockedClipIDs.contains(target.clipID) ?? false,
             picked: source.state.picked,
-            pickedPoints: ViewerHandlesOverlay.pickedPoints(of: clip, target.effectID, at: sourceTime, state: source.state)
+            pickedPoints: ViewerHandlesOverlay.pickedPoints(of: clip, target.effectID, at: sourceTime, state: source.state),
+            plane: source.plane(in: project, at: time)
         )
     }
 
@@ -527,7 +544,12 @@ struct PenOverlay: View {
         book.arrowSet = found.set
         book.arrowContext = found.context
         book.before = project
-        book.snap = snapDrag(excluding: found.context.clip.id, at: location, commandHeld: true)
+        defer {
+            // Once the points it moves are known.
+            if let context = book.arrowContext {
+                book.snap = snapDrag(excluding: context.clip.id, at: location, commandHeld: true, arrow: (found.handle.id, context))
+            }
+        }
         if case .vertex(let index)? = PathHandles.Part(found.handle.id), let shown = current() {
             // Command is the arrow, with the arrow's ⌘: the point joins the
             // picked points, which a drag moves together; a click on one
@@ -565,6 +587,7 @@ struct PenOverlay: View {
         guard var drag = book.arrow, book.arrowBegan, let set = book.arrowSet, let context = book.arrowContext else { return }
         drag.shift = book.arrowShift
         drag.option = book.arrowOption
+        drag.releases = book.snap == nil
         let (edit, marks) = book.snap?.edit(drag, context, by: set) ?? (set.edit(drag, context), [])
         source.state.snapMarks = marks
         let edited = edit?.applied(to: context.clip) ?? context.clip
@@ -589,6 +612,7 @@ struct PenOverlay: View {
         projectState?.endHold()
         source.state.isPenPressed = false
         if let edited = book.arrowEdited, project.clipAndLayer(edited.id, in: source.timelineID)?.clip != edited {
+            if let before = book.arrowContext?.clip { SnapMarkDrawing.announce(source.state.snapMarks, from: before, to: edited) }
             source.project.wrappedValue.editClip(edited.id, in: source.timelineID) { $0 = edited }
             history?.nameNextStep(book.arrowName)
         }
@@ -750,6 +774,8 @@ struct PenOverlay: View {
             return
         }
         let target = shown.target
+        let joined = joinCount(of: target)
+        defer { SnapMarkDrawing.tellReleased(joined - joinCount(of: target)) }
         applyHandleEdit { _, context in
             var clip = context.clip
             guard let e = clip.effects.index(of: target.effectID) else { return nil }
@@ -765,6 +791,8 @@ struct PenOverlay: View {
         source.state.pointSelection = nil
         source.state.picked = left > 0 ? PathHandles.Part.vertex(min(index, left - 1)).handle : .move
     }
+
+    private func joinCount(of target: PenTarget) -> Int { project.clipAndLayer(target.clipID, in: source.timelineID)?.clip.joinCount ?? 0 }
 
     /// ⌘A picks every point of the path the pen works on, while the pen has
     /// the keys or the pointer is over the viewer.

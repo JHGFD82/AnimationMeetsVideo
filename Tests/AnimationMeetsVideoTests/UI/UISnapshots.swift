@@ -2425,8 +2425,17 @@ struct UISnapshots {
             PatternFixture.ellipse(CGSize(width: 90, height: 90), at: CGPoint(x: 70, y: 0)),
             PatternFixture.solid(CGSize(width: 156, height: 118)),
         ]
-        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
+        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, art: [Effect] = art, caught: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
             let (project, pattern) = PatternMeasuringTests.project([art], layout: layout, change)
+            let clip = project.timeline(id: pattern)!.layers[0].clips[0], effects = EffectsPanelState(), canvas = ViewerCanvasState()
+            if caught {
+                effects.select(effect: art[0].id)
+                canvas.picked = PathHandles.Part.vertex(1).handle
+                canvas.drag = ViewerCanvasState.Drag(
+                    handle: PathHandles.Part.vertex(1).handle, clipID: clip.id, clip: clip, readout: "", pointer: .zero,
+                    marks: [SnapMark(from: CGPoint(x: 400, y: 100), to: CGPoint(x: 400, y: 260), name: "Point 1, next instance")]
+                )
+            }
             let state = ProjectState(project), history = ProjectHistory(project: project), design = PatternDesignController()
             history.current = { state.value }
             design.connect(PatternDesignController.Editor(
@@ -2452,8 +2461,10 @@ struct UISnapshots {
                     ViewerCanvas(
                         framing: ViewerFraming(), frameSize: frame, playback: PlaybackModel(),
                         handles: ViewerHandlesSource(
-                            project: .constant(project), timelineID: pattern, selection: nil, effectsState: EffectsPanelState(),
-                            playhead: PlayheadState(), state: ViewerCanvasState(), design: design
+                            project: .constant(project), timelineID: pattern,
+                            selection: caught
+                                ? TimelineSelection(timelineID: pattern, layerID: project.timeline(id: pattern)!.layers[0].id, timelineClipID: clip.id) : nil,
+                            effectsState: effects, playhead: PlayheadState(), state: canvas, design: design
                         )
                     )
                 }
@@ -2461,6 +2472,9 @@ struct UISnapshots {
                 "pattern-canvas-\(name)", size: size
             )
         }
+        var piece = PatternFixture.path([CGPoint(x: -80, y: -60), CGPoint(x: 80, y: -60), CGPoint(x: 80, y: 60), CGPoint(x: -80, y: 60)])
+        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 4) }
+        try await render("joined", art: [piece], caught: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("cell") { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("faults", checks: true) { $0.cell.setNumbers(.cellSize, [160, 114], at: .zero) }
         try await render("hexagon", layout: .hexagon) { $0.cell.setNumbers(.cellSize, [220, 200], at: .zero) }

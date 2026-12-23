@@ -27,6 +27,12 @@ final class PatternGauge {
         return measure.pattern.cell
     }
 
+    /// The outlines of the art at `time`, as last measured there.
+    func art(of timelineID: UUID, at time: CMTime) -> [ArtOutline] {
+        guard let target, target.timeline.id == timelineID, target.time == time else { return [] }
+        return measure?.art ?? []
+    }
+
     /// Whether what it has is of `timeline` as it is now.
     func isCurrent(for timeline: Timeline) -> Bool { target?.timeline == timeline }
 

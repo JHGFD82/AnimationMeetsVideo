@@ -77,7 +77,7 @@ enum PenTool {
         else { return nil }
         let context = HandleContext(
             clip: clip, sourceTime: clip.shownSourceTime(atTimelineTime: setting.time, frame: timeline.frameDuration), frameSize: timeline.frameSize,
-            pictureRect: .zero, selectedEffectID: target.effectID, shownUpTo: setting.shownUpTo
+            pictureRect: .zero, selectedEffectID: target.effectID, shownUpTo: setting.shownUpTo, plane: timeline.patternPlane(at: setting.time)
         )
         return PathHandles.locate(target.effectID, context)
     }
@@ -586,7 +586,7 @@ enum PenTool {
     /// tangents swapped.
     static func reversed(_ path: FreePath) -> FreePath {
         FreePath(
-            vertices: path.vertices.reversed().map { FreePath.Vertex($0.point, in: $0.outTangent, out: $0.inTangent) },
+            vertices: path.vertices.reversed().map { FreePath.Vertex($0.point, in: $0.outTangent, out: $0.inTangent, id: $0.id) },
             closed: path.closed
         )
     }

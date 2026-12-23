@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import Foundation
 import Observation
 import SwiftUI
@@ -194,6 +195,49 @@ struct ViewerHandlesSource {
     /// its cell's handles show with no clip selected, and its Offset's over
     /// the finished pattern.
     var design: PatternDesignController?
+
+    /// Where the pattern's layout is at `time`, as it is drawn.
+    @MainActor func plane(in project: EditingProject, at time: CMTime) -> PatternPlane? {
+        project.timeline(id: timelineID)?.patternPlane(at: time, followed: design?.gauge.followedCell(of: timelineID))
+    }
+
+    /// What a drag of `handle` can catch on in a pattern beside what it can
+    /// anywhere, and the instances its own images are in.
+    @MainActor func patternTargets(for handle: HandleID, _ context: HandleContext, at time: CMTime) -> ([SnapFeature], [SnapImage]) {
+        let project = project.wrappedValue
+        // The Offset's and Contents' drags move the finished pattern.
+        guard let design, design.view != .pattern, let plane = plane(in: project, at: time) else { return ([], []) }
+        let art = design.gauge.art(of: timelineID, at: time)
+        func name(_ id: UUID) -> String? { project.clipName(id, in: timelineID) }
+        if context.clip.id == timelineID { return (PatternSnapTargets.art(art, name: name), []) }
+        var located: PathHandles.Located?, moving: Set<Int> = []
+        if case .vertex(let index)? = PathHandles.Part(handle), let effectID = context.selectedEffectID {
+            located = PathHandles.locate(effectID, context)
+            let picked = located.map { PathHandles.selected(context, in: $0.path) } ?? []
+            moving = picked.contains(index) ? picked : [index]
+        }
+        return (
+            PatternSnapTargets.gather(plane, art: art, dragging: context.clip, moving: moving, path: located, name: name), PatternSnapTargets.images(plane)
+        )
+    }
+
+    /// The same for a point the pen places on a clip's path.
+    @MainActor func patternTargets(placingOn clipID: UUID, _ effectID: UUID?, at time: CMTime) -> ([SnapFeature], [SnapImage]) {
+        let project = project.wrappedValue
+        guard let design, design.view != .pattern, let plane = plane(in: project, at: time), let timeline = project.timeline(id: timelineID),
+              let clip = project.clipAndLayer(clipID, in: timelineID)?.clip
+        else { return ([], []) }
+        let context = HandleContext(
+            clip: clip, sourceTime: clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration), frameSize: timeline.frameSize,
+            pictureRect: .zero, plane: plane
+        )
+        return (
+            PatternSnapTargets.gather(
+                plane, art: design.gauge.art(of: timelineID, at: time), dragging: clip, moving: [], path: effectID.flatMap { PathHandles.locate($0, context) }
+            ) { project.clipName($0, in: timelineID) },
+            []
+        )
+    }
 }
 
 /// Points of one path picked together (`ViewerCanvasState.pointSelection`).
