@@ -332,6 +332,11 @@ It opens from a pattern in the browser or on the timeline, or from:
   footage has no gap at its end, and where footage ends it Duration is
   only shown. A pattern saved without a length lasts a second, as new
   ones did.
+  While it is one frame (`Timeline.isOnePicture`) there is no time to
+  show: its timeline has no ruler, loop or sections row, and the
+  designer's strip no transport or Show Last Frame. What was turned on
+  comes back with the second frame. With a keyframe anywhere in it, a
+  button by Duration makes it a second long (`framesToOffer`).
 - **New Pattern from Clips** in the menu of selected clips: they are
   copied in, separate from then on, with **Hide Originals** to turn off
   the ones they came from. The copies keep their times relative to one
@@ -1681,8 +1686,10 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   another timeline is refused with a note. The viewer's own transport
   goes on working, since it plays the pattern. In a window too narrow for
   the settings beside the timeline they are in the inspector alone, while
-  nothing is selected. The audio meter and Scrub Audio are offered only
-  while footage in the pattern has sound (`offersSound`).
+  nothing is selected; Duration is in the strip as well
+  (`PatternDurationField`), so it always shows. The audio meter and Scrub
+  Audio are offered only while footage in the pattern has sound
+  (`offersSound`).
 - **Other designers** (Motion, Keyframe, Mask, Beat Match) don't open
   while a pattern is being designed, nor it while one of them is open in
   the project: the history holds one session at a time. Graph windows

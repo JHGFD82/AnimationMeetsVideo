@@ -2431,6 +2431,20 @@ struct UISnapshots {
         .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
         .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder()).environment(design)
         try SnapshotSupport.render(opened, "pattern-designer-new", size: CGSize(width: 1500, height: 900))
+        // Keyframed while it is a frame long, it is offered more.
+        empty.editPattern(new) { $0.cell.changeControl(.offsetPosition) { $0.number.setAnimated(true, at: .zero) } }
+        state.value = empty
+        for (name, width) in [("pattern-designer-keyframed", 1500.0), ("pattern-designer-keyframed-narrow", 1100)] {
+            let keyframed = TimelineEditorSurface(
+                stored: .constant(empty), timelineID: new, selection: .constant(nil), playback: PlaybackModel(), analysis: AssetAnalysis(),
+                projectName: "Film"
+            ) { Color.clear }
+            .environment(state)
+            .environment(\.projectHistory, history)
+            .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
+            .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder()).environment(design)
+            try SnapshotSupport.render(keyframed, name, size: CGSize(width: width, height: 800))
+        }
         // The picture of each view.
         // Without the solid, which is white from edge to edge.
         project.updateTimeline(pattern) { $0.layers.removeLast() }

@@ -2,8 +2,9 @@ import CoreMedia
 import SwiftUI
 
 /// The strip under the title of the Pattern Designer's card, as the Mask
-/// Designer's: play and step, what the viewer shows, snapping, and Undo,
-/// Cancel and Done.
+/// Designer's: play and step, how long the pattern is, what the viewer
+/// shows, snapping, and Undo, Cancel and Done. A pattern of one frame has
+/// nothing to play or step through, and no last frame to look at.
 struct PatternDesignerBar: View {
     @Bindable var design: PatternDesignController
     let session: PatternDesignSession
@@ -12,6 +13,8 @@ struct PatternDesignerBar: View {
     let frameRate: Double
     let frame: CMTime
     let hasArt: Bool
+    let isOnePicture: Bool
+    let duration: PatternDurationField?
     let onSeek: (CMTime) -> Void
     @AppStorage(Preferences.snapping) private var snapping = true
 
@@ -35,21 +38,31 @@ struct PatternDesignerBar: View {
     private func row(isCompact: Bool) -> some View {
         HStack(spacing: Design.Space.step) {
             ToolGlyph(tone: .patternDesigner)
-            transport
+            if !isOnePicture {
+                transport(isCompact: isCompact)
+                Groove(axis: .vertical).frame(height: 18)
+            }
+            // Here as well as in the settings, which a narrow window has no
+            // room for while a clip is selected.
+            duration
             Groove(axis: .vertical).frame(height: 18)
             Picker("View", selection: $design.view) {
-                ForEach(PatternView.allCases) { Text($0.name).tag($0) }
+                ForEach(PatternView.allCases) { view in
+                    Text(isCompact && view == .neighbors ? "Neighbors" : view.name).accessibilityLabel(view.name).tag(view)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
             .help("What the viewer shows while this is open: the art alone, the art among its neighbors, dimmed, or the finished pattern")
             .accessibilityLabel("Viewer Shows")
-            Toggle(isCompact ? "Last Frame" : "Show Last Frame", isOn: $design.showsLastFrame)
-                .toggleStyle(.button)
-                .fixedSize()
-                .accessibilityLabel("Show Last Frame")
-                .help("Show the finished pattern's first and last frames side by side, to judge how it loops")
+            if !isOnePicture {
+                Toggle(isCompact ? "Last Frame" : "Show Last Frame", isOn: $design.showsLastFrame)
+                    .toggleStyle(.button)
+                    .fixedSize()
+                    .accessibilityLabel("Show Last Frame")
+                    .help("Show the finished pattern's first and last frames side by side, to judge how it loops")
+            }
             Toggle(isOn: $snapping) { Image(systemName: Design.Symbol.snap) }
                 .toggleStyle(.icon)
                 .help(snapping ? "Snapping on (N)" : "Snapping off (N)")
@@ -84,7 +97,8 @@ struct PatternDesignerBar: View {
         .accessibilityValue(checker.progress.map { "\(Int($0 * 100)) percent" } ?? checker.report ?? "")
     }
 
-    private var transport: some View {
+    /// Compact, the playhead's time is left to the timeline's header under it.
+    private func transport(isCompact: Bool) -> some View {
         HStack(spacing: 0) {
             step("backward.end", "Go to the Start") { onSeek(.zero) }
             step("chevron.left", "Previous Frame") { onSeek(CMTimeMaximum(.zero, CMTimeSubtract(playhead.actionTime, frame))) }
@@ -95,12 +109,14 @@ struct PatternDesignerBar: View {
             .help(playback.isPlaying ? "Pause (Space)" : "Play (Space)")
             .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
             step("chevron.right", "Next Frame") { onSeek(CMTimeAdd(playhead.actionTime, frame)) }
-            PlayheadReader(playhead: playhead) { time in
-                Text(time.timecode(frameRate: frameRate))
-                    .font(Design.Typeface.timecode)
-                    .foregroundStyle(Design.textPrimary)
-                    .frame(width: 100)
-                    .accessibilityLabel("Playhead")
+            if !isCompact {
+                PlayheadReader(playhead: playhead) { time in
+                    Text(time.timecode(frameRate: frameRate))
+                        .font(Design.Typeface.timecode)
+                        .foregroundStyle(Design.textPrimary)
+                        .frame(width: 100)
+                        .accessibilityLabel("Playhead")
+                }
             }
         }
         .buttonStyle(.icon)

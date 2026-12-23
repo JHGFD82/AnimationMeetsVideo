@@ -513,7 +513,9 @@ struct TimelineEditorSurface<Library: View>: View {
                         }
                         PatternDesignerBar(
                             design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
-                            frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true, onSeek: { scrub(to: $0) }
+                            frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true,
+                            isOnePicture: timeline?.isOnePicture == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },
+                            onSeek: { scrub(to: $0) }
                         )
                     }
                     HStack(spacing: 0) {
@@ -646,7 +648,7 @@ struct TimelineEditorSurface<Library: View>: View {
             connectGraphsUndo()
             if patternSession != nil { activePanel.current = .timeline }
         }
-        .onChange(of: patternSession != nil && patternDesign?.showsLastFrame == true) { _, shows in
+        .onChange(of: patternSession != nil && patternDesign?.showsLastFrame == true && timeline?.isOnePicture == false) { _, shows in
             if shows { showLastFrame() } else { trimPreview.clear() }
         }
         .onDisappear {
@@ -952,7 +954,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Show Last Frame: the finished pattern's first and last frames over the
     /// viewer, to judge how it loops.
     private func showLastFrame() {
-        guard patternDesign?.showsLastFrame == true, patternSession != nil, let timeline, timeline.duration > .zero,
+        guard patternDesign?.showsLastFrame == true, patternSession != nil, let timeline, timeline.duration > .zero, !timeline.isOnePicture,
               let preview = nestedPreviews.preview(of: timelineID)
         else { return }
         let last = CMTimeMaximum(.zero, CMTimeSubtract(timeline.duration, timeline.frameDuration))

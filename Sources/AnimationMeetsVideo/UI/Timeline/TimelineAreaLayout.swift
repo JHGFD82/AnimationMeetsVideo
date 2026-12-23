@@ -22,6 +22,10 @@ struct TimelineAreaLayout: Equatable, Codable {
     /// Areas the timeline shown doesn't have, whatever is hidden
     /// (`Timeline.absentAreas`). The timeline's own, so it isn't saved.
     var absent: Set<LayerKind> = []
+    /// Whether the timeline shown is one picture (`Timeline.isOnePicture`),
+    /// which has no time to show: no ruler, loop or sections row, whatever
+    /// is turned on. The timeline's own too.
+    var isOnePicture = false
     /// Whether the sections lane under the ruler shows.
     var showsSections = true
     /// Whether the loop bar under the ruler shows.
@@ -30,6 +34,11 @@ struct TimelineAreaLayout: Equatable, Codable {
     var layerHeights: [LayerKind: CGFloat] = [.video: 56, .sound: 44, .music: 44]
     /// Layers sized apart from their area, as a multiple of its height.
     var layerScales: [UUID: CGFloat] = [:]
+
+    /// Whether each row is there to see, as `showsLoop` and `showsSections`
+    /// say what was asked for.
+    var hasLoopRow: Bool { showsLoop && !isOnePicture }
+    var hasSectionsRow: Bool { showsSections && !isOnePicture }
 
     /// The shown areas, top to bottom.
     var shown: [LayerKind] { present.filter { !hidden.contains($0) } }

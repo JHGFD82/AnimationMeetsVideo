@@ -87,40 +87,28 @@ private struct PatternDurationGroup: View {
     let timeline: Timeline
 
     var body: some View {
-        let frames = timeline.durationInFrames
-        let shortest = project.shortestLength(of: timeline)
         InspectorGroup("Duration") {
             HStack(spacing: Design.Space.step) {
-                if let shortest {
-                    let range = framesAllowed(from: shortest)
-                    NumericField(
-                        value: Double(frames), unit: " frames", fractionDigits: 0, typeface: Design.Typeface.display,
-                        label: { Self.name(Int($0.rounded())) }, dragStep: 0.1, dragRange: Double(range.lowerBound)...Double(range.upperBound),
-                        accessibilityName: "Duration"
-                    ) { setFrames($0, within: range) }
-                    Stepper("Duration", value: Binding(get: { frames }, set: { setFrames(Double($0), within: range) }), in: range)
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .accessibilityValue(Self.name(frames))
-                } else {
-                    Text(Self.name(frames))
-                        .font(Design.Typeface.display)
-                        .foregroundStyle(Design.textPrimary)
-                        .accessibilityLabel("Duration")
-                        .accessibilityValue(Self.name(frames))
-                }
+                PatternDurationField(project: $project, timeline: timeline, isLarge: true)
                 Spacer(minLength: 0)
-                Text(timeline.duration.timecode(frameRate: timeline.frameRate))
-                    .font(Design.Typeface.numericSmall)
-                    .foregroundStyle(Design.textSecondary)
-                    .accessibilityLabel("Duration as timecode")
-                    .accessibilityValue(timeline.duration.timecode(frameRate: timeline.frameRate))
+                // Of one frame it says nothing more, and its button needs the
+                // room.
+                if !timeline.isOnePicture {
+                    Text(timeline.duration.timecode(frameRate: timeline.frameRate))
+                        .font(Design.Typeface.numericSmall)
+                        .foregroundStyle(Design.textSecondary)
+                        .fixedSize()
+                        .accessibilityLabel("Duration as timecode")
+                        .accessibilityValue(timeline.duration.timecode(frameRate: timeline.frameRate))
+                }
             }
             if !timeline.hasClips {
                 note("It has no art yet. Shapes, text and stills added to it last this long.")
-            } else if shortest == nil {
+            } else if project.shortestLength(of: timeline) == nil {
                 note("It lasts as long as what is in it. Trim that to change it.")
-            } else if frames == 1 {
+            } else if project.framesToOffer(timeline) != nil {
+                note("It has keyframes, but a single frame to show them in.")
+            } else if timeline.isOnePicture {
                 note("It is one picture, with no end where it is placed. Give it more frames to animate it.")
             } else if project.isStill(timeline) {
                 note("Nothing in it moves, so it has no end where it is placed.")
@@ -129,20 +117,6 @@ private struct PatternDurationGroup: View {
             }
         }
     }
-
-    /// From the shortest it can be to a day.
-    private func framesAllowed(from shortest: CMTime) -> ClosedRange<Int> {
-        let least = max(1, Int((shortest.seconds / timeline.frameDuration.seconds).rounded()))
-        return least...max(least, Int(86_400 / timeline.frameDuration.seconds))
-    }
-
-    private func setFrames(_ frames: Double, within range: ClosedRange<Int>) {
-        let frames = frames.rounded().clamped(between: Double(range.lowerBound), and: Double(range.upperBound))
-        guard frames.isFinite else { return }
-        project.setLength(ofPattern: timeline.id, to: CMTimeMultiply(timeline.frameDuration, multiplier: Int32(frames)))
-    }
-
-    private static func name(_ frames: Int) -> String { frames == 1 ? "1 frame" : "\(frames) frames" }
 }
 
 /// A selected pattern clip's Pattern group: the Size of its bounds and its

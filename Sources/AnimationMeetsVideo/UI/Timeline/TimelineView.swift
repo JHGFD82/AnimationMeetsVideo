@@ -89,6 +89,7 @@ struct TimelineView: View {
         get {
             var layout = savedAreaLayout
             layout.absent = timeline.absentAreas
+            layout.isOnePicture = timeline.isOnePicture
             return layout
         }
         nonmutating set { savedAreaLayout = newValue }
@@ -356,8 +357,10 @@ struct TimelineView: View {
                     .accessibilityHint("Shows the rows picked again")
                 }
                 Spacer()
-                PlayheadReader(playhead: playhead) { parked in
-                    PlayheadTimecode(playback: playback, parked: parked, frameRate: timeline.frameRate)
+                if !timeline.isOnePicture {
+                    PlayheadReader(playhead: playhead) { parked in
+                        PlayheadTimecode(playback: playback, parked: parked, frameRate: timeline.frameRate)
+                    }
                 }
                 TimelineHeaderZoomSliders(
                     timeline: self,
@@ -403,22 +406,24 @@ struct TimelineView: View {
                     // Into the layout a gesture is changing too, if any, which
                     // is the one drawn: written to the defaults alone, the
                     // bar stayed until the gesture's layout was let go.
-                    Toggle(isOn: Binding(
-                        get: { shownAreaLayout.showsLoop },
-                        set: { shown in
-                            areaLayout.showsLoop = shown
-                            liveAreaLayout?.showsLoop = shown
+                    if !timeline.isOnePicture {
+                        Toggle(isOn: Binding(
+                            get: { shownAreaLayout.showsLoop },
+                            set: { shown in
+                                areaLayout.showsLoop = shown
+                                liveAreaLayout?.showsLoop = shown
+                            }
+                        )) {
+                            Image(systemName: Design.Symbol.loop)
                         }
-                    )) {
-                        Image(systemName: Design.Symbol.loop)
+                        .help(shownAreaLayout.showsLoop ? "Hide the loop row and turn the loop off" : "Show the loop row and turn the loop on")
+                        .accessibilityLabel("Loop row")
+                        Toggle(isOn: areaLayoutBinding.showsSections) {
+                            Image(systemName: "rectangle.split.3x1")
+                        }
+                        .help(shownAreaLayout.showsSections ? "Hide the sections row" : "Show the sections row")
+                        .accessibilityLabel("Sections row")
                     }
-                    .help(shownAreaLayout.showsLoop ? "Hide the loop row and turn the loop off" : "Show the loop row and turn the loop on")
-                    .accessibilityLabel("Loop row")
-                    Toggle(isOn: areaLayoutBinding.showsSections) {
-                        Image(systemName: "rectangle.split.3x1")
-                    }
-                    .help(shownAreaLayout.showsSections ? "Hide the sections row" : "Show the sections row")
-                    .accessibilityLabel("Sections row")
                 }
                 .buttonStyle(.icon)
                 .toggleStyle(.icon)
@@ -489,6 +494,9 @@ struct TimelineView: View {
                         Toggle(isOn: $showsMeter) {
                             Image(systemName: "chart.bar.fill")
                         }
+                        .help(showsMeter ? "Hide the audio meter" : "Show the audio meter: every track together, left and right")
+                        .accessibilityLabel("Audio meter")
+                    }
                     Toggle(isOn: $showsSidePanel) {
                         Image(systemName: "sidebar.right")
                     }

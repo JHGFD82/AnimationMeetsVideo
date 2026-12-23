@@ -27,6 +27,16 @@ import Testing
     #expect(restored.layerHeight(.video) == 80)
 }
 
+/// One picture has no loop or sections row, and keeps what was asked for.
+@Test func onePictureHasNoRowsOfTime() throws {
+    var layout = TimelineAreaLayout()
+    #expect(layout.hasLoopRow && layout.hasSectionsRow)
+    layout.isOnePicture = true
+    #expect(!layout.hasLoopRow && !layout.hasSectionsRow)
+    let restored = try #require(TimelineAreaLayout(rawValue: layout.rawValue))
+    #expect(restored.hasLoopRow && restored.hasSectionsRow)
+}
+
 @Test func areaLayoutIgnoresUnreadableDefaults() {
     #expect(TimelineAreaLayout(rawValue: "not json") == nil)
 }

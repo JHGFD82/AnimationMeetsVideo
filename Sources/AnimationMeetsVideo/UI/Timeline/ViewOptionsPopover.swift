@@ -56,11 +56,13 @@ struct ViewOptionsPopover: View {
                 Toggle("Parameter rows", isOn: Binding(get: { !hidesParameterRows }, set: { hidesParameterRows = !$0 }))
                     .toggleStyle(.checkbox)
                     .help("The rows under each layer for the parameters its clips have put in the timeline; hidden, they are kept for later")
-                Toggle("Loop row", isOn: $areaLayout.showsLoop)
-                    .toggleStyle(.checkbox)
-                    .help("The bar under the ruler for drawing the stretch that playback repeats")
-                Toggle("Sections row", isOn: $areaLayout.showsSections)
-                    .toggleStyle(.checkbox)
+                if !areaLayout.isOnePicture {
+                    Toggle("Loop row", isOn: $areaLayout.showsLoop)
+                        .toggleStyle(.checkbox)
+                        .help("The bar under the ruler for drawing the stretch that playback repeats")
+                    Toggle("Sections row", isOn: $areaLayout.showsSections)
+                        .toggleStyle(.checkbox)
+                }
                 ForEach(areaLayout.present) { kind in
                     HStack(spacing: Design.Space.step) {
                         Toggle(kind.name, isOn: Binding(

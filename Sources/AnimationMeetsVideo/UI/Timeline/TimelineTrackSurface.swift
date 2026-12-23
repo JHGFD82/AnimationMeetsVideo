@@ -26,10 +26,12 @@ extension TimelineView {
         let scrollbarHeight = viewport.maxScrollX > 0 ? TimelineScrollbar.height : 0
         let shownAreas = shownAreaLayout.shown
         // A groove parts the loop bar from the sections when both show.
-        let partsLoopFromSections = shownAreaLayout.showsLoop && shownAreaLayout.showsSections
-        let railHeight = rulerHeight + (shownAreaLayout.showsLoop ? LoopBar.height : 0)
+        let partsLoopFromSections = shownAreaLayout.hasLoopRow && shownAreaLayout.hasSectionsRow
+        // One picture has no time to rule.
+        let hasRail = !shownAreaLayout.isOnePicture
+        let railHeight = !hasRail ? 0 : rulerHeight + (shownAreaLayout.hasLoopRow ? LoopBar.height : 0)
             + (partsLoopFromSections ? separatorHeight : 0)
-            + (shownAreaLayout.showsSections ? SectionLane.height : 0) + separatorHeight
+            + (shownAreaLayout.hasSectionsRow ? SectionLane.height : 0) + separatorHeight
         // Whatever height the timeline is given goes to the areas,
         // split by their shares: a taller timeline shows more
         // layers, it doesn't make them taller.
@@ -57,41 +59,43 @@ extension TimelineView {
             // track area below. Its rows start where the tracks do,
             // however wide it is: centred, they put the ruler's ticks
             // beside the frames they name.
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) {
-                    TimelineColumnHeaderRow(height: rulerHeight)
-                        .frame(width: labelColumnWidth, alignment: .leading)
-                    TimelineRulerLane(parent: self, width: trackWidth)
-                }
-                if shownAreaLayout.showsLoop {
+            if hasRail {
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
-                        Text("Loop")
-                            .font(Design.Typeface.micro)
-                            .foregroundStyle(Design.textTertiary)
-                            .padding(.leading, Design.Space.step)
-                            .frame(width: labelColumnWidth, height: LoopBar.height, alignment: .leading)
-                            .accessibilityHidden(true)
-                        TimelineLoopLane(parent: self, width: trackWidth)
+                        TimelineColumnHeaderRow(height: rulerHeight)
+                            .frame(width: labelColumnWidth, alignment: .leading)
+                        TimelineRulerLane(parent: self, width: trackWidth)
+                    }
+                    if shownAreaLayout.hasLoopRow {
+                        HStack(spacing: 0) {
+                            Text("Loop")
+                                .font(Design.Typeface.micro)
+                                .foregroundStyle(Design.textTertiary)
+                                .padding(.leading, Design.Space.step)
+                                .frame(width: labelColumnWidth, height: LoopBar.height, alignment: .leading)
+                                .accessibilityHidden(true)
+                            TimelineLoopLane(parent: self, width: trackWidth)
+                        }
+                    }
+                    if partsLoopFromSections {
+                        Groove()
+                            .frame(height: separatorHeight)
+                    }
+                    if shownAreaLayout.hasSectionsRow {
+                        HStack(spacing: 0) {
+                            Text("Sections")
+                                .font(Design.Typeface.micro)
+                                .foregroundStyle(Design.textTertiary)
+                                .padding(.leading, Design.Space.step)
+                                .frame(width: labelColumnWidth, height: SectionLane.height, alignment: .leading)
+                            TimelineSectionLane(parent: self, width: trackWidth)
+                        }
                     }
                 }
-                if partsLoopFromSections {
-                    Groove()
-                        .frame(height: separatorHeight)
-                }
-                if shownAreaLayout.showsSections {
-                    HStack(spacing: 0) {
-                        Text("Sections")
-                            .font(Design.Typeface.micro)
-                            .foregroundStyle(Design.textTertiary)
-                            .padding(.leading, Design.Space.step)
-                            .frame(width: labelColumnWidth, height: SectionLane.height, alignment: .leading)
-                        TimelineSectionLane(parent: self, width: trackWidth)
-                    }
-                }
+                .background(Design.Surface.raised.color)
+                .overlay(alignment: .top) { Design.bevelLight.frame(height: 1) }
+                Groove()
             }
-            .background(Design.Surface.raised.color)
-            .overlay(alignment: .top) { Design.bevelLight.frame(height: 1) }
-            Groove()
 
             // Video, sound and music, top to bottom, each with its
             // own title bar (which resizes it against the area
@@ -151,9 +155,11 @@ extension TimelineView {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .topLeading) {
-            TimelineTrackOverlay(parent: self, width: trackWidth, height: trackHeight)
-                .offset(x: labelColumnWidth)
-                .allowsHitTesting(false)
+            if hasRail {
+                TimelineTrackOverlay(parent: self, width: trackWidth, height: trackHeight)
+                    .offset(x: labelColumnWidth)
+                    .allowsHitTesting(false)
+            }
         }
         .background(
             TimelineInputMonitor(

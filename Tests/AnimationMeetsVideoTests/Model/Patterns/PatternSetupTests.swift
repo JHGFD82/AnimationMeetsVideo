@@ -96,6 +96,29 @@ struct PatternSetupTests {
         #expect(project.timeline(id: id)?.durationInFrames == 5)
     }
 
+    /// A frame can't show keyframes, so frames are offered with the first one,
+    /// wherever it is; not once there are some, nor where footage sets the
+    /// length.
+    @Test(arguments: [true, false]) func aKeyframedFrameIsOfferedMore(inItsCell: Bool) throws {
+        var project = EditingProject.empty
+        project.timelines[0].frameRate = 30
+        let added = project.addNewPattern(like: project.timelines[0].id)
+        let id = try #require(added), shape = project.addShapeLayer(.ellipse, to: id)
+        let clipID = try #require(shape).clipID
+        #expect(project.timeline(id: id)?.isOnePicture == true && project.timelines[0].isOnePicture == false)
+        #expect(project.timeline(id: id).flatMap(project.framesToOffer) == nil)
+        if inItsCell {
+            project.editPattern(id) { $0.cell.changeControl(.offsetPosition) { $0.number.setAnimated(true, at: .zero) } }
+        } else {
+            project.editClip(clipID, in: id) { $0.effects[0].changeControl(.shapeSize) { $0.number.setAnimated(true, at: .zero) } }
+        }
+        let pattern = try #require(project.timeline(id: id))
+        #expect(project.framesToOffer(pattern) == 30)
+        project.setLength(ofPattern: id, to: CMTimeMultiply(pattern.frameDuration, multiplier: 30))
+        let longer = try #require(project.timeline(id: id))
+        #expect(longer.durationInFrames == 30 && !longer.isOnePicture && project.framesToOffer(longer) == nil)
+    }
+
     @Test func soundIsOfferedOnlyWhereThereIsSome() throws {
         var project = EditingProject.empty
         let id = project.addPattern(name: "Pattern", like: project.timelines[0])

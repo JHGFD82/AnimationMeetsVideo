@@ -250,6 +250,23 @@ extension TimelineClip {
     }
 }
 
+extension Timeline {
+    /// Whether it is a pattern of a single frame: one picture, with no time
+    /// to show, play or loop.
+    var isOnePicture: Bool { isPattern && durationInFrames <= 1 }
+
+    /// Whether anything in it, or its cell, is keyframed.
+    var hasKeyframes: Bool {
+        pattern?.cell.controls.contains(where: \.isAnimated) == true || layers.contains { layer in
+            layer.clips.contains { clip in
+                clip.anchorPoint.isAnimated || clip.effects.contains { effect in
+                    effect.kind.isKeyframing || effect.controls.contains(where: \.isAnimated) || !effect.animatedRanges.isEmpty
+                }
+            }
+        }
+    }
+}
+
 private extension Optional {
     var isNil: Bool { self == nil }
 }
@@ -420,6 +437,14 @@ extension EditingProject {
         return Set(pattern.layers.filter { $0.kind == .video }.flatMap(\.clips).filter { clip in
             CMTimeAbsoluteValue(CMTimeSubtract(clip.endOffset, end)) < Timeline.abutmentTolerance && goesOn(clip)
         }.map(\.id))
+    }
+
+    /// How many frames to offer a pattern of one that has keyframes, which
+    /// a single frame can't show: a second's worth. Nil for any other, and
+    /// where its length can't be set.
+    func framesToOffer(_ pattern: Timeline) -> Int? {
+        guard pattern.isOnePicture, pattern.hasKeyframes, shortestLength(of: pattern) != nil else { return nil }
+        return max(2, Int(pattern.frameRate.rounded()))
     }
 
     /// The shortest `pattern` can be made by its length alone: a frame, or
