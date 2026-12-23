@@ -373,6 +373,11 @@ It opens from a pattern in the browser or on the timeline, or from:
   so nothing overhangs until the person makes the cell smaller or moves
   art over its edge.
 
+**Layout** opens a gallery of every layout, each drawn with the
+pattern's own art as picking it would leave it (`PatternLayoutGallery`),
+one after another. Until its own is drawn, and in a pattern with no art,
+a tile shows the layout's mirror lines and turning points.
+
 The designer is a **mode of the window**. The card (`DraftCard`) along
 the bottom holds the pattern's own timeline, with its settings and
 their keyframes beside it, in place of the editor's timeline. The

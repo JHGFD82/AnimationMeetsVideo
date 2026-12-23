@@ -48,6 +48,23 @@ extension EventSuites {
             #expect(model.project.timeline(id: id)?.pattern?.arrangement == .layout(.grid))
         }
 
+        /// A click on a tile picks that layout.
+        @Test func aLayoutIsClicked() async throws {
+            let model = Model()
+            var picked: [PatternArrangement] = []
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let id = try #require(made)
+            let timeline = try #require(model.project.timeline(id: id))
+            let harness = EventHarness(
+                PatternLayoutGallery(project: model.project, timeline: timeline, selection: .layout(.grid), time: .zero) { picked.append($0) },
+                size: CGSize(width: 520, height: 640)
+            )
+            try await harness.settle()
+            // The second of the first row.
+            try await harness.click(at: CGPoint(x: 200, y: 80))
+            #expect(picked == [.brick])
+        }
+
         /// Its Width is typed as any field's is, and a stopwatch pressed in
         /// the inspector keyframes the pattern, which then has an end.
         @Test func theCellIsSetAndKeyframedThere() async throws {

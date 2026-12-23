@@ -2135,6 +2135,31 @@ struct UISnapshots {
     /// The settings of an open pattern, still and with a keyframed Offset;
     /// a clip of it in the inspector and the effects panel; and the
     /// filmstrip of the clip, finished, with a mark at each restart.
+    /// Every layout with the pattern's own art, once each is drawn.
+    @Test func patternLayoutGallery() async throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made)
+        project.start(id, with: .bricks)
+        let ellipse = project.addShapeLayer(.ellipse, to: id)
+        let shape = try #require(ellipse)
+        project.editClip(shape.clipID, in: id) { clip in
+            clip.effects[0].changeControl(.shapeSize) { $0.number = AnimatedValue(ComponentValue(values: [90, 50])) }
+            clip.effects[0].changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [50, -20])) }
+            clip.effects[0].changeControl(.fill) { $0.number = AnimatedValue(ComponentValue(values: [0.8, 0.25, 0.2, 1])) }
+        }
+        var pictures: [PatternArrangement: NSImage] = [:]
+        for layout in PatternArrangement.offered {
+            let picture = await PatternLayoutGallery.picture(of: id, as: layout, in: project, at: .zero)
+            pictures[layout] = try #require(picture, "\(layout.name)")
+        }
+        let timeline = try #require(project.timeline(id: id))
+        try SnapshotSupport.render(
+            PatternLayoutGallery(project: project, timeline: timeline, selection: .brick, time: .zero, pictures: pictures) { _ in },
+            "pattern-layout-gallery", size: CGSize(width: 520, height: 640)
+        )
+    }
+
     /// Each starter as it is drawn, to hold beside its picture.
     @Test func patternStarters() async throws {
         var drawn: [NSImage] = []

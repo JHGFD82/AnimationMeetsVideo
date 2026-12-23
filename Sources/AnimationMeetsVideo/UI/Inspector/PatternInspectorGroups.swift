@@ -45,10 +45,9 @@ struct PatternInspectorGroups: View {
                 }
                 InspectorGroup("Pattern") {
                     PatternRow("Layout") {
-                        PanelMenuField(
-                            glyph: nil, name: "Layout", options: PatternArrangement.offered.map { ($0, $0.name) }, selection: pattern.arrangement,
-                            picture: PatternLayoutPicture.image
-                        ) { picked in arrange(picked) }
+                        PatternLayoutPicker(
+                            project: project, timeline: timeline, selection: pattern.arrangement, playhead: playhead, onPick: arrange
+                        )
                     }
                     rows(pattern.freeControls, of: pattern, in: timeline)
                     // With every clip joined there is no art left to follow.
