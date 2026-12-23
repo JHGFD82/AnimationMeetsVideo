@@ -9,7 +9,7 @@ struct PageStepper: View {
     private var shown: Int { min(page, count) }
 
     var body: some View {
-        Stepper(value: Binding(get: { shown }, set: onChange), in: 1...count) {
+        Stepper(value: Binding(get: { shown }, set: { onChange($0) }), in: 1...count) {
             HStack(spacing: Design.Space.close) {
                 Text("Page")
                     .font(Design.Typeface.label)

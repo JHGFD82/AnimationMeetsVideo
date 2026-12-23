@@ -160,10 +160,11 @@ import Testing
         let region = try rig.draw()
         try rig.draw(.ellipse, .add)
         let mask = try #require(rig.clip.effect(id: region)?.part?.mask)
-        let made = rig.project.addMaskPart(.pathMask, to: mask, within: region, ofClip: rig.clipID, in: id)
-        rig.setting.selectedEffectID = try #require(made)
+        let added = rig.project.addMaskPart(.pathMask, to: mask, within: region, ofClip: rig.clipID, in: id)
+        let made = try #require(added)
+        rig.setting.selectedEffectID = made
         #expect(try rig.draw(.rectangle, .subtract) == made)
-        #expect(rig.clip.effect(id: made!)?.part == MaskPart(mask: mask, mode: .subtract, within: region))
+        #expect(rig.clip.effect(id: made)?.part == MaskPart(mask: mask, mode: .subtract, within: region))
     }
 
     /// On a clip that is turned and scaled below the mask, a marquee

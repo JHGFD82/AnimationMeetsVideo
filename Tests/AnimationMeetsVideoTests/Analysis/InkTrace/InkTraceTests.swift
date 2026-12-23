@@ -72,7 +72,7 @@ import Testing
         var found: [SIMD2<Int32>]?
         for count in stride(from: 2, through: drag.count, by: 3) { found = trace.path(along: Array(drag.prefix(count)), continuing: &following) }
         found = trace.path(along: drag, continuing: &following)
-        #expect(try #require(found) == trace.path(along: drag, reach: 14))
+        #expect(found != nil && found == trace.path(along: drag, reach: 14))
         // Going back over it keeps what comes before.
         let shorter = Array(drag.prefix(25))
         #expect(trace.path(along: shorter, continuing: &following) == trace.path(along: shorter, reach: 14))

@@ -57,7 +57,7 @@ enum PatternPictures {
             _ parameters: PatternKernels.Picture, on raster: PatternRaster, art: CGRect, instances: [PatternKernels.Instance],
             starts: [UInt32], list: [UInt32], cell: [SIMD4<Float>], edges: [SIMD4<Float>], hasOwn: Bool
         ) {
-            func buffer<T>(_ values: [T]) -> MTLBuffer? {
+            func buffer<T: BitwiseCopyable>(_ values: [T]) -> MTLBuffer? {
                 MetalDevice.shared?.makeBuffer(bytes: values, length: max(values.count, 1) * MemoryLayout<T>.stride, options: .storageModeShared)
             }
             guard let instances = buffer(instances), let starts = buffer(starts), let list = buffer(list.isEmpty ? [0] : list) else { return nil }
