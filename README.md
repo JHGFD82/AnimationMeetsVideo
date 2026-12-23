@@ -22,7 +22,8 @@ full-screen viewport rather than squeezing everything onto one panel.
 
 The editor imports real media into projects saved as `.amv` packages, with
 a browser, viewer, inspector, effects panel and timeline, and exports
-ProRes. Design notes for each area, and what each still lacks, are in
+ProRes. Timelines draw and export from ProRes copies (proxies) of the clips
+they use, whatever the files imported are. Design notes for each area, and what each still lacks, are in
 [docs/](docs/README.md).
 
 ## Requirements

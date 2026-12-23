@@ -55,7 +55,7 @@ struct ProjectSettingsView: View {
                 SheetNote(Self.importNote)
             }
 
-            SheetSection("ProRes copies") {
+            SheetSection("ProRes copies (proxies)") {
                 SheetNote(Self.copiesNote)
                 if packageURL != nil {
                     SheetRow("On disk", alignment: .center) {

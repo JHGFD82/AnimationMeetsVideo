@@ -114,7 +114,7 @@ final class LongVideoCopyPrompt {
         let names = videos.count > 1 ? "(" + videos.map(\.name).joined(separator: ", ") + ") " : ""
         let one = videos.count == 1
         let failed = videos.contains { !$0.detectionIsOff }
-        return "Timelines play, render and export from ProRes copies of the clips they use. "
+        return "Timelines play, render and export from ProRes copies (proxies) of the clips they use. "
             + "Without scenes, \(one ? "this video is" : "these videos \(names)are") copied whole, "
             + "which could take about \(size) or more of disk space in the project "
             + "(ProRes takes roughly 1 GB a minute of HD video, several times that for 4K).\n\n"
