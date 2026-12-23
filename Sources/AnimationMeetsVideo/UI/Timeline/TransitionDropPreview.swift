@@ -78,8 +78,10 @@ final class TransitionDragSession {
 }
 
 /// Where a transition dragged over a layer would play, shaded to its exact
-/// frames, or a red line on the cut where there is no footage for one. A
-/// view of its own, so following the drag doesn't redraw the layer's clips.
+/// frames, or a red line where it can't go: on the cut when there is no
+/// footage for one, or at the clip's end when the clip takes only the other
+/// kind, of sound or of pictures. A view of its own, so following the drag
+/// doesn't redraw the layer's clips.
 struct TransitionDropPreview: View {
     let layerID: UUID
     let frameDuration: CMTime
@@ -113,13 +115,23 @@ struct TransitionLandingMark: View {
                 .overlay { label("\(frames) \(frames == 1 ? "frame" : "frames")") }
                 .offset(x: placed.range.start.seconds * pixelsPerSecond)
         case .noFootage(let cut):
-            // As a trim's edge out of footage is marked.
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(Design.footageLimit)
-                .frame(width: 3, height: height + 4)
-                .overlay { label("No spare frames") }
+            limit { label("No spare frames") }
                 .offset(x: cut.seconds * pixelsPerSecond - 1.5, y: -2)
+        case .wrongKind(let edge, let time, let takes):
+            // Over the clip, so the timeline's start doesn't cut it off.
+            limit(alignment: edge == .leading ? .leading : .trailing) {
+                label(takes == .sound ? "Takes audio transitions only" : "Takes video transitions only")
+            }
+            .offset(x: time.seconds * pixelsPerSecond - 1.5, y: -2)
         }
+    }
+
+    /// A red line, as a trim's edge out of footage is marked.
+    private func limit(alignment: Alignment = .center, @ViewBuilder label: () -> some View) -> some View {
+        RoundedRectangle(cornerRadius: 1, style: .continuous)
+            .fill(Design.footageLimit)
+            .frame(width: 3, height: height + 4)
+            .overlay(alignment: alignment, content: label)
     }
 
     /// Readable however narrow what it is on.

@@ -180,4 +180,96 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
         session.leave(clip, isJoint: true)
         #expect(session.target == nil)
     }
+
+    /// A row of two clips of a file meeting at 4 s, with a second to spare
+    /// on each side of the cut, joined by a transition or not.
+    private func rowOfTwo(joined: Bool) -> (view: some View, cut: CGFloat) {
+        let spare: Int64 = 24, pixelsPerSecond: CGFloat = 50
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        func f(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 24) }
+        let media = MediaClip(name: "Episode", kind: .video, url: nil, duration: f(960), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let placed = project.importClip(media, intoTimeline: timelineID)!
+        let source = ClipSource.media(project.clips[0].id)
+        project.clips[0].sceneEdits.manualCuts = [f(200)]
+        let first = TimelineClip(source: source, startOffset: .zero, trimStart: f(104 - spare), trimEnd: f(200 - spare))
+        let second = TimelineClip(source: source, startOffset: first.endOffset, trimStart: f(200 + spare), trimEnd: f(296 + spare))
+        project.timelines[0].layers[0].clips = [first, second]
+        if joined {
+            project.setTransition(.crossDissolve, at: .leading, of: second.id, in: timelineID, layer: placed.layerID, sceneTracks: [:])
+        }
+        let layer = project.timelines[0].layers[0]
+        let view = LayerClipRow(
+            layer: layer, name: "Video", frameRate: 24, project: project, structure: project, timelineID: timelineID,
+            selection: nil, groupSelected: [], onToggleGroup: { _ in }, onSelectRange: { _ in },
+            resolveGroupMove: { delta, _ in GroupMovePreview(delta: delta) }, onGroupMovePreview: { _ in },
+            onMoveGroup: { _, _ in true }, onMoveLayers: { _, _ in }, onOpenTimeline: { _, _ in },
+            pixelsPerSecond: pixelsPerSecond, width: 600, height: 40, showsChannels: false, visibleX: 0...600,
+            onSelectClip: { _ in },
+            resolveMove: { _, _, start in ClipMovePreview(start: start, layerID: nil, offsetY: 0) },
+            onMoveClip: { _, _, _ in true },
+            onMoveClipToNewLayer: { _, _, _ in false }, onDraggingClip: { _ in }, pushed: [:], onMovePreview: { _ in },
+            onDropScenes: { _, _ in false }, onEditJoint: { _ in },
+            onTrimClipStart: { _, _ in true }, onTrimClipEnd: { _, _ in true },
+            onRetimeClip: { _, _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
+            onSelectTransition: { _, _ in }, onSetTransitionCurve: { _, _, _ in }, onDetachAudio: { _ in }, tool: .arrow, snap: { $0 },
+            onBlade: { _, _ in }, onSlip: { _, _ in true }, liveSnap: LiveSnapTargets(), snapTolerance: .zero,
+            onSnapIndicator: { _ in }, onTrimPreview: { _, _ in }, onApplyJointEdit: { _, _ in }, onSetTransitionDuration: { _, _, _ in },
+            onAddEffect: { _, _ in }, onApplyPreset: { _, _ in }, onPasteEffects: { _ in }, onClipboard: { _, _ in },
+            onCopyClip: { _, _, _, _ in }, onDropFiles: { _, _ in }, onDropGenerator: { _, _ in }, onSetPassThrough: { _, _ in },
+            showsVolumeLines: false, onEditTime: { _, _ in }, onEditClip: { _, _ in }, onSetReach: { _, _ in },
+            onAttachToMusic: { _, _ in }, onMotionDesign: { _ in }, onMaskDesign: { _ in }, onConformTimeline: { _ in }
+        )
+        return (view, 4 * pixelsPerSecond)
+    }
+
+    /// The frontmost view under a point that takes drops, as AppKit picks.
+    private static func dropView(at point: NSPoint, in view: NSView) -> NSView? {
+        for sub in view.subviews.reversed() { if let found = dropView(at: point, in: sub) { return found } }
+        guard !view.registeredDraggedTypes.isEmpty else { return nil }
+        return view.bounds.contains(view.convert(point, from: nil)) ? view : nil
+    }
+
+    /// Every kind dragged across a cut shows something all the way: where
+    /// it would go, or for one the clips don't take, that they don't.
+    @Test(arguments: [false, true]) func everyKindShowsWhatItWouldDoAtACut(joined: Bool) throws {
+        let session = TransitionDragSession.shared
+        let dragURL = session.dragURL
+        defer {
+            session.end()
+            session.dragURL = dragURL
+        }
+        let (view, cut) = rowOfTwo(joined: joined)
+        let host = NSHostingView(rootView: view)
+        host.frame = CGRect(x: 0, y: 0, width: 600, height: 40)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        for kind in TransitionKind.allCases {
+            let url = TransitionDragPayload(kind: kind).url
+            session.dragURL = { url.absoluteString }
+            session.begin(kind)
+            let drag = FakeDrag(url, over: window)
+            var over: NSView?
+            for x in stride(from: cut - 60, through: cut + 60, by: 10) {
+                drag.draggingLocation = NSPoint(x: x, y: 20)
+                let under = Self.dropView(at: drag.draggingLocation, in: host)
+                if under !== over {
+                    _ = under?.draggingEntered(drag)
+                    over?.draggingExited(drag)
+                    over = under
+                }
+                _ = under?.draggingUpdated(drag)
+                switch session.target?.landing {
+                case .placed: #expect(!kind.isAudio, "\(kind) at \(x)")
+                case .wrongKind(_, _, let takes): #expect(kind.isAudio && takes == .picture, "\(kind) at \(x)")
+                default: Issue.record("\(kind) shows nothing at \(x)")
+                }
+            }
+            over?.draggingExited(drag)
+            #expect(session.target == nil)
+            session.end()
+        }
+    }
 }

@@ -130,7 +130,8 @@ struct ClipBlockView: View {
         if let kind = TransitionDragSession.shared.dragged {
             if isDropTarget { isDropTarget = false }
             guard let location else { return handlers.onHoverTransition(kind, nil) }
-            guard !model.isLocked, model.transitionsTaken.takes(kind) else { return false }
+            // One the clip doesn't take is asked about too, to show why.
+            guard !model.isLocked else { return false }
             return handlers.onHoverTransition(kind, transitionEnd(nearest: drawnX + location.x, liveX: liveX, liveWidth: liveWidth))
         }
         let lit = location != nil && !isLifted && !isTrimming && !model.isLocked

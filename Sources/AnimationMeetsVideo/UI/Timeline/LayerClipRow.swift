@@ -662,9 +662,8 @@ struct LayerClipRow: View {
                             onSetTransition(clip.id, kind, .leading)
                         },
                         onHoverTransition: { over in
-                            if let kind = TransitionDragSession.shared.dragged {
-                                _ = hoverTransition(kind, over: clip.id, over ? .leading : nil, isJoint: true)
-                            }
+                            guard let kind = TransitionDragSession.shared.dragged else { return true }
+                            return hoverTransition(kind, over: clip.id, over ? .leading : nil, isJoint: true)
                         },
                         onSetCurve: { curve in onSetTransitionCurve(clip.id, .leading, curve) },
                         onRemove: { onRemoveTransition(clip.id, .leading) },

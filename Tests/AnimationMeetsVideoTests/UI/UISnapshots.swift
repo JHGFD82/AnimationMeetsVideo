@@ -1199,7 +1199,8 @@ struct UISnapshots {
     }
 
     /// Where a transition dragged over a cut would go: a second of it, a
-    /// few frames, one frame, and the red line where there are none.
+    /// few frames, one frame, and the red line where there are none or the
+    /// clip takes only the other kind.
     @Test func transitionLandingMarks() throws {
         func row(_ landing: TransitionLanding) -> some View {
             ZStack(alignment: .topLeading) {
@@ -1223,11 +1224,13 @@ struct UISnapshots {
                 row(placed(3, 2))
                 row(placed(0, 1))
                 row(.noFootage(cut: CMTime(value: 2, timescale: 1)))
+                row(.wrongKind(edge: .leading, time: .zero, takes: .picture))
+                row(.wrongKind(edge: .trailing, time: CMTime(value: 2, timescale: 1), takes: .sound))
             }
             .padding(8)
             .background(Design.Surface.sunken.color)
             .preferredColorScheme(.dark),
-            "transition-landing", size: CGSize(width: 416, height: 220)
+            "transition-landing", size: CGSize(width: 416, height: 324)
         )
     }
 
