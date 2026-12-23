@@ -444,8 +444,11 @@ extension EditingProject {
     /// where its length can't be set.
     func framesToOffer(_ pattern: Timeline) -> Int? {
         guard pattern.isOnePicture, pattern.hasKeyframes, shortestLength(of: pattern) != nil else { return nil }
-        return max(2, Int(pattern.frameRate.rounded()))
+        return framesInASecond(of: pattern)
     }
+
+    /// The frames a pattern of one is given to move in.
+    func framesInASecond(of pattern: Timeline) -> Int { max(2, Int(pattern.frameRate.rounded())) }
 
     /// The shortest `pattern` can be made by its length alone: a frame, or
     /// as long as what in it stays where it is. Nil where its length can't
@@ -463,12 +466,15 @@ extension EditingProject {
 
     /// Puts the end of a pattern, and of the clips that reach it, at
     /// `length`, or as near as `shortestLength(of:)` allows. Whether it is
-    /// still or animated, keyframes stay at their times.
+    /// still or animated, keyframes stay at their times, but for those of
+    /// the cell and the Offset at its end, which close a loop
+    /// (`moveClosingKeyframes`).
     mutating func setLength(ofPattern timelineID: UUID, to length: CMTime) {
         guard let pattern = timeline(id: timelineID), pattern.isPattern, let shortest = shortestLength(of: pattern) else { return }
         let length = CMTimeMaximum(shortest, pattern.frameAligned(length, .nearest)), setting = clipsSettingLength(of: pattern)
         updateTimeline(timelineID) { timeline in
             timeline.pattern?.length = length
+            timeline.pattern?.moveClosingKeyframes(from: pattern.duration, to: length)
             for l in timeline.layers.indices {
                 for c in timeline.layers[l].clips.indices where setting.contains(timeline.layers[l].clips[c].id) {
                     let clip = timeline.layers[l].clips[c]

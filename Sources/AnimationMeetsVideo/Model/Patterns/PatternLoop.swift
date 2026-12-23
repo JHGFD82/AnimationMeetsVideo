@@ -1,0 +1,143 @@
+import CoreGraphics
+import CoreMedia
+
+/// A move of a pattern's Offset that ends where the pattern looks as it did
+/// at its start, so that it loops without a jump (docs/pattern-designer.md,
+/// "Loops in one click").
+enum PatternLoop: CaseIterable, Hashable, Sendable {
+    case left, right, up, down, clockwise, counterclockwise
+
+    static let scrolls: [PatternLoop] = [.left, .right, .up, .down]
+    static let turns: [PatternLoop] = [.clockwise, .counterclockwise]
+
+    var name: String {
+        switch self {
+        case .left: "Scroll Left"
+        case .right: "Scroll Right"
+        case .up: "Scroll Up"
+        case .down: "Scroll Down"
+        case .clockwise: "Turn Clockwise"
+        case .counterclockwise: "Turn Counterclockwise"
+        }
+    }
+
+    /// The way a scroll goes, as seen, y down; nil for a turn.
+    var direction: CGVector? {
+        switch self {
+        case .left: CGVector(dx: -1, dy: 0)
+        case .right: CGVector(dx: 1, dy: 0)
+        case .up: CGVector(dx: 0, dy: -1)
+        case .down: CGVector(dx: 0, dy: 1)
+        case .clockwise, .counterclockwise: nil
+        }
+    }
+
+    /// Degrees of a turn, y down.
+    fileprivate var degrees: Double { self == .counterclockwise ? -360 : 360 }
+}
+
+extension PatternGeometry {
+    /// The most strides of each kind looked through for one that goes
+    /// straight.
+    private static let farthest = 12
+
+    /// The shortest slide toward `direction` that leaves the pattern as it
+    /// was, once `linear` has scaled and turned it. A stride may go aslant,
+    /// as Brick's second does, so several together are tried; where none
+    /// goes straight, as with most Leans, it is the stride nearest to it.
+    func loopingSlide(toward direction: CGVector, through linear: CGAffineTransform) -> CGVector? {
+        func seen(_ across: Int, _ down: Int) -> CGVector {
+            let slide = slide(across: Double(across), down: Double(down))
+            return CGVector(dx: slide.dx * linear.a + slide.dy * linear.c, dy: slide.dx * linear.b + slide.dy * linear.d)
+        }
+        func along(_ slide: CGVector) -> CGFloat { slide.dx * direction.dx + slide.dy * direction.dy }
+        func aside(_ slide: CGVector) -> CGFloat { abs(slide.dx * direction.dy - slide.dy * direction.dx) }
+
+        let range = -Self.farthest...Self.farthest
+        let straight = range.flatMap { across in range.map { seen(across, $0) } }
+            .filter { along($0) > 1e-3 && aside($0) < 1e-6 * along($0) }
+            .min { along($0) < along($1) }
+        if let straight { return straight }
+        // Strides and the two between them, either way.
+        return [(1, 0), (0, 1), (1, 1), (1, -1)].flatMap { [seen($0, $1), seen(-$0, -$1)] }
+            .filter { along($0) > 1e-3 }
+            .max { along($0) / $0.length < along($1) / $1.length }
+    }
+}
+
+extension EditingProject {
+    /// Why `loop` can't be set on a pattern, to say; nil when it can.
+    func refusal(of loop: PatternLoop, on pattern: Timeline) -> String? {
+        guard let setup = pattern.pattern else { return "Only a pattern loops this way." }
+        if pattern.isOnePicture, shortestLength(of: pattern) == nil {
+            return "What is in the pattern lasts one frame. Make it longer first."
+        }
+        guard let direction = loop.direction else { return nil }
+        // Its strides are then each frame's own, measured from the art.
+        if setup.cell.choice(.cellFollowsArt) == OnOff.on { return "The cell follows the art, so a scroll has no one length to go. Turn Follow Art off first." }
+        let start = setup.resolved(at: .zero)
+        return start.geometry.loopingSlide(toward: direction, through: start.offset) == nil ? "The Offset\u{2019}s Scale leaves nothing to scroll." : nil
+    }
+
+    /// Animates a pattern's Offset by `loop` at a steady speed over the
+    /// whole of it, in place of the keyframes its Position (for a scroll)
+    /// or Rotation (for a turn) had. A pattern of one frame gets a second
+    /// to show it in. The last keyframe is at the pattern's end, a frame
+    /// after the last one shown, since it is the first one over again.
+    @discardableResult
+    mutating func setLoop(_ loop: PatternLoop, onPattern timelineID: UUID) -> Bool {
+        guard let before = timeline(id: timelineID), refusal(of: loop, on: before) == nil else { return false }
+        if before.isOnePicture {
+            setLength(ofPattern: timelineID, to: CMTimeMultiply(before.frameDuration, multiplier: Int32(framesInASecond(of: before))))
+        }
+        guard let pattern = timeline(id: timelineID), let start = pattern.pattern?.resolved(at: .zero) else { return false }
+        let end = pattern.duration
+        let kind: ControlKind, change: [Double]
+        if let direction = loop.direction {
+            guard let slide = start.geometry.loopingSlide(toward: direction, through: start.offset) else { return false }
+            (kind, change) = (.offsetPosition, [Double(slide.dx), Double(slide.dy)])
+        } else {
+            (kind, change) = (.offsetRotation, [loop.degrees])
+        }
+        editPattern(timelineID) { setup in
+            setup.cell.changeControl(kind) { control in
+                control.enabled = true
+                let first = control.values(at: .zero)
+                let last = zip(first, change).map { $0 + $1 }
+                control.number = AnimatedValue(ComponentValue(values: first), keyframes: [
+                    Keyframe(time: .zero, value: ComponentValue(values: first)), Keyframe(time: end, value: ComponentValue(values: last)),
+                ])
+            }
+        }
+        return true
+    }
+
+    /// Takes the keyframes off a pattern's Offset, leaving it as it is in
+    /// the first frame.
+    mutating func stopLoops(onPattern timelineID: UUID) {
+        editPattern(timelineID) { setup in
+            for kind in ControlKind.offsetControls {
+                setup.cell.changeControl(kind) { $0.number.setAnimated(false, at: .zero) }
+            }
+        }
+    }
+}
+
+extension ControlKind {
+    static let offsetControls: [ControlKind] = [.offsetPosition, .offsetScale, .offsetRotation]
+}
+
+extension PatternSetup {
+    var offsetMoves: Bool { ControlKind.offsetControls.contains { cell.control($0)?.isAnimated == true } }
+
+    /// Moves the keyframes at `end`, the pattern's, to its new one. None is
+    /// ever shown there, so what is there closes a loop, and would no
+    /// longer if it stayed. One with another keyframe in its way stays.
+    mutating func moveClosingKeyframes(from end: CMTime, to newEnd: CMTime) {
+        for control in cell.controls where control.isAnimated {
+            let times = control.number.keyframes.map(\.time)
+            guard times.count > 1, times.last == end, times[times.count - 2] < newEnd else { continue }
+            cell.changeControl(control.kind) { $0.number.moveKeyframe(at: end, to: newEnd) }
+        }
+    }
+}

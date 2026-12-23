@@ -11,6 +11,18 @@ struct PatternInspectorGroups: View {
     let playhead: PlayheadState
     let onSeek: (CMTime) -> Void
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
+    @Environment(PatternDesignController.self) private var design: PatternDesignController?
+
+    /// Animates the Offset by `loop`. The designer then shows the finished
+    /// pattern, since its other views leave the Offset out.
+    private func setLoop(_ loop: PatternLoop) {
+        if let timeline = project.timeline(id: timelineID), let refusal = project.refusal(of: loop, on: timeline) {
+            return RefusalNotice.shared.tell(refusal)
+        }
+        guard project.setLoop(loop, onPattern: timelineID) else { return }
+        if let design, design.session?.timelineID == timelineID { design.view = .pattern }
+        AccessibilityNotification.Announcement("The pattern loops: \(loop.name)").post()
+    }
 
     /// Picks a layout. Another has other lines, so it lets go of the Joins,
     /// and says so.
@@ -51,10 +63,25 @@ struct PatternInspectorGroups: View {
                 }
                 InspectorGroup("Offset") {
                     rows([.offsetPosition, .offsetScale, .offsetRotation], of: pattern, in: timeline)
+                    PatternRow("Loop") { loopMenu(of: pattern) }
                     note("Moves every instance at once, for a scroll or a zoom the cell and its art don't follow.")
                 }
             }
         }
+    }
+
+    private func loopMenu(of pattern: PatternSetup) -> some View {
+        Menu("Add a Loop") {
+            ForEach(PatternLoop.scrolls, id: \.self) { loop in Button(loop.name) { setLoop(loop) } }
+            Divider()
+            ForEach(PatternLoop.turns, id: \.self) { loop in Button(loop.name) { setLoop(loop) } }
+            Divider()
+            Button("Stop Moving") { project.stopLoops(onPattern: timelineID) }
+                .disabled(!pattern.offsetMoves)
+        }
+        .controlSize(.small)
+        .fixedSize()
+        .help("Scroll the pattern until it looks the same again, or turn it once, over its whole Duration. Replaces the keyframes of the Offset\u{2019}s Position or Rotation.")
     }
 
     private func rows(_ kinds: [ControlKind], of pattern: PatternSetup, in timeline: Timeline, keyframing: Bool = true) -> some View {

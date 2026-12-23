@@ -238,6 +238,23 @@ So a scroll can be made in the designer, where every pattern clip has
 it, or in one clip's Contents, or both, which add up. Moving the clip
 instead carries its bounds into view, as moving footage does.
 
+**Loops in one click.** **Add a Loop**, with the Offset's settings,
+scrolls the pattern left, right, up or down until it looks as it did, or
+turns it once either way, at a steady speed over the whole of its
+Duration (`PatternLoop`). A pattern of one frame is given a second. The
+scroll is the shortest that goes straight that way, as the Offset has
+the pattern scaled and turned: two rows down on Brick, whose stride goes
+aslant. Where none does, as with most Leans, it is the stride nearest
+to it. The last keyframe is at the pattern's end, a frame after the last
+one shown, or that picture would be there twice; when Duration is
+changed it goes with the end, as any of the cell's or the Offset's there
+does, unless another keyframe is in its way. Trimming the art instead
+leaves it. A scroll takes the place of Position's keyframes and a turn
+of Rotation's, so there can be one of each; **Stop Moving** takes all
+the Offset's away. The viewer goes over to Pattern, since the other
+views leave the Offset out. With Follow Art on each frame has strides of
+its own, so only turns are allowed.
+
 With Offset and Contents both at their home position, the home
 instance's cell is centered in the bounds. Size grows the bounds about
 that center, so a Size keyframe never slides the pattern.
