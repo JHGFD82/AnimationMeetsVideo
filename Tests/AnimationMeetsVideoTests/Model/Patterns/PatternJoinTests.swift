@@ -214,7 +214,7 @@ struct PatternJoinTests {
             var drag = HandleDrag(handle: handle, start: start)
             drag.move(to: start + change, about: nil, holdingWithin: 0)
             var snap = SnapDrag(
-                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip, moving: [], path: nil) { _ in nil },
+                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip.id, moving: [], path: nil) { _ in nil },
                 images: PatternSnapTargets.images(plane), reach: 5
             )
             if lifted { snap.setCommand(true) }
@@ -267,7 +267,7 @@ struct PatternJoinTests {
         let plane = try #require(timeline.patternPlane(at: .zero))
         let context = HandleContext(clip: clip, sourceTime: .zero, frameSize: timeline.frameSize, pictureRect: .zero, plane: plane)
         let located = try #require(PathHandles.locate(clip.effects[0].id, context))
-        let targets = PatternSnapTargets.gather(plane, art: [], dragging: clip, moving: [2], path: located) { _ in nil }
+        let targets = PatternSnapTargets.gather(plane, art: [], dragging: clip.id, moving: [2], path: located) { _ in nil }
         // Point 1 in the instance to the right is where point 2 is.
         #expect(targets.contains { $0.name == "Point 1, next instance" && ($0.place - CGPoint(x: 370, y: 150)).length < 1e-9 })
         #expect(!targets.contains { $0.name.hasPrefix("Point 3") })
@@ -293,7 +293,7 @@ struct PatternJoinTests {
             drag.move(to: end, about: nil, holdingWithin: 0)
             let located = PathHandles.locate(effect.id, context())
             var snap = SnapDrag(
-                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip, moving: [0], path: located) { _ in nil },
+                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip.id, moving: [0], path: located) { _ in nil },
                 images: PatternSnapTargets.images(plane), reach: 6
             )
             if lifted { snap.setCommand(true) }

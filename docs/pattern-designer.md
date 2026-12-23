@@ -588,6 +588,23 @@ released by dragging the point away with snapping lifted, or from the
 point's menu; the lane of a joined point says that a Join has the last
 word.
 
+**Matching points on the edges.** While the pen draws with snapping on,
+each point on the cell's edge shows again, fainter, wherever the layout
+has it on the edge: straight across on Grid, shifted on Brick, turned on
+the layouts that turn. The faint one's handles move with the ones being
+pulled. A click on it, or ⇧Return, places a real point there with a Join
+to the first. That Join **links their handles** too: each is the other's
+image, so dragging either moves both, and a line that leaves one side of
+the cell comes in at the other without a kink. The path's order can't be
+guessed, so nothing is placed until it is asked for. Option-dragging a
+handle moves it alone, as it does in an ease point's pair, and unlinks
+the two; a click on the last point, which takes its out handle away,
+does as well. The points stay joined. Where a whole stretch is another's
+image, that says what its curve is, linked or not. A point on a mirror
+line is its own image, so it has no match to show. A Join made with the
+arrow doesn't link handles, since both points have a shape already; the
+point's Link Handles does.
+
 A Join has to name a point for good, and a path's points are known today
 only by their number, which adding or removing one changes. So the
 points of a path with a Join get IDs of their own, kept through edits
@@ -1741,6 +1758,11 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   finished picture, and no other tool. Contents' show while the clip's
   Pattern group is picked in the effects panel, dashed. The Offset's and
   Contents' don't snap.
+- **Handles that move together** (`PatternHandles`, added later):
+  `handleImages` says which handle each is the image of, by a link or by
+  a whole stretch, and everything reads that. Drawing goes from source to
+  image (`joining`); an edit of an image goes back to its source first
+  (`carrying`). The link is an optional `handles` in a Join's entry.
 - **The tile** (`PatternGauge`, `PatternOverlay`) is outlined over the
   art while handles show, found again in the background when a drag
   ends or the playhead stops.

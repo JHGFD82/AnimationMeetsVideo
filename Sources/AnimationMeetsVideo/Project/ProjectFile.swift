@@ -509,20 +509,23 @@ struct ProjectFile: Codable {
         var instance: [Int]
         /// The point it is the image of; absent for its own.
         var source: UUID?
+        /// Whether its handles are its source's too; absent when not.
+        var handles: Bool?
 
         init(_ join: PatternJoin) {
             point = join.point
             instance = [join.instance.move, join.instance.across, join.instance.down]
             source = join.source
+            handles = join.linksHandles ? true : nil
         }
 
         var join: PatternJoin {
             let n = instance.count == 3 ? instance : [0, 0, 0]
-            return PatternJoin(point: point, instance: PatternInstance(move: n[0], across: n[1], down: n[2]), source: source)
+            return PatternJoin(point: point, instance: PatternInstance(move: n[0], across: n[1], down: n[2]), source: source, linksHandles: handles ?? false)
         }
 
         static let shape = JSONObjectShape(fields: [
-            .required("point", .uuid), .required("instance", .numbers(count: 3)), .optional("source", .uuid),
+            .required("point", .uuid), .required("instance", .numbers(count: 3)), .optional("source", .uuid), .optional("handles", .bool),
         ])
     }
 

@@ -223,7 +223,8 @@ clicked with the pen picked, it takes Return (end the path; a mask is
 closed), Escape (cancel the path being drawn, or with nothing drawn
 put the arrow back), ⌘Return (add a point after the picked one, or the
 first at the middle of the frame), ⌥Return (make the picked point
-linear or ease), ⌫ (remove the picked points, or the last while
+linear or ease), ⇧Return (in a pattern, place the match of a point on
+the cell's edge on its other edge), ⌫ (remove the picked points, or the last while
 drawing), ⌘A (pick every point), Tab and ⇧Tab (pick a point) and the
 arrows (nudge the picked points). With the arrow and a Path or Path
 Mask selected, ⌘A picks every point too, while the viewer has the
@@ -235,8 +236,11 @@ control with the keyboard keeps Space to press it.
   and down, with actions Add Point After, Remove Point, Make Linear or
   Make Ease, and Close Path or Open Path; with the arrow, also Add to
   Picked Points (or Remove from Picked Points) and Pick All Points,
-  VoiceOver's ⌘-click. The pen itself is a group named "Pen" with End
-  Path, Cancel Path, Add Point and Pick All Points.
+  VoiceOver's ⌘-click. A point joined to another also has Release Join,
+  and Unlink Handles or Link Handles. The pen itself is a group named
+  "Pen" with End Path, Cancel Path, Add Point and Pick All Points, and
+  while a point on the cell's edge has none across from it, Add Matching
+  Point on the Other Edge.
 - **A Subject Mask's Fix Point** is an adjustable element like any
   point, with actions Remove Area, Add Area, (macOS 27) Add Object, and
   Brush Out and Brush In at Fix Point: the keys' way to a click on its

@@ -2468,11 +2468,14 @@ struct UISnapshots {
         let handlesKey = Preferences.viewerHandles, remembered = UserDefaults.standard.object(forKey: handlesKey)
         UserDefaults.standard.set(true, forKey: handlesKey)
         defer { UserDefaults.standard.set(remembered, forKey: handlesKey) }
+        let snaps = UserDefaults.standard.object(forKey: Preferences.snapping)
+        UserDefaults.standard.set(true, forKey: Preferences.snapping)
+        defer { UserDefaults.standard.set(snaps, forKey: Preferences.snapping) }
         let art = [
             PatternFixture.ellipse(CGSize(width: 90, height: 90), at: CGPoint(x: 70, y: 0)),
             PatternFixture.solid(CGSize(width: 156, height: 118)),
         ]
-        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, art: [Effect] = art, caught: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
+        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, art: [Effect] = art, caught: Bool = false, pen: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
             let (project, pattern) = PatternMeasuringTests.project([art], layout: layout, change)
             let clip = project.timeline(id: pattern)!.layers[0].clips[0], effects = EffectsPanelState(), canvas = ViewerCanvasState()
             if caught {
@@ -2482,6 +2485,11 @@ struct UISnapshots {
                     handle: PathHandles.Part.vertex(1).handle, clipID: clip.id, clip: clip, readout: "", pointer: .zero,
                     marks: [SnapMark(from: CGPoint(x: 400, y: 100), to: CGPoint(x: 400, y: 260), name: "Point 1, next instance")]
                 )
+            }
+            if pen {
+                canvas.tool = .pen
+                canvas.pen.target = PenTarget(clipID: clip.id, effectID: art[0].id)
+                canvas.picked = PathHandles.Part.vertex(0).handle
             }
             let state = ProjectState(project), history = ProjectHistory(project: project), design = PatternDesignController()
             history.current = { state.value }
@@ -2522,6 +2530,22 @@ struct UISnapshots {
         var piece = PatternFixture.path([CGPoint(x: -80, y: -60), CGPoint(x: 80, y: -60), CGPoint(x: 80, y: 60), CGPoint(x: -80, y: 60)])
         piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 4) }
         try await render("joined", art: [piece], caught: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
+        // Being drawn: a point on the left edge with its image, fainter, on the
+        // right; and then placed there, both with their handles.
+        var wave = PatternFixture.path([CGPoint(x: -80, y: 10), CGPoint(x: -10, y: -30)])
+        wave.changeControl(.path) { control in
+            control.closed = false
+            control.mapPath { path in
+                path.vertices[0].inTangent = CGVector(dx: -24, dy: -20)
+                path.vertices[0].outTangent = CGVector(dx: 24, dy: 20)
+            }
+        }
+        try await render("pen-edge", art: [wave], pen: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
+        wave.changeControl(.path) { control in
+            control.mapPath { $0.vertices.append(FreePath.Vertex(CGPoint(x: 80, y: 10))) }
+            control.join([(2, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3, linkingHandles: true)
+        }
+        try await render("pen-edge-linked", art: [wave], pen: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("cell") { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("faults", checks: true) { $0.cell.setNumbers(.cellSize, [160, 114], at: .zero) }
         try await render("hexagon", layout: .hexagon) { $0.cell.setNumbers(.cellSize, [220, 200], at: .zero) }

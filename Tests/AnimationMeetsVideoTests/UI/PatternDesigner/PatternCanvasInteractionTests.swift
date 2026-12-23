@@ -156,6 +156,61 @@ struct PatternCanvasInteractionTests {
         }
     }
 
+    /// The pen's point near an edge catches on it, one near its image across
+    /// the cell on that, with its handles; Shift-Return places it too.
+    @Test func thePenDrawsFromEdgeToEdge() async throws {
+        for byKey in [false, true] {
+            try await withRig(snapping: true) { rig, harness in
+                rig.canvas.tool = .pen
+                rig.canvas.select = { rig.selection = $0 }
+                try await harness.settle(300)
+                @MainActor func control() -> EffectControl? {
+                    rig.state.value.timeline(id: rig.pattern)?.layers.flatMap(\.clips).flatMap(\.effects).first { $0.kind == .path }?.control(.path)
+                }
+                try await drag(harness, from: rig.place(-147, 30), to: rig.place(-110, 5))
+                #expect(control()?.freePath(at: .zero).vertices.first?.point.x == -150)
+                if byKey {
+                    harness.key(code: 36, characters: "\r", flags: .shift)
+                    try await harness.settle(300)
+                } else {
+                    try await harness.click(at: rig.place(148, 31))
+                    try await harness.settle(300)
+                }
+                let made = try #require(control()), vertices = made.freePath(at: .zero).vertices
+                #expect(vertices.count == 2 && made.linkedPoints(with: 0) == [0, 1])
+                guard vertices.count == 2 else { return }
+                #expect((vertices[1].point - (vertices[0].point + CGVector(dx: 300, dy: 0))).length < 0.01)
+                #expect(vertices[1].outTangent == vertices[0].outTangent && vertices[0].outTangent.dx > 0)
+            }
+        }
+    }
+
+    /// Before the first point is let go its image shows across the cell, and
+    /// the image's handles follow the drag.
+    @Test func theImageFollowsTheHandlesBeingPulled() async throws {
+        try await withRig(snapping: true) { rig, harness in
+            rig.canvas.tool = .pen
+            try await harness.settle(300)
+            /// Whether the pen's magenta is drawn at a place in the frame.
+            @MainActor func isDrawn(_ x: Double, _ y: Double) throws -> Bool {
+                let host = try #require(harness.window.contentView), at = rig.place(x, y)
+                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let scale = Double(rep.pixelsWide) / host.bounds.width
+                let color = try #require(rep.colorAt(x: Int(at.x * scale), y: Int(at.y * scale))?.usingColorSpace(.sRGB))
+                return color.redComponent > 0.3 && color.greenComponent < color.redComponent / 2 && color.blueComponent > 0.15
+            }
+            try await harness.press(at: rig.place(-150, 30), dragTo: rig.place(-110, 0))
+            try await harness.settle(200)
+            #expect(try isDrawn(190, 0) && !isDrawn(190, 70))
+            harness.mouse(.leftMouseDragged, at: rig.place(-110, 70))
+            try await harness.settle(200)
+            #expect(try isDrawn(190, 70) && !isDrawn(190, 0))
+            harness.mouse(.leftMouseUp, at: rig.place(-110, 70))
+            try await harness.settle(300)
+        }
+    }
+
     @Test func theArrowsSizeTheCell() async throws {
         try await withRig { rig, harness in
             try await harness.click(at: rig.place(40, 40))
