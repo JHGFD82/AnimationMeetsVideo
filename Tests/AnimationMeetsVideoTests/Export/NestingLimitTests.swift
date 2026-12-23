@@ -151,6 +151,29 @@ struct NestingLimitTests {
         } catch CompositionError.tooManyNestedClips {}
     }
 
+    /// A second's loop of 13 clips under a 24-minute episode is 20,160 in
+    /// all, but only its first round counts as other nesting does.
+    @Test func aShortLoopUnderAnEpisodeIsBuilt() async throws {
+        let composed = try await build(try LoadLimitsProbe.loops(1_440))
+        #expect(composed.composition.duration.seconds == 1_440)
+    }
+
+    @Test func laterRoundsHaveALimitOfTheirOwn() throws {
+        let limit = NestingLimit()
+        limit.isRepeating = true
+        for _ in 0..<NestingLimit.mostRepeatedClips { try limit.countClip() }
+        do {
+            try limit.countClip()
+            Issue.record("One too many was counted")
+        } catch CompositionError.tooManyRepeatedClips {}
+        limit.isRepeating = false
+        for _ in 0..<NestingLimit.mostClips { try limit.countClip() }
+        do {
+            try limit.countClip()
+            Issue.record("One too many was counted")
+        } catch CompositionError.tooManyNestedClips {}
+    }
+
     @Test func aWaveformHearsOnlySoMany() throws {
         var project = try nested(7, uses: 5)
         let song = MediaClip(

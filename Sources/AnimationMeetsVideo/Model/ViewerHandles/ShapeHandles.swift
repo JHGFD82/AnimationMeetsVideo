@@ -4,7 +4,8 @@ import Foundation
 
 /// The handles of the shape or text effect selected in the effects panel
 /// (see docs/graphic-layers.md, "Editing in the viewer"): its Position as
-/// a handle at its middle, a rectangle's or an ellipse's width and height
+/// a handle at its middle (but a Solid's, which Transform places), a
+/// solid's, rectangle's or an ellipse's width and height
 /// at its right and bottom edges and both at its corner, a rectangle's
 /// Corners along its top edge, a polygon's or a star's Radius and
 /// Rotation at its first point and a star's Inner Radius at its first
@@ -17,7 +18,7 @@ struct ShapeHandles: ViewerHandleSet {
     let effectID: UUID
 
     static func applies(to effect: Effect) -> Bool {
-        [EffectKind.rectangle, .ellipse, .polygon, .star, .svg, .text].contains(effect.kind)
+        [EffectKind.solid, .rectangle, .ellipse, .polygon, .star, .svg, .text].contains(effect.kind)
     }
 
     /// One of the handles.
@@ -88,6 +89,7 @@ struct ShapeHandles: ViewerHandleSet {
     /// The parts the shape's kind has.
     private static func parts(of kind: EffectKind) -> [Part] {
         switch kind {
+        case .solid: [.width, .height, .size]
         case .rectangle: [.center, .width, .height, .size, .corners]
         case .ellipse, .svg: [.center, .width, .height, .size]
         case .polygon: [.center, .radius]
@@ -207,6 +209,30 @@ struct ShapeHandles: ViewerHandleSet {
         return points
     }
 
+    /// The box of what is moved or resized; a point of a polygon or a star
+    /// alone, and a text block's free edge.
+    func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        guard let part = Part(handle), let shape = located(context) else { return [] }
+        func corners(_ r: CGRect) -> [CGPoint] {
+            [BoxPoint.topLeft, .topRight, .bottomRight, .bottomLeft].map { $0.point(in: r).applying(shape.matrix) }
+        }
+        switch part {
+        case .center, .width, .height, .size:
+            if let block = Self.textBlock(shape, context) { return SnapFeature.box(corners(block.rect), name: nil) }
+            guard let step = ShapeStep(shape.effect, at: context.sourceTime, center: context.center) else { return [] }
+            let box = step.path.boundingBoxOfPath
+            return box.isNull ? [] : SnapFeature.box(corners(box), name: nil)
+        case .radius, .inner:
+            return Self.place(part, shape, context).map { [.point($0.applying(shape.matrix), name: part.name)] } ?? []
+        case .wrap:
+            guard let block = Self.textBlock(shape, context) else { return [] }
+            let c = corners(block.rect)
+            return [block.right ? .line(from: c[1], to: c[2], name: "Right Edge") : .line(from: c[3], to: c[0], name: "Left Edge")]
+        case .corners:
+            return []
+        }
+    }
+
     func area(at point: CGPoint, _ context: HandleContext) -> HandleID? { nil }
 
     func pivot(of handle: HandleID, _ context: HandleContext) -> CGPoint? { nil }
@@ -217,10 +243,7 @@ struct ShapeHandles: ViewerHandleSet {
         guard let part = Part(drag.handle), let shape = located(context),
               abs(shape.matrix.a * shape.matrix.d - shape.matrix.b * shape.matrix.c) > 1e-12
         else { return nil }
-        var delta = drag.delta
-        if drag.shift, part == .center {
-            if abs(delta.dx) >= abs(delta.dy) { delta.dy = 0 } else { delta.dx = 0 }
-        }
+        var delta = part == .center ? drag.deltaOnAxis : drag.delta
         if drag.option {
             delta.dx *= 0.1
             delta.dy *= 0.1
@@ -228,7 +251,7 @@ struct ShapeHandles: ViewerHandleSet {
         let back = shape.matrix.inverted()
         let d = CGPoint(x: delta.dx, y: delta.dy).applying(CGAffineTransform(a: back.a, b: back.b, c: back.c, d: back.d, tx: 0, ty: 0))
         let step = drag.option || drag.fine ? 0.1 : 1
-        func rounded(_ value: Double) -> Double { (value / step).rounded() * step }
+        func rounded(_ value: Double) -> Double { drag.settled(value, to: step) }
         let dx = Double(d.x), dy = Double(d.y)
         let (w, h) = shape.size
         var writes: [(ControlKind, [Double])] = []
@@ -263,7 +286,7 @@ struct ShapeHandles: ViewerHandleSet {
                 var turn = (wanted - was).truncatingRemainder(dividingBy: 360)
                 if turn > 180 { turn -= 360 }
                 if turn < -180 { turn += 360 }
-                writes.append((.shapeRotation, [((was + turn) * 10).rounded() / 10]))
+                writes.append((.shapeRotation, [drag.settled(was + turn, to: 0.1)]))
             }
         case .inner:
             let count = max(shape.value(.points), 3)

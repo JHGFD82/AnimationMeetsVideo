@@ -40,6 +40,8 @@ struct ClipMenuHost: View, Equatable {
         var reach: ReachMenu?
         /// What the menu's Paste items are enabled by.
         var canPasteClip: Bool
+        var canPasteNewPattern = false
+        var fold: SourceFold?
         /// Whether the clip is one of several selected together.
         var inGroup: Bool
         var groupSpansLayers: Bool
@@ -64,7 +66,8 @@ extension ClipBlockView {
             canMotionDesign: handlers.onMotionDesign != nil, canConformTimeline: handlers.onConformTimeline != nil, passesThrough: model.passesThrough,
             acceptsEffects: model.acceptsEffects, acceptsSoundEffects: model.acceptsSoundEffects, playsSound: model.playsSound,
             reach: model.reach,
-            canPasteClip: EditorClipboard.shared.hasClips, inGroup: model.isInGroup, groupSpansLayers: model.groupSpansLayers,
+            canPasteClip: EditorClipboard.shared.hasClips, canPasteNewPattern: EditorClipboard.shared.hasPattern,
+            fold: model.fold, inGroup: model.isInGroup, groupSpansLayers: model.groupSpansLayers,
             canPasteEffects: EditorClipboard.shared.canPasteEffects,
             isLocked: model.isLocked
         )
@@ -100,11 +103,22 @@ extension ClipBlockView {
         Button("Paste") { handlers.onClipboard(.paste) }
             .keyboardShortcut("v", modifiers: .command)
             .disabled(!EditorClipboard.shared.hasClips)
+        if EditorClipboard.shared.hasPattern {
+            Button("Paste as New Pattern") { handlers.onClipboard(.pasteAsNewPattern) }
+        }
         Button("Duplicate") { handlers.onClipboard(.duplicate) }
             .keyboardShortcut("d", modifiers: .command)
         Button(model.isInGroup ? "Delete Selection" : "Delete") { handlers.onClipboard(.delete) }
             .keyboardShortcut(.delete, modifiers: [])
         Button(model.isInGroup ? "Put Selection in New Timeline" : "Put in New Timeline") { handlers.onClipboard(.nest) }
+        // Sound alone has nothing to repeat, and a pattern being designed is
+        // finished before another is made.
+        if model.acceptsEffects || model.isInGroup {
+            Menu(model.isInGroup ? "New Pattern from Clips" : "New Pattern from Clip") {
+                Button("Keep Originals") { handlers.onClipboard(.newPattern(hidingOriginals: false)) }
+                Button("Hide Originals") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
+            }
+        }
         Divider()
         Button(model.clip.enabled ? "Turn Off" : "Turn On") { handlers.onEditClip { [enabled = !model.clip.enabled] in $0.enabled = enabled } }
             .keyboardShortcut("v", modifiers: [])
@@ -144,8 +158,10 @@ extension ClipBlockView {
                 .disabled(group)
         }
         if case .timeline = model.clip.source {
-            if let onOpenNested = handlers.onOpenNested { Button("Open Timeline", action: onOpenNested).disabled(group) }
-            Toggle("Pass Through", isOn: Binding(get: { model.passesThrough }, set: { handlers.onSetPassThrough($0) }))
+            if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Edit in Pattern Designer" : "Open Timeline", action: onOpenNested).disabled(group) }
+            if !model.isPattern {
+                Toggle("Pass Through", isOn: Binding(get: { model.passesThrough }, set: { handlers.onSetPassThrough($0) }))
+            }
             Divider()
             timeMenu
         }
@@ -179,6 +195,7 @@ extension ClipBlockView {
                     .disabled(group)
                     .help("Give the timeline this clip's frame size, frame rate and SDR or HDR colour space")
             }
+            reimportItem
             Divider()
             timeMenu
             if model.acceptsEffects { shutterMenu }
@@ -206,6 +223,31 @@ extension ClipBlockView {
         }
     }
 
+    /// Reimport as Video, for a clip of an animated picture still held as
+    /// a still.
+    @ViewBuilder
+    private var reimportItem: some View {
+        if case .media(let media)? = model.info, let title = handlers.reimportTitle(media) {
+            Button(title) { handlers.onReimportAsVideo(media.id) }
+                .disabled(model.isInGroup)
+                .help("Play its frames as a video, in every clip of it")
+        }
+    }
+
+    @ViewBuilder
+    private var afterItsEndMenu: some View {
+        if let fold = model.fold {
+            Menu("After Its End") {
+                ForEach(AfterItsEnd.allCases) { mode in
+                    Button { handlers.onSetAfterItsEnd(mode) } label: {
+                        if fold.mode == mode { Image(systemName: "checkmark") }
+                        Text(mode.name)
+                    }
+                }
+            }
+        }
+    }
+
     /// Speed, frame blending, echo and the sound choice, set on the clip
     /// (and shown in the effects panel). A nested timeline has no frame
     /// blending or echo.
@@ -225,6 +267,7 @@ extension ClipBlockView {
                 Button("Remove Speed Ramp") { handlers.onEditTime { $0.speed = AnimatedValue(100) } }
             }
         }
+        afterItsEndMenu
         if model.acceptsEffects, model.clip.footagePiece != nil {
             Menu("Frame Blending") {
                 ForEach(FrameBlending.allCases) { mode in

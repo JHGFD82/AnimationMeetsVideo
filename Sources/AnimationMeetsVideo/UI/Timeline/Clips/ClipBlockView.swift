@@ -194,7 +194,7 @@ struct ClipBlockView: View {
             guard model.height - Self.labelBand >= ClipThumbnails.minimumHeight else { return nil }
             switch model.info {
             case .media(let media)? where media.kind.hasPictures: return .file(media)
-            case .timeline(let timeline)?: return .timeline(timeline.id, frame: timeline.frameDuration)
+            case .timeline(let timeline)?: return .timeline(timeline.id, frame: timeline.frameDuration, isStill: model.isStillPattern)
             default: return nil
             }
         }()
@@ -266,7 +266,7 @@ struct ClipBlockView: View {
                     .overlay(alignment: .bottomLeading) {
                         if showsDetail, let pictures {
                             ClipThumbnails(
-                                clip: shown, footage: pictures, pixelsPerSecond: model.pixelsPerSecond,
+                                clip: shown, footage: pictures, fold: model.fold, pixelsPerSecond: model.pixelsPerSecond,
                                 liveX: liveX, drawnX: drawnX, width: drawnWidth, height: model.height - Self.labelBand,
                                 loads: !isLifted && !isTrimming
                             )
@@ -516,7 +516,7 @@ struct ClipBlockView: View {
         VStack(alignment: .leading, spacing: 2) {
             ClipLabelRow(
                 name: model.info?.name ?? "Unknown",
-                isNestedTimeline: { if case .timeline = model.clip.source { true } else { false } }(),
+                nestedSymbol: { if case .timeline = model.clip.source { model.info?.systemImage ?? "rectangle.stack" } else { nil } }(),
                 isAudioStream: model.clip.streams == .audio,
                 hasLinkedAudio: model.hasLinkedAudio,
                 soundMuted: model.playsSound && model.clip.soundMuted,

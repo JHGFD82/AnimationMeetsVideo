@@ -105,9 +105,11 @@ final class ViewerFraming {
 /// another for the same viewer, so the menu bar isn't rebuilt each redraw.
 struct ViewerActions: Equatable {
     let framing: ViewerFraming
+    /// The guides of the timeline it shows; nil in one that edits nothing.
+    var guides: GuideActions?
 
     nonisolated static func == (lhs: ViewerActions, rhs: ViewerActions) -> Bool {
-        lhs.framing === rhs.framing
+        lhs.framing === rhs.framing && lhs.guides == rhs.guides
     }
 }
 

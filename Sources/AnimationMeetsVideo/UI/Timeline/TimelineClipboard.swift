@@ -2,11 +2,15 @@ import CoreMedia
 import SwiftUI
 
 /// What the Edit menu and a clip's context menu do with a clip.
-enum ClipboardCommand {
+enum ClipboardCommand: Equatable {
     case cut, copy, paste, duplicate
+    /// Pastes with the patterns of the copied clips as new ones.
+    case pasteAsNewPattern
     /// Takes the clip, or the clips picked with it, into a timeline of
     /// their own, which stands in their place.
     case nest
+    /// New Pattern from Clips: makes a pattern of copies of them and opens it.
+    case newPattern(hidingOriginals: Bool)
     /// Deletes the clip, or the clips picked with it, without copying.
     case delete
 }
@@ -77,6 +81,14 @@ extension TimelineView {
                 _ = project.paste(bundle, in: timelineID, onto: clip?.layerID ?? selectedLayerID, at: playheadTime)
             }
         }
+        let hasPattern = EditorClipboard.shared.hasPattern
+        let newPatternLeavesLocked = hasPattern && leavesLockedClips { project in
+            if let group = EditorClipboard.shared.group?.asNewPatterns(in: project) {
+                _ = project.paste(group, in: timelineID, at: playheadTime)
+            } else if let bundle = EditorClipboard.shared.clip?.asNewPattern(in: project) {
+                _ = project.paste(bundle, in: timelineID, onto: clip?.layerID ?? selectedLayerID, at: playheadTime)
+            }
+        }
         let duplicateLeavesLocked = !changesLocked && leavesLockedClips { project in
             if picked { _ = project.duplicateClips(groupSelection, in: timelineID) }
             else if let clip { _ = project.duplicateClip(clip.clipID, in: timelineID) }
@@ -88,10 +100,11 @@ extension TimelineView {
             copy: onClip(.copy),
             paste: pastesEffects ? { pasteEffects(onto: effectTargets) }
                 : pasteLeavesLocked ? { clipboard(.paste, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
+            pasteAsNewPattern: newPatternLeavesLocked ? { clipboard(.pasteAsNewPattern, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
             duplicate: duplicateLeavesLocked ? onClip(.duplicate) : nil,
             delete: canDelete ? { _ = deleteSelection() } : nil,
             state: [timelineID, clip?.clipID, selectedLayerID, selectedSectionID, hasSelection, canPaste, groupSelection,
-                    changesLocked, pasteLeavesLocked, duplicateLeavesLocked, canDelete, pastesEffects] as [AnyHashable?]
+                    changesLocked, pasteLeavesLocked, newPatternLeavesLocked, duplicateLeavesLocked, canDelete, pastesEffects] as [AnyHashable?]
         )
     }
 
@@ -104,7 +117,7 @@ extension TimelineView {
         guard let projectState, !projectState.lockedClipIDs.isEmpty else { return true }
         var trial = project
         edit(&trial)
-        return projectState.allows(trial)
+        return projectState.allows(trial, from: windowID)
     }
 
     /// An Option-drag of a clip: a copy lands where the drag would have
@@ -132,16 +145,18 @@ extension TimelineView {
     func clipboard(_ command: ClipboardCommand, layerID: UUID?, clipID: UUID?) {
         // Several clips copied together paste together; a command on one of
         // several picked together is on all of them.
-        if command == .paste, EditorClipboard.shared.group != nil { return pasteGroup() }
-        if command != .paste, let clipID, groupSelection.contains(clipID) { return groupClipboard(command) }
+        let pastes = command == .paste || command == .pasteAsNewPattern
+        if pastes, EditorClipboard.shared.group != nil { return pasteGroup(asNewPatterns: command == .pasteAsNewPattern) }
+        if !pastes, let clipID, groupSelection.contains(clipID) { return groupClipboard(command) }
         switch command {
         case .copy, .cut:
             let project = host.readProject()
             guard let layerID, let clipID, let bundle = project.clipBundle(clipID, in: timelineID) else { return }
             EditorClipboard.shared.copy(clip: bundle, effects: project.bundle(ofEffects: nil, fromClip: clipID, in: timelineID))
             if command == .cut { host.dispatch(.deleteClip(layer: layerID, clip: clipID)) }
-        case .paste:
-            guard let bundle = EditorClipboard.shared.clip else { return }
+        case .paste, .pasteAsNewPattern:
+            let isNew = command == .pasteAsNewPattern, before = host.readProject()
+            guard let copied = EditorClipboard.shared.clip, let bundle = isNew ? copied.asNewPattern(in: before) : copied else { return }
             var placed: (layerID: UUID, clip: TimelineClip)?
             host.dispatch(.editProject { project in
                 guard let pasted = project.paste(bundle, in: timelineID, onto: layerID, at: playheadTime),
@@ -152,8 +167,11 @@ extension TimelineView {
             guard let placed else { return RefusalNotice.shared.tellUnlessJustTold(RefusalReason.paste) }
             host.dispatch(.selectClip(layer: placed.layerID, clip: placed.clip))
             parkPlayhead(at: placed.clip.endOffset)
+            if let note = before.differenceNote(pasting: [bundle]) { RefusalNotice.shared.tell(note) }
         case .nest:
             if let clipID { nest([clipID]) }
+        case .newPattern(let hidingOriginals):
+            if let clipID { makePattern(from: [clipID], hidingOriginals: hidingOriginals) }
         case .delete:
             guard let layerID, let clipID else { return }
             host.dispatch(.deleteClip(layer: layerID, clip: clipID))

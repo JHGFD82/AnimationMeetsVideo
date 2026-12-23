@@ -159,6 +159,8 @@ struct LayerClipRow: View {
     /// the clip itself.
     let onEditTime: (UUID, (inout ClipTime) -> Void) -> Void
     let onEditClip: (UUID, (inout TimelineClip) -> Void) -> Void
+    /// Sets what an animated picture plays past its end.
+    var onSetAfterItsEnd: (UUID, AfterItsEnd) -> Void = { _, _ in }
     /// Sets how far down an adjustment clip reaches: to a layer, or every
     /// layer below for nil.
     let onSetReach: (UUID, UUID?) -> Void
@@ -176,6 +178,7 @@ struct LayerClipRow: View {
     /// Other… in a clip's Color menu: the color picker on it and the
     /// clips picked with it.
     var onPickColor: (UUID) -> Void = { _ in }
+    var stillReimport: StillReimport?
 
     /// While a slip shortens a clip: how far the clips after it move in.
     private struct FollowerShift: Equatable {
@@ -480,8 +483,10 @@ struct LayerClipRow: View {
             tool: tool,
             acceptsEffects: project.hasEffectStack(clip),
             acceptsSoundEffects: project.playsAudio(clip),
-            effectCount: clip.effects.count { $0.part == nil } + clip.audioEffects.count,
+            effectCount: clip.effects.count { $0.part == nil && $0.kind != .patternClip } + clip.audioEffects.count,
             showsVolumeLine: showsVolumeLines && project.playsAudio(clip),
+            fold: project.sourceFold(of: clip),
+            isStillPattern: project.isStillPattern(clip),
             passesThrough: clip.passThrough,
             hasPasteChanges: project.hasUnresolvedPasteChanges(clip),
             playsSound: project.playsAudio(clip),
@@ -596,6 +601,9 @@ struct LayerClipRow: View {
             onMaskDesign: project.hasEffectStack(clip) ? { onMaskDesign(clip.id) } : nil,
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
+            onSetAfterItsEnd: { onSetAfterItsEnd(clip.id, $0) },
+            reimportTitle: { media in StillReimport.title(for: media) { project.clipCount(ofAsset: media.id) } },
+            onReimportAsVideo: { stillReimport?.run($0) },
             resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
             onRetime: { edge, time in onRetimeClip(clip.id, edge, time) },
             adjoiningClip: { edge in

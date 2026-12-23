@@ -68,6 +68,20 @@ import Testing
         #expect(note(project, clip, at: 1) == nil)
     }
 
+    /// In a pattern, a move below the line does nothing, and a direction
+    /// doesn't turn with the instances.
+    @Test func effectsOnRepeatedInstancesAreNoted() {
+        let blur = Effect(kind: EffectKind(package: "gaussianBlur")), directional = Effect(kind: EffectKind(package: "directionalBlur"))
+        var (project, clip) = stack(of: [scale(50), blur, scale(50), directional])
+        #expect((0..<4).allSatisfy { note(project, clip, at: $0) == nil })
+        let root = project.rootTimelineID
+        project.updateTimeline(root) { $0.pattern = PatternSetup() }
+        #expect((0..<4).map { note(project, clip, at: $0) != nil } == [false, false, true, false])
+        #expect(note(project, clip, at: 2)?.dims == false)
+        project.updateTimeline(root) { $0.pattern = PatternSetup(layout: .pinwheel) }
+        #expect((0..<4).map { note(project, clip, at: $0) != nil } == [false, false, true, true])
+    }
+
     @Test func theBottomClipOfANestedTimelineHasNothingToBlendWith() {
         var project = EditingProject.empty
         let inner = project.addTimeline(name: "Inner", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709)

@@ -362,7 +362,7 @@ struct TimelinesList: View {
                 end: CMTime(seconds: range.end, preferredTimescale: timescale)
             )
         }
-        Button("Open") { open(id) }
+        Button(project.timeline(id: id)?.isPattern == true ? "Edit in Pattern Designer" : "Open") { open(id) }
             .disabled(id == activeTimelineID)
         if let onOpenInNewWindow {
             Button("Open in New Window") { onOpenInNewWindow(id) }
@@ -492,7 +492,9 @@ struct TimelinesList: View {
                     .foregroundStyle(Design.textTertiary)
             }
         } icon: {
-            Image(systemName: "rectangle.stack")
+            Image(systemName: timeline.systemImage)
+                .accessibilityLabel(timeline.isPattern ? "Pattern" : "")
+                .accessibilityHidden(!timeline.isPattern)
                 .foregroundStyle(Design.ClipTone.nested.color)
                 .alignmentGuide(.timelineIcon) { $0[VerticalAlignment.center] }
         }

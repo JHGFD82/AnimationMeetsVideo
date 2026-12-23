@@ -9,6 +9,7 @@ extension ClipBlockView {
     /// What the clip is: its name and kind.
     var accessibilityName: String {
         let kind = switch model.info {
+        case .timeline(let timeline) where timeline.isPattern: "pattern"
         case .timeline: "nested timeline"
         case .adjustment: "adjustment clip"
         case .graphic(let title): title == nil ? "shape clip" : "text clip"
@@ -72,7 +73,7 @@ extension ClipBlockView {
             Button("Move up a layer") { handlers.onMoveLayers(-1) }
             Button("Move down a layer") { handlers.onMoveLayers(1) }
         }
-        if let onOpenNested = handlers.onOpenNested { Button("Open timeline", action: onOpenNested) }
+        if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Edit in pattern designer" : "Open timeline", action: onOpenNested) }
         if let piece = model.clip.footagePiece {
             Button("Show in clips browser") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
         }
@@ -89,6 +90,11 @@ extension ClipBlockView {
         Button(model.isInGroup ? "Copy selection" : "Copy") { handlers.onClipboard(.copy) }
         Button(model.isInGroup ? "Duplicate selection" : "Duplicate") { handlers.onClipboard(.duplicate) }
         Button(model.isInGroup ? "Put selection in new timeline" : "Put in new timeline") { handlers.onClipboard(.nest) }
+        if model.acceptsEffects || model.isInGroup {
+            let from = model.isInGroup ? "New pattern from selection" : "New pattern from clip"
+            Button(from) { handlers.onClipboard(.newPattern(hidingOriginals: false)) }
+            Button("\(from), hiding the original\(model.isInGroup ? "s" : "")") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
+        }
         Button("Trim start one frame earlier") { _ = handlers.onTrimStart(CMTimeSubtract(model.clip.trimStart, frame)) }
         Button("Trim start one frame later") { _ = handlers.onTrimStart(CMTimeAdd(model.clip.trimStart, frame)) }
         Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(CMTimeSubtract(model.clip.trimEnd, frame)) }

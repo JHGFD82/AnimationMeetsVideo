@@ -707,8 +707,11 @@ extension EditingProject {
         )
         settings.echo = settings.echo?.clamped
         guard settings != clip.time else { return }
+        let old = clip
         clip.time = settings
-        applyRipple(coveringWholeFrames(clip, in: timeline), in: timelineID, layer: layerID)
+        clip = coveringWholeFrames(clip, in: timeline)
+        clip.keepPatternPlacement(where: old, frame: timeline.frameDuration)
+        applyRipple(clip, in: timelineID, layer: layerID)
     }
 
     private static func clampedSpeed(_ speed: Double, direction: Double) -> Double {

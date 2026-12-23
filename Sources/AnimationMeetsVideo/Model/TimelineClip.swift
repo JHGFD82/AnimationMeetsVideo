@@ -51,6 +51,11 @@ struct TimelineClip: Identifiable, Equatable {
     /// For a nested timeline: draw its layers straight into the timeline
     /// it is placed in instead of as one picture (see docs/effects.md).
     var passThrough = false
+    /// For a PDF: which of its pages the clip shows, from 1.
+    var page = 1
+    /// For an animated picture: what it plays past its frames' end; nil to
+    /// loop. Kept, unused, on a clip that can't play on (`SourceFold`).
+    var afterItsEnd: AfterItsEnd?
     /// What the clip does to time (speed, frame blending, echo and sound),
     /// above its stack. See `ClipTime`.
     var time = ClipTime()

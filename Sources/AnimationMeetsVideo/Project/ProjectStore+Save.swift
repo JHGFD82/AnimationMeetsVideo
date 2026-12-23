@@ -116,7 +116,7 @@ extension ProjectStore {
         // reference movies here. A movie is only an index, so one that
         // can't be made fails no save: it's tried again on opening.
         for clip in project.clips {
-            guard let url = clip.url, MatroskaMedia.needsMovie(url) else { continue }
+            guard clip.kind != .image, let url = clip.url, MatroskaMedia.needsMovie(url) else { continue }
             _ = try? MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL))
         }
         return project
@@ -199,6 +199,8 @@ extension ProjectStore {
                                 volume: clip.volume == AnimatedValue(0.0) ? nil : ProjectFile.PropertyEntry(clip.volume) { $0 },
                                 pan: clip.pan == AnimatedValue(0.0) ? nil : ProjectFile.PropertyEntry(clip.pan) { $0 },
                                 passThrough: clip.passThrough ? true : nil,
+                                page: clip.page == 1 ? nil : clip.page,
+                                afterItsEnd: clip.afterItsEnd?.rawValue,
                                 time: ProjectFile.ClipTimeEntry(clip.time),
                                 shutter: ProjectFile.ShutterEntry(clip.shutter),
                                 reach: clip.source == .adjustment ? clip.reach : nil,
@@ -216,7 +218,10 @@ extension ProjectStore {
                         audioEffects: layer.kind.isAudio && !layer.audioEffects.isEmpty
                             ? layer.audioEffects.map(ProjectFile.EffectEntry.init) : nil,
                         adjustment: layer.isAdjustment ? true : nil,
-                        hidden: layer.isHidden && layer.canHide ? true : nil
+                        hidden: layer.isHidden && layer.canHide ? true : nil,
+                        mask: layer.kind == .video ? layer.mask.map(ProjectFile.LayerMaskEntry.init) : nil,
+                        showsAsMask: layer.kind == .video && layer.showsAsMask ? true : nil,
+                        cellReach: layer.cellReach == .overhangs ? nil : layer.cellReach.rawValue
                     )
                 },
                 sections: timeline.sections.isEmpty ? nil : timeline.sections.map { section in
@@ -226,7 +231,11 @@ extension ProjectStore {
                         color: section.color?.hex
                     )
                 },
-                previewBackground: timeline.previewBackground
+                previewBackground: timeline.previewBackground,
+                guides: timeline.guides.isEmpty ? nil : timeline.guides.map {
+                    ProjectFile.GuideEntry(id: $0.id, axis: $0.axis.rawValue, position: $0.position)
+                },
+                pattern: timeline.pattern.map(ProjectFile.PatternEntry.init)
             )
         }
 

@@ -22,6 +22,7 @@ struct ViewerCanvas: View {
     /// play. Given, the canvas takes Space for its window.
     var onPlay: (() -> Bool)?
 
+    @AppStorage(Preferences.snapping) private var snapping = true
     @Environment(\.displayScale) private var displayScale
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// The pinch's magnification at its last step, which the next is
@@ -47,9 +48,27 @@ struct ViewerCanvas: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .accessibilityHidden(true)
-                if let handles, let playback {
+                if let handles, let playback, handles.design?.view == .pattern {
+                    // The finished pattern has the Offset's alone: its art
+                    // isn't edited where it shows, by any tool.
+                    PlayheadReader(playhead: handles.playhead) { time in
+                        ViewerHandlesOverlay(
+                            source: handles, mapping: mapping, time: time, playback: playback, framing: framing,
+                            showsOtherPicture: showsOtherPicture
+                        )
+                    }
+                } else if let handles, let playback {
+                    // Under the tools, so a handle over a guide is the one
+                    // a press takes (`ViewerHandlesOverlay.pressArea`).
+                    GuidesOverlay(source: handles, mapping: mapping, playback: playback, showsOtherPicture: showsOtherPicture)
                     // Reads the playhead itself, so the panel doesn't.
                     PlayheadReader(playhead: handles.playhead) { time in
+                        if let design = handles.design {
+                            PatternOverlay(
+                                design: design, source: handles, mapping: mapping, time: time, playback: playback,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        }
                         // The pen draws its path whatever Show Handles says,
                         // in place of the handles.
                         if handles.state.tool == .pen {
@@ -93,7 +112,7 @@ struct ViewerCanvas: View {
                 framing.apply((framing.current ?? mapping).scrolled(by: delta))
                 return true
             })
-            .background(KeyPressMonitor { zoomKey($0) || toolKey($0) })
+            .background(KeyPressMonitor { zoomKey($0) || snapKey($0) || toolKey($0) })
             .background {
                 if onPlay != nil {
                     ViewerSpaceKey(onDown: { spaceDown(overPicture: $0) }, onHoldEnd: { spaceUp(wasTap: $0) })
@@ -158,6 +177,18 @@ struct ViewerCanvas: View {
                 HandleCursors.cursor(for: handDrag == nil ? .hand : .closedHand).set()
             }
             .accessibilityHidden(true)
+    }
+
+    /// N turns snapping on or off, whichever panel has the keys. The
+    /// timeline takes it in its own window; this is for one with only a
+    /// viewer.
+    private func snapKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard handles != nil, flags.isDisjoint(with: [.command, .control, .option, .shift]), !DragEscape.isActive,
+              event.charactersIgnoringModifiers?.lowercased() == "n"
+        else { return false }
+        snapping.toggle()
+        return true
     }
 
     /// P picks the pen, ⇧P Trace, ⇧M Marquee and ⇧O Lasso, and again puts

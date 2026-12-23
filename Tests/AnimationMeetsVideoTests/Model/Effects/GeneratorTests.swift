@@ -20,7 +20,7 @@ import Testing
     }
 
     @Test @MainActor func theGeneratorsAreTextThenTheShapesAndOnlyTheWaveformIsInTheEffectsLibrary() {
-        #expect(EffectKind.generators == [.text, .rectangle, .ellipse, .polygon, .star, .path, .waveform])
+        #expect(EffectKind.generators == [.text, .solid, .rectangle, .ellipse, .polygon, .star, .path, .waveform])
         let library = EffectsListPanel.kinds
         // A Waveform is a generator and an effect alike.
         #expect(library.filter(\.drawsShape) == [.waveform])

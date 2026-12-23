@@ -27,6 +27,8 @@ struct PenOverlay: View {
     let playback: PlaybackModel
     let showsOtherPicture: Bool
 
+    @AppStorage(Preferences.viewerGuides) private var showsGuides = true
+    @AppStorage(Preferences.snapping) private var snapping = true
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
@@ -51,7 +53,10 @@ struct PenOverlay: View {
         let shown = live ? current() : nil
         ZStack(alignment: .topLeading) {
             if live {
-                Canvas { context, _ in draw(shown, in: &context) }
+                Canvas { context, _ in
+                    draw(shown, in: &context)
+                    SnapMarkDrawing.draw(source.state.snapMarks, through: mapping, in: &context)
+                }
                     .decorative()
                 chips(shown)
                 if let shown { accessibilityElements(shown) }
@@ -95,8 +100,10 @@ struct PenOverlay: View {
                 isFocused = false
             }
         }
+        .task(id: picturesToMeasure) { await source.state.measure(picturesToMeasure, in: project) }
         .onDisappear {
             finishPress()
+            source.state.snapMarks = []
             NSCursor.arrow.set()
         }
         // The chip saying a Path or Path Mask waits for its path is read
@@ -125,6 +132,13 @@ struct PenOverlay: View {
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
             locked: projectState?.lockedClipIDs ?? []
         )
+    }
+
+    /// The layers' pictures at the playhead, whose edges a point can catch
+    /// on.
+    private var picturesToMeasure: Set<ShownPicture> {
+        guard snapping, isLive, let timeline = project.timeline(id: source.timelineID) else { return [] }
+        return Set(ViewerSnapTargets.shownClips(in: timeline, at: time).compactMap { ShownPicture($0.clip) })
     }
 
     private var isDrawing: Bool { PenTool.isDrawing(source.state.pen, in: drawnProject, setting) }
@@ -266,6 +280,7 @@ struct PenOverlay: View {
     private func flagsChanged(_ flags: NSEvent.ModifierFlags) {
         let command = flags.contains(.command)
         if command != commandDown { commandDown = command }
+        book.snap?.setCommand(command)
         if var stroke = book.stroke, book.begun != nil {
             stroke.shift = flags.contains(.shift)
             stroke.setOption(flags.contains(.option))
@@ -349,6 +364,7 @@ struct PenOverlay: View {
             book.begun = begun
             book.stroke = PenTool.Stroke(action: action, at: spot, shift: flags.contains(.shift), option: option)
             source.state.isPenPressed = true
+            book.snap = snapDrag(excluding: begun.target.clipID, at: location, commandHeld: false)
             history?.beginGesture()
             projectState?.beginHold()
             book.escape = DragEscape(onEscape: { cancelPress() })
@@ -359,8 +375,21 @@ struct PenOverlay: View {
     /// The press so far, worked out from the project before it, held to
     /// one side.
     private func step() {
-        guard let begun = book.begun, let stroke = book.stroke else { return }
-        let outcome = PenTool.step(begun, stroke, setting)
+        guard let begun = book.begun, var stroke = book.stroke else { return }
+        source.state.snapMarks = []
+        if stroke.action == .place, !stroke.shiftAtPress, !stroke.option, let snap = book.snap {
+            // From the whole pixel the point is on.
+            let place = PenTool.wholePixels(stroke.start)
+            let on = begun.located.frame(CGPoint(x: place.x + stroke.moved.dx.rounded(), y: place.y + stroke.moved.dy.rounded()))
+            if let caught = snap.snap(on) {
+                stroke.caught = begun.located.toPath(caught.correction)
+                source.state.snapMarks = caught.marks
+            }
+        }
+        var outcome = PenTool.step(begun, stroke, setting)
+        if stroke.action == .place, !source.state.snapMarks.isEmpty {
+            outcome?.joinPlaced(begun.target, setting, plane: source.plane(in: project, at: time))
+        }
         book.outcome = outcome
         let edited = outcome?.project ?? begun.project
         let binding = source.project
@@ -371,6 +400,28 @@ struct PenOverlay: View {
         }
     }
 
+    /// What a press can catch on, with snapping on.
+    /// `arrow` is the handle Command took, with what it was taken in.
+    private func snapDrag(
+        excluding clipID: UUID, at location: CGPoint, commandHeld: Bool, arrow: (handle: HandleID, context: HandleContext)? = nil
+    ) -> SnapDrag? {
+        guard snapping else { return nil }
+        let extra = if let arrow {
+            source.patternTargets(for: arrow.handle, arrow.context, at: time)
+        } else {
+            source.patternTargets(placingOn: clipID, current()?.target.effectID, at: time)
+        }
+        return SnapDrag(
+            targets: ViewerSnapTargets.gather(
+                in: project, timelineID: source.timelineID, at: time, excluding: clipID, guides: showsGuides,
+                visible: mapping.visibleRect, near: mapping.toFrame(location), pattern: extra.0,
+                pictureSize: { source.state.pictureSizes[$0] }
+            ),
+            images: extra.1,
+            reach: mapping.pixelsPerPoint * SpatialSnapping.reach, commandHeld: commandHeld
+        )
+    }
+
     private func pressEnded(_ value: DragGesture.Value) {
         if book.arrow != nil {
             arrowEnded()
@@ -378,6 +429,7 @@ struct PenOverlay: View {
             finishPress()
         }
         book.reset()
+        source.state.snapMarks = []
         setCursor(at: pointer)
     }
 
@@ -392,6 +444,9 @@ struct PenOverlay: View {
         source.state.isPenPressed = false
         if let outcome {
             if project != outcome.project { source.project.wrappedValue = outcome.project }
+            if let before = book.before?.clipAndLayer(begun.target.clipID, in: source.timelineID)?.clip {
+                SnapMarkDrawing.tellReleased(before.joinCount - joinCount(of: begun.target))
+            }
             source.state.pen = outcome.state
             // The pen's press picks the point it worked on alone.
             source.state.pointSelection = nil
@@ -467,7 +522,8 @@ struct PenOverlay: View {
             pixelsPerPoint: mapping.pixelsPerPoint,
             isLocked: projectState?.lockedClipIDs.contains(target.clipID) ?? false,
             picked: source.state.picked,
-            pickedPoints: ViewerHandlesOverlay.pickedPoints(of: clip, target.effectID, at: sourceTime, state: source.state)
+            pickedPoints: ViewerHandlesOverlay.pickedPoints(of: clip, target.effectID, at: sourceTime, state: source.state),
+            plane: source.plane(in: project, at: time)
         )
     }
 
@@ -488,6 +544,12 @@ struct PenOverlay: View {
         book.arrowSet = found.set
         book.arrowContext = found.context
         book.before = project
+        defer {
+            // Once the points it moves are known.
+            if let context = book.arrowContext {
+                book.snap = snapDrag(excluding: context.clip.id, at: location, commandHeld: true, arrow: (found.handle.id, context))
+            }
+        }
         if case .vertex(let index)? = PathHandles.Part(found.handle.id), let shown = current() {
             // Command is the arrow, with the arrow's ⌘: the point joins the
             // picked points, which a drag moves together; a click on one
@@ -525,7 +587,9 @@ struct PenOverlay: View {
         guard var drag = book.arrow, book.arrowBegan, let set = book.arrowSet, let context = book.arrowContext else { return }
         drag.shift = book.arrowShift
         drag.option = book.arrowOption
-        let edit = set.edit(drag, context)
+        drag.releases = book.snap == nil
+        let (edit, marks) = book.snap?.edit(drag, context, by: set) ?? (set.edit(drag, context), [])
+        source.state.snapMarks = marks
         let edited = edit?.applied(to: context.clip) ?? context.clip
         book.arrowEdited = edited
         book.arrowName = edit?.actionName ?? book.arrowName
@@ -548,6 +612,7 @@ struct PenOverlay: View {
         projectState?.endHold()
         source.state.isPenPressed = false
         if let edited = book.arrowEdited, project.clipAndLayer(edited.id, in: source.timelineID)?.clip != edited {
+            if let before = book.arrowContext?.clip { SnapMarkDrawing.announce(source.state.snapMarks, from: before, to: edited) }
             source.project.wrappedValue.editClip(edited.id, in: source.timelineID) { $0 = edited }
             history?.nameNextStep(book.arrowName)
         }
@@ -709,6 +774,8 @@ struct PenOverlay: View {
             return
         }
         let target = shown.target
+        let joined = joinCount(of: target)
+        defer { SnapMarkDrawing.tellReleased(joined - joinCount(of: target)) }
         applyHandleEdit { _, context in
             var clip = context.clip
             guard let e = clip.effects.index(of: target.effectID) else { return nil }
@@ -724,6 +791,8 @@ struct PenOverlay: View {
         source.state.pointSelection = nil
         source.state.picked = left > 0 ? PathHandles.Part.vertex(min(index, left - 1)).handle : .move
     }
+
+    private func joinCount(of target: PenTarget) -> Int { project.clipAndLayer(target.clipID, in: source.timelineID)?.clip.joinCount ?? 0 }
 
     /// ⌘A picks every point of the path the pen works on, while the pen has
     /// the keys or the pointer is over the viewer.
@@ -800,6 +869,8 @@ private final class PenPressBook {
     var begun: PenTool.Begun?
     var stroke: PenTool.Stroke?
     var outcome: PenTool.Outcome?
+    /// What the press can catch on, with snapping on.
+    var snap: SnapDrag?
     /// The press drags nothing: it was refused, or Escape cancelled it.
     var isDead = false
     var escape: DragEscape?
@@ -826,6 +897,7 @@ private final class PenPressBook {
         begun = nil
         stroke = nil
         outcome = nil
+        snap = nil
         isDead = false
         arrow = nil
         arrowSet = nil

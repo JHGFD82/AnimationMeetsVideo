@@ -7,6 +7,7 @@ import SwiftUI
 struct NewShapePopover: View {
     let onAdd: (EffectKind) -> Void
     let onChooseSVG: () -> Void
+    var onNewPattern: () -> Void = {}
 
     var body: some View {
         PopoverFrame(width: Design.PopoverWidth.compact, spacing: 2) {
@@ -40,6 +41,17 @@ struct NewShapePopover: View {
             }
             .buttonStyle(.borderless)
             .help("Choose SVG files; each becomes a shape layer at the playhead, drawn sharp at any size")
+            Divider()
+            Button {
+                onNewPattern()
+            } label: {
+                Label("New Pattern", systemImage: "square.grid.3x3")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Make a pattern: art repeated without seams, drawn on a timeline of its own, which opens")
         }
     }
 }

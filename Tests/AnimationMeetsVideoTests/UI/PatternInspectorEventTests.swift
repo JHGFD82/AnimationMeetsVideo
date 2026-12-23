@@ -1,0 +1,59 @@
+import CoreMedia
+import SwiftUI
+import Testing
+@testable import AnimationMeetsVideo
+
+extension EventSuites {
+    /// New Pattern and a pattern's settings, with real events: run with
+    /// `UI_EVENTS=1`.
+    @Suite(.serialized, .eventsOneAtATime, .enabled(if: EventHarness.isEnabled))
+    @MainActor struct PatternInspectorEventTests {
+        @Observable final class Model {
+            var project = EditingProject.empty
+            var made = 0
+        }
+
+        private struct Settings: View {
+            @Bindable var model: Model
+            let id: UUID
+
+            var body: some View {
+                InspectorPanel(
+                    project: $model.project, timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                )
+            }
+        }
+
+        @Test func newPatternsButtonMakesOne() async throws {
+            let model = Model()
+            let harness = EventHarness(
+                GeneratorsList(onAdd: { _ in }, onNewPattern: { model.made += 1 }, onAddToSelected: nil), size: CGSize(width: 300, height: 500)
+            )
+            try await harness.settle()
+            // Above the note along the bottom, which is one or two lines.
+            for y in stride(from: 470.0, through: 400, by: -10) where model.made == 0 { try await harness.click(at: CGPoint(x: 150, y: y)) }
+            #expect(model.made == 1)
+        }
+
+        /// Its Width is typed as any field's is, and a stopwatch pressed in
+        /// the inspector keyframes the pattern, which then has an end.
+        @Test func theCellIsSetAndKeyframedThere() async throws {
+            let model = Model()
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let id = try #require(made)
+            _ = model.project.addShapeLayer(.ellipse, to: id)
+            let harness = EventHarness(Settings(model: model, id: id), size: CGSize(width: 340, height: 640), hearsScrolledTaps: true)
+            try await harness.settle()
+            let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
+            #expect(width() == 480)
+            try await harness.click(at: CGPoint(x: 185, y: 81))
+            try await waitUntil("the field to take the keys") { harness.window.firstResponder is NSText }
+            for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
+            harness.key(code: 36, characters: "\r")
+            try await waitUntil("the width to be set") { width() == 300 }
+            try await harness.click(at: CGPoint(x: 29, y: 81))
+            #expect(model.project.timeline(id: id)?.pattern?.cell.control(.cellSize)?.isAnimated == true)
+            #expect(model.project.timeline(id: id).map(model.project.isStill) == false)
+        }
+    }
+}

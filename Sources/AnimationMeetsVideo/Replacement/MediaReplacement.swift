@@ -5,10 +5,11 @@ extension EditingProject {
     /// The parts of an asset's original time that clips in any timeline use.
     func usedRanges(ofMedia assetID: UUID) -> [CMTimeRange] {
         var ranges: [CMTimeRange] = []
+        let media = mediaClip(id: assetID)
         for timeline in timelines {
             for layer in timeline.layers {
                 for clip in layer.clips where clip.source == .media(assetID) {
-                    let range = CMTimeRange(start: clip.trimStart, end: clip.trimEnd)
+                    guard let range = media.map({ clip.usedRange(of: $0) }) ?? CMTimeRange(start: clip.trimStart, end: clip.trimEnd) else { continue }
                     if range.isValid, range.duration > .zero { ranges.append(range) }
                 }
             }

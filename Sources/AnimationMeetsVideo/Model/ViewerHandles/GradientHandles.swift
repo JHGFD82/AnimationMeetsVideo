@@ -251,10 +251,7 @@ struct GradientHandles: ViewerHandleSet {
 
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
         guard let part = Part(drag.handle), let placed = locate(context) else { return nil }
-        var delta = drag.delta
-        if drag.shift {
-            if abs(delta.dx) >= abs(delta.dy) { delta.dy = 0 } else { delta.dx = 0 }
-        }
+        var delta = drag.deltaOnAxis
         // In the loupe the pointer is slowed already.
         if drag.option {
             delta.dx *= 0.1

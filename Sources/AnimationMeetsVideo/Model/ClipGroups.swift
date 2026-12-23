@@ -153,6 +153,8 @@ extension EditingProject {
         }
         let kept = Set(layers.map(\.id))
         for l in layers.indices {
+            // One masked by a layer left behind is no longer cut.
+            if layers[l].mask != nil, source.maskLayer(of: layers[l].id).map({ kept.contains($0.id) }) != true { layers[l].mask = nil }
             for c in layers[l].clips.indices {
                 if let reach = layers[l].clips[c].reach, !kept.contains(reach) { layers[l].clips[c].reach = nil }
             }

@@ -130,7 +130,7 @@ extension EditingProject {
 
     /// Whether `clip`'s trim lies inside its footage.
     func fitsFootage(_ clip: TimelineClip) -> Bool {
-        hasEndlessSource(clip) || (sourceDuration(for: clip.source).map { clip.trimEnd <= $0 && clip.trimStart >= .zero } ?? true)
+        hasEndlessSource(clip) || (sourceDuration(of: clip).map { clip.trimEnd <= $0 && clip.trimStart >= .zero } ?? true)
     }
 
     /// `clip` lasting `length` on the timeline, exactly, from its in point
@@ -245,7 +245,7 @@ extension EditingProject {
                 } else if project.isFrameLocked(clip) {
                     let start = nearest(clip.startOffset)
                     var end = CMTimeMaximum(nearest(clip.endOffset), CMTimeAdd(start, frame))
-                    if let length = project.sourceDuration(for: clip.source) {
+                    if let length = project.sourceDuration(of: clip) {
                         let footage = timeline.frameAligned(CMTimeSubtract(length, clip.trimStart), .down)
                         end = CMTimeMinimum(end, CMTimeAdd(start, CMTimeMaximum(frame, footage)))
                     }
@@ -266,6 +266,11 @@ extension EditingProject {
             layer.volume.moveKeyframeTimes(nearest)
             layer.pan.moveKeyframeTimes(nearest)
             timelines[tIndex].layers[lIndex] = layer
+        }
+
+        if var cell = timeline.pattern?.cell {
+            for c in cell.controls.indices { cell.controls[c].number.moveKeyframeTimes(nearest) }
+            timelines[tIndex].pattern?.cell = cell
         }
 
         var previousEnd = CMTime.zero
@@ -429,7 +434,7 @@ extension EditingProject {
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
         guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID),
-              let sourceDuration = sourceDuration(for: clip.source)
+              let sourceDuration = sourceDuration(of: clip)
         else {
             return nil
         }
@@ -458,7 +463,7 @@ extension EditingProject {
     /// point. A slip took only the file's ends into account, and could
     /// leave a joint dissolving into what is below the layer with the
     /// outgoing sound stopping partway through its fade (F102). Nil where
-    /// there is no joint, or the footage is a still, which has no end.
+    /// there is no joint, or the footage is a still or runs on, with no end.
     ///
     /// Given the `footage` a joint may play of the clip (its scenes,
     /// `jointFootage`), a joined clip keeps to it both ways, so a slip
@@ -466,7 +471,7 @@ extension EditingProject {
     func jointSlipLimits(
         of clip: TimelineClip, among clips: [TimelineClip], sourceDuration: CMTime, within footage: CMTimeRange? = nil
     ) -> (lowest: CMTime?, highest: CMTime?) {
-        guard !isStill(clip) else { return (nil, nil) }
+        guard !isStill(clip), sourceFold(of: clip) == nil else { return (nil, nil) }
         var lowest: CMTime?, highest: CMTime?
         // The joints' lengths are timeline time; a retimed clip plays more
         // or less source in them (`sourceSpan`). Backwards, the footage
@@ -515,7 +520,7 @@ extension EditingProject {
         if atStart {
             return footageStart(of: clip, sceneTracks: sceneTracks).map { timeline.placementTime($0, .up, frameLocked: locked) }
         }
-        guard !hasEndlessSource(clip), let sourceDuration = sourceDuration(for: clip.source) else { return nil }
+        guard !hasEndlessSource(clip), let sourceDuration = sourceDuration(of: clip) else { return nil }
         let end = footageEnd(of: clip, sourceDuration: sourceDuration, sceneTracks: sceneTracks)
         return timeline.placementTime(end, .down, frameLocked: locked)
     }
@@ -526,7 +531,7 @@ extension EditingProject {
     private func footageStart(of clip: TimelineClip, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTime? {
         var lowest: CMTime?
         if !hasEndlessSource(clip) {
-            lowest = clip.timelineTime(forSourceTime: clip.isReversed ? (sourceDuration(for: clip.source) ?? clip.trimEnd) : .zero)
+            lowest = clip.timelineTime(forSourceTime: clip.isReversed ? (sourceDuration(of: clip) ?? clip.trimEnd) : .zero)
         }
         if let footage = trimFootage(of: clip, sceneTracks: sceneTracks) {
             let scene = clip.timelineTime(forSourceTime: clip.isReversed ? footage.end : footage.start)
@@ -538,7 +543,7 @@ extension EditingProject {
     /// Where the end of `clip`'s footage would play, on the timeline: its
     /// source's end, or its scene's.
     private func footageEnd(of clip: TimelineClip, sourceDuration: CMTime, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTime {
-        var highest = clip.timelineTime(forSourceTime: clip.isReversed ? .zero : sourceDuration)
+        var highest = clip.timelineTime(forSourceTime: !clip.isReversed ? sourceDuration : hasEndlessSource(clip) ? CMTimeSubtract(.zero, sourceDuration) : .zero)
         if let footage = trimFootage(of: clip, sceneTracks: sceneTracks) {
             highest = CMTimeMinimum(highest, clip.timelineTime(forSourceTime: clip.isReversed ? footage.start : footage.end))
         }
@@ -553,7 +558,7 @@ extension EditingProject {
     /// to. An asset whose scores aren't in yet is still held to the cuts
     /// made by hand.
     func trimFootage(of clip: TimelineClip, sceneTracks: [UUID: ChangeScoreTrack]?) -> CMTimeRange? {
-        guard let sceneTracks, clip.streams != .audio, case .media(let id) = clip.source else { return nil }
+        guard let sceneTracks, clip.streams != .audio, case .media(let id) = clip.source, sourceFold(of: clip) == nil else { return nil }
         return sceneFootage(of: clip, track: sceneTracks[id])
     }
 
@@ -570,7 +575,7 @@ extension EditingProject {
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
         guard let (timeline, clip, _) = placementContext(id, in: timelineID, layer: layerID),
-              let sourceDuration = sourceDuration(for: clip.source)
+              let sourceDuration = sourceDuration(of: clip)
         else {
             return nil
         }
@@ -589,6 +594,13 @@ extension EditingProject {
         let minimum = clip.isRetimed ? clip.sourceDuration(forPlaced: minimumDuration(of: clip, in: timeline)) : minimumDuration(of: clip, in: timeline)
         var start = CMTimeAdd(clip.trimStart, delta)
         var end = CMTimeAdd(clip.trimEnd, delta)
+        // One that runs on has footage however far it slips.
+        if sourceFold(of: clip) != nil {
+            var slipped = clip
+            slipped.trimStart = start
+            slipped.trimEnd = end
+            return clip.isRetimed ? coveringWholeFrames(slipped, in: timeline) : slipped
+        }
         if start < .zero { start = .zero }
         if end > sourceDuration { end = sourceDuration }
         // Out of footage on both sides at once only when the slip runs
@@ -618,13 +630,13 @@ extension EditingProject {
     }
 
     /// The length of a source with no footage to run out of (a still, an
-    /// adjustment or shapes): as long as anyone would want.
+    /// adjustment or shapes, or a source that runs on): as long as anyone would want.
     static let unboundedLength = CMTime(value: 36_000, timescale: 1)
 
     /// Whether the clip's source has no footage to run out of, so its trim
     /// can reach past either end of it.
     func hasEndlessSource(_ clip: TimelineClip) -> Bool {
-        sourceDuration(for: clip.source) == Self.unboundedLength
+        sourceDuration(of: clip) == Self.unboundedLength
     }
 
     func sourceDuration(for source: ClipSource) -> CMTime? {

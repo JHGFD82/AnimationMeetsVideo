@@ -29,11 +29,16 @@ enum ProResPreset: String, CaseIterable, Identifiable {
 enum CompositionError: LocalizedError {
     case emptyTimeline
     case cyclicTimeline
+    /// A layer masks itself, through the masks of masks.
+    case cyclicMask
     /// Timelines inside timelines past `NestingLimit.deepest` levels.
     case nestedTooDeep
     /// More clips in nested timelines than `NestingLimit.mostClips`.
     case tooManyNestedClips
-    /// Adjustment clips holding adjustment clips, with the timelines they
+    /// More clips in the later rounds of patterns than
+    /// `NestingLimit.mostRepeatedClips`.
+    case tooManyRepeatedClips
+    /// Adjustment clips holding adjustment clips, or masks of masks, with the timelines they
     /// are in, past `NestingLimit.deepestDrawing` levels, or drawing what
     /// they hold over and over past `NestingLimit.mostDrawings`.
     case stackedTooDeep
@@ -51,11 +56,13 @@ enum CompositionError: LocalizedError {
         switch self {
         case .emptyTimeline: "The timeline has no clips to export."
         case .cyclicTimeline: "This timeline embeds itself, directly or indirectly."
+        case .cyclicMask: "A layer of this timeline masks itself, directly or through other masks."
         case .nestedTooDeep: "Timelines are nested more than \(NestingLimit.deepest) deep here, which is more than can be drawn. Take some of them out of the timelines they are in."
         case .tooManyNestedClips: "The timelines nested here add up to more than \(NestingLimit.mostClips.formatted()) clips, counting each one every time it is used, which is more than can be drawn. Use fewer nested timelines, or shorter parts of them."
         case .missingMedia(let name): "\u{201C}\(name)\u{201D} is missing, so the timeline can't be exported. Put the file back, or replace it from the Clips list in the browser."
         case .missingFont(let name): "The font \u{201C}\(name)\u{201D} isn't installed, so text set in it can't be exported as it was designed. Install the font, or pick another in the inspector."
-        case .stackedTooDeep: "Too many adjustment layers and nested timelines apply to the same picture at once to be drawn. At most \(NestingLimit.deepestDrawing) can, and fewer when they reach down to different layers. Delete or turn off some of the adjustment layers, or shorten them so fewer overlap."
+        case .tooManyRepeatedClips: "The patterns here play again so often that they add up to more than \(NestingLimit.mostRepeatedClips.formatted()) clips, counting each one every time round, which is more than can be drawn. Make the patterns longer, use fewer clips in them, or place them for less time."
+        case .stackedTooDeep: "Too many adjustment layers, layer masks and nested timelines apply to the same picture at once to be drawn. At most \(NestingLimit.deepestDrawing) can, and fewer when they reach down to different layers. Delete or turn off some of the adjustment layers or masks, or shorten them so fewer overlap."
         case .incompatiblePreset: "The selected ProRes preset can't export this timeline."
         case .framesTooLarge: "Some frames need more memory than this Mac has: the timeline\u{2019}s frame size is too large for the effects on it. Use a smaller frame size, or fewer layers or effects at once, such as Long Shadow, Light Rays and Glow."
         case .noExportSession: "Could not create an export session."

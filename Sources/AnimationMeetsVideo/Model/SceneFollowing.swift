@@ -259,7 +259,8 @@ extension EditingProject {
         guard first.transitionOut == nil, second.transitionIn == nil,
               first.streams == second.streams, first.enabled == second.enabled,
               first.soundMuted == second.soundMuted, first.autoMatteEnabled == second.autoMatteEnabled,
-              first.passThrough == second.passThrough, first.reach == second.reach,
+              first.passThrough == second.passThrough, first.page == second.page, first.afterItsEnd == second.afterItsEnd,
+              first.reach == second.reach,
               first.time == second.time, first.shutter == second.shutter,
               first.followsMusic == second.followsMusic,
               sameShape(first.effects, second.effects), sameShape(first.audioEffects, second.audioEffects)

@@ -2,6 +2,8 @@ import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 @testable import AnimationMeetsVideo
 
 /// Media and projects made for the code review in place of licensed footage
@@ -116,6 +118,31 @@ enum ReviewFixtures {
             number = number << 1 | (luma > 128 ? 1 : 0)
         }
         return number
+    }
+
+    /// Writes frames `0..<count` as an animated GIF.
+    static func writeGIF(to url: URL, picture: Picture, timing: Timing, count: Int) throws {
+        let times = times(timing, count: count + 1)
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, count, nil),
+              let space = CGColorSpace(name: CGColorSpace.sRGB)
+        else { throw CocoaError(.fileWriteUnknown) }
+        for index in 0..<count {
+            var pixels: [UInt8] = []
+            for y in 0..<height {
+                for x in 0..<width {
+                    let (r, g, b) = color(of: picture, frame: index, x: x, y: y)
+                    pixels += [r, g, b, 255]
+                }
+            }
+            guard let provider = CGDataProvider(data: Data(pixels) as CFData), let image = CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider, decode: nil,
+                shouldInterpolate: false, intent: .defaultIntent
+            ) else { throw CocoaError(.fileWriteUnknown) }
+            let delay = CMTimeSubtract(times[index + 1], times[index]).seconds
+            CGImageDestinationAddImage(destination, image, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay]] as CFDictionary)
+        }
+        guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
     }
 
     /// Writes `count` frames of `picture` as H.264, or `codec`, with a key frame only

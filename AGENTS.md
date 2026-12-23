@@ -39,6 +39,11 @@ Follow Google's change-description conventions for every commit.
   appears with an empty project and the real one comes after
   (`EditorView.liveProject`). Test a new one from its menu item, in a
   project set after the window shows (`MaskDesignerMenuTests`).
+  The Pattern Designer is a mode of the window instead (`WindowMode`):
+  its card is where the timeline is, and the other panels go on working.
+  It locks its pattern to its window (`ProjectState.TimelineLock`), so
+  write the project through the window's binding or `liveProject`, never
+  `projectState.value`, which is no window's and is refused.
 - To look at a UI change without launching the app, run
   `SNAPSHOT_DIR=<folder> swift test --filter UISnapshots`. It renders
   the views in `Tests/AnimationMeetsVideoTests/UI/UISnapshots.swift` to
@@ -86,7 +91,7 @@ Follow Google's change-description conventions for every commit.
   the helper with all but one of the pool's threads held.
 - Which source frame each timeline frame shows is checked by
   `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
-  (about 45 s): beside the whole suite its composition reads have
+  (about 200 s): beside the whole suite its composition reads have
   stalled (`docs/code-review-notes.md`, F138). CI runs it alone after
   the suite; run it yourself after a change to how clips are placed,
   retimed or read, since the pre-commit hook's whole-suite run skips it.
@@ -157,6 +162,12 @@ Follow Google's change-description conventions for every commit.
   larger projects (the cases are in its comment), and
   `CACHE_SPACE=1` for `CacheSpaceProbe` a disk filling up; run each
   alone.
+- After a change to `Rendering/Patterns` or `Model/Patterns`, run
+  `PATTERN_BUDGET=1 swift test -c release -Xswiftc -enable-testing
+  --filter PatternBudget`, alone: a frame of 1,000 instances has a budget
+  on an M4 Pro (`docs/pattern-designer.md`, "What step 7 measured").
+  `PatternSeamTests` runs with the suite; before a release, run it on each
+  kind of Mac on the list there.
 - After a change to `Analysis/SubjectMask`, score it on real shots:
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is

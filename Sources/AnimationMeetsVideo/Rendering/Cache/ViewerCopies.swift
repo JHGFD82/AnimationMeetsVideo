@@ -593,7 +593,8 @@ final class ViewerCopies {
             for layer in timeline.layers {
                 for clip in layer.clips where clip.streams != .audio {
                     guard case .media(let assetID) = clip.source, let asset = project.mediaClip(id: assetID),
-                          asset.kind == .video, let url = asset.url, needsCopy(codec: asset.codecName)
+                          // An animated picture is read through a ProRes movie.
+                          asset.kind == .video, !asset.isAnimatedPicture, let url = asset.url, needsCopy(codec: asset.codecName)
                     else { continue }
                     let usedStart = CMTimeMinimum(clip.trimStart, clip.trimEnd)
                     let usedEnd = CMTimeMaximum(clip.trimStart, clip.trimEnd)

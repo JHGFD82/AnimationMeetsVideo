@@ -387,19 +387,20 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             mattes: instruction.mattes,
             source: frame
         )
+        let clips = drawing.followingArt(instruction.clips, frame: renderSize)
         if instruction.keepsTransparency {
             let clear = CIImage(color: .clear).cropped(to: bounds)
-            return drawing.draw(instruction.clips, frame: renderSize, over: clear, outer: .identity).cropped(to: bounds)
+            return drawing.draw(clips, frame: renderSize, over: clear, outer: .identity).cropped(to: bounds)
         }
         guard let rgb = instruction.background, rgb.count == 3 else {
             let black = CIImage(color: .black).cropped(to: bounds)
-            return drawing.draw(instruction.clips, frame: renderSize, over: black, outer: .identity).cropped(to: bounds)
+            return drawing.draw(clips, frame: renderSize, over: black, outer: .identity).cropped(to: bounds)
         }
         // In the timeline's encoded values, as fills are: the context
         // converts nothing.
         let background = CIImage(color: CIColor(red: rgb[0], green: rgb[1], blue: rgb[2])).cropped(to: bounds)
         let clear = CIImage(color: .clear).cropped(to: bounds)
-        return drawing.draw(instruction.clips, frame: renderSize, over: clear, outer: .identity)
+        return drawing.draw(clips, frame: renderSize, over: clear, outer: .identity)
             .composited(over: background).cropped(to: bounds)
     }
 
@@ -436,6 +437,31 @@ struct OuterPlacement {
     static let identity = OuterPlacement()
 }
 
+/// The finished pictures of the layers masking others in one frame. Used by
+/// the one thread drawing it.
+final class MaskPictures {
+    struct Key: Hashable {
+        var mask: UUID
+        var time: CMTime
+        var matrix: [CGFloat]
+
+        init(mask: UUID, time: CMTime, matrix: CGAffineTransform) {
+            self.mask = mask
+            self.time = time
+            self.matrix = [matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty]
+        }
+    }
+
+    private var made: [Key: CIImage] = [:]
+
+    func picture(for key: Key, make: () -> CIImage) -> CIImage {
+        if let picture = made[key] { return picture }
+        let picture = make()
+        made[key] = picture
+        return picture
+    }
+}
+
 /// Draws one frame: the clips of a timeline, then those of the timelines
 /// nested in them.
 struct Drawing {
@@ -444,10 +470,15 @@ struct Drawing {
     /// whatever moment `time` is moved to.
     let frameTime: CMTime
     /// Output pixels per frame pixel, in each direction.
-    let scale: CGSize
+    var scale: CGSize
     /// How far past a frame's edges pictures are kept, as a fraction of its
     /// size.
-    let canvasMargin: Double
+    var canvasMargin: Double
+    /// Set to keep pictures in another rectangle, for a pattern's.
+    var canvasLimit: CGRect?
+    /// For a pattern's art drawn to be repeated: the cell whose edges its
+    /// own go on past.
+    @Boxed var carry: PatternCarry? = nil
     /// What the viewer asks of drawing while it plays, if it is the viewer.
     var options: DrawingOptions?
     /// Whether it is drawn as the viewer plays, read once for the frame.
@@ -459,6 +490,8 @@ struct Drawing {
     var keeping: ClipPictureCache.Keeping = .trails
     /// The maps matte wipes draw with.
     var mattes = MatteMapSet()
+    /// The pictures of layers that mask several, made once for the frame.
+    let maskPictures = MaskPictures()
     /// The decoded frame of a composition track at `time`.
     let source: (CMPersistentTrackID) -> CVPixelBuffer?
 
@@ -482,14 +515,19 @@ struct Drawing {
     }
 
     private func draw(_ clip: DrawClip, frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage {
-        if case .adjustment(let adjustment) = clip.content {
-            return drawAdjustment(
-                clip, adjustment, resolved: clip.stack.resolve(atRoot: time), frame: frameSize, over: output, outer: outer
-            )
-        }
+        if let drawn = drawHolding(clip, frame: frameSize, over: output, outer: outer) { return drawn }
         // Which moment a nested timeline's pictures are drawn at is the
         // drawing's own time; so a group is drawn through `at`.
-        guard var picture = keptOrFinished(clip, at: time, frame: frameSize, over: output, outer: outer) else { return output }
+        guard let picture = keptOrFinished(clip, at: time, frame: frameSize, over: output, outer: outer) else { return output }
+        return placed(picture, of: clip, frame: frameSize, over: output, outer: outer)
+    }
+
+    /// A clip's finished picture over `output`, with its motion blur, trails
+    /// and transition. Apart from `draw` for the stack it takes, which a
+    /// timeline nested in others needn't hold while they are drawn.
+    @inline(never)
+    private func placed(_ finished: CIImage, of clip: DrawClip, frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage {
+        var picture = finished
         let shutter = clip.stack.shutter
 
         // Motion blur: the finished clip drawn at moments across the shutter
@@ -539,6 +577,24 @@ struct Drawing {
             in: bounds,
             mattes: mattes
         )
+    }
+
+    /// An adjustment clip, or a masked layer's, each of which draws the
+    /// clips it holds; nil for one with a picture of its own. Apart from
+    /// `draw`, which every level of nesting is inside: what it unpacks here
+    /// took stack there, and timelines nested to the limit ran out of it.
+    @inline(never)
+    private func drawHolding(_ clip: DrawClip, frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage? {
+        switch clip.content {
+        case .adjustment(let adjustment):
+            drawAdjustment(
+                clip, adjustment, resolved: clip.stack.resolve(atRoot: time), frame: frameSize, over: output, outer: outer
+            )
+        case .masked(let masked):
+            drawMasked(masked, frame: frameSize, over: output, outer: outer)
+        case .media, .group, .graphic:
+            nil
+        }
     }
 
     /// `finishedPicture`, taken from `pictures` when it was kept there, and
@@ -595,7 +651,7 @@ struct Drawing {
             media = drawn
         case .graphic:
             media = nil
-        case .group, .adjustment:
+        case .group, .adjustment, .masked:
             return nil
         }
         let resolved = clip.stack.resolve(atRoot: time)
@@ -682,7 +738,7 @@ struct Drawing {
         // The picture, put into the frame.
         var picture: CIImage
         switch clip.content {
-        case .adjustment:
+        case .adjustment, .masked:
             return nil
         case .graphic:
             // Transparency, for the stack's shapes to draw on.
@@ -690,9 +746,16 @@ struct Drawing {
         case .media(let media):
             guard let image = sourcePicture(of: media, clip: clip, at: time, trail: trail) else { return nil }
             picture = placedInOutput(
-                image, by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
+                carried(image, base: media.base, start: start, frame: frameSize, through: steps, inOutput: inOutput),
+                by: Self.flip(height: image.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
                 frame: frameSize
             )
+        case .group(let group) where group.isPattern:
+            guard let drawn = patternPicture(of: group, in: clip.stack, resolved, at: time, frame: frameSize, start: start) else { return nil }
+            picture = drawn.picture
+            opacity = drawn.opacity
+            steps.removeFirst(drawn.stepsTaken)
+            transitionPushed = drawn.tookTransition
         case .group(let group):
             let placement = resolved.placement
             if group.passThrough {
@@ -754,7 +817,7 @@ struct Drawing {
                     raw, by: Self.flip(height: raw.extent.height).concatenating(media.base).concatenating(start).concatenating(toOutput),
                     frame: frameSize
                 )
-            case .group, .adjustment:
+            case .group, .adjustment, .masked:
                 return nil
             }
             let above = clip.stack.resolve(atRoot: moment).steps.prefix { step in
@@ -833,6 +896,49 @@ struct Drawing {
         return picture
     }
 
+    // These are functions of their own to keep their values out of
+    // `finishedPicture`'s part of the stack, which is taken again for every
+    // timeline nested in another (`NestingLimit`).
+
+    /// A pattern, with what of its clip's stack joined its geometry: its
+    /// moves do, so that it is drawn once, at the size and angle it ends up.
+    @inline(never)
+    private func patternPicture(
+        of group: GroupDraw, in stack: ClipStack, _ resolved: ResolvedClip, at time: CMTime, frame: CGSize, start: CGAffineTransform
+    ) -> (picture: CIImage, opacity: Double, stepsTaken: Int, tookTransition: Bool)? {
+        guard let pattern = group.pattern?.drawn(atRoot: time, in: stack, sizing: { followedCell($0, group, at: time) }) else { return nil }
+        var group = group
+        if pattern.follows != nil { group.children = group.children.map { $0.joined(to: pattern.cell) } }
+        var moves = CGAffineTransform.identity, opacity = 1.0, taken = 0
+        if case .place(let matrix, let factor)? = resolved.steps.first {
+            (moves, opacity, taken) = (matrix, factor, 1)
+        }
+        let transition = taken == resolved.steps.count ? resolved.transition : nil
+        if let transition { moves = moves.concatenating(transition.transform) }
+        guard let drawn = patternPicture(group, pattern, at: time, frame: frame, movedBy: moves.concatenating(start)) else { return nil }
+        return (drawn, opacity, taken, transition != nil)
+    }
+
+    /// `image` going on past the cell a pattern's art is drawn for, where
+    /// the stack's moves leave its sides on it.
+    @inline(never)
+    private func carried(
+        _ image: CIImage, base: CGAffineTransform, start: CGAffineTransform, frame: CGSize, through steps: [ResolvedStep],
+        inOutput: (CGAffineTransform) -> CGAffineTransform
+    ) -> CIImage {
+        guard let carry = carry(through: steps, inOutput: inOutput) else { return image }
+        let place = Self.flip(height: image.extent.height).concatenating(base).concatenating(start)
+            .concatenating(Self.flip(height: frame.height)).concatenating(CGAffineTransform(scaleX: scale.width, y: scale.height))
+        return carry.carried(image, placedBy: place)
+    }
+
+    /// `carry` for a clip whose stack is `steps`.
+    private func carry(through steps: [ResolvedStep], inOutput: (CGAffineTransform) -> CGAffineTransform) -> PatternCarry? {
+        guard var carry else { return nil }
+        for case .place(let matrix, _) in steps { carry.moves = carry.moves.concatenating(inOutput(matrix)) }
+        return carry
+    }
+
     /// A decoded frame as the compositor reads it, its values unmanaged, in
     /// the colors of the timeline it is drawn in (`space`): converted from
     /// its source's (`MediaTrackInfo.colors`), not from the frame's own
@@ -859,7 +965,7 @@ struct Drawing {
     /// to it: the frame it is at, mixed with the next by how far between
     /// the two the moment falls (Blend), with earlier frames layered under
     /// it (Echo). With `trail`, that copy's footage as it is.
-    private func sourcePicture(of media: MediaDraw, clip: DrawClip, at time: CMTime, trail: TrackCopy?) -> CIImage? {
+    func sourcePicture(of media: MediaDraw, clip: DrawClip, at time: CMTime, trail: TrackCopy?) -> CIImage? {
         func frame(_ trackID: CMPersistentTrackID) -> CIImage? {
             source(trackID).map { Self.picture(of: $0, from: media.colors, in: clip.stack.colorSpace) }
         }
@@ -882,7 +988,7 @@ struct Drawing {
         if let next = media.nextFrame, media.frameDuration.seconds > 0, let later = frame(next.trackID) {
             // How far past the frame the moment is in the file.
             let local = clip.stack.localTime(atRoot: time)
-            let position = (clip.stack.sourceTime(atLocal: local).seconds + media.alignmentOffset.seconds) / media.frameDuration.seconds
+            let position = media.fileSeconds(at: clip.stack.sourceTime(atLocal: local)) / media.frameDuration.seconds
             let fraction = position - (position + 1e-6).rounded(.down)
             // The next frame's start in the file, against the trim's end there.
             let nextStart = ((position + 1e-6).rounded(.down) + 1) * media.frameDuration.seconds
@@ -1017,6 +1123,32 @@ struct Drawing {
         ]).cropped(to: bounds.union(output.extent.isInfinite ? bounds : output.extent))
     }
 
+    /// A masked layer over `output`: its clips drawn as if there were no
+    /// mask, then mixed with what was below by the mask, the finished
+    /// picture of its layer drawn alone over nothing. So a Blending step,
+    /// an adjustment and a transition drawn from two pictures read what is
+    /// below as they do unmasked.
+    private func drawMasked(_ masked: MaskedDraw, frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage {
+        let below = masked.under.isEmpty ? output : draw(masked.under, frame: frameSize, over: output, outer: outer)
+        let with = draw(masked.clips, frame: frameSize, over: output, outer: outer)
+        // The mask is placed as the layer is, but a nested timeline's
+        // opacity is the layer's already.
+        let placement = OuterPlacement(matrix: outer.matrix)
+        let key = MaskPictures.Key(mask: masked.maskID, time: time, matrix: outer.matrix)
+        let mask = maskPictures.picture(for: key) {
+            let drawn = draw(masked.mask, frame: frameSize, over: .empty(), outer: placement)
+            return masked.isShared ? drawn.insertingIntermediate() : drawn
+        }
+        let canvas = canvasRect(of: frameSize)
+        // Under a see-through frame `with` reaches past `below`, and the
+        // filter ends where its image does.
+        return with.composited(over: CIImage(color: .clear).cropped(to: canvas)).cropped(to: canvas)
+            .applyingFilter("CIBlendWithAlphaMask", parameters: [
+                kCIInputBackgroundImageKey: below,
+                kCIInputMaskImageKey: coverage(of: mask, mode: masked.mode, amount: 1, over: canvas),
+            ])
+    }
+
     /// The steps of a clip's stack run on `picture`, in output pixels.
     /// Opacity the steps ask for is left in `opacity` for the caller.
     ///
@@ -1026,7 +1158,7 @@ struct Drawing {
     /// So a shape scaled up is drawn at the size it ends up, not enlarged.
     /// Their edges are kept after they are drawn, for a Stroke step to
     /// follow, until a Matte or Blending step changes what they cover.
-    private func runStack(
+    func runStack(
         _ steps: [ResolvedStep],
         on initial: CIImage,
         at time: CMTime,
@@ -1038,10 +1170,11 @@ struct Drawing {
         inOutput: (CGAffineTransform) -> CGAffineTransform,
         placed: (CGAffineTransform) -> CGAffineTransform,
         earlier: ((CMTime, UUID) -> CIImage?)? = nil,
-        ahead: ((UUID) -> CIImage?)? = nil
+        ahead: ((UUID) -> CIImage?)? = nil,
+        keeping marked: [UUID: CIImage] = [:]
     ) -> CIImage {
         var picture = initial
-        var kept: [UUID: CIImage] = [:]
+        var kept = marked
         // Shapes not yet drawn, over the picture, bottom first.
         var shapes: [ShapeRendering.Paint] = []
         // The edges of the shapes drawn so far, strokes included; kept only
@@ -1068,6 +1201,9 @@ struct Drawing {
         }
         func drawShapes() {
             guard !shapes.isEmpty else { return }
+            if carry != nil, let carry = carry(through: steps, inOutput: inOutput) {
+                shapes = shapes.map { carry.carried($0, after: moved) }
+            }
             if let drawn = ShapeRendering.draw(shapes, within: canvasRect(of: frameSize)) {
                 picture = drawn.composited(over: picture)
             }
@@ -1422,6 +1558,15 @@ struct Drawing {
     /// inverted for the inverted modes, and mixed in by `amount`.
     private func cut(_ picture: CIImage, by matte: CIImage, mode: MatteMode, amount: Double, frame frameSize: CGSize) -> CIImage {
         let canvas = canvasRect(of: frameSize)
+        return picture.applyingFilter("CIBlendWithAlphaMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty(),
+            kCIInputMaskImageKey: coverage(of: matte, mode: mode, amount: amount, over: canvas),
+        ])
+    }
+
+    /// How much of a picture `matte` keeps across `canvas`, as alpha:
+    /// `amount` of what it covers, or of its brightness over black.
+    func coverage(of matte: CIImage, mode: MatteMode, amount: Double, over canvas: CGRect) -> CIImage {
         // Outside the matte's own picture it is empty.
         var mask = matte.composited(over: CIImage(color: .clear).cropped(to: canvas)).cropped(to: canvas)
         let weight = CGFloat(amount) * (mode.isInverted ? -1 : 1)
@@ -1434,20 +1579,17 @@ struct Drawing {
         } else {
             alphaVector = CIVector(x: 0, y: 0, z: 0, w: weight)
         }
-        mask = mask.applyingFilter("CIColorMatrix", parameters: [
+        return mask.applyingFilter("CIColorMatrix", parameters: [
             "inputAVector": alphaVector,
             "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: bias),
-        ])
-        return picture.applyingFilter("CIBlendWithAlphaMask", parameters: [
-            kCIInputBackgroundImageKey: CIImage.empty(),
-            kCIInputMaskImageKey: mask,
         ])
     }
 
     /// The frame and the margin round it that pictures are kept in, in
     /// output pixels.
-    private func canvasRect(of frameSize: CGSize) -> CGRect {
-        CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
+    func canvasRect(of frameSize: CGSize) -> CGRect {
+        if let canvasLimit { return canvasLimit }
+        return CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
             .insetBy(dx: -frameSize.width * scale.width * canvasMargin, dy: -frameSize.height * scale.height * canvasMargin)
     }
 

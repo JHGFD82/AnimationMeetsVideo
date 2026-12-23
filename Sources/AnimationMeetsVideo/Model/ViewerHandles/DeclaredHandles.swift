@@ -121,10 +121,7 @@ struct DeclaredHandles: ViewerHandleSet {
         guard let index = Self.index(of: drag.handle), let located = located(context),
               located.viewer.handles.indices.contains(index)
         else { return nil }
-        var delta = drag.delta
-        if drag.shift {
-            if abs(delta.dx) >= abs(delta.dy) { delta.dy = 0 } else { delta.dx = 0 }
-        }
+        var delta = drag.deltaOnAxis
         if drag.option {
             delta.dx *= 0.1
             delta.dy *= 0.1

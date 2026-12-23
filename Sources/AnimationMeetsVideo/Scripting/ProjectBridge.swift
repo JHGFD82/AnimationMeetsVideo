@@ -26,6 +26,7 @@ actor ProjectBridge {
         /// Clips a tool has open, which nothing else may change
         /// (`ProjectState.lock`).
         var locks: [ProjectState.ClipLock] = []
+        var timelineLocks: [ProjectState.TimelineLock] = []
         /// For an expression: the control it writes to, and that control
         /// as it was before it wrote. Reading its own target gives that
         /// base, which is `value`, and isn't a read that puts it out of
@@ -143,6 +144,13 @@ actor ProjectBridge {
             "frame": ScriptTime.json(timeline.frameDuration),
             "duration": ScriptTime.json(timeline.duration),
             "layers": .array(timeline.layers.map { JSONValue($0.id) }),
+            "pattern": timeline.pattern.map { pattern in
+                [
+                    "layout": .string(pattern.layout.rawValue),
+                    "still": .bool(working.isStill(timeline)),
+                    "controls": .array(pattern.cell.controls.map { [JSONValue($0.id), .string($0.kind.rawValue), .string($0.kind.name)] }),
+                ]
+            } ?? nil,
             "sections": .array(timeline.sections.map { section in
                 ["name": .string(section.name), "start": ScriptTime.json(section.start), "end": ScriptTime.json(section.end)]
             }),
@@ -157,6 +165,9 @@ actor ProjectBridge {
             "kind": .string(layer.kind.rawValue),
             "adjustment": .bool(layer.isAdjustment),
             "hidden": .bool(layer.isHidden),
+            "masked_by": timeline.maskLayer(of: layer.id).map { JSONValue($0.id) } ?? nil,
+            "cell_reach": timeline.isPattern ? .string(layer.cellReach.rawValue) : nil,
+            "mask_mode": layer.mask.map { .string($0.mode.rawValue) } ?? nil,
             "clips": .array(layer.clips.map { clip in
                 [JSONValue(clip.id), ScriptTime.json(clip.startOffset), ScriptTime.json(clip.endOffset)]
             }),
@@ -180,6 +191,7 @@ actor ProjectBridge {
             "trim_start": ScriptTime.json(clip.trimStart),
             "trim_end": ScriptTime.json(clip.trimEnd),
             "enabled": .bool(clip.enabled),
+            "after_its_end": working.afterItsEnd(of: clip).map { .string($0.rawValue) } ?? nil,
             "source": source,
             // Keyframing effects aren't shown in the stack, but they are in
             // it, and a script can find and remove them.
@@ -447,6 +459,17 @@ actor ProjectBridge {
         var clip: TimelineClip
         var target: KeyframingTarget
         var kind: Kind
+        /// A pattern's cell or Offset: `clip` is `Timeline.cellClip`.
+        var isPattern = false
+
+        /// Changes the effect whose control this is.
+        func edit(_ project: inout EditingProject, _ change: (inout Effect) -> Void) {
+            if isPattern {
+                project.editPattern(timelineID) { change(&$0.cell) }
+            } else if case .control(let effectID, _) = target {
+                project.editEffect(effectID, ofClip: clip.id, in: timelineID, change)
+            }
+        }
     }
 
     func target(_ call: HelperCall) throws -> Target {
@@ -454,6 +477,18 @@ actor ProjectBridge {
         if arguments["property"] == "volume" {
             let (timelineID, clip, _) = try self.clip(call, in: arguments)
             return Target(timelineID: timelineID, clip: clip, target: .volume, kind: .volume)
+        }
+        if arguments["pattern"] == .bool(true) {
+            let timeline = try self.timeline(call, key: "target")
+            guard let clip = timeline.cellClip, let cell = timeline.pattern?.cell else {
+                throw ScriptCallError.gone("\u{201C}\(timeline.name)\u{201D} isn't a pattern.")
+            }
+            guard let control = cell.controls.first(id: try uuid(call, "control", in: arguments)) else {
+                throw ScriptCallError.gone("The control is no longer in the pattern.")
+            }
+            return Target(
+                timelineID: timeline.id, clip: clip, target: .control(effectID: cell.id, controlID: control.id), kind: .control(control), isPattern: true
+            )
         }
         let (timelineID, clip, effect) = try self.effect(call, in: arguments)
         guard let control = effect.controls.first(id: try uuid(call, "control", in: arguments)) else {
@@ -488,6 +523,10 @@ actor ProjectBridge {
         for lock in context.locks where lock.isChanged(from: working, to: project) {
             let name = lock.clipIDs.first.map { working.clipName($0, in: lock.timelineID) } ?? "A clip"
             throw ScriptCallError.refused("\u{201C}\(name)\u{201D} is open in the Motion Designer, and nothing else may change it until it closes.")
+        }
+        for lock in context.timelineLocks {
+            guard let refusal = lock.refusal(from: working, to: project, in: nil) else { continue }
+            throw ScriptCallError.refused(TimelineLockRefusal.message(refusal, in: working))
         }
         if let edit = project.drivenKeyframesEdit(since: working) {
             throw ScriptCallError.refused("\(edit.controlName)'s keyframes are made by \(edit.methodName), which would write over them. Bake them first, with bake().")

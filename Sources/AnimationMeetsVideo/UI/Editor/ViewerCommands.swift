@@ -8,6 +8,7 @@ import SwiftUI
 struct ViewerCommands: Commands {
     @FocusedValue(\.viewerActions) private var actions
     @AppStorage(Preferences.viewerHandles) private var showsHandles = false
+    @AppStorage(Preferences.viewerGuides) private var showsGuides = true
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
@@ -17,6 +18,20 @@ struct ViewerCommands: Commands {
             // a text field (see `TimelineCommands`).
             Toggle("Show Handles  H", isOn: $showsHandles)
                 .help("Show handles on the clip selected in the timeline (H)")
+            Toggle("Show Guides", isOn: $showsGuides)
+                .help("Show the guides in the viewer. Drag one out from the viewer's edge; drag it off to remove it.")
+            Menu("Guides") {
+                ForEach(TimelineGuide.Axis.allCases, id: \.self) { axis in
+                    Button("New \(axis.name) Guide") {
+                        showsGuides = true
+                        actions?.guides?.add(axis)
+                    }
+                }
+                Divider()
+                Button("Clear Guides") { actions?.guides?.clear() }
+                    .disabled(actions?.guides?.hasGuides != true)
+            }
+            .disabled(actions?.guides == nil)
             Button("Zoom In") { actions?.framing.zoomIn() }
                 .keyboardShortcut("+", modifiers: .command)
                 .disabled(actions == nil)

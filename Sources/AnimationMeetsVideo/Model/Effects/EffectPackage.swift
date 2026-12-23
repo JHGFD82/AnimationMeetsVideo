@@ -248,6 +248,9 @@ struct EffectPackage: Sendable {
     /// curve's table, but works on each pixel where it is, as a color
     /// kernel does.
     var readsOnlyItsPixel = false
+    /// Whether what it draws has a place in the frame: its numbers use a
+    /// point or the frame's size. In a pattern every instance has its own.
+    var isPlacedInFrame = false
 
     var kind: EffectKind { EffectKind(package: id) }
 

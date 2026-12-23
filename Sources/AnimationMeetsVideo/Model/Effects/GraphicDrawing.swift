@@ -9,6 +9,8 @@ extension TimelineClip {
     /// clip. This is the one place that says where a clip's drawing is
     /// kept; if it moves out of the stack, only this changes.
     var drawingEffects: [Effect] {
+        // A pattern clip's Pattern group is no effect either.
+        if case .timeline = source { return patternPlacement.map { [$0] } ?? [] }
         guard source == .graphic else { return [] }
         return effects.filter { $0.kind.drawsShape }
     }

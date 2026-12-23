@@ -92,6 +92,10 @@ struct ProjectFile: Codable {
         var pan: PropertyEntry<Double>?
         /// Nested timelines only; absent unless set.
         var passThrough: Bool?
+        /// A PDF's page, from 1; absent for the first.
+        var page: Int?
+        /// `hold` or `stop`, for an animated picture; absent to loop.
+        var afterItsEnd: String?
         /// Absent while the clip plays at its source's own speed with nothing
         /// else done to time.
         var time: ClipTimeEntry?
@@ -488,6 +492,58 @@ struct ProjectFile: Codable {
         }
     }
 
+    /// What holds a path's point to its pattern's layout (`PatternJoin`).
+    struct JoinEntry: Codable {
+        var point: UUID
+        /// The instance whose move holds it: the move's place in the
+        /// layout's table, and how many periods across and down.
+        var instance: [Int]
+        /// The point it is the image of; absent for its own.
+        var source: UUID?
+
+        init(_ join: PatternJoin) {
+            point = join.point
+            instance = [join.instance.move, join.instance.across, join.instance.down]
+            source = join.source
+        }
+
+        var join: PatternJoin {
+            let n = instance.count == 3 ? instance : [0, 0, 0]
+            return PatternJoin(point: point, instance: PatternInstance(move: n[0], across: n[1], down: n[2]), source: source)
+        }
+
+        static let shape = JSONObjectShape(fields: [
+            .required("point", .uuid), .required("instance", .numbers(count: 3)), .optional("source", .uuid),
+        ])
+    }
+
+    /// What holds a piece of a pattern's art to its layout (`PatternHold`).
+    struct HoldEntry: Codable {
+        /// As a `JoinEntry`'s.
+        var instance: [Int]
+        var place: [Double]
+        /// Absent when it is the place's own image.
+        var of: [Double]?
+
+        init(_ hold: PatternHold) {
+            instance = [hold.instance.move, hold.instance.across, hold.instance.down]
+            place = [Double(hold.place.x), Double(hold.place.y)]
+            of = hold.of == hold.place ? nil : [Double(hold.of.x), Double(hold.of.y)]
+        }
+
+        var hold: PatternHold {
+            let n = instance.count == 3 ? instance : [0, 0, 0], p = place.count == 2 ? place : [0, 0], q = of ?? p
+            return PatternHold(
+                instance: PatternInstance(move: n[0], across: n[1], down: n[2]), place: CGPoint(x: p[0], y: p[1]),
+                of: q.count == 2 ? CGPoint(x: q[0], y: q[1]) : CGPoint(x: p[0], y: p[1])
+            )
+        }
+
+        static let shape = JSONObjectShape(fields: [
+            .required("instance", .numbers(count: 3)), .required("place", .numbers(count: 2)), .optional("of", .numbers(count: 2)),
+        ])
+    }
+
     /// One control of an effect: its value, or its keyframes when animated.
     struct ControlEntry: Codable {
         var id: UUID
@@ -500,11 +556,21 @@ struct ProjectFile: Codable {
         var squircle: Bool?
         /// Paths only; absent while open.
         var closed: Bool?
+        /// Paths only; absent without Joins: the points' IDs, one for each,
+        /// and what holds some of them to a pattern's layout.
+        var points: [UUID]?
+        var joins: [JoinEntry]?
+        /// Positions only; absent unless what holds the art to a pattern's
+        /// layout.
+        var holds: [HoldEntry]?
         /// Fill and Stroke only: the gradient it paints, its numbers then
         /// the gradient's; absent while it paints one color.
         var paint: PaintEntry?
         var value: ControlValueEntry?
         var keyframes: [KeyframeEntry<ControlValueEntry>]?
+
+        /// Whether a Join can hold what a control of `kind` places.
+        static func isHeld(_ kind: ControlKind) -> Bool { kind == .position || kind == .shapePosition }
 
         init(_ control: EffectControl) {
             id = control.id
@@ -513,6 +579,9 @@ struct ProjectFile: Codable {
             linked = control.kind.isLinkable && control.linked != control.kind.linksByDefault ? control.linked : nil
             squircle = control.kind == .cornerRadius && control.squircle ? true : nil
             closed = control.kind.isPath && control.closed ? true : nil
+            points = control.joins.isEmpty ? nil : control.pointIDs
+            joins = control.joins.isEmpty ? nil : control.joins.map(JoinEntry.init)
+            holds = control.holds.isEmpty ? nil : control.holds.map(HoldEntry.init)
             paint = control.kind.takesGradient ? control.paint.map(PaintEntry.init) : nil
             if control.kind.isChoice {
                 value = .text(control.choice ?? control.kind.defaultChoice ?? "")
@@ -538,6 +607,18 @@ struct ProjectFile: Codable {
             control.linked = linked ?? kind.linksByDefault
             control.squircle = squircle ?? false
             control.closed = kind.isPath && closed == true
+            if ControlEntry.isHeld(kind) { control.holds = (holds ?? []).prefix(2).map(\.hold) }
+            if kind.isPath, let points, let joins {
+                // Only between points it has, and no more than two each.
+                let known = Set(points)
+                var counts: [UUID: Int] = [:]
+                control.joins = joins.map(\.join).filter { join in
+                    guard known.contains(join.point), join.source.map(known.contains) ?? true, counts[join.point, default: 0] < 2 else { return false }
+                    counts[join.point, default: 0] += 1
+                    return true
+                }
+                control.pointIDs = control.joins.isEmpty ? [] : points
+            }
             if kind.isChoice {
                 if case .text(let name) = value { control.choice = name }
                 return control
@@ -1393,6 +1474,30 @@ struct ProjectFile: Codable {
         var reach: UUID?
         /// True for a hidden video layer; absent otherwise.
         var hidden: Bool?
+        /// What cuts a masked video layer; absent for none.
+        var mask: LayerMaskEntry?
+        /// True for a layer drawn though it masks others (Also Show);
+        /// absent otherwise.
+        var showsAsMask: Bool?
+        /// `CellReach`'s raw value, on a pattern's layers; absent for
+        /// Overhangs.
+        var cellReach: String?
+    }
+
+    struct LayerMaskEntry: Codable {
+        /// The layer that masks; absent for the nearest video layer above.
+        var layer: UUID?
+        /// `MatteMode`'s raw value.
+        var mode: String
+
+        init(_ mask: LayerMask) {
+            if case .layer(let id) = mask.source { layer = id }
+            mode = mask.mode.rawValue
+        }
+
+        var mask: LayerMask {
+            LayerMask(source: layer.map { .layer($0) } ?? .above, mode: MatteMode(rawValue: mode) ?? .alpha)
+        }
     }
 
     struct TimelineEntry: Codable {
@@ -1407,6 +1512,34 @@ struct ProjectFile: Codable {
         var sections: [SectionEntry]?
         /// Red, green and blue; absent for black.
         var previewBackground: [Double]?
+        /// Absent while the timeline has none.
+        var guides: [GuideEntry]?
+        /// Absent for a timeline that isn't a pattern.
+        var pattern: PatternEntry?
+    }
+
+    struct PatternEntry: Codable {
+        /// `PatternLayout`'s raw value.
+        var layout: String
+        /// The cell's and the Offset's controls.
+        var cell: EffectEntry
+
+        init(_ pattern: PatternSetup) {
+            layout = pattern.layout.rawValue
+            cell = EffectEntry(pattern.cell)
+        }
+
+        var pattern: PatternSetup {
+            PatternSetup(layout: PatternLayout(rawValue: layout) ?? .grid, cell: cell.effect ?? Effect(kind: .patternCell))
+        }
+    }
+
+    struct GuideEntry: Codable {
+        var id: UUID
+        /// `"vertical"` or `"horizontal"`.
+        var axis: String
+        /// Pixels from the frame's left or top edge.
+        var position: Double
     }
 
     struct SectionEntry: Codable {
@@ -1769,7 +1902,10 @@ extension ProjectFile {
             }
             if kind.isLinkable { fields.append(.optional("linked", .bool)) }
             if kind == .cornerRadius { fields.append(.optional("squircle", .bool)) }
-            if kind.isPath { fields.append(.optional("closed", .bool)) }
+            if kind.isPath {
+                fields += [.optional("closed", .bool), .optional("points", .array(.uuid)), .optional("joins", .array(.object(JoinEntry.shape)))]
+            }
+            if ControlEntry.isHeld(kind) { fields.append(.optional("holds", .array(.object(HoldEntry.shape)))) }
             if kind.takesGradient { fields.append(.optional("paint", .object(PaintEntry.shape))) }
             return object(fields, oneOf: kind.isChoice ? [] : [["value", "keyframes"]])
         }
@@ -1896,6 +2032,8 @@ extension ProjectFile {
             .optional("volume", property(.number)),
             .optional("pan", property(.number)),
             .optional("passThrough", .bool),
+            .optional("page", .integer),
+            .optional("afterItsEnd", .choice(AfterItsEnd.allCases.map(\.rawValue), noun: "setting for after a clip's end")),
             .optional("reach", .uuid),
             .optional("enabled", .bool),
             .optional("soundMuted", .bool),
@@ -1930,6 +2068,11 @@ extension ProjectFile {
             .required("clips", .array(clip)), .optional("volume", property(.number)), .optional("pan", property(.number)),
             .optional("audioEffects", audioEffects),
             .optional("adjustment", .bool), .optional("reach", .uuid), .optional("hidden", .bool),
+            .optional("mask", .object(object([
+                .optional("layer", .uuid), .required("mode", .choice(MatteMode.allCases.map(\.rawValue), noun: "mask mode")),
+            ]))),
+            .optional("showsAsMask", .bool),
+            .optional("cellReach", .choice(CellReach.allCases.map(\.rawValue), noun: "setting for a layer at its cell's edge")),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),
@@ -1941,6 +2084,16 @@ extension ProjectFile {
                 .optional("color", .color),
             ])))),
             .optional("previewBackground", .numbers(count: 3)),
+            .optional("guides", .array(.object(object([
+                .required("id", .uuid), .required("axis", .choice(TimelineGuide.Axis.allCases.map(\.rawValue), noun: "guide direction")),
+                .required("position", .number),
+            ])))),
+            .optional("pattern", .object(object([
+                .required("layout", .choice(PatternLayout.allCases.map(\.rawValue), noun: "pattern layout")),
+                .required("cell", .tagged(key: "kind", noun: "pattern cell", [
+                    EffectKind.patternCell.rawValue: ShapeKit.effect(.patternCell, extra: pasteChanges),
+                ])),
+            ]))),
         ]))
         let sceneEdits = JSONShape.object(object([
             .optional("sensitivity", .number),

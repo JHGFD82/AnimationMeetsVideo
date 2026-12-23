@@ -53,7 +53,9 @@ browser, kept by path, never modified, and replaceable.
 
 - **Kinds.** `MediaKind.image`, `"Image"` in the project file. Anything
   ImageIO reads as an image: PNG, JPEG, HEIC, TIFF, GIF, WebP, PSD (flattened)
-  and camera raw files. An animated GIF or PNG shows its first frame.
+  and camera raw files, and [PDF pages](#pdf-and-illustrator-files). An
+  [animated](#animated-pictures) GIF, PNG, WebP or HEICS is a video
+  instead.
 - **Import.** The browser's Import panel takes image files.
   `MediaImporter` asks ImageIO for the picture's size, orientation and
   color profile without decoding it. The asset's codec is the file's type
@@ -81,6 +83,74 @@ browser, kept by path, never modified, and replaceable.
 - **Transparency** is kept, premultiplied, as footage's alpha is.
 - **Fitting.** A still is fitted into the frame like footage: as large as
   fits, centered, its aspect kept.
+
+### PDF and Illustrator files
+
+A PDF comes in as a still, named "PDF" as its codec, drawn by Core
+Graphics (`DocumentPages`) at the size a large picture would be kept at:
+twice the size that fits the frame, however small the page says it is, so
+it is as sharp in a 4K timeline as in an HD one. A page paints no paper, so
+what is below shows where it has nothing. Its crop box is what is shown,
+turned as the page says.
+
+A clip shows the first page, or the one set as **Page** in its inspector,
+which is there when the file has several (`TimelineClip.page`, `"page"` in
+the project file). The browser and a clip's thumbnails show the first.
+
+Most Illustrator files (`.ai`) hold a PDF and are read as one. Those saved
+without it, and EPS and PostScript files, which macOS no longer reads, are
+refused with what to save instead, and a PDF that needs a password with
+that reason.
+
+### Animated pictures
+
+An animated GIF, PNG (`.apng` too, which macOS has no type for), WebP or
+HEICS comes in as a video, and trims, retimes, previews and exports as
+footage does. A file with one frame stays a still. How often the file says
+to repeat is ignored.
+
+- **Through a movie.** `AnimatedPicture` writes the frames once to a ProRes
+  4444 movie in the package's `Cache/References/`, kept and deleted as a
+  Matroska file's is ([matroska.md](matroska.md)), and `MediaFile` opens
+  that in the file's place. Read in place, a GIF's last frame took 1.1 s at
+  1080p after 119 others, since each is drawn over those before it. ProRes
+  4444 was at most 2 of 255 off on flat color with hard edges, where HEVC,
+  which keeps color at half the resolution, was off by up to all of a
+  channel. HEVC with whole color was as good and much smaller, but not every
+  Mac the app runs on is known to decode it as fast.
+- **Timing.** Each frame lasts as long as the file says, in 1/60000 s,
+  rounded from the whole sum so it never drifts; the movie's frames are as
+  uneven as the file's. 10 ms or less is 100 ms, as in browsers. ImageIO's
+  clamped delay isn't used: it makes every delay under 50 ms in an animated
+  PNG 50 ms.
+- **Partial frames** and how each is disposed of are put together by
+  ImageIO; the tests hold such files made by hand.
+- **Color** is converted to Rec. 709, as a still's is, and transparency
+  kept.
+- **Size.** A movie takes 0.2 to 0.7 bytes a pixel, so a file with more than
+  3 billion in all its frames (about a minute of 1080p at 24 fps), or a side
+  over 8192, is refused with the reason.
+- **After Its End.** A clip can be any length: past the last frame, and
+  before the first, it loops (the default), holds that frame or stops,
+  showing nothing. It is in the effects panel's Time group and the clip's
+  Speed menus. The clip's own source time has no end, as a still's hasn't,
+  so trims, slips, speed, keyframes and transitions work on it as they do
+  there; `SourceFold` says which moment of the file each is, and is asked by
+  everything that reads the file. In the composition each round is a piece
+  of its own (`Placement.Piece.folded`): an hour of a loop 0.2 s long, 18,000
+  pieces, builds in under half a second in a debug build. Rounds shorter
+  than a timeline frame are a piece a frame. The filmstrip marks each
+  restart, and is empty after Stop. A trim past the start keeps where in the
+  animation each frame is.
+- **The last frame twice.** The movie shows its last frame again for 0.2 s
+  after the animation's end (`AnimatedPicture.tail`), which no clip plays:
+  an export's reader gave nothing for a single moment read late in a
+  track's last sample, so a loop played backwards kept the frame before it,
+  and one stopping there stalled.
+- **Those already in a project** as stills, from before this, stay stills
+  until **Reimport as Video**, in the menu of the file in the browser and of
+  a clip of it. It changes the file in place, for all its clips, whose
+  number it gives; they keep their places and lengths, and loop.
 
 ### How a still is drawn
 
@@ -160,6 +230,13 @@ and saving all work on shapes as they are.
   stack order; `stackEffects` are the rest. It is the one place that
   says where a clip's drawing is kept. The model still keeps the drawing
   in the stack, where it draws in stack order.
+- **Solid.** One flat **Color**, with a **Size** that starts at the
+  timeline's frame. It has no Position: Transform places it, and Size is
+  apart from Transform's Scale, so a mask on it keeps its shape as Size
+  changes. It keeps its size when the timeline's frame changes; **Fit to
+  Frame**, in the inspector and in the menus of the effect and of its
+  Size, makes it the frame's again. Its handles are the width, the height
+  and the corner.
 - **Controls.** Rectangle and Ellipse have a Size (width and height,
   which can be linked, but aren't at first); Polygon and Star have Points
   (a whole number, 3 to 100), Radius, Rotation and, for a star, Inner
@@ -783,7 +860,5 @@ display's markup once was, is in [pen-tool.md](pen-tool.md).
 ## Not in this plan
 
 - Editing an SVG's paths or colors in the app, and importing PDF
-  artwork. A PDF page could be a still drawn at the size it ends up,
-  later.
+  artwork as paths.
 - 3D text or extrusion.
-- Animated GIF and APNG playback; they show their first frame.

@@ -32,10 +32,10 @@ struct TimelineWindow: View {
     var body: some View {
         if let ref, let session = ProjectWindows.shared.session(showing: ref.projectURL) {
             EditorView(
-                project: Bindable(session.projectState).value, history: session.history, analysis: session.analysis,
+                project: Bindable(session.projectState)[dynamicMember: \.[from: windowID]], history: session.history, analysis: session.analysis,
                 replacement: session.replacement, packageURL: session.projectURL,
                 timelineID: ref.timelineID, sharesHistory: true,
-                onTimelineChange: { shownTimelineID = $0 }
+                onTimelineChange: { shownTimelineID = $0 }, windowID: windowID
             )
             .equatable()
             .environment(session.projectState)

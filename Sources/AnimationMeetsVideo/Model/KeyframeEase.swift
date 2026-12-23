@@ -159,7 +159,9 @@ extension AnimatedValue where Value: KeyframeComponents {
 }
 
 /// A value that can be keyframed: a layer's volume or pan, or something on
-/// a clip: its volume, pan, anchor point or one of an effect's controls.
+/// a clip: its volume, pan, anchor point or one of an effect's controls; or
+/// one of the numbers of a pattern's cell and Offset, keyed as a layer's
+/// are in the timeline's time.
 enum AnimatedParameter: Hashable {
     case layerVolume(layerID: UUID)
     case clipVolume(clipID: UUID)
@@ -171,6 +173,7 @@ enum AnimatedParameter: Hashable {
     /// A Text effect's variable font axis, by its four-letter tag
     /// (`TextContent.variations`).
     case textVariation(axis: String, clipID: UUID, effectID: UUID)
+    case patternCell(ControlKind)
     /// A setting of a Text effect's letters styled apart, the run starting
     /// at code unit `start` (`TextContent.runs`).
     case textRun(TextRunSetting, start: Int, clipID: UUID, effectID: UUID)
@@ -181,7 +184,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: "Pan"
         case .speed: "Speed"
         case .anchorPoint: "Anchor Point"
-        case .control(let kind, _, _, _): kind.name
+        case .control(let kind, _, _, _), .patternCell(let kind): kind.name
         case .textVariation(let axis, _, _): FontCatalog.axisName(axis)
         case .textRun(let setting, _, _, _): setting.name
         }
@@ -194,7 +197,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: ["Pan"]
         case .speed: ["Speed"]
         case .anchorPoint: ["x", "y"]
-        case .control(let kind, _, _, _): kind.componentNames
+        case .control(let kind, _, _, _), .patternCell(let kind): kind.componentNames
         case .textVariation: [name]
         case .textRun(let setting, _, _, _): setting.componentNames
         }
@@ -213,7 +216,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: AudioPan.clamped(component)
         case .speed: ClipTime.clampedSpeed(component)
         case .anchorPoint: component
-        case .control(let kind, _, _, _): kind.clamped(component)
+        case .control(let kind, _, _, _), .patternCell(let kind): kind.clamped(component)
         // A font keeps an axis to its own range as it draws.
         case .textVariation: component
         case .textRun(let setting, _, _, _): component.clamped(between: setting.range.lowerBound, and: setting.range.upperBound)
@@ -222,8 +225,10 @@ enum AnimatedParameter: Hashable {
 
     /// One stored component limited to what the parameter allows there.
     func clamped(_ component: Double, index: Int) -> Double {
-        if case .control(let kind, _, _, _) = self { return kind.clamped(component, index: index) }
-        return clamped(component)
+        switch self {
+        case .control(let kind, _, _, _), .patternCell(let kind): kind.clamped(component, index: index)
+        default: clamped(component)
+        }
     }
 
     /// A shown value with its unit.
@@ -233,7 +238,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: AudioPan.label(shown)
         case .speed: NumericExpression.format(shown, maxFractionDigits: 1) + "%"
         case .anchorPoint: NumericExpression.format(shown, maxFractionDigits: 1) + " px"
-        case .control(let kind, _, _, _): kind.label(shown)
+        case .control(let kind, _, _, _), .patternCell(let kind): kind.label(shown)
         case .textVariation: NumericExpression.format(shown, maxFractionDigits: 2)
         case .textRun(let setting, _, _, _): NumericExpression.format(shown, maxFractionDigits: setting.isColor ? 3 : 1) + setting.unit
         }
@@ -241,8 +246,10 @@ enum AnimatedParameter: Hashable {
 
     /// One component's shown value with its unit.
     func label(_ shown: Double, component index: Int) -> String {
-        if case .control(let kind, _, _, _) = self { return kind.label(shown, component: index) }
-        return label(shown)
+        switch self {
+        case .control(let kind, _, _, _), .patternCell(let kind): kind.label(shown, component: index)
+        default: label(shown)
+        }
     }
 }
 
@@ -353,7 +360,7 @@ extension EditingProject {
         guard let timeline = timeline(id: key.timelineID) else { return nil }
         let frame = timeline.frameDuration
         switch key.parameter {
-        case .layerVolume, .layerPan:
+        case .layerVolume, .layerPan, .patternCell:
             let last = components(of: key)?.keyframes.last?.time.seconds ?? 0
             return ParameterTimeAxis(clip: nil, span: 0...max(timeline.duration.seconds, last, 1), frameDuration: frame)
         case .clipVolume(let clipID), .clipPan(let clipID), .anchorPoint(let clipID), .speed(let clipID),
@@ -387,6 +394,8 @@ extension EditingProject {
             let control = clipAndLayer(clipID, in: key.timelineID)?.clip.effect(id: effectID)?
                 .controls.first(id: controlID)
             return control.flatMap { $0.kind.isChoice ? nil : $0.number }
+        case .patternCell(let kind):
+            return timeline.pattern?.cell.control(kind).flatMap { $0.kind.isChoice ? nil : $0.number }
         case .textVariation(let axis, let clipID, let effectID):
             let text = clipAndLayer(clipID, in: key.timelineID)?.clip.effect(id: effectID)?.text
             return text?.variations.first { $0.axis == axis }?.value.asComponents
@@ -439,6 +448,8 @@ extension EditingProject {
                 guard let c = effect.controls.firstIndex(id: controlID) else { return }
                 change(&effect.controls[c].number)
             }
+        case .patternCell(let kind):
+            timelines[tIndex].pattern?.cell.changeControl(kind) { change(&$0.number) }
         case .textVariation(let axis, let clipID, let effectID):
             editEffect(effectID, ofClip: clipID, in: key.timelineID) { effect in
                 guard let v = effect.text?.variations.firstIndex(where: { $0.axis == axis }),

@@ -68,6 +68,7 @@ extension EffectsPanel {
                 dims: true
             )))
         }
+        if project.afterItsEnd(of: clip) != nil { afterItsEndRow(c) }
         // Both need the footage again at other moments, which a nested
         // timeline has none of; the clips inside it have their own.
         if project.playsVideo(clip), hasMedia(clip) {
@@ -161,6 +162,32 @@ extension EffectsPanel {
             ),
             lane: emptyLane(c)
         )
+    }
+
+    private func afterItsEndRow(_ c: RowContext) -> some View {
+        let mode = c.clip.afterItsEnd ?? .loop
+        let choose = { (mode: AfterItsEnd) in
+            project.setAfterItsEnd(mode, ofClips: [c.clip.id] + otherPickedClips, in: timelineID)
+        }
+        return labelled(
+            ChoiceRow(
+                name: "After Its End",
+                indent: EffectsPanelMetrics.controlIndent - 12,
+                options: AfterItsEnd.allCases.map { ($0.rawValue, $0.name) },
+                selected: mode.rawValue,
+                isSelected: false,
+                dragHandle: nil,
+                onReset: mode == .loop ? nil : { choose(.loop) },
+                onSelect: {},
+                onChoose: { choose(AfterItsEnd(rawValue: $0) ?? .loop) },
+                menu: {
+                    Button("Reset") { choose(.loop) }
+                        .disabled(mode == .loop)
+                }
+            ),
+            lane: emptyLane(c)
+        )
+        .help("What plays past the end of the animation, and before its start: it again, its last or first picture, or nothing.")
     }
 
     private func frameBlendingRow(_ c: RowContext) -> some View {

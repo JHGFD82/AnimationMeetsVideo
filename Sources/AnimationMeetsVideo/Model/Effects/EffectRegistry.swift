@@ -420,7 +420,7 @@ struct ControlDefinition: Sendable {
         if let owner {
             resolved.hasNeutralDefault = switch owner.kind {
             case .compressor, .limiter, .voiceIsolation: false
-            default: !(owner.category == .keyframing || owner.isLook || owner.category == .shapes)
+            default: !(owner.category == .keyframing || owner.isLook || owner.category == .shapes || owner.category == .pattern)
             }
         }
         resolved.defaultValue = ComponentValue(values: defaultValues)
@@ -434,6 +434,8 @@ protocol ControlChoice: CaseIterable, RawRepresentable where RawValue == String 
     var name: String { get }
 }
 
+extension PatternCell.StaggerAxis: ControlChoice {}
+extension ContentsUnits: ControlChoice {}
 extension BlendMode: ControlChoice {}
 extension MatteMode: ControlChoice {}
 extension StrokeEdge: ControlChoice {}

@@ -592,6 +592,11 @@ all the same, so it can be taken apart:
   timeline is used where it shows (`tooManyNestedClips`): timelines that
   each use the next twice double them at every level. A timeline's own
   clips aren't limited. A Waveform stops listening at as many.
+- **100,000 clips** in the later rounds of looping patterns, each counted
+  every time round (`tooManyRepeatedClips`). The first round counts among
+  the 20,000. Rounds add up with a clip's length rather than doubling, at
+  some 8 KB a clip: a one-second loop of 13 clips can run for about two
+  hours.
 - **32 adjustment clips and nested timelines** over one picture at once,
   and 20,000 drawings of a frame (`stackedTooDeep`): an adjustment that
   stops at a layer draws what it reaches again for what it covers, and

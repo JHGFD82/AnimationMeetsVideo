@@ -151,6 +151,7 @@ struct TimelineView: View {
     /// Where a script reads what is selected (`amv.selection`), in the
     /// project's own window; nil in a timeline window.
     @Environment(\.scriptWindow) var scriptWindow
+    @Environment(\.stillReimport) var stillReimport
     /// The clip last clicked or Command-clicked, where a Shift-click's
     /// range of clips begins.
     @State var selectionAnchor: UUID?
@@ -182,6 +183,8 @@ struct TimelineView: View {
     @Environment(KeyframeGraphHUDs.self) var graphs: KeyframeGraphHUDs?
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     @Environment(MotionDesignController.self) var motionDesign: MotionDesignController?
+    @Environment(PatternDesignController.self) var patternDesign: PatternDesignController?
+    @Environment(\.editorWindowID) var windowID
     @Environment(RenderScheduler.self) var renderer: RenderScheduler?
     /// The playhead that drags snap to, brought up to date at each redraw
     /// (see `SnapTargets.playhead`).
@@ -446,6 +449,12 @@ struct TimelineView: View {
                         } onChooseSVG: {
                             showingNewShape = false
                             chooseSVG()
+                        } onNewPattern: {
+                            showingNewShape = false
+                            if let patternDesign { return patternDesign.makeNew(like: timelineID) }
+                            var made: UUID?
+                            host.dispatch(.editProject { made = $0.addNewPattern(like: timelineID) })
+                            if let made { host.dispatch(.openTimeline(made, clip: nil)) }
                         }
                     }
                 }
@@ -751,7 +760,7 @@ struct TimelineView: View {
         guard case .media(let id) = clip.source, let media = project.mediaClip(id: id) else { return }
         let timelineID = timelineID
         Task { @MainActor in
-            let size = await MediaFile.pictureSize(of: media)
+            let size = await MediaFile.pictureSize(of: media, page: clip.page)
             host.dispatch(.editProject { $0.conformTimeline(timelineID, to: media, frameSize: size) })
         }
     }

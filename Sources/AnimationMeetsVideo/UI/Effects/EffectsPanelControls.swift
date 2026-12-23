@@ -27,6 +27,9 @@ extension EffectsPanel {
 
     /// `movable` gives the row a handle to drag it within the effect by.
     func controlRow(_ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, movable: Bool = true) -> some View {
+        // A move does nothing where a pattern has repeated the layer.
+        let effectDimmed = effectDimmed
+            || (effect.kind == .transform && control.kind != .opacity && c.timeline.isPattern && c.clip.worksOnInstances(effect.id))
         let key = ControlRowKey(
             timelineID: timelineID, clipID: c.clip.id, effect: effect, effectDimmed: effectDimmed,
             isSelected: state.isPicked(control.id), showsLanes: showsKeyframeLanes,
@@ -224,7 +227,10 @@ extension EffectsPanel {
             return effect.kind == .pathMask ? "Draw with the pen to cut." : "No path"
         }
         let count = path.vertices.count
+        let joined = Set(control.joins.map(\.point)).count
         let text = "\(count) \(count == 1 ? "point" : "points"), \(path.closed ? "closed" : "open")"
+            // It is there and not where the keyframes say.
+            + (joined > 0 ? ", \(joined) placed by Joins" : "")
         return effect.kind == .pathMask && !path.encloses ? text + ". Close it to cut the picture." : text
     }
 
@@ -436,16 +442,50 @@ extension EffectsPanel {
         )
     }
 
+    /// Makes a Solid the frame's size again, at the playhead when its Size
+    /// is keyframed.
+    @ViewBuilder
+    func fitToFrameItem(_ effect: Effect, in clip: TimelineClip) -> some View {
+        if effect.kind == .patternClip {
+            Button("Fit to Frame") { editEffect(effect.id, in: clip) { $0.changeControl(.patternSize) { $0.enabled = false } } }
+                .disabled(effect.control(.patternSize)?.enabled != true)
+            Button("Actual Size") {
+                let time = { (clip: TimelineClip) in
+                    timeline.map { $0.snappedToFrame(clip.shownSourceTime(atTimelineTime: playhead.time, frame: $0.frameDuration)) } ?? .zero
+                }
+                project.setActualSize(ofPatternClips: [clip.id], in: timelineID, at: time)
+            }
+        } else if effect.fitsToFrame, let timeline {
+            Button("Fit to Frame") {
+                let time = timeline.snappedToFrame(clip.shownSourceTime(atTimelineTime: playhead.time, frame: timeline.frameDuration))
+                editEffect(effect.id, in: clip) { $0.fitToFrame(timeline.frameSize, at: time) }
+            }
+        }
+    }
+
     @ViewBuilder
     private func controlMenu(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> some View {
         let fresh = effect.freshControl(control.kind, in: timeline?.frameSize)
         Button("Reset") { editControl(control.id, of: effect, in: clip) { $0.reset(to: fresh) } }
             .disabled(control.isAtDefault(like: fresh))
+        if control.kind == .shapeSize, effect.fitsToFrame { fitToFrameItem(effect, in: clip) }
         if control.kind == .cornerRadius, effect.kind == .rectangle {
             Toggle("Squircle", isOn: Binding(
                 get: { control.squircle },
                 set: { value in editControl(control.id, of: effect, in: clip) { $0.squircle = value } }
             ))
+        }
+        if !control.holds.isEmpty {
+            Button("Release Join") { editControl(control.id, of: effect, in: clip) { $0.holds = [] } }
+        }
+        if !control.joins.isEmpty {
+            Menu("Release Join") {
+                ForEach(control.pointIDs.indices.filter(control.isJoined), id: \.self) { index in
+                    Button("Point \(index + 1)") { editControl(control.id, of: effect, in: clip) { $0.releaseJoins(of: [index]) } }
+                }
+                Divider()
+                Button("All Points") { editControl(control.id, of: effect, in: clip) { $0.releaseJoins() } }
+            }
         }
         Button(control.enabled ? "Disable" : "Enable") { editControl(control.id, of: effect, in: clip) { $0.enabled.toggle() } }
         if !control.kind.isChoice, !control.kind.isCurve, !control.kind.isPath {

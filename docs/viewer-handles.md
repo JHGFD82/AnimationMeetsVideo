@@ -377,6 +377,57 @@ stays under the pointer whatever else is in the stack (see
 - **Escape** cancels a drag, and a finished one is a single undo step.
 - **Nothing is added to the stack** until a value really changes.
 
+### Snapping
+
+With Snapping on (N, the magnet under the viewer or over the timeline:
+one switch for the app), a drag catches on what it can line up with, and
+draws the line it caught on with what that is ("Left Edge of Leaf").
+
+- **What moves**: the corners, edges, middles of edges and center of the
+  box moved, scaled or resized, turned as it is; a polygon's or a star's
+  point; a text block's free edge; a path's points moved together; the
+  point the pen places. A turn, the anchor (which catches on its own box
+  alone) and the handles of an effect's points don't snap.
+- **What it catches on**: the same places on the frame and on every other
+  visible layer's picture, with the lines through their middles, and the
+  guides, when they show. The moved clip's own places aren't among them. A
+  level or upright line catches all the way across, one at an angle only
+  along itself. They are gathered once as the drag begins, only what is in
+  view, up to a thousand, the nearest first. A file whose size isn't read
+  yet is left out.
+- **How near**: 8 points on screen at any zoom, straight to a point and
+  square to a line. A point wins over a line, and two lines that cross make
+  a point.
+- **Where it lands** is exact, between pixels if that is where the line is;
+  what isn't caught stays in whole pixels. A proportional scale stays
+  proportional, and Shift's axis is kept.
+- **Command** lifts it while held, when it is pressed with the drag under
+  way. Held as the press begins it means what it did (a path's point joins
+  those picked; the pen is the arrow), and lifts nothing until it is let go
+  and pressed again.
+- Option and the loupe, which are for finer drags, catch on nothing, and
+  the arrow keys never snap.
+
+**Guides** are lines across the frame, saved with the timeline
+(`Timeline.guides`) and never exported. With the arrow, one is dragged out
+from the viewer's edge (the top or bottom for a level one, a side for an
+upright one), moved by dragging, and removed by dragging it off the
+viewer. View > Show Guides hides them, and then they catch nothing. View >
+Guides makes one at the middle of the frame, which has the keys: the
+arrows move it, ten pixels with Shift, a tenth with Option, and Delete
+removes it. To VoiceOver each is an adjustable element with its place. A
+press on a guide is the guide's, except where a handle lies over it.
+There are no rulers.
+
+`SpatialSnapping` is a plain function from the features a drag moves, with
+the rates they move at, and the targets, to a correction of the drag.
+Every meeting is a linear equation in that correction, so scales, held
+drags and, for patterns, the art meeting its own image in another instance
+are the same solve. A handle set only says which places a handle moves
+(`snapFeatures`). `SnapDrag` finds the rates by asking the set what a drag
+a pixel further would do, whatever the stack makes of it, and then has it
+carry the drag on by the correction (`HandleDrag.exact`).
+
 ### Keys
 
 A click in the canvas gives it the keyboard (it is focusable, and wears
@@ -804,6 +855,26 @@ An adjustment clip gets no Transform handles, but the effects on it can
 show their own: a Spotlight on an adjustment clip is placed in the
 frame like any other.
 
+### A pattern's cell, Offset and Contents
+
+In the Pattern Designer ([pattern-designer.md](pattern-designer.md)) the
+canvas has handles with no clip selected: `CellHandles` for the
+pattern's cell, or over the finished pattern `PatternMoveHandles` for its
+Offset. The clip they edit is the pattern's own `Timeline.cellClip`, and
+`EditingProject.editHandledClip` puts the change where it belongs, so a
+drag, its undo, Escape, the arrows and VoiceOver work as on a clip.
+`PatternMoveHandles` is also a pattern clip's Contents, while its Pattern
+group is picked in the effects panel. A held drag of any of them draws
+without a rebuild.
+
+There a drag also snaps to the cell, the layout's lines and the
+neighboring instances, and one of a path's point, or of a whole shape or
+clip, that comes to rest on one makes a **Join** (`HandleDrag.joins`).
+`HandleContext.plane` is the layout at the playhead; a handle set reads
+held art through `HandleContext.held`, and `HandleContext.edit` keeps its
+drag to where the Join lets it go. With snapping lifted or off
+(`HandleDrag.releases`) the drag lets go of it.
+
 ## Where it appears
 
 ### The main viewer
@@ -995,7 +1066,6 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
 
 - **Selecting a clip by clicking it in the viewer.**
 - **Several clips at once.**
-- **Snapping** to the frame's middle and edges, and guides.
 - **Motion paths**: a keyframed Position drawn as a path with its
   keyframes as handles.
 - **A hand tool** of its own (Space held over the picture is the hand

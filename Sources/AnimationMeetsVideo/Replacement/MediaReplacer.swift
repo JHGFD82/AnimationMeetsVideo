@@ -140,7 +140,7 @@ enum MediaReplacer {
         // Not offered conversion here: chosen as a replacement, it is
         // refused, saying to convert it first.
         try await MediaImporter.refuseMP3(at: url)
-        let replacement = try await MediaImporter.importClip(at: url, packageURL: packageURL)
+        let replacement = try await MediaImporter.importClip(at: url, packageURL: packageURL, asStill: asset.kind == .image)
         if asset.kind == .image || replacement.kind == .image {
             guard asset.kind == replacement.kind else {
                 throw ReplacementKindError.stillAndFootage(originalIsStill: asset.kind == .image)

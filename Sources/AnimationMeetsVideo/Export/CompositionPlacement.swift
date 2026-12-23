@@ -275,6 +275,9 @@ final class Placement {
     }
 
     let info: MediaTrackInfo
+    /// How its footage runs on past the file's end, and where the file's
+    /// original time starts in it; nil when it ends.
+    var fold: (times: SourceFold, alignment: CMTime)?
     /// In order, one after the other.
     private(set) var pieces: [Piece]
     /// The retimed nested timelines it is in, whose time its pieces are in
@@ -311,7 +314,9 @@ final class Placement {
     }
 
     func copy() -> Placement {
-        Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        let copy = Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        copy.fold = fold
+        return copy
     }
 
     /// The same footage later in root time by `delay`, and later in the file
@@ -325,12 +330,19 @@ final class Placement {
         let end = self.end
         let copy = Placement(
             info: info,
-            pieces: pieces.compactMap {
-                Piece(file: CMTimeRange(start: CMTimeAdd($0.file.start, fileShift), duration: $0.file.duration), at: CMTimeAdd($0.at, delay), duration: $0.duration)
-                    .ending(by: end)
-            },
+            pieces: pieces.flatMap { piece in
+                let moved = Piece(
+                    file: CMTimeRange(start: CMTimeAdd(piece.file.start, fileShift), duration: piece.file.duration),
+                    at: CMTimeAdd(piece.at, delay), duration: piece.duration
+                )
+                // Shifted past the end of footage that runs on, it goes
+                // on as the footage does.
+                guard let fold, fileShift != .zero else { return [moved] }
+                return moved.folded(by: fold.times, alignment: fold.alignment)
+            }.compactMap { $0.ending(by: end) },
             includesVideo: includesVideo, includesAudio: includesAudio
         )
+        copy.fold = fold
         copy.delay = CMTimeAdd(self.delay, delay)
         return copy
     }
@@ -364,6 +376,8 @@ struct PlacementExtras {
     var alignmentOffset = CMTime.zero
     /// The end of the clip's trim, in its source time (`MediaDraw.trimEnd`).
     var trimEnd: CMTime?
+    /// How the clip's source time falls in the file (`MediaDraw.fold`).
+    var fold: SourceFold?
 }
 
 /// An ordered run of non-overlapping placements that share composition
@@ -390,6 +404,25 @@ enum BuildInput {
     case group(frameSize: CGSize, toOuter: CGAffineTransform, children: [BuildNode])
 }
 
+/// What makes a nested timeline a pattern, on its way to being a
+/// `PatternPlan`.
+struct BuildPattern {
+    var layout: PatternLayout
+    /// Holds the cell's stack, so that it is put in root time with the
+    /// layers' clips.
+    var cell: BuildNode
+    /// The frame of the timeline the clip is in.
+    var outerFrame: CGSize
+    var cutLayers: Set<UUID>
+    var dimsNeighbors = false
+
+    func plan(of frameSize: CGSize) -> PatternPlan {
+        var plan = PatternPlan(layout: layout, cell: cell.stack, frameSize: frameSize, outerFrame: outerFrame, cutLayers: cutLayers)
+        plan.still.dimsNeighbors = dimsNeighbors
+        return plan
+    }
+}
+
 /// A clip on its way to being a `DrawClip`, once the composition's tracks
 /// exist.
 final class BuildNode {
@@ -398,10 +431,13 @@ final class BuildNode {
         /// A still, drawn throughout the node's range with no track. Its
         /// trails are its own picture at earlier moments.
         case still(StillPicture, url: URL, base: CGAffineTransform, trails: [(delay: CMTime, strength: Double)])
-        case group(frameSize: CGSize, toOuter: CGAffineTransform, passThrough: Bool, children: [BuildNode])
+        case group(frameSize: CGSize, toOuter: CGAffineTransform, passThrough: Bool, children: [BuildNode], pattern: BuildPattern? = nil)
         case adjustment(reachedLayerIDs: Set<UUID>, reachesAll: Bool)
         /// A shape clip, drawn throughout the node's range.
         case graphic
+        /// A masked layer's clips with the mask layer's (`MaskedDraw`),
+        /// drawn wherever the layer has one.
+        case masked(clips: [BuildNode], mask: [BuildNode], mode: MatteMode, maskID: UUID, isShared: Bool)
     }
 
     let content: Content
@@ -435,7 +471,11 @@ final class BuildNode {
         func visit(_ node: BuildNode) {
             guard seen.insert(ObjectIdentifier(node)).inserted else { return }
             found.append(node)
-            if case .group(_, _, _, let children) = node.content { children.forEach(visit) }
+            if case .group(_, _, _, let children, let pattern) = node.content {
+                children.forEach(visit)
+                if let pattern { visit(pattern.cell) }
+            }
+            if case .masked(let clips, let mask, _, _, _) = node.content { (clips + mask).forEach(visit) }
             for case .group(_, _, let children) in node.inputs.values { children.forEach(visit) }
         }
         nodes.forEach(visit)
@@ -496,6 +536,7 @@ final class BuildNode {
                     nextFrame: extras.next.flatMap { copy($0, 1) },
                     opticalFlow: extras.opticalFlow,
                     trimEnd: extras.trimEnd,
+                    fold: extras.fold,
                     echoes: extras.echoes.compactMap { copy($0.placement, $0.strength) },
                     trails: extras.trails.compactMap { copy($0.placement, $0.strength) },
                     moments: extras.moments.compactMap { copy($0, 1) },
@@ -522,6 +563,16 @@ final class BuildNode {
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )
+        case .masked(let clips, let mask, let mode, let maskID, let isShared):
+            let drawn = clips.compactMap { $0.frozen() }
+            guard let first = drawn.first else { return nil }
+            let range = drawn.dropFirst().reduce(first.range) { $0.union($1.range) }
+            return DrawClip(
+                content: .masked(MaskedDraw(
+                    clips: drawn, mask: mask.compactMap { $0.frozen() }, mode: mode, maskID: maskID, isShared: isShared
+                )),
+                stack: .none, range: range, owner: owner, layerID: layerID
+            )
         case .graphic:
             return DrawClip(content: .graphic, stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs())
         case .adjustment(let reachedLayerIDs, let reachesAll):
@@ -529,13 +580,14 @@ final class BuildNode {
                 content: .adjustment(AdjustmentDraw(reachedLayerIDs: reachedLayerIDs, reachesAll: reachesAll)),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )
-        case .group(let frameSize, let toOuter, let passThrough, let children):
+        case .group(let frameSize, let toOuter, let passThrough, let children, let pattern):
             let drawn = children.compactMap { $0.frozen() }
             guard !drawn.isEmpty else { return nil }
             return DrawClip(
                 content: .group(GroupDraw(
                     frameSize: frameSize, toOuter: toOuter, passThrough: passThrough, children: drawn,
-                    pushesTransforms: !drawn.contains { $0.everyClip.contains { $0.stack.dependsOnPixelSize } }
+                    pushesTransforms: !drawn.contains { $0.everyClip.contains { $0.stack.dependsOnPixelSize } },
+                    pattern: pattern?.plan(of: frameSize)
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )
@@ -557,6 +609,38 @@ struct PlannedRange {
 }
 
 extension Placement.Piece {
+    /// The piece, whose file time runs on past the file's end, as pieces
+    /// that each read what plays there. Restarts are placed on a grid the
+    /// file's reads are exact on (`CompositionExporter.reversedPieceTimescale`).
+    func folded(by fold: SourceFold, alignment: CMTime) -> [Placement.Piece] {
+        let start = CMTimeSubtract(file.start, alignment), end = CMTimeSubtract(file.end, alignment)
+        // One moment held for the piece's length, or so short a stretch
+        // that it can hold no restart to see.
+        guard file.duration > SourceFold.tolerance, file.duration > CompositionExporter.reversedPieceSpan else {
+            return fold.time(start).map {
+                [Placement.Piece(file: CMTimeRange(start: CMTimeAdd($0, alignment), duration: file.duration), at: at, duration: duration)]
+            } ?? []
+        }
+        let isPlain = duration == file.duration
+        let pace = duration.seconds / file.duration.seconds
+        func placed(_ time: CMTime) -> CMTime {
+            if time == start { return at }
+            if time == end { return CMTimeAdd(at, duration) }
+            let into = CMTimeSubtract(time, start)
+            return CMTimeAdd(at, isPlain ? into : CMTime(
+                seconds: into.seconds * pace, preferredTimescale: CompositionExporter.reversedPieceTimescale
+            ))
+        }
+        return fold.stretches(from: start, to: end).compactMap { stretch in
+            let from = placed(stretch.from), to = placed(stretch.to)
+            guard to > from else { return nil }
+            let read = stretch.isHeld ? CompositionExporter.reversedPieceSpan : stretch.source.duration
+            return Placement.Piece(
+                file: CMTimeRange(start: CMTimeAdd(stretch.source.start, alignment), duration: read), at: from, duration: CMTimeSubtract(to, from)
+            )
+        }
+    }
+
     /// The part of the piece the file has frames for, where it plays in
     /// root time, and for how long: the piece itself unless the file runs
     /// out at one end, when the footage that is left plays for the share of

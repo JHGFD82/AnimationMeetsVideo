@@ -450,6 +450,7 @@ extension EffectsPanel {
     private func drawingMenu(_ effect: Effect, in clip: TimelineClip) -> some View {
         keyframeDesignerItem(effect, in: clip)
         convertToPathItem(effect, in: clip)
+        fitToFrameItem(effect, in: clip)
         Button("Reset") { editEffect(effect.id, in: clip) { $0.reset(in: timeline?.frameSize) } }
             .disabled(effect.controls.allSatisfy { $0.isNoOp && !$0.isAnimated } && effect.controls.count == effect.kind.controlKinds.count)
         let addable = effect.missingControlKinds.filter { effect.kind.panelLists($0) }

@@ -43,6 +43,7 @@ actor MaskPicture {
         var layer = found.layer
         layer.clips = [clip]
         layer.isHidden = false
+        layer.mask = nil
         var project = project
         project.updateTimeline(timelineID) { timeline in
             guard let index = timeline.layers.firstIndex(where: { $0.id == layer.id }) else { return }
@@ -53,7 +54,11 @@ actor MaskPicture {
                     if reached.id == clip.reach { break }
                 }
             }
-            timeline.layers = [layer] + below
+            // The layers under it as their masks cut them; a mask isn't
+            // drawn itself unless it was, so one among them stays as it is.
+            let masks = timeline.maskLayerIDs
+            let shown = below.filter { $0.showsAsMask || !masks.contains($0.id) }
+            timeline.layers = [layer] + timeline.withMasks(of: shown)
         }
         return project
     }

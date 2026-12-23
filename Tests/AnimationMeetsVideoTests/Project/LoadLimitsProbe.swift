@@ -19,7 +19,8 @@ import Testing
 /// (each reaching further than the one above), clips, timelines (none nested), chain (each in the next),
 /// doubling (each in the next twice), beats, missing (files that aren't
 /// there, each with a clip), envelope (an asset's `audio.bin`) and header
-/// (a script's message).
+/// (a script's message), loops (a pattern of 13 clips a second long, going
+/// round that many times).
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["LOAD_LIMITS"] != nil))
 struct LoadLimitsProbe {
     private static let timeStop = 10.0
@@ -122,6 +123,26 @@ struct LoadLimitsProbe {
         return project
     }
 
+    /// A pattern a second long with 13 shapes, its Offset moving, that goes
+    /// round `count` times under one clip.
+    static func loops(_ count: Int) throws -> EditingProject {
+        var project = EditingProject.empty
+        let second = CMTime(value: 1, timescale: 1)
+        let pattern = project.addPattern(name: "Loop", like: project.timelines[0])
+        for _ in 0..<13 { _ = project.addShapeLayer(.ellipse, to: pattern, duration: second) }
+        project.editPattern(pattern) { setup in
+            setup.cell.changeControl(.offsetPosition) { control in
+                control.number.setAnimated(true, at: .zero)
+                control.number.set(ComponentValue(values: [480, 0]), at: second)
+            }
+        }
+        project.timelines[0].layers = [TimelineLayer(clips: [TimelineClip(
+            source: .timeline(pattern), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: Int64(count), timescale: 1)
+        )])]
+        project.settlePatternClips()
+        return project
+    }
+
     static func songs(_ count: Int, beats: Int) -> EditingProject {
         var project = EditingProject.empty
         let length = CMTime(value: Int64(max(beats, 1)), timescale: 2)
@@ -146,6 +167,7 @@ struct LoadLimitsProbe {
         let which = try #require(ProcessInfo.processInfo.environment["LOAD_LIMITS"])
         let steps: [Int] = switch which {
         case "clips": [1_000, 4_000, 16_000, 64_000]
+        case "loops": [360, 1_440, 5_760, 23_040]
         case "chain": [4, 8, 16, 17, 200]
         case "adjustments": [8, 16, 24, 32, 33, 100, 400, 3_000]
         case "mixed": [4, 8, 12, 16]
@@ -185,6 +207,7 @@ struct LoadLimitsProbe {
             } else {
                 let project = switch which {
                 case "clips": try Self.clips(step)
+                case "loops": try Self.loops(step)
                 case "timelines": try Self.nested(step, uses: 0)
                 case "chain": try Self.nested(step, uses: 1)
                 case "doubling": try Self.nested(step, uses: 2)

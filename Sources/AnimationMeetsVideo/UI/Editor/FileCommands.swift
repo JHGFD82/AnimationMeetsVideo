@@ -13,6 +13,7 @@ struct FileMenuAction: Equatable {
 }
 
 private struct ImportMediaKey: FocusedValueKey { typealias Value = FileMenuAction }
+private struct NewPatternKey: FocusedValueKey { typealias Value = FileMenuAction }
 private struct ExportKey: FocusedValueKey { typealias Value = FileMenuAction }
 
 extension FocusedValues {
@@ -20,6 +21,12 @@ extension FocusedValues {
     var importMedia: FileMenuAction? {
         get { self[ImportMediaKey.self] }
         set { self[ImportMediaKey.self] = newValue }
+    }
+
+    /// The browser's New Pattern, which opens the pattern it makes.
+    var newPattern: FileMenuAction? {
+        get { self[NewPatternKey.self] }
+        set { self[NewPatternKey.self] = newValue }
     }
 
     /// The toolbar's Export…, which opens the Export window.
@@ -37,6 +44,7 @@ extension FocusedValues {
 /// one opened next replaces.
 struct FileCommands: Commands {
     @FocusedValue(\.importMedia) private var importMedia
+    @FocusedValue(\.newPattern) private var newPattern
     @FocusedValue(\.exportTimeline) private var exportTimeline
     @FocusedValue(\.projectSession) private var session
 
@@ -47,6 +55,8 @@ struct FileCommands: Commands {
             Button("Import Media…") { if hasProject { importMedia?() } }
                 .keyboardShortcut("i", modifiers: .command)
                 .disabled(importMedia == nil || !hasProject)
+            Button("New Pattern") { if hasProject { newPattern?() } }
+                .disabled(newPattern == nil || !hasProject)
             Button("Export…") { if hasProject { exportTimeline?() } }
                 .keyboardShortcut("e", modifiers: .command)
                 .disabled(exportTimeline == nil || !hasProject)

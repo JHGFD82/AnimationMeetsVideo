@@ -88,7 +88,7 @@ enum FrameThumbnails {
 
     /// A still is the same picture at every time, so it is kept once.
     private static func key(url: URL, time: CMTime, height: CGFloat) -> NSString {
-        let time = MediaImporter.isImage(url) ? .zero : time
+        let time = MediaFile.isStill(url) ? .zero : time
         return "\(url.path)|\(time.value)/\(time.timescale)|\(Int((height * 2).rounded(.up)))" as NSString
     }
 
@@ -103,7 +103,7 @@ enum FrameThumbnails {
 
         guard await limiter.acquire() else { return nil }
         let started = generation
-        let made = MediaImporter.isImage(url)
+        let made = MediaFile.isStill(url)
             ? await still(url: url, pixels: pixels)
             : await render(HandedOver(value: generator(for: url, pixels: pixels)), time: time)
         await limiter.release()
@@ -133,6 +133,15 @@ enum FrameThumbnails {
     /// A still's thumbnail, upright, from ImageIO without decoding the whole
     /// picture when the file holds a smaller one.
     private nonisolated static func still(url: URL, pixels: Int) async -> CGImage? {
+        if DocumentPages.isDocument(url) {
+            guard let page = (try? DocumentPages.open(url)).flatMap({ DocumentPages.page(1, of: $0) }),
+                  let space = CGColorSpace(name: CGColorSpace.sRGB)
+            else { return nil }
+            let shown = DocumentPages.size(of: page)
+            let scale = Double(pixels) / max(1, shown.height, shown.width * 9 / 16)
+            let size = CGSize(width: max(1, (shown.width * scale).rounded()), height: max(1, (shown.height * scale).rounded()))
+            return DocumentPages.image(of: page, size: size, in: space)
+        }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

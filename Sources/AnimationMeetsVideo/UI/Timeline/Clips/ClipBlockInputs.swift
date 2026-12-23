@@ -56,6 +56,12 @@ struct ClipBlockModel: Equatable {
     var effectCount: Int
     /// Draws the clip's volume as a line across it.
     var showsVolumeLine: Bool
+    /// How the clip goes on past its source's end; nil for one that ends.
+    var fold: SourceFold?
+    /// Whether it places a pattern whose picture never changes.
+    var isStillPattern = false
+    /// Whether it places a pattern.
+    var isPattern: Bool { clip.patternPlacement != nil }
     /// For a nested clip: whether its layers are drawn into the timeline it
     /// is placed in.
     var passesThrough: Bool
@@ -190,6 +196,13 @@ struct ClipBlockHandlers {
     /// Other… in the Color menu: the Mac's color picker, recoloring the
     /// clip and those picked with it (`BarColorPanel`).
     var onPickColor: () -> Void = {}
+    /// Sets what an animated picture plays past its end, on the clip and
+    /// those picked with it.
+    var onSetAfterItsEnd: (AfterItsEnd) -> Void = { _ in }
+    /// Reimport as Video, for a still of an animated picture: the item's
+    /// title, nil for any other file, and what it does.
+    var reimportTitle: (MediaClip) -> String? = { _ in nil }
+    var onReimportAsVideo: (UUID) -> Void = { _ in }
     /// The clip after the Retime tool drags an edge to a timeline time
     /// (`EditingProject.resolvedRetime`).
     var resolveRetime: (ClipEdge, CMTime) -> TimelineClip? = { _, _ in nil }

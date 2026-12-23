@@ -81,6 +81,11 @@ final class DraftCard {
     /// to throw away its changes, and says whether quitting may go on.
     @ObservationIgnored var onQuit: () -> Bool = { true }
     @ObservationIgnored private let heightKey: String
+    /// Whether it is one of the window's own panels (the Pattern Designer's,
+    /// where the timeline is) rather than over them: the rest of the window
+    /// keeps its input and the keyboard, and only undo and Close are the
+    /// card's.
+    @ObservationIgnored let isInPlace: Bool
 
     @ObservationIgnored private(set) weak var window: NSWindow?
     @ObservationIgnored private var inputBlock: WindowInputBlock?
@@ -96,8 +101,9 @@ final class DraftCard {
     /// grip; `heightKey` keeps the height the person gives it.
     init<Content: View>(
         title: String, name: String, defaultHeight: CGFloat, minimumHeight: CGFloat, heightKey: String,
-        undo: DraftUndo, content: Content, onClose: @escaping () -> Void
+        undo: DraftUndo, content: Content, isInPlace: Bool = false, onClose: @escaping () -> Void
     ) {
+        self.isInPlace = isInPlace
         self.title = title
         self.name = name
         self.minimumHeight = minimumHeight + Self.gripHeight
@@ -144,6 +150,7 @@ final class DraftCard {
     func focus() {
         guard let window, let content = window.contentView else { return }
         insertResponder()
+        if isInPlace, window.firstResponder !== window { return }
         if let text = window.firstResponder as? NSText, let frame = frameInWindow,
            frame.contains(text.convert(NSPoint(x: text.bounds.midX, y: text.bounds.midY), to: nil)) {
             return
@@ -158,10 +165,12 @@ final class DraftCard {
         detach()
         guard let window else { return }
         self.window = window
-        inputBlock = WindowInputBlock(
-            window: window, except: { [weak self] in self?.frameInWindow },
-            live: { [weak self] in self.flatMap { $0.inWindow($0.liveFrame) } }, onClick: { [weak self] in self?.focus() }
-        )
+        if !isInPlace {
+            inputBlock = WindowInputBlock(
+                window: window, except: { [weak self] in self?.frameInWindow },
+                live: { [weak self] in self.flatMap { $0.inWindow($0.liveFrame) } }, onClick: { [weak self] in self?.focus() }
+            )
+        }
         observers = [
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.focus() }

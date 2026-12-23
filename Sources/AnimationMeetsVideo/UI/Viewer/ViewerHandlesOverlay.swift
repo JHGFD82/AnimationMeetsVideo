@@ -42,15 +42,12 @@ struct ViewerHandlesOverlay: View {
     let showsOtherPicture: Bool
 
     @AppStorage(Preferences.viewerHandles) private var showsHandles = false
+    @AppStorage(Preferences.viewerGuides) private var showsGuides = true
+    @AppStorage(Preferences.snapping) private var snapping = true
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
-    /// Footage's and stills' sizes as shown, read from their files.
-    @State private var pictureSizes: [UUID: CGSize] = [:]
-    /// Media whose size was looked for and couldn't be read (no file, no
-    /// picture): its box is the frame's.
-    @State private var unmeasurable: Set<UUID> = []
     @State private var book = HandleDragBook()
     @State private var hovered: HandleID?
     /// Where the pointer rests on a handle with hover text (the anchor, a
@@ -81,6 +78,14 @@ struct ViewerHandlesOverlay: View {
             editing.clip = original
             return editing
         }
+
+        /// The same for an edit of one step, which starts from where held
+        /// art is.
+        var stepping: HandleContext {
+            var stepping = self.context
+            stepping.clip = stepping.held(original)
+            return stepping
+        }
     }
 
     var body: some View {
@@ -88,7 +93,12 @@ struct ViewerHandlesOverlay: View {
         let list = shown.map { handles($0) } ?? []
         ZStack(alignment: .topLeading) {
             if let shown {
-                Canvas { context, _ in draw(shown, list, through: mapping, in: &context) }
+                Canvas { context, _ in
+                    draw(shown, list, through: mapping, in: &context)
+                    if let drag = source.state.drag, drag.clipID == shown.original.id {
+                        SnapMarkDrawing.draw(drag.marks, through: mapping, in: &context)
+                    }
+                }
                     .decorative()
                 readouts(shown, list)
                 if let drag = source.state.drag, drag.clipID == shown.original.id, let loupe = drag.loupe, book.began {
@@ -99,7 +109,7 @@ struct ViewerHandlesOverlay: View {
             }
         }
         .frame(width: mapping.wellSize.width, height: mapping.wellSize.height, alignment: .topLeading)
-        .contentShape(Rectangle())
+        .contentShape(pressArea(list))
         .coordinateSpace(name: Self.coordinates)
         .allowsHitTesting(shown != nil)
         .gesture(dragGesture(shown, forcing: nil))
@@ -116,6 +126,11 @@ struct ViewerHandlesOverlay: View {
         .accessibilityHidden(shown == nil)
         .accessibilityScrollAction { edge in framing.scrollHalfAWell(edge) }
         .task(id: mediaToMeasure) { await measure() }
+        .task(id: contentsToGauge) {
+            guard let target = contentsToGauge else { return source.state.contentsGauge.clear() }
+            await source.state.contentsGauge.follow(target.timeline.id, at: target.time, in: project)
+        }
+        .task(id: othersToMeasure) { await source.state.measure(othersToMeasure, in: project) }
         .onChange(of: shown == nil) { _, hidden in
             // Playing, another selection, or Show Handles off: a drag ends
             // as letting go would, and the keys go back.
@@ -134,15 +149,17 @@ struct ViewerHandlesOverlay: View {
 
     /// The clip handles show for, or nil when none do.
     private func resolve() -> Shown? {
-        guard showsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture,
-              let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
+        guard showsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture else { return nil }
+        if let design = source.design, design.view == .pattern || source.selection == nil { return resolvePattern(design) }
+        guard let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
               let timeline = project.timeline(id: source.timelineID),
               let found = project.clipAndLayer(selection.timelineClipID, in: source.timelineID),
               found.layer.plays(found.clip), time >= found.clip.startOffset, time < found.clip.endOffset
         else { return nil }
         let original = found.clip, layer = found.layer
         let sets = ViewerHandleSets.active(
-            for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID
+            for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID, at: time,
+            followedCell: project.pattern(of: original).flatMap { source.state.contentsGauge.followedCell(of: $0.id) }
         )
         guard !sets.isEmpty else { return nil }
         // The box follows a drag as it goes: the canvas's own, or one held
@@ -156,11 +173,12 @@ struct ViewerHandlesOverlay: View {
             // Until the picture's size is read the box would be the
             // frame's, and jump to the picture's a moment later: nothing
             // shows until it is known.
-            guard Self.isMeasured(id, sizes: pictureSizes, unmeasurable: unmeasurable) else { return nil }
-            pictureSize = pictureSizes[id]
+            let picture = ShownPicture(mediaID: id, page: original.page)
+            guard Self.isMeasured(picture, sizes: source.state.pictureSizes, unmeasurable: source.state.unmeasurable) else { return nil }
+            pictureSize = source.state.pictureSizes[picture]
         }
         let showing = source.effectsState.showUpTo
-        let context = HandleContext(
+        var context = HandleContext(
             clip: drawn, sourceTime: sourceTime, frameSize: timeline.frameSize,
             pictureRect: TransformHandles.pictureRect(
                 of: drawn, in: held ?? project, frameSize: timeline.frameSize, pictureSize: pictureSize, at: sourceTime
@@ -170,9 +188,34 @@ struct ViewerHandlesOverlay: View {
             pixelsPerPoint: mapping.pixelsPerPoint,
             isLocked: projectState?.lockedClipIDs.contains(original.id) ?? false,
             picked: source.state.picked,
-            pickedPoints: Self.pickedPoints(of: drawn, source.effectsState.selectedEffectID, at: sourceTime, state: source.state)
+            pickedPoints: Self.pickedPoints(of: drawn, source.effectsState.selectedEffectID, at: sourceTime, state: source.state),
+            plane: source.plane(in: held ?? project, at: time)
         )
+        // Held art is drawn where its Join has it.
+        context.clip = context.held(drawn)
         return Shown(clip: drawn, original: original, context: context, sets: sets, name: project.clipName(original.id, in: source.timelineID))
+    }
+
+    /// The pattern being designed, whose cell is edited as a clip is: its
+    /// handles, or over the finished pattern the Offset's.
+    private func resolvePattern(_ design: PatternDesignController) -> Shown? {
+        guard let timeline = project.timeline(id: source.timelineID), let pattern = timeline.pattern, let original = timeline.cellClip else { return nil }
+        let held = projectState?.held
+        let drawn = Self.drawnClip(original, drag: source.state.drag, held: held, timelineID: source.timelineID)
+        let frame = CGRect(origin: .zero, size: timeline.frameSize), followed = design.gauge.followedCell(of: timeline.id)
+        let context = HandleContext(
+            clip: drawn, sourceTime: time, frameSize: timeline.frameSize, pictureRect: frame, pixelsPerPoint: mapping.pixelsPerPoint,
+            picked: source.state.picked
+        )
+        let set: any ViewerHandleSet
+        if design.view == .pattern {
+            var resolved = pattern.resolved(at: time)
+            if resolved.followsArt, let followed { resolved.cell = followed }
+            set = PatternMoveHandles.offset(resolved)
+        } else {
+            set = CellHandles(layout: pattern.layout, followed: followed)
+        }
+        return Shown(clip: drawn, original: original, context: context, sets: [set], name: design.view == .pattern ? "Offset" : "the Cell")
     }
 
     /// The points of the selected path picked together, while it has as
@@ -188,13 +231,29 @@ struct ViewerHandlesOverlay: View {
         _ original: TimelineClip, drag: ViewerCanvasState.Drag?, held: EditingProject?, timelineID: UUID
     ) -> TimelineClip {
         if let drag, drag.clipID == original.id { return drag.clip }
-        return held?.clipAndLayer(original.id, in: timelineID)?.clip ?? original
+        return held?.handledClip(original.id, in: timelineID) ?? original
     }
 
     /// Whether a media's size has been looked for, so its box can be drawn
     /// where the picture is.
-    static func isMeasured(_ id: UUID, sizes: [UUID: CGSize], unmeasurable: Set<UUID>) -> Bool {
+    static func isMeasured<Picture: Hashable>(_ id: Picture, sizes: [Picture: CGSize], unmeasurable: Set<Picture>) -> Bool {
         sizes[id] != nil || unmeasurable.contains(id)
+    }
+
+    /// Where a press is the handles': everywhere but on the guides, which
+    /// are under this, except where a handle is over one.
+    private func pressArea(_ list: [ViewerHandle]) -> Path {
+        let well = Path(CGRect(origin: .zero, size: mapping.wellSize))
+        guard showsGuides, let timeline = project.timeline(id: source.timelineID) else { return well }
+        var guides = Path()
+        for rect in GuidesOverlay.pressAreas(of: timeline.guides, through: mapping) { guides.addRect(rect) }
+        guard !guides.isEmpty else { return well }
+        var handles = Path()
+        for handle in list where handle.zone == nil {
+            let place = mapping.toView(handle.place), reach = handle.reach
+            handles.addEllipse(in: CGRect(x: place.x - reach, y: place.y - reach, width: 2 * reach, height: 2 * reach))
+        }
+        return well.subtracting(guides).union(handles)
     }
 
     /// Every set's handles, in the order a press is given to them: the last
@@ -224,25 +283,35 @@ struct ViewerHandlesOverlay: View {
         return targets.first { $0.target.handle == source.state.picked } ?? targets.first
     }
 
-    private var mediaToMeasure: UUID? {
+    /// The pattern whose cell the Contents' handles need measured.
+    private var contentsToGauge: PatternGauge.Target? {
+        guard showsHandles, !playback.isPlaying, let selection = source.selection, let timeline = project.timeline(id: source.timelineID),
+              let clip = project.clipAndLayer(selection.timelineClipID, in: source.timelineID)?.clip,
+              let placement = clip.patternPlacement, placement.id == source.effectsState.selectedEffectID,
+              let pattern = project.pattern(of: clip), pattern.pattern?.cell.choice(.cellFollowsArt) == OnOff.on
+        else { return nil }
+        let inside = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
+        return PatternGauge.Target(timeline: pattern, time: project.patternTime(of: clip, at: inside))
+    }
+
+    private var mediaToMeasure: ShownPicture? {
         guard showsHandles, let selection = source.selection,
               let clip = project.clipAndLayer(selection.timelineClipID, in: source.timelineID)?.clip,
               case .media(let id) = clip.source
         else { return nil }
-        return id
+        return ShownPicture(mediaID: id, page: clip.page)
+    }
+
+    /// The other layers' pictures at the playhead, whose edges a drag can
+    /// catch on.
+    private var othersToMeasure: Set<ShownPicture> {
+        guard showsHandles, snapping, !playback.isPlaying, source.selection != nil || source.design != nil, let timeline = project.timeline(id: source.timelineID) else { return [] }
+        return Set(ViewerSnapTargets.shownClips(in: timeline, at: time).compactMap { ShownPicture($0.clip) })
     }
 
     private func measure() async {
-        guard let id = mediaToMeasure, !Self.isMeasured(id, sizes: pictureSizes, unmeasurable: unmeasurable) else { return }
-        guard let media = project.mediaClip(id: id) else {
-            unmeasurable.insert(id)
-            return
-        }
-        if let size = await MediaFile.pictureSize(of: media) {
-            pictureSizes[id] = size
-        } else if !Task.isCancelled {
-            unmeasurable.insert(id)
-        }
+        guard let picture = mediaToMeasure else { return }
+        await source.state.measure([picture], in: project)
     }
 
     // MARK: Drawing
@@ -604,6 +673,7 @@ struct ViewerHandlesOverlay: View {
             guard let shown else { return }
             isFocused = true
             book.press(at: value.startLocation)
+            book.pressedWithCommand = NSEvent.modifierFlags.contains(.command)
             let list = handles(shown)
             let id = forced ?? hit(value.startLocation, shown, list)
             book.handle = id
@@ -700,6 +770,16 @@ struct ViewerHandlesOverlay: View {
         book.didDrag = true
         let flags = NSEvent.modifierFlags
         book.drag = HandleDrag(handle: id, start: mapping.toFrame(book.startView), shift: flags.contains(.shift), option: flags.contains(.option))
+        let extra = snapping ? source.patternTargets(for: id, context, at: time) : ([], [])
+        book.snap = snapping ? SnapDrag(
+            targets: ViewerSnapTargets.gather(
+                in: project, timelineID: source.timelineID, at: time, excluding: context.clip.id, guides: showsGuides,
+                visible: mapping.visibleRect, near: mapping.toFrame(book.startView), pattern: extra.0,
+                pictureSize: { source.state.pictureSizes[$0] }
+            ),
+            images: extra.1,
+            reach: mapping.pixelsPerPoint * SpatialSnapping.reach, commandHeld: book.pressedWithCommand
+        ) : nil
         history?.beginGesture()
         projectState?.beginHold()
         book.escape = DragEscape(onEscape: { cancelDrag() })
@@ -718,6 +798,7 @@ struct ViewerHandlesOverlay: View {
         drag.shift = flags.contains(.shift)
         drag.option = book.fine == nil && flags.contains(.option)
         drag.fine = book.fine != nil
+        book.snap?.setCommand(flags.contains(.command))
         book.drag = drag
         book.pointer = location
         step()
@@ -726,12 +807,13 @@ struct ViewerHandlesOverlay: View {
     private func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
         guard book.began, var drag = book.drag else { return }
         let shift = flags.contains(.shift), option = flags.contains(.option)
+        let lifts = book.snap?.setCommand(flags.contains(.command)) ?? false
         if var fine = book.fine {
             guard shift != drag.shift || option != fine.isFiner else { return }
             fine.setFiner(option, pointer: book.pointer)
             book.fine = fine
         } else {
-            guard shift != drag.shift || option != drag.option else { return }
+            guard shift != drag.shift || option != drag.option || lifts else { return }
             drag.option = option
         }
         drag.shift = shift
@@ -742,9 +824,11 @@ struct ViewerHandlesOverlay: View {
     /// The drag so far, worked out from the clip before it, held to one
     /// side of the project.
     private func step() {
-        guard let drag = book.drag, let context = book.shown, let set = book.set else { return }
+        guard var drag = book.drag, let context = book.shown, let set = book.set else { return }
+        // With snapping off, nothing holds a joined point.
+        drag.releases = book.snap == nil
         let start = context.clip
-        let edit = set.edit(drag, context)
+        let (edit, marks) = book.snap?.edit(drag, context, by: set) ?? (context.edit(drag, by: set), [])
         let edited = edit?.applied(to: start) ?? start
         let readout = edit?.readout
             ?? set.keyTargets(context).first(where: { $0.handle == drag.handle }).map { "\($0.name) \($0.value)" }
@@ -752,10 +836,10 @@ struct ViewerHandlesOverlay: View {
             ?? ""
         let loupe = book.fine.map { ViewerCanvasState.Loupe(center: drag.now, isFiner: $0.isFiner) }
         source.state.drag = ViewerCanvasState.Drag(
-            handle: drag.handle, clipID: start.id, clip: edited, readout: readout, pointer: book.pointer, loupe: loupe
+            handle: drag.handle, clipID: start.id, clip: edited, readout: readout, pointer: book.pointer, marks: marks, loupe: loupe
         )
         let binding = source.project, timelineID = source.timelineID
-        let write = { binding.wrappedValue.editClip(start.id, in: timelineID) { $0 = edited } }
+        let write = { binding.wrappedValue.editHandledClip(start.id, in: timelineID) { $0 = edited } }
         if let projectState {
             projectState.hold(write)
             // The panel rows of what the drag changes show it as it goes.
@@ -774,7 +858,7 @@ struct ViewerHandlesOverlay: View {
             let kind = SubjectFixHandles.clickKind(shift: flags.contains(.shift), option: flags.contains(.option))
             if let edit = set.click(at: mapping.toFrame(book.startView), kind: kind, context) {
                 let edited = edit.applied(to: context.clip)
-                source.project.wrappedValue.editClip(context.clip.id, in: source.timelineID) { $0 = edited }
+                source.project.wrappedValue.editHandledClip(context.clip.id, in: source.timelineID) { $0 = edited }
             }
         }
         // A click, never dragged, picks as a click does (`PathPointPicking`).
@@ -843,13 +927,14 @@ struct ViewerHandlesOverlay: View {
     private func finishDrag() {
         guard book.began, let start = book.shown?.clip else { return }
         let edited = source.state.drag?.clip ?? start
+        SnapMarkDrawing.announce(source.state.drag?.marks ?? [], from: start, to: edited)
         book.endDrag(pointerTo: pointerComingBack())
         projectState?.endHold()
         // A drag let go (`ProjectState.letGo`) has written it already.
-        if project.clipAndLayer(start.id, in: source.timelineID)?.clip != edited {
+        if project.handledClip(start.id, in: source.timelineID) != edited {
             // Only what the drag changed: the clip may have been written
             // from elsewhere since the drag began.
-            source.project.wrappedValue.editClip(start.id, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
+            source.project.wrappedValue.editHandledClip(start.id, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
         }
         source.state.drag = nil
         let history = self.history
@@ -863,8 +948,8 @@ struct ViewerHandlesOverlay: View {
         book.endDrag(pointerTo: pointerComingBack())
         book.isDead = true
         projectState?.endHold()
-        if project.clipAndLayer(start.id, in: source.timelineID)?.clip != start {
-            source.project.wrappedValue.editClip(start.id, in: source.timelineID) { $0 = start }
+        if project.handledClip(start.id, in: source.timelineID) != start {
+            source.project.wrappedValue.editHandledClip(start.id, in: source.timelineID) { $0 = start }
         }
         source.state.drag = nil
         let history = self.history
@@ -928,24 +1013,26 @@ struct ViewerHandlesOverlay: View {
     private func nudge(
         _ handle: HandleID, on set: any ViewerHandleSet, _ direction: NudgeDirection, _ step: NudgeStep, _ shown: Shown
     ) {
-        guard book.drag == nil, !refuse(handle, shown), let edit = set.nudge(handle, direction, step: step, shown.editing) else { return }
+        guard book.drag == nil, !refuse(handle, shown), let edit = set.nudge(handle, direction, step: step, shown.stepping) else { return }
         apply(edit, shown)
     }
 
     private func reset(_ handle: HandleID, on set: any ViewerHandleSet, _ shown: Shown) {
-        guard !refuse(handle, shown), let edit = set.reset(handle, shown.editing) else { return }
+        guard !refuse(handle, shown), let edit = set.reset(handle, shown.stepping) else { return }
         apply(edit, shown)
     }
 
     private func perform(_ action: HandleAction, on handle: HandleID, _ shown: Shown) {
         guard !refuse(handle, shown), let edit = action.edit(shown.editing) else { return }
         apply(edit, shown)
+        if edit.actionName == "Remove Point" { SnapMarkDrawing.tellReleased(shown.original.joinCount - edit.applied(to: shown.original).joinCount) }
     }
 
     private func apply(_ edit: HandleEdit, _ shown: Shown) {
-        let edited = edit.applied(to: shown.original)
+        // The arrows slide what is held along its line.
+        let edited = shown.context.held(edit.applied(to: shown.original))
         guard edited != shown.original else { return }
-        source.project.wrappedValue.editClip(shown.original.id, in: source.timelineID) { $0 = edited }
+        source.project.wrappedValue.editHandledClip(shown.original.id, in: source.timelineID) { $0 = edited }
     }
 
     // MARK: VoiceOver
@@ -984,6 +1071,11 @@ struct ViewerHandlesOverlay: View {
                 Button(axis.larger.increment) { nudge(handle, on: set, axis.increment, .large, shown) }
                 Button(axis.larger.decrement) { nudge(handle, on: set, axis.decrement, .large, shown) }
                 Button("Reset") { reset(handle, on: set, shown) }
+                if let index = shown.context.movedIndex(handle, by: set, in: shown.original), shown.original.effects[index].hasJoins {
+                    Button("Release Join") {
+                        apply(HandleEdit(change: { $0.effects[index].releaseHolds() }, readout: "", actionName: "Release Join"), shown)
+                    }
+                }
                 if set is PathHandles {
                     let picked = PathHandles.Part(handle).map { shown.context.pickedPoints.contains($0.vertex) } ?? false
                     Button(picked ? "Remove from Picked Points" : "Add to Picked Points") { togglePicked(handle, shown) }
@@ -1029,6 +1121,10 @@ private final class HandleDragBook {
     var isDead = false
     var began = false
     var drag: HandleDrag?
+    /// What the drag can catch on, with snapping on.
+    var snap: SnapDrag?
+    /// Command was down as the press began, when it picks points together.
+    var pressedWithCommand = false
     var pointer = CGPoint.zero
     var escape: DragEscape?
     private var monitor: Any?
@@ -1130,6 +1226,7 @@ private final class HandleDragBook {
         stopWatching()
         began = false
         drag = nil
+        snap = nil
         isDead = true
     }
 

@@ -132,7 +132,11 @@ before it moved) opens on Clips.
     drag as clips do (see "Dragging").
   - **Tree**: the tree described above, each row its icon, name, duration
     and settings, with no pictures.
-- **Generators**: **Text**, **Rectangle**, **Ellipse**, **Polygon** and
+- A **pattern** ([pattern-designer.md](pattern-designer.md)) is among the
+  timelines, with a grid as its icon, its cell's picture repeated as its
+  filmstrip, and **New Pattern** (the File menu, or the button along the
+  bottom of Generators) to make one.
+- **Generators**: **Text**, **Solid**, **Rectangle**, **Ellipse**, **Polygon** and
   **Star**, which aren't effects but clips of their own (a graphic clip,
   see [graphic-layers.md](graphic-layers.md)), so the Effects Library
   doesn't list them (`GeneratorsList`, `EffectKind.generators`).

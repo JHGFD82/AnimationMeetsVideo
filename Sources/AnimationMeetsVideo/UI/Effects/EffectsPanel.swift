@@ -398,7 +398,7 @@ struct EffectsPanel: View {
             ForEach(clip.drawingEffects) { effect in
                 effectRows(effect, c, isDrawing: true)
             }
-            if case .timeline = clip.source {
+            if case .timeline = clip.source, clip.patternPlacement == nil {
                 labelled(
                     PinnedRow(title: "Pass Through", systemImage: "square.stack.3d.down.right") {
                         Toggle("", isOn: Binding(
@@ -416,7 +416,9 @@ struct EffectsPanel: View {
             clipRows(c) { timeRows(c) }
             if project.hasEffectStack(clip) {
                 clipRows(c) { anchorRow(c) }
+                let instancing = c.timeline.isPattern && c.layer.kind == .video ? clip.instancingEffect : nil
                 ForEach(clip.stackEffects) { effect in
+                    if effect.id == instancing { InstancingLine() }
                     effectRows(effect, c)
                 }
                 ForEach([TransitionEdge.leading, .trailing], id: \.self) { edge in

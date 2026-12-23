@@ -45,6 +45,15 @@ struct LayerHeaderRow: View {
     var onClear: () -> Void = {}
     /// Hide Layer and Show Layer, for a video layer (`TimelineLayer.canHide`).
     var onToggleHidden: () -> Void = {}
+    /// Whether the layer is in a pattern, where it can stop at the cell.
+    var inPattern = false
+    var onSetCellReach: (CellReach) -> Void = { _ in }
+    /// What masks the layer and what it masks, and what the menus about
+    /// them do.
+    var masks = LayerMaskSummary()
+    var maskActions = LayerMaskActions()
+    /// For saying where the layer's mask has no clip.
+    var playhead: PlayheadState?
 
     @State private var isEditingName = false
     @State private var draftName: String = ""
@@ -101,6 +110,7 @@ struct LayerHeaderRow: View {
                     }
             }
             Spacer(minLength: 0)
+            LayerMaskIcons(summary: masks, displayName: displayName, actions: maskActions, playhead: playhead)
             if layer.canHide {
                 Button(action: onToggleHidden) {
                     Image(systemName: layer.isHidden ? "eye.slash" : "eye")
@@ -167,6 +177,15 @@ struct LayerHeaderRow: View {
             if layer.canHide {
                 Divider()
                 Button(layer.isHidden ? "Show Layer" : "Hide Layer", action: onToggleHidden)
+                Menu("Masked By") { LayerMaskMenuItems(summary: masks, actions: maskActions) }
+                if !masks.masked.isEmpty {
+                    Toggle("Also Show", isOn: Binding(get: { masks.showsAsMask }, set: { maskActions.onSetShowsAsMask($0) }))
+                }
+                if inPattern {
+                    Picker("At the Cell\u{2019}s Edge", selection: Binding(get: { layer.cellReach }, set: { onSetCellReach($0) })) {
+                        ForEach(CellReach.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                }
             }
             if let isAudioExpanded {
                 Divider()
@@ -198,6 +217,15 @@ struct LayerHeaderRow: View {
                 beginRename()
             }
             if layer.canHide { Button(layer.isHidden ? "Show layer" : "Hide layer", action: onToggleHidden) }
+            if inPattern, layer.canHide {
+                let other: CellReach = layer.cellReach == .overhangs ? .cutToCell : .overhangs
+                Button(other == .overhangs ? "Let it overhang the cell" : "Cut it to the cell") { onSetCellReach(other) }
+            }
+            if masks.mask != nil {
+                Button("Remove mask") { maskActions.onSetSource(nil) }
+            } else if let above = masks.aboveName {
+                Button("Mask by \(above), the layer above") { maskActions.onSetSource(.above) }
+            }
             if !layer.clips.isEmpty {
                 Button("Choose color for its clips…", action: onPickColor)
                 Button("Use default color for its clips") { onSetColor(nil) }
@@ -245,7 +273,7 @@ extension LayerHeaderRow: Equatable {
                 && lhs.height == rhs.height && lhs.canMoveUp == rhs.canMoveUp && lhs.canMoveDown == rhs.canMoveDown
                 && lhs.isExpanded == rhs.isExpanded && lhs.isAudioExpanded == rhs.isAudioExpanded
                 && lhs.isChannelsExpanded == rhs.isChannelsExpanded && lhs.isSelected == rhs.isSelected
-                && lhs.hasLockedClip == rhs.hasLockedClip
+                && lhs.hasLockedClip == rhs.hasLockedClip && lhs.masks == rhs.masks
         }
     }
 }

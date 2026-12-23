@@ -781,7 +781,7 @@ final class ProjectSession {
     private func reloadOutsideChange() async {
         guard let url = projectURL, let change = fileMonitor.pendingChange() else { return }
         // Read again only once the locks it waited for may be gone.
-        if change == changeWaitingForLocks, !projectState.clipLocks.isEmpty { return }
+        if change == changeWaitingForLocks, !projectState.clipLocks.isEmpty || !projectState.timelineLocks.isEmpty { return }
         // Reported already; read again once the file changes again.
         if change == unreadableChange { return }
         let task = Task { await reload(change, from: url) }

@@ -100,6 +100,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | F9 | Easy ease the keyframes at the playhead; Shift for ease in, ⌘⇧ for ease out |
 | ⌃⌥H | Hold the keyframes at the playhead |
 | H | Show or hide handles in the viewer on the selected clip (also View > Show Handles) |
+| ← → ↑ ↓, Delete | On a guide clicked in the viewer, or made in View > Guides: move it (10 pixels with ⇧, a tenth with ⌥), remove it |
 | ⌘+ / ⌘− / ⌘0 / ⇧⌘0 | Zoom the viewer in, out, to fit, or center its frame (View menu; ⌘= zooms in too) |
 | P | Pick the pen in the viewer; P again picks the arrow (see [pen-tool.md](pen-tool.md)) |
 
@@ -172,7 +173,10 @@ playhead to the middle of the view when it lands out of view.
   region have Choose color… and Use default color too, rather than an
   action per swatch.
 - **Layer headers** also have Choose color for its clips…, Use default
-  color for its clips, and Clear layer.
+  color for its clips, and Clear layer. A masked layer's icon is a menu
+  that reads what masks it and how ("Masked by Video 1, the layer above
+  (Luma)"), a mask layer's what it masks; Mask by the layer above and
+  Remove mask are among the header's actions.
 - **The loop bar** is a group named "Loop". The region in it reads "Loop
   region" and whether it is on, with its span ("On, from 00:00:04:00 to
   00:00:08:00"); pressing selects it, for Delete, and its actions turn

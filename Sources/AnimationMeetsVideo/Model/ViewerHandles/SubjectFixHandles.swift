@@ -181,8 +181,9 @@ enum SubjectFixAiming {
         case .media(let assetID):
             guard let asset = project.mediaClip(id: assetID), let url = asset.url else { return nil }
             let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
+            guard let shown = clip.fileTime(in: asset, forSourceTime: sourceTime) else { return nil }
             let frame = SubjectMaskStore.frame(
-                at: sourceTime.seconds + asset.alignmentOffset.seconds, frameDuration: Timeline.frameDuration(for: rate).seconds
+                at: shown.seconds, frameDuration: Timeline.frameDuration(for: rate).seconds
             )
             guard let matte = store.matte(of: url.standardizedFileURL, frame: frame), matte.width > 0, matte.height > 0 else { return nil }
             let size = CGSize(width: matte.width, height: matte.height)
@@ -222,7 +223,8 @@ enum SubjectFixAiming {
             let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
             let frameSeconds = Timeline.frameDuration(for: rate).seconds
             let sourceTime = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
-            let frame = SubjectMaskStore.frame(at: sourceTime.seconds + asset.alignmentOffset.seconds, frameDuration: frameSeconds)
+            guard let shown = clip.fileTime(in: asset, forSourceTime: sourceTime) else { return nil }
+            let frame = SubjectMaskStore.frame(at: shown.seconds, frameDuration: frameSeconds)
             return Followed(clip: clip, assetID: assetID, url: url.standardizedFileURL, frameSeconds: frameSeconds, frame: frame)
         case .adjustment:
             return reachedFootage(below: clip, in: timeline, at: time, project: project, follows: follows)
@@ -237,13 +239,17 @@ enum SubjectFixAiming {
     static func time(of frame: Int, in followed: Followed, timeline: Timeline, project: EditingProject) -> CMTime? {
         let alignment = project.mediaClip(id: followed.assetID)?.alignmentOffset.seconds ?? 0
         let source = CMTime(seconds: (Double(frame) + 0.5) * followed.frameSeconds - alignment, preferredTimescale: 600_000)
-        let near = timeline.frameAligned(followed.clip.timelineTime(forShownSourceTime: source, frame: timeline.frameDuration), .down)
-        // The timeline frame that shows it: that one, or one beside it,
-        // as rounding and a reversed clip leave it.
-        for step in [0, 1, -1] {
-            let time = CMTimeAdd(near, CMTimeMultiply(timeline.frameDuration, multiplier: Int32(step)))
-            guard time >= followed.clip.startOffset, time < followed.clip.endOffset else { continue }
-            if self.followed(by: followed.clip, in: timeline, at: time, project: project)?.frame == frame { return time }
+        // Footage that loops shows it once a round: the first is taken.
+        let clip = followed.clip
+        for source in project.sourceFold(of: clip)?.times(of: source, from: clip.trimStart, to: clip.trimEnd) ?? [source] {
+            let near = timeline.frameAligned(clip.timelineTime(forShownSourceTime: source, frame: timeline.frameDuration), .down)
+            // The timeline frame that shows it: that one, or one beside it,
+            // as rounding and a reversed clip leave it.
+            for step in [0, 1, -1] {
+                let time = CMTimeAdd(near, CMTimeMultiply(timeline.frameDuration, multiplier: Int32(step)))
+                guard time >= clip.startOffset, time < clip.endOffset else { continue }
+                if self.followed(by: clip, in: timeline, at: time, project: project)?.frame == frame { return time }
+            }
         }
         return nil
     }
@@ -278,7 +284,7 @@ enum SubjectFixAiming {
     ) -> TimelineClip? {
         guard let index = timeline.layers.firstIndex(where: { $0.clips.contains { $0.id == adjustment.id } }) else { return nil }
         var reached: [TimelineClip] = []
-        for layer in timeline.layers[(index + 1)...] where layer.kind == .video && !layer.isHidden {
+        for layer in timeline.layers[(index + 1)...] where layer.kind == .video && !layer.isHidden && !timeline.isOnlyMask(layer) {
             if let clip = layer.clips.first(where: { clip in
                 guard clip.enabled, clip.streams != .audio, time >= clip.startOffset, time < clip.endOffset,
                       case .media(let id) = clip.source

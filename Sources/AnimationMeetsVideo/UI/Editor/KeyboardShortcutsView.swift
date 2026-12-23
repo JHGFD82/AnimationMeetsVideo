@@ -56,6 +56,9 @@ struct KeyboardShortcutsView: View {
         ]),
         Group(title: "Viewer", shortcuts: [
             Shortcut(keys: "H", does: "Show or hide handles on the clip selected in the timeline"),
+            Shortcut(keys: "⌘", does: "Pressed during a drag: lift snapping while it is held"),
+            Shortcut(keys: "Drag", does: "From the viewer's edge: a guide; off the viewer, removes it"),
+            Shortcut(keys: "⌫", does: "On a guide clicked: remove it; the arrows move it"),
             Shortcut(keys: "⌘+ ⌘−", does: "Zoom the viewer in or out"),
             Shortcut(keys: "⌘0", does: "Zoom the viewer to fit"),
             Shortcut(keys: "⇧⌘0", does: "Center the frame in the viewer"),

@@ -22,7 +22,7 @@ enum ResolvedClipInfo: Equatable {
     var systemImage: String {
         switch self {
         case .media(let clip): clip.kind.systemImage
-        case .timeline: "rectangle.stack"
+        case .timeline(let timeline): timeline.systemImage
         case .adjustment: "slider.horizontal.below.rectangle"
         case .graphic: "square.on.circle"
         }
@@ -31,7 +31,7 @@ enum ResolvedClipInfo: Equatable {
     var summary: String {
         switch self {
         case .media(let clip): clip.formatSummary
-        case .timeline(let timeline): "Nested Timeline · \(timeline.timebaseSummary)"
+        case .timeline(let timeline): "\(timeline.isPattern ? "Pattern" : "Nested Timeline") · \(timeline.timebaseSummary)"
         case .adjustment: "Adjustment · applies its effects to the layers below"
         case .graphic(let title): title == nil ? "Shapes · draws the shapes in its effects" : "Text · draws the text and shapes in its effects"
         }

@@ -266,4 +266,50 @@ final class FakeHelper: ScriptHelper, @unchecked Sendable {
         #expect(await runner.run(HelperRequest(kind: .script, code: ""), named: "Look", on: target) == .finished(changed: false, display: nil))
         #expect(state.value == f.project)
     }
+
+    // MARK: Patterns
+
+    @Test func aPatternsSettingsAreReadAndChanged() async throws {
+        let f = BridgeFixture()
+        let bridge = ProjectBridge(project: f.project)
+        let id = try #require(try await bridge.value("add_pattern", ["name": "Dots"]).uuid)
+        let timeline: [String: JSONValue] = ["timeline": JSONValue(id)]
+        let read = try await bridge.value("timeline", timeline)
+        #expect(read["pattern"]?["layout"] == "grid" && read["pattern"]?["still"] == .bool(true))
+        _ = try await bridge.value("set_layout", timeline.merging(["layout": "hexagon"]) { $1 })
+        #expect(await bridge.error("set_layout", timeline.merging(["layout": "spiral"]) { $1 })?.kind == .value)
+        let cell = try #require(await bridge.working.timeline(id: id)?.pattern?.cell)
+        func target(_ kind: ControlKind) -> [String: JSONValue] {
+            ["target": ["timeline": JSONValue(id), "pattern": .bool(true), "control": JSONValue(cell.control(kind)!.id)]]
+        }
+        _ = try await bridge.value("set_control", target(.cellSize).merging(["value": [300, 200]]) { $1 })
+        _ = try await bridge.value("set_keyframes", target(.offsetPosition).merging(["keyframes": [[[0, 1], [0, 0]], [[1, 1], [300, 0]]]]) { $1 })
+        #expect(try await bridge.value("control_at", target(.offsetPosition).merging(["times": [[1, 2]]]) { $1 }) == [[150, 0]])
+        let pattern = try #require(await bridge.working.timeline(id: id)?.pattern)
+        #expect(pattern.layout == .hexagon && pattern.resolved(at: .zero).cell.width == 300 && pattern.cell.control(.offsetPosition)?.isAnimated == true)
+        #expect(await bridge.error("drive", target(.offsetPosition).merging(["method": "wiggler"]) { $1 })?.kind == .value)
+
+        // A layer's reach is its own only there.
+        let layers = try #require(read["layers"]?.array)
+        _ = try await bridge.value("set_cell_reach", timeline.merging(["layer": layers[0], "reach": "cutToCell"]) { $1 })
+        #expect(try await bridge.value("layer", timeline.merging(["layer": layers[0]]) { $1 })["cell_reach"] == "cutToCell")
+
+        // Placed, its clip keeps its Pattern group.
+        let root = f.timelineID
+        #expect(await bridge.error("place_timeline", ["timeline": JSONValue(root), "source": JSONValue(id)])?.message.contains("nothing on it") == true)
+        _ = try await bridge.value("place", timeline.merging(["asset": JSONValue(f.assetID)]) { $1 })
+        let clip = try await bridge.value("place_timeline", ["timeline": JSONValue(root), "source": JSONValue(id)])
+        let effects = try await bridge.value("clip", ["timeline": JSONValue(root), "clip": clip])["effects"]?.array ?? []
+        let group = try #require(effects.first)
+        #expect(await bridge.error("remove_effect", ["timeline": JSONValue(root), "clip": clip, "effect": group])?.kind == .value)
+        #expect(await bridge.error("place_timeline", ["timeline": JSONValue(id), "source": JSONValue(id)])?.kind == .value)
+    }
+
+    @Test func aPlainTimelineHasNoPatternSettings() async throws {
+        let f = BridgeFixture()
+        let bridge = ProjectBridge(project: f.project)
+        #expect(try await bridge.value("timeline", ["timeline": JSONValue(f.timelineID)])["pattern"] == .null)
+        #expect(await bridge.error("set_layout", ["timeline": JSONValue(f.timelineID), "layout": "grid"])?.kind == .value)
+        #expect(await bridge.error("set_cell_reach", ["timeline": JSONValue(f.timelineID), "layer": JSONValue(f.layerID), "reach": "overhangs"])?.kind == .value)
+    }
 }

@@ -33,7 +33,7 @@ extension CompositionExporter {
         visiting.insert(timelineID)
 
         let center = CGPoint(x: timeline.frameSize.width / 2, y: timeline.frameSize.height / 2)
-        var result: [BuildNode] = []
+        var drawn: [UUID: [BuildNode]] = [:]
         // Main's music shown where Main is nested is heard through it.
         for layer in timeline.layers where layer.shared?.isHeard ?? true {
             // Sound and Music layers act as a fader and pan over their
@@ -69,6 +69,7 @@ extension CompositionExporter {
                     var stack = ClipStack(
                         clip: clip, center: center, shift: offset, edges: edges, colorSpace: timeline.colorSpace, frameDuration: timeline.frameDuration
                     )
+                    if timeline.isPattern, !clip.effects.isEmpty { stack.lattice = PatternLattice(timeline) }
                     // A Waveform hears its timeline's sound, read ahead.
                     if clip.effects.contains(where: { $0.kind == .waveform }) {
                         stack.sounds = project.waveformSounds(for: clip, in: timeline)
@@ -135,6 +136,32 @@ extension CompositionExporter {
                     case .timeline(let nestedID):
                         guard let nested = project.timeline(id: nestedID) else { continue }
                         guard !visiting.contains(nestedID) else { throw CompositionError.cyclicTimeline }
+                        if nested.isPattern {
+                            // As a clip of it would be, whole in the frame.
+                            let start = CMTimeSubtract(clip.startOffset, input.offset)
+                            let placed = TimelineClip(
+                                source: .timeline(nestedID), startOffset: start, trimStart: .zero,
+                                trimEnd: CMTimeSubtract(clip.endOffset, start), streams: .video
+                            )
+                            let (parts, inner) = try await flattenNested(
+                                nested, clip: placed, project: project, visiting: visiting, nesting: nesting, visible: visible, offset: offset,
+                                in: timeline, outer: [], owner: owner, silent: true
+                            )
+                            nestedHosts += inner
+                            let children = parts.filter { !$0.children.isEmpty }.map { part in
+                                BuildNode(
+                                    content: .group(
+                                        frameSize: nested.frameSize, toOuter: .identity, passThrough: false, children: part.children, pattern: part.pattern
+                                    ),
+                                    stack: stack(of: placed), range: CMTimeRange(start: CMTimeAdd(part.range.start, offset), duration: part.range.duration),
+                                    owner: owner, layerID: layer.id
+                                )
+                            }
+                            if !children.isEmpty {
+                                inputs[effect.id] = .group(frameSize: timeline.frameSize, toOuter: .identity, children: children)
+                            }
+                            continue
+                        }
                         var inner: [TrackHost] = []
                         let children = try await flatten(
                             project: project, timelineID: nestedID, visiting: visiting, nesting: nesting,
@@ -182,7 +209,7 @@ extension CompositionExporter {
                     } else {
                         placed = try await mediaPlacement(
                             of: source, from: sourceStart, at: placedStart, for: duration,
-                            project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                            project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                             includesVideo: true, includesAudio: false
                         )
                     }
@@ -230,7 +257,7 @@ extension CompositionExporter {
                     } else {
                         main = try await mediaPlacement(
                             of: clip, from: clip.trimStart, at: clip.startOffset, for: clip.trimmedDuration,
-                            project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                            project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                             includesVideo: clip.streams != .audio, includesAudio: clip.streams != .video
                         )
                     }
@@ -266,14 +293,14 @@ extension CompositionExporter {
                                 if audioFades.head > .zero, let (head, _) = try await mediaPlacement(
                                     of: clip, from: CMTimeSubtract(clip.trimStart, audioFades.head),
                                     at: CMTimeSubtract(clip.startOffset, audioFades.head), for: audioFades.head,
-                                    project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                                    project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                                     includesVideo: false, includesAudio: true
                                 ) {
                                     sounds.insert(head, at: 0)
                                 }
                                 if audioFades.tail > .zero, let (tail, _) = try await mediaPlacement(
                                     of: clip, from: clip.trimEnd, at: clip.endOffset, for: audioFades.tail,
-                                    project: project, frameSize: timeline.frameSize, window: window, offset: offset,
+                                    project: project, frameSize: timeline.frameSize, frameDuration: timeline.frameDuration, window: window, offset: offset,
                                     includesVideo: false, includesAudio: true
                                 ) {
                                     sounds.append(tail)
@@ -289,7 +316,9 @@ extension CompositionExporter {
                             var extras = PlacementExtras(
                                 frameDuration: Timeline.frameDuration(for: media.map { $0.frameRate > 0 ? $0.frameRate : timeline.frameRate } ?? timeline.frameRate),
                                 alignmentOffset: media?.alignmentOffset ?? .zero,
-                                trimEnd: clip.trimEnd
+                                // Footage that runs on has no next shot.
+                                trimEnd: placement.fold == nil ? clip.trimEnd : nil,
+                                fold: placement.fold?.times
                             )
                             func copy(_ delay: CMTime, inFileBy fileShift: CMTime = .zero) -> Placement {
                                 let copy = placement.shifted(by: delay, inFileBy: fileShift)
@@ -358,38 +387,15 @@ extension CompositionExporter {
                     }
                 case .timeline(let nestedID):
                     guard let nested = project.timeline(id: nestedID) else { continue }
-                    // Nested time = this timeline's time - clip.startOffset + clip.trimStart.
-                    let shift = CMTimeSubtract(clip.startOffset, clip.trimStart)
-                    // Retimed, it is resolved in its own time, and what
-                    // comes of it is put inside the clip (`nest`).
-                    let retimed = clip.isRetimed
                     let outerStages = [clipVolume] + fadeStages + volume
-                    let nestedWindow: CMTimeRange
-                    if retimed {
-                        let a = clip.sourceTime(atTimelineTime: visible.start), b = clip.sourceTime(atTimelineTime: visible.end)
-                        nestedWindow = CMTimeRange(start: CMTimeMinimum(a, b), end: CMTimeMaximum(a, b))
-                    } else {
-                        nestedWindow = CMTimeRange(start: CMTimeSubtract(visible.start, shift), duration: visible.duration)
-                    }
-                    var inner: [TrackHost] = []
-                    let children = try await flatten(
-                        project: project,
-                        timelineID: nestedID,
-                        visiting: visiting,
-                        nesting: nesting,
-                        window: nestedWindow,
-                        offset: retimed ? .zero : CMTimeAdd(offset, shift),
-                        outerVolume: retimed ? [] : outerStages,
-                        rootClipID: owner,
+                    let (parts, inner) = try await flattenNested(
+                        nested, clip: clip, project: project, visiting: visiting, nesting: nesting, visible: visible, offset: offset,
+                        in: timeline, outer: outerStages, owner: owner,
                         // Its picture alone, once its sound is detached.
                         // Retimed, it can be silent as a media clip is.
                         silent: silent || clip.soundMuted || clip.streams == .video
-                            || (retimed && (clip.time.sound == .mute || clip.isReversed)),
-                        hosts: &inner
+                            || (clip.isRetimed && (clip.time.sound == .mute || clip.isReversed))
                     )
-                    if retimed {
-                        nest(children, inner, in: clip, visible: visible, offset: offset, frameDuration: timeline.frameDuration, outer: outerStages)
-                    }
                     // Its detached sound alone: the tracks' sound, and
                     // nothing drawn.
                     if clip.streams == .audio {
@@ -401,41 +407,39 @@ extension CompositionExporter {
                         continue
                     }
                     nestedHosts += inner
-                    guard !children.isEmpty else { continue }
                     /// The nested timeline drawn over `range` of this
                     /// timeline's time, from the children flattened above:
-                    /// a group only draws within its range.
-                    func group(over range: CMTimeRange, stack: ClipStack) -> BuildNode? {
-                        let shown = range.intersection(window)
-                        guard shown.isValid, shown.duration > .zero else { return nil }
-                        return BuildNode(
-                            content: .group(
-                                frameSize: nested.frameSize, toOuter: fitTransform(from: nested.frameSize, to: timeline.frameSize),
-                                passThrough: clip.passThrough, children: children
-                            ),
-                            stack: stack,
-                            range: CMTimeRange(start: CMTimeAdd(shown.start, offset), duration: shown.duration),
-                            owner: owner,
-                            layerID: layer.id,
-                            inputs: inputs
-                        )
+                    /// a group only draws within its range. One for each of
+                    /// a pattern's parts there.
+                    func groups(over range: CMTimeRange, stack: ClipStack) -> [BuildNode] {
+                        parts.compactMap { part in
+                            let shown = range.intersection(window).intersection(part.range)
+                            guard !part.children.isEmpty, shown.isValid, shown.duration > .zero else { return nil }
+                            return BuildNode(
+                                content: .group(
+                                    frameSize: nested.frameSize, toOuter: fitTransform(from: nested.frameSize, to: timeline.frameSize),
+                                    passThrough: clip.passThrough && part.pattern == nil, children: part.children, pattern: part.pattern
+                                ),
+                                stack: stack,
+                                range: CMTimeRange(start: CMTimeAdd(shown.start, offset), duration: shown.duration),
+                                owner: owner,
+                                layerID: layer.id,
+                                inputs: inputs
+                            )
+                        }
                     }
-                    if let node = group(over: CMTimeRange(start: clip.startOffset, end: clip.endOffset), stack: clipStack) {
-                        ownNodes.append(node)
-                    }
+                    ownNodes += groups(over: CMTimeRange(start: clip.startOffset, end: clip.endOffset), stack: clipStack)
                     // Its frames before its in point over the clip before,
                     // and under its neighbors' transitions at its cuts, as
                     // a media neighbor's are below.
-                    if lead > .zero, let node = group(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, lead), end: clip.startOffset), stack: clipStack) {
-                        overlayNodes.append(node)
+                    if lead > .zero {
+                        overlayNodes += groups(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, lead), end: clip.startOffset), stack: clipStack)
                     }
-                    if underReach.head > .zero,
-                       let node = group(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, underReach.head), end: clip.startOffset), stack: stack(of: clip)) {
-                        underlayNodes.append(node)
+                    if underReach.head > .zero {
+                        underlayNodes += groups(over: CMTimeRange(start: CMTimeSubtract(clip.startOffset, underReach.head), end: clip.startOffset), stack: stack(of: clip))
                     }
-                    if underReach.tail > .zero,
-                       let node = group(over: CMTimeRange(start: clip.endOffset, duration: underReach.tail), stack: stack(of: clip)) {
-                        underlayNodes.append(node)
+                    if underReach.tail > .zero {
+                        underlayNodes += groups(over: CMTimeRange(start: clip.endOffset, duration: underReach.tail), stack: stack(of: clip))
                     }
                 case .graphic:
                     // Transparency, which its stack draws shapes on.
@@ -459,13 +463,48 @@ extension CompositionExporter {
                 }
             }
 
-            result += overlayNodes + ownNodes + underlayNodes
+            drawn[layer.id] = overlayNodes + ownNodes + underlayNodes
             hosts += [overlay, own, underlay].filter { !$0.placements.isEmpty }
             hosts += clipSound
             hosts += copyHosts
             hosts += nestedHosts
         }
-        return result
+        return try stacked(drawn, in: timeline)
+    }
+
+    /// The clips of a timeline's layers, by layer, as they are drawn, top
+    /// first: a masked layer's in one node with its mask's, and those of a
+    /// layer that only masks others left out.
+    static func stacked(_ drawn: [UUID: [BuildNode]], in timeline: Timeline) throws -> [BuildNode] {
+        let masks = timeline.maskLayerIDs
+        guard !masks.isEmpty else { return timeline.layers.flatMap { drawn[$0.id] ?? [] } }
+        guard timeline.layerMaskingItself == nil else { throw CompositionError.cyclicMask }
+        var finished: [UUID: [BuildNode]] = [:]
+        let maskIDs = Dictionary(uniqueKeysWithValues: masks.map { ($0, UUID()) })
+        /// A layer's clips, cut by its mask, `depth` masks inside one
+        /// another. Hidden, a mask cuts nothing.
+        func clips(of layer: TimelineLayer, depth: Int) throws -> [BuildNode] {
+            if let made = finished[layer.id] { return made }
+            guard depth <= NestingLimit.deepest else { throw CompositionError.stackedTooDeep }
+            var nodes = drawn[layer.id] ?? []
+            if let mode = layer.mask?.mode, let mask = timeline.maskLayer(of: layer.id), !mask.isHidden {
+                let cutting = try clips(of: mask, depth: depth + 1)
+                if let first = nodes.first {
+                    nodes = [BuildNode(
+                        content: .masked(
+                            clips: nodes, mask: cutting, mode: mode, maskID: maskIDs[mask.id] ?? UUID(),
+                            isShared: timeline.layersMasked(by: mask.id).count > 1
+                        ),
+                        stack: .none, range: .invalid, owner: first.owner, layerID: layer.id
+                    )]
+                }
+            }
+            finished[layer.id] = nodes
+            return nodes
+        }
+        return try timeline.layers.flatMap { layer in
+            masks.contains(layer.id) && !layer.showsAsMask ? [] : try clips(of: layer, depth: 0)
+        }
     }
 
     /// How far a nested timeline's clip plays under its neighbors'
@@ -490,7 +529,8 @@ extension CompositionExporter {
     /// the window, with the transform that orients and fits them into the
     /// timeline's frame. Nil when it falls outside the window, the clip
     /// isn't media, or its file is missing. Frames past either end of the
-    /// file are dropped when the tracks are built.
+    /// file are dropped when the tracks are built, unless the clip's
+    /// footage runs on (`SourceFold`).
     static func mediaPlacement(
         of clip: TimelineClip,
         from sourceStart: CMTime,
@@ -498,6 +538,7 @@ extension CompositionExporter {
         for duration: CMTime,
         project: EditingProject,
         frameSize: CGSize,
+        frameDuration: CMTime,
         window: CMTimeRange,
         offset: CMTime,
         includesVideo: Bool,
@@ -515,14 +556,38 @@ extension CompositionExporter {
         let wanted = CMTimeRange(start: media.fileTime(forSourceTime: CMTimeAdd(sourceStart, intoClip)), duration: visible.duration)
         let base = info.orientedTransform
             .concatenating(fitTransform(from: info.orientedSize, to: frameSize))
-        let placement = Placement(
-            info: info,
-            file: wanted,
-            at: CMTimeAdd(visible.start, offset),
-            includesVideo: includesVideo,
-            includesAudio: includesAudio
-        )
+        var pieces = [Placement.Piece(file: wanted, at: CMTimeAdd(visible.start, offset), duration: visible.duration)]
+        let fold = clip.sourceFold(in: media)
+        if let fold {
+            if fold.mode == .loop, fold.length < frameDuration {
+                // Round more than once a frame: only the moment each frame
+                // starts at is seen.
+                pieces = everyFrame(of: visible, frameDuration: frameDuration).map { a, b in
+                    Placement.Piece(
+                        file: CMTimeRange(start: CMTimeAdd(wanted.start, CMTimeSubtract(a, visible.start)), duration: reversedPieceSpan),
+                        at: CMTimeAdd(a, offset), duration: CMTimeSubtract(b, a)
+                    )
+                }
+            }
+            pieces = pieces.flatMap { $0.folded(by: fold, alignment: media.alignmentOffset) }
+            guard !pieces.isEmpty else { return nil }
+        }
+        let placement = Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        placement.fold = fold.map { ($0, media.alignmentOffset) }
         return (placement, base)
+    }
+
+    /// `range` cut into frames, the last what is left.
+    static func everyFrame(of range: CMTimeRange, frameDuration: CMTime) -> [(CMTime, CMTime)] {
+        var frames: [(CMTime, CMTime)] = []
+        var from = range.start
+        while from < range.end {
+            var to = CMTimeMinimum(CMTimeAdd(from, frameDuration), range.end)
+            if CMTimeSubtract(range.end, to).seconds < shortestPiece { to = range.end }
+            frames.append((from, to))
+            from = to
+        }
+        return frames
     }
 
     /// What is known of the tracks of `media`'s file at `url`, for anything
@@ -564,7 +629,8 @@ extension CompositionExporter {
         guard visible.isValid, visible.duration > .zero else { return nil }
         guard let info = try await trackInfo(of: media, at: url) else { return nil }
 
-        func piece(from a: CMTime, to b: CMTime) -> Placement.Piece {
+        let fold = clip.sourceFold(in: media)
+        func piece(from a: CMTime, to b: CMTime, readsMoment: Bool) -> Placement.Piece {
             let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: b)
             // A piece plays its span of the source from its lower end, which
             // is what the clip shows at `a` (`shownSourceTime`): forwards its
@@ -579,8 +645,8 @@ extension CompositionExporter {
             // began inside the span on the next timeline frame, one frame
             // out of order, and at the clip's start one past its out point;
             // the viewer, which seeks, didn't (code-review-notes.md, F135).
-            let span = clip.isReversed ? Self.reversedPieceSpan : CMTimeSubtract(max(first, last), lower)
-            let start = clip.isReversed
+            let span = readsMoment ? Self.reversedPieceSpan : CMTimeSubtract(max(first, last), lower)
+            let start = readsMoment
                 ? CMTimeConvertScale(media.fileTime(forSourceTime: lower), timescale: Self.reversedPieceTimescale, method: .roundHalfAwayFromZero)
                 : media.fileTime(forSourceTime: lower)
             return Placement.Piece(
@@ -589,9 +655,20 @@ extension CompositionExporter {
             )
         }
         let edges = retimedEdges(of: clip, over: visible, frameDuration: frameDuration)
-        let pieces = zip(edges, edges.dropFirst()).map { piece(from: $0, to: $1) }
+        var pieces = zip(edges, edges.dropFirst()).map { piece(from: $0, to: $1, readsMoment: clip.isReversed) }
+        if let fold {
+            if !clip.isReversed, fold.mode == .loop, let whole = pieces.first,
+               fold.length.seconds * whole.duration.seconds < frameDuration.seconds * whole.file.duration.seconds {
+                // Round more than once a frame, as in `mediaPlacement`.
+                pieces = everyFrame(of: visible, frameDuration: frameDuration).map { piece(from: $0, to: $1, readsMoment: true) }
+            }
+            pieces = pieces.flatMap { $0.folded(by: fold, alignment: media.alignmentOffset) }
+            guard !pieces.isEmpty else { return nil }
+        }
         let base = info.orientedTransform.concatenating(fitTransform(from: info.orientedSize, to: frameSize))
-        return (Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio), base)
+        let placement = Placement(info: info, pieces: pieces, includesVideo: includesVideo, includesAudio: includesAudio)
+        placement.fold = fold.map { ($0, media.alignmentOffset) }
+        return (placement, base)
     }
 
     /// How much of the file a backwards piece reads at the moment it
@@ -690,7 +767,9 @@ extension CompositionExporter {
             if skipsMissingMedia { return nil }
             throw CompositionError.missingMedia(media.name)
         }
-        guard let picture = await StillImages.shared.picture(at: url, frameSize: timeline.frameSize, colorSpace: timeline.colorSpace) else {
+        guard let picture = await StillImages.shared.picture(
+            at: url, page: clip.page, frameSize: timeline.frameSize, colorSpace: timeline.colorSpace
+        ) else {
             throw MediaImportError.unreadableImage
         }
         return (picture, url, fitTransform(from: picture.size, to: timeline.frameSize))

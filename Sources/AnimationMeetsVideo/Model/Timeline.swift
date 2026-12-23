@@ -19,6 +19,11 @@ struct Timeline: Identifiable, Equatable {
     /// viewer draws it: exports, renders and the timeline nested in another
     /// draw over black and transparency as before.
     var previewBackground: [Double]?
+    /// Lines drags in the viewer catch on, drawn only there.
+    var guides: [TimelineGuide] = []
+    /// What makes it a pattern (docs/pattern-designer.md); nil for a plain
+    /// timeline.
+    var pattern: PatternSetup?
     var versionStamp = EditStamp()
 
     /// The `EditingProject.editCount` of the last edit that changed this
@@ -82,6 +87,14 @@ struct TimelineLayer: Identifiable, Equatable {
     /// left out of the viewer and exports, and its clips keep their own
     /// settings. Sound and Music layers aren't hidden.
     var isHidden = false
+    /// The layer whose finished picture cuts this one, on a video layer; nil
+    /// for none (see docs/layer-masks.md).
+    var mask: LayerMask?
+    /// Also Show: whether the layer is drawn in its own place too while it
+    /// masks others.
+    var showsAsMask = false
+    /// In a pattern, what the layer does at the edge of its cell.
+    var cellReach = CellReach.overhangs
     /// Set on Main's Music layers shown in another timeline (see
     /// `EditingProject.subscript(musicIn:)`); nil on a timeline's own.
     var shared: SharedMusic?
@@ -143,10 +156,12 @@ extension Timeline {
 
 extension Timeline {
     /// Removes a layer and every clip on it. An adjustment clip that
-    /// reached down to it goes back to reaching every layer below.
+    /// reached down to it goes back to reaching every layer below, and a
+    /// layer it masked by name is no longer cut.
     mutating func deleteLayer(_ id: UUID) {
-        layers.removeAll { $0.id == id }
+        rearrangeLayers { $0.layers.removeAll { $0.id == id } }
         for l in layers.indices {
+            if layers[l].mask?.source == .layer(id) { layers[l].mask = nil }
             for c in layers[l].clips.indices where layers[l].clips[c].reach == id {
                 layers[l].clips[c].reach = nil
             }
@@ -157,7 +172,7 @@ extension Timeline {
     /// header is dragged.
     mutating func moveLayer(_ id: UUID, toIndex index: Int) {
         guard let from = layers.firstIndex(id: id) else { return }
-        layers.insert(layers.remove(at: from), clampedAt: index)
+        rearrangeLayers { $0.layers.insert($0.layers.remove(at: from), clampedAt: index) }
     }
 
     /// Moves a layer `offset` places up (negative) or down among the layers
@@ -172,8 +187,10 @@ extension Timeline {
         // ones between shift by one and other kinds stay where they are.
         var sameKind = slots.map { layers[$0] }
         sameKind.insert(sameKind.remove(at: position), at: position + offset)
-        for (slot, layer) in zip(slots, sameKind) {
-            layers[slot] = layer
+        rearrangeLayers { timeline in
+            for (slot, layer) in zip(slots, sameKind) {
+                timeline.layers[slot] = layer
+            }
         }
     }
 
@@ -182,17 +199,19 @@ extension Timeline {
     /// kinds keep their places.
     mutating func moveLayer(_ id: UUID, toPositionInKind position: Int) {
         guard let from = layers.firstIndex(id: id) else { return }
-        let layer = layers.remove(at: from)
-        let sameKind = layers.indices.filter { layers[$0].kind == layer.kind }
-        let index: Int
-        if sameKind.indices.contains(position) {
-            index = sameKind[position]
-        } else if let last = sameKind.last {
-            index = last + 1
-        } else {
-            index = from
+        rearrangeLayers { timeline in
+            let layer = timeline.layers.remove(at: from)
+            let sameKind = timeline.layers.indices.filter { timeline.layers[$0].kind == layer.kind }
+            let index: Int
+            if sameKind.indices.contains(position) {
+                index = sameKind[position]
+            } else if let last = sameKind.last {
+                index = last + 1
+            } else {
+                index = from
+            }
+            timeline.layers.insert(layer, clampedAt: index)
         }
-        layers.insert(layer, clampedAt: index)
     }
 }
 

@@ -5,7 +5,8 @@ import Observation
 
 /// A timeline as the browser shows it: its composition, built once for
 /// each change to what it draws, which its filmstrip's pictures are made
-/// from and which skimming it plays. See docs/browser.md, "Timelines".
+/// from and which skimming it plays; a pattern's, of the pattern finished
+/// (`EditingProject.showing`). See docs/browser.md, "Timelines".
 @MainActor
 final class TimelinePreview {
     let timelineID: UUID
@@ -32,12 +33,14 @@ final class TimelinePreview {
     init(timelineID: UUID, project: EditingProject, key: CompositionKey? = nil) {
         self.timelineID = timelineID
         self.key = key ?? Self.key(of: timelineID, in: project)
-        let timeline = project.timeline(id: timelineID)
+        // A pattern is shown finished, as a clip of it would be.
+        let shown = project.showing(timelineID)
+        let timeline = shown.project.timeline(id: shown.timelineID)
         frameSize = timeline?.frameSize ?? CGSize(width: 16, height: 9)
         duration = timeline?.duration ?? .zero
         curves = MixCurves(MixCurves.of(project))
         build = Task {
-            try? await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true)
+            try? await CompositionExporter.buildComposedTimeline(for: shown.project, timelineID: shown.timelineID, forPreview: true)
         }
     }
 

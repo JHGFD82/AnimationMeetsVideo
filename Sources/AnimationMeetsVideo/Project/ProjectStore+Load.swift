@@ -17,7 +17,6 @@ extension ProjectStore {
         importMedia: (@Sendable (URL) async throws -> MediaClip)? = nil
     ) async throws -> ProjectLoadResult {
         try validatePackage(at: packageURL)
-        let importMedia = importMedia ?? { try await MediaImporter.importClip(at: $0, packageURL: packageURL) }
         let fileURL = projectFile ?? packageURL.appending(path: projectFileName)
         let data = try Data(contentsOf: fileURL)
 
@@ -40,8 +39,16 @@ extension ProjectStore {
         let urls = file.assets.map { asset in
             asset.path.hasPrefix("/") ? URL(fileURLWithPath: asset.path) : packageURL.appending(path: asset.path)
         }
-        let read = await severalAtOnce(urls) { url in
-            do { return Result<MediaClip, any Error>.success(try await importMedia(url)) } catch { return .failure(error) }
+        // An animated picture brought in before they played stays a still
+        // until it is reimported as a video.
+        let toRead = zip(file.assets, urls).map { (url: $1, asStill: $0.kind == MediaKind.image.rawValue) }
+        let read = await severalAtOnce(toRead) { url, asStill in
+            do {
+                let clip = if let importMedia { try await importMedia(url) } else {
+                    try await MediaImporter.importClip(at: url, packageURL: packageURL, asStill: asStill)
+                }
+                return Result<MediaClip, any Error>.success(clip)
+            } catch { return .failure(error) }
         }
         // Cancelled, as when its window closes, the files not yet read fail
         // and would be taken for missing ones (F217).
@@ -133,6 +140,8 @@ extension ProjectStore {
                                 volume: clipEntry.volume?.property(default: 0.0) { AudioLevel.clamped($0) } ?? AnimatedValue(0.0),
                                 pan: clipEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                                 passThrough: clipEntry.passThrough ?? false,
+                                page: max(1, clipEntry.page ?? 1),
+                                afterItsEnd: clipEntry.afterItsEnd.flatMap(AfterItsEnd.init).flatMap { $0 == .loop ? nil : $0 },
                                 time: clipEntry.time?.time ?? ClipTime(),
                                 shutter: clipEntry.shutter?.shutter ?? ClipShutter(),
                                 // A reach that names no layer of this timeline
@@ -151,7 +160,13 @@ extension ProjectStore {
                         pan: layerEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                         audioEffects: (layerEntry.audioEffects ?? []).compactMap(\.effect).filter(\.kind.isAudio),
                         isAdjustment: layerEntry.adjustment ?? false,
-                        isHidden: (layerEntry.hidden ?? false) && (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
+                        isHidden: (layerEntry.hidden ?? false) && (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video,
+                        // A mask that names no layer of this timeline cuts
+                        // nothing.
+                        mask: (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
+                            ? layerEntry.mask.flatMap { $0.layer.map(layerIDs.contains) == false ? nil : $0.mask } : nil,
+                        showsAsMask: layerEntry.showsAsMask ?? false,
+                        cellReach: layerEntry.cellReach.flatMap(CellReach.init) ?? .overhangs
                     )
                 },
                 frameSize: CGSize(width: entry.width, height: entry.height),
@@ -161,12 +176,25 @@ extension ProjectStore {
                     .map { TimelineSection(id: $0.id, name: $0.name, start: $0.start.time, end: $0.end.time, color: $0.color.flatMap(BarColor.init(hex:))) }
                     .filter { $0.end > $0.start }
                     .sorted { $0.start < $1.start },
-                previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } }
+                previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } },
+                guides: (entry.guides ?? []).compactMap { guide in
+                    TimelineGuide.Axis(rawValue: guide.axis).map { TimelineGuide(id: guide.id, axis: $0, position: guide.position) }
+                },
+                pattern: entry.pattern?.pattern
             )
         }
 
         guard let first = timelines.first else {
             throw ProjectStoreError.noTimelines
+        }
+        // A layer that masks itself, as only a hand edit makes, can't be
+        // drawn.
+        for timeline in timelines {
+            guard let layer = timeline.layerMaskingItself else { continue }
+            let name = EditingProject.empty.displayName(of: layer, in: timeline)
+            throw ProjectStoreError.invalidFile(
+                "The layer \u{201C}\(name)\u{201D} of the timeline \u{201C}\(timeline.name)\u{201D} (\(layer.id.uuidString.lowercased())) masks itself, directly or through other masks."
+            )
         }
         let rootID = timelineIDs.contains(file.rootTimelineID) ? file.rootTimelineID : first.id
 
@@ -199,6 +227,7 @@ extension ProjectStore {
         if let nesting, nesting > Self.deepestNesting {
             throw ProjectStoreError.invalidFile("Its timelines are nested \(nesting) deep; no project has more than \(Self.deepestNesting).")
         }
+        project.settlePatternClips()
         // Clips saved off their timeline's frames go onto them: starts a
         // ripple left between frames (F163) first, then lengths, as retimed
         // ones were before they were exact (F140). Each change is logged
@@ -253,7 +282,7 @@ extension ProjectStore {
         }
         // Reference movies of files since moved, changed or removed.
         MatroskaMedia.removeUnused(in: packageURL, keeping: Set(project.clips.compactMap { clip in
-            clip.url.flatMap { MatroskaMedia.needsMovie($0) ? MatroskaMedia.movieName(for: $0) : nil }
+            clip.kind == .image ? nil : clip.url.flatMap { MatroskaMedia.needsMovie($0) ? MatroskaMedia.movieName(for: $0) : nil }
         }))
         return ProjectLoadResult(project: project, missingMedia: missingMedia, offlineMedia: offlineMedia, changedMedia: changedMedia, changeScores: scores, beats: beats, references: references, assetsWithThumbnails: thumbnailed, analysisSources: sources, originalScores: original, rejectedAnalysis: rejected, musicConversion: musicConversion)
     }

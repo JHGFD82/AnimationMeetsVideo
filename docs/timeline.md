@@ -1278,6 +1278,9 @@ and Waveform and Audio Keys don't hear them. Sound and Music layers
 have no eye: their sound has a volume of its own. Scripts read it as
 `layer.is_hidden`.
 
+A video layer's menu also has **Masked By**, which cuts it with another
+layer's picture; see [layer-masks.md](layer-masks.md).
+
 ## Copy, paste and duplicate
 
 The Edit menu's **Cut** (⌘X), **Copy** (⌘C), **Paste** (⌘V),
@@ -1359,7 +1362,8 @@ The lasso's rectangle fades out when the button comes up.
   Copy, Duplicate, Delete**, **Put Selection in New Timeline**, moving and
   nudging, **V**, ⌘B, and from the right-click menu of any of them
   **Delete Selection** (**Delete** on a clip alone), **Turn Off**, **Mute Sound**, **Detach Audio**, **Pass Through**, **Follow
-  Music**, **Paste Effects**, **Speed**, **Frame Blending**, **Echo**,
+  Music**, **Paste Effects**, **Speed**, **After Its End** (animated
+  pictures), **Frame Blending**, **Echo**,
   **Sound at Other Speeds** and **Shutter** (each to those of them it
   applies to; a toggle sets them all to the opposite of the clip clicked).
   Items about one clip are greyed out: the reach of an adjustment, removing
@@ -1408,6 +1412,9 @@ The lasso's rectangle fades out when the button comes up.
 - Trimming and slipping still act on the one clip dragged.
 
 ## Going into a nested timeline
+
+A **pattern** ([pattern-designer.md](pattern-designer.md)) opens in
+its designer, by a double-click or Edit in Pattern Designer in its menu.
 
 **Double-click a nested timeline's clip** (Arrow tool) to go into the
 timeline it plays (except on one of its transitions, where the click

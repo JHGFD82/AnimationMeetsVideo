@@ -59,7 +59,8 @@ struct InspectorPanel: View {
     }
 
     private var maxDurationSeconds: Double? {
-        switch info {
+        if let timelineClip, project.sourceFold(of: timelineClip) != nil { return EditingProject.unboundedLength.seconds }
+        return switch info {
         case .media(let clip) where clip.kind == .image: EditingProject.unboundedLength.seconds
         case .media(let clip): clip.sourceEnd.seconds
         case .timeline(let timeline): timeline.duration.seconds
@@ -75,7 +76,12 @@ struct InspectorPanel: View {
 
     @ViewBuilder private var panelContent: some View {
         VStack(spacing: 0) {
-            if info == nil {
+            if info == nil, project.timeline(id: timelineID)?.isPattern == true {
+                ScrollView {
+                    PatternInspectorGroups(project: $project, timelineID: timelineID, playhead: playhead, onSeek: onSeek)
+                        .padding(Design.Space.group)
+                }
+            } else if info == nil {
                 ContentUnavailableView(
                     "Nothing selected",
                     systemImage: "square.dashed",
@@ -108,6 +114,11 @@ struct InspectorPanel: View {
                     }
                     InspectorRow("Codec", value: clip.codecName)
                     InspectorRow("Colour", value: clip.colorSpace.rawValue)
+                    if let timelineClip, let count = clip.url.flatMap(DocumentPages.pageCount), count > 1 {
+                        PageStepper(count: count, page: timelineClip.page) { page in
+                            project.editClip(timelineClip.id, in: timelineID) { $0.page = page }
+                        }
+                    }
                 case .timeline(let timeline):
                     InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
                     InspectorRow("Frame size", value: "\(Int(timeline.frameSize.width))×\(Int(timeline.frameSize.height))", numeric: true)
@@ -138,6 +149,13 @@ struct InspectorPanel: View {
             }
 
             shapeGroups
+
+            if let timelineClip, project.pattern(of: timelineClip) != nil {
+                PatternClipInspectorGroup(project: $project, timelineID: timelineID, clip: timelineClip, playhead: playhead, onSeek: onSeek)
+            }
+            if let selection, let timeline = project.timeline(id: timelineID), timeline.isPattern {
+                CellReachGroup(project: $project, timelineID: timelineID, layerID: selection.layerID)
+            }
 
             if let selection, let timelineClip, let maxDurationSeconds {
                 InspectorGroup("Trim") {
@@ -373,7 +391,7 @@ extension InspectorPanel {
                         effect: effect, prefix: named ? effect.displayName : nil, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek
                     )
                 } else {
-                    ShapeInspectorGroup(effect: effect, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek)
+                    ShapeInspectorGroup(effect: effect, frameSize: timeline.frameSize, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek)
                 }
                 if effect.kind == .waveform {
                     WaveformListenGroup(
@@ -381,7 +399,8 @@ extension InspectorPanel {
                     )
                 }
                 // An SVG paints in its file's own colors.
-                if effect.kind.drawsShape, effect.kind != .svg {
+                // A Solid's color is among its own settings.
+                if effect.kind.drawsShape, effect.kind != .svg, effect.kind != .solid {
                     PaintInspectorGroup(
                         effect: effect, title: named ? "\(effect.displayName) · Fill & Stroke" : "Fill & Stroke",
                         playhead: sourceNow, onEdit: onEdit, onSeek: onSeek

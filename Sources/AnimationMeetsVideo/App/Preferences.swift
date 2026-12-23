@@ -16,6 +16,7 @@ enum Preferences {
     /// Whether the viewer shows handles on the clip selected in the
     /// timeline (Show Handles, H). Off until asked for.
     static let viewerHandles = "viewerHandles"
+    static let viewerGuides = "viewerGuides"
     /// The color paths are drawn in over the picture (see
     /// docs/pen-tool.md, "The path color"), as `#RRGGBB`; hot magenta
     /// until changed.
@@ -74,6 +75,8 @@ enum Preferences {
     /// timeline (`DraftCard`), each kept on its own.
     static let beatMatchCardHeight = "beatMatchCardHeight"
     static let motionDesignerCardHeight = "motionDesignerCardHeight"
+    /// How wide the settings beside the Pattern Designer's timeline are.
+    static let patternDesignerSettingsWidth = "patternDesignerSettingsWidth"
     static let keyframeDesignerCardHeight = "keyframeDesignerCardHeight"
     static let browserWidth = "browserWidth"
     static let inspectorPanelWidth = "inspectorPanelWidth"
@@ -205,7 +208,7 @@ enum Preferences {
         timelineHeight, browserWidth, inspectorPanelWidth, effectsPanelWidth,
         showsSidePanel, sidePanelTab, showsEffectsLibrary, effectsLibraryTab,
         showsAudioMeter, browserTab, timelineAreaLayout, effectsPanelShowsKeyframeLanes,
-        beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight,
+        beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight, patternDesignerSettingsWidth,
     ]
 
     /// Puts the panels back as a first launch has them. Views read these

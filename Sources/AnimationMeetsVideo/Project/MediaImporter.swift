@@ -10,12 +10,26 @@ enum MediaImportError: LocalizedError, Equatable {
     /// Its sound is MP3, which the app doesn't take (`MediaImporter.refuseMP3`);
     /// `movie` when it has pictures too.
     case mp3(movie: Bool)
+    /// An animated picture with more in it than a movie is made of
+    /// (`AnimatedPicture`), and why.
+    case animationTooLarge(String)
+    /// An Illustrator file saved without a PDF in it.
+    case illustratorWithoutPDF
+    /// An EPS or PostScript file, which macOS no longer reads.
+    case postScript
+    /// A PDF that needs a password.
+    case lockedPDF
 
     var errorDescription: String? {
         switch self {
         case .noTracks: "The file has no readable audio or video tracks."
         case .unreadableImage: "The picture in the file can't be read."
         case .mp3(movie: false): "MP3 isn't supported. Convert the file to AIFF first."
+        case .animationTooLarge(let reason): reason
+        case .illustratorWithoutPDF:
+            "It was saved without a PDF in it. In Illustrator, save it again with Create PDF Compatible File on, or as SVG or PDF."
+        case .postScript: "EPS and PostScript aren't supported. Save it as SVG or PDF instead."
+        case .lockedPDF: "It needs a password to open. Save a copy without one."
         case .mp3(movie: true): "Its sound is MP3, which isn't supported. Convert its sound to AAC or PCM first."
         }
     }
@@ -28,13 +42,22 @@ enum MediaImporter {
     /// so is an MP4 that misstates its keyframes (`OpenKeyframeMovie`).
     /// `progress` is told how far that has got, 0...1, from any thread;
     /// other files take a moment and don't report.
+    ///
+    /// An animated picture is read as a video, through a movie of its
+    /// frames (`AnimatedPicture`), unless `asStill`: one a project already
+    /// holds as a still stays one.
     static func importClip(
-        at url: URL, packageURL: URL?, progress: @escaping @Sendable (Double) -> Void = { _ in }
+        at url: URL, packageURL: URL?, asStill: Bool = false, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> MediaClip {
-        if isImage(url) { return try importStill(at: url) }
+        let isAnimated = !asStill && AnimatedPicture.isAnimated(url)
+        if isImage(url), !isAnimated { return try importStill(at: url) }
         let readable: URL
         if MatroskaMedia.isMatroska(url) {
             readable = try MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL), progress: progress)
+        } else if isAnimated {
+            readable = try await onItsOwnThread {
+                try MatroskaMedia.prepare(url, in: MatroskaMedia.folder(in: packageURL), progress: progress)
+            }
         } else if MatroskaMedia.needsMovie(url) {
             // Readable without its movie, if not everywhere: one that can't
             // be made refuses no file.
@@ -69,17 +92,34 @@ enum MediaImporter {
             frameRate = Double(try await videoTrack.load(.nominalFrameRate))
         }
 
+        // The movie's codec is the app's choice, not the file's, and it
+        // runs on a little past the animation (`AnimatedPicture.tail`).
+        var length = duration
+        if isAnimated, let type = AnimatedPicture.typeName(of: url), let frames = AnimatedPicture.frames(of: url) {
+            codecName = type
+            length = frames.duration
+            frameRate = frames.frameRate
+        }
+
         return MediaClip(
             name: url.deletingPathExtension().lastPathComponent,
             kind: kind,
             url: url,
-            duration: duration,
+            duration: length,
             frameRate: frameRate,
             colorSpace: colorSpace,
             codecName: codecName,
             hasAudio: !audioTracks.isEmpty,
             acceptedStamp: FileStamp(url: url)
         )
+    }
+
+    /// Runs `work`, which waits on a movie being written, off Swift's
+    /// threads, which it would hold.
+    private static func onItsOwnThread<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try work() }) }
+        }
     }
 
     /// Throws `MediaImportError.mp3` when any of the sound in the file at
@@ -105,17 +145,28 @@ enum MediaImporter {
 
     /// Whether the file is a picture, by its type: from its extension, or
     /// without one, from the file. A movie whose type also counts as an
-    /// image (none common does) is read as a movie.
+    /// image (none common does) is read as a movie. A PDF's page counts,
+    /// and an animated PNG by its own extension, which macOS doesn't know.
     static func isImage(_ url: URL) -> Bool {
+        if DocumentPages.isDocument(url) || isAPNG(url) { return true }
         let named = url.pathExtension.isEmpty ? nil : UTType(filenameExtension: url.pathExtension)
         guard let type = named ?? (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType else { return false }
         return type.conforms(to: .image) && !type.conforms(to: .movie)
     }
 
+    static func isAPNG(_ url: URL) -> Bool { url.pathExtension.lowercased() == "apng" }
+
     /// A still, read with ImageIO without decoding its pixels: its type
     /// names the codec, and a picture with a gain map or an HDR profile is
     /// HDR (see docs/graphic-layers.md).
     static func importStill(at url: URL) throws -> MediaClip {
+        if DocumentPages.isDocument(url) {
+            _ = try DocumentPages.open(url)
+            return MediaClip(
+                name: url.deletingPathExtension().lastPathComponent, kind: .image, url: url, duration: MediaClip.stillLength,
+                frameRate: 0, colorSpace: .rec709, codecName: "PDF", acceptedStamp: FileStamp(url: url)
+            )
+        }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, width > 0,
@@ -136,8 +187,12 @@ enum MediaImporter {
         )
     }
 
-    /// A still's size in pixels as it is shown, its orientation applied.
-    static func stillSize(at url: URL) -> CGSize? {
+    /// A still's size in pixels as it is shown, its orientation applied;
+    /// for a PDF, `page`'s in points.
+    static func stillSize(at url: URL, page: Int = 1) -> CGSize? {
+        if DocumentPages.isDocument(url) {
+            return (try? DocumentPages.open(url)).flatMap { DocumentPages.page(page, of: $0) }.map(DocumentPages.size)
+        }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,

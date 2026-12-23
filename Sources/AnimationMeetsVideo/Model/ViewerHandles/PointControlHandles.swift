@@ -110,10 +110,7 @@ struct PointControlHandles: ViewerHandleSet {
               let control = found.effect.controls.first(id: id)
         else { return nil }
         let effect = found.effect, matrix = found.matrix
-        var delta = drag.delta
-        if drag.shift {
-            if abs(delta.dx) >= abs(delta.dy) { delta.dy = 0 } else { delta.dx = 0 }
-        }
+        var delta = drag.deltaOnAxis
         if drag.option {
             delta.dx *= 0.1
             delta.dy *= 0.1

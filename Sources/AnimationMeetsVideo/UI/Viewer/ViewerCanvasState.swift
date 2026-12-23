@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import Foundation
 import Observation
 import SwiftUI
@@ -62,6 +63,19 @@ final class ViewerCanvasState {
     /// `picked` names the one whose tangents show.
     var pointSelection: PathPointSelection?
     var drag: Drag?
+    /// What a drag that isn't a handle's has caught on: the pen's point, a
+    /// guide. A handle's are in `drag`.
+    var snapMarks: [SnapMark] = []
+    /// Footage's and stills' sizes as shown, read from their files.
+    var pictureSizes: [ShownPicture: CGSize] = [:]
+    /// The cell of the pattern whose clip's Contents are picked, where it
+    /// follows its art.
+    let contentsGauge = PatternGauge()
+    /// Media whose size was looked for and couldn't be read (no file, no
+    /// picture).
+    var unmeasurable: Set<ShownPicture> = []
+    /// A guide the View menu made, which takes the keys once it is drawn.
+    var newGuideID: UUID?
     /// The editor surface's parked playhead and effects panel, which a
     /// canvas outside the surface (the external display's) shows the
     /// handles at and picks the Transform by. Set by the surface while it
@@ -92,6 +106,23 @@ final class ViewerCanvasState {
     /// Picks the brush to paint the fixes of the Subject Mask `effectID`.
     func paintWithBrush() {
         pick(.brush)
+    }
+
+    /// Reads the sizes of those of `pictures` not looked for yet.
+    func measure(_ pictures: some Sequence<ShownPicture>, in project: EditingProject) async {
+        for picture in pictures where pictureSizes[picture] == nil && !unmeasurable.contains(picture) {
+            guard let media = project.mediaClip(id: picture.mediaID) else {
+                unmeasurable.insert(picture)
+                continue
+            }
+            if let size = await MediaFile.pictureSize(of: media, page: picture.page) {
+                pictureSizes[picture] = size
+            } else if Task.isCancelled {
+                return
+            } else {
+                unmeasurable.insert(picture)
+            }
+        }
     }
 
     /// The points picked together on the path of `effectID`, while it still
@@ -135,6 +166,8 @@ final class ViewerCanvasState {
         var readout: String
         /// Where the pointer is, in view points.
         var pointer: CGPoint
+        /// What the drag has caught on.
+        var marks: [SnapMark] = []
         /// The loupe, while a held press has opened it.
         var loupe: Loupe?
     }
@@ -161,6 +194,53 @@ struct ViewerHandlesSource {
     /// The Mask Designer's mask, while it is open: what a shape drawn on
     /// its clip goes into.
     var designedMask: PenTool.DesignedMask?
+    /// The Pattern Designer, while the timeline is the pattern open in it:
+    /// its cell's handles show with no clip selected, and its Offset's over
+    /// the finished pattern.
+    var design: PatternDesignController?
+
+    /// Where the pattern's layout is at `time`, as it is drawn.
+    @MainActor func plane(in project: EditingProject, at time: CMTime) -> PatternPlane? {
+        project.timeline(id: timelineID)?.patternPlane(at: time, followed: design?.gauge.followedCell(of: timelineID))
+    }
+
+    /// What a drag of `handle` can catch on in a pattern beside what it can
+    /// anywhere, and the instances its own images are in.
+    @MainActor func patternTargets(for handle: HandleID, _ context: HandleContext, at time: CMTime) -> ([SnapFeature], [SnapImage]) {
+        let project = project.wrappedValue
+        // The Offset's and Contents' drags move the finished pattern.
+        guard let design, design.view != .pattern, let plane = plane(in: project, at: time) else { return ([], []) }
+        let art = design.gauge.art(of: timelineID, at: time)
+        func name(_ id: UUID) -> String? { project.clipName(id, in: timelineID) }
+        if context.clip.id == timelineID { return (PatternSnapTargets.art(art, name: name), []) }
+        var located: PathHandles.Located?, moving: Set<Int> = []
+        if case .vertex(let index)? = PathHandles.Part(handle), let effectID = context.selectedEffectID {
+            located = PathHandles.locate(effectID, context)
+            let picked = located.map { PathHandles.selected(context, in: $0.path) } ?? []
+            moving = picked.contains(index) ? picked : [index]
+        }
+        return (
+            PatternSnapTargets.gather(plane, art: art, dragging: context.clip, moving: moving, path: located, name: name), PatternSnapTargets.images(plane)
+        )
+    }
+
+    /// The same for a point the pen places on a clip's path.
+    @MainActor func patternTargets(placingOn clipID: UUID, _ effectID: UUID?, at time: CMTime) -> ([SnapFeature], [SnapImage]) {
+        let project = project.wrappedValue
+        guard let design, design.view != .pattern, let plane = plane(in: project, at: time), let timeline = project.timeline(id: timelineID),
+              let clip = project.clipAndLayer(clipID, in: timelineID)?.clip
+        else { return ([], []) }
+        let context = HandleContext(
+            clip: clip, sourceTime: clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration), frameSize: timeline.frameSize,
+            pictureRect: .zero, plane: plane
+        )
+        return (
+            PatternSnapTargets.gather(
+                plane, art: design.gauge.art(of: timelineID, at: time), dragging: clip, moving: [], path: effectID.flatMap { PathHandles.locate($0, context) }
+            ) { project.clipName($0, in: timelineID) },
+            []
+        )
+    }
 }
 
 /// Points of one path picked together (`ViewerCanvasState.pointSelection`).

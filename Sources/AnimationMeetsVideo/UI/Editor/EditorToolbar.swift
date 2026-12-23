@@ -21,6 +21,7 @@ struct EditorToolbar: View {
     /// Which use of the timeline its music lines up with, exported too.
     let musicUses: MusicUses
     @Environment(ProjectState.self) private var projectState: ProjectState?
+    @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
     /// The editor window's undo, which the external display shares.
     @Environment(\.undoManager) private var undoManager
     /// The project's history, which edits on the external display are
@@ -143,7 +144,7 @@ struct EditorToolbar: View {
             if empty { showsPasteChanges = false }
         }
         .background(WindowReader { window = $0 })
-        .focusedSceneValue(\.exportTimeline, FileMenuAction { showExport() })
+        .focusedSceneValue(\.exportTimeline, patternDesign?.isActive == true ? nil : FileMenuAction { showExport() })
         .onChange(of: pasteChanges.count, initial: true) { _, count in
             exportWindow.pasteChangeCount = count
         }

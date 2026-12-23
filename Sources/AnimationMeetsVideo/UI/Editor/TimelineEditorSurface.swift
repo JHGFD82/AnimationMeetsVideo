@@ -50,6 +50,11 @@ struct TimelineEditorSurface<Library: View>: View {
     /// follow (see `HeldDragFollower`); absent in previews and tests.
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
+    /// The Pattern Designer, which may have this window on a pattern; absent
+    /// where there is none, as on the external display.
+    @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
+    /// Whose edits these are (`ProjectState.subscript(from:)`).
+    @Environment(\.editorWindowID) private var windowID
 
     /// Where the playhead is parked. Not read as the body is built (see
     /// `PlayheadState`), so `playheadTime` is for actions and closures.
@@ -61,6 +66,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// tell it from one chosen another way (the browser, the menu), whose
     /// trail is the timelines it is inside.
     @State private var trailTarget: UUID?
+    /// The trail to the timeline the Pattern Designer was opened from.
+    @State private var trailBeforeDesigner: (timelineID: UUID, trail: [UUID])?
     /// Where each timeline was left: the project window's, which its
     /// session saves with the project, or this surface's own.
     @Environment(\.timelineViewMemory) private var sharedViewMemory
@@ -83,6 +90,7 @@ struct TimelineEditorSurface<Library: View>: View {
     @State private var pipeline: ViewerPipeline?
     /// Why a file dragged in from the Finder couldn't be imported.
     @State private var dropError: String?
+    @State private var stillReimport = StillReimport()
     /// The timeline shown now, kept where work that finishes later (a
     /// drop's import) reads it then: `timelineID` in such a closure is the
     /// one shown when it began.
@@ -132,7 +140,7 @@ struct TimelineEditorSurface<Library: View>: View {
         selectedTimelineClip.map { AppliedEffects(clipID: $0.id, count: $0.effects.count + $0.audioEffects.count) }
     }
 
-    private let minTimelineHeight: CGFloat = 140
+    private var minTimelineHeight: CGFloat { patternSession == nil ? 140 : 240 }
     private let minTopAreaHeight: CGFloat = 220
 
     @State private var ownMusicUses = MusicUses()
@@ -197,14 +205,35 @@ struct TimelineEditorSurface<Library: View>: View {
         graphs.maskDesign?.showing(picked: effectsState.selectedEffectID, in: project, timelineID: timelineID)
     }
 
-    private func viewed(_ project: EditingProject) -> EditingProject {
+    /// `isHeld`: it is a held drag's. A cell that follows its art then keeps
+    /// the size it had, so that the art isn't dragged toward a side that
+    /// moves with it.
+    private func viewed(_ project: EditingProject, isHeld: Bool = false) -> EditingProject {
+        var project = project
+        if isHeld, patternSession != nil, let cell = patternDesign?.gauge.followedCell(of: timelineID) {
+            project.editPattern(timelineID) { $0 = $0.holdingCell(cell) }
+        }
+        if let patternShowing { return project.viewingPattern(timelineID, as: patternShowing) }
         if let maskShowing { return maskShowing.applied(to: project, in: timelineID) }
         guard let showing = partialView else { return project }
         return project.showing(upTo: showing.effectID, ofClip: showing.clipID, in: timelineID)
     }
 
+    /// The Pattern Designer's session on the timeline shown.
+    private var patternSession: PatternDesignSession? {
+        patternDesign?.session.flatMap { $0.timelineID == timelineID ? $0 : nil }
+    }
+
+    /// The view of the pattern the designer has the viewer show, unless that
+    /// is its art as it is. Show Up to Here is of a clip alone.
+    private var patternShowing: PatternShowing? {
+        guard partialView == nil, maskShowing == nil else { return nil }
+        return patternDesign?.showing(of: timelineID)
+    }
+
     /// What the viewer shows besides the project.
     private struct ViewerInputs: Equatable {
+        var pattern: PatternShowing?
         var showUpTo: EffectsPanelState.ShowUpTo?
         var mask: MaskDesign.Showing?
         var offlineMedia: Set<UUID>
@@ -222,8 +251,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// held drag's).
     private func source(of project: EditingProject, held: Bool = false) -> ViewerSource {
         ViewerSource(
-            project: viewed(project), renderProject: project, timelineID: timelineID,
-            isPartial: partialView != nil || maskShowing != nil, offlineMedia: offlineMedia, isHeld: held
+            project: viewed(project, isHeld: held), renderProject: project, timelineID: timelineID,
+            isPartial: partialView != nil || maskShowing != nil || patternShowing != nil, offlineMedia: offlineMedia, isHeld: held
         )
     }
 
@@ -277,7 +306,7 @@ struct TimelineEditorSurface<Library: View>: View {
     private var liveShown: LiveProject {
         let view = musicView
         if let projectState {
-            return LiveProject(read: { projectState.value[musicIn: view] }, write: { projectState.value[musicIn: view] = $0 })
+            return LiveProject(read: { projectState.value[musicIn: view] }, write: { [windowID] in projectState[from: windowID][musicIn: view] = $0 })
         }
         let shown = shown
         return LiveProject(read: { shown.wrappedValue }, write: { shown.wrappedValue = $0 })
@@ -341,7 +370,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 ) {
                     headerActions
                 }
-                .disabled(designsMask)
+                .disabled(designsMask || patternSession != nil)
 
                 HStack(spacing: 0) {
                     library()
@@ -373,7 +402,8 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) }
+                            designedMask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) },
+                            design: patternSession == nil ? nil : patternDesign
                         )
                     )
                     .editorPanel(.viewer, activePanel)
@@ -455,9 +485,20 @@ struct TimelineEditorSurface<Library: View>: View {
                     maxHeight: maxTimelineHeight
                 )
 
+                // With a pattern being designed, the card with its timeline
+                // and settings.
+                if let patternDesign, let patternSession {
+                    PatternDesignerBar(
+                        design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
+                        frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, onSeek: { scrub(to: $0) }
+                    )
+                }
                 HStack(spacing: 0) {
                     timelineView
                         .editorPanel(.timeline, activePanel)
+                    if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? 280 : 0)) {
+                        PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
+                    }
                     if showsMeter {
                         AudioMeterView(playback: playback)
                             .frame(width: AudioMeterView.columnWidth)
@@ -490,6 +531,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .environment(graphs)
         .environment(activePanel)
         .environment(nestedPreviews)
+        .environment(\.stillReimport, stillReimport)
         .background(ActivePanelMonitor(active: activePanel))
         .background {
             if let projectState {
@@ -525,7 +567,7 @@ struct TimelineEditorSurface<Library: View>: View {
             // taps read them as they play, so an edit is heard without a
             // rebuild. Worked out here, once per edit, rather than in
             // `body`, which also runs for selection and playhead changes.
-            playback.mixCurves.replace(with: MixCurves.of(project))
+            playback.mixCurves.replace(with: MixCurves.of(viewed(project)))
             playback.scrubAudio.forget()
             playback.tapeScrub.forget()
             // The loop stays where it is; what it may loop follows the
@@ -539,6 +581,7 @@ struct TimelineEditorSurface<Library: View>: View {
             nestedPreviews.projectChanged(stored)
             // Show Up to Here lets go of an effect that is gone.
             if effectsState.showUpTo != nil, partialView == nil { effectsState.showUpTo = nil }
+            showLastFrame()
             // The viewer works out what the edit changed (see
             // `ViewerPipeline.show`).
             showProject()
@@ -566,7 +609,16 @@ struct TimelineEditorSurface<Library: View>: View {
             let project = shown
             graphs.onEdit = { change in change(&project.wrappedValue) }
         }
-        .onChange(of: undoManager) { _, manager in graphs.undoManager = manager }
+        .onChange(of: undoManager) { _, _ in connectGraphsUndo() }
+        // The graph windows undo the designer's steps while it is open, and
+        // the pattern's last frame shows for as long as it is asked for.
+        .onChange(of: patternSession.map(ObjectIdentifier.init)) { _, _ in
+            connectGraphsUndo()
+            if patternSession != nil { activePanel.current = .timeline }
+        }
+        .onChange(of: patternSession != nil && patternDesign?.showsLastFrame == true) { _, shows in
+            if shows { showLastFrame() } else { trimPreview.clear() }
+        }
         .onDisappear {
             canvas.stopFollowing(playhead)
             park(timelineID)
@@ -574,6 +626,7 @@ struct TimelineEditorSurface<Library: View>: View {
             // These hold this surface, whose state holds them: kept, they
             // would keep it, and the project, alive.
             timelineHost.surface = nil
+            stillReimport.run = { _ in }
             effectsState.drawWithPen = nil
             effectsState.paintWithBrush = nil
             graphs.onEdit = { _ in }
@@ -596,7 +649,14 @@ struct TimelineEditorSurface<Library: View>: View {
             if let request, request.key.timelineID == timelineID { openMaskDesigner(onClip: request.key.clipID, mask: request.mask) }
         }
         .onChange(of: timelineID) { oldValue, newValue in
-            if newValue != trailTarget {
+            if patternDesign?.mode.timelineID == newValue {
+                trailBeforeDesigner = (oldValue, trail)
+                trail = project.containingTimelines(of: newValue)
+            } else if let before = trailBeforeDesigner, before.timelineID == newValue {
+                // Back where it was, through the clips it was reached by.
+                trail = before.trail
+                trailBeforeDesigner = nil
+            } else if newValue != trailTarget {
                 trail = project.containingTimelines(of: newValue)
                 uses.show(newValue, through: nil)
             }
@@ -605,7 +665,7 @@ struct TimelineEditorSurface<Library: View>: View {
             let time = showParked(newValue)
             send(.timelineChanged(source(of: project), at: time))
         }
-        .onChange(of: ViewerInputs(showUpTo: partialView, mask: maskShowing, offlineMedia: offlineMedia)) { _, _ in
+        .onChange(of: ViewerInputs(pattern: patternShowing, showUpTo: partialView, mask: maskShowing, offlineMedia: offlineMedia)) { _, _ in
             showProject()
         }
     }
@@ -652,6 +712,7 @@ struct TimelineEditorSurface<Library: View>: View {
         // The host acts through this surface as it is now: its bindings,
         // and what it was given at this redraw (the timeline, the analysis).
         let _ = timelineHost.surface = self
+        let _ = stillReimport.run = { reimportAsVideo($0) }
         if let timeline {
             TimelineView(
                 project: project,
@@ -708,6 +769,14 @@ struct TimelineEditorSurface<Library: View>: View {
             if !place(pieces, onLayer: layerID, at: time, kind: kind), kind != nil {
                 place(pieces, onLayer: nil, at: time, kind: nil)
             }
+        }
+    }
+
+    private func reimportAsVideo(_ assetID: UUID) {
+        Task {
+            await MediaImportFlow.reimportAsVideo(
+                assetID, packageURL: renderer?.packageURL, project: shown, imports: imports, onError: { dropError = $0 }
+            )
         }
     }
 
@@ -825,7 +894,7 @@ struct TimelineEditorSurface<Library: View>: View {
         let before = stored
         var edited = before
         let result = edit(&edited[musicIn: musicView])
-        if let attached = edited.reattachedToMusic(from: before), projectState?.allows(attached) ?? true {
+        if let attached = edited.reattachedToMusic(from: before), projectState?.allows(attached, from: windowID) ?? true {
             edited = attached
         }
         stored = edited
@@ -838,6 +907,20 @@ struct TimelineEditorSurface<Library: View>: View {
 
     // MARK: -
 
+    /// Show Last Frame: the finished pattern's first and last frames over the
+    /// viewer, to judge how it loops.
+    private func showLastFrame() {
+        guard patternDesign?.showsLastFrame == true, patternSession != nil, let timeline, timeline.duration > .zero,
+              let preview = nestedPreviews.preview(of: timelineID)
+        else { return }
+        let last = CMTimeMaximum(.zero, CMTimeSubtract(timeline.duration, timeline.frameDuration))
+        trimPreview.show(.timeline(preview), first: .zero, last: last, labelFirst: .zero, labelLast: last, labelFrameRate: timeline.frameRate)
+    }
+
+    private func connectGraphsUndo() {
+        graphs.undoManager = patternSession?.undoManager ?? undoManager
+    }
+
     /// Shows a slipped clip's first and last frames over the viewer, or the
     /// frame at the edge being trimmed, or stops with nil. Only clips with
     /// pictures from a file, and nested timelines, have frames; a nested
@@ -845,6 +928,7 @@ struct TimelineEditorSurface<Library: View>: View {
     private func showTrimPreview(of clip: TimelineClip?, frames: TrimPreviewFrames) {
         guard let clip, let timeline else {
             trimPreview.clear()
+            showLastFrame()
             return
         }
         let finalFrame = CMTimeMaximum(clip.trimStart, CMTimeSubtract(clip.trimEnd, timeline.frameDuration))
@@ -853,10 +937,11 @@ struct TimelineEditorSurface<Library: View>: View {
         switch clip.source {
         case .media(let mediaID):
             guard let media = project.mediaClip(id: mediaID), media.kind == .video, let url = media.url else { break }
+            let fold = clip.sourceFold(in: media)
             trimPreview.show(
                 .file(url),
-                first: media.fileTime(forSourceTime: first),
-                last: media.fileTime(forSourceTime: last),
+                first: media.fileTime(forSourceTime: fold?.nearest(first) ?? first),
+                last: media.fileTime(forSourceTime: fold?.nearest(last) ?? last),
                 labelFirst: first,
                 labelLast: last,
                 frames: frames
@@ -864,8 +949,10 @@ struct TimelineEditorSurface<Library: View>: View {
             return
         case .timeline(let nestedID):
             guard let preview = nestedPreviews.preview(of: nestedID) else { break }
+            // A pattern's picture there, which goes on past its end.
+            let fold = project.sourceFold(of: clip), isStill = project.isStillPattern(clip)
             trimPreview.show(
-                .timeline(preview), first: first, last: last, labelFirst: first, labelLast: last,
+                .timeline(preview), first: isStill ? .zero : fold?.nearest(first) ?? first, last: isStill ? .zero : fold?.nearest(last) ?? last, labelFirst: first, labelLast: last,
                 labelFrameRate: project.timeline(id: nestedID)?.frameRate, frames: frames
             )
             return
@@ -936,7 +1023,12 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Goes into a nested timeline, from its clip, keeping where it came
     /// from for the breadcrumb.
     private func enterTimeline(_ nestedID: UUID, from clipID: UUID?) {
-        guard nestedID != timelineID, project.timeline(id: nestedID) != nil else { return }
+        guard nestedID != timelineID, let nested = project.timeline(id: nestedID) else { return }
+        if let patternDesign {
+            // A pattern opens in its designer.
+            guard patternDesign.allowsShowing(nestedID) else { return }
+            if nested.isPattern { return patternDesign.open(nestedID) }
+        }
         uses.enter(nestedID, from: clipID, in: timelineID, of: stored)
         trail.append(timelineID)
         trailTarget = nestedID
@@ -960,10 +1052,10 @@ struct TimelineEditorSurface<Library: View>: View {
     /// as edits other than drags do.
     private func drawHeld(_ stored: EditingProject, after storedBefore: EditingProject?) -> Bool {
         let held = stored[musicIn: musicView], previous = storedBefore?[musicIn: musicView]
-        playback.mixCurves.replace(with: MixCurves.of(held))
+        playback.mixCurves.replace(with: MixCurves.of(viewed(held)))
         graphs.update(project: held)
-        let key = CompositionKey(project: viewed(held))
-        let before = CompositionKey(project: viewed(previous ?? project))
+        let key = CompositionKey(project: viewed(held, isHeld: true))
+        let before = CompositionKey(project: viewed(previous ?? project, isHeld: previous != nil))
         // Retiming waits for the mouse to be released; volume and pan need
         // no picture.
         guard key != before, !key.differsOnlyInSpeed(from: before) else { return false }

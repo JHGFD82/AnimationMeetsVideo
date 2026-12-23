@@ -19,7 +19,7 @@ extension EffectKind {
 }
 
 extension Effect {
-    /// Sizes a new shape to a frame `frame` big: a rectangle half its width
+    /// Sizes a new shape to a frame `frame` big: a solid all of it, a rectangle half its width
     /// and height, an ellipse a circle half its height, a polygon or star
     /// as tall (its inner points halfway in), and text a ninth of its
     /// height (120 pixels in HD).
@@ -31,11 +31,39 @@ extension Effect {
         }
     }
 
+    /// Whether it can be made the frame's size again (`fitToFrame`): a
+    /// Solid, which is sized for the frame it is made in and keeps that
+    /// size when the timeline's frame changes.
+    var fitsToFrame: Bool { kind == .solid }
+
+    /// Sets a Solid's Size to the frame's, at `time` when it is keyframed.
+    mutating func fitToFrame(_ frame: CGSize, at time: CMTime) {
+        guard fitsToFrame, let values = Self.shapeValues(of: .shapeSize, in: kind, sizedTo: frame) else { return }
+        if control(.shapeSize) == nil { addControl(.shapeSize) }
+        changeControl(.shapeSize) { control in
+            control.enabled = true
+            control.number.set(ComponentValue(values: values), at: time)
+        }
+    }
+
+    /// Whether it is a Solid that covers a frame of this size with an opaque
+    /// color throughout, by its values alone.
+    func coversFrame(_ frame: CGSize) -> Bool {
+        guard kind == .solid, let color = control(.solidColor), let size = control(.shapeSize),
+              controls.allSatisfy({ $0.enabled && !$0.number.isAnimated })
+        else { return false }
+        let sides = size.values(at: .zero), channels = color.values(at: .zero)
+        return sides.count == 2 && sides[0] >= frame.width && sides[1] >= frame.height && channels.count == 4 && channels[3] >= 1
+    }
+
     /// What `sizeShape` sets a control of `control` kind to in an effect of
     /// `kind`; nil for one it leaves alone.
     static func shapeValues(of control: ControlKind, in kind: EffectKind, sizedTo frame: CGSize) -> [Double]? {
         let side = Double(frame.height / 2).rounded()
         switch (kind, control) {
+        case (.solid, .shapeSize), (.patternClip, .patternSize): return [Double(frame.width), Double(frame.height)]
+        case (.patternCell, .cellSize): return [Double(frame.width) / 4, Double(frame.height) / 4]
+        case (.patternCell, .cellSide): return [Double(min(frame.width, frame.height)) / 4]
         case (.rectangle, .shapeSize): return [Double(frame.width / 2).rounded(), side]
         case (.ellipse, .shapeSize): return [side, side]
         case (.polygon, .radius), (.star, .radius): return [side / 2]
@@ -82,7 +110,7 @@ extension EditingProject {
     func stack(of clip: TimelineClip, takes kind: EffectKind) -> Bool {
         // A Waveform is a generator and an effect alike: it draws over
         // whatever picture it is handed.
-        !kind.drawsShape || clip.source == .graphic || kind == .waveform
+        kind.category != .pattern && (!kind.drawsShape || clip.source == .graphic || kind == .waveform)
     }
 
     /// A graphic clip from `start` lasting `duration` (at least a frame),
@@ -147,7 +175,13 @@ extension EditingProject {
     }
 
     private mutating func insertGraphicLayer(_ clip: TimelineClip, at index: Int, in tIndex: Int) -> (layerID: UUID, clipID: UUID) {
-        let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
+        var layer = TimelineLayer(customName: nil, kind: .video, clips: [throughoutPattern(clip, in: timelines[tIndex])])
+        // A background ends where the next instance's begins.
+        if timelines[tIndex].isPattern, clip.effects.contains(where: { $0.kind == .solid }) { layer.cellReach = .cutToCell }
+        if let empty = emptyLayer(for: layer, at: index, in: timelines[tIndex]) {
+            timelines[tIndex].layers[empty].clips = layer.clips
+            return (timelines[tIndex].layers[empty].id, clip.id)
+        }
         timelines[tIndex].layers.insert(layer, clampedAt: index)
         return (layer.id, clip.id)
     }
@@ -175,8 +209,11 @@ extension EditingProject {
         let timeline = timelines[tIndex]
         let layer = timeline.layers[lIndex]
         guard self.layer(layer, accepts: clip) else { return nil }
+        if layer.clips.isEmpty { clip = throughoutPattern(clip, in: timeline) }
         var others = layer.clips
-        let move = insertion(lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: start)
+        let move = insertion(
+            lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: others.isEmpty && timeline.isPattern ? .zero : start
+        )
         others.makeRoom(for: move)
         clip.startOffset = move.start
         others.append(clip)

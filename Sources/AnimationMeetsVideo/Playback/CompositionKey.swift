@@ -22,6 +22,9 @@ struct CompositionKey: Equatable {
     /// hash, so a package changed while the app runs builds the picture
     /// again with its new kernel.
     var packages: [String] = []
+    /// The patterns that are still, which have no end: a keyframe set in
+    /// one gives it an end, for its clips to loop at.
+    var stillPatterns: [UUID] = []
 
     init(project: EditingProject) {
         jointAudioCrossfade = project.jointAudioCrossfade
@@ -86,6 +89,7 @@ struct CompositionKey: Equatable {
             }
         }
         packages = used.sorted()
+        stillPatterns = project.timelines.filter { $0.isPattern && project.isStill($0) }.map(\.id)
     }
 }
 
@@ -96,7 +100,7 @@ extension CompositionKey {
     /// need the picture updated as it goes.
     func differsOnlyInSpeed(from old: CompositionKey) -> Bool {
         guard timelines.count == old.timelines.count, media == old.media, jointAudioCrossfade == old.jointAudioCrossfade,
-              packages == old.packages
+              packages == old.packages, stillPatterns == old.stillPatterns
         else { return false }
         func neutral(_ timelines: [Timeline]) -> [Timeline] {
             timelines.map { timeline in
@@ -137,6 +141,12 @@ struct StructureKey: Equatable {
     init(composition key: CompositionKey) {
         composition = key
         for t in composition.timelines.indices {
+            if var cell = composition.timelines[t].pattern?.cell {
+                // The compositor sizes a cell that follows its art as it
+                // draws, so whether it does is a value.
+                cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.off.rawValue }
+                composition.timelines[t].pattern?.cell = .bare(cell)
+            }
             for l in composition.timelines[t].layers.indices {
                 for c in composition.timelines[t].layers[l].clips.indices {
                     // Transform effects have no input, track or pass of

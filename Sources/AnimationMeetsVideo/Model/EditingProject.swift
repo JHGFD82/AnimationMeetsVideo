@@ -272,7 +272,8 @@ struct EditingProject: Identifiable, Equatable {
         _ timelineID: UUID, intoTimeline targetTimelineID: UUID, range: CMTimeRange? = nil
     ) -> (layerID: UUID, clipID: UUID)? {
         guard canEmbed(timelineID, into: targetTimelineID), let nested = timeline(id: timelineID) else { return nil }
-        let whole = CMTimeRange(start: .zero, duration: nested.duration)
+        // A still pattern has no length of its own.
+        let whole = CMTimeRange(start: .zero, duration: nested.isPattern && isStill(nested) ? MediaClip.stillLength : nested.duration)
         let played = range.map { $0.intersection(whole) } ?? whole
         guard played.isValid, played.duration > .zero else { return nil }
         return placeOnNewLayer(.timeline(timelineID), from: played.start, lasting: played.duration, kind: .video, in: targetTimelineID)
@@ -288,8 +289,15 @@ struct EditingProject: Identifiable, Equatable {
             TimelineClip(source: source, startOffset: .zero, trimStart: start, trimEnd: CMTimeAdd(start, duration)),
             in: timeline
         )
-        let layer = TimelineLayer(customName: nil, kind: kind, clips: [clip])
-        updateTimeline(timelineID) { $0.layers.insert(layer, at: 0) }
+        var layer = TimelineLayer(customName: nil, kind: kind, clips: [clip])
+        if timeline.isPattern { layer = fittedToCell(layer, in: timeline) }
+        if let empty = emptyLayer(for: layer, in: timeline) {
+            layer.id = timeline.layers[empty].id
+            updateTimeline(timelineID) { $0.layers[empty].clips = layer.clips }
+        } else {
+            updateTimeline(timelineID) { $0.layers.insert(layer, at: 0) }
+        }
+        settlePatternClips()
         return (layer.id, clip.id)
     }
 
@@ -383,12 +391,13 @@ struct EditingProject: Identifiable, Equatable {
     /// time moves with it, so keyframes stay where they were on the
     /// timeline, and `source_time` in an expression counts from the new
     /// start when it runs again.
+    /// A source that runs on keeps its times, which say where in it each is.
     mutating func trimClipStart(
         _ id: UUID, in timelineID: UUID, layer layerID: UUID, to proposedTrimStart: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) {
         guard var trimmed = resolvedTrimStart(of: id, in: timelineID, layer: layerID, to: proposedTrimStart, sceneTracks: sceneTracks) else { return }
-        if hasEndlessSource(trimmed), !trimmed.isReversed, trimmed.trimStart < .zero {
+        if hasEndlessSource(trimmed), sourceFold(of: trimmed) == nil, !trimmed.isReversed, trimmed.trimStart < .zero {
             let delta = CMTimeMultiply(trimmed.trimStart, multiplier: -1)
             trimmed.trimStart = .zero
             trimmed.trimEnd = CMTimeAdd(trimmed.trimEnd, delta)

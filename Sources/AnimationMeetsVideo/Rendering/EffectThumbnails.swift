@@ -90,18 +90,21 @@ enum EffectThumbnails {
     private static func sourcePicture(of clip: TimelineClip, at sourceTime: CMTime, in project: EditingProject) async -> CGImage? {
         switch clip.source {
         case .media(let id):
-            guard let media = project.mediaClip(id: id), media.kind == .video, let url = media.url else { return nil }
+            guard let media = project.mediaClip(id: id), media.kind == .video, let url = media.url,
+                  let fileTime = clip.fileTime(in: media, forSourceTime: sourceTime)
+            else { return nil }
             let generator = AVAssetImageGenerator(asset: MediaFile.asset(at: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 384, height: 384)
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
-            return try? await generator.image(at: media.fileTime(forSourceTime: sourceTime)).image
+            return try? await generator.image(at: fileTime).image
         case .adjustment, .graphic:
             // No picture of its own.
             return nil
         case .timeline(let id):
-            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: project, timelineID: id, forPreview: true),
+            let shown = project.showing(id)
+            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: shown.project, timelineID: shown.timelineID, forPreview: true),
                   composed.hasPictures
             else {
                 return nil
@@ -109,7 +112,8 @@ enum EffectThumbnails {
             let generator = AVAssetImageGenerator(asset: composed.composition)
             generator.videoComposition = composed.videoComposition
             generator.maximumSize = CGSize(width: 384, height: 384)
-            return try? await generator.image(at: sourceTime).image
+            let time = project.sourceFold(of: clip)?.nearest(sourceTime) ?? (project.isStillPattern(clip) ? .zero : sourceTime)
+            return try? await generator.image(at: time).image
         }
     }
 

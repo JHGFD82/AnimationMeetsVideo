@@ -480,14 +480,16 @@ extension TimelineView {
             guard let group = host.readProject().clipGroup(ids, in: timelineID) else { return }
             EditorClipboard.shared.copy(group: group)
             if command == .cut { deleteGroup() }
-        case .paste:
-            pasteGroup()
+        case .paste, .pasteAsNewPattern:
+            pasteGroup(asNewPatterns: command == .pasteAsNewPattern)
         case .duplicate:
             var copies: [(layerID: UUID, clipID: UUID)] = []
             host.dispatch(.editProject { copies = $0.duplicateClips(ids, in: timelineID) })
             if !copies.isEmpty { groupSelection = Set(copies.map(\.clipID)) }
         case .nest:
             nest(ids)
+        case .newPattern(let hidingOriginals):
+            makePattern(from: ids, hidingOriginals: hidingOriginals)
         case .delete:
             deleteGroup()
         }
@@ -495,19 +497,27 @@ extension TimelineView {
 
     /// Pastes the clips copied together at the playhead, picked together
     /// again, and leaves the playhead at their end.
-    func pasteGroup() {
-        guard let group = EditorClipboard.shared.group else { return }
+    func pasteGroup(asNewPatterns: Bool = false) {
+        let before = host.readProject()
+        guard let copied = EditorClipboard.shared.group, let group = asNewPatterns ? copied.asNewPatterns(in: before) : copied else { return }
         var placed: [(layerID: UUID, clipID: UUID)] = []
         host.dispatch(.editProject { placed = $0.paste(group, in: timelineID, at: playheadTime) })
         guard !placed.isEmpty else { return RefusalNotice.shared.tellUnlessJustTold(RefusalReason.paste) }
         pickTogether(Set(placed.map(\.clipID)))
         parkPlayhead(at: CMTimeAdd(playheadTime, CMTimeSubtract(group.end, group.start)))
+        if let note = before.differenceNote(pasting: group.bundles) { RefusalNotice.shared.tell(note) }
     }
 
     func deleteGroup() {
         let ids = groupSelection
         host.dispatch(.editProject { $0.deleteClips(ids, in: timelineID) })
         groupSelection = []
+    }
+
+    /// Makes a pattern of copies of the clips, open in its designer. Those
+    /// kept here stay, turned off with `hidingOriginals`.
+    func makePattern(from ids: Set<UUID>, hidingOriginals: Bool) {
+        patternDesign?.makeNew(from: ids, in: timelineID, hidingOriginals: hidingOriginals)
     }
 
     /// Puts the clips in a timeline of their own, which takes their place

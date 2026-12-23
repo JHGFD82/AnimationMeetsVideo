@@ -28,6 +28,8 @@ final class BeatMatchController {
     @ObservationIgnored var onEdit: ((inout EditingProject) -> Void) -> Void = { _ in }
     /// Stops the editor's own playback, so only the song plays.
     @ObservationIgnored var onOpen: () -> Void = {}
+    /// The editor's history, which says whether another designer is open.
+    @ObservationIgnored var history: ProjectHistory?
 
     /// The card Beat Match works in, while it is open, which the editor
     /// draws.
@@ -50,6 +52,7 @@ final class BeatMatchController {
     /// Opens the panel for an asset, or brings it to the front if it is
     /// open for that asset already. Nothing happens for an offline asset.
     func open(assetID: UUID, in project: EditingProject) {
+        guard history?.refusesDesigner != true else { return }
         if let session, session.assetID == assetID {
             bringToFront()
             return

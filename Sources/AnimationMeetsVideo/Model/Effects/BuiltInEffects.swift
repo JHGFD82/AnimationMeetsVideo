@@ -12,6 +12,9 @@ extension EffectKind {
     /// docs/graphic-layers.md, "Shapes").
     static let rectangle = EffectKind(builtIn: "rectangle")
     static let ellipse = EffectKind(builtIn: "ellipse")
+    /// One flat color, the frame's size until told otherwise: a background,
+    /// or something for masks to give a shape.
+    static let solid = EffectKind(builtIn: "solid")
     static let polygon = EffectKind(builtIn: "polygon")
     static let star = EffectKind(builtIn: "star")
     /// A free path drawn with the pen (see docs/pen-tool.md).
@@ -43,6 +46,10 @@ extension EffectKind {
     /// docs/waveform-effect.md). A generator, and an effect any visual
     /// clip can take.
     static let waveform = EffectKind(builtIn: "waveform")
+    /// A pattern clip's Size and Contents, always the first of its effects,
+    /// and a pattern's cell and Offset (`PatternSetup.cell`), on no clip.
+    static let patternClip = EffectKind(builtIn: "patternClip")
+    static let patternCell = EffectKind(builtIn: "patternCell")
     /// Sound effects (see docs/audio.md, "Sound effects").
     static let equalizer = EffectKind(builtIn: "equalizer")
     static let compressor = EffectKind(builtIn: "compressor")
@@ -156,8 +163,28 @@ extension ControlKind {
     static let gain = ControlKind(builtIn: "gain")
     // Matte
     static let matteMode = ControlKind(builtIn: "matteMode")
+    // Pattern clip
+    static let patternSize = ControlKind(builtIn: "patternSize")
+    static let contentsUnits = ControlKind(builtIn: "contentsUnits")
+    static let contentsPosition = ControlKind(builtIn: "contentsPosition")
+    static let contentsScale = ControlKind(builtIn: "contentsScale")
+    static let contentsRotation = ControlKind(builtIn: "contentsRotation")
+    // Pattern
+    static let cellSize = ControlKind(builtIn: "cellSize")
+    static let cellSide = ControlKind(builtIn: "cellSide")
+    static let cellStagger = ControlKind(builtIn: "cellStagger")
+    static let cellStaggerAxis = ControlKind(builtIn: "cellStaggerAxis")
+    static let cellLean = ControlKind(builtIn: "cellLean")
+    static let cellPoint = ControlKind(builtIn: "cellPoint")
+    static let cellCenter = ControlKind(builtIn: "cellCenter")
+    static let cellSpacing = ControlKind(builtIn: "cellSpacing")
+    static let cellFollowsArt = ControlKind(builtIn: "cellFollowsArt")
+    static let offsetPosition = ControlKind(builtIn: "offsetPosition")
+    static let offsetScale = ControlKind(builtIn: "offsetScale")
+    static let offsetRotation = ControlKind(builtIn: "offsetRotation")
     // Rectangle
     static let shapeSize = ControlKind(builtIn: "shapeSize")
+    static let solidColor = ControlKind(builtIn: "solidColor")
     static let cornerRadius = ControlKind(builtIn: "cornerRadius")
     static let shapePosition = ControlKind(builtIn: "shapePosition")
     static let fill = ControlKind(builtIn: "fill")
@@ -395,7 +422,8 @@ enum BuiltInEffects {
         "grain", "staticNoise", "fractalNoise", "cells", "dither", "interference", "blockGlitch",
         "displace", "liquid", "twirl", "wave", "kaleidoscope", "mirrorTile", "chromaticAberration",
         "flowSmear", "slitScan", "feedback",
-        "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
+        "solid", "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
+        "patternClip", "patternCell",
         "equalizer", "compressor", "limiter", "voiceIsolation",
         "audioKeys", "beatKeys", "strobeKeys", "wiggler", "oscillator", "smoother", "looper", "timeStep", "overshoot", "expression",
     ]
@@ -423,6 +451,10 @@ enum BuiltInEffects {
         ),
         // Shapes draw over the picture handed down to them (see
         // docs/graphic-layers.md, "Shapes").
+        // Placed by Transform alone, so it has no Position of its own, and
+        // sized apart from Transform's Scale, so a mask on it keeps its
+        // shape as Size changes.
+        EffectDefinition(.solid, "Solid", .shapes, "square.fill", sections: [ControlSection("Solid", [.solidColor, .shapeSize])]),
         EffectDefinition(
             .rectangle, "Rectangle", .shapes, "rectangle",
             sections: EffectKind.shapeSections([.shapeSize, .cornerRadius, .shapePosition])
@@ -506,6 +538,21 @@ enum BuiltInEffects {
         EffectDefinition(
             .stroke, "Stroke", .shapes, "circle.dashed",
             controls: [.stroke] + EffectKind.strokeShapeControls
+        ),
+        // See docs/pattern-designer.md, "On the timeline" and "Layouts".
+        EffectDefinition(
+            .patternClip, "Pattern", .pattern, "square.grid.3x3",
+            sections: [
+                ControlSection("Bounds", [.patternSize]),
+                ControlSection("Contents", [.contentsPosition, .contentsUnits, .contentsScale, .contentsRotation]),
+            ]
+        ),
+        EffectDefinition(
+            .patternCell, "Cell", .pattern, "square.grid.3x3",
+            sections: [
+                ControlSection("Cell", [.cellSize, .cellSide, .cellStagger, .cellStaggerAxis, .cellLean, .cellPoint, .cellCenter, .cellSpacing, .cellFollowsArt]),
+                ControlSection("Offset", [.offsetPosition, .offsetScale, .offsetRotation]),
+            ]
         ),
         // Sound effects (see docs/audio.md, "Sound effects").
         EffectDefinition(.equalizer, "EQ", .sound, "slider.vertical.3", controls: Equalizer.controlKinds),
@@ -609,6 +656,31 @@ enum BuiltInEffects {
         ),
         // Matte
         ControlDefinition(.matteMode, "Take", .matte, choice: MatteMode.alpha),
+        // Solid
+        ControlDefinition(.solidColor, "Color", .solid, defaults: [1, 1, 1, 1], dragStep: 0.01, range: 0...1, isColor: true),
+        // Pattern clip
+        ControlDefinition(
+            .patternSize, "Size", .patternClip, defaults: [1920, 1080], unit: " px", range: 0...100_000, componentNames: ["Width", "Height"]
+        ),
+        ControlDefinition(.contentsUnits, "Position In", .patternClip, choice: ContentsUnits.pixels),
+        ControlDefinition(.contentsPosition, "Position", .patternClip, defaults: [0, 0], dragStep: 0.1, componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.contentsScale, "Scale", .patternClip, defaults: [100, 100], unit: "%", componentNames: ["x", "y"]),
+        ControlDefinition(.contentsRotation, "Rotation", .patternClip, defaults: [0], unit: "°"),
+        // Pattern
+        ControlDefinition(
+            .cellSize, "Size", .patternCell, defaults: [480, 270], unit: " px", range: 1...100_000, componentNames: ["Width", "Height"]
+        ),
+        ControlDefinition(.cellSide, "Size", .patternCell, defaults: [270], unit: " px", range: 1...100_000),
+        ControlDefinition(.cellStagger, "Stagger", .patternCell, defaults: [0], unit: "%", range: -100...100),
+        ControlDefinition(.cellStaggerAxis, "Stagger By", .patternCell, choice: PatternCell.StaggerAxis.rows),
+        ControlDefinition(.cellLean, "Lean", .patternCell, defaults: [0], unit: "°", range: -75...75),
+        ControlDefinition(.cellPoint, "Point", .patternCell, defaults: [25], unit: "%", range: 0...50),
+        ControlDefinition(.cellCenter, "Center", .patternCell, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.cellSpacing, "Spacing", .patternCell, defaults: [0], unit: " px", range: -10_000...10_000),
+        ControlDefinition(.cellFollowsArt, "Follow Art", .patternCell, choice: OnOff.off),
+        ControlDefinition(.offsetPosition, "Offset", .patternCell, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.offsetScale, "Offset Scale", .patternCell, defaults: [100, 100], unit: "%", componentNames: ["x", "y"]),
+        ControlDefinition(.offsetRotation, "Offset Rotation", .patternCell, defaults: [0], unit: "°"),
         // Rectangle
         ControlDefinition(
             .shapeSize, "Size", .rectangle, defaults: [640, 360], unit: " px", range: 0...100_000,

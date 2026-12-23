@@ -222,7 +222,7 @@ footage gets replaced):
 
 ## Shapes
 
-**Shapes** (Rectangle, Ellipse, Polygon, Star) and **Text** are
+**Shapes** (Solid, Rectangle, Ellipse, Polygon, Star) and **Text** are
 generators, not effects: each makes a clip of its own, from the browser's
 Generators tab, and goes only into such a clip's stack. There they draw
 over the picture handed down to them, and the steps below act on both.
@@ -430,6 +430,9 @@ works on frames already chosen:
   earlier fixed 24-step Simpson sum read 5% to 3000% over 40 s as 16.3 s
   for 8.54 s; project files saved with it keep their stored times, so a
   ramped clip's end moves to the true length, and nothing migrates them.
+- **After Its End**, for an animated picture (`AfterItsEnd`): Loop, Hold or
+  Stop past its last frame and before its first
+  ([graphic-layers.md](graphic-layers.md), "Animated pictures").
 - **Frame Blending**: Off, Blend (mix the two nearest frames when the
   speed doesn't land on whole frames), or Optical Flow (build in-between
   frames from Vision's optical flow). Neither mixes in a frame from the

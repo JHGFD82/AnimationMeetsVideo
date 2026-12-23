@@ -309,7 +309,32 @@ extension TimelineView {
                         onClear: { clearLayer(layer.id) },
                         onToggleHidden: {
                             host.dispatch(TimelineAction.editProject { $0.setLayerHidden(!layer.isHidden, layer.id, in: timelineID) })
-                        }
+                        },
+                        inPattern: timeline.isPattern,
+                        onSetCellReach: { reach in
+                            host.dispatch(TimelineAction.editProject { $0.updateLayer(layer.id, in: timelineID) { $0.cellReach = reach } })
+                        },
+                        masks: LayerMaskSummary(of: layer, in: timeline, project: project),
+                        maskActions: LayerMaskActions(
+                            onSetSource: { source in
+                                host.dispatch(TimelineAction.editProject { project in
+                                    if let source {
+                                        project.setMaskSource(source, ofLayer: layer.id, in: timelineID)
+                                    } else {
+                                        project.setMask(nil, ofLayer: layer.id, in: timelineID)
+                                    }
+                                })
+                            },
+                            onSetMode: { mode in
+                                host.dispatch(TimelineAction.editProject { project in
+                                    project.updateLayer(layer.id, in: timelineID) { $0.mask?.mode = mode }
+                                })
+                            },
+                            onSetShowsAsMask: { shows in
+                                host.dispatch(TimelineAction.editProject { $0.setShowsAsMask(shows, ofLayer: layer.id, in: timelineID) })
+                            }
+                        ),
+                        playhead: playhead
                     )
                     .equatable()
                     if let joint = block.joint {
@@ -667,6 +692,10 @@ extension TimelineView {
                                 })
                             }
                         },
+                        onSetAfterItsEnd: { clipID, mode in
+                            let ids = clipsActedOn(clipID)
+                            host.dispatch(TimelineAction.editProject { $0.setAfterItsEnd(mode, ofClips: ids, in: timelineID) })
+                        },
                         onSetReach: { clipID, bottom in
                             host.dispatch(TimelineAction.editProject { $0.setReach(ofClip: clipID, in: timelineID, toLayer: bottom) })
                         },
@@ -681,7 +710,8 @@ extension TimelineView {
                         },
                         onMaskDesign: { clipID in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
                         onConformTimeline: { clip in conformTimeline(to: clip) },
-                        onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) }
+                        onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) },
+                        stillReimport: stillReimport
                     )
                     // Rows that would draw the same aren't redrawn, so
                     // dragging one clip's value redraws only its layer.

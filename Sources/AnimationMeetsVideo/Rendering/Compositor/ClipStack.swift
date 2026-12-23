@@ -40,6 +40,10 @@ struct ClipStack: @unchecked Sendable {
     /// What each Waveform effect of the stack hears, by effect, made when
     /// the timeline is built (`EditingProject.waveformSounds`).
     var sounds: [UUID: WaveformSound] = [:]
+    /// Set to draw only some of its steps, as a pattern does.
+    @Boxed var partial: PartialStack? = nil
+    /// The layout of the pattern the clip is in, for the Joins of its paths.
+    @Boxed var lattice: PatternLattice? = nil
 
     init(
         clip: TimelineClip, center: CGPoint, shift: CMTime, edges: EdgeTransitions? = nil,
@@ -86,12 +90,24 @@ struct ClipStack: @unchecked Sendable {
     /// What the stack and transitions draw at root time `time`.
     func resolve(atRoot time: CMTime) -> ResolvedClip {
         let local = localTime(atRoot: time)
-        return ResolvedClip(
-            steps: StackFolding.steps(
-                effects: effects, anchorPoint: anchorPoint, at: sourceTime(atLocal: local), center: center, timelineTime: local
-            ),
-            transition: edges?.effect(at: local)
+        var steps = StackFolding.steps(
+            effects: joinedEffects(atLocal: local), anchorPoint: anchorPoint, at: sourceTime(atLocal: local), center: center, timelineTime: local
         )
+        if let partial {
+            steps = Array(steps[partial.steps.clamped(to: steps.indices)])
+            if partial.move != .identity { steps.append(.place(matrix: partial.move, opacity: 1)) }
+        }
+        return ResolvedClip(steps: steps, transition: edges?.effect(at: local))
+    }
+
+    /// Whether a Join holds a point of the clip's art.
+    var hasJoins: Bool { lattice != nil && effects.contains(where: \.hasJoins) }
+
+    /// The effects with every joined point where its Join puts it at `local`
+    /// in the clip's timeline.
+    private func joinedEffects(atLocal local: CMTime) -> [Effect] {
+        guard let lattice, hasJoins else { return effects }
+        return effects.joined(in: lattice.plane(at: local, frameCenter: center), anchorPoint: anchorPoint, at: sourceTime(atLocal: local), center: center)
     }
 
     /// The transition drawn from two whole pictures playing at root time
@@ -126,7 +142,7 @@ struct ClipStack: @unchecked Sendable {
     /// order and not overlapping. Outside them the clip is drawn the same
     /// way at every moment.
     var animatedRanges: [CMTimeRange] {
-        rootRanges(keyframed: effects.flatMap(\.animatedRanges) + [anchorPoint.animatedRange].compactMap { $0 })
+        rootRanges(keyframed: effects.flatMap(\.animatedRanges) + [anchorPoint.animatedRange].compactMap { $0 }, lattice: lattice?.cell.animatedRanges)
     }
 
     /// The same narrowed to where a keyframed value changes, leaving out
@@ -135,12 +151,14 @@ struct ClipStack: @unchecked Sendable {
     /// same in one gap as in the next. For the render key, which needn't
     /// look at each frame of such a gap.
     var changingRanges: [CMTimeRange] {
-        rootRanges(keyframed: effects.flatMap(\.changingRanges) + anchorPoint.changingRanges)
+        rootRanges(keyframed: effects.flatMap(\.changingRanges) + anchorPoint.changingRanges, lattice: lattice?.cell.changingRanges)
     }
 
     /// `keyframed` (source time) in root time, with where the transitions
-    /// play and, for a look that moves by itself, everywhere.
-    private func rootRanges(keyframed: [ClosedRange<CMTime>]) -> [CMTimeRange] {
+    /// play and, for a look that moves by itself, everywhere. `lattice` is
+    /// where the pattern's cell changes, in the timeline's time, and its
+    /// lines with it.
+    private func rootRanges(keyframed: [ClosedRange<CMTime>], lattice ranges: [ClosedRange<CMTime>]?) -> [CMTimeRange] {
         let keyframed = keyframed.map {
             // (A backwards clip plays its later footage first.)
             let a = timelineTime(forSource: $0.lowerBound), b = timelineTime(forSource: $0.upperBound)
@@ -154,9 +172,12 @@ struct ClipStack: @unchecked Sendable {
         }
         // A look that moves by itself changes at every moment. (Callers
         // only ever ask within where the clip plays.)
-        let moving = effects.contains(where: \.changesOnItsOwn)
+        let isHeld = hasJoins
+        let lines = isHeld ? (ranges ?? []).map { CMTimeRange(start: CMTimeAdd($0.lowerBound, shift), end: CMTimeAdd($0.upperBound, shift)) } : []
+        // A cell that follows the art may change with any of it.
+        let moving = effects.contains(where: \.changesOnItsOwn) || isHeld && lattice?.followsArt == true
             ? [CMTimeRange(start: .zero, duration: CMTime(value: 24 * 3600, timescale: 1))] : []
-        return ((keyframed + transitions).map(inRoot) + moving).merged()
+        return ((keyframed + transitions + lines).map(inRoot) + moving).merged()
     }
 
     /// `range`, with `shift` added, in root time: inside a retimed nested
