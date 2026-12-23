@@ -137,7 +137,7 @@ struct ClipBlockHandlers {
     var onRemoveTransition: (TransitionEdge) -> Void
     var onSelectTransition: (TransitionEdge) -> Void
     var onSetTransitionCurve: (TransitionEdge, TransitionCurve) -> Void
-    var onDetachAudio: () -> Void
+    var onDetachAudio: (() -> Void)?
     var snap: (CMTime) -> CMTime
     /// Splits the clip at a timeline time, from the blade.
     var onBlade: (CMTime) -> Void

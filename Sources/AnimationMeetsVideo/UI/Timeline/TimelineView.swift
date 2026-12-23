@@ -83,7 +83,17 @@ struct TimelineView: View {
     @State var channelsRevealed: Set<UUID> = []
     /// Which areas show, how they share the height, and each one's layer
     /// height (its vertical zoom).
-    @AppStorage(Preferences.timelineAreaLayout) var areaLayout = TimelineAreaLayout()
+    @AppStorage(Preferences.timelineAreaLayout) private var savedAreaLayout = TimelineAreaLayout()
+    /// The saved layout, without the areas this timeline doesn't have.
+    var areaLayout: TimelineAreaLayout {
+        get {
+            var layout = savedAreaLayout
+            layout.absent = timeline.absentAreas
+            return layout
+        }
+        nonmutating set { savedAreaLayout = newValue }
+    }
+    private var areaLayoutBinding: Binding<TimelineAreaLayout> { Binding(get: { areaLayout }, set: { areaLayout = $0 }) }
     /// The layout while a boundary drag, the layer height slider or a
     /// vertical pinch is under way, written to `areaLayout` (and so to the
     /// defaults) once, when it ends; nil otherwise.
@@ -379,7 +389,7 @@ struct TimelineView: View {
                     .accessibilityLabel("View options")
                     .popover(isPresented: $showingViewOptions) {
                         ViewOptionsPopover(
-                            zoomFraction: zoomFractionBinding, onFit: fitToWindow, areaLayout: $areaLayout,
+                            zoomFraction: zoomFractionBinding, onFit: fitToWindow, areaLayout: areaLayoutBinding,
                             followsPlayhead: $followsPlayhead,
                             beatLayers: beatLayerChoices, beatLayerID: beatLayerSelection,
                             clickOnBeats: $clickOnBeats, clickFrequency: $beatClickFrequency,
@@ -400,7 +410,7 @@ struct TimelineView: View {
                     }
                     .help(shownAreaLayout.showsLoop ? "Hide the loop row and turn the loop off" : "Show the loop row and turn the loop on")
                     .accessibilityLabel("Loop row")
-                    Toggle(isOn: $areaLayout.showsSections) {
+                    Toggle(isOn: areaLayoutBinding.showsSections) {
                         Image(systemName: "rectangle.split.3x1")
                     }
                     .help(shownAreaLayout.showsSections ? "Hide the sections row" : "Show the sections row")
@@ -410,18 +420,22 @@ struct TimelineView: View {
                 .toggleStyle(.icon)
                 Groove(axis: .vertical).frame(height: 16)
                 HStack(spacing: 2) {
-                    Button {
-                        showingRecord = true
-                    } label: {
-                        Image(systemName: recorder.isRecording ? "record.circle.fill" : Design.Symbol.record)
-                            .foregroundStyle(recorder.isRecording ? Design.statusDanger : Design.textSecondary)
-                    }
-                    .help(recorder.isRecording ? "Recording: open to stop" : "Record a take from a microphone or an app onto a new Sound layer")
-                    .accessibilityLabel(recorder.isRecording ? "Recording" : "Record")
-                    .popover(isPresented: $showingRecord) {
-                        RecordPopover(
-                            recorder: recorder, isSaving: isSavingTake, onRecord: startRecording, onStop: stopRecording, error: recordError
-                        )
+                    // A pattern has no Sound layers for a take to go on; one
+                    // begun on another timeline can still be stopped.
+                    if !timeline.isPattern || recorder.isRecording || isSavingTake || showingRecord {
+                        Button {
+                            showingRecord = true
+                        } label: {
+                            Image(systemName: recorder.isRecording ? "record.circle.fill" : Design.Symbol.record)
+                                .foregroundStyle(recorder.isRecording ? Design.statusDanger : Design.textSecondary)
+                        }
+                        .help(recorder.isRecording ? "Recording: open to stop" : "Record a take from a microphone or an app onto a new Sound layer")
+                        .accessibilityLabel(recorder.isRecording ? "Recording" : "Record")
+                        .popover(isPresented: $showingRecord) {
+                            RecordPopover(
+                                recorder: recorder, isSaving: isSavingTake, onRecord: startRecording, onStop: stopRecording, error: recordError
+                            )
+                        }
                     }
                     Toggle(isOn: $snapping) {
                         Image(systemName: Design.Symbol.snap)

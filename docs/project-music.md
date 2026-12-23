@@ -18,6 +18,7 @@ timeline's start.
 | Nested several times | The use it was opened from, or the first in Main when opened from the browser. A menu beside its name in the header picks another. |
 | Not nested anywhere, such as an alternate cut | As in Main, from 0:00. It sets the length, and footage follows it. |
 | Holding Main | Shown where Main plays, and heard only through Main. |
+| A pattern | None: it repeats wherever it is placed ([pattern-designer.md](pattern-designer.md)). |
 
 - **Footage** in a nested timeline isn't tied to the song itself: the clip
   playing the timeline is, and carries it. So moving a song inside a

@@ -119,7 +119,7 @@ struct EditingProject: Identifiable, Equatable {
     /// rather than merging into a shared track.
     @discardableResult
     mutating func placeAsset(_ assetID: UUID, intoTimeline timelineID: UUID) -> (layerID: UUID, clipID: UUID)? {
-        guard let clip = mediaClip(id: assetID) else { return nil }
+        guard let clip = mediaClip(id: assetID), canPlace(MediaPiece(assetID: assetID, start: .zero, end: clip.sourceEnd), in: timelineID) else { return nil }
         return placeOnNewLayer(.media(clip.id), lasting: clip.sourceEnd, kind: defaultLayerKind(forAsset: assetID), in: timelineID)
     }
 

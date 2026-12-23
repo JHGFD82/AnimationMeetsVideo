@@ -56,6 +56,20 @@ private struct Fixture {
         #expect(!timeline.tiesFootageToMusic)
     }
 
+    @Test func aPatternShowsNoMusic() {
+        let fixture = Fixture()
+        var project = fixture.project
+        project.updateTimeline(fixture.part) { $0.pattern = PatternSetup() }
+        #expect(project[musicIn: fixture.view] == project)
+        // Music a script puts in one still goes to Main.
+        let layer = TimelineLayer(customName: nil, kind: .music, clips: [])
+        project.timelines[1].layers.insert(layer, at: 0)
+        let gathered = project.gatherMusic()
+        #expect(gathered)
+        #expect(project.timeline(id: fixture.part)?.layers.contains { $0.kind == .music } == false)
+        #expect(project.timeline(id: fixture.main)?.layers.filter { $0.kind == .music }.count == 2)
+    }
+
     @Test func readingAndWritingBackChangesNothing() {
         let fixture = Fixture()
         var project = fixture.project

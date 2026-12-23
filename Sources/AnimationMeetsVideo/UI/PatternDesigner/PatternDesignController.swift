@@ -83,7 +83,7 @@ final class PatternDesignController {
         guard let editor, mayOpen(), fitting == nil else { return }
         var trial = editor.project.read()
         guard let id = trial.newPattern(from: clips, in: timelineID, hidingOriginals: hidingOriginals) else {
-            return RefusalNotice.shared.tell("A pattern is made from pictures. Sound alone can't be in one.")
+            return RefusalNotice.shared.tellNoSoundInPattern()
         }
         fitting = Task { [weak self, trial, copies] in
             // Without a measure, as with media that can't be read, the cell

@@ -76,11 +76,12 @@ extension EditingProject {
     /// transitions (`soundTransitions`), so it plays as before but can be
     /// moved, trimmed or deleted on its own. `clipIDs` limits it to those
     /// clips; nil detaches every linked clip on the layer. The new layer is
-    /// a sound layer. Returns it, or nil when there was nothing to detach.
+    /// a sound layer. Returns it, or nil when there was nothing to detach,
+    /// or in a pattern, which has no layers of sound.
     @discardableResult
     mutating func detachAudio(of clipIDs: Set<UUID>? = nil, in timelineID: UUID, layer layerID: UUID) -> UUID? {
         guard let tIndex = timelines.firstIndex(id: timelineID),
-              let lIndex = timelines[tIndex].layers.firstIndex(id: layerID)
+              let lIndex = timelines[tIndex].layers.firstIndex(id: layerID), !timelines[tIndex].isPattern
         else {
             return nil
         }

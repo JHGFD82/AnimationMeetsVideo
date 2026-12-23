@@ -842,7 +842,10 @@ struct TimelineEditorSurface<Library: View>: View {
                   let clipID = result.clipIDs.first {
             firstClip = (result.layerID, clipID)
         }
-        guard let firstClip else { return false }
+        guard let firstClip else {
+            RefusalNotice.shared.tellIfSound(pieces, refusedBy: timelineID, in: project)
+            return false
+        }
         selection = TimelineSelection(timelineID: timelineID, layerID: firstClip.layerID, timelineClipID: firstClip.clipID)
         return true
     }

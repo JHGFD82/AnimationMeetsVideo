@@ -16,6 +16,17 @@ import Testing
     }
 }
 
+@Test func anAreaATimelineLacksIsNotShownAndNotSaved() throws {
+    var layout = TimelineAreaLayout()
+    layout.absent = [.sound, .music]
+    #expect(layout.shown == [.video])
+    #expect(layout.heights(splitting: 400) == [.video: 400])
+    layout.setLayerHeight(.video, 80)
+    let restored = try #require(TimelineAreaLayout(rawValue: layout.rawValue))
+    #expect(restored.shown == [.video, .sound, .music])
+    #expect(restored.layerHeight(.video) == 80)
+}
+
 @Test func areaLayoutIgnoresUnreadableDefaults() {
     #expect(TimelineAreaLayout(rawValue: "not json") == nil)
 }

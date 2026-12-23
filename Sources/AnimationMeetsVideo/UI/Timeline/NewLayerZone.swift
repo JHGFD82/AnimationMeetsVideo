@@ -65,13 +65,17 @@ struct NewLayerDropDelegate: DropDelegate {
     /// pointer within the whole column.
     let viewFrame: () -> CGRect
     let isAudio: (UUID) -> Bool
+    /// False in a pattern, which has no layers of sound.
+    var takesAudio = true
     let onHover: (NewLayerHover?) -> Void
     let onDrop: ([MediaDragPayload], LayerKind) -> Void
 
     private func hover(_ info: DropInfo) -> NewLayerHover? {
         guard let assetID = MediaDragPayload.draggedAssetID else { return nil }
+        let audio = isAudio(assetID)
+        guard takesAudio || !audio else { return nil }
         let y = viewFrame().minY + info.location.y
-        return NewLayerHover(audio: isAudio(assetID), pointerY: y, in: column())
+        return NewLayerHover(audio: audio, pointerY: y, in: column())
     }
 
     func validateDrop(info: DropInfo) -> Bool {

@@ -351,6 +351,11 @@ pattern; the editor's transport, timeline tools and project-wide menus
 are dimmed. What is live is a set of panels the mode names, not a
 rectangle given to the card.
 
+Its timeline has a **Video area only**. A pattern shows and plays none
+of the project's music, sound alone can't be put in it, and the sound of
+a video in it can't be detached. One that has sound clips from before
+that was so keeps its Sound area until they are deleted.
+
 The card looks like the other designers': the same grip, title and close
 button along its rounded top (`DraftCardGrip`), the same strip under
 them, and the same Undo, Redo, Cancel and Done (`DraftCardFooter`). The
@@ -1782,6 +1787,8 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
 - **A new pattern lasts a frame**, and only while it is empty: a least
   length would leave a gap in a shorter loop. Most patterns are still,
   and one that moves is given its frames. Lengths are counted in frames.
+- **No Sound or Music area in a pattern**: it is made of pictures, and
+  repeats, so it lies along no one part of a song.
 - **Masking is set on the layer**, mixes the layer's result with what is
   below it, so blending, adjustments and transitions keep working, and
   is for every timeline.

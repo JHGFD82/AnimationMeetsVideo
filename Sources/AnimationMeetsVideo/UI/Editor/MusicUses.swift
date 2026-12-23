@@ -48,7 +48,8 @@ struct MusicUsePicker: View {
     let onPick: (MusicPath) -> Void
 
     var body: some View {
-        let uses = project.musicUses(of: view.timelineID)
+        // A pattern shows no music to line up.
+        let uses = project.timeline(id: view.timelineID)?.isPattern == true ? [] : project.musicUses(of: view.timelineID)
         if uses.count > 1, let shown = uses.first(where: { $0.path == view.path }) ?? uses.first {
             Menu {
                 Picker("Music From", selection: Binding(get: { shown.path }, set: { onPick($0) })) {

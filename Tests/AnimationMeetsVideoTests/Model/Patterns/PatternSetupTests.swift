@@ -115,6 +115,28 @@ struct PatternSetupTests {
         #expect(project.timeline(id: id)?.durationInFrames == 1)
     }
 
+    @Test func soundAloneCantGoInAPattern() throws {
+        var project = EditingProject.empty
+        let id = project.addPattern(name: "Pattern", like: project.timelines[0]), main = project.rootTimelineID
+        let song = MediaClip(name: "Song", kind: .audio, url: nil, duration: Self.second, frameRate: 0, colorSpace: .rec709, codecName: "AAC", hasAudio: true)
+        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true)
+        let inMain = project.importClip(song, intoTimeline: main)
+        let songClip = try #require(inMain).clipID
+        let asset = project.placeAsset(song.id, intoTimeline: id)
+        #expect(asset == nil)
+        let pieces = project.addPieces([MediaPiece(assetID: song.id, start: .zero, end: Self.second)], intoTimeline: id)
+        #expect(pieces == nil)
+        let bundle = try #require(project.clipBundle(songClip, in: main))
+        #expect(!project.canPaste(bundle, into: id))
+        // A video brings its own, which stays with it.
+        let placed = project.importClip(film, intoTimeline: id)
+        let layer = try #require(placed).layerID
+        let detached = project.detachAudio(in: id, layer: layer)
+        #expect(detached == nil)
+        #expect(project.timeline(id: id)?.absentAreas == [.sound, .music])
+        #expect(project.timeline(id: main)?.absentAreas == [])
+    }
+
     @Test func anEmptyPatternsLengthIsWhatItsArtLasts() throws {
         var project = EditingProject.empty
         let added = project.addNewPattern(like: project.timelines[0].id)

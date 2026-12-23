@@ -57,7 +57,7 @@ struct ViewOptionsPopover: View {
                     .help("The bar under the ruler for drawing the stretch that playback repeats")
                 Toggle("Sections row", isOn: $areaLayout.showsSections)
                     .toggleStyle(.checkbox)
-                ForEach(TimelineAreaLayout.order) { kind in
+                ForEach(areaLayout.present) { kind in
                     HStack(spacing: Design.Space.step) {
                         Toggle(kind.name, isOn: Binding(
                             get: { areaLayout.isShown(kind) },
