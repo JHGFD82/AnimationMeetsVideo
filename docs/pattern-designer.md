@@ -345,6 +345,16 @@ pattern; the editor's transport, timeline tools and project-wide menus
 are dimmed. What is live is a set of panels the mode names, not a
 rectangle given to the card.
 
+The card looks like the other designers': the same grip, title and close
+button along its rounded top (`DraftCardGrip`), the same strip under
+them, and the same Undo, Redo, Cancel and Done (`DraftCardFooter`). The
+grip drags the height of the timeline, whose place it takes.
+
+It opens on **black**: until the pattern's own picture is ready, or for
+as long as it has no art, the viewer is black and not on the last frame
+of the timeline before (`PlaybackModel.isBlackedOut`). The external
+display follows it.
+
 Along the top: play and step; **View** (Art, Art with Neighbors,
 Pattern); snapping; Fit Cell to Art; Check; Cancel and Done. **Art with
 Neighbors** is the default: the home instance at full strength and those

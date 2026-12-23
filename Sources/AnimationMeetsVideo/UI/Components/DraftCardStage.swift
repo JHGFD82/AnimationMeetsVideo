@@ -99,8 +99,11 @@ struct DraftCardChrome: View {
 /// The strip along the card's top: its title, the grip to drag it taller
 /// or shorter (↑ and ↓ too, with the grip focused, and VoiceOver's adjust),
 /// and its close button.
-private struct DraftCardGrip: View {
+struct DraftCardGrip: View {
     let card: DraftCard
+    /// The height it drags, for a card whose panel keeps its own (the
+    /// Pattern Designer's, where the timeline is); else the card's.
+    var height: Binding<CGFloat>? = nil
 
     /// The height the drag began at, and where the pointer was then, on
     /// the screen: the card moves under the pointer as it resizes, so the
@@ -140,13 +143,13 @@ private struct DraftCardGrip: View {
                 .onChanged { _ in
                     // Up the screen is taller.
                     let y = NSEvent.mouseLocation.y
-                    let start = dragStart ?? (card.displayedHeight, y)
+                    let start = dragStart ?? (shownHeight, y)
                     dragStart = start
-                    card.resize(to: start.height + y - start.y)
+                    resize(to: start.height + y - start.y)
                 }
                 .onEnded { _ in
                     dragStart = nil
-                    card.keepHeight()
+                    if height == nil { card.keepHeight() }
                 }
         )
         .help("Drag to make the card taller or shorter")
@@ -166,7 +169,7 @@ private struct DraftCardGrip: View {
             .claimsKeys([.upArrow, .downArrow], while: $isFocused)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(card.name) height")
-            .accessibilityValue("\(Int(card.displayedHeight)) points")
+            .accessibilityValue("\(Int(shownHeight)) points")
             .accessibilityHint("Adjust to make the card taller or shorter")
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -177,9 +180,35 @@ private struct DraftCardGrip: View {
             }
     }
 
+    private var shownHeight: CGFloat { height?.wrappedValue ?? card.displayedHeight }
+
+    private func resize(to tall: CGFloat) {
+        if let height { height.wrappedValue = tall } else { card.resize(to: tall) }
+    }
+
     private func resize(by delta: CGFloat) -> KeyPress.Result {
-        card.resize(to: card.displayedHeight + delta)
-        card.keepHeight()
+        resize(to: shownHeight + delta)
+        if height == nil { card.keepHeight() }
         return .handled
+    }
+}
+
+/// A panel of the window's own drawn as the designers' cards are, rounded
+/// at the top and set in from the window's sides: the Pattern Designer's,
+/// where the timeline is. The same views with or without it, so the
+/// timeline isn't made again as it opens.
+struct InPlaceCard: ViewModifier {
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        let radius = isShown ? Design.Radius.sheet : 0
+        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
+        content
+            .background(Design.Surface.base.color.opacity(isShown ? 1 : 0))
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Design.bevelEdge, lineWidth: 1).opacity(isShown ? 1 : 0).decorative() }
+            .padding(.horizontal, isShown ? Design.Space.step : 0)
+            .padding(.top, isShown ? Design.Space.tight : 0)
+            .background(Design.Surface.base.color.opacity(isShown ? 1 : 0))
     }
 }

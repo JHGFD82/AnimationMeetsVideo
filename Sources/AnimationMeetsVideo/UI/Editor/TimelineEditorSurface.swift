@@ -491,47 +491,60 @@ struct TimelineEditorSurface<Library: View>: View {
                 .editorAnimation(Design.Motion.panel, value: showsSidePanel)
                 .frame(maxHeight: .infinity)
 
-                TimelineResizeHandle(
-                    height: Binding(get: { resolvedTimelineHeight }, set: { timelineHeight = Double($0) }),
-                    minHeight: minTimelineHeight,
-                    maxHeight: maxTimelineHeight
-                )
-
-                // With a pattern being designed, the card with its timeline
-                // and settings.
-                if let patternDesign, let patternSession {
-                    PatternDesignerBar(
-                        design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
-                        frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, onSeek: { scrub(to: $0) }
+                // The Pattern Designer's card has the other designers' grip.
+                if patternSession == nil {
+                    TimelineResizeHandle(
+                        height: Binding(get: { resolvedTimelineHeight }, set: { timelineHeight = Double($0) }),
+                        minHeight: minTimelineHeight,
+                        maxHeight: maxTimelineHeight
                     )
                 }
-                HStack(spacing: 0) {
-                    timelineView
-                        .editorPanel(.timeline, activePanel)
-                    if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? 280 : 0)) {
-                        PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
+
+                VStack(spacing: 0) {
+                    // With a pattern being designed, the card with its timeline
+                    // and settings.
+                    if let patternDesign, let patternSession {
+                        if let card = patternDesign.card {
+                            DraftCardGrip(card: card, height: Binding(
+                                get: { resolvedTimelineHeight },
+                                set: { timelineHeight = Double($0.clamped(between: minTimelineHeight, and: maxTimelineHeight)) }
+                            ))
+                            Design.hairline.frame(height: 1)
+                        }
+                        PatternDesignerBar(
+                            design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
+                            frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true, onSeek: { scrub(to: $0) }
+                        )
                     }
-                    if showsMeter {
-                        AudioMeterView(playback: playback)
-                            .frame(width: AudioMeterView.columnWidth)
+                    HStack(spacing: 0) {
+                        timelineView
+                            .editorPanel(.timeline, activePanel)
+                        if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? 280 : 0)) {
+                            PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
+                        }
+                        if showsMeter {
+                            AudioMeterView(playback: playback)
+                                .frame(width: AudioMeterView.columnWidth)
+                                .grooved(.leading)
+                                .transition(.move(edge: .trailing))
+                        }
+                        if showsEffectsLibrary {
+                            EffectsLibrary(
+                                project: shown, timelineID: timelineID, selection: selection,
+                                state: effectsState, tab: $effectsLibraryTab, onClose: { showsEffectsLibrary = false }
+                            )
+                            .frame(width: 280)
+                            .editorPanel(.effectsLibrary, activePanel)
                             .grooved(.leading)
                             .transition(.move(edge: .trailing))
+                        }
                     }
-                    if showsEffectsLibrary {
-                        EffectsLibrary(
-                            project: shown, timelineID: timelineID, selection: selection,
-                            state: effectsState, tab: $effectsLibraryTab, onClose: { showsEffectsLibrary = false }
-                        )
-                        .frame(width: 280)
-                        .editorPanel(.effectsLibrary, activePanel)
-                        .grooved(.leading)
-                        .transition(.move(edge: .trailing))
-                    }
+                    .frame(height: resolvedTimelineHeight)
+                    .disabled(designsMask)
+                    .editorAnimation(Design.Motion.panel, value: showsEffectsLibrary)
+                    .editorAnimation(Design.Motion.panel, value: showsMeter)
                 }
-                .frame(height: resolvedTimelineHeight)
-                .disabled(designsMask)
-                .editorAnimation(Design.Motion.panel, value: showsEffectsLibrary)
-                .editorAnimation(Design.Motion.panel, value: showsMeter)
+                .modifier(InPlaceCard(isShown: patternSession != nil))
             }
         }
         // While the Keyframe Designer is open, its card stands along the

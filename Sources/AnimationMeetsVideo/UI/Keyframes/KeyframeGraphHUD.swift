@@ -199,13 +199,7 @@ final class KeyframeGraphHUDs {
         let card = DraftCard(
             title: title(of: .designer(session.key)), name: tone.name,
             defaultHeight: defaultHeight, minimumHeight: minimumHeight, heightKey: heightKey,
-            undo: DraftUndo(
-                manager: session.undoManager,
-                canUndo: { [weak session] in session?.canUndo ?? false },
-                canRedo: { [weak session] in session?.canRedo ?? false },
-                undo: { [weak session] in session?.undo() },
-                redo: { [weak session] in session?.redo() }
-            ),
+            undo: session.draftUndo,
             content: content
                 .environment(projectState)
                 .environment(\.projectHistory, history),

@@ -141,6 +141,14 @@ final class KeyframeDesignSession {
         return undoManager.canRedo && !isInGesture()
     }
 
+    /// The run's undo, for its card and footer.
+    var draftUndo: DraftUndo {
+        DraftUndo(
+            manager: undoManager, canUndo: { [weak self] in self?.canUndo ?? false }, canRedo: { [weak self] in self?.canRedo ?? false },
+            undo: { [weak self] in self?.undo() }, redo: { [weak self] in self?.redo() }
+        )
+    }
+
     var undoTitle: String {
         _ = undoRevision
         return undoManager.undoMenuItemTitle

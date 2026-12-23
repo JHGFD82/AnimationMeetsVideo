@@ -2398,6 +2398,22 @@ struct UISnapshots {
         try SnapshotSupport.render(surface, "pattern-designer", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
         try SnapshotSupport.render(surface, "pattern-designer-narrow", size: CGSize(width: 1100, height: 700))
+        // A new one, without art: the viewer black, its length a second.
+        var empty = project
+        let made = empty.addNewPattern(like: empty.timelines[0].id)
+        let new = try #require(made)
+        state.value = empty
+        design.done()
+        design.open(new)
+        let opened = TimelineEditorSurface(
+            stored: .constant(empty), timelineID: new, selection: .constant(nil), playback: PlaybackModel(), analysis: AssetAnalysis(),
+            projectName: "Film"
+        ) { Color.clear }
+        .environment(state)
+        .environment(\.projectHistory, history)
+        .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
+        .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder()).environment(design)
+        try SnapshotSupport.render(opened, "pattern-designer-new", size: CGSize(width: 1500, height: 900))
         // The picture of each view.
         // Without the solid, which is white from edge to edge.
         project.updateTimeline(pattern) { $0.layers.removeLast() }

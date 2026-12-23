@@ -184,32 +184,10 @@ struct KeyframeDesignerFooter: View {
     let onCancel: () -> Void
 
     var body: some View {
-        HStack(spacing: Design.Space.close) {
-            HStack(spacing: 0) {
-                Button { session?.undo() } label: { Image(systemName: Design.Symbol.undo) }
-                    .buttonStyle(.icon)
-                    .disabled(session?.canUndo != true)
-                    .help("\(session?.undoTitle ?? "Undo") (⌘Z)")
-                    .accessibilityLabel(session?.undoTitle ?? "Undo")
-                Button { session?.redo() } label: { Image(systemName: Design.Symbol.redo) }
-                    .buttonStyle(.icon)
-                    .disabled(session?.canRedo != true)
-                    .help("\(session?.redoTitle ?? "Redo") (⇧⌘Z)")
-                    .accessibilityLabel(session?.redoTitle ?? "Redo")
-            }
-            Spacer(minLength: 0)
-            // ⌘. rather than Escape, which lets go of the loop or the
-            // graph's keyframes, as in the other designers.
-            Button("Cancel", action: onCancel)
-                .keyboardShortcut(".", modifiers: .command)
-                .help("Put the clip's keyframes and effects back as they were and close (⌘.)")
-            Button("Done", action: onDone)
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
-                .tint(Design.accentFill)
-                .help("Keep the changes and close (⌘Return)")
-        }
-        .padding(Design.Space.rail)
+        DraftCardFooter(
+            undo: session?.draftUndo, cancelHelp: "Put the clip's keyframes and effects back as they were and close", doneHelp: "Keep the changes and close",
+            onCancel: onCancel, onDone: onDone
+        )
     }
 }
 
