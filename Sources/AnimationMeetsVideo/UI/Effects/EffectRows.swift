@@ -588,6 +588,27 @@ struct PinnedRow<Trailing: View>: View {
     }
 }
 
+/// Where a pattern repeats the layer, between two effects of its stack:
+/// those above work on the art once, those below on the repeats together.
+/// It is there to read; effects are dragged past it as past any other row.
+struct InstancingLine: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Rectangle().fill(Design.textTertiary).frame(height: 1).decorative()
+            Text("Repeated here")
+                .font(Design.Typeface.micro)
+                .foregroundStyle(Design.textSecondary)
+                .fixedSize()
+            Rectangle().fill(Design.textTertiary).frame(height: 1).decorative()
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 18)
+        .help("Effects above this line change the art, and every instance has the result. Those below work on the instances together, so a blur reads the real neighbors.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("The layer is repeated here. Effects above change the art; effects below work on the instances together.")
+    }
+}
+
 /// A line under an effect saying why it does nothing, or how it works.
 struct EffectNoteRow: View {
     let note: EffectNote

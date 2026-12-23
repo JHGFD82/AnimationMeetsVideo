@@ -7,8 +7,9 @@ enum PatternArrangement: Hashable, Sendable {
     case brick, halfDrop
     case layout(PatternLayout)
 
-    /// Those the menus offer.
-    static let offered: [PatternArrangement] = [.layout(.grid), .brick, .halfDrop, .layout(.hexagon)]
+    /// Those the menus offer, Grid's names together.
+    static let offered: [PatternArrangement] = [.layout(.grid), .brick, .halfDrop]
+        + PatternLayout.allCases.filter { $0 != .grid }.map(PatternArrangement.layout)
 
     var name: String {
         switch self {

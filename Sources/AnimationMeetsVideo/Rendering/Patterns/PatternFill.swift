@@ -68,7 +68,7 @@ enum PatternFill {
         }
 
         override func encode(
-            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: MTLTexture?, output: any CIImageProcessorOutput
+            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: [MTLTexture], output: any CIImageProcessorOutput
         ) {
             var parameters = parameters
             parameters.start = raster.start(of: output.region)

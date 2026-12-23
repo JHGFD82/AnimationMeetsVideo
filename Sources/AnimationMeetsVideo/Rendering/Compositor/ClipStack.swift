@@ -40,6 +40,8 @@ struct ClipStack: @unchecked Sendable {
     /// What each Waveform effect of the stack hears, by effect, made when
     /// the timeline is built (`EditingProject.waveformSounds`).
     var sounds: [UUID: WaveformSound] = [:]
+    /// Set to draw only some of its steps, as a pattern does.
+    @Boxed var partial: PartialStack? = nil
 
     init(
         clip: TimelineClip, center: CGPoint, shift: CMTime, edges: EdgeTransitions? = nil,
@@ -86,12 +88,14 @@ struct ClipStack: @unchecked Sendable {
     /// What the stack and transitions draw at root time `time`.
     func resolve(atRoot time: CMTime) -> ResolvedClip {
         let local = localTime(atRoot: time)
-        return ResolvedClip(
-            steps: StackFolding.steps(
-                effects: effects, anchorPoint: anchorPoint, at: sourceTime(atLocal: local), center: center, timelineTime: local
-            ),
-            transition: edges?.effect(at: local)
+        var steps = StackFolding.steps(
+            effects: effects, anchorPoint: anchorPoint, at: sourceTime(atLocal: local), center: center, timelineTime: local
         )
+        if let partial {
+            steps = Array(steps[partial.steps.clamped(to: steps.indices)])
+            if partial.move != .identity { steps.append(.place(matrix: partial.move, opacity: 1)) }
+        }
+        return ResolvedClip(steps: steps, transition: edges?.effect(at: local))
     }
 
     /// The transition drawn from two whole pictures playing at root time

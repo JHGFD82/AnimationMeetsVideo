@@ -206,7 +206,7 @@ class Pattern(_Proxy):
 
     @property
     def layout(self):
-        """"grid" or "hexagon". Brick and Half Drop are "grid" with a
+        """"grid", "hexagon", "mirror", "pinwheel" and so on. Brick and Half Drop are "grid" with a
         cellStagger of 50."""
         return self._read()["layout"]
 
