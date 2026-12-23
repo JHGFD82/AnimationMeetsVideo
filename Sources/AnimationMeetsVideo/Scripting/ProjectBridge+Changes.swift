@@ -52,7 +52,7 @@ extension ProjectBridge {
         case "place_timeline":
             let timeline = try self.timeline(call)
             guard let id = call["source"]?.uuid, let source = project.timeline(id: id) else { throw ScriptCallError.gone("The timeline is no longer in the project.") }
-            guard source.duration > .zero else {
+            guard source.hasContent else {
                 throw ScriptCallError.value("\u{201C}\(source.name)\u{201D} has nothing on it yet, so it can't be placed")
             }
             guard let placed = project.embedTimeline(id, intoTimeline: timeline.id) else {

@@ -35,9 +35,22 @@ struct Timeline: Identifiable, Equatable {
         set { versionStamp = EditStamp(count: newValue) }
     }
 
-    /// Up to the end of the last clip or section, whichever is later. The
+    /// Up to the end of the last clip or section, whichever is later; for
+    /// a pattern with neither, its own length (`PatternSetup.length`). The
     /// project's music shown in a nested timeline doesn't lengthen it.
     var duration: CMTime {
+        let end = contentEnd
+        guard let pattern, end <= .zero else { return end }
+        return frameAligned(pattern.length, .nearest)
+    }
+
+    var hasClips: Bool { layers.contains { !$0.clips.isEmpty } }
+
+    /// Whether anything on it lasts: an empty pattern has a duration, but
+    /// nothing to place or draw.
+    var hasContent: Bool { contentEnd > .zero }
+
+    private var contentEnd: CMTime {
         (layers.filter { $0.shared?.actsAsMain ?? true }.map(\.duration) + sections.map(\.end)).max() ?? .zero
     }
 

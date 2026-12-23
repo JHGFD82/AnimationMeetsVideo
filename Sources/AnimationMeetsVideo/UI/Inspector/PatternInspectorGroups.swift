@@ -47,12 +47,14 @@ struct PatternInspectorGroups: View {
                     note("Moves every instance at once, for a scroll or a zoom the cell and its art don't follow.")
                 }
                 InspectorGroup("Length") {
-                    if project.isStill(timeline), timeline.duration > .zero {
-                        length(of: timeline)
+                    let isStill = project.isStill(timeline)
+                    if isStill { length(of: timeline) } else { InspectorRow("Duration", value: timeline.duration.formatted, numeric: true) }
+                    if !timeline.hasClips {
+                        note("It has no art yet. Add shapes, text, stills or footage to its layers: art without an end of its own lasts this long.")
+                    } else if isStill {
                         note("Nothing in it moves, so it has no end where it is placed. This is how long its keyframes would have before they loop.")
                     } else {
-                        InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
-                        note(timeline.duration > .zero ? "It loops, holds or stops after this, as each clip of it says." : "It has no art yet. Add shapes, text, stills or footage to its layers.")
+                        note("It loops, holds or stops after this, as each clip of it says.")
                     }
                 }
             }

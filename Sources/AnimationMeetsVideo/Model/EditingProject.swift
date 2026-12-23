@@ -197,7 +197,7 @@ struct EditingProject: Identifiable, Equatable {
     /// already contains (directly or transitively) — that would be a cycle.
     /// Nor can an empty one, which would make a clip with no length.
     func canEmbed(_ timelineID: UUID, into targetTimelineID: UUID) -> Bool {
-        guard let nested = timeline(id: timelineID), nested.duration > .zero else { return false }
+        guard let nested = timeline(id: timelineID), nested.hasContent else { return false }
         var visited: Set<UUID> = []
         collectNestedTimelineIDs(startingFrom: timelineID, visited: &visited)
         return !visited.contains(targetTimelineID)

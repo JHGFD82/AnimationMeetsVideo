@@ -135,7 +135,7 @@ enum RefusalReason {
     /// Why a timeline can't go into the one open.
     static func embedding(_ timelineID: UUID, into targetID: UUID, of project: EditingProject) -> String {
         guard let nested = project.timeline(id: timelineID) else { return "That timeline is gone." }
-        if nested.duration <= .zero { return "\u{201C}\(nested.name)\u{201D} is empty, so there is nothing to embed." }
+        if !nested.hasContent { return "\u{201C}\(nested.name)\u{201D} is empty, so there is nothing to embed." }
         return "\u{201C}\(nested.name)\u{201D} can't go into this timeline: it is this timeline, or has it inside, and a timeline can't contain itself."
     }
 

@@ -53,7 +53,7 @@ struct PatternMeasuring {
     /// Nil for a timeline that isn't a pattern or has nothing on it. Its
     /// footage is read from `copies`, the ProRes copies, where they hold it.
     init?(_ timelineID: UUID, in project: EditingProject, copies: ViewerCopyIndex?) async throws {
-        guard let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern, timeline.duration > .zero,
+        guard let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern, timeline.hasContent,
               timeline.layers.contains(where: { layer in layer.kind == .video && layer.clips.contains { layer.plays($0) } })
         else { return nil }
         composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true, viewerCopies: copies)

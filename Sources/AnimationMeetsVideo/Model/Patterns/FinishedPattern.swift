@@ -29,7 +29,7 @@ extension EditingProject {
     /// it that is drawn: for a pattern, one added that places the pattern,
     /// at its own size, for as long as it lasts.
     func showing(_ timelineID: UUID) -> (project: EditingProject, timelineID: UUID) {
-        guard let pattern = timeline(id: timelineID), pattern.isPattern, pattern.duration > .zero else { return (self, timelineID) }
+        guard let pattern = timeline(id: timelineID), pattern.isPattern, pattern.hasClips else { return (self, timelineID) }
         var shown = Timeline(
             name: pattern.name, layers: [], frameSize: pattern.shownSize, frameRate: pattern.frameRate, colorSpace: pattern.colorSpace
         )

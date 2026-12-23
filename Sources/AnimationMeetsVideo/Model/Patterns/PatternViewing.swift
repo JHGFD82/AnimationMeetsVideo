@@ -45,7 +45,7 @@ extension EditingProject {
     /// `timelineID`, whose timeline then holds one clip of a copy of it:
     /// never saved, rendered or exported, since only the viewer is given it.
     func viewingPattern(_ timelineID: UUID, as showing: PatternShowing) -> EditingProject {
-        guard showing.view != .art, let index = timelines.firstIndex(id: timelineID), timelines[index].isPattern, timelines[index].duration > .zero
+        guard showing.view != .art, let index = timelines.firstIndex(id: timelineID), timelines[index].isPattern, timelines[index].hasClips
         else { return self }
         var copy = timelines[index]
         copy.id = showing.copyID

@@ -145,7 +145,7 @@ extension CompositionExporter {
                 held: NestedTime.Held(moment: moment, from: range.start, to: range.end)
             )
         }
-        guard pattern.duration > .zero else { return [] }
+        guard pattern.hasContent else { return [] }
         // Still, it is the same at every moment.
         guard let fold = project.patternFold(of: clip, in: pattern) else { return [held(.zero, over: visible)] }
 

@@ -321,7 +321,11 @@ It opens from a pattern in the browser or on the timeline, or from:
 
 - **New Pattern** (Generators, the New Shape menu, the File menu): an
   empty one, its defaults those of the open timeline, with one Cut to
-  Cell background layer and one layer for art.
+  Cell background layer and one layer for art. It lasts a **second**
+  (`PatternSetup.length`) until it has art, and shapes, text and stills
+  put in it last that long too; Duration in its settings changes it.
+  With art, a pattern is as long as its art, so a shorter loop of
+  footage has no gap at its end.
 - **New Pattern from Clips** in the menu of selected clips: they are
   copied in, separate from then on, with **Hide Originals** to turn off
   the ones they came from. The copies keep their times relative to one
@@ -1759,6 +1763,8 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   pattern, never what uses it, locks the pattern meanwhile, and shows
   the draft in other windows.
 - **Clips brought in are copied**, separate from their originals.
+- **A new pattern lasts a second**, and only while it is empty: a least
+  length would leave a gap in a shorter loop.
 - **Masking is set on the layer**, mixes the layer's result with what is
   below it, so blending, adjustments and transitions keep working, and
   is for every timeline.

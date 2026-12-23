@@ -16,6 +16,7 @@ struct PatternSetupTests {
         project.timelines[0].frameSize = frame
         let pattern = project.addPattern(name: "Pattern", like: project.timelines[0])
         project.timelines[0].frameSize = main
+        project.editPattern(pattern) { $0.length = MediaClip.stillLength }
         _ = project.addShapeLayer(.solid, to: pattern)
         _ = project.addShapeLayer(.ellipse, to: pattern, from: second)
         return (project, pattern)
@@ -60,6 +61,43 @@ struct PatternSetupTests {
         project.setLength(ofStillPattern: id, to: CMTime(value: 2, timescale: 1))
         #expect(project.timeline(id: id)?.duration == CMTime(value: 2, timescale: 1))
         #expect(project.timeline(id: id)?.layers.allSatisfy { $0.clips[0].placedDuration == CMTime(value: 2, timescale: 1) } == true)
+    }
+
+    @Test func aNewPatternLastsASecondAndSoDoesItsArt() throws {
+        var project = EditingProject.empty
+        let added = project.addNewPattern(like: project.timelines[0].id)
+        let id = try #require(added)
+        #expect(project.timeline(id: id)?.duration == Self.second)
+        _ = project.addShapeLayer(.ellipse, to: id)
+        let pattern = try #require(project.timeline(id: id))
+        #expect(pattern.duration == Self.second && project.isStill(pattern))
+        #expect(pattern.layers.flatMap(\.clips).map(\.placedDuration) == [Self.second])
+    }
+
+    @Test func anEmptyPatternsLengthIsWhatItsArtLasts() throws {
+        var project = EditingProject.empty
+        let added = project.addNewPattern(like: project.timelines[0].id)
+        let id = try #require(added), two = CMTime(value: 2, timescale: 1)
+        project.setLength(ofStillPattern: id, to: two)
+        #expect(project.timeline(id: id)?.duration == two)
+        // Kept in the file, where the standard second isn't written.
+        let setup = try #require(project.timeline(id: id)?.pattern)
+        #expect(ProjectFile.PatternEntry(setup).pattern.length == two)
+        #expect(ProjectFile.PatternEntry(PatternSetup()).length == nil)
+        _ = project.addShapeLayer(.ellipse, to: id)
+        #expect(project.timeline(id: id)?.duration == two)
+    }
+
+    /// The second is an empty pattern's only: a shorter loop of footage has
+    /// no gap at its end.
+    @Test func artShorterThanTheSecondIsNotFilledUp() throws {
+        var project = EditingProject.empty
+        let added = project.addNewPattern(like: project.timelines[0].id)
+        let id = try #require(added), half = CMTime(value: 12, timescale: 24)
+        let made = project.addShapeLayer(.ellipse, to: id)
+        let art = try #require(made)
+        project.editClip(art.clipID, in: id) { $0.trimEnd = half }
+        #expect(project.timeline(id: id)?.duration == half)
     }
 
     enum Change: CaseIterable { case keyframe, cell, offset, late, short, wiggle, transition }

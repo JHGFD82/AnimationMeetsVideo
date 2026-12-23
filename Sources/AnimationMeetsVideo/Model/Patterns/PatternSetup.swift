@@ -24,6 +24,10 @@ struct PatternSetup: Equatable, Sendable {
     /// The cell's and the Offset's controls (`EffectKind.patternCell`),
     /// keyframed in the timeline's time as a clip's effects are in its own.
     var cell = Effect(kind: .patternCell)
+    /// How long the pattern lasts while it has no art, and so the art
+    /// without an end of its own first put in it (`throughoutPattern`).
+    /// With art, it lasts as long as that does.
+    var length = Self.standardLength
     /// Drawn for its designer's Art with Neighbors: the instance being edited
     /// where its art is, without the Offset, and those around it dimmed. Only
     /// ever set on what the viewer is given (`viewingPattern`), never saved.
@@ -33,6 +37,9 @@ struct PatternSetup: Equatable, Sendable {
         self.layout = layout
         self.cell = cell
     }
+
+    /// A new pattern's length.
+    static let standardLength = CMTime(value: 1, timescale: 1)
 
     /// A new pattern's: Grid, with a cell a quarter of `frame`.
     init(in frame: CGSize) {
@@ -397,6 +404,7 @@ extension EditingProject {
         guard let timeline = timeline(id: timelineID), timeline.isPattern, isStill(timeline) else { return }
         let length = CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(length, .nearest))
         updateTimeline(timelineID) { timeline in
+            timeline.pattern?.length = length
             for l in timeline.layers.indices {
                 for c in timeline.layers[l].clips.indices {
                     let clip = timeline.layers[l].clips[c]
