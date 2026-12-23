@@ -855,6 +855,18 @@ An adjustment clip gets no Transform handles, but the effects on it can
 show their own: a Spotlight on an adjustment clip is placed in the
 frame like any other.
 
+### A pattern's cell, Offset and Contents
+
+In the Pattern Designer ([pattern-designer.md](pattern-designer.md)) the
+canvas has handles with no clip selected: `CellHandles` for the
+pattern's cell, or over the finished pattern `PatternMoveHandles` for its
+Offset. The clip they edit is the pattern's own `Timeline.cellClip`, and
+`EditingProject.editHandledClip` puts the change where it belongs, so a
+drag, its undo, Escape, the arrows and VoiceOver work as on a clip.
+`PatternMoveHandles` is also a pattern clip's Contents, while its Pattern
+group is picked in the effects panel. A held drag of any of them draws
+without a rebuild.
+
 ## Where it appears
 
 ### The main viewer

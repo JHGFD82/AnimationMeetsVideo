@@ -177,6 +177,8 @@ extension ControlKind {
     static let cellLean = ControlKind(builtIn: "cellLean")
     static let cellPoint = ControlKind(builtIn: "cellPoint")
     static let cellCenter = ControlKind(builtIn: "cellCenter")
+    static let cellSpacing = ControlKind(builtIn: "cellSpacing")
+    static let cellFollowsArt = ControlKind(builtIn: "cellFollowsArt")
     static let offsetPosition = ControlKind(builtIn: "offsetPosition")
     static let offsetScale = ControlKind(builtIn: "offsetScale")
     static let offsetRotation = ControlKind(builtIn: "offsetRotation")
@@ -548,7 +550,7 @@ enum BuiltInEffects {
         EffectDefinition(
             .patternCell, "Cell", .pattern, "square.grid.3x3",
             sections: [
-                ControlSection("Cell", [.cellSize, .cellSide, .cellStagger, .cellStaggerAxis, .cellLean, .cellPoint, .cellCenter]),
+                ControlSection("Cell", [.cellSize, .cellSide, .cellStagger, .cellStaggerAxis, .cellLean, .cellPoint, .cellCenter, .cellSpacing, .cellFollowsArt]),
                 ControlSection("Offset", [.offsetPosition, .offsetScale, .offsetRotation]),
             ]
         ),
@@ -674,6 +676,8 @@ enum BuiltInEffects {
         ControlDefinition(.cellLean, "Lean", .patternCell, defaults: [0], unit: "°", range: -75...75),
         ControlDefinition(.cellPoint, "Point", .patternCell, defaults: [25], unit: "%", range: 0...50),
         ControlDefinition(.cellCenter, "Center", .patternCell, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.cellSpacing, "Spacing", .patternCell, defaults: [0], unit: " px", range: -10_000...10_000),
+        ControlDefinition(.cellFollowsArt, "Follow Art", .patternCell, choice: OnOff.off),
         ControlDefinition(.offsetPosition, "Offset", .patternCell, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
         ControlDefinition(.offsetScale, "Offset Scale", .patternCell, defaults: [100, 100], unit: "%", componentNames: ["x", "y"]),
         ControlDefinition(.offsetRotation, "Offset Rotation", .patternCell, defaults: [0], unit: "°"),

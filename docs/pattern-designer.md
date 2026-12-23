@@ -499,7 +499,9 @@ are what limit the art.
   clip is moved, and says when the layout's free values couldn't make it
   exact (a Size layout fits the larger side). All the art counts, so
   nothing overhangs a cell just fitted; a Spacing below zero fits it
-  smaller, for art meant to overhang.
+  smaller, for art meant to overhang. The art is that of the layers that
+  overhang; a layer cut to the cell is a background, which fills
+  whatever cell it is given, and counts only where every layer is one.
 - **Follow Art** does the same for every frame, from the art as it is in
   that frame, in place of keyframes on the cell. It sizes the cell and
   leaves the Center, or art moving across would seem to stand still. The
@@ -1472,7 +1474,8 @@ Each step leaves the app working, and the first five are useful alone.
 10. (Done: [what it built](#what-step-10-built).) **The designer**: the
     window mode, session, lock, live panels, the views, New Pattern and
     New Pattern from Clips.
-11. **In the designer**: cell handles, snapping to neighboring
+11. (Begun: [what it has built](#what-step-11-has-built); snapping to
+    neighbors, and Joins, are left.) **In the designer**: cell handles, snapping to neighboring
     instances, mirror lines and turning points with Joins, Fit Cell to
     Art and Follow Art, then Check.
 12. **Alternating colors**, as designed.
@@ -1604,8 +1607,6 @@ within its budget without it.
   with `project.add_pattern()` and place one with `timeline.place()`
   ([python-scripting.md](python-scripting.md)).
 
-Left for step 11: Contents' dashed handle in the viewer.
-
 ### What step 9 built
 
 - **All 19 layouts are in the Layout menu**, each with its small picture
@@ -1673,9 +1674,46 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
 - **New Pattern from Clips** has Keep Originals and Hide Originals. A
   transition from a clip left behind is dropped, as is a mask or an
   adjustment's reach on one.
-- **Left for step 11**: Fit Cell to Art, on the strip and once on a
-  pattern made from clips; Check; the cell's handles, and the Offset's in
-  Pattern.
+
+### What step 11 has built
+
+- **One measure of the art** (`Drawing.artOutlines`), made by the
+  compositor's own drawing, for Fit Cell to Art, Follow Art, the tile's
+  outline and Check, so that they agree with each other and with the
+  picture. Shapes, text and opaque stills and footage give their paths,
+  after their moves and hard masks; anything else is drawn, no more than
+  1,536 pixels on its longer side, and traced where alpha is a half
+  (`AlphaOutline`). Art is looked for as far as a frame's width past the
+  frame. Motion blur is left out. Off the render path `PatternMeasuring`
+  draws a frame small to be given the footage's frames for it.
+- **Fit Cell to Art** (`PatternFit`), on the strip and once on a pattern
+  made from clips, where every layer counts, since nothing of the clips
+  is to be lost. A fit is the least scale at which every side of the
+  layout's cell has the art and the Spacing within it; a hexagon's
+  proportion is searched for the least area. Stagger, Lean and Point
+  stay as set.
+- **Follow Art** and **Spacing** are controls of the cell, saved and
+  scripted as the others are, neither keyframed. Follow Art hides the
+  size's rows. The compositor sizes the cell as it draws each frame, so
+  playback and exports measure drawn art once more each frame. During a
+  drag in the designer the cell keeps the size it had.
+- **Handles** (`CellHandles`, `PatternMoveHandles`): the cell's corners
+  and sides, a diamond each for Stagger and Lean, and its inside, which
+  moves the Center. A hexagon's slanted sides have none: its tips change
+  the Height. Lean's is on the left side and Stagger's on the edge it
+  slides, both clear of the middle. Pattern has the Offset's, over the
+  finished picture, and no other tool. Contents' show while the clip's
+  Pattern group is picked in the effects panel, dashed. The Offset's and
+  Contents' don't snap.
+- **The tile** (`PatternGauge`, `PatternOverlay`) is outlined over the
+  art while handles show, found again in the background when a drag
+  ends or the playhead stops.
+- **Check** (`PatternMeasure.faults`, `PatternChecker`) hatches gaps in
+  red lines and overlaps in crossed yellow ones, says how many frames
+  have each and goes to the next at each press. A gap is an opening
+  narrower than 4% of the cell; a wider one is taken as meant, or every
+  pattern of dots would be nothing but gaps. A soft edge is told from a
+  gap where only its layer covers that part, and the layer is named.
 
 ## Decisions made here
 

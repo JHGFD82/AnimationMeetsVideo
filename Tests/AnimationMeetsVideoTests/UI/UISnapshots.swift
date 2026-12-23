@@ -2414,6 +2414,63 @@ struct UISnapshots {
         }
     }
 
+    /// The designer's canvas over its picture: the cell's handles and the tile
+    /// its art makes; what Check found; a cell that follows its art; and the
+    /// Offset's handles over the finished pattern.
+    @Test func patternCanvas() async throws {
+        let handlesKey = Preferences.viewerHandles, remembered = UserDefaults.standard.object(forKey: handlesKey)
+        UserDefaults.standard.set(true, forKey: handlesKey)
+        defer { UserDefaults.standard.set(remembered, forKey: handlesKey) }
+        let art = [
+            PatternFixture.ellipse(CGSize(width: 90, height: 90), at: CGPoint(x: 70, y: 0)),
+            PatternFixture.solid(CGSize(width: 156, height: 118)),
+        ]
+        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
+            let (project, pattern) = PatternMeasuringTests.project([art], layout: layout, change)
+            let state = ProjectState(project), history = ProjectHistory(project: project), design = PatternDesignController()
+            history.current = { state.value }
+            design.connect(PatternDesignController.Editor(
+                project: LiveProject(read: { state.value }, write: { state.value = $0 }), projectState: nil, windowID: nil, history: history,
+                shownTimeline: { project.rootTimelineID }, show: { _ in }, stopPlaying: {}
+            ))
+            design.open(pattern)
+            defer { design.done() }
+            design.view = view
+            await design.gauge.follow(pattern, at: .zero, in: project)
+            if checks {
+                design.check(from: .zero) { _ in }
+                await design.checker.work?.value
+            }
+            let frame = project.timelines[0].frameSize, size = CGSize(width: 960, height: 540)
+            let viewed = project.viewingPattern(pattern, as: PatternShowing(view, in: frame))
+            let image = await TimelinePreviews().preview(of: pattern, in: viewed)?.image(at: .zero, height: 540)
+            let picture = ViewerMapping(frameSize: frame, wellSize: size, backingScale: 2).pictureRect
+            try SnapshotSupport.render(
+                ZStack(alignment: .topLeading) {
+                    Color.black
+                    if let image { Image(nsImage: image).resizable().frame(width: picture.width, height: picture.height).position(x: picture.midX, y: picture.midY) }
+                    ViewerCanvas(
+                        framing: ViewerFraming(), frameSize: frame, playback: PlaybackModel(),
+                        handles: ViewerHandlesSource(
+                            project: .constant(project), timelineID: pattern, selection: nil, effectsState: EffectsPanelState(),
+                            playhead: PlayheadState(), state: ViewerCanvasState(), design: design
+                        )
+                    )
+                }
+                .environment(state).preferredColorScheme(.dark),
+                "pattern-canvas-\(name)", size: size
+            )
+        }
+        try await render("cell") { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
+        try await render("faults", checks: true) { $0.cell.setNumbers(.cellSize, [160, 114], at: .zero) }
+        try await render("hexagon", layout: .hexagon) { $0.cell.setNumbers(.cellSize, [220, 200], at: .zero) }
+        try await render("follow") { setup in setup.cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.on.rawValue } }
+        try await render("offset", view: .pattern) { setup in
+            setup.cell.setNumbers(.cellSize, [160, 120], at: .zero)
+            setup.cell.setNumbers(.offsetRotation, [20], at: .zero)
+        }
+    }
+
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a
     /// compressor, then volume and pan.
     @Test func soundEffectsPanel() throws {

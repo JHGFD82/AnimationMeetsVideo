@@ -141,7 +141,12 @@ struct StructureKey: Equatable {
     init(composition key: CompositionKey) {
         composition = key
         for t in composition.timelines.indices {
-            if let cell = composition.timelines[t].pattern?.cell { composition.timelines[t].pattern?.cell = .bare(cell) }
+            if var cell = composition.timelines[t].pattern?.cell {
+                // The compositor sizes a cell that follows its art as it
+                // draws, so whether it does is a value.
+                cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.off.rawValue }
+                composition.timelines[t].pattern?.cell = .bare(cell)
+            }
             for l in composition.timelines[t].layers.indices {
                 for c in composition.timelines[t].layers[l].clips.indices {
                     // Transform effects have no input, track or pass of

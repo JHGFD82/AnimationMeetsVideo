@@ -205,7 +205,14 @@ struct TimelineEditorSurface<Library: View>: View {
         graphs.maskDesign?.showing(picked: effectsState.selectedEffectID, in: project, timelineID: timelineID)
     }
 
-    private func viewed(_ project: EditingProject) -> EditingProject {
+    /// `isHeld`: it is a held drag's. A cell that follows its art then keeps
+    /// the size it had, so that the art isn't dragged toward a side that
+    /// moves with it.
+    private func viewed(_ project: EditingProject, isHeld: Bool = false) -> EditingProject {
+        var project = project
+        if isHeld, patternSession != nil, let cell = patternDesign?.gauge.followedCell(of: timelineID) {
+            project.editPattern(timelineID) { $0 = $0.holdingCell(cell) }
+        }
         if let patternShowing { return project.viewingPattern(timelineID, as: patternShowing) }
         if let maskShowing { return maskShowing.applied(to: project, in: timelineID) }
         guard let showing = partialView else { return project }
@@ -244,7 +251,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// held drag's).
     private func source(of project: EditingProject, held: Bool = false) -> ViewerSource {
         ViewerSource(
-            project: viewed(project), renderProject: project, timelineID: timelineID,
+            project: viewed(project, isHeld: held), renderProject: project, timelineID: timelineID,
             isPartial: partialView != nil || maskShowing != nil || patternShowing != nil, offlineMedia: offlineMedia, isHeld: held
         )
     }
@@ -392,10 +399,10 @@ struct TimelineEditorSurface<Library: View>: View {
                         trimPreview: trimPreview,
                         banner: partialBanner,
                         onClearBanner: { effectsState.showUpTo = nil },
-                        // The finished pattern isn't edited where it shows.
-                        handles: patternShowing?.view == .pattern ? nil : ViewerHandlesSource(
+                        handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
-                            effectsState: effectsState, playhead: playhead, state: canvas
+                            effectsState: effectsState, playhead: playhead, state: canvas,
+                            design: patternSession == nil ? nil : patternDesign
                         )
                     )
                     .editorPanel(.viewer, activePanel)
@@ -1046,8 +1053,8 @@ struct TimelineEditorSurface<Library: View>: View {
         let held = stored[musicIn: musicView], previous = storedBefore?[musicIn: musicView]
         playback.mixCurves.replace(with: MixCurves.of(viewed(held)))
         graphs.update(project: held)
-        let key = CompositionKey(project: viewed(held))
-        let before = CompositionKey(project: viewed(previous ?? project))
+        let key = CompositionKey(project: viewed(held, isHeld: true))
+        let before = CompositionKey(project: viewed(previous ?? project, isHeld: previous != nil))
         // Retiming waits for the mouse to be released; volume and pan need
         // no picture.
         guard key != before, !key.differsOnlyInSpeed(from: before) else { return false }

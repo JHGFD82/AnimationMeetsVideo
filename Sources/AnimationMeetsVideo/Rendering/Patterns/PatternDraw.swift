@@ -26,6 +26,9 @@ struct PatternDraw: Sendable {
     var coloring = ColoringMap.one
     /// Art with Neighbors, for the pattern's designer (`PatternNeighbors`).
     var dimsNeighbors = false
+    /// Follow Art's Spacing, for a render's key: the cell then depends on
+    /// the art as well.
+    var follows: Double?
 
     var geometry: PatternGeometry { PatternGeometry(layout, cell) }
 
@@ -72,12 +75,17 @@ struct PatternPlan: @unchecked Sendable {
         self.outerFrame = outerFrame
     }
 
-    /// The pattern at root time `time`, placed as `stack`, the clip's, says.
-    func drawn(atRoot time: CMTime, in stack: ClipStack) -> PatternDraw {
+    /// The pattern at root time `time`, placed as `stack`, the clip's, says,
+    /// its cell sized by `sizing` where it follows the art.
+    func drawn(atRoot time: CMTime, in stack: ClipStack, sizing: ((ResolvedPattern) -> PatternCell)? = nil) -> PatternDraw {
         guard let cell, let effect = cell.effects.first(where: { $0.kind == .patternCell }) else { return still }
-        let pattern = ResolvedPattern(layout: still.layout, cell: effect, at: cell.sourceTime(atLocal: cell.localTime(atRoot: time)))
+        var pattern = ResolvedPattern(layout: still.layout, cell: effect, at: cell.sourceTime(atLocal: cell.localTime(atRoot: time)))
         let placement = ResolvedPlacement(stack.effects.first { $0.kind == .patternClip }, at: stack.sourceTime(atLocal: stack.localTime(atRoot: time)))
         var drawn = still
+        if pattern.followsArt {
+            drawn.follows = pattern.spacing
+            if let sizing { pattern.cell = sizing(pattern) }
+        }
         drawn.cell = pattern.cell
         drawn.center = CGPoint(x: frameSize.width / 2 + pattern.center.x, y: frameSize.height / 2 + pattern.center.y)
         drawn.bounds = placement.size ?? outerFrame
@@ -107,7 +115,7 @@ extension PatternDraw {
         func matrix(_ t: CGAffineTransform) -> [Double] { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(Double.init) }
         let values = [cell.width, cell.height, cell.stagger, cell.lean, cell.point, cell.size, center.x, center.y, bounds.width, bounds.height, fit]
             + matrix(offset) + matrix(contents)
-        return (dimsNeighbors ? "N" : "P") + " \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ")
+        return (dimsNeighbors ? "N" : "P") + " \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ") + (follows.map { " follows " + number($0) } ?? "")
     }
 }
 

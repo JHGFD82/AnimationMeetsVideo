@@ -38,6 +38,11 @@ final class PatternDesignController {
     /// Show Last Frame: the first and last frames side by side.
     var showsLastFrame = false
     private(set) var showing: PatternShowing?
+    /// The art at the playhead, and what Check found.
+    let gauge = PatternGauge()
+    let checker = PatternChecker()
+    /// A measure under way for Fit Cell to Art or New Pattern from Clips.
+    @ObservationIgnored private(set) var fitting: Task<Void, Never>?
 
     @ObservationIgnored private var editor: Editor?
     @ObservationIgnored private var lockKey: UUID?
@@ -69,13 +74,30 @@ final class PatternDesignController {
     }
 
     /// New Pattern from Clips: makes a pattern of copies of the clips, one
-    /// ordinary step, and opens it; Cancel leaves it as first made.
+    /// ordinary step, and opens it; Cancel leaves it as first made. Its cell
+    /// is fitted to all the art in its first frame, which is measured first.
     func makeNew(from clips: Set<UUID>, in timelineID: UUID, hidingOriginals: Bool) {
-        guard let editor, mayOpen() else { return }
-        var made = editor.project.read()
-        guard let id = made.newPattern(from: clips, in: timelineID, hidingOriginals: hidingOriginals) else {
+        guard let editor, mayOpen(), fitting == nil else { return }
+        var trial = editor.project.read()
+        guard let id = trial.newPattern(from: clips, in: timelineID, hidingOriginals: hidingOriginals) else {
             return RefusalNotice.shared.tell("A pattern is made from pictures. Sound alone can't be in one.")
         }
+        fitting = Task { [weak self, trial] in
+            // Without a measure, as with media that can't be read, the cell
+            // is a new pattern's.
+            let measure = try? await PatternMeasuring(id, in: trial)?.measure(at: .zero)
+            guard let self else { return }
+            fitting = nil
+            keepNew(from: clips, in: timelineID, hidingOriginals: hidingOriginals, fittedTo: measure?.points(countingAll: true) ?? [])
+        }
+    }
+
+    /// Made again from the project as it is by now.
+    private func keepNew(from clips: Set<UUID>, in timelineID: UUID, hidingOriginals: Bool, fittedTo points: [CGPoint]) {
+        guard let editor, mayOpen() else { return }
+        var made = editor.project.read()
+        guard let id = made.newPattern(from: clips, in: timelineID, hidingOriginals: hidingOriginals) else { return }
+        made.editPattern(id) { $0.fitCell(to: points, at: .zero) }
         editor.project.write(made)
         let stored = editor.project.read()
         guard stored.timeline(id: id) != nil else { return }
@@ -151,6 +173,39 @@ final class PatternDesignController {
         guard session?.timelineID == timelineID, view != .art, var showing else { return nil }
         showing.view = view
         return showing
+    }
+
+    // MARK: The cell
+
+    /// Fit Cell to Art, to the art shown at `time`.
+    func fitCell(at time: CMTime) {
+        guard let editor, let id = session?.timelineID, fitting == nil else { return }
+        let project = editor.project.read()
+        fitting = Task { [weak self] in
+            let measure = try? await PatternMeasuring(id, in: project)?.measure(at: time)
+            guard let self else { return }
+            fitting = nil
+            guard session?.timelineID == id else { return }
+            let points = measure?.points(countingAll: false) ?? []
+            var isExact: Bool?
+            var fitted = editor.project.read()
+            fitted.editPattern(id) { isExact = $0.fitCell(to: points, at: time) }
+            guard let isExact else {
+                return RefusalNotice.shared.tell("There is no art at the playhead to fit the cell to.")
+            }
+            editor.project.write(fitted)
+            if isExact {
+                AccessibilityNotification.Announcement("Cell fitted to the art").post()
+            } else {
+                RefusalNotice.shared.tell("The cell holds the art, but this layout\u{2019}s shape can\u{2019}t meet it on every side.")
+            }
+        }
+    }
+
+    /// Check, and after it the next frame with a fault.
+    func check(from time: CMTime, seek: @escaping (CMTime) -> Void) {
+        guard let editor, let id = session?.timelineID else { return }
+        checker.run(id, in: editor.project.read(), from: time, seek: seek)
     }
 
     var isChanged: Bool {
@@ -233,6 +288,8 @@ final class PatternDesignController {
         session = nil
         showing = nil
         cameFrom = nil
+        gauge.clear()
+        checker.clear()
         card?.end()
         card = nil
     }
