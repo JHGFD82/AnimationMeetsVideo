@@ -14,8 +14,9 @@ struct JoinedTransitionBridge: View {
     let onSelect: () -> Void
     let onEdit: () -> Void
     let onSetKind: (TransitionKind) -> Void
-    /// Another transition is dragged over it, or off it.
-    var onHoverTransition: (Bool) -> Void = { _ in }
+    /// Another transition is dragged over it, or off it; whether it can
+    /// take that one's place.
+    var onHoverTransition: (Bool) -> Bool = { _ in true }
     let onSetCurve: (TransitionCurve) -> Void
     let onRemove: () -> Void
     /// The joint after widening by a distance on each side, for the drag.
@@ -89,8 +90,8 @@ struct JoinedTransitionBridge: View {
             onSetKind(payload.kind)
             return true
         } isTargeted: {
-            isDropTarget = $0
-            onHoverTransition($0)
+            let canTake = onHoverTransition($0)
+            isDropTarget = $0 && canTake
         }
         .help("\(transition.kind.name) joining two clips: drag a side to resize it about its center, double-click to expand its video and audio")
         .accessibilityElement(children: .ignore)

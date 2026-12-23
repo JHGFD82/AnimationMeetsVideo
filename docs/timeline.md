@@ -874,8 +874,9 @@ way out on the second. Detached sound is not affected.
 While one is dragged over a clip, the layer shades the exact frames it
 would play over at the nearer end, with how many there are, before it is
 let go (`TransitionDropPreview`). A red line on the cut
-(`Design.footageLimit`) says there isn't a frame to spare there; let go,
-it does nothing. The preview and the drop are the same
+(`Design.footageLimit`) says there isn't a frame to spare there, and one
+at the clip's end that the clip takes only video transitions, or only
+audio ones; let go, it does nothing. The preview and the drop are the same
 `landing(ofTransition:…)`.
 
 A transition plays inside the clip's own range, bringing it in over (or

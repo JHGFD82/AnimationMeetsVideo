@@ -16,6 +16,10 @@ enum TransitionLanding: Equatable {
     case placed(Placed)
     /// It can't go at this cut: neither clip has a frame to spare there.
     case noFootage(cut: CMTime)
+    /// It is a transition of sound over a clip with pictures, or of
+    /// pictures over one of sound alone, which takes only the other
+    /// (`takes`). `time` is the end of the clip it is at.
+    case wrongKind(edge: TransitionEdge, time: CMTime, takes: TransitionsTaken)
 }
 
 extension EditingProject {
@@ -23,8 +27,9 @@ extension EditingProject {
     /// putting it there. One already there keeps its length and curve and
     /// only changes kind; a new one is a second long, or shorter to fit
     /// beside the transition at the other end, with its kind's default
-    /// curve. Nil for a clip that doesn't take it (`transitionsTaken`): a
-    /// clip takes those of pictures, or of sound for sound alone.
+    /// curve. A clip takes those of pictures, or of sound for sound alone
+    /// (`transitionsTaken`), and says so of the others; nil for a clip
+    /// that takes none.
     ///
     /// Dropped where two clips on a layer meet, it joins them: it becomes
     /// the incoming clip's way in, centered on the cut as far as the spare
@@ -37,10 +42,14 @@ extension EditingProject {
     ) -> TransitionLanding? {
         guard let timeline = timeline(id: timelineID),
               let layer = timeline.layer(id: layerID),
-              var clip = layer.clips.first(id: clipID),
-              transitionsTaken(by: clip).takes(kind)
+              var clip = layer.clips.first(id: clipID)
         else {
             return nil
+        }
+        let taken = transitionsTaken(by: clip)
+        guard taken != .none else { return nil }
+        guard taken.takes(kind) else {
+            return .wrongKind(edge: edge, time: edge == .leading ? clip.startOffset : clip.endOffset, takes: taken)
         }
         var edge = edge
         if edge == .trailing, let next = successor(joining: clip, among: layer.clips) {
