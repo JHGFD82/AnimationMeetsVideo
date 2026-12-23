@@ -2399,11 +2399,18 @@ struct UISnapshots {
         // As narrow as the window gets.
         try SnapshotSupport.render(surface, "pattern-designer-narrow", size: CGSize(width: 1100, height: 700))
         // The picture of each view.
+        // Without the solid, which is white from edge to edge.
+        project.updateTimeline(pattern) { $0.layers.removeLast() }
+        project.editPattern(pattern) { setup in
+            setup.cell.changeControl(.cellSize) { $0.number = AnimatedValue(ComponentValue(values: [600, 480])) }
+        }
         for view in PatternView.allCases {
-            let viewed = project.viewingPattern(pattern, as: PatternShowing(view, in: project.timelines[0].frameSize))
+            var viewed = project.viewingPattern(pattern, as: PatternShowing(view, in: project.timelines[0].frameSize))
+            // A pattern's preview is tiled; the viewer shows Art as any timeline.
+            if view == .art { viewed.updateTimeline(pattern) { $0.pattern = nil } }
             let preview = TimelinePreviews().preview(of: pattern, in: viewed)
-            let image = await preview?.image(at: .zero, height: 540)
-            if let image { try SnapshotSupport.render(Image(nsImage: image), "pattern-designer-\(view.rawValue)", size: image.size) }
+            let image = await preview?.image(at: CMTime(value: 2, timescale: 1), height: 540)
+            if let image { try SnapshotSupport.render(Image(nsImage: image).background(Color.black), "pattern-designer-\(view.rawValue)", size: image.size) }
         }
     }
 
