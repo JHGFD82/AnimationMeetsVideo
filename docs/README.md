@@ -61,15 +61,15 @@ implemented**.
 - **Media files are never modified.** Everything the app learns about a
   file (scene cuts, thumbnails, signatures) is stored as metadata next to
   the project, never in or beside the original footage.
-- **Timelines draw footage from ProRes copies of whole clips** (see
+- **Timelines draw footage from ProRes copies (proxies) of whole clips** (see
   [rendering.md](rendering.md#prores-clip-copies-implemented)).
   When any part of a clip (a scene of a file, or the whole file before
   it has scenes) is placed in a timeline,
   the whole clip is copied to ProRes in the background, unless it is
   ProRes already, so a trim widened later still finds copied frames.
   Copying starts at once and pauses while the timeline plays. From then
-  on the viewer, scrubbing, background renders and export all read the
-  copy, and effects, retiming and every other adjustment are drawn on
+  on the viewer, scrubbing, background renders, export and the pictures
+  of timelines, masks and patterns all read the copy, and effects, retiming and every other adjustment are drawn on
   top of it, never on the original. The original file is still what
   the browser plays a clip from, what analysis reads, where sound is
   read from, and what each copy is made (and made again) from. There

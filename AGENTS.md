@@ -95,6 +95,10 @@ Follow Google's change-description conventions for every commit.
   stalled (`docs/code-review-notes.md`, F138). CI runs it alone after
   the suite; run it yourself after a change to how clips are placed,
   retimed or read, since the pre-commit hook's whole-suite run skips it.
+- Edits read from a file and from its ProRes copies are compared frame by
+  frame by `CopiesAgainstFilesTests`, in every run for the export; after a
+  change to how pieces are laid on tracks, run it alone with
+  `COPIES_IN_VIEWER=1` for the viewer too (about 3 minutes).
 - The audio taps' probes run alone, each gated (F131 and F141 in
   `docs/code-review-notes.md`): `PLAYER_SWAP_STRESS=<swaps>` for
   `TappedItemSwapStress`, `TAP_FAULTS=1` for `TapFaultExportTests`,

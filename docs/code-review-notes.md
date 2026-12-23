@@ -185,7 +185,10 @@ From the plan's checkpoint, with the findings each part covers.
 | F87 | Naming an edit costs a scene scan | 4 | performance | 4 | suspected | open | | nonblocking |
 | F88 | Fields not saved or reset on reopen | 4 | correctness | 6 | reported | open | | nonblocking |
 | F220 | A matte wipe whose video is missing exports as noise, unannounced | 4 | correctness | 3 | code-verified | open | | nonblocking |
-| F225 | A pattern held past its end showed the frame after its last, where footage was read from the file and not its ProRes copy | 2 | export | 3 | reproduced | fixed | this entry's commit · fails without (`PatternClipTests.aHeldLastFrameIsItsOwn`) | nonblocking |
+| F225 | A pattern held past its end showed the frame after its last, where footage was read from the file and not its ProRes copy | 2 | export | 3 | reproduced | fixed | `ea6f4228` · fails without (`PatternClipTests.aHeldLastFrameIsItsOwn`) | nonblocking |
+| F226 | An export showed the frame after a backwards clip's first, where other footage came before it on its layer and the file was read, not its ProRes copy | 2 | export | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
+| F227 | Freeze frames, the trim preview and thumbnails showed the frame before the one asked for, in files with rounded frame times (from Matroska or MPEG-TS) | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`DirectReadTimeTests`) | nonblocking |
+| F228 | A slowed clip across two scenes showed the first scene's last frame for one frame too many, where one ProRes copy meets the next, in the viewer | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -201,7 +204,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F152 | A ProRes 422 export of a rendered stretch is encoded twice | 7 | rendering | 3 | reproduced (`RenderReuseQualityProbe`) | decision | | nonblocking |
 | F161 | `AudioThreadAllocationTests` counted 4 allocations in the taps' timing in one whole-suite run | 6 | performance | 2 | seen once (`run-20261202-195918.log`), not reproduced alone (3 runs) | open | — | nonblocking |
 | F180 | `AudioThreadAllocationTests` counted 2252 allocations, past the 2049 stacks it keeps, in one whole-suite run | 8 | tests | 1 | seen once (`run-20261212-203800.log`), not reproduced alone (3 runs) or in the next whole run | open | — | nonblocking |
-| F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in two whole-suite runs | 8 | performance | 2 | seen twice (`run-20261213-001037.log`, `run-20261218-083329.log`), and once in `applyGains` (`run-20261219-132600.log`); not reproduced alone (10 runs) | changed, unconfirmed (a plain loop in place of the generic call) | — | nonblocking |
+| F181 | `AudioThreadAllocationTests` counted about two allocations a buffer reading a fade's curve, in two whole-suite runs | 8 | performance | 2 | seen twice (`run-20261213-001037.log`, `run-20261218-083329.log`), and twice in `applyGains` (`run-20261219-132600.log`, `run-20261222-234210.log`); not reproduced alone (10 runs) | changed, unconfirmed (a plain loop in place of the generic call) | — | nonblocking |
 | F187 | Nudging a clip redraws its whole row: 72 ms a key press with 320 clips on one layer (104 before `c7b0ecbf`), about 0.14 ms for each clip drawn on it | 9 | performance | 4 | reproduced (`UIResponsivenessBenchmark`, two rounds against the baseline) | accepted risk | | nonblocking |
 | F188 | In the first seconds after a project opens, a drag stalled up to 135 ms; since `6fb76ed8` only as the browser lists a video's new scenes, up to 90 ms, once a video | 9 | performance | 4 | reproduced (every run that waits 3 s after opening, none that waits 10) | accepted risk | | nonblocking |
 | F175 | A stems export's folder can be a project package, and its stems are written inside it | 8 | usability | 5 | suspected (read: the stems panel sets no file type, and a save leaves files it doesn't know) | open | | nonblocking |
@@ -5175,15 +5178,41 @@ on even ones, so the test failed by which it got. *Reach:* only footage
 read from its file: ProRes has no B-frames, read right in every layout
 tried, and exports make missing copies first (D14). A long video not yet
 agreed to, a disk too full or a copy that failed leaves the file.
-*Fixed:* the hold has tracks to itself, which read right for every frame
-tried. *Also tried:* backwards
-pieces after other footage on their track go wrong the same way in a plain
-composition, but not in the app's: clips after another of the same file,
-at 100%, 37.5%, 200%, -100% and -50%, and -100% at 30 fps, exported every
-frame right (2026-12-22), from an H.264 file with B-frames and from its
-ProRes version alike. Some small pictures (`TimelinePreview`,
-`EffectThumbnails`, `MaskPicture`, `PatternMeasuring`) are built without
-the copies, so always read the file.
+*Fixed:* the hold has a track to itself, which read right for every frame
+tried; since F226 by the general rule there, and only where a file is read
+without its copy. The small pictures (`TimelinePreview`,
+`EffectThumbnails`, `MaskPicture`, `PatternMeasuring`) were built without
+the copies and always read the file; they are given them now.
+
+**F226 — *(fixed)* A clip turning round began on the wrong frame.**
+*Observed (2026-12-22):* comparing exports read from an H.264 file with
+the same read from its ProRes copy, frame by frame: a clip played
+forwards, then backwards from where it ended, showed the file's frame 28
+for its first backwards frame, 27. The viewer, which seeks, was right.
+*Cause:* as F225. Each frame of a backwards clip is a moment of the file,
+stretched; only the first went wrong, and only when it is a B-frame and
+footage is before it on the track. The comparison written up under F225
+had missed it, having no clip that turned round on a B-frame. *Reach:* as
+F225, only while there is no copy. *Fixed:* a clip whose first piece is
+under a frame long has its own track, when the file stores its frames out
+of order (`needsOwnTrack`). *Also compared, and right:* one- and two-frame
+cuts, stutters, ramps, echo, trails, frame blending, optical flow, looks
+that read other moments, dissolves, and nested and pattern clips.
+
+**F227 — *(fixed)* Pictures read straight from a file were a frame early.**
+*Observed:* in a 23.976 fps file stamped in milliseconds, as from
+Matroska, a freeze frame of frame 11 was written as frame 10; thumbnails
+and the trim preview likewise. *Cause:* builds read a tick late for such
+files (`videoReadNudge`); these read exactly on time, where a frame whose
+stamp was rounded up hasn't begun. *Fixed:* `MediaTrackCache.readTime`.
+
+**F228 — *(fixed)* The scene before showed where two copies meet.**
+*Observed:* a clip at 37.5% across two copies showed the first one's last
+frame at the frame where the second starts, in the viewer. This was with
+the copies, the usual path, but takes a retimed clip across a scene cut.
+*Cause:* each copy is read a tick late, but the join between them stood
+exactly on the frame, and rounding put it a hair past. *Fixed:* the join
+is a tick early.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run

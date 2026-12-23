@@ -378,10 +378,11 @@ cheap on a laptop (see below).
 ### ProRes clip copies (implemented)
 
 Decided 2026-12-04 (D14 in code-review-notes.md): every timeline path
-reads footage from ProRes copies of whole clips rather than from the
-original file. That covers the viewer, the scrub cache, background
-renders and export, and the mattes Subject Mask cuts with
-([subject-mask.md](subject-mask.md)). Playing a clip in the browser
+reads footage from ProRes copies (proxies) of whole clips rather than
+from the original file. That covers the viewer, the scrub cache, background
+renders and export, the mattes Subject Mask cuts with
+([subject-mask.md](subject-mask.md)), and the small pictures drawn of a
+timeline. Playing a clip in the browser
 still reads the original. Built in `ViewerCopies` (owned by `RenderScheduler`; the name
 is older than the decision) and tested in `ViewerCopiesTests`.
 
@@ -459,7 +460,27 @@ after that works on the copy.
   viewer's build, the scrub cache through it, background renders
   (`RenderScheduler.exportComposition`) and movie exports all pass
   them, so effects, retiming, transforms and transitions are drawn on
-  the copy. Audio-only exports and thumbnails don't.
+  the copy. So do the pictures drawn beside the viewer: timelines'
+  filmstrips and nested clips' (`TimelinePreview`, made again when a copy
+  of what it shows is), the effects panel's (`EffectThumbnails`), what a
+  mask is traced on and stepped through by drawing (`MaskPicture`), and a
+  pattern's art as it is measured (`PatternMeasuring`). Tested in
+  `PicturesFromCopiesTests`. Audio-only exports don't.
+- **Where one copy meets the next.** Each file is read a tick late
+  (`MediaTrackInfo.videoReadNudge`), so one copy takes over from another
+  a tick early. A slowed clip across two scenes showed the last frame of
+  the first for one frame too many where the join was rounded a hair
+  past its frame (F228).
+- **While a file is read without its copy**, it must look the same.
+  H.264 and HEVC store some frames (B-frames) after the frame that
+  follows them, and with footage before it on its track AVFoundation
+  gives a moment of such a frame as that later one. A clip that starts
+  on a moment, as a backwards clip and a pattern held past its end do,
+  then has a track of its own (`CompositionExporter.needsOwnTrack`; F225,
+  F226). ProRes stores frames in order and needs none.
+  `CopiesAgainstFilesTests` makes 32 kinds of edit from the file and from
+  its copies and compares every frame, in the viewer too with
+  `COPIES_IN_VIEWER=1`.
 - **Render keys.** A picture read from copies names them in its render
   key (`MediaDraw.copiesRead`), so a render drawn from the original
   before its copy was made doesn't match, and is drawn again from the
@@ -499,9 +520,13 @@ after that works on the copy.
   for the export. A stretch that can't be copied is read from the
   original, as before its copy existed. Audio-only exports read only
   sound and don't wait.
-- **Not copied for.** The browser plays a clip from its original file.
-  Analysis (scene detection, thumbnails, audio envelopes, beats) reads
-  the original too.
+- **Read from the original, on purpose.** The browser plays a clip from
+  its original file, and thumbnails of files (the browser's and those
+  along timeline clips) and the trim preview are read from it, as is a
+  freeze frame, for its full quality. Analysis (scene detection, audio
+  envelopes, beats) reads the original too. A picture read straight from
+  a file is read a tick late, as builds read it
+  (`MediaTrackCache.readTime`; F227).
 - **Transition footage.** Footage a transition plays from past a
   clip's trim stays inside the clip's scene, since a trim or a
   transition can't reach into a neighbouring one (scenes are joined in

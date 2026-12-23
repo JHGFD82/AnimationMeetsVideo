@@ -107,8 +107,9 @@ changed; phase 1 checks each one.
   is a defect: a refused project that is written over, a refusal without
   a clear message, or a format change that wasn't noted in its commit.
 - **Footage drawn from ProRes copies.** Timelines draw a clip's picture
-  from a ProRes copy of the whole clip, export included; only the browser,
-  analysis and sound read the original
+  from a ProRes copy (proxy) of the whole clip, export included; only the
+  browser, thumbnails of files, freeze frames, analysis and sound read the
+  original
   ([README.md](README.md#shared-principles), D14).
 - **Scripts that aren't confined.** Only expressions run in the sandbox;
   scripts are allowed to read and write files once the person approves
