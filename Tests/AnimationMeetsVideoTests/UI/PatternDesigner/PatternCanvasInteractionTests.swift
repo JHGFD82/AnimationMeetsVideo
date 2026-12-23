@@ -235,6 +235,22 @@ struct PatternCanvasInteractionTests {
         }
     }
 
+    /// With snapping on, a drag that ends a few pixels from a whole stride
+    /// is put on it.
+    @Test func theOffsetIsDraggedOntoAStride() async throws {
+        try await withRig { rig, harness in
+            rig.design.view = .pattern
+            try await harness.settle(300)
+            let kept = UserDefaults.standard.object(forKey: Preferences.snapping)
+            UserDefaults.standard.set(true, forKey: Preferences.snapping)
+            defer { UserDefaults.standard.set(kept, forKey: Preferences.snapping) }
+            try await harness.settle(200)
+            try await drag(harness, from: rig.place(40, 40), to: rig.place(343, 38))
+            let moved = try #require(rig.now)
+            #expect(abs(moved.offset.tx - 300) < 1e-3 && abs(moved.offset.ty) < 1e-3)
+        }
+    }
+
     @Test func theFinishedPatternHasTheOffsets() async throws {
         try await withRig { rig, harness in
             rig.design.view = .pattern

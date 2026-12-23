@@ -206,4 +206,68 @@ struct CellHandlesTests {
         #expect(after.control(.contentsPosition)?.number.value(at: .zero).values == [1.5, 0.5])
         #expect(ViewerHandleSets.active(for: clip, on: layer, in: project, selectedEffectID: nil).first is TransformHandles)
     }
+
+    /// The handles are where the drawing has the cell, scaled and turned
+    /// Contents in strides included.
+    @Test(arguments: [ContentsUnits.pixels, .strides]) func contentsHandlesAreWhereTheyAreDrawn(_ units: ContentsUnits) throws {
+        let pattern = ResolvedPattern(layout: .grid, cell: context(.grid, [.cellSize: [300, 200]]).clip.effects[0], at: .zero)
+        let set = PatternMoveHandles.contents(pattern, fit: 1), strides = [pattern.geometry.strides.0, pattern.geometry.strides.1]
+        var contents = Effect(kind: .patternClip)
+        contents.changeControl(.contentsUnits) { $0.choice = units.rawValue }
+        contents.setNumbers(.contentsPosition, units == .strides ? [1.5, -0.5] : [120, -40], at: .zero)
+        contents.setNumbers(.contentsScale, [50, 80], at: .zero)
+        contents.setNumbers(.contentsRotation, [30], at: .zero)
+        var here = context(.grid, [:])
+        here.clip.effects = [contents]
+        func isTrue(_ context: HandleContext) throws {
+            let drawn = CGPoint.zero.applying(ResolvedPlacement(context.clip.effects[0], at: .zero).matrix(strides: strides))
+            let pivot = try #require(set.handles(context).first { $0.id == .anchor })
+            #expect((pivot.place - (drawn + CGVector(dx: context.center.x, dy: context.center.y))).length < 1e-6)
+        }
+        try isTrue(here)
+        // And follow the pointer.
+        let middle = try #require(set.handles(here).first { $0.id == .anchor }).place
+        let after = dragged(ViewerHandle(id: .move, place: middle, glyph: .none, cursor: .move, name: "", value: ""), by: CGVector(dx: 40, dy: 25), set, here)
+        try isTrue(after)
+        let moved = try #require(set.handles(after).first { $0.id == .anchor }).place
+        #expect((moved - (middle + CGVector(dx: 40, dy: 25))).length < 0.2)
+    }
+
+    /// A drag that ends near a whole stride lands on it, exactly, however
+    /// the pattern is scaled and turned; Shift and Command keep it from it.
+    @Test(arguments: [[:], moved]) func theOffsetCatchesOnAStride(_ values: [ControlKind: [Double]]) throws {
+        var values = values
+        values[.cellSize] = [300, 200]
+        values[.offsetPosition] = [0, 0]
+        let context = context(.grid, values), pattern = ResolvedPattern(layout: .grid, cell: context.clip.effects[0], at: .zero)
+        let set = PatternMoveHandles.offset(pattern)
+        let slide = CGPoint(x: pattern.geometry.strides.0.dx, y: pattern.geometry.strides.0.dy).applying(pattern.offset) - CGPoint.zero.applying(pattern.offset)
+        var snap = SnapDrag(targets: set.snapTargets(.move, context), reach: 8)
+        func position(_ drag: HandleDrag) -> [Double]? {
+            snap.edit(drag, context, by: set).edit?.applied(to: context.clip).effects[0].control(.offsetPosition)?.values(at: .zero)
+        }
+        var drag = HandleDrag(handle: .move, start: context.center)
+        drag.now = context.center + slide + CGVector(dx: 3.4, dy: -2.2)
+        let landed = try #require(position(drag))
+        #expect(abs(landed[0] - Double(slide.dx)) < 1e-5 && abs(landed[1] - Double(slide.dy)) < 1e-5)
+        #expect(snap.edit(drag, context, by: set).marks.map(\.name) == ["A Whole Stride"])
+        snap.setCommand(true)
+        let free = try #require(position(drag))
+        #expect(abs(free[0] - Double(slide.dx) - 3.4) <= 0.51)
+        snap.setCommand(false)
+        drag.now = context.center + slide * 0.5
+        #expect(snap.edit(drag, context, by: set).marks.isEmpty)
+        // Home again.
+        drag.now = context.center + CGVector(dx: 4, dy: 4)
+        #expect(snap.edit(drag, context, by: set).marks.map(\.name) == ["Home Position"])
+    }
+
+    /// Cells small on screen would leave a drag nowhere to go but from one
+    /// stride to the next.
+    @Test func smallCellsHaveOnlyTheirHome() {
+        let context = context(.grid, [.cellSize: [30, 30]])
+        let set = PatternMoveHandles.offset(ResolvedPattern(layout: .grid, cell: context.clip.effects[0], at: .zero))
+        #expect(set.snapTargets(.move, context).map(\.name) == ["Home Position"])
+        #expect(set.snapTargets(.scale(.topLeft), context).isEmpty)
+    }
 }

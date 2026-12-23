@@ -774,7 +774,7 @@ struct ViewerHandlesOverlay: View {
         book.snap = snapping ? SnapDrag(
             targets: ViewerSnapTargets.gather(
                 in: project, timelineID: source.timelineID, at: time, excluding: context.clip.id, guides: showsGuides,
-                visible: mapping.visibleRect, near: mapping.toFrame(book.startView), pattern: extra.0,
+                visible: mapping.visibleRect, near: mapping.toFrame(book.startView), pattern: extra.0 + (book.set?.snapTargets(id, context) ?? []),
                 pictureSize: { source.state.pictureSizes[$0] }
             ),
             images: extra.1,

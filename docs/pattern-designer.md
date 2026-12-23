@@ -842,6 +842,14 @@ Join.
   visible layers; guides; and in the designer the cell, the art in
   **neighboring instances**, and the layout's mirror lines and turning
   points.
+- **The Offset and Contents** move by the middle of the home cell. It
+  catches on the frame and guides as anything does, on its home
+  position, and on the places **whole strides** from there, where the
+  pattern looks as it does at home, so that a move keyframed from one to
+  another loops. Those are left out where cells are under 40 points apart
+  on screen: the drag would only jump from one to the next. Scaling
+  catches by the corner dragged. Shift has a line of its own to keep to,
+  so with it nothing is caught.
 - **Guides** are new: dragged out from the viewer's edges, saved with
   the timeline, hidden and shown from the View menu, removed by dragging
   them off. In a pattern they are placed in its frame, as anywhere, and
