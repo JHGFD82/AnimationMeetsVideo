@@ -250,7 +250,7 @@ struct KeyframeGraphView: View {
     }
 
     private func context(_ value: AnimatedValue<ComponentValue>, timeline: Timeline, axis: ParameterTimeAxis) -> Context {
-        let padded = KeyframeGraphLayout.padded(axis.span)
+        let padded = axis.shownSpan
         let offset = key.parameter.displayOffset(frameSize: timeline.frameSize)
         let cache = cache
         return Context(
@@ -301,7 +301,9 @@ struct KeyframeGraphView: View {
         }
         return Curves(
             value: c.value, offset: c.offset, layout: layout, shown: shown, separateScales: viewport.separateScales,
-            parameter: key.parameter, span: c.axis.span, timecodes: timecodes
+            parameter: key.parameter, span: c.axis.span,
+            nextFrame: c.axis.nextFrame.map { layout.nextFrame($0, isReversed: c.axis.clip?.isReversed == true) }.map { [$0.x, $0.width] },
+            timecodes: timecodes
         )
         .equatable()
         .overlay {
@@ -1202,6 +1204,9 @@ extension KeyframeGraphView {
         let parameter: AnimatedParameter
         /// The clip's ends, in the parameter's time.
         let span: ClosedRange<Double>
+        /// Where the frame after the clip starts across, and its width
+        /// (`KeyframeGraphLayout.nextFrame`).
+        let nextFrame: [CGFloat]?
         /// The timecodes at the plot's left and right.
         let timecodes: [String]
 
@@ -1238,6 +1243,11 @@ extension KeyframeGraphView {
                 }
                 for (label, (seconds, anchor)) in zip(timeLabels, [(layout.times.lowerBound, UnitPoint.topLeading), (layout.times.upperBound, .topTrailing)]) {
                     layer.draw(label, at: CGPoint(x: layout.x(seconds), y: plot.maxY + 4), anchor: anchor)
+                }
+                if let nextFrame {
+                    var plotted = layer
+                    plotted.clip(to: Path(plot))
+                    ClipSpanMarks.drawNextFrame(in: &plotted, x: nextFrame[0], width: nextFrame[1], minY: plot.minY, height: plot.height)
                 }
                 // The clip's ends, where its keyframes stop playing.
                 for edge in [span.lowerBound, span.upperBound] where layout.times.contains(edge) {

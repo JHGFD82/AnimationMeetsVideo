@@ -224,9 +224,9 @@ extension View {
     /// round, as a selected clip is, over a faint lift, so what Delete or
     /// Copy would take is plain. In a panel that isn't the active one the
     /// outline is grey, as the Mac draws a selection that isn't where the
-    /// keys go (`EditorPanel`).
-    func selectedRow(_ isSelected: Bool) -> some View {
-        modifier(SelectionOutline(isSelected: isSelected))
+    /// keys go (`EditorPanel`). It stops `trailingInset` short of the right.
+    func selectedRow(_ isSelected: Bool, trailingInset: CGFloat = 0) -> some View {
+        modifier(SelectionOutline(isSelected: isSelected, trailingInset: trailingInset))
     }
 }
 
@@ -238,15 +238,17 @@ extension EnvironmentValues {
 
 private struct SelectionOutline: ViewModifier {
     let isSelected: Bool
+    let trailingInset: CGFloat
     @Environment(\.isInActivePanel) private var isActive
 
     func body(content: Content) -> some View {
         let tone = isActive ? Design.accent : Design.textTertiary
         content
-            .background(isSelected ? tone.opacity(0.14) : .clear)
+            .background { (isSelected ? tone.opacity(0.14) : .clear).padding(.trailing, trailingInset) }
             .overlay {
                 RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
                     .strokeBorder(tone, lineWidth: 1.5)
+                    .padding(.trailing, trailingInset)
                     .opacity(isSelected ? 1 : 0)
                     .decorative()
             }

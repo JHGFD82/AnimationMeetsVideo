@@ -25,6 +25,10 @@ final class LaneViewport: SecondsViewport {
     /// The width of the lanes' window, and of the lanes themselves when
     /// not zoomed in.
     private(set) var viewWidth: CGFloat = 0
+    /// Of `viewWidth`, what the clip has and what a frame of it is wide;
+    /// the rest is the frame after the clip.
+    private(set) var clipWidth: CGFloat = 0
+    private var frameWidth: CGFloat = 0
     /// The left edge and the zoom, in the lanes' points at the whole
     /// clip's zoom.
     var visibleStart: Double = 0
@@ -36,7 +40,12 @@ final class LaneViewport: SecondsViewport {
     var zoomBand = RubberBandZoom()
     var scrollBand = RubberBandScroll()
 
-    var viewBounds: (start: Double, end: Double) { (0, Double(viewWidth)) }
+    /// The frame after the clip stays as wide on screen until a true frame
+    /// is wider (`ClipLaneGeometry.nextFrameWidth`), so in unzoomed points
+    /// it narrows as the lanes zoom in.
+    var viewBounds: (start: Double, end: Double) {
+        (0, Double(clipWidth + max(frameWidth, (viewWidth - clipWidth) / zoom)))
+    }
     var closestZoom: Double { 1 / Double(maxZoom) }
     var farthestZoom: Double { 1 }
     var zoomFocus: Double { seconds(atX: viewWidth / 2) }
@@ -46,14 +55,24 @@ final class LaneViewport: SecondsViewport {
     var zoom: CGFloat { CGFloat(1 / secondsPerPoint) }
     /// How far the lanes are scrolled, within `0...maxScrollX`.
     var scrollX: CGFloat { CGFloat(visibleStart / secondsPerPoint) }
-    var maxScrollX: CGFloat { max(0, viewWidth * zoom - viewWidth) }
+    var maxScrollX: CGFloat { max(0, CGFloat(viewBounds.end) * zoom - viewWidth) }
+    /// How far a mark round the clip's rows stops short of their right
+    /// edge, to leave out the frame after the clip; none while the clip's
+    /// end is scrolled out of view.
+    var pastClipWidth: CGFloat {
+        max(0, viewWidth + EffectsPanelMetrics.laneInset - (clipWidth * zoom - scrollX))
+    }
 
     /// Takes the window's width and the closest zoom, as the panel is
     /// resized or the clip changes. The zoom and the scroll, in points,
-    /// stay as they were as far as they still fit.
-    func fit(width: CGFloat, maxZoom: CGFloat) {
+    /// stay as they were as far as they still fit. `clipWidth` is the
+    /// clip's share of the width, all of it when nil, and `frameWidth` a
+    /// frame's.
+    func fit(width: CGFloat, clipWidth: CGFloat? = nil, frameWidth: CGFloat = 0, maxZoom: CGFloat) {
         let scroll = scrollX
         viewWidth = width
+        self.clipWidth = clipWidth ?? width
+        self.frameWidth = frameWidth
         self.maxZoom = max(1, maxZoom)
         secondsPerPoint = max(secondsPerPoint, closestZoom)
         visibleStart = Double(scroll) * secondsPerPoint
@@ -108,6 +127,19 @@ struct LaneWindow<Content: View>: View {
             .rubberBandScroll(viewport.scrollBand, length: width)
             .frame(width: width, alignment: .leading)
             .clipped()
+    }
+}
+
+/// `selectedRow` for rows with lanes: the mark ends at the clip's end, so
+/// the frame after it, which the effect doesn't change, is left out. It
+/// reads the scroll itself, so the rows aren't redrawn by one.
+struct SelectedLaneRow: ViewModifier {
+    let isSelected: Bool
+    let showsLanes: Bool
+    @Environment(LaneViewport.self) private var viewport
+
+    func body(content: Content) -> some View {
+        content.selectedRow(isSelected, trailingInset: isSelected && showsLanes ? viewport.pastClipWidth : 0)
     }
 }
 

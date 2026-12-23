@@ -3587,6 +3587,42 @@ struct UISnapshots {
         try await SnapshotSupport.render(view, "nested-clip-blocks", size: CGSize(width: 560, height: 182), settle: .seconds(3))
     }
 
+    /// A half-second clip with a keyframe on its end, the next clip's first
+    /// frame, in the effects panel and in its graph: the frame shaded past
+    /// the clip's brackets, and the selected effect's outline short of it.
+    @Test func frameAfterTheClip() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id, duration: CMTime(value: 12, timescale: 24))
+        let shape = try #require(added)
+        let made = project.addEffect(.transform, toClip: shape.clipID, in: id)
+        let transform = try #require(made)
+        var control = UUID()
+        project.editClip(shape.clipID, in: id) { clip in
+            let e = clip.effects.index(of: transform)!
+            control = clip.effects[e].controls[0].id
+            clip.effects[e].controls[0].number = AnimatedValue(ComponentValue(values: [0, 0]), keyframes: [0, 12].map {
+                Keyframe(time: CMTime(value: $0, timescale: 24), value: ComponentValue(values: [Double($0) * 20, 0]))
+            })
+        }
+        let state = EffectsPanelState()
+        state.select(effect: transform)
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: id,
+                selection: TimelineSelection(timelineID: id, layerID: shape.layerID, timelineClipID: shape.clipID),
+                playheadTime: CMTime(value: 6, timescale: 24), state: state, onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "frame-after-clip-panel", size: CGSize(width: 760, height: 420)
+        )
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        let key = ParameterKey(timelineID: id, parameter: .control(.position, clipID: shape.clipID, effectID: transform, controlID: control))
+        try SnapshotSupport.render(
+            KeyframeGraphView(hud: hud, key: key, input: GraphInput()), "frame-after-clip-graph", size: CGSize(width: 620, height: 320)
+        )
+    }
+
     /// A selected effect outlined whole, its controls included, in the
     /// active panel (accent) and in one that isn't (grey).
     @Test func selectedEffectOutline() throws {
