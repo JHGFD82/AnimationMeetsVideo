@@ -1681,7 +1681,8 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   another timeline is refused with a note. The viewer's own transport
   goes on working, since it plays the pattern. In a window too narrow for
   the settings beside the timeline they are in the inspector alone, while
-  nothing is selected.
+  nothing is selected. The audio meter and Scrub Audio are offered only
+  while footage in the pattern has sound (`offersSound`).
 - **Other designers** (Motion, Keyframe, Mask, Beat Match) don't open
   while a pattern is being designed, nor it while one of them is open in
   the project: the history holds one session at a time. Graph windows

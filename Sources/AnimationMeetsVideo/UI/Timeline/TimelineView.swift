@@ -93,6 +93,9 @@ struct TimelineView: View {
         }
         nonmutating set { savedAreaLayout = newValue }
     }
+    /// Whether to offer what is about sound: in a pattern, only while its
+    /// footage has some.
+    private var hasSound: Bool { project.offersSound(timeline) }
     private var areaLayoutBinding: Binding<TimelineAreaLayout> { Binding(get: { areaLayout }, set: { areaLayout = $0 }) }
     /// The layout while a boundary drag, the layer height slider or a
     /// vertical pinch is under way, written to `areaLayout` (and so to the
@@ -393,7 +396,8 @@ struct TimelineView: View {
                             followsPlayhead: $followsPlayhead,
                             beatLayers: beatLayerChoices, beatLayerID: beatLayerSelection,
                             clickOnBeats: $clickOnBeats, clickFrequency: $beatClickFrequency,
-                            clickVolume: $beatClickVolume, onPreviewClick: { beatClicks.preview() }
+                            clickVolume: $beatClickVolume, onPreviewClick: { beatClicks.preview() },
+                            hasSound: hasSound
                         )
                     }
                     // Into the layout a gesture is changing too, if any, which
@@ -481,11 +485,10 @@ struct TimelineView: View {
                     }
                     .help(showsEffectsLibrary ? "Hide the Effects Library" : "Show the Effects Library")
                     .accessibilityLabel("Effects Library")
-                    Toggle(isOn: $showsMeter) {
-                        Image(systemName: "chart.bar.fill")
-                    }
-                    .help(showsMeter ? "Hide the audio meter" : "Show the audio meter: every track together, left and right")
-                    .accessibilityLabel("Audio meter")
+                    if hasSound {
+                        Toggle(isOn: $showsMeter) {
+                            Image(systemName: "chart.bar.fill")
+                        }
                     Toggle(isOn: $showsSidePanel) {
                         Image(systemName: "sidebar.right")
                     }

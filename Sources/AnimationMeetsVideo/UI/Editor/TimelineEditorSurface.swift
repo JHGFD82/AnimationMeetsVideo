@@ -522,7 +522,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? 280 : 0)) {
                             PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
                         }
-                        if showsMeter {
+                        if showsMeter, hasSound {
                             AudioMeterView(playback: playback)
                                 .frame(width: AudioMeterView.columnWidth)
                                 .grooved(.leading)
@@ -946,6 +946,8 @@ struct TimelineEditorSurface<Library: View>: View {
         TimelinePreviews.shared.projectChanged(stored, copies: copies)
         nestedPreviews.projectChanged(stored, copies: copies)
     }
+
+    private var hasSound: Bool { timeline.map(project.offersSound) ?? true }
 
     /// Show Last Frame: the finished pattern's first and last frames over the
     /// viewer, to judge how it loops.

@@ -53,6 +53,14 @@ extension EditingProject {
         return timelineMakesSound(nestedID, visited: &visited)
     }
 
+    /// Whether to offer what is about a timeline's sound: always, but in a
+    /// pattern, which takes no sound of its own, only while something in it
+    /// makes some.
+    func offersSound(_ timeline: Timeline) -> Bool {
+        var visited: Set<UUID> = []
+        return !timeline.isPattern || timelineMakesSound(timeline.id, visited: &visited)
+    }
+
     /// Whether a clip in the timeline, or in one nested in it, makes sound.
     private func timelineMakesSound(_ timelineID: UUID, visited: inout Set<UUID>) -> Bool {
         guard visited.insert(timelineID).inserted, let timeline = timeline(id: timelineID) else { return false }

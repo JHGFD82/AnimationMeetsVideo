@@ -96,6 +96,16 @@ struct PatternSetupTests {
         #expect(project.timeline(id: id)?.durationInFrames == 5)
     }
 
+    @Test func soundIsOfferedOnlyWhereThereIsSome() throws {
+        var project = EditingProject.empty
+        let id = project.addPattern(name: "Pattern", like: project.timelines[0])
+        #expect(project.offersSound(project.timelines[0]))
+        #expect(project.timeline(id: id).map(project.offersSound) == false)
+        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true)
+        project.importClip(film, intoTimeline: id)
+        #expect(project.timeline(id: id).map(project.offersSound) == true)
+    }
+
     @Test func footageSetsAPatternsLength() throws {
         var project = EditingProject.empty
         let id = project.addPattern(name: "Pattern", like: project.timelines[0])

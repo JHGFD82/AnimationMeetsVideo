@@ -17,6 +17,8 @@ struct ViewOptionsPopover: View {
     /// The click's volume, 0...1.
     @Binding var clickVolume: Double
     let onPreviewClick: () -> Void
+    /// Whether the timeline can make any sound, which a pattern mostly can't.
+    var hasSound = true
     /// The person's, as in the Timeline menu and the Settings window.
     @AppStorage(Preferences.timelineSkimming) private var skimming = true
     @AppStorage(Preferences.scrubAudio) private var scrubAudio = true
@@ -41,9 +43,11 @@ struct ViewOptionsPopover: View {
                     .help("While paused, show the frame under the pointer in the viewer as it moves over the timeline; the playhead stays put")
                 // Set under Skimming, as in the browser, but never greyed
                 // out: it is also the sound of moving the playhead.
-                Toggle("Scrub audio", isOn: $scrubAudio)
-                    .help("Play a moment of the mix where the playhead is moved, or the pointer skims, while paused")
-                    .padding(.leading, Design.Space.step)
+                if hasSound {
+                    Toggle("Scrub audio", isOn: $scrubAudio)
+                        .help("Play a moment of the mix where the playhead is moved, or the pointer skims, while paused")
+                        .padding(.leading, Design.Space.step)
+                }
             }
 
             Groove()
