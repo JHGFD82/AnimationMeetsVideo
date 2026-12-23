@@ -44,6 +44,9 @@ enum CompositionError: LocalizedError {
     case stackedTooDeep
     /// A clip's file isn't there; carries the asset's name.
     case missingMedia(String)
+    /// The video a matte wipe reads its map from is there but can't be
+    /// read; carries its name.
+    case unreadableMatte(String)
     /// Text is set in a font this Mac doesn't have; carries its name.
     case missingFont(String)
     case incompatiblePreset
@@ -60,6 +63,7 @@ enum CompositionError: LocalizedError {
         case .nestedTooDeep: "Timelines are nested more than \(NestingLimit.deepest) deep here, which is more than can be drawn. Take some of them out of the timelines they are in."
         case .tooManyNestedClips: "The timelines nested here add up to more than \(NestingLimit.mostClips.formatted()) clips, counting each one every time it is used, which is more than can be drawn. Use fewer nested timelines, or shorter parts of them."
         case .missingMedia(let name): "\u{201C}\(name)\u{201D} is missing, so the timeline can't be exported. Put the file back, or replace it from the Clips list in the browser."
+        case .unreadableMatte(let name): "\u{201C}\(name)\u{201D}, the map of a Matte Wipe, can't be read, so the timeline can't be exported. Replace it from the Clips list in the browser, or pick another map in the inspector."
         case .missingFont(let name): "The font \u{201C}\(name)\u{201D} isn't installed, so text set in it can't be exported as it was designed. Install the font, or pick another in the inspector."
         case .tooManyRepeatedClips: "The patterns here play again so often that they add up to more than \(NestingLimit.mostRepeatedClips.formatted()) clips, counting each one every time round, which is more than can be drawn. Make the patterns longer, use fewer clips in them, or place them for less time."
         case .stackedTooDeep: "Too many adjustment layers, layer masks and nested timelines apply to the same picture at once to be drawn. At most \(NestingLimit.deepestDrawing) can, and fewer when they reach down to different layers. Delete or turn off some of the adjustment layers or masks, or shorten them so fewer overlap."
@@ -138,6 +142,11 @@ enum CompositionExporter {
         // Matte wipes' maps are read before drawing starts.
         let mattes = await MatteMaps.shared.load(for: project)
         try Task.checkCancellation()
+        // The viewer draws noise for a map it can't read; it is never
+        // written out (F220).
+        if !forPreview, let name = project.unreadMatte(in: timelineID, mattes: mattes) {
+            throw CompositionError.unreadableMatte(name)
+        }
         await MediaTrackCache.shared.prepare(project.filesPlayed(in: timelineID))
         try Task.checkCancellation()
         let window = CMTimeRange(start: .zero, duration: length)

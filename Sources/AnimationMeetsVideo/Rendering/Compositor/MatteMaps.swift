@@ -31,7 +31,8 @@ final class MatteMaps: @unchecked Sendable {
 
     /// The map of every video a matte wipe in `project` reads, decoding
     /// those not cached yet or whose file has changed. One that can't be
-    /// read is left out, and its wipes use noise instead.
+    /// read is left out: its wipes use noise in the viewer, and an export
+    /// stops (`CompositionError.unreadableMatte`).
     func load(for project: EditingProject) async -> MatteMapSet {
         var wanted: Set<UUID> = []
         for timeline in project.timelines {
