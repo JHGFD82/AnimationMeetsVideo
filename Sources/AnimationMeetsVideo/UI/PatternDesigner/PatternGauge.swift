@@ -18,7 +18,7 @@ final class PatternGauge {
     /// The tile as lines, in the frame's pixels.
     private(set) var tile: [[CGPoint]] = []
 
-    @ObservationIgnored private var measuring: (timeline: Timeline, value: PatternMeasuring?)?
+    @ObservationIgnored private var measuring: (timeline: Timeline, copies: ViewerCopyIndex?, value: PatternMeasuring?)?
 
     /// The cell at the playhead as it is drawn, for one that follows its art;
     /// the last one known while the next is measured.
@@ -37,14 +37,15 @@ final class PatternGauge {
     func isCurrent(for timeline: Timeline) -> Bool { target?.timeline == timeline }
 
     /// Measures `timelineID` at `time`; cancelled, it leaves what it had.
-    func follow(_ timelineID: UUID, at time: CMTime, in project: EditingProject) async {
+    func follow(_ timelineID: UUID, at time: CMTime, in project: EditingProject, copies: ViewerCopyIndex?) async {
         guard let timeline = project.timeline(id: timelineID), timeline.isPattern else { return clear() }
         let next = Target(timeline: timeline, time: time)
         guard next != target else { return }
-        if measuring?.timeline != timeline {
-            let made = try? await PatternMeasuring(timelineID, in: project)
+        let copies = copies?.of(project.filesPlayed(in: timelineID))
+        if measuring?.timeline != timeline || measuring?.copies != copies {
+            let made = try? await PatternMeasuring(timelineID, in: project, copies: copies)
             guard !Task.isCancelled else { return }
-            measuring = (timeline, made)
+            measuring = (timeline, copies, made)
         }
         guard let measuring = measuring?.value else {
             target = next
@@ -111,12 +112,12 @@ final class PatternChecker {
 
     /// Looks through the pattern and goes to the first frame after `time`
     /// with a fault; where it has and nothing changed since, on to the next.
-    func run(_ timelineID: UUID, in project: EditingProject, from time: CMTime, seek: @escaping (CMTime) -> Void) {
+    func run(_ timelineID: UUID, in project: EditingProject, copies: ViewerCopyIndex?, from time: CMTime, seek: @escaping (CMTime) -> Void) {
         guard !isRunning, let timeline = project.timeline(id: timelineID), timeline.isPattern else { return }
         if isCurrent(for: timeline) { return goOn(from: time, in: timeline, project, seek: seek) }
         progress = 0
         work = Task(priority: .utility) { [weak self] in
-            let found = try? await PatternMeasuring.check(timelineID, in: project) { [weak self] part in await self?.reached(part) }
+            let found = try? await PatternMeasuring.check(timelineID, in: project, copies: copies) { [weak self] part in await self?.reached(part) }
             guard let self, !Task.isCancelled else { return }
             progress = nil
             guard let found else {

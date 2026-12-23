@@ -216,7 +216,7 @@ struct EffectsPanel: View {
         guard !Task.isCancelled else { return }
         let snapshot = project
         let images = await EffectThumbnails.render(
-            project: snapshot, timelineID: timelineID, clipID: request.clipID, at: request.time
+            project: snapshot, timelineID: timelineID, clipID: request.clipID, at: request.time, copies: renderer?.viewerCopies.index
         )
         guard !Task.isCancelled else { return }
         thumbnails = images

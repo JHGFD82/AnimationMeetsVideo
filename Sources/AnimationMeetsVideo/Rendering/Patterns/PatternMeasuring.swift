@@ -50,12 +50,13 @@ struct PatternMeasuring {
     private let frameSize: CGSize
     private let duration: CMTime
 
-    /// Nil for a timeline that isn't a pattern or has nothing on it.
-    init?(_ timelineID: UUID, in project: EditingProject) async throws {
+    /// Nil for a timeline that isn't a pattern or has nothing on it. Its
+    /// footage is read from `copies`, the ProRes copies, where they hold it.
+    init?(_ timelineID: UUID, in project: EditingProject, copies: ViewerCopyIndex?) async throws {
         guard let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern, timeline.duration > .zero,
               timeline.layers.contains(where: { layer in layer.kind == .video && layer.clips.contains { layer.plays($0) } })
         else { return nil }
-        composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true)
+        composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true, viewerCopies: copies)
         self.pattern = pattern
         cutLayers = timeline.cutLayers
         frameSize = timeline.frameSize

@@ -36,6 +36,8 @@ final class TraceModel {
     private(set) var isWorking = false
     var request: Request?
 
+    /// The ProRes copies the picture is read from, as they are now.
+    @ObservationIgnored var copies: () -> ViewerCopyIndex? = { nil }
     @ObservationIgnored private var picture: MaskPicture?
     /// The lines of the last few moments asked for.
     @ObservationIgnored private var lines: [(time: CMTime, width: Double, trace: InkTrace)] = []
@@ -50,11 +52,11 @@ final class TraceModel {
 
     /// The picture traced is the one that reaches `aim`'s mask.
     private func turn(to aim: TraceTool.Aim, timelineID: UUID) {
-        guard let next = MaskPicture(before: aim.target.effectID, ofClip: aim.target.clipID, in: timelineID, of: aim.project) else {
+        guard let next = MaskPicture(before: aim.target.effectID, ofClip: aim.target.clipID, in: timelineID, of: aim.project, copies: copies()) else {
             picture = nil
             return
         }
-        guard next.key != picture?.key || next.timelineID != picture?.timelineID else { return }
+        if let picture, picture.matches(next) { return }
         picture = next
         lines = []
         followed = nil

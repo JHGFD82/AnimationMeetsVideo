@@ -14,6 +14,8 @@ final class TimelinePreview {
     /// drawn from (`EditingProject.timelinesDrawn(from:)`), so an edit to
     /// any other timeline leaves it alone.
     let key: CompositionKey
+    /// The ProRes copies it is read from, of the files it shows.
+    let copies: ViewerCopyIndex
     let frameSize: CGSize
     let duration: CMTime
     /// The volumes and pans its sound plays through, kept current by
@@ -30,7 +32,7 @@ final class TimelinePreview {
     /// Pictures made at once across every timeline, as for files.
     private static let limiter = FrameThumbnails.Limiter(slots: 2)
 
-    init(timelineID: UUID, project: EditingProject, key: CompositionKey? = nil) {
+    init(timelineID: UUID, project: EditingProject, key: CompositionKey? = nil, copies: ViewerCopyIndex = ViewerCopyIndex()) {
         self.timelineID = timelineID
         self.key = key ?? Self.key(of: timelineID, in: project)
         // A pattern is shown finished, as a clip of it would be.
@@ -39,8 +41,10 @@ final class TimelinePreview {
         frameSize = timeline?.frameSize ?? CGSize(width: 16, height: 9)
         duration = timeline?.duration ?? .zero
         curves = MixCurves(MixCurves.of(project))
+        let copies = copies.of(shown.project.filesPlayed(in: shown.timelineID))
+        self.copies = copies
         build = Task {
-            try? await CompositionExporter.buildComposedTimeline(for: shown.project, timelineID: shown.timelineID, forPreview: true)
+            try? await CompositionExporter.buildComposedTimeline(for: shown.project, timelineID: shown.timelineID, forPreview: true, viewerCopies: copies)
         }
     }
 
@@ -152,7 +156,9 @@ final class TimelinePreviews {
     @ObservationIgnored private var previews: [UUID: TimelinePreview] = [:]
     /// A rebuild waiting for edits to settle: the key it would be built
     /// to, and the wait.
-    @ObservationIgnored private var pending: [UUID: (key: CompositionKey, wait: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var pending: [UUID: (key: CompositionKey, copies: ViewerCopyIndex, wait: Task<Void, Never>)] = [:]
+    /// The ProRes copies last given to `projectChanged`.
+    @ObservationIgnored private var copies = ViewerCopyIndex()
 
     init(settleDelay: Duration = .milliseconds(500)) {
         self.settleDelay = settleDelay
@@ -175,7 +181,7 @@ final class TimelinePreviews {
             // Worked out once, and only when a preview is made.
             let projectKey = whole ?? CompositionKey(project: project)
             whole = projectKey
-            let made = TimelinePreview(timelineID: id, project: project, key: TimelinePreview.key(of: id, in: project, whole: projectKey))
+            let made = TimelinePreview(timelineID: id, project: project, key: TimelinePreview.key(of: id, in: project, whole: projectKey), copies: copies)
             previews[id] = made
             found[id] = made
         }
@@ -190,15 +196,18 @@ final class TimelinePreviews {
         _ = revision
         if let existing = previews[timelineID] { return existing }
         guard project.timeline(id: timelineID) != nil else { return nil }
-        let made = TimelinePreview(timelineID: timelineID, project: project)
+        let made = TimelinePreview(timelineID: timelineID, project: project, copies: copies)
         previews[timelineID] = made
         return made
     }
 
     /// The project as edited: each preview whose timeline draws something
     /// that changed is built again once edits settle, and every preview's
-    /// sound follows the new volumes and pans at once.
-    func projectChanged(_ project: EditingProject) {
+    /// sound follows the new volumes and pans at once. `copies` are the
+    /// ProRes copies as they are; one is built again too when a copy of
+    /// footage it shows is made.
+    func projectChanged(_ project: EditingProject, copies: ViewerCopyIndex? = nil) {
+        self.copies = copies ?? ViewerCopyIndex()
         guard !previews.isEmpty else { return }
         let whole = CompositionKey(project: project)
         let curves = MixCurves.of(project)
@@ -209,16 +218,18 @@ final class TimelinePreviews {
             }
             if preview.curves.current != curves { preview.curves.replace(with: curves) }
             let key = TimelinePreview.key(of: id, in: project, whole: whole)
-            if key == preview.key {
+            let shown = project.showing(id)
+            let copies = self.copies.of(shown.project.filesPlayed(in: shown.timelineID))
+            if key == preview.key, copies == preview.copies {
                 // Back to what it shows, as an undo before it settled.
                 pending.removeValue(forKey: id)?.wait.cancel()
-            } else if pending[id]?.key != key {
+            } else if pending[id]?.key != key || pending[id]?.copies != copies {
                 pending[id]?.wait.cancel()
                 let delay = settleDelay
-                pending[id] = (key, Task { [weak self] in
+                pending[id] = (key, copies, Task { [weak self] in
                     try? await Task.sleep(for: delay)
                     guard !Task.isCancelled, let self else { return }
-                    self.install(TimelinePreview(timelineID: id, project: project, key: key))
+                    self.install(TimelinePreview(timelineID: id, project: project, key: key, copies: copies))
                 })
             }
         }
@@ -276,9 +287,9 @@ final class NestedTimelinePreviews {
         return previews.preview(of: timelineID, in: project)
     }
 
-    func projectChanged(_ project: EditingProject) {
+    func projectChanged(_ project: EditingProject, copies: ViewerCopyIndex? = nil) {
         self.project = project
-        previews.projectChanged(project)
+        previews.projectChanged(project, copies: copies)
     }
 
     /// Waits for rebuilds waiting on edits, as `TimelinePreviews.settle`.

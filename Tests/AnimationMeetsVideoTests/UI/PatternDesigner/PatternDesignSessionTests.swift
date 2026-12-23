@@ -226,7 +226,7 @@ struct PatternDesignSessionTests {
         await check()
         #expect(seeks.count == 1 && editor.design.checker.report == "No gaps or overlaps")
         // The tile of art that fills its cell is the cell.
-        await editor.design.gauge.follow(pattern, at: .zero, in: editor.state.value)
+        await editor.design.gauge.follow(pattern, at: .zero, in: editor.state.value, copies: nil)
         #expect(editor.design.gauge.tile.count == 1 && editor.design.gauge.isCurrent(for: fitted))
         editor.design.session?.undo()
         #expect(editor.state.value.timeline(id: pattern)?.pattern?.resolved(at: .zero).cell.width == 100)

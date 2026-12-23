@@ -581,8 +581,7 @@ struct TimelineEditorSurface<Library: View>: View {
             }
             // The browser's timeline filmstrips, values included, which the
             // browser itself isn't redrawn for.
-            TimelinePreviews.shared.projectChanged(stored)
-            nestedPreviews.projectChanged(stored)
+            updatePreviews()
             // Show Up to Here lets go of an effect that is gone.
             if effectsState.showUpTo != nil, partialView == nil { effectsState.showUpTo = nil }
             showLastFrame()
@@ -590,11 +589,14 @@ struct TimelineEditorSurface<Library: View>: View {
             // `ViewerPipeline.show`).
             showProject()
         }
+        // Their footage is read from its ProRes copies once they are made.
+        .onChange(of: renderer?.viewerCopies.version) { updatePreviews() }
         // A package changed in the Effects folder draws again, its content
         // hash in the composition's key.
         .onChange(of: EffectPackageStatus.shared.revision) { showProject() }
         .onAppear {
             let selection = $selection
+            canvas.copies = { [copies = renderer?.viewerCopies] in copies?.index }
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)
@@ -911,6 +913,13 @@ struct TimelineEditorSurface<Library: View>: View {
     fileprivate var currentProject: EditingProject { project }
 
     // MARK: -
+
+    /// The browser's and the nested clips' pictures of timelines.
+    private func updatePreviews() {
+        let copies = renderer?.viewerCopies.index
+        TimelinePreviews.shared.projectChanged(stored, copies: copies)
+        nestedPreviews.projectChanged(stored, copies: copies)
+    }
 
     /// Show Last Frame: the finished pattern's first and last frames over the
     /// viewer, to judge how it loops.

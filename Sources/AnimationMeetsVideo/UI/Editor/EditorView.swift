@@ -347,7 +347,8 @@ struct EditorView: View {
                 project: live, projectState: projectState, windowID: windowID, history: history,
                 shownTimeline: { [activeTimeline] in activeTimeline.wrappedValue },
                 show: { [$activeTimelineID] in $activeTimelineID.wrappedValue = $0 },
-                stopPlaying: { [playback] in playback.player.pause() }
+                stopPlaying: { [playback] in playback.player.pause() },
+                copies: { [copies = renderer.viewerCopies] in copies.index }
             ))
             // Renders neither this step nor the one before uses are deleted.
             renderer.history = history

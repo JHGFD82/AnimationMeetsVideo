@@ -33,7 +33,7 @@ struct PatternOverlay: View {
             // Waits for the pointer to let go, and for the playhead to stop.
             .task(id: Followed(timeline: timeline, time: time, waits: playback.isPlaying || source.state.drag != nil)) {
                 guard !playback.isPlaying, source.state.drag == nil else { return }
-                await design.gauge.follow(timeline.id, at: time, in: source.project.wrappedValue)
+                await design.gauge.follow(timeline.id, at: time, in: source.project.wrappedValue, copies: design.copies)
             }
         }
     }

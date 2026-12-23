@@ -145,9 +145,9 @@ extension Timeline {
 extension PatternMeasuring {
     /// Looks through the pattern `timelineID`, saying how far it is.
     static func check(
-        _ timelineID: UUID, in project: EditingProject, progress: @Sendable (Double) async -> Void = { _ in }
+        _ timelineID: UUID, in project: EditingProject, copies: ViewerCopyIndex?, progress: @Sendable (Double) async -> Void = { _ in }
     ) async throws -> PatternCheckup {
-        guard let timeline = project.timeline(id: timelineID), let measuring = try await PatternMeasuring(timelineID, in: project),
+        guard let timeline = project.timeline(id: timelineID), let measuring = try await PatternMeasuring(timelineID, in: project, copies: copies),
               let first = try await measuring.measure(at: .zero)
         else { return PatternCheckup() }
         var checkup = PatternCheckup()

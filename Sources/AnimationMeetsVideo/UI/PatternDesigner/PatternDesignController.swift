@@ -27,6 +27,8 @@ final class PatternDesignController {
         let shownTimeline: () -> UUID
         let show: (UUID) -> Void
         let stopPlaying: () -> Void
+        /// The ProRes copies the art is measured from.
+        var copies: () -> ViewerCopyIndex? = { nil }
     }
 
     private(set) var session: PatternDesignSession?
@@ -49,6 +51,7 @@ final class PatternDesignController {
     /// The timeline the window showed when it opened.
     @ObservationIgnored private var cameFrom: UUID?
 
+    var copies: ViewerCopyIndex? { editor?.copies() }
     var isActive: Bool { session != nil }
     var mode: WindowMode { session.map { .designingPattern($0.timelineID) } ?? .editing }
 
@@ -82,10 +85,10 @@ final class PatternDesignController {
         guard let id = trial.newPattern(from: clips, in: timelineID, hidingOriginals: hidingOriginals) else {
             return RefusalNotice.shared.tell("A pattern is made from pictures. Sound alone can't be in one.")
         }
-        fitting = Task { [weak self, trial] in
+        fitting = Task { [weak self, trial, copies] in
             // Without a measure, as with media that can't be read, the cell
             // is a new pattern's.
-            let measure = try? await PatternMeasuring(id, in: trial)?.measure(at: .zero)
+            let measure = try? await PatternMeasuring(id, in: trial, copies: copies)?.measure(at: .zero)
             guard let self else { return }
             fitting = nil
             keepNew(from: clips, in: timelineID, hidingOriginals: hidingOriginals, fittedTo: measure?.points(countingAll: true) ?? [])
@@ -181,8 +184,8 @@ final class PatternDesignController {
     func fitCell(at time: CMTime) {
         guard let editor, let id = session?.timelineID, fitting == nil else { return }
         let project = editor.project.read()
-        fitting = Task { [weak self] in
-            let measure = try? await PatternMeasuring(id, in: project)?.measure(at: time)
+        fitting = Task { [weak self, copies] in
+            let measure = try? await PatternMeasuring(id, in: project, copies: copies)?.measure(at: time)
             guard let self else { return }
             fitting = nil
             guard session?.timelineID == id else { return }
@@ -205,7 +208,7 @@ final class PatternDesignController {
     /// Check, and after it the next frame with a fault.
     func check(from time: CMTime, seek: @escaping (CMTime) -> Void) {
         guard let editor, let id = session?.timelineID else { return }
-        checker.run(id, in: editor.project.read(), from: time, seek: seek)
+        checker.run(id, in: editor.project.read(), copies: copies, from: time, seek: seek)
     }
 
     var isChanged: Bool {

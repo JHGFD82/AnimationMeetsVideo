@@ -26,6 +26,11 @@ final class ViewerCanvasState {
     /// What the Trace tool has found, and whether a drag of it is under
     /// way, which a pinch or a scroll leaves alone too.
     let trace = TraceModel()
+    /// The ProRes copies as they are now, which pictures measured or traced
+    /// here are read from.
+    @ObservationIgnored var copies: () -> ViewerCopyIndex? = { nil } {
+        didSet { trace.copies = copies }
+    }
     var isTracePressed = false
     /// How a mask drawn (Trace, Marquee, Lasso, the pen) joins the one
     /// picked, set beside the tools: nil replaces its shape. Shift and

@@ -28,7 +28,7 @@ struct PatternMeasuringTests {
     }
 
     private func measure(_ project: EditingProject, _ id: UUID, at time: CMTime = .zero) async throws -> PatternMeasure {
-        let measuring = try #require(try await PatternMeasuring(id, in: project))
+        let measuring = try #require(try await PatternMeasuring(id, in: project, copies: nil))
         return try #require(try await measuring.measure(at: time))
     }
 
@@ -217,7 +217,7 @@ struct PatternMeasuringTests {
             control.number = AnimatedValue(ComponentValue(values: [100, 100]), keyframes: [key(0, 100), key(0.5, 98), key(1, 100)])
         }
         let (project, id) = Self.project([[solid]], cell(100, 100))
-        let checkup = try await PatternMeasuring.check(id, in: project)
+        let checkup = try await PatternMeasuring.check(id, in: project, copies: nil)
         let timeline = try #require(project.timeline(id: id)), frames = Int((1 / timeline.frameDuration.seconds).rounded())
         #expect(checkup.framesLookedAt == frames && checkup.faults.count == frames - 1)
         #expect(checkup.text(for: timeline, in: project) == "\(frames - 1) frames with gaps")

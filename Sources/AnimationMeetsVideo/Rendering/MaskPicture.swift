@@ -13,10 +13,12 @@ actor MaskPicture {
     nonisolated let project: EditingProject
     nonisolated let timelineID: UUID
     nonisolated let key: CompositionKey
+    /// The ProRes copies it is read from, of the files it shows.
+    nonisolated let copies: ViewerCopyIndex
 
     private var composing: Task<HandedOver<AVAssetImageGenerator>?, Never>?
 
-    init?(before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID, of project: EditingProject) {
+    init?(before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID, of project: EditingProject, copies: ViewerCopyIndex? = nil) {
         guard let cut = Self.cut(project, before: effectID, ofClip: clipID, in: timelineID) else { return nil }
         self.project = cut
         self.timelineID = timelineID
@@ -24,6 +26,12 @@ actor MaskPicture {
         let drawn = cut.timelinesDrawn(from: timelineID)
         key.timelines = key.timelines.filter { drawn.contains($0.id) }
         self.key = key
+        self.copies = (copies ?? ViewerCopyIndex()).of(cut.filesPlayed(in: timelineID))
+    }
+
+    /// Whether `other` is the same picture, read from the same files.
+    nonisolated func matches(_ other: MaskPicture) -> Bool {
+        key == other.key && timelineID == other.timelineID && copies == other.copies
     }
 
     /// `project` with nothing in the timeline but the clip, what is above
@@ -71,9 +79,9 @@ actor MaskPicture {
 
     private func generator() async -> HandedOver<AVAssetImageGenerator>? {
         if let composing { return await composing.value }
-        let project = project, timelineID = timelineID
+        let project = project, timelineID = timelineID, copies = copies
         let task = Task { () -> HandedOver<AVAssetImageGenerator>? in
-            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true),
+            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true, viewerCopies: copies),
                   composed.hasPictures
             else { return nil }
             let generator = AVAssetImageGenerator(asset: composed.composition)

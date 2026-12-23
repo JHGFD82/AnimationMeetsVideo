@@ -18,7 +18,8 @@ enum EffectThumbnails {
         timelineID: UUID,
         clipID: UUID,
         at time: CMTime,
-        width: CGFloat = 72
+        width: CGFloat = 72,
+        copies: ViewerCopyIndex? = nil
     ) async -> [UUID: CGImage] {
         guard let clip = project.clipAndLayer(clipID, in: timelineID)?.clip,
               let timeline = project.timeline(id: timelineID),
@@ -36,7 +37,7 @@ enum EffectThumbnails {
             // Shapes start from transparency; there is no picture to read.
             content = .graphic
         } else {
-            guard let picture = await sourcePicture(of: clip, at: clip.shownSourceTime(atTimelineTime: at, frame: timeline.frameDuration), in: project),
+            guard let picture = await sourcePicture(of: clip, at: clip.shownSourceTime(atTimelineTime: at, frame: timeline.frameDuration), in: project, copies: copies),
                   let read = pixelBuffer(from: picture)
             else {
                 return [:]
@@ -86,25 +87,29 @@ enum EffectThumbnails {
         ))
     }
 
-    /// The clip's own picture at `sourceTime`, upright and small.
-    private static func sourcePicture(of clip: TimelineClip, at sourceTime: CMTime, in project: EditingProject) async -> CGImage? {
+    /// The clip's own picture at `sourceTime`, upright and small: the frame
+    /// the viewer shows there, from its ProRes copy where there is one.
+    private static func sourcePicture(of clip: TimelineClip, at sourceTime: CMTime, in project: EditingProject, copies: ViewerCopyIndex?) async -> CGImage? {
         switch clip.source {
         case .media(let id):
             guard let media = project.mediaClip(id: id), media.kind == .video, let url = media.url,
                   let fileTime = clip.fileTime(in: media, forSourceTime: sourceTime)
             else { return nil }
-            let generator = AVAssetImageGenerator(asset: MediaFile.asset(at: url))
+            let copy = copies?.copy(of: url, covering: CMTimeRange(start: fileTime, duration: CMTime(value: 1, timescale: 48_000)))
+            let file = copy?.url ?? url
+            let time = await MediaTrackCache.shared.readTime(CMTimeSubtract(fileTime, copy?.offset ?? .zero), in: file)
+            let generator = AVAssetImageGenerator(asset: MediaFile.asset(at: file))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 384, height: 384)
             generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
-            return try? await generator.image(at: fileTime).image
+            generator.requestedTimeToleranceAfter = .zero
+            return try? await generator.image(at: time).image
         case .adjustment, .graphic:
             // No picture of its own.
             return nil
         case .timeline(let id):
             let shown = project.showing(id)
-            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: shown.project, timelineID: shown.timelineID, forPreview: true),
+            guard let composed = try? await CompositionExporter.buildComposedTimeline(for: shown.project, timelineID: shown.timelineID, forPreview: true, viewerCopies: copies),
                   composed.hasPictures
             else {
                 return nil

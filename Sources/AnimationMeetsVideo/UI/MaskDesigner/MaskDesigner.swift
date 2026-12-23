@@ -17,6 +17,7 @@ struct MaskDesigner<List: View>: View {
     var session: KeyframeDesignSession?
     @ViewBuilder let list: () -> List
 
+    @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
     /// A drawing being looked for.
     @State private var stepping: Task<Void, Never>?
     @State private var isStepping = false
@@ -141,8 +142,8 @@ struct MaskDesigner<List: View>: View {
     /// The picture the mask cuts, kept while what is above the mask is as
     /// it was.
     private func source() -> MaskPicture? {
-        guard let made = MaskPicture(before: design.maskID, ofClip: design.clipID, in: timelineID, of: project) else { return nil }
-        if let picture, picture.key == made.key { return picture }
+        guard let made = MaskPicture(before: design.maskID, ofClip: design.clipID, in: timelineID, of: project, copies: renderer?.viewerCopies.index) else { return nil }
+        if let picture, picture.matches(made) { return picture }
         picture = made
         return made
     }

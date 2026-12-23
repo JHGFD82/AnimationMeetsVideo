@@ -58,6 +58,13 @@ struct ViewerCopyIndex: Equatable, Sendable {
     }
 
     var isEmpty: Bool { copies.isEmpty }
+
+    /// Only the copies of `files`: what a picture of them is read from,
+    /// so that it isn't made again for a copy of another file.
+    func of(_ files: Set<URL>) -> ViewerCopyIndex {
+        let wanted = Set(files.map(\.standardizedFileURL))
+        return ViewerCopyIndex(copies: copies.filter { wanted.contains($0.key) })
+    }
 }
 
 /// ProRes copies of the footage a project's timelines use, which every

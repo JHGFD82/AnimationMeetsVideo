@@ -2445,7 +2445,7 @@ struct UISnapshots {
             design.open(pattern)
             defer { design.done() }
             design.view = view
-            await design.gauge.follow(pattern, at: .zero, in: project)
+            await design.gauge.follow(pattern, at: .zero, in: project, copies: nil)
             if checks {
                 design.check(from: .zero) { _ in }
                 await design.checker.work?.value

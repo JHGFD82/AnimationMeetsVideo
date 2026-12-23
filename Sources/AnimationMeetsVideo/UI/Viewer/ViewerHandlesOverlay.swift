@@ -128,7 +128,7 @@ struct ViewerHandlesOverlay: View {
         .task(id: mediaToMeasure) { await measure() }
         .task(id: contentsToGauge) {
             guard let target = contentsToGauge else { return source.state.contentsGauge.clear() }
-            await source.state.contentsGauge.follow(target.timeline.id, at: target.time, in: project)
+            await source.state.contentsGauge.follow(target.timeline.id, at: target.time, in: project, copies: source.state.copies())
         }
         .task(id: othersToMeasure) { await source.state.measure(othersToMeasure, in: project) }
         .onChange(of: shown == nil) { _, hidden in
