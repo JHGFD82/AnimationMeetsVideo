@@ -97,6 +97,11 @@ final class PlaybackModel {
     @ObservationIgnored private var redrawToken = 0
     /// The first frame of an item swapped in while playing fades in.
     @ObservationIgnored private var fadesNextFrame = false
+    /// Whether the viewer is black in place of the picture: while a pattern
+    /// opens in its designer, until its own picture is ready, rather than
+    /// the last frame of the timeline before.
+    var isBlackedOut = false
+
     /// Set while an item is swapped in while playing, which pauses the
     /// player for a moment that isn't a pause.
     @ObservationIgnored private var isSwapping = false

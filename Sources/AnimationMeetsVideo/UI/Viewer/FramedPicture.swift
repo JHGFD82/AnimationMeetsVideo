@@ -45,9 +45,10 @@ private struct ViewerPicture: View {
 
     var body: some View {
         ViewerLayerView(display: playback.display)
+            .overlay { if playback.isBlackedOut { Color.black.allowsHitTesting(false) } }
             .accessibilityElement()
             .accessibilityLabel("Viewer")
-            .accessibilityValue(playback.currentTime.timecode(frameRate: frameRate))
+            .accessibilityValue(playback.isBlackedOut ? "Black" : playback.currentTime.timecode(frameRate: frameRate))
             .accessibilityAddTraits(.isImage)
     }
 }

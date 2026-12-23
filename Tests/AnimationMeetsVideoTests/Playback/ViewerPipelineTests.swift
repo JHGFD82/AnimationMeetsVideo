@@ -464,6 +464,22 @@ import Testing
         try await eventually { h.player.swapped.count == 3 }
     }
 
+    /// What the Pattern Designer opens on black by: the picture on screen is
+    /// the timeline before's until the new one's is swapped in.
+    @Test func thePictureIsTheTimelineBeforesUntilTheNewOnesIsIn() async throws {
+        var h = Harness()
+        let nested = embedTimeline(in: &h)
+        h.builder.gate.open()
+        h.pipeline.send(.appeared(h.source(), at: .zero))
+        try await eventually { h.pipeline.pictureTimelineID == h.project.rootTimelineID }
+        h.player.readiness.isOpen = false
+        h.pipeline.send(.timelineChanged(nested.source, at: .zero))
+        try await eventually { h.player.swapsStarted == 2 }
+        #expect(h.pipeline.pictureTimelineID == h.project.rootTimelineID)
+        h.player.readiness.open()
+        try await eventually { h.pipeline.pictureTimelineID == nested.id }
+    }
+
     /// Goes into the nested timeline, edits its clip with `edit`, and
     /// comes back out, with `h.player.screen` at 0 as it was left.
     private func goInAndBack(_ h: inout Harness, editing edit: (inout TimelineClip) -> Void) async throws {

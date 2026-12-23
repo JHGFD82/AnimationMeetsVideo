@@ -140,6 +140,14 @@ struct TimelineEditorSurface<Library: View>: View {
         selectedTimelineClip.map { AppliedEffects(clipID: $0.id, count: $0.effects.count + $0.audioEffects.count) }
     }
 
+    /// A pattern being designed has no art yet, or the picture on screen is
+    /// still another timeline's.
+    private var opensOnBlack: Bool {
+        guard patternSession != nil else { return false }
+        guard timeline?.hasClips == true else { return true }
+        return pipeline.map { $0.pictureTimelineID != timelineID } ?? false
+    }
+
     private var minTimelineHeight: CGFloat { patternSession == nil ? 140 : 240 }
     private let minTopAreaHeight: CGFloat = 220
 
@@ -547,6 +555,8 @@ struct TimelineEditorSurface<Library: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: .revealEffect)) { note in
             if let id = note.object as? UUID { effectsState.select(effect: id) }
         }
+        // A pattern opens on black, not on the timeline before it.
+        .onChange(of: opensOnBlack, initial: true) { _, isBlack in playback.isBlackedOut = isBlack }
         // Applying an effect shows the effects list; nothing else does.
         .onChange(of: appliedEffects) { old, new in
             if let old, let new, old.clipID == new.clipID, new.count > old.count {

@@ -67,7 +67,8 @@ struct ViewerPanel: View {
                 ProcessingNotice(playback: playback)
                 ViewerFramingChips(framing: framing)
                 SubjectMaskProgress()
-                if !hasContent {
+                // A pattern being designed starts black, with its cell drawn.
+                if !hasContent, handles?.design == nil {
                     ZStack {
                         Design.viewerSurround
                         ContentUnavailableView("No clips yet", systemImage: "film",

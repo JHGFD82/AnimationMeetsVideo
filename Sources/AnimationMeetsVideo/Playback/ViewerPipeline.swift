@@ -131,6 +131,8 @@ final class ViewerPipeline {
 
     /// Why the timeline couldn't be built, for the viewer to say.
     private(set) var buildError: String?
+    /// The timeline the picture on screen is of; nil once there is no item.
+    private(set) var pictureTimelineID: UUID?
     @ObservationIgnored private(set) var phase: Phase = .idle
     /// How many builds were started and swapped in, for tests.
     @ObservationIgnored private(set) var buildsStarted = 0
@@ -534,6 +536,7 @@ final class ViewerPipeline {
             ready = nil
             startedGeneration = generation
             player.clearItem()
+            pictureTimelineID = nil
             buildError = nil
             renderer?.update(project: source.renderProject, timelineID: source.timelineID, segments: source.isPartial ? nil : [])
             phase = .idle
@@ -658,6 +661,7 @@ final class ViewerPipeline {
                 if error is CancellationError {
                 } else if let compositionError = error as? CompositionError, case .emptyTimeline = compositionError {
                     player.clearItem()
+                    pictureTimelineID = nil
                     buildError = nil
                 } else {
                     buildError = error.localizedDescription
@@ -688,6 +692,7 @@ final class ViewerPipeline {
         Task { [weak self, player] in
             await player.swap(to: built.composed, key: request.key!, frameRate: frameRate, at: time)
             guard let self else { return }
+            self.pictureTimelineID = source.timelineID
             // What it draws from a copy now, and what still from originals.
             self.renderer?.noteShown(copies: built.composed.viewerCopies)
             self.isSwapping = false
