@@ -83,7 +83,11 @@ extension CompositionExporter {
                 root += edges.map { CMTimeAdd($0, offset).seconds }
                 source += edges.map { piece.clip.sourceTime(atTimelineTime: $0).seconds }
             }
-            share(&tracks, with: inner)
+            // Held past its end, it has tracks to itself: with footage before
+            // it on its track, AVFoundation shows a moment of a frame stored
+            // after a later one (H.264's B-frames) as that later one (F225).
+            // ProRes copies have none, but a file may be read without one.
+            if piece.held != nil, clip.afterItsEnd == .hold { tracks += inner } else { share(&tracks, with: inner) }
             parts.append(NestedPart(range: piece.range, children: children, pattern: BuildPattern(
                 layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers,
                 dimsNeighbors: nested.pattern?.dimsNeighbors == true

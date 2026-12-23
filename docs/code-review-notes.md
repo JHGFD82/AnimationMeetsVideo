@@ -185,6 +185,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F87 | Naming an edit costs a scene scan | 4 | performance | 4 | suspected | open | | nonblocking |
 | F88 | Fields not saved or reset on reopen | 4 | correctness | 6 | reported | open | | nonblocking |
 | F220 | A matte wipe whose video is missing exports as noise, unannounced | 4 | correctness | 3 | code-verified | open | | nonblocking |
+| F225 | A pattern held past its end showed the frame after its last, where footage was read from the file and not its ProRes copy | 2 | export | 3 | reproduced | fixed (residual: backwards pieces read without a copy) | this entry's commit · fails without (`PatternClipTests.aHeldLastFrameIsItsOwn`) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5160,6 +5161,24 @@ and effect inputs only, and `MatteMaps.load` leaves out what it can't
 read, so a movie is exported with noise in place of the video chosen.
 Found reading for F84; not reproduced. *Next:* stop the export as for any
 missing file.
+
+**F225 — *(fixed)* A held pattern showed the frame after its last.**
+*Observed (2026-12-22):* `PatternClipTests.exportsShowThePatternsOwn`
+"hold 100.0% from 0 at 30.0" failed in one whole-suite run, all 38 held
+frames showing the footage's frame 45 for 44. *Cause:* a hold reads
+1/48000 s of the file, stretched. With footage before it on its track,
+AVFoundation gives a B-frame, which is stored after the frame that follows
+it, as that following frame, wherever in the frame the moment is; plain
+compositions without the app do it for every B-frame. The test's encoder
+puts B-frames on odd frames but sometimes, with other encodes beside it,
+on even ones, so the test failed by which it got. *Reach:* only footage
+read from its file: ProRes has no B-frames, read right in every layout
+tried, and exports make missing copies first (D14). A long video not yet
+agreed to, a disk too full or a copy that failed leaves the file.
+*Fixed:* the hold has tracks to itself, which read right for every frame
+tried. *Left:* backwards pieces after other footage on their track do the
+same in a plain composition, again only without a copy; not tried in the
+app.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run

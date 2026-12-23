@@ -117,6 +117,31 @@ enum NumberedPattern {
         #expect(shown == expected)
     }
 
+    /// Its last frame an odd one of the footage and an even one: read from
+    /// the file itself, one of them is a B-frame, stored after the frame
+    /// that follows it, which is what was held in its place (F225).
+    @Test(arguments: [0, 1])
+    func aHeldLastFrameIsItsOwn(later: Int) async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-pattern-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await ReviewFixtures.writeMovie(to: url, picture: .gradient, timing: .constant(CMTime(value: 1, timescale: 24)), count: 60)
+        let test = NumberedPattern.Case(mode: .hold, rate: 30)
+        let made = try NumberedPattern.project(test, footage: url)
+        var project = made.0
+        let clip = made.1
+        let pattern = try #require(project.timelines.last { $0.isPattern }?.id)
+        let shift = CMTime(value: CMTimeValue(later), timescale: 24)
+        project.updateTimeline(pattern) { timeline in
+            for index in timeline.layers[0].clips.indices {
+                timeline.layers[0].clips[index].trimStart = CMTimeAdd(timeline.layers[0].clips[index].trimStart, shift)
+                timeline.layers[0].clips[index].trimEnd = CMTimeAdd(timeline.layers[0].clips[index].trimEnd, shift)
+            }
+        }
+        let expected = (0..<55).map { NumberedPattern.number(test, clip, at: $0) + later }
+        let shown = try await FrameIdentityTests.exportedFrames(of: project, count: expected.count, frame: 1 / test.rate)
+        #expect(shown == expected)
+    }
+
     /// A tone in the first half of a pattern a second long, placed for
     /// `seconds`.
     private func toned(_ url: URL, seconds: Double, mode: AfterItsEnd, speed: Double = 100) throws -> EditingProject {
