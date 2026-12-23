@@ -47,6 +47,10 @@ struct MediaTrackInfo: @unchecked Sendable {
     /// its stamp was rounded; a file on an exact grid is read inside the
     /// same frame as before.
     var videoReadNudge = CMTime.zero
+    /// How long a frame lasts in video whose frames are stored out of
+    /// order (H.264's and HEVC's B-frames); nil in video stored in order,
+    /// as ProRes is. See `CompositionExporter.needsOwnTrack`.
+    var reorderedFrame: CMTime?
 }
 
 /// The shape of a video track's pixels when they aren't square: the size
@@ -104,7 +108,12 @@ actor MediaTrackCache {
         var opaqueSize: CGSize?
         var colors: SourceColors?
         var nudge = CMTime.zero
+        var reorderedFrame: CMTime?
         if let video {
+            if try await video.load(.requiresFrameReordering) {
+                let rate = try await video.load(.nominalFrameRate)
+                reorderedFrame = CMTime(seconds: 1 / Double(rate > 0 ? rate : 24), preferredTimescale: 240_000)
+            }
             videoRange = try await video.load(.timeRange)
             let natural = try await video.load(.naturalSize)
             let preferred = try await video.load(.preferredTransform)
@@ -156,7 +165,8 @@ actor MediaTrackCache {
             orientedSize: size,
             opaqueSize: opaqueSize,
             colors: colors,
-            videoReadNudge: nudge
+            videoReadNudge: nudge,
+            reorderedFrame: reorderedFrame
         )
         entries[url] = info
         return info

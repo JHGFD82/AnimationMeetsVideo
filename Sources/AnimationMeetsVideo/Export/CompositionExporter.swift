@@ -256,18 +256,28 @@ enum CompositionExporter {
                         return found
                     }
                     var playing: CMTimeRange?
+                    /// Its own, or the one the clips before it are on.
+                    var track = videoTrack
                     for piece in placement.pieces {
                         guard let (file, at, length) = piece.within(info.videoRange) else { continue }
-                        if videoTrack == nil {
-                            videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-                        }
                         let parts = viewerCopies?.parts(of: info.url, over: file) ?? [(file, nil)]
-                        for part in parts {
+                        if track == nil || (playing == nil && parts.contains { $0.copy == nil } && Self.needsOwnTrack(file, of: info)) {
+                            track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+                            if videoTrack == nil { videoTrack = track }
+                        }
+                        for (index, part) in parts.enumerated() {
+                            // One copy takes over from another a tick
+                            // early, as each is read a tick late: a join
+                            // that retiming rounds to a hair past its frame
+                            // still shows the frame after it, not the last
+                            // of the scene before.
+                            let start = index == 0 ? part.range.start : CMTimeSubtract(part.range.start, info.videoReadNudge)
+                            let end = index == parts.count - 1 ? part.range.end : CMTimeSubtract(part.range.end, info.videoReadNudge)
                             let from = await source(for: part.copy)
                             if let copy = part.copy, from.track !== sourceVideo, !placement.copiesRead.contains(copy.url.lastPathComponent) {
                                 placement.copiesRead.append(copy.url.lastPathComponent)
                             }
-                            let partAt = CMTimeAdd(at, CMTimeSubtract(part.range.start, file.start))
+                            let partAt = CMTimeAdd(at, CMTimeSubtract(start, file.start))
                             // A tick late, so a frame stamped a hair after
                             // its time is still the one shown
                             // (`videoReadNudge`). A part that ends with its
@@ -277,25 +287,25 @@ enum CompositionExporter {
                             // Stretching it back instead would undo the
                             // tick by the end.
                             let read = CMTimeRange(
-                                start: CMTimeAdd(CMTimeSubtract(part.range.start, from.offset), from.nudge), duration: part.range.duration
+                                start: CMTimeAdd(CMTimeSubtract(start, from.offset), from.nudge), duration: CMTimeSubtract(end, start)
                             )
                             let readable = from.readable
                             if readable.isValid, read.end > readable.end, readable.end > read.start,
                                case let excess = CMTimeSubtract(read.end, readable.end), CMTimeCompare(excess, from.nudge) <= 0 {
                                 let main = CMTimeRange(start: read.start, end: readable.end)
-                                try videoTrack?.insertTimeRange(main, of: from.track, at: partAt)
-                                try videoTrack?.insertTimeRange(
+                                try track?.insertTimeRange(main, of: from.track, at: partAt)
+                                try track?.insertTimeRange(
                                     CMTimeRange(start: CMTimeSubtract(readable.end, excess), duration: excess),
                                     of: from.track, at: CMTimeAdd(partAt, main.duration)
                                 )
                             } else {
-                                try videoTrack?.insertTimeRange(read, of: from.track, at: partAt)
+                                try track?.insertTimeRange(read, of: from.track, at: partAt)
                             }
                         }
                         // Retimed footage plays faster or slower than it was
                         // shot.
                         if length != file.duration {
-                            videoTrack?.scaleTimeRange(CMTimeRange(start: at, duration: file.duration), toDuration: length)
+                            track?.scaleTimeRange(CMTimeRange(start: at, duration: file.duration), toDuration: length)
                         }
                         if filler == nil { filler = (sourceVideo, file) }
                         if playing == nil { placement.drawSourceStart = file.start }
@@ -303,7 +313,7 @@ enum CompositionExporter {
                         playing = playing.map { $0.union(played) } ?? played
                     }
                     if let playing {
-                        placement.trackID = videoTrack?.trackID ?? kCMPersistentTrackID_Invalid
+                        placement.trackID = track?.trackID ?? kCMPersistentTrackID_Invalid
                         placement.drawRange = playing
                     }
                 }
@@ -456,6 +466,17 @@ enum CompositionExporter {
             largestScale: forPreview ? videoComposition.map { FrameMemory.scale(fitting: $0) } ?? 1 : 1,
             largestUnrenderedScale: forPreview ? unrendered.map { FrameMemory.scale(fitting: $0) } ?? 1 : 1
         )
+    }
+
+    /// Whether a clip whose first piece plays `file` of `info` can't
+    /// follow other footage on its track. With footage before it, a reader
+    /// gives a moment of a frame stored after a later one (H.264's and
+    /// HEVC's B-frames) as that later one; whole frames read right. A
+    /// backwards clip and a pattern held past its end start on a moment
+    /// (code-review-notes.md, F225 and F226). ProRes stores its frames in
+    /// order, so clips read from their copies share a track.
+    static func needsOwnTrack(_ file: CMTimeRange, of info: MediaTrackInfo) -> Bool {
+        info.reorderedFrame.map { file.duration.seconds < $0.seconds * 0.99 } ?? false
     }
 
     /// The track info of a copy of `info`'s sound that `make` makes, which
