@@ -55,7 +55,7 @@ enum PatternPictures {
 
         init?(
             _ parameters: PatternKernels.Picture, on raster: PatternRaster, art: CGRect, instances: [PatternKernels.Instance],
-            starts: [UInt32], list: [UInt32], cell: [SIMD4<Float>], edges: [SIMD4<Float>]
+            starts: [UInt32], list: [UInt32], cell: [SIMD4<Float>], edges: [SIMD4<Float>], hasOwn: Bool
         ) {
             func buffer<T>(_ values: [T]) -> MTLBuffer? {
                 MetalDevice.shared?.makeBuffer(bytes: values, length: max(values.count, 1) * MemoryLayout<T>.stride, options: .storageModeShared)
@@ -70,15 +70,19 @@ enum PatternPictures {
             self.list = list
             self.cell = cell
             self.edges = edges
-            super.init(kernel: "patternPicture", inputs: 1)
+            super.init(kernel: hasOwn ? "patternOwned" : "patternPicture", inputs: hasOwn ? 2 : 1)
         }
 
         override func read(_ index: Int, for output: CGRect) -> CGRect { artRect }
 
-        /// The input as it is, or where instances are smaller than it, a
-        /// copy with its smaller sizes.
-        override func art(_ inputs: [any CIImageProcessorInput], _ buffer: MTLCommandBuffer) -> MTLTexture? {
-            guard let input = inputs.first, let texture = input.metalTexture else { return nil }
+        /// The inputs as they are, or where instances are smaller than
+        /// them, copies with their smaller sizes.
+        override func art(_ inputs: [any CIImageProcessorInput], _ buffer: MTLCommandBuffer) -> [MTLTexture] {
+            inputs.prefix(Int(self.inputs)).compactMap { art($0, buffer) }
+        }
+
+        private func art(_ input: any CIImageProcessorInput, _ buffer: MTLCommandBuffer) -> MTLTexture? {
+            guard let texture = input.metalTexture else { return nil }
             let width = Int(input.region.width), height = Int(input.region.height)
             guard isSmaller || texture.width != width || texture.height != height else { return texture }
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -97,7 +101,7 @@ enum PatternPictures {
         }
 
         override func encode(
-            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: MTLTexture?, output: any CIImageProcessorOutput
+            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: [MTLTexture], output: any CIImageProcessorOutput
         ) {
             var parameters = parameters
             parameters.start = raster.start(of: output.region)
@@ -107,8 +111,9 @@ enum PatternPictures {
             encoder.setBytes(cell, length: cell.count * MemoryLayout<SIMD4<Float>>.stride, index: 3)
             encoder.setBytes(edges, length: edges.count * MemoryLayout<SIMD4<Float>>.stride, index: 4)
             encoder.setBytes(&parameters, length: MemoryLayout<PatternKernels.Picture>.stride, index: 5)
-            encoder.setTexture(art, index: 0)
+            encoder.setTexture(art.first, index: 0)
             encoder.setTexture(output.metalTexture, index: 1)
+            if art.count > 1 { encoder.setTexture(art[1], index: 2) }
         }
     }
 
@@ -126,8 +131,12 @@ enum PatternPictures {
         }
     }
 
+    /// With `own`, where the art of an instance is, as large as `picture`: a
+    /// pixel is then the last drawn's that has art there, and only what none
+    /// has goes by the cells.
     static func image(
-        _ picture: PatternPicture, of geometry: PatternGeometry, for instances: [PlacedInstance], isCut: Bool, on raster: PatternRaster
+        _ picture: PatternPicture, of geometry: PatternGeometry, for instances: [PlacedInstance], isCut: Bool, own: CIImage? = nil,
+        on raster: PatternRaster
     ) -> CIImage? {
         let extent = picture.image.extent
         guard !instances.isEmpty, raster.width > 0, raster.height > 0, !extent.isInfinite, extent.width >= 1, extent.height >= 1,
@@ -139,7 +148,7 @@ enum PatternPictures {
         let step = instances[0].transform.inverted().concatenating(toArt)
         let across = max(hypot(Double(step.a), Double(step.b)), hypot(Double(step.c), Double(step.d)))
         let columns = (raster.width + block - 1) / block, rows = (raster.height + block - 1) / block
-        let box = isCut ? geometry.cellBox : picture.box
+        let box = isCut && own == nil ? geometry.cellBox : picture.box
         let boxes = instances.map { box.applying($0.transform).insetBy(dx: -2, dy: -2) }
         let (starts, list) = PatternFill.binned(boxes, side: block, columns: columns, rows: rows)
         let placed = instances.map { instance in
@@ -159,8 +168,8 @@ enum PatternPictures {
         )
         guard let work = Shared(
             parameters, on: raster, art: extent, instances: placed, starts: starts, list: list, cell: sides(geometry.corners),
-            edges: sides(corners, carried: carried)
+            edges: sides(corners, carried: carried), hasOwn: own != nil
         ) else { return nil }
-        return PatternStage.image(work, over: raster.rect, from: [picture.image])
+        return PatternStage.image(work, over: raster.rect, from: [picture.image] + (own.map { [$0] } ?? []))
     }
 }

@@ -123,7 +123,7 @@ extension EditingProject {
         if passesThrough(clip), effect.kind == .transform, let opacity = effect.control(.opacity), !opacity.isNoOp {
             return EffectNote(text: "With Pass Through, opacity applies to each layer inside, which differs from the whole where they overlap.", dims: false)
         }
-        return Self.flashingNote(for: effect)
+        return patternNote(for: effect, in: clip, of: timeline) ?? Self.flashingNote(for: effect)
     }
 
     /// A warning on the looks that can flash more than three times a

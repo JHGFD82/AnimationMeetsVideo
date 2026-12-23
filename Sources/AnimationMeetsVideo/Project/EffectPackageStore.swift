@@ -884,8 +884,20 @@ enum EffectPackageStore {
                 dependsOnPixelSize: json["dependsOnPixelSize"] as? Bool ?? false, flashes: flashes,
                 rateControls: rates, reach: reach, pictures: pictures, drawsWhen: drawsWhen, repeats: repeats,
                 edges: (json["input"] as? String).flatMap(EffectPackage.Edges.init(rawValue:)) ?? .clear, after: after,
-                linear: json["linear"] as? Bool ?? false, graph: graph, viewer: viewer, readsOnlyItsPixel: perPixel
+                linear: json["linear"] as? Bool ?? false, graph: graph, viewer: viewer, readsOnlyItsPixel: perPixel,
+                isPlacedInFrame: Self.namesFrame([json["arguments"], json["after"], json["repeat"]])
             )
+        }
+
+        /// Whether an expression in `values` uses a point or the frame's
+        /// size.
+        private static func namesFrame(_ values: Any?) -> Bool {
+            switch values {
+            case let text as String: ["center(", "frameWidth", "frameHeight", "frameCenter"].contains(where: text.contains)
+            case let list as [Any?]: list.contains(where: namesFrame)
+            case let entries as [String: Any]: entries.values.contains(where: namesFrame)
+            default: false
+            }
         }
 
         /// The tone graph `entry` describes: the curves it edits, and its

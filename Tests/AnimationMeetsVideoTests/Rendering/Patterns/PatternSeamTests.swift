@@ -23,7 +23,9 @@ import Testing
         Setting(name: "Half Drop", layout: .grid, cell: PatternCell(width: 83.7, height: 51.3, stagger: 0.5, staggerAxis: .columns)),
         Setting(name: "Leaning", layout: .grid, cell: PatternCell(width: 83.7, height: 51.3, stagger: 0.31, lean: 23)),
         Setting(name: "Hexagon", layout: .hexagon, cell: PatternCell(width: 83.7, height: 71.3, point: 0.27)),
-    ]
+    ] + PatternLayout.allCases.filter { $0 != .grid && $0 != .hexagon }.map {
+        Setting(name: $0.name, layout: $0, cell: PatternCell(width: 83.7, height: 61.3, stagger: 0.31, lean: 17, point: 0.27, size: 71.7))
+    }
 
     /// Every pixel is opaque, in one flat color if `color` is given.
     private func check(_ fixture: PatternFixture, _ about: String, color: SIMD4<Float>? = nil, quality: Double = 1) throws {
@@ -148,7 +150,7 @@ import Testing
         for (index, setting) in Self.settings.enumerated() {
             var fixture = setting.fixture
             fixture.addShape([PatternFixture.solid(rectangle(around: fixture.geometry.cellBox))], cut: true)
-            fixture.pattern.offset = PatternFixture.moves(5, seed: 13)[index]
+            fixture.pattern.offset = PatternFixture.moves(Self.settings.count, seed: 13)[index]
             let outer = CompositorHarness.group(
                 [fixture.clip], effects: [PatternFixture.transform(scale: CGSize(width: 260, height: 260), rotation: 17)], frame: fixture.size,
                 pushesTransforms: pushes
@@ -246,6 +248,32 @@ import Testing
             let far = zip(a.pixels, b.pixels).filter { simd_reduce_max(simd_abs($0 - $1)) > 0.45 }.count
             #expect(far < a.pixels.count / 100, "\(far)")
         }
+    }
+
+    /// Art lies in each instance as the layout's own move for it says, on
+    /// every layout: turned, flipped and in its place.
+    @Test(arguments: settings) func everyInstanceLiesAsItsMoveSays(_ setting: Setting) throws {
+        var fixture = setting.fixture
+        let reach = fixture.geometry.narrowestWidth
+        // Three spots no turn or flip swaps.
+        let spots: [(CGPoint, SIMD4<Float>)] = [
+            (CGPoint(x: -0.18 * reach, y: -0.05 * reach), [1, 0, 0, 1]), (CGPoint(x: 0.1 * reach, y: -0.16 * reach), [0, 1, 0, 1]),
+            (CGPoint(x: 0.04 * reach, y: 0.17 * reach), [0, 0, 1, 1]),
+        ]
+        fixture.addShape(spots.map { PatternFixture.ellipse(CGSize(width: 0.13 * reach, height: 0.13 * reach), at: $0.0, [Double($0.1.x), Double($0.1.y), Double($0.1.z), 1]) }, cut: false)
+        let drawn = try fixture.draw()
+        let geometry = fixture.geometry, frame = CGRect(x: 6, y: 6, width: Double(drawn.width) - 12, height: Double(drawn.height) - 12)
+        let toFrame = CGAffineTransform(translationX: Double(drawn.width) / 2, y: Double(drawn.height) / 2)
+        var seen: Set<Int> = []
+        for instance in geometry.instances(touching: frame, art: geometry.cellBox, placedBy: toFrame) {
+            for (spot, color) in spots {
+                let point = spot.applying(geometry.move(instance)).applying(toFrame)
+                guard frame.contains(point) else { continue }
+                seen.insert(instance.move)
+                #expect(close(drawn[Int(point.x), Int(point.y)], color), "\(instance) \(spot)")
+            }
+        }
+        #expect(seen.count == geometry.moves.count)
     }
 
     /// Graded, a pattern's art keeps to its edges, and a fade is of the

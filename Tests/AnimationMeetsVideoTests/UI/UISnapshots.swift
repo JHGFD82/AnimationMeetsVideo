@@ -2149,6 +2149,35 @@ struct UISnapshots {
             ),
             "pattern-art-inspector", size: CGSize(width: 340, height: 720)
         )
+        // Repeated between its effects, on a layout that turns.
+        var repeated = project
+        repeated.editPattern(id) { $0.arrange(.layout(.pinwheel)) }
+        repeated.editClip(art.clips[0].id, in: id) { clip in
+            var move = Effect(kind: .transform)
+            move.controls[0].number = AnimatedValue(ComponentValue(values: [40, 0]))
+            clip.effects += [Effect(kind: EffectKind(package: "sepia")), Effect(kind: EffectKind(package: "directionalBlur")), move]
+        }
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(repeated), timelineID: id, selection: TimelineSelection(timelineID: id, layerID: art.id, timelineClipID: art.clips[0].id),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "pattern-art-effects-panel", size: CGSize(width: 520, height: 820)
+        )
+        // What the Layout menu shows beside each name.
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(110)), count: 4), spacing: 12) {
+                ForEach(PatternArrangement.offered, id: \.self) { layout in
+                    VStack {
+                        Image(nsImage: PatternLayoutPicture.image(layout))
+                        Text(layout.name).font(Design.Typeface.micro)
+                    }
+                }
+            }
+            .padding()
+            .background(Design.Surface.raised.color),
+            "pattern-layout-pictures", size: CGSize(width: 500, height: 440)
+        )
         project.setLength(ofStillPattern: id, to: CMTime(value: 1, timescale: 1))
         project.editPattern(id) { pattern in
             pattern.cell.changeControl(.offsetPosition) { control in

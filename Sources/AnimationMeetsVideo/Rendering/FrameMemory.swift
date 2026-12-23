@@ -101,6 +101,25 @@ enum FrameMemory {
         return Double(frame.width) * Double(frame.height) * scale * scale * side * side * 8
     }
 
+    /// What a pattern's layers hold besides their instances, for effects
+    /// that work on the instances together: a picture of the bounds for
+    /// each, with the room they may read round them, and one of the
+    /// instance that an effect with a place in the frame is drawn in.
+    private static func patternPictures(of clips: [DrawClip], frame: CGSize, at time: CMTime, scale: Double, margin: Double) -> Double {
+        clips.reduce(0) { sum, clip in
+            let steps = clip.stack.resolve(atRoot: time).steps
+            let whole = canvas(frame, scale: scale, margin: margin)
+            switch clip.content {
+            case .adjustment(let adjustment):
+                return sum + whole * Double(steps.count + 2) + patternPictures(of: adjustment.reached, frame: frame, at: time, scale: scale, margin: margin)
+            case .masked(let masked):
+                return sum + whole * 3 + patternPictures(of: masked.clips + masked.mask + masked.under, frame: frame, at: time, scale: scale, margin: margin)
+            case .media, .graphic, .group:
+                return sum + (steps.instancingStep.map { whole * Double(steps.count - $0 + 1) } ?? 0)
+            }
+        }
+    }
+
     private static func load(of clips: [DrawClip], frame: CGSize, at time: CMTime, scale: Double, margin: Double, overNothing: Bool, again: Bool = false) -> Load {
         let picture = canvas(frame, scale: scale, margin: margin)
         let bounds = CGRect(x: 0, y: 0, width: frame.width * scale, height: frame.height * scale)
@@ -148,6 +167,7 @@ enum FrameMemory {
                     // Each layer's instances are filled into, and drawn as,
                     // a picture of the clip's bounds.
                     inside.held += canvas(frame, scale: scale, margin: 0) * 2.5 * Double(group.children.count) * moments
+                    inside.held += patternPictures(of: group.children, frame: frame, at: time, scale: scale, margin: margin) * moments
                 }
                 sum += inside
             }

@@ -27,6 +27,9 @@ extension EffectsPanel {
 
     /// `movable` gives the row a handle to drag it within the effect by.
     func controlRow(_ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, movable: Bool = true) -> some View {
+        // A move does nothing where a pattern has repeated the layer.
+        let effectDimmed = effectDimmed
+            || (effect.kind == .transform && control.kind != .opacity && c.timeline.isPattern && c.clip.worksOnInstances(effect.id))
         let key = ControlRowKey(
             timelineID: timelineID, clipID: c.clip.id, effect: effect, effectDimmed: effectDimmed,
             isSelected: state.isPicked(control.id), showsLanes: showsKeyframeLanes,

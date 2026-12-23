@@ -111,6 +111,48 @@ enum PatternKernels {
         return share;
     }
 
+    // The pixel shared out by the cells.
+    static inline float4 shared(
+        constant Instance *instances, device const uint *list, uint from, uint to, constant float4 *cell, constant float4 *edges,
+        constant Picture &picture, texture2d<float> art, uint2 pixel
+    ) {
+        float4 result = float4(0.0);
+        float2 middle = float2(pixel) + 0.5;
+        // Each point is the instance's whose cell it is deepest in: one
+        // and no more.
+        float deepest = -INFINITY; uint owner = list[from]; float2 place = float2(0.0);
+        for (uint index = from; index < to; index++) {
+            float2 point = local(instances[list[index]], middle);
+            float depth = inside(point, cell, picture.cellSides);
+            if (depth > deepest) { deepest = depth; owner = list[index]; place = point; }
+        }
+        float room = INFINITY;
+        for (uint side = 0; side < picture.cellSides; side++) {
+            room = min(room, (cell[side].z - dot(cell[side].xy, place)) * pixels(instances[owner], cell[side].xy));
+        }
+        if (room > 0.7072) {
+            result = sampled(art, picture, place) * coverage(instances[owner], place, edges, true);
+            return result;
+        }
+        for (uint y = 0; y < 8; y++) {
+            for (uint x = 0; x < 8; x++) {
+                float2 spot = float2(pixel) + (float2(x, y) + 0.5) / 8.0;
+                float best = -INFINITY; float2 its = float2(0.0);
+                for (uint index = from; index < to; index++) {
+                    float2 point = local(instances[list[index]], spot);
+                    float depth = inside(point, cell, picture.cellSides);
+                    if (depth > best) { best = depth; its = point; }
+                }
+                bool shows = true;
+                for (uint side = 0; side < 4; side++) {
+                    shows = shows && (edges[side].w > 0.0 || dot(edges[side].xy, its) <= edges[side].z);
+                }
+                if (shows) { result += sampled(art, picture, its); }
+            }
+        }
+        return result / 64.0;
+    }
+
     kernel void patternPicture(
         constant Instance *instances [[buffer(0)]], device const uint *starts [[buffer(1)]], device const uint *list [[buffer(2)]],
         constant float4 *cell [[buffer(3)]], constant float4 *edges [[buffer(4)]], constant Picture &picture [[buffer(5)]],
@@ -136,40 +178,35 @@ enum PatternKernels {
             return;
         }
 
-        // Each point is the instance's whose cell it is deepest in: one
-        // and no more.
-        float deepest = -INFINITY; uint owner = list[from]; float2 place = float2(0.0);
-        for (uint index = from; index < to; index++) {
-            float2 point = local(instances[list[index]], middle);
-            float depth = inside(point, cell, picture.cellSides);
-            if (depth > deepest) { deepest = depth; owner = list[index]; place = point; }
+        target.write(shared(instances, list, from, to, cell, edges, picture, art, pixel) * picture.opacity, at);
+    }
+
+    // A pixel is the last instance's that has art there; what is left of it
+    // goes by the cells.
+    kernel void patternOwned(
+        constant Instance *instances [[buffer(0)]], device const uint *starts [[buffer(1)]], device const uint *list [[buffer(2)]],
+        constant float4 *cell [[buffer(3)]], constant float4 *edges [[buffer(4)]], constant Picture &picture [[buffer(5)]],
+        texture2d<float> art [[texture(0)]], texture2d<float, access::write> target [[texture(1)]], texture2d<float> own [[texture(2)]],
+        uint2 at [[thread_position_in_grid]]
+    ) {
+        uint2 pixel = uint2(int2(at) + picture.start);
+        uint block = pixel.y / picture.block * picture.columns + pixel.x / picture.block;
+        uint from = starts[block], to = starts[block + 1];
+        float4 result = float4(0.0);
+        if (from == to) { target.write(result, at); return; }
+        float left = 1.0;
+        float2 middle = float2(pixel) + 0.5;
+        for (uint index = to; index > from && left > 0.0; index--) {
+            constant Instance &instance = instances[list[index - 1]];
+            float2 point = local(instance, middle);
+            float share = coverage(instance, point, edges, false);
+            if (share <= 0.0) { continue; }
+            share = min(share * sampled(own, picture, point).a, 1.0) * left;
+            result += sampled(art, picture, point) * share;
+            left -= share;
         }
-        float room = INFINITY;
-        for (uint side = 0; side < picture.cellSides; side++) {
-            room = min(room, (cell[side].z - dot(cell[side].xy, place)) * pixels(instances[owner], cell[side].xy));
-        }
-        if (room > 0.7072) {
-            result = sampled(art, picture, place) * coverage(instances[owner], place, edges, true);
-            target.write(result * picture.opacity, at);
-            return;
-        }
-        for (uint y = 0; y < 8; y++) {
-            for (uint x = 0; x < 8; x++) {
-                float2 spot = float2(pixel) + (float2(x, y) + 0.5) / 8.0;
-                float best = -INFINITY; float2 its = float2(0.0);
-                for (uint index = from; index < to; index++) {
-                    float2 point = local(instances[list[index]], spot);
-                    float depth = inside(point, cell, picture.cellSides);
-                    if (depth > best) { best = depth; its = point; }
-                }
-                bool shows = true;
-                for (uint side = 0; side < 4; side++) {
-                    shows = shows && (edges[side].w > 0.0 || dot(edges[side].xy, its) <= edges[side].z);
-                }
-                if (shows) { result += sampled(art, picture, its); }
-            }
-        }
-        target.write(result / 64.0 * picture.opacity, at);
+        if (left > 0.0) { result += shared(instances, list, from, to, cell, edges, picture, art, pixel) * left; }
+        target.write(result * picture.opacity, at);
     }
 
     kernel void patternAverage(
@@ -236,11 +273,11 @@ class PatternStage: CIImageProcessorKernel {
         func read(_ index: Int, for output: CGRect) -> CGRect { output }
 
         func encode(
-            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: MTLTexture?, output: any CIImageProcessorOutput
+            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: [MTLTexture], output: any CIImageProcessorOutput
         ) {}
 
-        /// The picture to read as `art`, made before the kernel is encoded.
-        func art(_ inputs: [any CIImageProcessorInput], _ buffer: MTLCommandBuffer) -> MTLTexture? { nil }
+        /// The pictures to read as `art`, made before the kernel is encoded.
+        func art(_ inputs: [any CIImageProcessorInput], _ buffer: MTLCommandBuffer) -> [MTLTexture] { [] }
     }
 
     private struct Failed: Error {}
@@ -312,7 +349,7 @@ enum PatternAverage {
         override func read(_ index: Int, for output: CGRect) -> CGRect { rect }
 
         override func encode(
-            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: MTLTexture?, output: any CIImageProcessorOutput
+            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: [MTLTexture], output: any CIImageProcessorOutput
         ) {
             encoder.setTexture(inputs.first?.metalTexture, index: 0)
             encoder.setTexture(output.metalTexture, index: 1)
@@ -328,7 +365,7 @@ enum PatternAverage {
         }
 
         override func encode(
-            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: MTLTexture?, output: any CIImageProcessorOutput
+            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: [MTLTexture], output: any CIImageProcessorOutput
         ) {
             for (index, input) in inputs.prefix(2).enumerated() { encoder.setTexture(input.metalTexture, index: index) }
             encoder.setTexture(output.metalTexture, index: 2)

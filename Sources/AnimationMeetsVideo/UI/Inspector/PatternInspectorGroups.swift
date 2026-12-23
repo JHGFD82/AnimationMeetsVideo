@@ -18,7 +18,8 @@ struct PatternInspectorGroups: View {
                 InspectorGroup("Pattern") {
                     PatternRow("Layout") {
                         PanelMenuField(
-                            glyph: nil, name: "Layout", options: PatternArrangement.offered.map { ($0, $0.name) }, selection: pattern.arrangement
+                            glyph: nil, name: "Layout", options: PatternArrangement.offered.map { ($0, $0.name) }, selection: pattern.arrangement,
+                            picture: PatternLayoutPicture.image
                         ) { picked in project.editPattern(timelineID) { $0.arrange(picked) } }
                     }
                     rows(pattern.freeControls, of: pattern, in: timeline)

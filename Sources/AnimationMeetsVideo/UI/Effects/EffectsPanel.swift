@@ -416,7 +416,9 @@ struct EffectsPanel: View {
             clipRows(c) { timeRows(c) }
             if project.hasEffectStack(clip) {
                 clipRows(c) { anchorRow(c) }
+                let instancing = c.timeline.isPattern && c.layer.kind == .video ? clip.instancingEffect : nil
                 ForEach(clip.stackEffects) { effect in
+                    if effect.id == instancing { InstancingLine() }
                     effectRows(effect, c)
                 }
                 ForEach([TransitionEdge.leading, .trailing], id: \.self) { edge in

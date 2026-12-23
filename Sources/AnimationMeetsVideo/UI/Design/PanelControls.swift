@@ -243,13 +243,20 @@ struct PanelMenuField<Value: Hashable>: View {
     let name: String
     let options: [(value: Value, name: String)]
     let selection: Value
+    /// A picture beside each name in the menu.
+    var picture: ((Value) -> NSImage)?
     let onPick: (Value) -> Void
 
     var body: some View {
         Menu {
             Picker(name, selection: Binding(get: { selection }, set: { onPick($0) })) {
                 ForEach(options.indices, id: \.self) { index in
-                    Text(options[index].name).tag(options[index].value)
+                    Label {
+                        Text(options[index].name)
+                    } icon: {
+                        if let picture { Image(nsImage: picture(options[index].value)) }
+                    }
+                    .tag(options[index].value)
                 }
             }
             .pickerStyle(.inline)

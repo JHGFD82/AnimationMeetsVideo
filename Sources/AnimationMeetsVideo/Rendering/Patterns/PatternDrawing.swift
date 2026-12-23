@@ -92,7 +92,7 @@ extension Drawing {
         let narrowest = PatternGeometry.narrowest(geometry.corners.map { $0.applying(toFrame.concatenating(matrix)) })
         var picture: CIImage?
         if narrowest >= Self.patternIsFlatBelow {
-            picture = instanced(group, pattern, geometry, at: time, on: PatternRaster(rect: region), placement: placement)
+            picture = patternLayers(group, pattern, geometry, at: time, on: region, placement: placement)
         }
         if narrowest < Self.patternFadesFrom {
             let flat = patternAverage(group, pattern, geometry, at: time, in: region)
@@ -100,6 +100,37 @@ extension Drawing {
             picture = share == 1 ? flat : flat.flatMap { PatternAverage.fade(picture ?? .empty(), into: $0, by: share, over: region) }
         }
         return picture.map { limited($0, to: bounds, by: toOutput, in: region) }
+    }
+
+    /// The pattern's layers over the whole pixels of `region`. Where an
+    /// effect reads around its pixels there is room for it around them; and
+    /// where the pattern is turned or squeezed too, so that a blur's radius
+    /// wouldn't mean the same, it is drawn upright first and turned after,
+    /// as a nested timeline with one is.
+    private func patternLayers(
+        _ group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, on region: CGRect, placement: CGAffineTransform
+    ) -> CIImage {
+        let nothing = { (_: PatternCanvas) in CIImage.empty() }
+        func canvas(_ rect: CGRect, _ placement: CGAffineTransform) -> PatternCanvas {
+            PatternCanvas(group, pattern, geometry, at: time, on: rect, placement: placement)
+        }
+        let plain = canvas(region, placement)
+        guard readsAround(group.children, at: time) else { return patternLayers(group.children, over: nothing, on: plain) }
+        func room(_ size: Double) -> Double {
+            patternRoom(group.children, at: time, frame: group.frameSize, scale: size, margin: canvasMargin).rounded(.up)
+        }
+        if plain.isUpright {
+            let more = room(plain.size)
+            return patternLayers(group.children, over: nothing, on: canvas(region.insetBy(dx: -more, dy: -more), placement)).cropped(to: region)
+        }
+        let back = placement.inverted(), needed = region.insetBy(dx: -2, dy: -2).applying(back)
+        let longest = Double(max(needed.width, needed.height)) * plain.size
+        let detail = plain.size * (longest > 0 ? min(2, max(1, 4096 / longest)) : 1)
+        let upright = CGAffineTransform(scaleX: detail, y: -detail), more = room(detail)
+        let drawn = patternLayers(
+            group.children, over: nothing, on: canvas(needed.applying(upright).insetBy(dx: -more - 2, dy: -more - 2).integral, upright)
+        )
+        return drawn.transformed(by: upright.inverted().concatenating(placement), highQualityDownsample: false).cropped(to: region)
     }
 
     /// `picture` kept to `bounds`, whose edges are smoothed where they
@@ -126,43 +157,16 @@ extension Drawing {
         let (first, second) = geometry.strides
         let toStrides = CGAffineTransform(a: first.dx, b: first.dy, c: second.dx, d: second.dy, tx: 0, ty: 0).inverted()
         let square = CGRect(x: 0, y: 0, width: side, height: side)
-        let picture = instanced(
-            group, pattern, geometry, at: time, on: PatternRaster(rect: square), placement: toStrides.concatenating(CGAffineTransform(scaleX: side, y: side))
-        )
+        let picture = patternLayers(group.children, over: { _ in .empty() }, on: PatternCanvas(
+            group, pattern, geometry, at: time, on: square, placement: toStrides.concatenating(CGAffineTransform(scaleX: side, y: side)), isFlat: true
+        ))
         return PatternAverage.flat(picture, over: square, in: region)
-    }
-
-    /// Every layer's instances on `raster`, each layer over those below it.
-    /// `placement` takes the pattern's pixels, measured from the Center, to
-    /// Core Image's space.
-    private func instanced(
-        _ group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, on raster: PatternRaster, placement: CGAffineTransform
-    ) -> CIImage {
-        let placement = placement.concatenating(raster.fromImage)
-        var picture = CIImage.empty()
-        var index = group.children.count - 1
-        while index >= 0 {
-            let clip = group.children[index]
-            // A transition drawn from two pictures takes the layer's others.
-            var clips = [clip]
-            if clip.stack.transitionFrame(atRoot: time) != nil || (index > 0 && group.children[index - 1].isInTwoPictureTransition(with: clip, atRoot: time)) {
-                while index > 0, group.children[index - 1].layerID == clip.layerID {
-                    index -= 1
-                    clips.insert(group.children[index], at: 0)
-                }
-            }
-            index -= 1
-            if let drawn = instanced(clips, of: group, pattern, geometry, at: time, on: raster, placement: placement) {
-                picture = drawn.composited(over: picture)
-            }
-        }
-        return picture
     }
 
     /// One clip's instances, or a transition's two clips'. `placement` is
     /// to the raster's rows.
     @inline(never)
-    private func instanced(
+    func instanced(
         _ clips: [DrawClip], of group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, on raster: PatternRaster,
         placement: CGAffineTransform
     ) -> CIImage? {
@@ -200,7 +204,7 @@ extension Drawing {
 
     /// How far past the pattern's frame its art is kept: the usual margin,
     /// or more where the cell with that margin reaches past it.
-    private func patternMargin(_ frame: CGSize, _ geometry: PatternGeometry, center: CGPoint) -> Double {
+    func patternMargin(_ frame: CGSize, _ geometry: PatternGeometry, center: CGPoint) -> Double {
         guard frame.width > 0, frame.height > 0 else { return canvasMargin }
         let cell = geometry.cellBox.offsetBy(dx: center.x, dy: center.y)
         let kept = cell.insetBy(dx: -cell.width * canvasMargin, dy: -cell.height * canvasMargin)
@@ -246,6 +250,13 @@ extension Drawing {
         return PatternPicture(image: image, place: place.concatenating(move), opacity: opacity, grades: grades)
     }
 
+    /// How large a picture of the pattern's frame is drawn, to one of the
+    /// frame's pixels, for instances `size` times theirs.
+    func patternDetail(_ frame: CGSize, margin: Double, size: Double) -> Double {
+        let longest = Double(max(frame.width, frame.height)) * (1 + 2 * margin)
+        return min(size * 2, max(size, 4096 / longest), 8192 / longest)
+    }
+
     /// Anything else, drawn as one instance's picture in the pattern's own
     /// frame, at twice the size of an instance where that isn't too large,
     /// since it is sampled once more.
@@ -256,8 +267,7 @@ extension Drawing {
     ) -> PatternPicture? {
         let frame = group.frameSize
         let size = max(hypot(Double(placement.a), Double(placement.b)), hypot(Double(placement.c), Double(placement.d)))
-        let longest = Double(max(frame.width, frame.height)) * (1 + 2 * margin)
-        let detail = min(size * 2, max(size, 4096 / longest), 8192 / longest)
+        let detail = patternDetail(frame, margin: margin, size: size)
         guard detail > 1e-6 else { return nil }
         var drawing = at(time)
         drawing.scale = CGSize(width: detail, height: detail)
@@ -279,13 +289,5 @@ extension Drawing {
         let picture = drawn.composited(over: CIImage(color: .clear).cropped(to: part)).cropped(to: part)
         let toRows = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -part.minX, ty: part.maxY)
         return PatternPicture(image: picture, place: toPicture.concatenating(toRows).inverted(), carries: false)
-    }
-}
-
-private extension DrawClip {
-    /// Whether it, over `below` on one layer, is in a transition drawn from
-    /// both.
-    func isInTwoPictureTransition(with below: DrawClip, atRoot time: CMTime) -> Bool {
-        layerID == below.layerID && stack.transitionFrame(atRoot: time) != nil
     }
 }

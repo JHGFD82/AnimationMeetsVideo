@@ -473,6 +473,8 @@ struct Drawing {
     /// How far past a frame's edges pictures are kept, as a fraction of its
     /// size.
     var canvasMargin: Double
+    /// Set to keep pictures in another rectangle, for a pattern's.
+    var canvasLimit: CGRect?
     /// For a pattern's art drawn to be repeated: the cell whose edges its
     /// own go on past.
     @Boxed var carry: PatternCarry? = nil
@@ -1153,7 +1155,7 @@ struct Drawing {
     /// So a shape scaled up is drawn at the size it ends up, not enlarged.
     /// Their edges are kept after they are drawn, for a Stroke step to
     /// follow, until a Matte or Blending step changes what they cover.
-    private func runStack(
+    func runStack(
         _ steps: [ResolvedStep],
         on initial: CIImage,
         at time: CMTime,
@@ -1165,10 +1167,11 @@ struct Drawing {
         inOutput: (CGAffineTransform) -> CGAffineTransform,
         placed: (CGAffineTransform) -> CGAffineTransform,
         earlier: ((CMTime, UUID) -> CIImage?)? = nil,
-        ahead: ((UUID) -> CIImage?)? = nil
+        ahead: ((UUID) -> CIImage?)? = nil,
+        keeping marked: [UUID: CIImage] = [:]
     ) -> CIImage {
         var picture = initial
-        var kept: [UUID: CIImage] = [:]
+        var kept = marked
         // Shapes not yet drawn, over the picture, bottom first.
         var shapes: [ShapeRendering.Paint] = []
         // The edges of the shapes drawn so far, strokes included; kept only
@@ -1560,7 +1563,7 @@ struct Drawing {
 
     /// How much of a picture `matte` keeps across `canvas`, as alpha:
     /// `amount` of what it covers, or of its brightness over black.
-    private func coverage(of matte: CIImage, mode: MatteMode, amount: Double, over canvas: CGRect) -> CIImage {
+    func coverage(of matte: CIImage, mode: MatteMode, amount: Double, over canvas: CGRect) -> CIImage {
         // Outside the matte's own picture it is empty.
         var mask = matte.composited(over: CIImage(color: .clear).cropped(to: canvas)).cropped(to: canvas)
         let weight = CGFloat(amount) * (mode.isInverted ? -1 : 1)
@@ -1582,7 +1585,8 @@ struct Drawing {
     /// The frame and the margin round it that pictures are kept in, in
     /// output pixels.
     func canvasRect(of frameSize: CGSize) -> CGRect {
-        CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
+        if let canvasLimit { return canvasLimit }
+        return CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
             .insetBy(dx: -frameSize.width * scale.width * canvasMargin, dy: -frameSize.height * scale.height * canvasMargin)
     }
 

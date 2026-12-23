@@ -895,7 +895,8 @@ the pixels, for cells some 25 pixels wide. For one Hexagon layer it took
 0.3 ms at 1080p and 0.7 at 4K for a hundred instances, and 1.7 and 3.6
 for ten thousand; 16 points take about half that.
 
-**A period picture is kept only when it is exact.** The alternative, one
+**A period picture is kept only when it is exact.** (Not built: the
+direct draw is within its budget without one.) The alternative, one
 period drawn once and a kernel reading it by an affine modulo, reads the
 period at fractional texels wherever a stride isn't a whole number of
 output pixels, which is nearly always; that is a second resampling, and
@@ -1339,8 +1340,8 @@ its sound plays. Guides are elements with a position.
   at its own frame and resampled. One flat color stays that color, in
   the timeline's encoding and once rounded to it; so do two colorings on
   either side of an edge. The picture is unmoved by the stages after it.
-  The direct draw and the period picture, where it is exact, agree to
-  the bit. The frame-time budget is a number the tests enforce, for one
+  The direct draw and the period picture, were there one, agree to the
+  bit. The frame-time budget is a number the tests enforce, for one
   cut layer and one overhanging layer of paths, 1,000 instances of 200
   points: 8 ms at 1080p and 12 ms at 4K on an M4 Pro, about half a frame
   at 60 frames a second, which the [times measured](#drawing-it) leave
@@ -1465,8 +1466,9 @@ Each step leaves the app working, and the first five are useful alone.
    with its layout, cell and Offset in the inspector, so patterns can be
    made and edited before there is a designer. What ships here has those
    four layouts only.
-9. **The other layouts**, each with the seam tests of step 7, tiles,
-   and effects inside a pattern with theirs.
+9. (Done: [what it built](#what-step-9-built).) **The other layouts**,
+   each with the seam tests of step 7, tiles, and effects inside a
+   pattern with theirs.
 10. **The designer**: the window mode, session, lock, live panels, the
     views, New Pattern and New Pattern from Clips.
 11. **In the designer**: cell handles, snapping to neighboring
@@ -1557,9 +1559,9 @@ Found on the way:
   its values to one side (`Boxed`): room for them in `finishedPicture`'s
   part of the stack put the deepest nesting past the end of it.
 
-The **period picture** isn't made yet: every frame is drawn directly. It
-is a saving and not a difference in the picture, and is left until
-patterns are used (step 9).
+The **period picture** isn't made: every frame is drawn directly. It is
+a saving and not a difference in the picture, and the direct draw is
+within its budget without it.
 
 ### What step 8 built
 
@@ -1603,9 +1605,41 @@ patterns are used (step 9).
 
 Left for later steps: Contents' dashed handle in the viewer (step 11);
 Edit in Pattern Designer (step 10), in place of which double-clicking
-opens the pattern as a timeline; and in a pattern, effects that read
-around a pixel, blending and layer masks work on each instance's own
-picture until step 9.
+opens the pattern as a timeline.
+
+### What step 9 built
+
+- **All 19 layouts are in the Layout menu**, each with its small picture
+  (`PatternLayoutPicture`): a lopsided hook in its cells, the mirror
+  lines and the turning points. The drawing needed no change for them:
+  `PatternSeamTests` passed on each as it was, and
+  `everyInstanceLiesAsItsMoveSays` checks that art lies in every instance
+  as the layout's own move for it says.
+- **Effects inside a pattern** (`PatternLayers`, `PatternInstancing`)
+  work as [designed](#effects-inside-a-pattern): the effects panel and
+  the compositor go by one rule for where a layer is instanced, and a
+  test compares them. A blur, a glow or an adjustment inside a pattern
+  gives, on every layout, the same picture as the effect on the finished
+  one, to 0.004.
+- **An effect with a place in the frame** below the line, such as a
+  vignette or a mask, is drawn once, around the home instance among its
+  real neighbors, and that picture shared out to every instance. Its
+  package says so by using a point or the frame's size in its numbers
+  (`isPlacedInFrame`). Where art overhangs, a pixel is the last drawn
+  instance's that has art there, and what none has goes by the cells.
+- **Room** is what Core Image says each effect reads, added up and
+  limited to the canvas margin. A pattern turned or squeezed in its frame
+  with such an effect in it is drawn upright first and then resampled
+  once, so that a blur is as wide in the pattern's own pixels each way.
+- **Effects that read other moments** (Feedback, Slit-Scan, Flow Smear)
+  work on each instance's own art, so the line comes after the last of
+  them, whatever is above it.
+- **Wipes and transitions drawn from two pictures** at the ends of a clip
+  that has effects below the line are drawn as before: each instance's
+  own picture, effects and all, then repeated.
+
+Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
+`overlaps`); the outline is first shown by the designer (step 10).
 
 ## Decisions made here
 
