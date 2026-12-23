@@ -185,7 +185,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F87 | Naming an edit costs a scene scan | 4 | performance | 4 | suspected | open | | nonblocking |
 | F88 | Fields not saved or reset on reopen | 4 | correctness | 6 | reported | open | | nonblocking |
 | F220 | A matte wipe whose video is missing exports as noise, unannounced | 4 | correctness | 3 | code-verified | open | | nonblocking |
-| F225 | A pattern held past its end showed the frame after its last, where footage was read from the file and not its ProRes copy | 2 | export | 3 | reproduced | fixed (residual: backwards pieces read without a copy) | this entry's commit · fails without (`PatternClipTests.aHeldLastFrameIsItsOwn`) | nonblocking |
+| F225 | A pattern held past its end showed the frame after its last, where footage was read from the file and not its ProRes copy | 2 | export | 3 | reproduced | fixed | this entry's commit · fails without (`PatternClipTests.aHeldLastFrameIsItsOwn`) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5176,9 +5176,14 @@ read from its file: ProRes has no B-frames, read right in every layout
 tried, and exports make missing copies first (D14). A long video not yet
 agreed to, a disk too full or a copy that failed leaves the file.
 *Fixed:* the hold has tracks to itself, which read right for every frame
-tried. *Left:* backwards pieces after other footage on their track do the
-same in a plain composition, again only without a copy; not tried in the
-app.
+tried. *Also tried:* backwards
+pieces after other footage on their track go wrong the same way in a plain
+composition, but not in the app's: clips after another of the same file,
+at 100%, 37.5%, 200%, -100% and -50%, and -100% at 30 fps, exported every
+frame right (2026-12-22), from an H.264 file with B-frames and from its
+ProRes version alike. Some small pictures (`TimelinePreview`,
+`EffectThumbnails`, `MaskPicture`, `PatternMeasuring`) are built without
+the copies, so always read the file.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run
