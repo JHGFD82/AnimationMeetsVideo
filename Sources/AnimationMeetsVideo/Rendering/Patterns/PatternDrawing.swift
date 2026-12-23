@@ -99,6 +99,9 @@ extension Drawing {
             let share = ((Self.patternFadesFrom - narrowest) / (Self.patternFadesFrom - Self.patternIsFlatBelow)).clamped(between: 0, and: 1)
             picture = share == 1 ? flat : flat.flatMap { PatternAverage.fade(picture ?? .empty(), into: $0, by: share, over: region) }
         }
+        if pattern.dimsNeighbors, let whole = picture {
+            picture = dimmingNeighbors(whole, of: group.children, on: PatternCanvas(group, pattern, geometry, at: time, on: region, placement: placement))
+        }
         return picture.map { limited($0, to: bounds, by: toOutput, in: region) }
     }
 
@@ -168,7 +171,7 @@ extension Drawing {
     @inline(never)
     func instanced(
         _ clips: [DrawClip], of group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, on raster: PatternRaster,
-        placement: CGAffineTransform
+        placement: CGAffineTransform, among share: PatternShare = .all
     ) -> CIImage? {
         let isCut = clips.first.map { pattern.cutLayers.contains($0.layerID) } ?? false
         let toLocal = CGAffineTransform(translationX: -pattern.center.x, y: -pattern.center.y)
@@ -181,7 +184,7 @@ extension Drawing {
             var picture: CIImage?
             for part in art.parts {
                 guard let paths = PatternPaths(part, in: geometry, isCut: isCut) else { continue }
-                let instances = geometry.placed(paths.box, on: raster, by: placement, coloring: pattern.coloring)
+                let instances = share.of(geometry.placed(paths.box, on: raster, by: placement, coloring: pattern.coloring))
                 guard let filled = PatternFill.image(paths, of: part, for: instances, added: isCut, on: raster) else { continue }
                 let graded = Self.graded(filled, by: part.grades, in: clips[0].stack.colorSpace, over: raster.rect)
                 picture = picture.map { graded.composited(over: $0) } ?? graded
@@ -193,7 +196,7 @@ extension Drawing {
         else { return nil }
         let box = isCut ? geometry.cellBox : picture.box.insetBy(dx: -1, dy: -1)
         guard isCut || picture.box.intersects(canvas) else { return nil }
-        let instances = geometry.placed(box, on: raster, by: placement, coloring: pattern.coloring)
+        let instances = share.of(geometry.placed(box, on: raster, by: placement, coloring: pattern.coloring))
         guard let drawn = PatternPictures.image(picture, of: geometry, for: instances, isCut: isCut, on: raster) else { return nil }
         return Self.graded(drawn, by: picture.grades, in: clips[0].stack.colorSpace, over: raster.rect)
     }

@@ -24,6 +24,8 @@ struct PatternDraw: Sendable {
     var cutLayers: Set<UUID> = []
     /// Which coloring each instance has. One, so far.
     var coloring = ColoringMap.one
+    /// Art with Neighbors, for the pattern's designer (`PatternNeighbors`).
+    var dimsNeighbors = false
 
     var geometry: PatternGeometry { PatternGeometry(layout, cell) }
 
@@ -78,8 +80,13 @@ struct PatternPlan: @unchecked Sendable {
         var drawn = still
         drawn.cell = pattern.cell
         drawn.center = CGPoint(x: frameSize.width / 2 + pattern.center.x, y: frameSize.height / 2 + pattern.center.y)
-        drawn.offset = pattern.offset
         drawn.bounds = placement.size ?? outerFrame
+        if still.dimsNeighbors {
+            // The home instance where its art is.
+            drawn.contents = CGAffineTransform(translationX: pattern.center.x * drawn.fit, y: pattern.center.y * drawn.fit)
+            return drawn
+        }
+        drawn.offset = pattern.offset
         // A stride as it is on the timeline, before Contents.
         let strides = pattern.geometry.strides
         drawn.contents = placement.matrix(strides: [strides.0, strides.1].map { stride in
@@ -100,7 +107,7 @@ extension PatternDraw {
         func matrix(_ t: CGAffineTransform) -> [Double] { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(Double.init) }
         let values = [cell.width, cell.height, cell.stagger, cell.lean, cell.point, cell.size, center.x, center.y, bounds.width, bounds.height, fit]
             + matrix(offset) + matrix(contents)
-        return "P \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ")
+        return (dimsNeighbors ? "N" : "P") + " \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ")
     }
 }
 
@@ -131,6 +138,8 @@ struct PlacedInstance {
     /// Whether it is flipped next to the home instance.
     var isFlipped: Bool
     var coloring: Int
+    /// Whether it is the home instance, the art as it is drawn.
+    var isHome = false
 }
 
 extension PatternGeometry {
@@ -141,7 +150,8 @@ extension PatternGeometry {
         instances(touching: raster.box.insetBy(dx: -1, dy: -1), art: art, placedBy: placement).map { instance in
             let move = move(instance)
             return PlacedInstance(
-                transform: move.concatenating(placement), isFlipped: Self.flips(moves[instance.move]), coloring: coloring.coloring(of: instance)
+                transform: move.concatenating(placement), isFlipped: Self.flips(moves[instance.move]), coloring: coloring.coloring(of: instance),
+                isHome: instance == .home
             )
         }
     }

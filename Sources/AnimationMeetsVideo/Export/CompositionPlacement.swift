@@ -414,9 +414,12 @@ struct BuildPattern {
     /// The frame of the timeline the clip is in.
     var outerFrame: CGSize
     var cutLayers: Set<UUID>
+    var dimsNeighbors = false
 
     func plan(of frameSize: CGSize) -> PatternPlan {
-        PatternPlan(layout: layout, cell: cell.stack, frameSize: frameSize, outerFrame: outerFrame, cutLayers: cutLayers)
+        var plan = PatternPlan(layout: layout, cell: cell.stack, frameSize: frameSize, outerFrame: outerFrame, cutLayers: cutLayers)
+        plan.still.dimsNeighbors = dimsNeighbors
+        return plan
     }
 }
 

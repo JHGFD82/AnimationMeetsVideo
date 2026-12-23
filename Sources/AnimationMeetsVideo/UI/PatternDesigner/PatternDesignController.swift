@@ -1,0 +1,249 @@
+import AppKit
+import CoreMedia
+import Observation
+import SwiftUI
+
+/// Opens the Pattern Designer (docs/pattern-designer.md, "The designer") in
+/// an editor window, as a mode of it: the window shows the pattern, its card
+/// (`PatternDesignerCard`) standing where the timeline does, and the viewer,
+/// browser, inspector and effects go on working, on the pattern. Its changes
+/// reach the project as they are made and are held back from the editor's
+/// history, with an undo of their own (`PatternDesignSession`). **Done**
+/// keeps them as one step; **Cancel** puts the pattern back, or removes a new
+/// one, asking first if anything changed. Then the window shows the timeline
+/// it did before.
+///
+/// The pattern is locked meanwhile (`ProjectState.TimelineLock`): the
+/// project's other windows and scripts can't change it, or what it uses.
+@MainActor @Observable
+final class PatternDesignController {
+    /// The editor whose window it is, as it is now: closures that read what
+    /// they act on when they run, since the project comes after the window.
+    struct Editor {
+        let project: LiveProject
+        let projectState: ProjectState?
+        let windowID: UUID?
+        let history: ProjectHistory
+        let shownTimeline: () -> UUID
+        let show: (UUID) -> Void
+        let stopPlaying: () -> Void
+    }
+
+    private(set) var session: PatternDesignSession?
+    /// Its undo, and what is asked before it closes; drawn in place by the
+    /// surface rather than by a `DraftCardStage`.
+    private(set) var card: DraftCard?
+    /// What the viewer shows, kept for as long as the window is open.
+    var view = PatternView.neighbors
+    /// Show Last Frame: the first and last frames side by side.
+    var showsLastFrame = false
+    private(set) var showing: PatternShowing?
+
+    @ObservationIgnored private var editor: Editor?
+    @ObservationIgnored private var lockKey: UUID?
+    /// The timeline the window showed when it opened.
+    @ObservationIgnored private var cameFrom: UUID?
+
+    var isActive: Bool { session != nil }
+    var mode: WindowMode { session.map { .designingPattern($0.timelineID) } ?? .editing }
+
+    func connect(_ editor: Editor) {
+        self.editor = editor
+    }
+
+    // MARK: Opening
+
+    /// Opens a pattern of the project.
+    func open(_ timelineID: UUID) {
+        if session?.timelineID == timelineID { card?.focus(); return }
+        guard let editor, mayOpen(), let pattern = editor.project.read().timeline(id: timelineID), pattern.isPattern else { return }
+        begin(PatternOpening(pattern: pattern, isNew: false), in: editor)
+    }
+
+    /// Makes an empty pattern with the settings of `timelineID` and opens it.
+    func makeNew(like timelineID: UUID) {
+        guard let editor, mayOpen() else { return }
+        var made = editor.project.read()
+        guard let id = made.addNewPattern(like: timelineID), let pattern = made.timeline(id: id) else { return }
+        begin(PatternOpening(pattern: pattern, isNew: true), in: editor)
+    }
+
+    /// New Pattern from Clips: makes a pattern of copies of the clips, one
+    /// ordinary step, and opens it; Cancel leaves it as first made.
+    func makeNew(from clips: Set<UUID>, in timelineID: UUID, hidingOriginals: Bool) {
+        guard let editor, mayOpen() else { return }
+        var made = editor.project.read()
+        guard let id = made.newPattern(from: clips, in: timelineID, hidingOriginals: hidingOriginals) else {
+            return RefusalNotice.shared.tell("A pattern is made from pictures. Sound alone can't be in one.")
+        }
+        editor.project.write(made)
+        let stored = editor.project.read()
+        guard stored.timeline(id: id) != nil else { return }
+        // Recorded now, not as the window redraws, by when the session holds
+        // steps back.
+        editor.history.nameNextStep("New Pattern from Clips")
+        editor.history.projectDidChange(stored)
+        open(id)
+    }
+
+    /// Whether a designer may open: none is open in the project.
+    private func mayOpen() -> Bool {
+        editor?.history.refusesDesigner != true
+    }
+
+    private struct PatternOpening {
+        let pattern: Timeline
+        let isNew: Bool
+    }
+
+    private func begin(_ opening: PatternOpening, in editor: Editor) {
+        let id = opening.pattern.id, project = editor.project
+        editor.stopPlaying()
+        cameFrom = editor.shownTimeline()
+        let session = PatternDesignSession(
+            opening.pattern, isNew: opening.isNew,
+            write: { pattern in project.edit { $0.updateTimeline(id) { $0 = pattern } } },
+            isInGesture: { [weak history = editor.history] in history?.isInGesture ?? false },
+            onHold: { [weak self] items in
+                guard let self, let lockKey else { return }
+                self.editor?.projectState?.keep(items, for: lockKey)
+            }
+        )
+        editor.history.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        if opening.isNew { project.edit { $0.timelines.append(opening.pattern) } }
+        lockKey = editor.projectState?.lock(timeline: id, for: editor.windowID, keeping: opening.pattern.itemsUsed)
+        showsLastFrame = false
+        showing = PatternShowing(view, in: opening.pattern.frameSize)
+        let card = DraftCard(
+            title: "Pattern Designer: \(opening.pattern.name)", name: Design.ToolTone.patternDesigner.name, defaultHeight: 0, minimumHeight: 0,
+            heightKey: Preferences.timelineHeight, undo: session.draftUndo, content: EmptyView(), isInPlace: true,
+            onClose: { [weak self] in self?.cancel() }
+        )
+        card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }
+        self.card = card
+        self.session = session
+        editor.show(id)
+        AccessibilityNotification.Announcement("Pattern Designer opened on \(opening.pattern.name)").post()
+    }
+
+    // MARK: While it is open
+
+    /// Whether the window may show `timelineID`: while a pattern is being
+    /// designed, only that one.
+    func allowsShowing(_ timelineID: UUID) -> Bool {
+        guard let session, session.timelineID != timelineID else { return true }
+        RefusalNotice.shared.tell("Finish or cancel the pattern first to open another timeline.")
+        return false
+    }
+
+    /// Follows the project: closes if the pattern is gone from it, as with
+    /// one read again from the disk.
+    func update(project: EditingProject) {
+        guard let session else { return }
+        guard let pattern = project.timeline(id: session.timelineID), pattern.isPattern else { return abandon() }
+        let title = "Pattern Designer: \(pattern.name)"
+        if let card, card.title != title { card.title = title }
+    }
+
+    /// What the viewer is to show of `timelineID`; nil for the timeline as it
+    /// is.
+    func showing(of timelineID: UUID) -> PatternShowing? {
+        guard session?.timelineID == timelineID, view != .art, var showing else { return nil }
+        showing.view = view
+        return showing
+    }
+
+    var isChanged: Bool {
+        guard let session, let editor else { return false }
+        return session.isChanged(in: editor.project.read())
+    }
+
+    // MARK: Closing
+
+    /// Done: keeps the pattern, already in the project, as one step.
+    @discardableResult
+    func done() -> Bool {
+        close(keeping: true)
+    }
+
+    /// Cancel, the close button and ⌘W: puts the pattern back, asking first
+    /// if it changed.
+    func cancel() {
+        guard isActive else { return }
+        guard isChanged, let card else {
+            close(keeping: false)
+            return
+        }
+        card.askToDiscard { [weak self] in self?.close(keeping: false) }
+    }
+
+    private func closeForQuitting() -> Bool {
+        guard let card, isChanged else { return close(keeping: session?.opened != nil) }
+        switch card.askBeforeQuitting(canKeep: true) {
+        case .keep: return close(keeping: true)
+        case .discard: return close(keeping: false)
+        case .stay: return false
+        }
+    }
+
+    /// Closes, recording what was changed meanwhile: what was edited
+    /// elsewhere, files imported among it, as a step, then the pattern's own
+    /// changes as one on top (`ProjectHistory.endDesigner`). False, with a
+    /// note and the designer left open, if the history can't keep the two
+    /// apart.
+    @discardableResult
+    private func close(keeping: Bool) -> Bool {
+        guard let session, let editor else { return true }
+        do { try editor.history.checkCanEndDesigner() } catch {
+            editor.history.onRefused?()
+            return false
+        }
+        if let lockKey { editor.projectState?.unlock(lockKey) }
+        lockKey = nil
+        editor.stopPlaying()
+        let current = editor.project.read(), elsewhere = session.withoutChanges(current)
+        // The mode ends first, so the window may show another timeline.
+        let back = cameFrom.flatMap { elsewhere.timeline(id: $0) == nil ? nil : $0 } ?? elsewhere.rootTimelineID
+        end()
+        editor.show(back)
+        if !keeping, elsewhere != current { editor.project.write(elsewhere) }
+        do {
+            try editor.history.endDesigner(
+                .session, elsewhere: elsewhere, designed: keeping ? editor.project.read() : elsewhere, name: session.opened == nil ? "New Pattern" : "Edit Pattern"
+            )
+        } catch {
+            // Checked above, and nothing since changes it.
+            assertionFailure("\(error)")
+            editor.history.endSession()
+        }
+        return true
+    }
+
+    /// Closes with nothing put back or recorded: the project has moved on
+    /// without the pattern.
+    func abandon() {
+        guard isActive else { return }
+        if let lockKey { editor?.projectState?.unlock(lockKey) }
+        lockKey = nil
+        editor?.history.endSession()
+        end()
+    }
+
+    private func end() {
+        session = nil
+        showing = nil
+        cameFrom = nil
+        card?.end()
+        card = nil
+    }
+}
+
+extension ProjectHistory {
+    /// Whether another designer has the project's steps held, so that one
+    /// can't open now, saying so.
+    var refusesDesigner: Bool {
+        guard isHoldingChanges else { return false }
+        RefusalNotice.shared.tell("Another designer is open. Finish or cancel it first.")
+        return true
+    }
+}

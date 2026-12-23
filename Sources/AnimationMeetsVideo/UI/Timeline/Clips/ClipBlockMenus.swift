@@ -111,6 +111,14 @@ extension ClipBlockView {
         Button(model.isInGroup ? "Delete Selection" : "Delete") { handlers.onClipboard(.delete) }
             .keyboardShortcut(.delete, modifiers: [])
         Button(model.isInGroup ? "Put Selection in New Timeline" : "Put in New Timeline") { handlers.onClipboard(.nest) }
+        // Sound alone has nothing to repeat, and a pattern being designed is
+        // finished before another is made.
+        if model.acceptsEffects || model.isInGroup {
+            Menu(model.isInGroup ? "New Pattern from Clips" : "New Pattern from Clip") {
+                Button("Keep Originals") { handlers.onClipboard(.newPattern(hidingOriginals: false)) }
+                Button("Hide Originals") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
+            }
+        }
         Divider()
         Button(model.clip.enabled ? "Turn Off" : "Turn On") { handlers.onEditClip { [enabled = !model.clip.enabled] in $0.enabled = enabled } }
             .keyboardShortcut("v", modifiers: [])
@@ -150,7 +158,7 @@ extension ClipBlockView {
                 .disabled(group)
         }
         if case .timeline = model.clip.source {
-            if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Open Pattern" : "Open Timeline", action: onOpenNested).disabled(group) }
+            if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Edit in Pattern Designer" : "Open Timeline", action: onOpenNested).disabled(group) }
             if !model.isPattern {
                 Toggle("Pass Through", isOn: Binding(get: { model.passesThrough }, set: { handlers.onSetPassThrough($0) }))
             }

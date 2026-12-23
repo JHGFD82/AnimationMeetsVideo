@@ -362,7 +362,7 @@ struct TimelinesList: View {
                 end: CMTime(seconds: range.end, preferredTimescale: timescale)
             )
         }
-        Button("Open") { open(id) }
+        Button(project.timeline(id: id)?.isPattern == true ? "Edit in Pattern Designer" : "Open") { open(id) }
             .disabled(id == activeTimelineID)
         if let onOpenInNewWindow {
             Button("Open in New Window") { onOpenInNewWindow(id) }

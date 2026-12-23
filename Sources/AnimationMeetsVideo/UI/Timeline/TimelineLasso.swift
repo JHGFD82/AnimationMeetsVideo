@@ -488,6 +488,8 @@ extension TimelineView {
             if !copies.isEmpty { groupSelection = Set(copies.map(\.clipID)) }
         case .nest:
             nest(ids)
+        case .newPattern(let hidingOriginals):
+            makePattern(from: ids, hidingOriginals: hidingOriginals)
         case .delete:
             deleteGroup()
         }
@@ -510,6 +512,12 @@ extension TimelineView {
         let ids = groupSelection
         host.dispatch(.editProject { $0.deleteClips(ids, in: timelineID) })
         groupSelection = []
+    }
+
+    /// Makes a pattern of copies of the clips, open in its designer. Those
+    /// kept here stay, turned off with `hidingOriginals`.
+    func makePattern(from ids: Set<UUID>, hidingOriginals: Bool) {
+        patternDesign?.makeNew(from: ids, in: timelineID, hidingOriginals: hidingOriginals)
     }
 
     /// Puts the clips in a timeline of their own, which takes their place

@@ -24,6 +24,10 @@ struct PatternSetup: Equatable, Sendable {
     /// The cell's and the Offset's controls (`EffectKind.patternCell`),
     /// keyframed in the timeline's time as a clip's effects are in its own.
     var cell = Effect(kind: .patternCell)
+    /// Drawn for its designer's Art with Neighbors: the instance being edited
+    /// where its art is, without the Offset, and those around it dimmed. Only
+    /// ever set on what the viewer is given (`viewingPattern`), never saved.
+    var dimsNeighbors = false
 
     init(layout: PatternLayout = .grid, cell: Effect = Effect(kind: .patternCell)) {
         self.layout = layout

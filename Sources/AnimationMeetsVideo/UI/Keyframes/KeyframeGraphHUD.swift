@@ -168,7 +168,7 @@ final class KeyframeGraphHUDs {
             designerCard.focus()
             return
         }
-        guard closeDesigner() else { return }
+        guard closeDesigner(), history?.refusesDesigner != true else { return }
         guard let opened = project.clipAndLayer(key.clipID, in: key.timelineID).map({ KeyframeDesignSession.Parts(of: $0.clip) }) else { return }
         let session = KeyframeDesignSession(
             key: key, opened: opened,
@@ -228,7 +228,7 @@ final class KeyframeGraphHUDs {
             designerCard?.focus()
             return true
         }
-        guard closeDesigner(), let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
+        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
         var edited = project
         let found = maskID ?? clip.effects.last { $0.kind == .combinedMask }?.id
         guard let mask = found ?? edited.addEffect(.combinedMask, toClip: key.clipID, in: key.timelineID),
