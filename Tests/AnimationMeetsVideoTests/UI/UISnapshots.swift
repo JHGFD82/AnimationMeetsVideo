@@ -2135,11 +2135,36 @@ struct UISnapshots {
     /// The settings of an open pattern, still and with a keyframed Offset;
     /// a clip of it in the inspector and the effects panel; and the
     /// filmstrip of the clip, finished, with a mark at each restart.
+    /// Each starter as it is drawn, to hold beside its picture.
+    @Test func patternStarters() async throws {
+        var drawn: [NSImage] = []
+        for starter in PatternStarter.allCases {
+            var project = EditingProject.empty
+            let made = project.addNewPattern(like: project.rootTimelineID)
+            let id = try #require(made)
+            project.start(id, with: starter)
+            let viewed = project.viewingPattern(id, as: PatternShowing(.pattern, in: project.timelines[0].frameSize))
+            drawn.append(try #require(await TimelinePreviews().preview(of: id, in: viewed)?.image(at: .zero, height: 270)))
+        }
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(480)), count: 2), spacing: 8) {
+                ForEach(Array(drawn.enumerated()), id: \.offset) { Image(nsImage: $1).resizable().frame(width: 480, height: 270) }
+            },
+            "pattern-starters", size: CGSize(width: 980, height: 830)
+        )
+    }
+
     @Test func patterns() async throws {
         var project = EditingProject.empty
         let root = project.rootTimelineID
         let made = project.addNewPattern(like: root)
         let id = try #require(made)
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "pattern-settings-new", size: CGSize(width: 340, height: 820)
+        )
         let ellipse = project.addShapeLayer(.ellipse, to: id)
         project.editClip(try #require(ellipse).clipID, in: id) { clip in
             clip.effects[0].changeControl(.shapeSize) { $0.number = AnimatedValue(ComponentValue(values: [240, 200])) }

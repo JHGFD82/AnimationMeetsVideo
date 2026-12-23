@@ -25,6 +25,12 @@ struct PatternInspectorGroups: View {
         if let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern {
             VStack(alignment: .leading, spacing: Design.Space.group) {
                 PatternDurationGroup(project: $project, timeline: timeline)
+                if !timeline.hasClips {
+                    PatternStarterGroup { starter in
+                        guard project.start(timelineID, with: starter) else { return }
+                        AccessibilityNotification.Announcement("\(starter.name) added").post()
+                    }
+                }
                 InspectorGroup("Pattern") {
                     PatternRow("Layout") {
                         PanelMenuField(
@@ -76,6 +82,35 @@ struct PatternInspectorGroups: View {
             } else {
                 content
             }
+        }
+    }
+}
+
+/// Ready-made patterns for one with nothing in it, each a picture to click.
+private struct PatternStarterGroup: View {
+    let onPick: (PatternStarter) -> Void
+
+    var body: some View {
+        InspectorGroup("Start With") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Design.Space.step), count: 3), spacing: Design.Space.step) {
+                ForEach(PatternStarter.allCases) { starter in
+                    Button { onPick(starter) } label: {
+                        VStack(spacing: Design.Space.tight) {
+                            Image(nsImage: PatternStarterPicture.image(starter))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            Text(starter.name)
+                                .font(Design.Typeface.label)
+                                .foregroundStyle(Design.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Fill this pattern with \(starter.name.lowercased()), to change as you like")
+                    .accessibilityLabel(starter.name)
+                }
+            }
+            note("Or leave these and draw your own.")
         }
     }
 }

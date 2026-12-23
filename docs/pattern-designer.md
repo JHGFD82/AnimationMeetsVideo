@@ -337,6 +337,14 @@ It opens from a pattern in the browser or on the timeline, or from:
   designer's strip no transport or Show Last Frame. What was turned on
   comes back with the second frame. With a keyframe anywhere in it, a
   button by Duration makes it a second long (`framesToOffer`).
+
+  **Starters.** While it is empty, **Start With** in its settings has six
+  to click: Dots, Polka Dots, Stripes, Checks, Bricks and Halftone
+  (`PatternStarter`). One sets the layout and the cell, putting back an
+  Offset already set, and puts a Solid on the Background layer and one
+  clip of shapes above it, all ordinary and one step to undo. Checks is
+  one square in a Brick cell, so changing it changes them all. The group
+  is gone once there is a clip.
 - **New Pattern from Clips** in the menu of selected clips: they are
   copied in, separate from then on, with **Hide Originals** to turn off
   the ones they came from. The copies keep their times relative to one

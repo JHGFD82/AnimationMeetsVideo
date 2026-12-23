@@ -35,6 +35,19 @@ extension EventSuites {
             #expect(model.made == 1)
         }
 
+        /// An empty one is filled by a click on a starter, which are then
+        /// gone.
+        @Test func aStarterIsClicked() async throws {
+            let model = Model()
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let id = try #require(made)
+            let harness = EventHarness(Settings(model: model, id: id), size: CGSize(width: 340, height: 640), hearsScrolledTaps: true)
+            try await harness.settle()
+            try await harness.click(at: CGPoint(x: 60, y: 170))
+            try await waitUntil("the art") { model.project.timeline(id: id)?.hasClips == true }
+            #expect(model.project.timeline(id: id)?.pattern?.arrangement == .layout(.grid))
+        }
+
         /// Its Width is typed as any field's is, and a stopwatch pressed in
         /// the inspector keyframes the pattern, which then has an end.
         @Test func theCellIsSetAndKeyframedThere() async throws {
