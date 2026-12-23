@@ -217,7 +217,7 @@ extension Drawing {
     }
 
     /// A shape clip's art as paths, where nothing it does takes pixels.
-    private func patternArt(of clip: DrawClip, at time: CMTime, frame: CGSize, then move: CGAffineTransform) -> PatternArt? {
+    func patternArt(of clip: DrawClip, at time: CMTime, frame: CGSize, then move: CGAffineTransform) -> PatternArt? {
         guard case .graphic = clip.content, clip.stack.shutter.motionBlur == nil else { return nil }
         let resolved = clip.stack.resolve(atRoot: time)
         guard let steps = Self.withTransition(resolved) else { return nil }
@@ -226,7 +226,7 @@ extension Drawing {
 
     /// The stack's steps with its transition's fade or slide as one more;
     /// nil for a transition that cuts the picture.
-    private static func withTransition(_ resolved: ResolvedClip) -> [ResolvedStep]? {
+    static func withTransition(_ resolved: ResolvedClip) -> [ResolvedStep]? {
         guard let transition = resolved.transition else { return resolved.steps }
         guard transition.visibleRect == nil, transition.lumaReveal == nil else { return nil }
         return resolved.steps + [.place(matrix: transition.transform, opacity: transition.opacity)]

@@ -67,6 +67,9 @@ final class ViewerCanvasState {
     var snapMarks: [SnapMark] = []
     /// Footage's and stills' sizes as shown, read from their files.
     var pictureSizes: [ShownPicture: CGSize] = [:]
+    /// The cell of the pattern whose clip's Contents are picked, where it
+    /// follows its art.
+    let contentsGauge = PatternGauge()
     /// Media whose size was looked for and couldn't be read (no file, no
     /// picture).
     var unmeasurable: Set<ShownPicture> = []
@@ -187,6 +190,10 @@ struct ViewerHandlesSource {
     var effectsState: EffectsPanelState
     var playhead: PlayheadState
     var state: ViewerCanvasState
+    /// The Pattern Designer, while the timeline is the pattern open in it:
+    /// its cell's handles show with no clip selected, and its Offset's over
+    /// the finished pattern.
+    var design: PatternDesignController?
 }
 
 /// Points of one path picked together (`ViewerCanvasState.pointSelection`).

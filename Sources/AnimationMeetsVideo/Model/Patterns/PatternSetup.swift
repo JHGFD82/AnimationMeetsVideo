@@ -53,6 +53,11 @@ struct ResolvedPattern: Equatable, Sendable {
     var center: CGPoint
     /// The Offset, about the Center.
     var offset: CGAffineTransform
+    /// The room kept round the art by Fit Cell to Art and Follow Art.
+    var spacing: Double
+    /// Whether the cell is sized to the art of each frame, which `cell`
+    /// isn't yet (`following`).
+    var followsArt: Bool
 
     var geometry: PatternGeometry { PatternGeometry(layout, cell) }
 
@@ -72,6 +77,16 @@ struct ResolvedPattern: Equatable, Sendable {
         let place = values(.cellCenter)
         center = CGPoint(x: place[0], y: place[1])
         offset = PatternMove(position: values(.offsetPosition), scale: values(.offsetScale), rotation: values(.offsetRotation)[0]).matrix
+        spacing = values(.cellSpacing)[0]
+        followsArt = effect.choice(.cellFollowsArt) == OnOff.on
+    }
+
+    /// Follow Art's cell in the frame `art` was found in: the smallest that
+    /// holds it. The Center stays where it is set, or art moving across
+    /// would seem to stand still. The cell as set where there is no art.
+    func followed(_ art: [ArtOutline], cutLayers: Set<UUID>) -> PatternCell {
+        guard followsArt else { return cell }
+        return PatternFit(layout, cell, around: ArtOutline.sizing(art, cutLayers: cutLayers), spacing: spacing)?.cell ?? cell
     }
 }
 

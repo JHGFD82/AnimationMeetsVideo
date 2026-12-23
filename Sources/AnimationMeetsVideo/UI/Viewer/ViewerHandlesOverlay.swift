@@ -118,6 +118,10 @@ struct ViewerHandlesOverlay: View {
         .accessibilityHidden(shown == nil)
         .accessibilityScrollAction { edge in framing.scrollHalfAWell(edge) }
         .task(id: mediaToMeasure) { await measure() }
+        .task(id: contentsToGauge) {
+            guard let target = contentsToGauge else { return source.state.contentsGauge.clear() }
+            await source.state.contentsGauge.follow(target.timeline.id, at: target.time, in: project)
+        }
         .task(id: othersToMeasure) { await source.state.measure(othersToMeasure, in: project) }
         .onChange(of: shown == nil) { _, hidden in
             // Playing, another selection, or Show Handles off: a drag ends
@@ -137,15 +141,17 @@ struct ViewerHandlesOverlay: View {
 
     /// The clip handles show for, or nil when none do.
     private func resolve() -> Shown? {
-        guard showsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture,
-              let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
+        guard showsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture else { return nil }
+        if let design = source.design, design.view == .pattern || source.selection == nil { return resolvePattern(design) }
+        guard let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
               let timeline = project.timeline(id: source.timelineID),
               let found = project.clipAndLayer(selection.timelineClipID, in: source.timelineID),
               found.layer.plays(found.clip), time >= found.clip.startOffset, time < found.clip.endOffset
         else { return nil }
         let original = found.clip, layer = found.layer
         let sets = ViewerHandleSets.active(
-            for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID
+            for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID, at: time,
+            followedCell: project.pattern(of: original).flatMap { source.state.contentsGauge.followedCell(of: $0.id) }
         )
         guard !sets.isEmpty else { return nil }
         // The box follows a drag as it goes: the canvas's own, or one held
@@ -179,6 +185,28 @@ struct ViewerHandlesOverlay: View {
         return Shown(clip: drawn, original: original, context: context, sets: sets, name: project.clipName(original.id, in: source.timelineID))
     }
 
+    /// The pattern being designed, whose cell is edited as a clip is: its
+    /// handles, or over the finished pattern the Offset's.
+    private func resolvePattern(_ design: PatternDesignController) -> Shown? {
+        guard let timeline = project.timeline(id: source.timelineID), let pattern = timeline.pattern, let original = timeline.cellClip else { return nil }
+        let held = projectState?.held
+        let drawn = Self.drawnClip(original, drag: source.state.drag, held: held, timelineID: source.timelineID)
+        let frame = CGRect(origin: .zero, size: timeline.frameSize), followed = design.gauge.followedCell(of: timeline.id)
+        let context = HandleContext(
+            clip: drawn, sourceTime: time, frameSize: timeline.frameSize, pictureRect: frame, pixelsPerPoint: mapping.pixelsPerPoint,
+            picked: source.state.picked
+        )
+        let set: any ViewerHandleSet
+        if design.view == .pattern {
+            var resolved = pattern.resolved(at: time)
+            if resolved.followsArt, let followed { resolved.cell = followed }
+            set = PatternMoveHandles.offset(resolved)
+        } else {
+            set = CellHandles(layout: pattern.layout, followed: followed)
+        }
+        return Shown(clip: drawn, original: original, context: context, sets: [set], name: design.view == .pattern ? "Offset" : "the Cell")
+    }
+
     /// The points of the selected path picked together, while it has as
     /// many points as when they were picked.
     static func pickedPoints(of clip: TimelineClip, _ effectID: UUID?, at time: CMTime, state: ViewerCanvasState) -> Set<Int> {
@@ -192,7 +220,7 @@ struct ViewerHandlesOverlay: View {
         _ original: TimelineClip, drag: ViewerCanvasState.Drag?, held: EditingProject?, timelineID: UUID
     ) -> TimelineClip {
         if let drag, drag.clipID == original.id { return drag.clip }
-        return held?.clipAndLayer(original.id, in: timelineID)?.clip ?? original
+        return held?.handledClip(original.id, in: timelineID) ?? original
     }
 
     /// Whether a media's size has been looked for, so its box can be drawn
@@ -244,6 +272,17 @@ struct ViewerHandlesOverlay: View {
         return targets.first { $0.target.handle == source.state.picked } ?? targets.first
     }
 
+    /// The pattern whose cell the Contents' handles need measured.
+    private var contentsToGauge: PatternGauge.Target? {
+        guard showsHandles, !playback.isPlaying, let selection = source.selection, let timeline = project.timeline(id: source.timelineID),
+              let clip = project.clipAndLayer(selection.timelineClipID, in: source.timelineID)?.clip,
+              let placement = clip.patternPlacement, placement.id == source.effectsState.selectedEffectID,
+              let pattern = project.pattern(of: clip), pattern.pattern?.cell.choice(.cellFollowsArt) == OnOff.on
+        else { return nil }
+        let inside = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
+        return PatternGauge.Target(timeline: pattern, time: project.patternTime(of: clip, at: inside))
+    }
+
     private var mediaToMeasure: ShownPicture? {
         guard showsHandles, let selection = source.selection,
               let clip = project.clipAndLayer(selection.timelineClipID, in: source.timelineID)?.clip,
@@ -255,7 +294,7 @@ struct ViewerHandlesOverlay: View {
     /// The other layers' pictures at the playhead, whose edges a drag can
     /// catch on.
     private var othersToMeasure: Set<ShownPicture> {
-        guard showsHandles, snapping, !playback.isPlaying, source.selection != nil, let timeline = project.timeline(id: source.timelineID) else { return [] }
+        guard showsHandles, snapping, !playback.isPlaying, source.selection != nil || source.design != nil, let timeline = project.timeline(id: source.timelineID) else { return [] }
         return Set(ViewerSnapTargets.shownClips(in: timeline, at: time).compactMap { ShownPicture($0.clip) })
     }
 
@@ -785,7 +824,7 @@ struct ViewerHandlesOverlay: View {
             handle: drag.handle, clipID: start.id, clip: edited, readout: readout, pointer: book.pointer, marks: marks, loupe: loupe
         )
         let binding = source.project, timelineID = source.timelineID
-        let write = { binding.wrappedValue.editClip(start.id, in: timelineID) { $0 = edited } }
+        let write = { binding.wrappedValue.editHandledClip(start.id, in: timelineID) { $0 = edited } }
         if let projectState {
             projectState.hold(write)
             // The panel rows of what the drag changes show it as it goes.
@@ -804,7 +843,7 @@ struct ViewerHandlesOverlay: View {
             let kind = SubjectFixHandles.clickKind(shift: flags.contains(.shift), option: flags.contains(.option))
             if let edit = set.click(at: mapping.toFrame(book.startView), kind: kind, context) {
                 let edited = edit.applied(to: context.clip)
-                source.project.wrappedValue.editClip(context.clip.id, in: source.timelineID) { $0 = edited }
+                source.project.wrappedValue.editHandledClip(context.clip.id, in: source.timelineID) { $0 = edited }
             }
         }
         // A click, never dragged, picks as a click does (`PathPointPicking`).
@@ -876,10 +915,10 @@ struct ViewerHandlesOverlay: View {
         book.endDrag(pointerTo: pointerComingBack())
         projectState?.endHold()
         // A drag let go (`ProjectState.letGo`) has written it already.
-        if project.clipAndLayer(start.id, in: source.timelineID)?.clip != edited {
+        if project.handledClip(start.id, in: source.timelineID) != edited {
             // Only what the drag changed: the clip may have been written
             // from elsewhere since the drag began.
-            source.project.wrappedValue.editClip(start.id, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
+            source.project.wrappedValue.editHandledClip(start.id, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
         }
         source.state.drag = nil
         let history = self.history
@@ -893,8 +932,8 @@ struct ViewerHandlesOverlay: View {
         book.endDrag(pointerTo: pointerComingBack())
         book.isDead = true
         projectState?.endHold()
-        if project.clipAndLayer(start.id, in: source.timelineID)?.clip != start {
-            source.project.wrappedValue.editClip(start.id, in: source.timelineID) { $0 = start }
+        if project.handledClip(start.id, in: source.timelineID) != start {
+            source.project.wrappedValue.editHandledClip(start.id, in: source.timelineID) { $0 = start }
         }
         source.state.drag = nil
         let history = self.history
@@ -975,7 +1014,7 @@ struct ViewerHandlesOverlay: View {
     private func apply(_ edit: HandleEdit, _ shown: Shown) {
         let edited = edit.applied(to: shown.original)
         guard edited != shown.original else { return }
-        source.project.wrappedValue.editClip(shown.original.id, in: source.timelineID) { $0 = edited }
+        source.project.wrappedValue.editHandledClip(shown.original.id, in: source.timelineID) { $0 = edited }
     }
 
     // MARK: VoiceOver

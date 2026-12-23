@@ -11,7 +11,7 @@ import Testing
 @Suite(.serialized) struct PatternEffectTests {
     typealias Color = SIMD4<Float>
 
-    private static func look(_ id: String, _ values: [String: [Double]] = [:]) -> Effect {
+    static func look(_ id: String, _ values: [String: [Double]] = [:]) -> Effect {
         PatternFixture.effect(EffectKind(package: id), Dictionary(uniqueKeysWithValues: values.map { (ControlKind(package: id, control: $0.key), $0.value) }))
     }
 

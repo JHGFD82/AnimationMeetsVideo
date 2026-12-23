@@ -48,12 +48,27 @@ struct ViewerCanvas: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .accessibilityHidden(true)
-                if let handles, let playback {
+                if let handles, let playback, handles.design?.view == .pattern {
+                    // The finished pattern has the Offset's alone: its art
+                    // isn't edited where it shows, by any tool.
+                    PlayheadReader(playhead: handles.playhead) { time in
+                        ViewerHandlesOverlay(
+                            source: handles, mapping: mapping, time: time, playback: playback, framing: framing,
+                            showsOtherPicture: showsOtherPicture
+                        )
+                    }
+                } else if let handles, let playback {
                     // Under the tools, so a handle over a guide is the one
                     // a press takes (`ViewerHandlesOverlay.pressArea`).
                     GuidesOverlay(source: handles, mapping: mapping, playback: playback, showsOtherPicture: showsOtherPicture)
                     // Reads the playhead itself, so the panel doesn't.
                     PlayheadReader(playhead: handles.playhead) { time in
+                        if let design = handles.design {
+                            PatternOverlay(
+                                design: design, source: handles, mapping: mapping, time: time, playback: playback,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        }
                         // The pen draws its path whatever Show Handles says,
                         // in place of the handles.
                         if handles.state.tool == .pen {

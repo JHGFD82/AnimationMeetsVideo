@@ -53,13 +53,21 @@ struct PatternDesignerBar: View {
             .fixedSize()
             .help("What the viewer shows while this is open: the art alone, the art among its neighbors, dimmed, or the finished pattern")
             .accessibilityLabel("Viewer Shows")
-            Toggle("Show Last Frame", isOn: $design.showsLastFrame)
+            Toggle(isCompact ? "Last Frame" : "Show Last Frame", isOn: $design.showsLastFrame)
                 .toggleStyle(.button)
+                .fixedSize()
+                .accessibilityLabel("Show Last Frame")
                 .help("Show the finished pattern's first and last frames side by side, to judge how it loops")
             Toggle(isOn: $snapping) { Image(systemName: Design.Symbol.snap) }
                 .toggleStyle(.icon)
                 .help(snapping ? "Snapping on (N)" : "Snapping off (N)")
                 .accessibilityLabel("Snapping")
+            Groove(axis: .vertical).frame(height: 18)
+            Button(isCompact ? "Fit Cell" : "Fit Cell to Art") { design.fitCell(at: playhead.actionTime) }
+                .fixedSize()
+                .accessibilityLabel("Fit Cell to Art")
+                .help("Make the cell the smallest that holds the art shown, with its Spacing, and center it on the art. No clip is moved.")
+            check
             Spacer(minLength: 0)
             history
             // ⌘. rather than Escape, which lets go of what is selected, as in
@@ -76,6 +84,20 @@ struct PatternDesignerBar: View {
     }
 
     static let height: CGFloat = 36
+
+    /// Runs in the background, counting as it goes; pressed again it goes to
+    /// the next fault, or stops one still looking.
+    private var check: some View {
+        let checker = design.checker
+        return Button {
+            if checker.isRunning { checker.stop() } else { design.check(from: playhead.actionTime, seek: onSeek) }
+        } label: {
+            Text(checker.progress.map { "Checking \(Int($0 * 100))%" } ?? "Check").monospacedDigit().frame(minWidth: 40)
+        }
+        .help(checker.isRunning ? "Stop looking" : "Look through the pattern for gaps and overlaps, and go to the next frame with one")
+        .accessibilityLabel(checker.isRunning ? "Stop Checking" : "Check")
+        .accessibilityValue(checker.progress.map { "\(Int($0 * 100)) percent" } ?? checker.report ?? "")
+    }
 
     private var history: some View {
         HStack(spacing: 0) {

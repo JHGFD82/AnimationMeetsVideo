@@ -176,22 +176,62 @@ struct PatternDesignSessionTests {
         editor.design.done()
     }
 
-    @Test func oneFromClipsIsAStepOfItsOwn() {
+    @Test func oneFromClipsIsAStepOfItsOwn() async {
         var project = EditingProject.empty
         let main = project.rootTimelineID
         let star = project.addShapeLayer(.star, to: main)!.clipID
         let editor = Editor(project)
         editor.design.makeNew(from: [star], in: main, hidingOriginals: true)
+        await editor.design.fitting?.value
         editor.redraw()
         #expect(editor.undo.undoActionName == "New Pattern from Clips")
         let made = editor.shown
         #expect(editor.state.value.timeline(id: made)?.isPattern == true)
+        // Its cell is the star's box.
+        let box = TransformHandles.shapesRect(editor.state.value.clipAndLayer(star, in: main)!.clip.effects, at: .zero, center: .zero)
+        let cell = editor.state.value.timeline(id: made)?.pattern?.resolved(at: .zero).cell
+        #expect(abs((cell?.width ?? 0) - Double(box?.width ?? -1)) < 0.2 && abs((cell?.height ?? 0) - Double(box?.height ?? -1)) < 0.2)
         editor.design.cancel()
         editor.redraw()
         #expect(editor.shown == main && editor.state.value.timeline(id: made) != nil)
         #expect(editor.state.value.clipAndLayer(star, in: main)?.clip.enabled == false)
         editor.undo.undo()
         #expect(editor.state.value == project)
+    }
+
+    /// Fit Cell to Art and Check from the strip, on one with art.
+    @Test func fittingAndChecking() async throws {
+        let (project, pattern) = PatternMeasuringTests.project([[PatternFixture.solid(CGSize(width: 98, height: 60), at: CGPoint(x: 20, y: 0))]])
+        let editor = Editor(project)
+        editor.edit(setWidth(100, of: pattern))
+        editor.edit { $0.editPattern(pattern) { $0.cell.setNumbers(.cellSize, [100, 60], at: .zero) } }
+        editor.design.open(pattern)
+        var seeks: [CMTime] = []
+        func check() async {
+            editor.design.check(from: .zero) { seeks.append($0) }
+            await editor.design.checker.work?.value
+        }
+        await check()
+        let opened = try #require(editor.state.value.timeline(id: pattern))
+        #expect(seeks == [.zero] && editor.design.checker.report == "1 frame with gaps")
+        #expect(editor.design.checker.faults(in: opened, at: .zero)?.gaps.isEmpty == false)
+        editor.design.fitCell(at: .zero)
+        await editor.design.fitting?.value
+        editor.redraw()
+        let fitted = try #require(editor.state.value.timeline(id: pattern))
+        let now = try #require(fitted.pattern?.resolved(at: .zero))
+        #expect(now.cell.width == 98 && now.cell.height == 60 && now.center.x == 20)
+        // What was found is of the pattern as it was.
+        #expect(editor.design.checker.faults(in: fitted, at: .zero) == nil)
+        await check()
+        #expect(seeks.count == 1 && editor.design.checker.report == "No gaps or overlaps")
+        // The tile of art that fills its cell is the cell.
+        await editor.design.gauge.follow(pattern, at: .zero, in: editor.state.value)
+        #expect(editor.design.gauge.tile.count == 1 && editor.design.gauge.isCurrent(for: fitted))
+        editor.design.session?.undo()
+        #expect(editor.state.value.timeline(id: pattern)?.pattern?.resolved(at: .zero).cell.width == 100)
+        editor.design.done()
+        #expect(editor.design.gauge.tile.isEmpty && editor.design.checker.checkup == nil)
     }
 
     @Test func theWindowStaysOnIt() {

@@ -52,7 +52,9 @@ extension PatternSetup {
     /// The cell's controls its layout leaves free, in the order shown; the
     /// others do nothing in it.
     var freeControls: [ControlKind] {
-        let free = layout.freeValues
+        let follows = cell.choice(.cellFollowsArt) == OnOff.on
+        // Follow Art sizes the cell in place of these.
+        let free = follows ? layout.freeValues.filter { ![.width, .height, .size].contains($0) } : layout.freeValues
         var kinds: [ControlKind] = []
         if free.contains(.width) { kinds.append(.cellSize) }
         if free.contains(.size) { kinds.append(.cellSide) }

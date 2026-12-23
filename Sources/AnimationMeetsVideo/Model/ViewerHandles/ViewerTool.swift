@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 
 /// What a press in the viewer that hits no handle does, as `TimelineTool`
@@ -74,9 +75,16 @@ enum ViewerHandleSets {
     /// with pictures that isn't an adjustment clip. The pen draws its own
     /// path's handles (`PenOverlay`).
     static func active(
-        for clip: TimelineClip, on layer: TimelineLayer, in project: EditingProject, selectedEffectID: UUID?
+        for clip: TimelineClip, on layer: TimelineLayer, in project: EditingProject, selectedEffectID: UUID?, at time: CMTime? = nil,
+        followedCell: PatternCell? = nil
     ) -> [any ViewerHandleSet] {
         if let selectedEffectID, let effect = clip.effects.first(id: selectedEffectID) {
+            // A pattern clip's Pattern group: its Contents.
+            if effect.kind == .patternClip, let timeline = project.timelines.first(where: { $0.layers.contains { $0.id == layer.id } }),
+               let contents = project.contentsHandles(
+                   of: clip, in: timeline, at: time.map { clip.shownSourceTime(atTimelineTime: $0, frame: timeline.frameDuration) } ?? clip.trimStart,
+                   followedCell: followedCell
+               ) { return [contents] }
             var own: [any ViewerHandleSet] = []
             if PathHandles.applies(to: effect) {
                 // A path's Position stays in the panel: its points are what

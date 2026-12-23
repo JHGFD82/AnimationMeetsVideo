@@ -905,7 +905,7 @@ struct Drawing {
     private func patternPicture(
         of group: GroupDraw, in stack: ClipStack, _ resolved: ResolvedClip, at time: CMTime, frame: CGSize, start: CGAffineTransform
     ) -> (picture: CIImage, opacity: Double, stepsTaken: Int, tookTransition: Bool)? {
-        guard let pattern = group.pattern?.drawn(atRoot: time, in: stack) else { return nil }
+        guard let pattern = group.pattern?.drawn(atRoot: time, in: stack, sizing: { followedCell($0, group, at: time) }) else { return nil }
         var moves = CGAffineTransform.identity, opacity = 1.0, taken = 0
         if case .place(let matrix, let factor)? = resolved.steps.first {
             (moves, opacity, taken) = (matrix, factor, 1)

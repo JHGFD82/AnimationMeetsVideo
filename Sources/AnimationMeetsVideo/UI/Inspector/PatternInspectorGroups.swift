@@ -23,6 +23,10 @@ struct PatternInspectorGroups: View {
                         ) { picked in project.editPattern(timelineID) { $0.arrange(picked) } }
                     }
                     rows(pattern.freeControls, of: pattern, in: timeline)
+                    rows([.cellFollowsArt, .cellSpacing], of: pattern, in: timeline, keyframing: false)
+                    note(pattern.cell.choice(.cellFollowsArt) == OnOff.on
+                         ? "The cell is as large as the art and its Spacing in each frame. Its Center stays where it is set."
+                         : "Spacing is the room Fit Cell to Art and Follow Art leave between the art and the cell\u{2019}s edge. Below zero, art overhangs.")
                 }
                 InspectorGroup("Offset") {
                     rows([.offsetPosition, .offsetScale, .offsetRotation], of: pattern, in: timeline)
@@ -41,10 +45,10 @@ struct PatternInspectorGroups: View {
         }
     }
 
-    private func rows(_ kinds: [ControlKind], of pattern: PatternSetup, in timeline: Timeline) -> some View {
+    private func rows(_ kinds: [ControlKind], of pattern: PatternSetup, in timeline: Timeline, keyframing: Bool = true) -> some View {
         ForEach(kinds.compactMap { pattern.cell.control($0) }) { control in
             InspectorControlRow(
-                control: control, playhead: PlayheadTime(playhead) { timeline.snappedToFrame($0) }, keyframing: true,
+                control: control, playhead: PlayheadTime(playhead) { timeline.snappedToFrame($0) }, keyframing: keyframing,
                 onEdit: { change in project.editPattern(timelineID) { $0.cell.changeControl(control.kind, change) } },
                 onSeek: onSeek
             )
