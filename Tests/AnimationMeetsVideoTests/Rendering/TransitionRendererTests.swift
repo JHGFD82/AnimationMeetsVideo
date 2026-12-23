@@ -185,6 +185,75 @@ struct RenderProbe {
         #expect(try !showsAfter(up, x: 0.5, y: 0.25))
     }
 
+    private func crossZoom(_ change: (inout TransitionOptions) -> Void) -> TransitionOptions {
+        var options = TransitionKind.crossZoom.defaultOptions
+        options.amount = 0
+        change(&options)
+        return options
+    }
+
+    /// Going back, the picture before is about 0.6 of its size at 0.42: its
+    /// left half's edge stays at the center, and past its own edges its
+    /// mirror image shows, never bare black.
+    @Test func aCrossZoomGoingBackMirrorsThePictureThatShrinks() throws {
+        let red = probe.solid(1, 0, 0), blue = probe.solid(0, 0, 1)
+        for motion in [ZoomMotion.forward, .back] {
+            for center in [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)] {
+                let options = crossZoom { $0.zoomMotion = motion; $0.center = center }
+                for (x, y) in [(0.01, 0.02), (0.99, 0.02), (0.01, 0.98), (0.99, 0.98), (0.5, 0.5)] {
+                    let before = probe.draw(.crossZoom, 0.42, from: red, to: blue, options: options)
+                    let after = probe.draw(.crossZoom, 0.58, from: red, to: blue, options: options)
+                    #expect(probe.isNear(try probe.pixel(before, x: x, y: y), [255, 0, 0]))
+                    #expect(probe.isNear(try probe.pixel(after, x: x, y: y), [0, 0, 255]))
+                }
+            }
+        }
+        // White on the left: zoomed out about the left edge, its mirror
+        // image puts white at the right edge again.
+        let back = crossZoom { $0.zoomMotion = .back; $0.center = CGPoint(x: 0, y: 0.5) }
+        let shrunk = probe.draw(.crossZoom, 0.43, from: probe.halves, to: blue, options: back)
+        #expect(probe.isNear(try probe.pixel(shrunk, x: 0.1, y: 0.5), [255, 255, 255]))
+        #expect(probe.isNear(try probe.pixel(shrunk, x: 0.55, y: 0.5), [0, 0, 0]))
+        #expect(probe.isNear(try probe.pixel(shrunk, x: 0.98, y: 0.5), [255, 255, 255]))
+    }
+
+    /// The picture after grows into place going forward and shrinks into
+    /// place going back: an edge right of the center starts nearer to it,
+    /// or farther from it, than where it ends.
+    @Test func aCrossZoomKeepsItsWayThroughTheCut() throws {
+        let center = CGPoint(x: 0, y: 0.5), red = probe.solid(1, 0, 0)
+        let forward = probe.draw(.crossZoom, 0.6, from: red, to: probe.halves, options: crossZoom { $0.zoomMotion = .forward; $0.center = center })
+        let back = probe.draw(.crossZoom, 0.6, from: red, to: probe.halves, options: crossZoom { $0.zoomMotion = .back; $0.center = center })
+        #expect(probe.isNear(try probe.pixel(forward, x: 0.42, y: 0.5), [0, 0, 0]))
+        #expect(probe.isNear(try probe.pixel(back, x: 0.7, y: 0.5), [255, 255, 255]))
+    }
+
+    @Test func aCrossZoomsFringingPartsTheColorsAtAnEdge() throws {
+        let options = crossZoom { $0.zoomMotion = .forward; $0.center = CGPoint(x: 0, y: 0.5) }
+        var fringed = options
+        fringed.fringing = 1
+        let plain = probe.draw(.crossZoom, 0.3, from: probe.halves, to: probe.solid(0, 0, 0), options: options)
+        let parted = probe.draw(.crossZoom, 0.3, from: probe.halves, to: probe.solid(0, 0, 0), options: fringed)
+        var most = 0
+        for step in 0..<64 {
+            let x = (Double(step) + 0.5) / 64
+            let gray = try probe.pixel(plain, x: x, y: 0.5), color = try probe.pixel(parted, x: x, y: 0.5)
+            #expect(abs(gray[0] - gray[2]) <= 2)
+            most = max(most, color[0] - color[2])
+        }
+        #expect(most > 200)
+    }
+
+    @Test func aCrossZoomsBulgeSwellsTheMiddle() throws {
+        // A white bar about the center, which swelling makes wider.
+        let bar = probe.solid(1, 1, 1).cropped(to: CGRect(x: 26, y: 0, width: 12, height: 32)).composited(over: probe.solid(0, 0, 0))
+        func width(_ bulge: Double) throws -> Int {
+            let image = probe.draw(.crossZoom, 0.2, from: bar, to: bar, options: crossZoom { $0.bulge = bulge })
+            return try (0..<64).filter { try probe.pixel(image, x: (Double($0) + 0.5) / 64, y: 0.5)[0] > 127 }.count
+        }
+        #expect(try width(1) > width(0))
+    }
+
     @Test func aSplitOpensThePictureBeforeFromTheMiddle() throws {
         let sideways = wipe(.split, 0.5) { $0.direction = .left }
         #expect(try showsAfter(sideways, x: 0.5, y: 0.5))

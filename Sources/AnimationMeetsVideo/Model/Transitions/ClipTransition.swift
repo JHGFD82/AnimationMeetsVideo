@@ -140,7 +140,8 @@ enum TransitionKind: String, CaseIterable, Identifiable {
     var settings: [TransitionSetting] {
         switch self {
         case .wipe, .slide, .push, .split, .flip, .cube, .pageCurl: [.direction]
-        case .crossZoom, .ripple: [.center, .amount]
+        case .crossZoom: [.zoomMotion, .center, .amount, .fringing, .bulge]
+        case .ripple: [.center, .amount]
         case .pixelate, .glitch, .morph: [.amount]
         case .iris: [.shape, .center]
         case .clockWipe: [.center]
@@ -246,7 +247,7 @@ enum TransitionKind: String, CaseIterable, Identifiable {
     func options(replacing previous: ClipTransition) -> TransitionOptions {
         guard previous.kind != self else { return previous.options }
         var options = defaultOptions
-        // Each kind has at most two settings, too few to be worth a set.
+        // Each kind has at most five settings, too few to be worth a set.
         let mine = settings, theirs = previous.kind.settings
         func shared(_ setting: TransitionSetting) -> Bool { mine.contains(setting) && theirs.contains(setting) }
         let old = previous.options
@@ -258,6 +259,9 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         if shared(.order) { options.order = old.order }
         if shared(.amount) { options.amount = old.amount }
         if shared(.matte) { options.matte = old.matte }
+        if shared(.zoomMotion) { options.zoomMotion = old.zoomMotion }
+        if shared(.fringing) { options.fringing = old.fringing }
+        if shared(.bulge) { options.bulge = old.bulge }
         return options
     }
 
@@ -1072,6 +1076,8 @@ struct TransitionFrame: Equatable, Sendable {
             let a = lhs.options, b = rhs.options
             return lhs.bits == rhs.bits && a.direction == b.direction && a.shape == b.shape
                 && a.count == b.count && a.order == b.order && a.matte == b.matte
+                && a.zoomMotion == b.zoomMotion && a.fringing.bitPattern == b.fringing.bitPattern
+                && a.bulge.bitPattern == b.bulge.bitPattern
         }
 
         func hash(into hasher: inout Hasher) {
@@ -1087,6 +1093,9 @@ struct TransitionFrame: Equatable, Sendable {
             hasher.combine(options.count)
             hasher.combine(options.order)
             hasher.combine(options.matte)
+            hasher.combine(options.zoomMotion)
+            hasher.combine(options.fringing.bitPattern)
+            hasher.combine(options.bulge.bitPattern)
         }
     }
 
@@ -1098,7 +1107,11 @@ struct TransitionFrame: Equatable, Sendable {
         case .noise: matte = "noise"
         case .clip(let id): matte = id.uuidString
         }
-        return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)"
+        // Named only when set, so renders cached before a cross zoom had
+        // these keep their names.
+        let zoom = o.zoomMotion == .inAndOut && o.fringing == 0 && o.bulge == 0
+            ? "" : " \(o.zoomMotion.rawValue) \(String(format: "%.4f,%.4f", o.fringing, o.bulge))"
+        return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)\(zoom)"
     }
 
     /// `String(format: "%.5f", value)`, mostly without the formatter.

@@ -358,7 +358,9 @@ Requirements for the file:
   be referenced in place instead of copied into `Media/`, its
   `makesViewerCopies` is no longer written, and is ignored when read
   (copies are always made; see [rendering.md](rendering.md#prores-clip-copies-implemented)), and its
-  `canvasMargin` only when it isn't 0.5. A transition's `audioCrossfade`
+  `canvasMargin` only when it isn't 0.5. A cross zoom also has `zoomMotion`
+  (`"inAndOut"`, `"forward"` or `"back"`), and `fringing` and `bulge` from
+  0 to 1; see [transitions.md](transitions.md). A transition's `audioCrossfade`
   (`"sCurve"`, `"equalPower"` or `"linear"`) is written only when it
   chooses its own, and the project's `jointAudioCrossfade` only when it
   isn't `"sCurve"`. The project's `beatFrameThreshold` (0 to 1, which

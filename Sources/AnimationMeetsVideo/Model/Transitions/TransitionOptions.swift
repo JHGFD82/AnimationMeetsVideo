@@ -78,6 +78,29 @@ enum GridOrder: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Which way a cross zoom's two pictures travel.
+enum ZoomMotion: String, CaseIterable, Identifiable, Sendable {
+    /// The picture before rushes toward the camera, and the one after
+    /// settles back out of the same rush.
+    case inAndOut
+    /// The camera goes on forward through the cut: the picture before
+    /// grows, and the one after grows into place from small.
+    case forward
+    /// The camera goes on backward: the picture before shrinks away, and
+    /// the one after shrinks into place from large.
+    case back
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .inAndOut: "In & Out"
+        case .forward: "Forward"
+        case .back: "Back"
+        }
+    }
+}
+
 /// What a matte wipe reads its map from: generated noise, or a frame of a
 /// video in the project.
 enum MatteSource: Hashable, Sendable {
@@ -112,6 +135,9 @@ enum TransitionSetting: Hashable, Sendable {
     case order
     case amount
     case matte
+    case zoomMotion
+    case fringing
+    case bulge
 }
 
 /// A transition's settings. Every kind has the same fields; each uses only
@@ -128,6 +154,11 @@ struct TransitionOptions: Equatable, Sendable {
     /// How strong it is, from 0 to 1.
     var amount = 0.5
     var matte: MatteSource = .noise
+    var zoomMotion: ZoomMotion = .inAndOut
+    /// How far the colors part around the center, from 0 to 1.
+    var fringing = 0.0
+    /// How much the middle swells, as through a lens, from 0 to 1.
+    var bulge = 0.0
 
     static let countRange = 2...32
 
@@ -140,6 +171,8 @@ struct TransitionOptions: Equatable, Sendable {
         options.center = CGPoint(x: center.x.clamped(between: 0, and: 1), y: center.y.clamped(between: 0, and: 1))
         options.count = count.clamped(between: Self.countRange.lowerBound, and: Self.countRange.upperBound)
         options.amount = amount.clamped(between: 0, and: 1)
+        options.fringing = fringing.clamped(between: 0, and: 1)
+        options.bulge = bulge.clamped(between: 0, and: 1)
         return options
     }
 }

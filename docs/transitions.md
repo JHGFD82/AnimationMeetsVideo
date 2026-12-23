@@ -50,7 +50,7 @@ on (see [Two pictures](#two-pictures)).
 | Push | Both move together, the picture after pushing the other off. | Direction (right) |
 | Split | The picture before opens in two halves: sideways for left or right, up and down for up or down. | Direction (right) |
 | Zoom | The clip grows from the center as it fades in. | |
-| Cross Zoom | The picture before rushes toward the camera with a zoom blur and the one after settles out of the same rush. | Center, blur (50%) |
+| Cross Zoom | The pictures rush past with a zoom blur. In & Out: the one before rushes toward the camera and the one after settles out of the same rush. Forward: the one before grows to three times its size and the one after grows into place from half. Back: the reverse. | Motion (In & Out), center, blur (50%), color fringing (0%), bulge (0%) |
 | Spin | The clip turns once about the center while it grows and fades. | |
 
 ### 3D: the pictures move in space, in perspective
@@ -138,6 +138,11 @@ and after is its layers drawn over that.
   a camera twice the frame's size away, and place it with Core Image's
   perspective transform. Page Curl and Ripple use Core Image's own
   transitions.
+- **Cross Zoom** going Forward or Back mirrors the picture that is
+  smaller than the frame past its edges (`mirrored`), so nothing bare
+  shows around it. Its bulge (Core Image's bump) and color fringing (each
+  color scaled about the center) are applied once, to the two pictures
+  mixed, and like the blur are strongest halfway.
 - **Glitch** draws its breaks from a fixed sequence that changes 24 times
   over the transition, so every render of a frame is the same.
 - **Morph** measures, for each frame, the motion at each point of that
@@ -184,8 +189,9 @@ leave it as it is.
   timeline the clip is in, even on a clip its stack has scaled down.
 - It is drawn after the clip's Shutter, so motion blur covers the clip's
   own motion but not the transition's.
-- Additive Dissolve, Channel Dissolve, Glitch, Flip and Cube draw over
-  black where their pictures are transparent, so they are opaque.
+- Additive Dissolve, Channel Dissolve, Glitch, Flip and Cube, and a Cross
+  Zoom with color fringing, draw over black where their pictures are
+  transparent, so they are opaque.
 - A Morph between shots that share nothing moves little and looks like
   a dissolve; it's for matched shots. Its motion is coarse, a block 1/48
   of the frame wide, so fine detail moving differently from its

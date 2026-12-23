@@ -58,6 +58,18 @@ struct TransitionSettingsControls: View {
             .pickerStyle(.segmented)
         case .amount:
             fractionSlider(kind.amountName, value: binding(\.amount))
+        case .zoomMotion:
+            Picker("Motion", selection: binding(\.zoomMotion)) {
+                ForEach(ZoomMotion.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .help("In & Out rushes in and settles back; Forward and Back keep going the same way through the cut")
+        case .fringing:
+            fractionSlider("Color fringing", value: binding(\.fringing))
+                .help("How far the colors part around the center, most in the middle")
+        case .bulge:
+            fractionSlider("Bulge", value: binding(\.bulge))
+                .help("How much the picture swells as through a lens, most in the middle")
         case .matte:
             Picker("Map", selection: binding(\.matte)) {
                 Text("Noise").tag(MatteSource.noise)

@@ -77,13 +77,7 @@ enum TransitionRenderer {
             let upper = a.cropped(to: second).transformed(by: CGAffineTransform(translationX: shift.dx, y: shift.dy))
             return upper.composited(over: lower).composited(over: b).cropped(to: bounds)
         case .crossZoom:
-            // The picture before rushes toward the camera and the next one
-            // settles out of the same rush, crossing in the middle.
-            let center = point(options.center, in: bounds)
-            let blur = options.amount * 0.08 * bounds.width * sin(.pi * p)
-            let leaving = zoomBlurred(scaled(a, by: 1 + 3 * p * p, about: center), amount: blur, center: center, in: bounds)
-            let arriving = zoomBlurred(scaled(b, by: 1 + 3 * (1 - p) * (1 - p), about: center), amount: blur, center: center, in: bounds)
-            return mix(leaving, arriving, smoothstep(ramp(p, from: 0.35, to: 0.65)))
+            return crossZoomed(a, b, progress: p, options: options, in: bounds)
         case .flip:
             // A card turned half over about its middle: the picture before
             // on its front, the next one on its back.
@@ -175,6 +169,95 @@ enum TransitionRenderer {
     }
 
     // MARK: - Helpers
+
+    /// A cross zoom. In and out, the picture before rushes toward the
+    /// camera and the next one settles out of the same rush. Forward and
+    /// back, the camera goes on the same way through the cut: one picture
+    /// is `zoomLarge` and the other `zoomSmall` where they change, and the
+    /// small one is mirrored past its edges to fill the frame. The blur,
+    /// bulge and fringing are strongest halfway.
+    static func crossZoomed(_ a: CIImage, _ b: CIImage, progress p: Double, options: TransitionOptions, in bounds: CGRect) -> CIImage {
+        let center = point(options.center, in: bounds)
+        let strength = sin(.pi * p)
+        let leavingScale: Double, arrivingScale: Double, crossing: Double
+        // How far each picture is from rest, 1 where they change.
+        let out = 4 * p * p, into = 4 * (1 - p) * (1 - p)
+        switch options.zoomMotion {
+        case .inAndOut:
+            leavingScale = 1 + 3 * p * p
+            arrivingScale = 1 + 3 * (1 - p) * (1 - p)
+            crossing = smoothstep(ramp(p, from: 0.35, to: 0.65))
+        case .forward, .back:
+            let forward = options.zoomMotion == .forward
+            leavingScale = pow(forward ? zoomLarge : zoomSmall, out)
+            arrivingScale = pow(forward ? zoomSmall : zoomLarge, into)
+            // Quicker, since pictures this different in size look doubled
+            // while both show.
+            crossing = smoothstep(ramp(p, from: 0.44, to: 0.56))
+        }
+        func zoomed(_ image: CIImage, by scale: Double) -> CIImage {
+            let filled = scale < 1 ? mirrored(image, in: bounds) : image
+            return zoomBlurred(scaled(filled, by: scale, about: center),
+                               amount: options.amount * 0.08 * bounds.width * strength, center: center, in: bounds)
+        }
+        // Only the pictures that show are drawn: the other's scale runs
+        // far past what it has at the change.
+        let picture: CIImage
+        if crossing <= 0 {
+            picture = zoomed(a, by: leavingScale)
+        } else if crossing >= 1 {
+            picture = zoomed(b, by: arrivingScale)
+        } else {
+            picture = mix(zoomed(a, by: leavingScale), zoomed(b, by: arrivingScale), crossing)
+        }
+        return fringed(
+            bulged(picture, by: options.bulge * strength, center: center, in: bounds),
+            by: options.fringing * strength, center: center, in: bounds
+        )
+    }
+
+    private static let zoomLarge = 3.0
+    private static let zoomSmall = 0.5
+
+    /// `image`, filling `bounds`, with mirror images of itself carried out
+    /// in every direction, so its edges meet without a seam.
+    static func mirrored(_ image: CIImage, in bounds: CGRect) -> CIImage {
+        let acrossRight = CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * bounds.maxX, ty: 0)
+        let acrossTop = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * bounds.maxY)
+        let cell = CGRect(x: bounds.minX, y: bounds.minY, width: 2 * bounds.width, height: 2 * bounds.height)
+        let picture = image.cropped(to: bounds)
+        let row = picture.composited(over: picture.transformed(by: acrossRight))
+        // Over a clear cell, so a picture that doesn't reach its edges
+        // still repeats at the frame's size.
+        return row.composited(over: row.transformed(by: acrossTop))
+            .composited(over: CIImage(color: .clear).cropped(to: cell))
+            .applyingFilter("CIAffineTile", parameters: [kCIInputTransformKey: NSAffineTransform()])
+    }
+
+    /// `image` swollen about `center` as through a lens, by `amount` from
+    /// 0 to 1.
+    static func bulged(_ image: CIImage, by amount: Double, center: CGPoint, in bounds: CGRect) -> CIImage {
+        guard amount > 0.001 else { return image }
+        return image.clampedToExtent()
+            .applyingFilter("CIBumpDistortion", parameters: [
+                kCIInputCenterKey: CIVector(x: center.x, y: center.y),
+                kCIInputRadiusKey: 0.6 * max(bounds.width, bounds.height),
+                kCIInputScaleKey: 0.6 * amount,
+            ])
+            .cropped(to: bounds)
+    }
+
+    /// `image` over black with its colors parted away from `center`, red
+    /// farthest and blue not at all, by up to 6% at full `amount`. None is
+    /// drawn smaller, which would leave an edge bare.
+    static func fringed(_ image: CIImage, by amount: Double, center: CGPoint, in bounds: CGRect) -> CIImage {
+        guard amount > 0.001 else { return image }
+        let base = opaque(image, in: bounds)
+        let red = scaled(scaled(base, red: 1, green: 0, blue: 0), by: 1 + 0.06 * amount, about: center).cropped(to: bounds)
+        let green = scaled(scaled(base, red: 0, green: 1, blue: 0), by: 1 + 0.03 * amount, about: center).cropped(to: bounds)
+        let blue = scaled(base, red: 0, green: 0, blue: 1)
+        return add(add(green, red), blue).cropped(to: bounds)
+    }
 
     /// The picture before until halfway and the next one after, broken up
     /// most in the middle: color channels pulled apart sideways and bands

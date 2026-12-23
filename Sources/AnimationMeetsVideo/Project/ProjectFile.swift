@@ -285,6 +285,9 @@ struct ProjectFile: Codable {
         var order: String?
         var amount: Double?
         var matte: String?
+        var zoomMotion: String?
+        var fringing: Double?
+        var bulge: Double?
         var audioCrossfade: String?
 
         init(_ transition: ClipTransition) {
@@ -303,6 +306,9 @@ struct ProjectFile: Codable {
                 case .count: count = options.count
                 case .order: order = options.order.rawValue
                 case .amount: amount = options.amount
+                case .zoomMotion: zoomMotion = options.zoomMotion.rawValue
+                case .fringing: fringing = options.fringing
+                case .bulge: bulge = options.bulge
                 case .matte:
                     switch options.matte {
                     case .noise: matte = "noise"
@@ -333,6 +339,9 @@ struct ProjectFile: Codable {
             if offered.contains(.count), let count { options.count = count }
             if offered.contains(.order), let value = order.flatMap(GridOrder.init(rawValue:)) { options.order = value }
             if offered.contains(.amount), let amount { options.amount = amount }
+            if offered.contains(.zoomMotion), let value = zoomMotion.flatMap(ZoomMotion.init(rawValue:)) { options.zoomMotion = value }
+            if offered.contains(.fringing), let fringing { options.fringing = fringing }
+            if offered.contains(.bulge), let bulge { options.bulge = bulge }
             if offered.contains(.matte), let matte {
                 options.matte = UUID(uuidString: matte).map(MatteSource.clip) ?? .noise
             }
@@ -2018,6 +2027,8 @@ extension ProjectFile {
             .optional("count", .integer),
             .optional("order", .choice(GridOrder.allCases.map(\.rawValue), noun: "grid order")),
             .optional("amount", .number), .optional("matte", .string),
+            .optional("zoomMotion", .choice(ZoomMotion.allCases.map(\.rawValue), noun: "zoom motion")),
+            .optional("fringing", .number), .optional("bulge", .number),
             .optional("audioCrossfade", .choice(AudioCrossfade.allCases.map(\.rawValue), noun: "audio crossfade")),
         ]))
         let clip = JSONShape.object(object([

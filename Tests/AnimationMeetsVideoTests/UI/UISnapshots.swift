@@ -1360,6 +1360,20 @@ struct UISnapshots {
         )
     }
 
+    /// A cross zoom's settings, the kind with the most, at the
+    /// inspector's width: its motion, center, blur, fringing and bulge.
+    @Test func crossZoomSettings() throws {
+        var options = TransitionKind.crossZoom.defaultOptions
+        options.zoomMotion = .forward
+        options.fringing = 0.4
+        options.bulge = 0.25
+        let transition = ClipTransition(kind: .crossZoom, duration: CMTime(value: 1, timescale: 1), options: options)
+        try SnapshotSupport.render(
+            TransitionSettingsControls(transition: transition, videos: []) { _ in }.padding().background(Design.Surface.base.color),
+            "cross-zoom-settings", size: CGSize(width: 300, height: 240)
+        )
+    }
+
     /// The inspector for a clip of a PDF with three pages, its Page at 2.
     @Test func pageInspector() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "amv-page-\(UUID().uuidString)", directoryHint: .isDirectory)

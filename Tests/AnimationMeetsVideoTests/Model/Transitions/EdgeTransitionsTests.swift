@@ -105,6 +105,18 @@ private func ntscFrames(_ count: Int64) -> CMTime {
         #expect(frame.key == "blinds 0.12346 false left 0.2500,0.5000,1.0000 0.1250,0.7500 circle 12 random 0.3000 noise")
     }
 
+    /// A cross zoom's later settings are in the key only when set, and
+    /// each tells its renders apart.
+    @Test func theKeyNamesACrossZoomsSettingsWhenSet() {
+        let changes: [(inout TransitionOptions) -> Void] = [
+            { _ in }, { $0.zoomMotion = .forward }, { $0.zoomMotion = .back }, { $0.fringing = 0.25 }, { $0.bulge = 0.25 },
+        ]
+        let keys = changes.map { TransitionFrame.optionsKey(Self.options($0)) }
+        #expect(Set(keys).count == keys.count)
+        #expect(keys[0].hasSuffix(" noise"))
+        #expect(keys[3].hasSuffix(" noise inAndOut 0.2500,0.0000"))
+    }
+
     private static func options(_ change: (inout TransitionOptions) -> Void) -> TransitionOptions {
         var options = TransitionOptions()
         change(&options)

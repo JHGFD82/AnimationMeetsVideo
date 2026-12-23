@@ -687,6 +687,23 @@ private struct Sandbox {
         #expect(loaded.project.jointAudioCrossfade == .linear)
     }
 
+    @Test func roundTripKeepsACrossZoomsSettings() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let t = project.timelines.firstIndex { $0.id == project.rootTimelineID }!
+        var options = TransitionKind.crossZoom.defaultOptions
+        options.zoomMotion = .back
+        options.fringing = 0.25
+        options.bulge = 0.75
+        let zoom = ClipTransition(kind: .crossZoom, duration: CMTime(value: 1, timescale: 1), options: options)
+        project.timelines[t].layers[0].clips[0].transitionIn = zoom
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        let clip = try #require(loaded.project.timeline(id: project.rootTimelineID)?.layers.first?.clips.first { $0.id == clipID })
+        #expect(clip.transitionIn == zoom)
+    }
+
     @Test func transitionsSavedBeforeDirectionsWereSettingsKeepTheirDirection() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }
