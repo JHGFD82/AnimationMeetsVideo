@@ -105,7 +105,7 @@ enum FrameThumbnails {
         let started = generation
         let made = MediaFile.isStill(url)
             ? await still(url: url, pixels: pixels)
-            : await render(HandedOver(value: generator(for: url, pixels: pixels)), time: time)
+            : await render(HandedOver(value: generator(for: url, pixels: pixels)), time: MediaTrackCache.shared.readTime(time, in: url))
         await limiter.release()
 
         guard let made else { return nil }

@@ -94,6 +94,13 @@ actor MediaTrackCache {
         _ = await severalAtOnce(Array(unknown)) { url in _ = try? await self.info(for: url) }
     }
 
+    /// When to read `url` for the frame a timeline shows at `time` of it:
+    /// a tick late, as a build reads it (`MediaTrackInfo.videoReadNudge`).
+    /// For pictures read straight from a file.
+    func readTime(_ time: CMTime, in url: URL) async -> CMTime {
+        CMTimeAdd(time, (try? await info(for: url))?.videoReadNudge ?? .zero)
+    }
+
     func info(for url: URL) async throws -> MediaTrackInfo {
         if let cached = entries[url] { return cached }
 

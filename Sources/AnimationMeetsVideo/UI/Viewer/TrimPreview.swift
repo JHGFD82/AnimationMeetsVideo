@@ -123,9 +123,9 @@ final class TrimPreviewModel {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = CGSize(width: 960, height: 540)
-        let firstImage = frames.showsFirst ? try? await generator.image(at: first).image : nil
+        let firstImage = frames.showsFirst ? try? await generator.image(at: MediaTrackCache.shared.readTime(first, in: url)).image : nil
         guard !Task.isCancelled else { return (nil, nil) }
-        let lastImage = frames.showsLast ? try? await generator.image(at: last).image : nil
+        let lastImage = frames.showsLast ? try? await generator.image(at: MediaTrackCache.shared.readTime(last, in: url)).image : nil
         return (firstImage, lastImage)
     }
 

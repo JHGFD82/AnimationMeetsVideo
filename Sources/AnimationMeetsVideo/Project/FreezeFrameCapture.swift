@@ -59,7 +59,8 @@ enum FreezeFrameCapture {
     /// Writes the frame of `media` shown at `sourceTime` to a PNG at `url`.
     ///
     /// The frame is the one the timeline shows there: read with no
-    /// tolerance, at the asset's file time (`fileTime(forSourceTime:)`),
+    /// tolerance, at the asset's file time (`fileTime(forSourceTime:)`) and a
+    /// tick late as builds are (`MediaTrackCache.readTime`),
     /// turned upright as the compositor turns footage. It is written at
     /// 16 bits a channel in the footage's own color space, tagged so: a
     /// still is converted into its timeline's encoding when decoded
@@ -75,7 +76,7 @@ enum FreezeFrameCapture {
         generator.dynamicRangePolicy = media.colorSpace.isHDR ? .matchSource : .forceSDR
         let frame: CGImage
         do {
-            frame = try await generator.image(at: media.fileTime(forSourceTime: sourceTime)).image
+            frame = try await generator.image(at: MediaTrackCache.shared.readTime(media.fileTime(forSourceTime: sourceTime), in: file)).image
         } catch {
             throw FreezeFrameError.unreadableFrame
         }
