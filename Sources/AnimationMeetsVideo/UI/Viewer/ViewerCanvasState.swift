@@ -82,6 +82,9 @@ final class ViewerCanvasState {
     /// is shown.
     private(set) var playhead: PlayheadState?
     private(set) var effects: EffectsPanelState?
+    /// The mask the surface's Mask Designer is open on, which a shape drawn
+    /// on another canvas goes into as well.
+    var designedMask: PenTool.DesignedMask?
 
     /// The surface showing `playhead` and `effects` is the one other
     /// canvases follow; `select` selects a clip in its timeline.
@@ -151,6 +154,7 @@ final class ViewerCanvasState {
         guard self.playhead === playhead else { return }
         self.playhead = nil
         effects = nil
+        designedMask = nil
         select = nil
     }
 

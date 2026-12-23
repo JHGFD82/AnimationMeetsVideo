@@ -173,7 +173,7 @@ struct ExternalViewerContent: View {
                 handles: ViewerHandlesSource(
                     project: $project, timelineID: primaryTimelineID, selection: primarySelection,
                     effectsState: canvasState.effects ?? ownEffects, playhead: canvasState.playhead ?? ownPlayhead,
-                    state: canvasState
+                    state: canvasState, designedMask: canvasState.designedMask
                 )
             )
             ViewerFramingChips(framing: framing)

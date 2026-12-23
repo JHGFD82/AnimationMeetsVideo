@@ -313,6 +313,10 @@ struct TimelineEditorSurface<Library: View>: View {
     }
 
     private var designsMask: Bool { graphs.maskDesign != nil }
+    /// Its mask, for the viewer's drawing tools.
+    private var designedMask: PenTool.DesignedMask? {
+        graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) }
+    }
 
     /// The Mask Designer on a clip, selected so the viewer's tools draw on
     /// it, with its mask picked so what they draw is a part of it.
@@ -402,7 +406,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) },
+                            designedMask: designedMask,
                             design: patternSession == nil ? nil : patternDesign
                         )
                     )
@@ -609,6 +613,7 @@ struct TimelineEditorSurface<Library: View>: View {
             let project = shown
             graphs.onEdit = { change in change(&project.wrappedValue) }
         }
+        .onChange(of: designedMask, initial: true) { _, mask in canvas.designedMask = mask }
         .onChange(of: undoManager) { _, _ in connectGraphsUndo() }
         // The graph windows undo the designer's steps while it is open, and
         // the pattern's last frame shows for as long as it is asked for.

@@ -1106,7 +1106,9 @@ Where the code (steps 1 to 11) differs from the plan above:
   its own. It also carries the editor surface's parked playhead and
   effects panel (`follow(playhead:effects:)`, set while the surface is
   shown), which the external display's canvas reads: neither lived
-  outside the surface before.
+  outside the surface before. The mask the Mask Designer is open on
+  (`designedMask`) goes the same way, so a shape drawn on either display
+  is a part of it.
 - **The readout and the lever** are drawn only on the display the drag
   is on, since the pointer is in its points; the other display shows
   the clip moving, and a fade's value in its opacity chip.

@@ -115,14 +115,21 @@ struct MaskDesignerMenuTests {
         let graphs = KeyframeGraphHUDs()
         let shown = Shown(timelineID: main)
         let size = CGSize(width: 1300, height: 900)
-        let harness = EventHarness(SurfaceHost(state: state, history: history, graphs: graphs, shown: shown), size: size)
+        let canvas = ViewerCanvasState()
+        let harness = EventHarness(SurfaceHost(state: state, history: history, graphs: graphs, shown: shown, canvas: canvas), size: size)
         try await harness.settle(400)
         shown.timelineID = nested
         try await harness.settle(500)
         let found = try await openFromMenu(harness, size)
         #expect(found, "no clip menu with the item opened")
         #expect(graphs.maskDesign?.clipID == clipID)
+        // The external display's canvas draws into the same mask, until the
+        // designer closes.
+        let mask = try #require(graphs.maskDesign?.maskID)
+        #expect(canvas.designedMask == PenTool.DesignedMask(clipID: clipID, maskID: mask))
         graphs.closeAll()
+        try await harness.settle(300)
+        #expect(canvas.designedMask == nil)
     }
 
     @MainActor @Observable
@@ -137,6 +144,7 @@ struct MaskDesignerMenuTests {
         let history: ProjectHistory
         let graphs: KeyframeGraphHUDs
         @Bindable var shown: Shown
+        let canvas: ViewerCanvasState
         @State private var playback = PlaybackModel()
         @State private var renderer = RenderScheduler()
         @State private var imports = MediaImports()
@@ -149,7 +157,7 @@ struct MaskDesignerMenuTests {
         var body: some View {
             TimelineEditorSurface(
                 stored: $state.value, timelineID: shown.timelineID, selectTimeline: { shown.timelineID = $0 }, selection: $shown.selection,
-                playback: playback, analysis: AssetAnalysis(), sharedGraphs: graphs
+                playback: playback, analysis: AssetAnalysis(), canvasState: canvas, sharedGraphs: graphs
             ) { EmptyView() }
             .environment(state)
             .environment(\.projectHistory, history)
