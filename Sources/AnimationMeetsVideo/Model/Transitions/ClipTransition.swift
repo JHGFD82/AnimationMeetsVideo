@@ -1108,9 +1108,10 @@ struct TransitionFrame: Equatable, Sendable {
         case .clip(let id): matte = id.uuidString
         }
         // Named only when set, so renders cached before a cross zoom had
-        // these keep their names.
+        // these keep their names. The 2 tells them from renders of how it
+        // was first drawn, when its bulge swelled the shrunk picture too.
         let zoom = o.zoomMotion == .inAndOut && o.fringing == 0 && o.bulge == 0
-            ? "" : " \(o.zoomMotion.rawValue) \(String(format: "%.4f,%.4f", o.fringing, o.bulge))"
+            ? "" : " \(o.zoomMotion.rawValue) \(String(format: "%.4f,%.4f", o.fringing, o.bulge)) 2"
         return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)\(zoom)"
     }
 

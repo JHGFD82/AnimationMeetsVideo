@@ -114,7 +114,7 @@ private func ntscFrames(_ count: Int64) -> CMTime {
         let keys = changes.map { TransitionFrame.optionsKey(Self.options($0)) }
         #expect(Set(keys).count == keys.count)
         #expect(keys[0].hasSuffix(" noise"))
-        #expect(keys[3].hasSuffix(" noise inAndOut 0.2500,0.0000"))
+        #expect(keys[3].hasSuffix(" noise inAndOut 0.2500,0.0000 2"))
     }
 
     private static func options(_ change: (inout TransitionOptions) -> Void) -> TransitionOptions {

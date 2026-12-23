@@ -175,7 +175,9 @@ enum TransitionRenderer {
     /// back, the camera goes on the same way through the cut: one picture
     /// is `zoomLarge` and the other `zoomSmall` where they change, and the
     /// small one is mirrored past its edges to fill the frame. The blur,
-    /// bulge and fringing are strongest halfway.
+    /// bulge and fringing are strongest halfway. The bulge swells a picture
+    /// that is enlarged and pinches one that is shrunk: swelling that one
+    /// too would undo its zoom in the middle, where it is looked at.
     static func crossZoomed(_ a: CIImage, _ b: CIImage, progress p: Double, options: TransitionOptions, in bounds: CGRect) -> CIImage {
         let center = point(options.center, in: bounds)
         let strength = sin(.pi * p)
@@ -197,7 +199,8 @@ enum TransitionRenderer {
         }
         func zoomed(_ image: CIImage, by scale: Double) -> CIImage {
             let filled = scale < 1 ? mirrored(image, in: bounds) : image
-            return zoomBlurred(scaled(filled, by: scale, about: center),
+            let lens = options.bulge * strength * (scale < 1 ? -1 : 1)
+            return zoomBlurred(bulged(scaled(filled, by: scale, about: center), by: lens, center: center, in: bounds),
                                amount: options.amount * 0.08 * bounds.width * strength, center: center, in: bounds)
         }
         // Only the pictures that show are drawn: the other's scale runs
@@ -210,14 +213,11 @@ enum TransitionRenderer {
         } else {
             picture = mix(zoomed(a, by: leavingScale), zoomed(b, by: arrivingScale), crossing)
         }
-        return fringed(
-            bulged(picture, by: options.bulge * strength, center: center, in: bounds),
-            by: options.fringing * strength, center: center, in: bounds
-        )
+        return fringed(picture, by: options.fringing * strength, center: center, in: bounds)
     }
 
     private static let zoomLarge = 3.0
-    private static let zoomSmall = 0.5
+    private static let zoomSmall = 1.0 / 3
 
     /// `image`, filling `bounds`, with mirror images of itself carried out
     /// in every direction, so its edges meet without a seam.
@@ -234,17 +234,17 @@ enum TransitionRenderer {
             .applyingFilter("CIAffineTile", parameters: [kCIInputTransformKey: NSAffineTransform()])
     }
 
-    /// `image` swollen about `center` as through a lens, by `amount` from
-    /// 0 to 1.
+    /// `image` swollen about `center` as through a lens, or pinched for an
+    /// `amount` under 0, from -1 to 1. Not cut to `bounds`, which it is
+    /// sized by.
     static func bulged(_ image: CIImage, by amount: Double, center: CGPoint, in bounds: CGRect) -> CIImage {
-        guard amount > 0.001 else { return image }
+        guard abs(amount) > 0.001 else { return image }
         return image.clampedToExtent()
             .applyingFilter("CIBumpDistortion", parameters: [
                 kCIInputCenterKey: CIVector(x: center.x, y: center.y),
                 kCIInputRadiusKey: 0.6 * max(bounds.width, bounds.height),
                 kCIInputScaleKey: 0.6 * amount,
             ])
-            .cropped(to: bounds)
     }
 
     /// `image` over black with its colors parted away from `center`, red

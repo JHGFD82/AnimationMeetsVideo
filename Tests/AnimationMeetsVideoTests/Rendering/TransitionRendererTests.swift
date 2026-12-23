@@ -192,7 +192,7 @@ struct RenderProbe {
         return options
     }
 
-    /// Going back, the picture before is about 0.6 of its size at 0.42: its
+    /// Going back, the picture before is under half its size at 0.42: its
     /// left half's edge stays at the center, and past its own edges its
     /// mirror image shows, never bare black.
     @Test func aCrossZoomGoingBackMirrorsThePictureThatShrinks() throws {
@@ -252,6 +252,28 @@ struct RenderProbe {
             return try (0..<64).filter { try probe.pixel(image, x: (Double($0) + 0.5) / 64, y: 0.5)[0] > 127 }.count
         }
         #expect(try width(1) > width(0))
+    }
+
+    /// A bulge adds to a zoom rather than undoing it: it makes the middle
+    /// of the enlarged picture wider and of the shrunk one narrower.
+    @Test func aCrossZoomsBulgePinchesThePictureThatShrinks() throws {
+        let bar = probe.solid(1, 1, 1).cropped(to: CGRect(x: 20, y: 0, width: 24, height: 32)).composited(over: probe.solid(0, 0, 0))
+        func width(_ motion: ZoomMotion, bulge: Double) throws -> Int {
+            let image = probe.draw(.crossZoom, 0.6, from: bar, to: bar, options: crossZoom { $0.zoomMotion = motion; $0.bulge = bulge })
+            // The middle bar only, not its mirror images.
+            var count = 0
+            for step in [-1, 1] {
+                var column = step < 0 ? 31 : 32
+                while (0..<64).contains(column), try probe.pixel(image, x: (Double(column) + 0.5) / 64, y: 0.5)[0] > 127 {
+                    count += 1
+                    column += step
+                }
+            }
+            return count
+        }
+        #expect(try width(.forward, bulge: 1) < width(.forward, bulge: 0))
+        #expect(try width(.forward, bulge: 0) < 24)
+        #expect(try width(.back, bulge: 1) > width(.back, bulge: 0))
     }
 
     @Test func aSplitOpensThePictureBeforeFromTheMiddle() throws {
