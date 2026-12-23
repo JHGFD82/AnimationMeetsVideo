@@ -39,6 +39,11 @@ Follow Google's change-description conventions for every commit.
   appears with an empty project and the real one comes after
   (`EditorView.liveProject`). Test a new one from its menu item, in a
   project set after the window shows (`MaskDesignerMenuTests`).
+  The Pattern Designer is a mode of the window instead (`WindowMode`):
+  its card is where the timeline is, and the other panels go on working.
+  It locks its pattern to its window (`ProjectState.TimelineLock`), so
+  write the project through the window's binding or `liveProject`, never
+  `projectState.value`, which is no window's and is refused.
 - To look at a UI change without launching the app, run
   `SNAPSHOT_DIR=<folder> swift test --filter UISnapshots`. It renders
   the views in `Tests/AnimationMeetsVideoTests/UI/UISnapshots.swift` to

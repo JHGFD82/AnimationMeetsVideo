@@ -35,9 +35,9 @@ struct ProjectWindow: View {
     var body: some View {
         let session = session
         EditorView(
-            project: Bindable(session.projectState).value, history: session.history, analysis: session.analysis,
+            project: Bindable(session.projectState)[dynamicMember: \.[from: windowID]], history: session.history, analysis: session.analysis,
             replacement: session.replacement, packageURL: session.projectURL,
-            viewMemory: session.viewMemory
+            viewMemory: session.viewMemory, windowID: windowID
         )
             // The window runs again at every save; the editor follows the
             // project on its own (see `EditorView.==`).

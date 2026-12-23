@@ -168,10 +168,10 @@ extension Drawing {
         return patternInstances(clips, on: canvas).map { $0.composited(over: below(canvas)) } ?? below(canvas)
     }
 
-    private func patternInstances(_ clips: [DrawClip], on canvas: PatternCanvas) -> CIImage? {
+    func patternInstances(_ clips: [DrawClip], on canvas: PatternCanvas, among share: PatternShare = .all) -> CIImage? {
         instanced(
             clips, of: canvas.group, canvas.pattern, canvas.geometry, at: canvas.time, on: canvas.raster,
-            placement: canvas.placement.concatenating(canvas.raster.fromImage)
+            placement: canvas.placement.concatenating(canvas.raster.fromImage), among: share
         )
     }
 
@@ -444,7 +444,7 @@ extension DrawClip {
 
     /// The clip with only `steps` of its stack, and `move` in place of its
     /// transitions.
-    fileprivate func partial(_ steps: Range<Int>, then move: CGAffineTransform = .identity) -> DrawClip {
+    func partial(_ steps: Range<Int>, then move: CGAffineTransform = .identity) -> DrawClip {
         var copy = self
         copy.stack.partial = PartialStack(steps: steps, move: move)
         copy.stack.edges = nil

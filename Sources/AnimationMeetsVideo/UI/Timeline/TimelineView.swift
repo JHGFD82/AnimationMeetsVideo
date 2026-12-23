@@ -183,6 +183,8 @@ struct TimelineView: View {
     @Environment(KeyframeGraphHUDs.self) var graphs: KeyframeGraphHUDs?
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     @Environment(MotionDesignController.self) var motionDesign: MotionDesignController?
+    @Environment(PatternDesignController.self) var patternDesign: PatternDesignController?
+    @Environment(\.editorWindowID) var windowID
     @Environment(RenderScheduler.self) var renderer: RenderScheduler?
     /// The playhead that drags snap to, brought up to date at each redraw
     /// (see `SnapTargets.playhead`).
@@ -449,6 +451,7 @@ struct TimelineView: View {
                             chooseSVG()
                         } onNewPattern: {
                             showingNewShape = false
+                            if let patternDesign { return patternDesign.makeNew(like: timelineID) }
                             var made: UUID?
                             host.dispatch(.editProject { made = $0.addNewPattern(like: timelineID) })
                             if let made { host.dispatch(.openTimeline(made, clip: nil)) }

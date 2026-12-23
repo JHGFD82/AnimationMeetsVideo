@@ -1469,8 +1469,9 @@ Each step leaves the app working, and the first five are useful alone.
 9. (Done: [what it built](#what-step-9-built).) **The other layouts**,
    each with the seam tests of step 7, tiles, and effects inside a
    pattern with theirs.
-10. **The designer**: the window mode, session, lock, live panels, the
-    views, New Pattern and New Pattern from Clips.
+10. (Done: [what it built](#what-step-10-built).) **The designer**: the
+    window mode, session, lock, live panels, the views, New Pattern and
+    New Pattern from Clips.
 11. **In the designer**: cell handles, snapping to neighboring
     instances, mirror lines and turning points with Joins, Fit Cell to
     Art and Follow Art, then Check.
@@ -1603,9 +1604,7 @@ within its budget without it.
   with `project.add_pattern()` and place one with `timeline.place()`
   ([python-scripting.md](python-scripting.md)).
 
-Left for later steps: Contents' dashed handle in the viewer (step 11);
-Edit in Pattern Designer (step 10), in place of which double-clicking
-opens the pattern as a timeline.
+Left for step 11: Contents' dashed handle in the viewer.
 
 ### What step 9 built
 
@@ -1639,7 +1638,44 @@ opens the pattern as a timeline.
   own picture, effects and all, then repeated.
 
 Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
-`overlaps`); the outline is first shown by the designer (step 10).
+`overlaps`); the outline is first shown by the designer (step 11).
+
+### What step 10 built
+
+- **The mode** (`WindowMode`, `PatternDesignController`). The card is one
+  of the window's own panels rather than drawn over it: a strip
+  (`PatternDesignerBar`) above the editor's timeline, which shows the
+  pattern, with the settings (`PatternDesignerSettings`) beside it. Its
+  `DraftCard` is `isInPlace`: it takes undo and Close and is asked before
+  quitting, but blocks nothing. The header rests, and with it Export, the
+  timeline menu and the console; New Pattern rests too, and opening
+  another timeline is refused with a note. The viewer's own transport
+  goes on working, since it plays the pattern. In a window too narrow for
+  the settings beside the timeline they are in the inspector alone, while
+  nothing is selected.
+- **Other designers** (Motion, Keyframe, Mask, Beat Match) don't open
+  while a pattern is being designed, nor it while one of them is open in
+  the project: the history holds one session at a time. Graph windows
+  open, and undo the designer's steps.
+- **The lock** (`ProjectState.TimelineLock`). Each window writes the
+  project through a binding that says which window it is
+  (`ProjectState[from:]`). Only the designer's may change the pattern; no
+  window may delete it, or delete or replace with another take the media
+  and timelines it uses, or that a step of the session may put back. A
+  file found again elsewhere is the same media.
+- **The views** are of a project made for the viewer alone
+  (`viewingPattern`): the pattern's timeline holds one clip of a copy of
+  it. Art with Neighbors leaves the Offset out, so handles on the art are
+  on the art; Pattern has no handles. The dimming
+  (`PatternNeighbors`) draws the layers again in white and black for whose
+  they are, and multiplies: the neighbors are at 35%. It goes by the art
+  and its order, not by blends, or by how far a glow or blur spreads.
+- **New Pattern from Clips** has Keep Originals and Hide Originals. A
+  transition from a clip left behind is dropped, as is a mask or an
+  adjustment's reach on one.
+- **Left for step 11**: Fit Cell to Art, on the strip and once on a
+  pattern made from clips; Check; the cell's handles, and the Offset's in
+  Pattern.
 
 ## Decisions made here
 

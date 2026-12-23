@@ -52,6 +52,7 @@ final class MotionDesignController {
     /// Opens the panel on the clips with these IDs, or says why it can't.
     func open(clips ids: Set<UUID>, in timelineID: UUID, of project: EditingProject) {
         if session != nil { bringToFront(); return }
+        guard history?.refusesDesigner != true else { return }
         let editorWindow = NSApp.mainWindow ?? NSApp.keyWindow
         let run: MotionRun
         let tracks = sceneTracks()

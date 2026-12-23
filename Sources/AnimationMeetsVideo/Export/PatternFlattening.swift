@@ -85,7 +85,8 @@ extension CompositionExporter {
             }
             share(&tracks, with: inner)
             parts.append(NestedPart(range: piece.range, children: children, pattern: BuildPattern(
-                layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers
+                layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers,
+                dimsNeighbors: nested.pattern?.dimsNeighbors == true
             )))
         }
         let map = MixTimeMap(root: root, source: source)

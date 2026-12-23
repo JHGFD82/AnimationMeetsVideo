@@ -2372,6 +2372,41 @@ struct UISnapshots {
         try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
     }
 
+    /// The Pattern Designer in an editor window: its card where the timeline
+    /// is, with the pattern's settings beside it, the header resting, and the
+    /// art with its neighbors dimmed in the viewer.
+    @Test func patternDesigner() async throws {
+        var (project, pattern) = PatternSetupTests.project()
+        project.editPattern(pattern) { $0.arrange(PatternArrangement.offered[1]) }
+        let state = ProjectState(project), history = ProjectHistory(project: project)
+        history.current = { state.value }
+        let design = PatternDesignController()
+        design.connect(PatternDesignController.Editor(
+            project: LiveProject(read: { state.value }, write: { state.value = $0 }), projectState: state, windowID: nil, history: history,
+            shownTimeline: { project.rootTimelineID }, show: { _ in }, stopPlaying: {}
+        ))
+        design.open(pattern)
+        defer { design.done() }
+        let surface = TimelineEditorSurface(
+            stored: .constant(project), timelineID: pattern, selection: .constant(nil), playback: PlaybackModel(), analysis: AssetAnalysis(),
+            projectName: "Film"
+        ) { Color.clear }
+        .environment(state)
+        .environment(\.projectHistory, history)
+        .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
+        .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder()).environment(design)
+        try SnapshotSupport.render(surface, "pattern-designer", size: CGSize(width: 1500, height: 900))
+        // As narrow as the window gets.
+        try SnapshotSupport.render(surface, "pattern-designer-narrow", size: CGSize(width: 1100, height: 700))
+        // The picture of each view.
+        for view in PatternView.allCases {
+            let viewed = project.viewingPattern(pattern, as: PatternShowing(view, in: project.timelines[0].frameSize))
+            let preview = TimelinePreviews().preview(of: pattern, in: viewed)
+            let image = await preview?.image(at: .zero, height: 540)
+            if let image { try SnapshotSupport.render(Image(nsImage: image), "pattern-designer-\(view.rawValue)", size: image.size) }
+        }
+    }
+
     /// The effects panel for a sound clip: an EQ with its high shelf cut and a
     /// compressor, then volume and pan.
     @Test func soundEffectsPanel() throws {

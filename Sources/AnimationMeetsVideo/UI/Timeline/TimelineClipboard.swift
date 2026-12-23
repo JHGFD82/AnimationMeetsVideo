@@ -2,13 +2,15 @@ import CoreMedia
 import SwiftUI
 
 /// What the Edit menu and a clip's context menu do with a clip.
-enum ClipboardCommand {
+enum ClipboardCommand: Equatable {
     case cut, copy, paste, duplicate
     /// Pastes with the patterns of the copied clips as new ones.
     case pasteAsNewPattern
     /// Takes the clip, or the clips picked with it, into a timeline of
     /// their own, which stands in their place.
     case nest
+    /// New Pattern from Clips: makes a pattern of copies of them and opens it.
+    case newPattern(hidingOriginals: Bool)
     /// Deletes the clip, or the clips picked with it, without copying.
     case delete
 }
@@ -115,7 +117,7 @@ extension TimelineView {
         guard let projectState, !projectState.lockedClipIDs.isEmpty else { return true }
         var trial = project
         edit(&trial)
-        return projectState.allows(trial)
+        return projectState.allows(trial, from: windowID)
     }
 
     /// An Option-drag of a clip: a copy lands where the drag would have
@@ -168,6 +170,8 @@ extension TimelineView {
             if let note = before.differenceNote(pasting: [bundle]) { RefusalNotice.shared.tell(note) }
         case .nest:
             if let clipID { nest([clipID]) }
+        case .newPattern(let hidingOriginals):
+            if let clipID { makePattern(from: [clipID], hidingOriginals: hidingOriginals) }
         case .delete:
             guard let layerID, let clipID else { return }
             host.dispatch(.deleteClip(layer: layerID, clip: clipID))

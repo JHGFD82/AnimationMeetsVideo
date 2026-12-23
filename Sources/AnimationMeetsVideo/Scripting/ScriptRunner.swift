@@ -159,7 +159,7 @@ final class ScriptRunner {
             packageURL: target.packageURL,
             sceneTracks: target.sceneTracks,
             beatTracks: DetectedBeats.shared.tracks,
-            locks: target.projectState.clipLocks
+            locks: target.projectState.clipLocks, timelineLocks: target.projectState.timelineLocks
         ))
         let transcript = transcript
         let helper = helper(for: request.kind, of: target.projectState)
@@ -201,7 +201,7 @@ final class ScriptRunner {
             }
             let working = await bridge.working
             if let refusal = target.projectState.write(working) {
-                let reason = Self.reason(for: refusal)
+                let reason = Self.reason(for: refusal, in: target.projectState.value)
                 transcript.append(.problem("\u{201C}\(name)\u{201D} ran, but its changes weren't kept. \(reason)"))
                 return .refused(reason)
             }
@@ -218,10 +218,11 @@ final class ScriptRunner {
         Task { await runningHelper.stop() }
     }
 
-    private static func reason(for refusal: ProjectState.Refusal) -> String {
+    private static func reason(for refusal: ProjectState.Refusal, in project: EditingProject) -> String {
         switch refusal {
         case .lockedClip: "A clip it changed is open in a tool, such as the motion designer. Close the tool and run it again."
         case .drivenKeyframes: "It changed keyframes that an effect makes. Bake those keyframes first, and run it again."
+        case .lockedTimeline, .keptItem: TimelineLockRefusal.message(refusal, in: project) + " Then run it again."
         }
     }
 

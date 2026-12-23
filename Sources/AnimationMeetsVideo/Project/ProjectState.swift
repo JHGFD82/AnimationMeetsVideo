@@ -159,6 +159,36 @@ final class ProjectState {
         }
     }
 
+    /// A timeline a tool edits in one window while it is open, as the Pattern
+    /// Designer does its pattern. That window goes on editing it by every
+    /// means it has; the project's other windows, and scripts, may not.
+    struct TimelineLock: Equatable {
+        let timelineID: UUID
+        /// The window it is edited in (`subscript(from:)`); nil for one that
+        /// doesn't say which it is.
+        let window: UUID?
+        /// The media and timelines the tool may put back on it, by its undo
+        /// or by being cancelled, which nobody may delete or replace meanwhile.
+        var kept: Set<UUID> = []
+
+        /// Why going from `old` to `new`, written in `writer`, is refused.
+        func refusal(from old: EditingProject, to new: EditingProject, in writer: UUID?) -> Refusal? {
+            guard old.id == new.id, let before = old.timeline(id: timelineID) else { return nil }
+            guard let after = new.timeline(id: timelineID) else { return .lockedTimeline(timelineID) }
+            if writer != window, before != after { return .lockedTimeline(timelineID) }
+            for id in kept {
+                if let media = old.mediaClip(id: id) {
+                    // Replaced by another take, what the tool may put back
+                    // would no longer fit it.
+                    guard let now = new.mediaClip(id: id), now.kind == media.kind, now.duration == media.duration else { return .keptItem(id) }
+                } else if old.timeline(id: id) != nil, new.timeline(id: id) == nil {
+                    return .keptItem(id)
+                }
+            }
+            return nil
+        }
+    }
+
     /// Who is writing: anyone, a lock's owner, the editor bringing what
     /// follows from an edit up to date (`writeDerived`), or undo, redo or
     /// a load putting a whole project in place (`writeRestored`).
@@ -178,10 +208,19 @@ final class ProjectState {
         /// it made them: they are baked first, or the method taken away
         /// (see docs/keyframing-effects.md, "Editing by hand").
         case drivenKeyframes(DrivenKeyframesEdit)
+        /// It would change a timeline open in a tool in another window, or
+        /// delete it in any (`TimelineLock`).
+        case lockedTimeline(UUID)
+        /// It would delete, or replace with another take, media or a timeline
+        /// that one uses.
+        case keptItem(UUID)
     }
 
     @ObservationIgnored private var locks: [UUID: ClipLock] = [:]
+    @ObservationIgnored private var heldTimelines: [UUID: TimelineLock] = [:]
     @ObservationIgnored private var writer = Writer.anyone
+    /// The window being written from (`subscript(from:)`).
+    @ObservationIgnored private var writingWindow: UUID?
     /// The clips locked now, for views to show them as such.
     private(set) var lockedClipIDs: Set<UUID> = []
     /// Called when a write is refused, with why; the app beeps for a
@@ -191,6 +230,38 @@ final class ProjectState {
     /// The locks held now, for a script's run to refuse changes to their
     /// clips line by line (`ProjectBridge`).
     var clipLocks: [ClipLock] { Array(locks.values) }
+
+    /// The timelines locked now, for the same.
+    var timelineLocks: [TimelineLock] { Array(heldTimelines.values) }
+
+    /// The project as one of its windows reads and writes it, so that a
+    /// timeline being edited there (`TimelineLock`) takes its writes. Made
+    /// by key path, a binding to it is the same one at each redraw.
+    subscript(from window: UUID?) -> EditingProject {
+        get { value }
+        set { write(from: window) { value = newValue } }
+    }
+
+    /// Runs `body`, whose writes are the window's.
+    func write(from window: UUID?, _ body: () -> Void) {
+        let outer = writingWindow
+        writingWindow = window
+        defer { writingWindow = outer }
+        body()
+    }
+
+    /// Locks a timeline against writes from anywhere but `window`, and gives
+    /// the key that owns it.
+    func lock(timeline id: UUID, for window: UUID?, keeping kept: Set<UUID>) -> UUID {
+        let key = UUID()
+        heldTimelines[key] = TimelineLock(timelineID: id, window: window, kept: kept)
+        return key
+    }
+
+    /// Keeps more media and timelines from being deleted.
+    func keep(_ items: Set<UUID>, for key: UUID) {
+        heldTimelines[key]?.kept.formUnion(items)
+    }
 
     /// Locks clips of a timeline against every write but their owner's,
     /// and gives the key that owns them.
@@ -203,6 +274,7 @@ final class ProjectState {
 
     func unlock(_ key: UUID) {
         locks[key] = nil
+        heldTimelines[key] = nil
         lockedClipIDs = locks.values.reduce(into: []) { $0.formUnion($1.clipIDs) }
     }
 
@@ -237,9 +309,11 @@ final class ProjectState {
         body()
     }
 
-    /// Whether anyone may make the project `project`, as undo would.
-    func allows(_ project: EditingProject) -> Bool {
+    /// Whether anyone in `window` may make the project `project`, as undo
+    /// would.
+    func allows(_ project: EditingProject, from window: UUID? = nil) -> Bool {
         !locks.values.contains { $0.isChanged(from: value, to: project) }
+            && !heldTimelines.values.contains { $0.refusal(from: value, to: project, in: window) != nil }
     }
 
     /// Why the writer now may not make the project `project`, if it may
@@ -255,6 +329,9 @@ final class ProjectState {
                 locked = locks.values.contains { $0.isChanged(from: current, to: project) }
             }
             if locked { return .lockedClip }
+        }
+        for lock in heldTimelines.values {
+            if let refusal = lock.refusal(from: current, to: project, in: writingWindow) { return refusal }
         }
         // A tool writing its own clips, undo and a load aren't edits by hand.
         if case .anyone = writer, let edit = project.drivenKeyframesEdit(since: current) {

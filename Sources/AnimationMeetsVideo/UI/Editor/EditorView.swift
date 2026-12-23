@@ -25,6 +25,9 @@ struct EditorView: View {
     /// Told the timeline being edited whenever another is opened, for a
     /// timeline window's title.
     let onTimelineChange: ((UUID) -> Void)?
+    /// Tells this window's edits from the project's other windows'
+    /// (`ProjectState.subscript(from:)`), as the project binding given does.
+    let windowID: UUID?
     @Environment(\.undoManager) private var undoManager
     @Environment(\.openWindow) private var openWindow
     /// The project's state, shared by its windows, which refuses edits to
@@ -43,6 +46,7 @@ struct EditorView: View {
     @State private var renderer = RenderScheduler()
     @State private var beatMatch = BeatMatchController()
     @State private var motionDesign = MotionDesignController()
+    @State private var patternDesign = PatternDesignController()
     @State private var tapeScrubber = TapeScrubber()
     /// The floating panel that splits and merges the scenes picked in the
     /// browser.
@@ -78,8 +82,10 @@ struct EditorView: View {
         timelineID: UUID? = nil,
         sharesHistory: Bool = false,
         viewMemory: TimelineViewMemory? = nil,
-        onTimelineChange: ((UUID) -> Void)? = nil
+        onTimelineChange: ((UUID) -> Void)? = nil,
+        windowID: UUID? = nil
     ) {
+        self.windowID = windowID
         self._project = project
         self.history = history
         self.analysis = analysis
@@ -119,7 +125,7 @@ struct EditorView: View {
     /// without one (a test hosting the editor) the binding is all there is.
     private var liveProject: LiveProject {
         if let projectState {
-            return LiveProject(read: { projectState.value }, write: { projectState.value = $0 })
+            return LiveProject(read: { projectState.value }, write: { [windowID] in projectState[from: windowID] = $0 })
         }
         let project = $project
         return LiveProject(read: { project.wrappedValue }, write: { project.wrappedValue = $0 })
@@ -154,7 +160,7 @@ struct EditorView: View {
                 BrowserPanel(
                     access: browserProject, activeTimelineID: activeTimeline.wrappedValue, selection: $selection,
                     analysis: analysis, replacement: replacement, packageURL: packageURL,
-                    onOpenTimeline: { [activeTimeline] in activeTimeline.wrappedValue = $0 },
+                    onOpenTimeline: openTimeline,
                     onOpenTimelineInNewWindow: packageURL.map { url in
                         { [openWindow] id in openWindow(id: TimelineWindow.groupID, value: TimelineWindowRef(projectURL: url, timelineID: id)) }
                     },
@@ -207,6 +213,8 @@ struct EditorView: View {
         }
         .environment(beatMatch)
         .environment(motionDesign)
+        .environment(patternDesign)
+        .environment(\.editorWindowID, windowID)
         .background(Design.Surface.base.color)
         // A picture can only be judged against a neutral dim surround, so
         // the editor is dark whatever the system appearance is. See
@@ -238,6 +246,9 @@ struct EditorView: View {
             // A color picker left open mustn't go on recoloring a project
             // no longer on screen.
             BarColorPanel.shared.end()
+            // Its changes are in the project, so they are kept, as the
+            // Keyframe Designer's are.
+            patternDesign.done()
             sceneSplitter.close()
             usesFinder.close()
             // An export of a project whose window is gone stops with it,
@@ -261,6 +272,7 @@ struct EditorView: View {
             longVideoPrompt.reset()
             beatMatch.discardAndClose()
             motionDesign.discardAndClose()
+            patternDesign.abandon()
         }
         .onChange(of: project) { oldValue, newValue in projectDidChange(newValue, from: oldValue) }
         .onReceive(NotificationCenter.default.publisher(for: .spectrogramsChanged)) { _ in analysisArrived() }
@@ -321,6 +333,8 @@ struct EditorView: View {
                 switch refusal {
                 case .lockedClip:
                     ClipLockRefusal.signal()
+                case .lockedTimeline, .keptItem:
+                    RefusalNotice.shared.tell(TimelineLockRefusal.message(refusal, in: live.read()))
                 case .drivenKeyframes(let edit):
                     DrivenKeyframesWarning.show(edit) {
                         live.edit { $0.bakeKeyframing(edit.effectID, ofClip: edit.clipID, in: edit.timelineID) }
@@ -328,6 +342,13 @@ struct EditorView: View {
                 }
             }
             motionDesign.history = history
+            beatMatch.history = history
+            patternDesign.connect(PatternDesignController.Editor(
+                project: live, projectState: projectState, windowID: windowID, history: history,
+                shownTimeline: { [activeTimeline] in activeTimeline.wrappedValue },
+                show: { [$activeTimelineID] in $activeTimelineID.wrappedValue = $0 },
+                stopPlaying: { [playback] in playback.player.pause() }
+            ))
             // Renders neither this step nor the one before uses are deleted.
             renderer.history = history
             motionDesign.playback = playback
@@ -343,6 +364,7 @@ struct EditorView: View {
             // A use picked in Find All opens its timeline on its clip,
             // zoomed to fit it, centered and lit up.
             usesFinder.onShow = { use in
+                guard patternDesign.allowsShowing(use.timelineID) else { return }
                 activeTimelineID = use.timelineID
                 selection = TimelineSelection(timelineID: use.timelineID, layerID: use.layerID, timelineClipID: use.clipID)
                 clipFocus = TimelineClipFocus(timelineID: use.timelineID, layerID: use.layerID, clipID: use.clipID)
@@ -406,7 +428,7 @@ struct EditorView: View {
             // Refused, with a beep, when it would move a clip the motion
             // designer has open: the clips stay where they are, and the
             // edit that moved the song goes on to be recorded.
-            let follows = projectState?.allows(refreshed) ?? true
+            let follows = projectState?.allows(refreshed, from: windowID) ?? true
             project = refreshed
             if follows {
                 tellIfSongSettledBack(in: refreshed, from: newValue)
@@ -431,6 +453,7 @@ struct EditorView: View {
         keepViewStateValid(for: newValue)
         beatMatch.update(project: newValue)
         // With the music it opened with; it covers the open timeline.
+        patternDesign.update(project: newValue)
         motionDesign.update(project: newValue[musicIn: musicUses.view(of: activeTimelineID)])
         sceneSplitter.update(project: newValue)
         usesFinder.update(project: newValue)
@@ -488,8 +511,13 @@ struct EditorView: View {
     private var activeTimeline: Binding<UUID> {
         Binding(
             get: { project.timeline(id: activeTimelineID) != nil ? activeTimelineID : project.rootTimelineID },
-            set: { activeTimelineID = $0 }
+            set: { if patternDesign.allowsShowing($0) { activeTimelineID = $0 } }
         )
+    }
+
+    /// Opens a timeline picked in the browser, a pattern in its designer.
+    private func openTimeline(_ id: UUID) {
+        if project.timeline(id: id)?.isPattern == true { patternDesign.open(id) } else { activeTimeline.wrappedValue = id }
     }
 
     private func connectHistory() {

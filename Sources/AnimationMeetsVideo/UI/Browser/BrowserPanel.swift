@@ -72,6 +72,8 @@ struct BrowserPanel: View {
     @AppStorage(Preferences.browserSkimAudio) private var skimAudio = true
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
 
+    @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
+
     var body: some View {
         VStack(spacing: 0) {
             PanelTabBar(tabs: BrowserTab.allCases, selection: $tab, title: \.title) {
@@ -121,7 +123,7 @@ struct BrowserPanel: View {
         .dropDestination(for: URL.self) { (urls, _) -> Bool in importDropped(urls) }
         .messageAlert("Import Failed", message: $importError)
         .focusedSceneValue(\.importMedia, FileMenuAction(run: importMedia))
-        .focusedSceneValue(\.newPattern, FileMenuAction(run: makePattern))
+        .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(run: makePattern))
     }
 
     /// The Clips tab of a project with no media yet: where everything
@@ -244,6 +246,7 @@ struct BrowserPanel: View {
     /// Makes an empty pattern with the active timeline's settings and opens
     /// it.
     private func makePattern() {
+        if let patternDesign { return patternDesign.makeNew(like: activeTimelineID) }
         guard let id = project.addNewPattern(like: activeTimelineID) else { return }
         onOpenTimeline(id)
     }

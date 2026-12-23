@@ -26,6 +26,7 @@ actor ProjectBridge {
         /// Clips a tool has open, which nothing else may change
         /// (`ProjectState.lock`).
         var locks: [ProjectState.ClipLock] = []
+        var timelineLocks: [ProjectState.TimelineLock] = []
         /// For an expression: the control it writes to, and that control
         /// as it was before it wrote. Reading its own target gives that
         /// base, which is `value`, and isn't a read that puts it out of
@@ -522,6 +523,10 @@ actor ProjectBridge {
         for lock in context.locks where lock.isChanged(from: working, to: project) {
             let name = lock.clipIDs.first.map { working.clipName($0, in: lock.timelineID) } ?? "A clip"
             throw ScriptCallError.refused("\u{201C}\(name)\u{201D} is open in the Motion Designer, and nothing else may change it until it closes.")
+        }
+        for lock in context.timelineLocks {
+            guard let refusal = lock.refusal(from: working, to: project, in: nil) else { continue }
+            throw ScriptCallError.refused(TimelineLockRefusal.message(refusal, in: working))
         }
         if let edit = project.drivenKeyframesEdit(since: working) {
             throw ScriptCallError.refused("\(edit.controlName)'s keyframes are made by \(edit.methodName), which would write over them. Bake them first, with bake().")
