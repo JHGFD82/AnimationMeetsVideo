@@ -227,7 +227,10 @@ extension EffectsPanel {
             return effect.kind == .pathMask ? "Draw with the pen to cut." : "No path"
         }
         let count = path.vertices.count
+        let joined = Set(control.joins.map(\.point)).count
         let text = "\(count) \(count == 1 ? "point" : "points"), \(path.closed ? "closed" : "open")"
+            // It is there and not where the keyframes say.
+            + (joined > 0 ? ", \(joined) placed by Joins" : "")
         return effect.kind == .pathMask && !path.encloses ? text + ". Close it to cut the picture." : text
     }
 
@@ -471,6 +474,18 @@ extension EffectsPanel {
                 get: { control.squircle },
                 set: { value in editControl(control.id, of: effect, in: clip) { $0.squircle = value } }
             ))
+        }
+        if !control.holds.isEmpty {
+            Button("Release Join") { editControl(control.id, of: effect, in: clip) { $0.holds = [] } }
+        }
+        if !control.joins.isEmpty {
+            Menu("Release Join") {
+                ForEach(control.pointIDs.indices.filter(control.isJoined), id: \.self) { index in
+                    Button("Point \(index + 1)") { editControl(control.id, of: effect, in: clip) { $0.releaseJoins(of: [index]) } }
+                }
+                Divider()
+                Button("All Points") { editControl(control.id, of: effect, in: clip) { $0.releaseJoins() } }
+            }
         }
         Button(control.enabled ? "Disable" : "Enable") { editControl(control.id, of: effect, in: clip) { $0.enabled.toggle() } }
         if !control.kind.isChoice, !control.kind.isCurve, !control.kind.isPath {

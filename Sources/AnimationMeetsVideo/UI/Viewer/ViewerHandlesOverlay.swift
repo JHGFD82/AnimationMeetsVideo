@@ -78,6 +78,14 @@ struct ViewerHandlesOverlay: View {
             editing.clip = original
             return editing
         }
+
+        /// The same for an edit of one step, which starts from where held
+        /// art is.
+        var stepping: HandleContext {
+            var stepping = self.context
+            stepping.clip = stepping.held(original)
+            return stepping
+        }
     }
 
     var body: some View {
@@ -170,7 +178,7 @@ struct ViewerHandlesOverlay: View {
             pictureSize = source.state.pictureSizes[picture]
         }
         let showing = source.effectsState.showUpTo
-        let context = HandleContext(
+        var context = HandleContext(
             clip: drawn, sourceTime: sourceTime, frameSize: timeline.frameSize,
             pictureRect: TransformHandles.pictureRect(
                 of: drawn, in: held ?? project, frameSize: timeline.frameSize, pictureSize: pictureSize, at: sourceTime
@@ -180,8 +188,11 @@ struct ViewerHandlesOverlay: View {
             pixelsPerPoint: mapping.pixelsPerPoint,
             isLocked: projectState?.lockedClipIDs.contains(original.id) ?? false,
             picked: source.state.picked,
-            pickedPoints: Self.pickedPoints(of: drawn, source.effectsState.selectedEffectID, at: sourceTime, state: source.state)
+            pickedPoints: Self.pickedPoints(of: drawn, source.effectsState.selectedEffectID, at: sourceTime, state: source.state),
+            plane: source.plane(in: held ?? project, at: time)
         )
+        // Held art is drawn where its Join has it.
+        context.clip = context.held(drawn)
         return Shown(clip: drawn, original: original, context: context, sets: sets, name: project.clipName(original.id, in: source.timelineID))
     }
 
@@ -759,12 +770,14 @@ struct ViewerHandlesOverlay: View {
         book.didDrag = true
         let flags = NSEvent.modifierFlags
         book.drag = HandleDrag(handle: id, start: mapping.toFrame(book.startView), shift: flags.contains(.shift), option: flags.contains(.option))
+        let extra = snapping ? source.patternTargets(for: id, context, at: time) : ([], [])
         book.snap = snapping ? SnapDrag(
             targets: ViewerSnapTargets.gather(
                 in: project, timelineID: source.timelineID, at: time, excluding: context.clip.id, guides: showsGuides,
-                visible: mapping.visibleRect, near: mapping.toFrame(book.startView),
+                visible: mapping.visibleRect, near: mapping.toFrame(book.startView), pattern: extra.0,
                 pictureSize: { source.state.pictureSizes[$0] }
             ),
+            images: extra.1,
             reach: mapping.pixelsPerPoint * SpatialSnapping.reach, commandHeld: book.pressedWithCommand
         ) : nil
         history?.beginGesture()
@@ -811,9 +824,11 @@ struct ViewerHandlesOverlay: View {
     /// The drag so far, worked out from the clip before it, held to one
     /// side of the project.
     private func step() {
-        guard let drag = book.drag, let context = book.shown, let set = book.set else { return }
+        guard var drag = book.drag, let context = book.shown, let set = book.set else { return }
+        // With snapping off, nothing holds a joined point.
+        drag.releases = book.snap == nil
         let start = context.clip
-        let (edit, marks) = book.snap?.edit(drag, context, by: set) ?? (set.edit(drag, context), [])
+        let (edit, marks) = book.snap?.edit(drag, context, by: set) ?? (context.edit(drag, by: set), [])
         let edited = edit?.applied(to: start) ?? start
         let readout = edit?.readout
             ?? set.keyTargets(context).first(where: { $0.handle == drag.handle }).map { "\($0.name) \($0.value)" }
@@ -912,6 +927,7 @@ struct ViewerHandlesOverlay: View {
     private func finishDrag() {
         guard book.began, let start = book.shown?.clip else { return }
         let edited = source.state.drag?.clip ?? start
+        SnapMarkDrawing.announce(source.state.drag?.marks ?? [], from: start, to: edited)
         book.endDrag(pointerTo: pointerComingBack())
         projectState?.endHold()
         // A drag let go (`ProjectState.letGo`) has written it already.
@@ -997,22 +1013,24 @@ struct ViewerHandlesOverlay: View {
     private func nudge(
         _ handle: HandleID, on set: any ViewerHandleSet, _ direction: NudgeDirection, _ step: NudgeStep, _ shown: Shown
     ) {
-        guard book.drag == nil, !refuse(handle, shown), let edit = set.nudge(handle, direction, step: step, shown.editing) else { return }
+        guard book.drag == nil, !refuse(handle, shown), let edit = set.nudge(handle, direction, step: step, shown.stepping) else { return }
         apply(edit, shown)
     }
 
     private func reset(_ handle: HandleID, on set: any ViewerHandleSet, _ shown: Shown) {
-        guard !refuse(handle, shown), let edit = set.reset(handle, shown.editing) else { return }
+        guard !refuse(handle, shown), let edit = set.reset(handle, shown.stepping) else { return }
         apply(edit, shown)
     }
 
     private func perform(_ action: HandleAction, on handle: HandleID, _ shown: Shown) {
         guard !refuse(handle, shown), let edit = action.edit(shown.editing) else { return }
         apply(edit, shown)
+        if edit.actionName == "Remove Point" { SnapMarkDrawing.tellReleased(shown.original.joinCount - edit.applied(to: shown.original).joinCount) }
     }
 
     private func apply(_ edit: HandleEdit, _ shown: Shown) {
-        let edited = edit.applied(to: shown.original)
+        // The arrows slide what is held along its line.
+        let edited = shown.context.held(edit.applied(to: shown.original))
         guard edited != shown.original else { return }
         source.project.wrappedValue.editHandledClip(shown.original.id, in: source.timelineID) { $0 = edited }
     }
@@ -1053,6 +1071,11 @@ struct ViewerHandlesOverlay: View {
                 Button(axis.larger.increment) { nudge(handle, on: set, axis.increment, .large, shown) }
                 Button(axis.larger.decrement) { nudge(handle, on: set, axis.decrement, .large, shown) }
                 Button("Reset") { reset(handle, on: set, shown) }
+                if let index = shown.context.movedIndex(handle, by: set, in: shown.original), shown.original.effects[index].hasJoins {
+                    Button("Release Join") {
+                        apply(HandleEdit(change: { $0.effects[index].releaseHolds() }, readout: "", actionName: "Release Join"), shown)
+                    }
+                }
                 if set is PathHandles {
                     let picked = PathHandles.Part(handle).map { shown.context.pickedPoints.contains($0.vertex) } ?? false
                     Button(picked ? "Remove from Picked Points" : "Add to Picked Points") { togglePicked(handle, shown) }

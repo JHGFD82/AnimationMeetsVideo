@@ -158,7 +158,7 @@ extension Timeline {
             var layer = layer
             layer.id = layerIDs[layer.id] ?? UUID()
             layer.clips = layer.clips.map { clip in
-                var copy = clip.duplicated()
+                var copy = clip.duplicated(keepingJoins: true)
                 copy.reach = clip.reach.flatMap { layerIDs[$0] }
                 return copy
             }

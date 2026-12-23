@@ -23,14 +23,16 @@ extension TimelineClip {
     /// What pointed from one of its effects to another (the picture an
     /// effect reads against, the control a Keyframing effect writes to, the
     /// keyframes it wrote) points at the copies.
-    func duplicated() -> TimelineClip {
+    /// It starts without Joins, but in a copy of its whole timeline
+    /// (`keepingJoins`).
+    func duplicated(keepingJoins: Bool = false) -> TimelineClip {
         var copy = self
         copy.id = UUID()
         var effectIDs: [UUID: UUID] = [:]
         var controlIDs: [UUID: UUID] = [:]
         func renew(_ stack: [Effect]) -> [Effect] {
             stack.map { effect in
-                let renewed = effect.duplicated()
+                let renewed = keepingJoins ? effect.duplicated() : effect.withoutJoins().duplicated()
                 effectIDs[effect.id] = renewed.id
                 for (old, new) in zip(effect.controls, renewed.controls) { controlIDs[old.id] = new.id }
                 return renewed

@@ -387,19 +387,20 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             mattes: instruction.mattes,
             source: frame
         )
+        let clips = drawing.followingArt(instruction.clips, frame: renderSize)
         if instruction.keepsTransparency {
             let clear = CIImage(color: .clear).cropped(to: bounds)
-            return drawing.draw(instruction.clips, frame: renderSize, over: clear, outer: .identity).cropped(to: bounds)
+            return drawing.draw(clips, frame: renderSize, over: clear, outer: .identity).cropped(to: bounds)
         }
         guard let rgb = instruction.background, rgb.count == 3 else {
             let black = CIImage(color: .black).cropped(to: bounds)
-            return drawing.draw(instruction.clips, frame: renderSize, over: black, outer: .identity).cropped(to: bounds)
+            return drawing.draw(clips, frame: renderSize, over: black, outer: .identity).cropped(to: bounds)
         }
         // In the timeline's encoded values, as fills are: the context
         // converts nothing.
         let background = CIImage(color: CIColor(red: rgb[0], green: rgb[1], blue: rgb[2])).cropped(to: bounds)
         let clear = CIImage(color: .clear).cropped(to: bounds)
-        return drawing.draw(instruction.clips, frame: renderSize, over: clear, outer: .identity)
+        return drawing.draw(clips, frame: renderSize, over: clear, outer: .identity)
             .composited(over: background).cropped(to: bounds)
     }
 
@@ -906,6 +907,8 @@ struct Drawing {
         of group: GroupDraw, in stack: ClipStack, _ resolved: ResolvedClip, at time: CMTime, frame: CGSize, start: CGAffineTransform
     ) -> (picture: CIImage, opacity: Double, stepsTaken: Int, tookTransition: Bool)? {
         guard let pattern = group.pattern?.drawn(atRoot: time, in: stack, sizing: { followedCell($0, group, at: time) }) else { return nil }
+        var group = group
+        if pattern.follows != nil { group.children = group.children.map { $0.joined(to: pattern.cell) } }
         var moves = CGAffineTransform.identity, opacity = 1.0, taken = 0
         if case .place(let matrix, let factor)? = resolved.steps.first {
             (moves, opacity, taken) = (matrix, factor, 1)

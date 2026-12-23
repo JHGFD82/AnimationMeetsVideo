@@ -191,7 +191,7 @@ final class PatternDesignController {
             var fitted = editor.project.read()
             fitted.editPattern(id) { isExact = $0.fitCell(to: points, at: time) }
             guard let isExact else {
-                return RefusalNotice.shared.tell("There is no art at the playhead to fit the cell to.")
+                return RefusalNotice.shared.tell("There is no art at the playhead to fit the cell to. Art with a Join follows the cell and isn\u{2019}t counted.")
             }
             editor.project.write(fitted)
             if isExact {

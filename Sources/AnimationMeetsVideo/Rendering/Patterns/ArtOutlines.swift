@@ -14,10 +14,15 @@ struct ArtOutline: @unchecked Sendable {
     /// Whether its edge is more than smoothed: feathered or blurred, so that
     /// what is behind shows through it.
     var isSoft = false
+    /// Whether a Join holds some of it to the layout's lines, which a cell
+    /// sized to it would move under it.
+    var isJoined = false
 
     /// The corners of the art a cell is sized to: that of the layers that
-    /// overhang it, or where all stop at it, of those.
+    /// overhang it, or where all stop at it, of those. Joined art is left
+    /// out.
     static func sizing(_ art: [ArtOutline], cutLayers: Set<UUID>) -> [CGPoint] {
+        let art = art.filter { !$0.isJoined }
         let overhanging = art.filter { !cutLayers.contains($0.layerID) }
         return (overhanging.isEmpty ? art : overhanging).flatMap { $0.path.corners() }
     }
@@ -29,23 +34,37 @@ extension Drawing {
     /// from where alpha is a half or more.
     @inline(never)
     func artOutlines(_ clips: [DrawClip], frame: CGSize) -> [ArtOutline] {
-        clips.flatMap { clip -> [ArtOutline] in
+        followingArt(clips, frame: frame).flatMap { clip -> [ArtOutline] in
             // What an adjustment does to colors is no matter here.
             if case .adjustment(let adjustment) = clip.content { return artOutlines(adjustment.reached, frame: frame) }
             var layer = clip.layerID, clipID = clip.stack.clipID
             if case .masked(let masked) = clip.content { (layer, clipID) = (masked.clips.first?.layerID ?? layer, nil) }
             if let path = pathOutline(of: clip, frame: frame) {
-                return path.isEmpty ? [] : [ArtOutline(clipID: clipID, layerID: layer, path: path)]
+                return path.isEmpty ? [] : [ArtOutline(clipID: clipID, layerID: layer, path: path, isJoined: clip.hasJoins)]
             }
             guard let (path, isSoft) = pictureOutline(of: clip, frame: frame), !path.isEmpty else { return [] }
-            return [ArtOutline(clipID: clipID, layerID: layer, path: path, isSoft: isSoft)]
+            return [ArtOutline(clipID: clipID, layerID: layer, path: path, isSoft: isSoft, isJoined: clip.hasJoins)]
         }
     }
 
     /// The cell of a pattern that follows its art, at `time`.
     @inline(never)
     func followedCell(_ pattern: ResolvedPattern, _ group: GroupDraw, at time: CMTime) -> PatternCell {
-        pattern.followed(at(time).artOutlines(group.children, frame: group.frameSize), cutLayers: group.pattern?.still.cutLayers ?? [])
+        // What is joined follows the cell, and not the other way round.
+        let art = group.children.filter { !$0.hasJoins }
+        return pattern.followed(at(time).artOutlines(art, frame: group.frameSize), cutLayers: group.pattern?.still.cutLayers ?? [])
+    }
+
+    /// `clips`, those of one timeline, with the Joins of a pattern that
+    /// follows its art held to the cell of this frame.
+    @inline(never)
+    func followingArt(_ clips: [DrawClip], frame: CGSize) -> [DrawClip] {
+        guard let stack = clips.lazy.flatMap(\.ownClips).first(where: { $0.stack.hasJoins && $0.stack.lattice?.followsArt == true })?.stack,
+              let lattice = stack.lattice, lattice.followed == nil
+        else { return clips }
+        let pattern = lattice.pattern(at: stack.localTime(atRoot: time))
+        let cell = pattern.followed(artOutlines(clips.filter { !$0.hasJoins }, frame: frame), cutLayers: lattice.cutLayers)
+        return clips.map { $0.joined(to: cell) }
     }
 
     /// The outline of art that is known without drawing it; nil for any

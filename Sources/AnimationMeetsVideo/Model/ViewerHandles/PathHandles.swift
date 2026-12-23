@@ -88,15 +88,13 @@ struct PathHandles: ViewerHandleSet {
         guard let found = PointControlHandles.locate(effectID, context), applies(to: found.effect),
               let control = found.effect.control(.path)
         else { return nil }
-        var origin = context.center
-        if found.effect.kind == .path, let position = found.effect.control(.shapePosition), position.enabled {
-            let values = position.values(at: context.sourceTime)
-            if values.count == 2 { origin = CGPoint(x: origin.x + values[0], y: origin.y + values[1]) }
-        }
+        let origin = found.effect.pathOrigin(at: context.sourceTime, center: context.center)
+        let toFrame = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(found.matrix)
+        // A joined point is where its Join has it.
+        let path = control.freePath(at: context.sourceTime)
         return Located(
-            effect: found.effect, control: control, path: control.freePath(at: context.sourceTime),
-            toFrame: CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(found.matrix),
-            sourceTime: context.sourceTime
+            effect: found.effect, control: control, path: context.plane?.joining(path, control.joins, toFrame: toFrame) ?? path,
+            toFrame: toFrame, sourceTime: context.sourceTime
         )
     }
 
@@ -146,7 +144,7 @@ struct PathHandles: ViewerHandleSet {
                 id: Part.vertex(index).handle, place: located.frame(vertex.point), glyph: selected.contains(index) ? .pickedVertex : .vertex,
                 cursor: refusal == nil ? .move : .notAllowed, reach: TransformHandles.handleReach,
                 isEnabled: refusal == nil, refusal: refusal, name: Self.name(of: index, in: path),
-                value: Self.text(of: index, in: path)
+                value: Self.text(of: index, in: path) + (located.control.isJoined(index) ? ", joined" : "")
             ))
         }
         return list
@@ -251,12 +249,15 @@ struct PathHandles: ViewerHandleSet {
             let selected = Self.selected(context, in: path)
             guard selected.count > 1, selected.contains(index) else {
                 path.vertices[index].point = moved
-                return write(path, located, context, readout: "Point \(index + 1) \(HandleFormat.pair(Double(moved.x), Double(moved.y)))", actionName: "Move Point")
+                return write(path, located, context, moving: [index], drag: drag, readout: nil, actionName: "Move Point")
             }
             // The others picked move as far as this one did.
             let dx = moved.x - start.x, dy = moved.y - start.y
             for other in selected { path.vertices[other].point = CGPoint(x: path.vertices[other].point.x + dx, y: path.vertices[other].point.y + dy) }
-            return write(path, located, context, readout: "\(selected.count) Points \(HandleFormat.pair(Double(dx), Double(dy)))", actionName: "Move Points")
+            return write(
+                path, located, context, moving: selected, drag: drag,
+                readout: "\(selected.count) Points \(HandleFormat.pair(Double(dx), Double(dy)))", actionName: "Move Points"
+            )
         case .tangent(let index, let side):
             let vertex = path.vertices[index]
             let start = side == .in ? vertex.inTangent : vertex.outTangent
@@ -321,10 +322,11 @@ struct PathHandles: ViewerHandleSet {
                 y: ((Double(place.y) + dy * step.multiplier) * 10).rounded() / 10
             )
         }
-        let moved = path.vertices[index].point
-        let readout = moving.count > 1
-            ? "\(moving.count) Points" : "Point \(index + 1) \(HandleFormat.pair(Double(moved.x), Double(moved.y)))"
-        return write(path, located, context, readout: readout, actionName: moving.count > 1 ? "Move Points" : "Move Point")
+        // A joined point slides along its line.
+        return write(
+            path, located, context, moving: moving, readout: moving.count > 1 ? "\(moving.count) Points" : nil,
+            actionName: moving.count > 1 ? "Move Points" : "Move Point"
+        )
     }
 
     func reset(_ handle: HandleID, _ context: HandleContext) -> HandleEdit? { nil }
@@ -343,13 +345,19 @@ struct PathHandles: ViewerHandleSet {
                     edit(context, name: "Convert Point") { control in Self.converting(index, of: &control, at: context.sourceTime) }
                 },
             ]
+            if located.control.isJoined(index) {
+                actions.append(HandleAction(name: "Release Join") { context in
+                    edit(context, name: "Release Join") { $0.releaseJoins(of: [index]) }
+                })
+            }
             if path.vertices.count >= 2 {
                 actions.append(HandleAction(name: path.closed ? "Open Path" : "Close Path") { context in
                     edit(context, name: path.closed ? "Open Path" : "Close Path") { $0.closed.toggle() }
                 })
             }
             return HandleKeyTarget(
-                handle: Part.vertex(index).handle, name: Self.name(of: index, in: path), value: Self.text(of: index, in: path),
+                handle: Part.vertex(index).handle, name: Self.name(of: index, in: path),
+                value: Self.text(of: index, in: path) + (located.control.isJoined(index) ? ", joined" : ""),
                 axes: [
                     HandleAxis(name: "\(name) X, \(kind.name.lowercased())", value: "\(HandleFormat.number(Double(point.x))) pixels",
                                increment: .right, decrement: .left, larger: ("Move 10 pixels right", "Move 10 pixels left")),
@@ -403,6 +411,41 @@ struct PathHandles: ViewerHandleSet {
         result.effects[index].changeControl(.path, change)
         guard result != context.clip else { return nil }
         return HandleEdit(change: { $0 = result }, readout: name, actionName: name)
+    }
+
+    /// `path`, whose points `moving` have been moved, written with its Joins
+    /// kept: a joined point goes only where its Join lets it, and one that
+    /// is another's image takes that one along. A drag with snapping lifted
+    /// releases them, and one that caught on the layout makes them. Without
+    /// a `readout`, where the first point moved got to.
+    private func write(
+        _ path: FreePath, _ located: Located, _ context: HandleContext, moving: Set<Int>, drag: HandleDrag? = nil, readout: String?, actionName: String
+    ) -> HandleEdit? {
+        var control = located.control, path = path, made = 0
+        if let plane = context.plane {
+            if drag?.releases == true { control.releaseJoins(of: moving) }
+            for index in moving where !control.joins.isEmpty {
+                let (source, place) = plane.source(of: index, at: located.frame(path.vertices[index].point), in: path, control.joins)
+                if source != index, !moving.contains(source), let point = located.toPath(place) { path.vertices[source].point = point }
+            }
+            path = plane.joining(path, control.joins, toFrame: located.toFrame)
+            if drag?.joins == true {
+                let met = plane.met(moving.sorted(), of: path, control.joins, toFrame: located.toFrame)
+                control.join(met, count: path.vertices.count)
+                made = Set(met.map(\.point)).count
+            }
+        }
+        var result = context.clip
+        guard let index = result.effects.index(of: effectID) else { return nil }
+        result.effects[index].changeControl(.path) {
+            $0.setPath(path, at: context.sourceTime)
+            $0.joins = control.joins
+            $0.pointIDs = control.pointIDs
+        }
+        let first = moving.min() ?? 0, place = path.vertices[first].point
+        var text = readout ?? "Point \(first + 1) \(HandleFormat.pair(Double(place.x), Double(place.y)))"
+        if made > 0 || !control.joins.isEmpty && moving.contains(where: control.isJoined) { text += ", joined" }
+        return HandleEdit(change: { $0 = result }, readout: text, actionName: actionName)
     }
 
     /// The path at the playhead, written as typing in the panel does: a

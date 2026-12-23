@@ -88,6 +88,64 @@ struct PatternMeasuringTests {
         #expect(pixels.allSatisfy { $0 > 250 }, "\(pixels.min() ?? 0)")
     }
 
+    /// Art with a Join follows the cell, which other art sizes, and is drawn
+    /// where the designer measures it.
+    @Test func followArtLeavesJoinedArtOut() async throws {
+        var piece = PatternFixture.path([CGPoint(x: -100, y: -50), CGPoint(x: 100, y: -50), CGPoint(x: 0, y: 0)], [1, 1, 1, 1])
+        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3) }
+        let (project, id) = Self.project([[PatternFixture.solid(CGSize(width: 40, height: 60))], [piece]]) { setup in
+            setup.cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.on.rawValue }
+        }
+        let found = try await measure(project, id)
+        #expect(abs(found.pattern.cell.width - 40) < 1e-6 && abs(found.pattern.cell.height - 60) < 1e-6)
+        let held = found.art.filter(\.isJoined), joined = try #require(held.first)
+        // From -100 to a stride of 40 to its right.
+        #expect(isNear(joined.path.boundingBoxOfPath, CGRect(x: 220, y: 130, width: 100, height: 50)))
+        #expect(project.timeline(id: id)?.hasUnjoinedArt == true)
+        let (alone, only) = Self.project([[piece]]) { $0.cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.on.rawValue } }
+        #expect(alone.timeline(id: only)?.hasUnjoinedArt == false)
+        // With nothing left to follow, the cell as it is set.
+        #expect(try await measure(alone, only).pattern.cell.width == alone.timeline(id: only)?.pattern?.resolved(at: .zero).cell.width)
+    }
+
+    /// A whole piece is drawn where its Join has it, whatever its Position.
+    @Test func aHeldPieceIsDrawnWhereItsJoinHasIt() async throws {
+        let piece = PatternFixture.solid(CGSize(width: 40, height: 20), at: CGPoint(x: 33, y: 11))
+        // Its top left corner on the turning point of a half turn.
+        let geometry = PatternGeometry(.halfTurn, PatternCell(width: 160, height: 120))
+        let turns = geometry.symmetries().compactMap { one -> (PatternInstance, CGPoint)? in
+            if case .turn(let center, _) = one.symmetry { (one.instance, center) } else { nil }
+        }
+        let (instance, center) = try #require(turns.first), corner = CGPoint(x: -0.5, y: -0.5)
+        var (project, id) = Self.project([[piece]], layout: .halfTurn) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
+        project.updateTimeline(id) { timeline in
+            timeline.layers[0].clips[0].effects[0].changeControl(.shapePosition) { $0.holds = [PatternHold(instance: instance, place: corner, of: corner)] }
+        }
+        let found = try await measure(project, id), box = box(found)
+        #expect(abs(box.minX - 320 - center.x) < 0.01 && abs(box.minY - 180 - center.y) < 0.01, "\(box) \(center)")
+        #expect(found.art[0].isJoined)
+    }
+
+    /// The cell dragged takes joined art along in the frame drawn again from
+    /// the clips' values, without a rebuild.
+    @Test func aDragOfTheCellMovesJoinedArt() throws {
+        var piece = PatternFixture.path([CGPoint(x: -50, y: -30), CGPoint(x: 50, y: -30), CGPoint(x: 0, y: 30)])
+        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3) }
+        var (project, id) = Self.project([[piece]]) { $0.cell.setNumbers(.cellSize, [100, 60], at: .zero) }
+        let timeline = try #require(project.timeline(id: id)), clip = timeline.layers[0].clips[0]
+        var stack = ClipStack(clip: clip, center: CGPoint(x: 320, y: 180), shift: .zero)
+        stack.lattice = PatternLattice(timeline)
+        let drawn = DrawClip(content: .graphic, stack: stack, range: CMTimeRange(start: .zero, duration: Self.second), owner: clip.id)
+        project.editPattern(id) { $0.cell.setNumbers(.cellSize, [130, 60], at: .zero) }
+        let cell = try #require(project.timeline(id: id)?.cellClip)
+        let moved = try #require(drawn.withValues(from: [clip.id: clip, id: cell]))
+        func width(_ clip: DrawClip) -> Double? {
+            for case .shape(let shape) in clip.stack.resolve(atRoot: .zero).steps { return Double(shape.path.boundingBoxOfPath.width) }
+            return nil
+        }
+        #expect(abs((width(drawn) ?? 0) - 100) < 1e-6 && abs((width(moved) ?? 0) - 130) < 1e-6)
+    }
+
     /// The compositor sizes the cell as it draws, so a held drag, which stills
     /// it, needs nothing built again.
     @Test func followingIsAValue() {

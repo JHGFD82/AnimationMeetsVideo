@@ -69,6 +69,7 @@ extension CompositionExporter {
                     var stack = ClipStack(
                         clip: clip, center: center, shift: offset, edges: edges, colorSpace: timeline.colorSpace, frameDuration: timeline.frameDuration
                     )
+                    if timeline.isPattern, !clip.effects.isEmpty { stack.lattice = PatternLattice(timeline) }
                     // A Waveform hears its timeline's sound, read ahead.
                     if clip.effects.contains(where: { $0.kind == .waveform }) {
                         stack.sounds = project.waveformSounds(for: clip, in: timeline)

@@ -39,18 +39,22 @@ struct SnapDrag {
     /// lines to draw for that. A finer drag (Option, the loupe) catches on
     /// nothing, as the anchor's doesn't.
     func edit(_ drag: HandleDrag, _ context: HandleContext, by set: any ViewerHandleSet) -> (edit: HandleEdit?, marks: [SnapMark]) {
-        let edit = set.edit(drag, context)
+        var drag = drag
+        drag.releases = isLifted
+        let edit = context.edit(drag, by: set)
         guard !isLifted, !drag.option, !drag.fine else { return (edit, []) }
         var reached = context
-        if let edit { reached.clip = edit.applied(to: context.clip) }
+        reached.clip = edit?.applied(to: context.clip) ?? context.held(context.clip)
         // What a drag a little further would do, from the clip as this one
         // left it: how each place moves, whatever the stack makes of it.
-        func further(_ d: CGVector) -> HandleEdit? {
+        func further(_ d: CGVector, joins: Bool = false) -> HandleEdit? {
             var next = HandleDrag(handle: drag.handle, start: drag.now, shift: drag.shift)
             next.now = CGPoint(x: drag.now.x + d.dx, y: drag.now.y + d.dy)
             next.exact = true
+            next.joins = joins
             next.shiftAxis = drag.nearerAxis
-            return set.edit(next, reached)
+            guard let edit = reached.edit(next, by: set) else { return nil }
+            return joins ? reached.holding(edit, drag.handle, by: set) : edit
         }
         let here = set.snapFeatures(drag.handle, reached)
         guard !here.isEmpty else { return (edit, []) }
@@ -62,8 +66,13 @@ struct SnapDrag {
         }
         let across = places(CGVector(dx: 1, dy: 0)), down = places(CGVector(dx: 0, dy: 1))
         let moving = here.indices.map { MovingFeature(feature: here[$0], across: across[$0] - here[$0].place, down: down[$0] - here[$0].place) }
+        // Each feature against each one's images: only for a few.
+        let images = here.count <= 40 ? images : []
         guard let snap = SpatialSnapping.snap(moving, to: targets, images: images, reach: reach) else { return (edit, []) }
-        guard let last = further(snap.correction) else { return (edit, snap.marks) }
+        // Already there, it moves no further, and may still be held.
+        guard let last = further(snap.correction, joins: true)
+            ?? edit.map({ reached.holding(HandleEdit(change: { $0 = reached.clip }, readout: $0.readout, actionName: $0.actionName), drag.handle, by: set) })
+        else { return (edit, snap.marks) }
         let clip = last.applied(to: reached.clip)
         return (HandleEdit(change: { $0 = clip }, readout: last.readout, actionName: last.actionName), snap.marks)
     }
@@ -90,14 +99,16 @@ enum ViewerSnapTargets {
     /// in `visible` (frame pixels), the nearest to `point` first, no more
     /// than `SpatialSnapping.limit`. `pictureSize` gives a media file's or
     /// a page's size where it is known; what isn't measured yet is left
-    /// out, since its box would be the frame's.
+    /// out, since its box would be the frame's. `pattern` is what the
+    /// Pattern Designer adds (`PatternSnapTargets`).
     static func gather(
         in project: EditingProject, timelineID: UUID, at time: CMTime, excluding clipID: UUID?, guides: Bool,
-        visible: CGRect, near point: CGPoint, pictureSize: (ShownPicture) -> CGSize?
+        visible: CGRect, near point: CGPoint, pattern: [SnapFeature] = [], pictureSize: (ShownPicture) -> CGSize?
     ) -> [SnapFeature] {
         guard let timeline = project.timeline(id: timelineID) else { return [] }
         let size = timeline.frameSize
-        var targets: [SnapFeature] = []
+        // First, so that they win over what is as near.
+        var targets = pattern
         if guides { targets += timeline.guides.map { $0.snapTarget(in: size) } }
         targets += SnapFeature.box(corners(CGRect(origin: .zero, size: size)), name: "Frame", middleLines: true)
         for (_, clip) in shownClips(in: timeline, at: time) where clip.id != clipID {

@@ -23,13 +23,21 @@ struct PatternCanvasInteractionTests {
         let playback = PlaybackModel(), playhead = PlayheadState(), effects = EffectsPanelState()
         let canvas = ViewerCanvasState(), framing = ViewerFraming()
         let frameSize: CGSize
+        var selection: TimelineSelection?
 
-        init(follows: Bool = false) {
-            let (project, id) = PatternMeasuringTests.project([[PatternFixture.solid(CGSize(width: 200, height: 100))]]) { setup in
+        /// With `path`, that instead of the solid, in a Kaleidoscope, picked.
+        init(follows: Bool = false, path: Effect? = nil) {
+            let (project, id) = PatternMeasuringTests.project(
+                [[path ?? PatternFixture.solid(CGSize(width: 200, height: 100))]], layout: path == nil ? .grid : .kaleidoscope
+            ) { setup in
                 setup.cell.setNumbers(.cellSize, [300, 200], at: .zero)
                 if follows { setup.cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.on.rawValue } }
             }
             pattern = id
+            if let path, let layer = project.timeline(id: id)?.layers.first {
+                selection = TimelineSelection(timelineID: id, layerID: layer.id, timelineClipID: layer.clips[0].id)
+                effects.select(effect: path.id)
+            }
             frameSize = project.timelines[0].frameSize
             let state = ProjectState(project), history = ProjectHistory(project: project)
             self.state = state
@@ -58,19 +66,19 @@ struct PatternCanvasInteractionTests {
             ViewerCanvas(
                 framing: rig.framing, frameSize: rig.frameSize, playback: rig.playback,
                 handles: ViewerHandlesSource(
-                    project: Binding(get: { project }, set: { rig.state.value = $0 }), timelineID: rig.pattern, selection: nil,
+                    project: Binding(get: { project }, set: { rig.state.value = $0 }), timelineID: rig.pattern, selection: rig.selection,
                     effectsState: rig.effects, playhead: rig.playhead, state: rig.canvas, design: rig.design
                 )
             )
         }
     }
 
-    private func withRig(follows: Bool = false, snapping: Bool = false, _ body: (Rig, EventHarness) async throws -> Void) async throws {
+    private func withRig(follows: Bool = false, snapping: Bool = false, path: Effect? = nil, _ body: (Rig, EventHarness) async throws -> Void) async throws {
         let keys = [Preferences.viewerHandles: true, Preferences.snapping: snapping]
         let remembered = keys.map { ($0.key, UserDefaults.standard.object(forKey: $0.key)) }
         for (key, value) in keys { UserDefaults.standard.set(value, forKey: key) }
         defer { for (key, value) in remembered { UserDefaults.standard.set(value, forKey: key) } }
-        let rig = Rig(follows: follows)
+        let rig = Rig(follows: follows, path: path)
         defer { rig.design.done() }
         let harness = EventHarness(rig.view, size: Self.well)
         try await harness.settle(400)
@@ -102,6 +110,49 @@ struct PatternCanvasInteractionTests {
         try await withRig(snapping: true) { rig, harness in
             try await drag(harness, from: rig.place(150, 0), to: rig.place(103, 0))
             #expect(rig.now?.cell.width == 200)
+        }
+    }
+
+    /// A path's point brought near a mirror line is held to it, and slides
+    /// along it under the arrows; with snapping off it is let go.
+    @Test func aPointIsJoinedToAMirrorLine() async throws {
+        let path = PatternFixture.path([CGPoint(x: 0, y: -40), CGPoint(x: 30, y: 10), CGPoint(x: -30, y: 10)])
+        try await withRig(snapping: true, path: path) { rig, harness in
+            @MainActor func timeline() -> Timeline? { rig.state.value.timeline(id: rig.pattern) }
+            let plane = try #require(timeline()?.patternPlane(at: .zero))
+            let lines = plane.geometry.symmetries().compactMap { one -> (CGPoint, CGVector)? in
+                if case .mirror(let point, let direction) = one.symmetry { (point + CGVector(dx: plane.center.x, dy: plane.center.y), direction) } else { nil }
+            }
+            let (on, direction) = try #require(lines.first)
+            let along = on + direction * 21.4, beside = along + CGVector(dx: -direction.dy, dy: direction.dx) * 2
+            let half = CGPoint(x: rig.frameSize.width / 2, y: rig.frameSize.height / 2)
+            func off(_ point: CGPoint) -> Double { abs(Double((point.x - on.x) * direction.dy - (point.y - on.y) * direction.dx)) }
+            @MainActor func shown() -> CGPoint {
+                guard let timeline = timeline(), let clip = timeline.layers.first?.clips.first else { return .zero }
+                let context = HandleContext(clip: clip, sourceTime: .zero, frameSize: timeline.frameSize, pictureRect: .zero, plane: plane)
+                return PathHandles.locate(path.id, context).map { $0.frame($0.path.vertices[0].point) } ?? .zero
+            }
+            try await drag(harness, from: rig.place(0, -40), to: rig.place(beside.x - half.x, beside.y - half.y))
+            #expect(timeline()?.joinedPointCount == 1 && off(shown()) < 0.01, "\(shown())")
+            harness.key(code: 125, characters: "\u{F701}")
+            harness.key(code: 124, characters: "\u{F703}")
+            try await harness.settle(200)
+            #expect(timeline()?.joinedPointCount == 1 && off(shown()) < 1e-6)
+        }
+        try await withRig(path: path) { rig, harness in
+            rig.state.value.updateTimeline(rig.pattern) { timeline in
+                timeline.layers[0].clips[0].effects[0].changeControl(.path) { control in
+                    control.join([(1, PatternInstance(move: 1, across: 0, down: 0), nil)], count: 3)
+                }
+            }
+            try await harness.settle(300)
+            #expect(rig.state.value.timeline(id: rig.pattern)?.joinedPointCount == 1)
+            guard let timeline = rig.state.value.timeline(id: rig.pattern), let plane = timeline.patternPlane(at: .zero) else { return }
+            let context = HandleContext(clip: timeline.layers[0].clips[0], sourceTime: .zero, frameSize: timeline.frameSize, pictureRect: .zero, plane: plane)
+            let located = try #require(PathHandles.locate(path.id, context))
+            let at = located.path.vertices[1].point
+            try await drag(harness, from: rig.place(at.x, at.y), to: rig.place(at.x + 40, at.y + 30))
+            #expect(rig.state.value.timeline(id: rig.pattern)?.joinedPointCount == 0)
         }
     }
 

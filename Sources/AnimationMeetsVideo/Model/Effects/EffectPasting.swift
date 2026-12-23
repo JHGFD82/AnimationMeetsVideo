@@ -169,7 +169,7 @@ extension EditingProject {
         var stack = kept
         var pasted: [Effect] = []
         for item in items {
-            var effect = item.effect.duplicated()
+            var effect = item.effect.withoutJoins().duplicated()
             // Copied before its package changed, perhaps.
             effect.fitToPackage()
             newIDs[item.effect.id] = effect.id
