@@ -24,6 +24,7 @@ struct PatternInspectorGroups: View {
     var body: some View {
         if let timeline = project.timeline(id: timelineID), let pattern = timeline.pattern {
             VStack(alignment: .leading, spacing: Design.Space.group) {
+                PatternDurationGroup(project: $project, timeline: timeline)
                 InspectorGroup("Pattern") {
                     PatternRow("Layout") {
                         PanelMenuField(
@@ -46,17 +47,6 @@ struct PatternInspectorGroups: View {
                     rows([.offsetPosition, .offsetScale, .offsetRotation], of: pattern, in: timeline)
                     note("Moves every instance at once, for a scroll or a zoom the cell and its art don't follow.")
                 }
-                InspectorGroup("Length") {
-                    let isStill = project.isStill(timeline)
-                    if isStill { length(of: timeline) } else { InspectorRow("Duration", value: timeline.duration.formatted, numeric: true) }
-                    if !timeline.hasClips {
-                        note("It has no art yet. Add shapes, text, stills or footage to its layers: art without an end of its own lasts this long.")
-                    } else if isStill {
-                        note("Nothing in it moves, so it has no end where it is placed. This is how long its keyframes would have before they loop.")
-                    } else {
-                        note("It loops, holds or stops after this, as each clip of it says.")
-                    }
-                }
             }
         }
     }
@@ -74,20 +64,6 @@ struct PatternInspectorGroups: View {
         }
     }
 
-    /// How long a still pattern lasts, with all that is on it.
-    private func length(of timeline: Timeline) -> some View {
-        PatternRow("Duration") {
-            PanelField(glyph: nil, name: "Duration") {
-                NumericField(
-                    value: timeline.duration.seconds, unit: " s", fractionDigits: 2, dragStep: 0.1, dragRange: timeline.frameDuration.seconds...86_400,
-                    accessibilityName: "Duration in seconds"
-                ) { seconds in project.setLength(ofStillPattern: timelineID, to: CMTime(seconds: seconds, preferredTimescale: 90_000)) }
-            } accessory: {
-                EmptyView()
-            }
-        }
-    }
-
     /// Show Keyframe Graph in the menu of a row with keyframes.
     private struct GraphItem: ViewModifier {
         let show: (() -> Void)?
@@ -102,6 +78,71 @@ struct PatternInspectorGroups: View {
             }
         }
     }
+}
+
+/// How long a pattern lasts, in frames, first of its settings and larger
+/// than the rest: a new one is a single frame, and gets longer here.
+private struct PatternDurationGroup: View {
+    @Binding var project: EditingProject
+    let timeline: Timeline
+
+    var body: some View {
+        let frames = timeline.durationInFrames
+        let shortest = project.shortestLength(of: timeline)
+        InspectorGroup("Duration") {
+            HStack(spacing: Design.Space.step) {
+                if let shortest {
+                    let range = framesAllowed(from: shortest)
+                    NumericField(
+                        value: Double(frames), unit: " frames", fractionDigits: 0, typeface: Design.Typeface.display,
+                        label: { Self.name(Int($0.rounded())) }, dragStep: 0.1, dragRange: Double(range.lowerBound)...Double(range.upperBound),
+                        accessibilityName: "Duration"
+                    ) { setFrames($0, within: range) }
+                    Stepper("Duration", value: Binding(get: { frames }, set: { setFrames(Double($0), within: range) }), in: range)
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .accessibilityValue(Self.name(frames))
+                } else {
+                    Text(Self.name(frames))
+                        .font(Design.Typeface.display)
+                        .foregroundStyle(Design.textPrimary)
+                        .accessibilityLabel("Duration")
+                        .accessibilityValue(Self.name(frames))
+                }
+                Spacer(minLength: 0)
+                Text(timeline.duration.timecode(frameRate: timeline.frameRate))
+                    .font(Design.Typeface.numericSmall)
+                    .foregroundStyle(Design.textSecondary)
+                    .accessibilityLabel("Duration as timecode")
+                    .accessibilityValue(timeline.duration.timecode(frameRate: timeline.frameRate))
+            }
+            if !timeline.hasClips {
+                note("It has no art yet. Shapes, text and stills added to it last this long.")
+            } else if shortest == nil {
+                note("It lasts as long as what is in it. Trim that to change it.")
+            } else if frames == 1 {
+                note("It is one picture, with no end where it is placed. Give it more frames to animate it.")
+            } else if project.isStill(timeline) {
+                note("Nothing in it moves, so it has no end where it is placed.")
+            } else {
+                note("It loops, holds or stops after this, as each clip of it says.")
+            }
+        }
+    }
+
+    /// From the shortest it can be to a day.
+    private func framesAllowed(from shortest: CMTime) -> ClosedRange<Int> {
+        let least = max(1, Int((shortest.seconds / timeline.frameDuration.seconds).rounded()))
+        return least...max(least, Int(86_400 / timeline.frameDuration.seconds))
+    }
+
+    private func setFrames(_ frames: Double, within range: ClosedRange<Int>) {
+        let frames = frames.rounded().clamped(between: Double(range.lowerBound), and: Double(range.upperBound))
+        guard frames.isFinite else { return }
+        project.setLength(ofPattern: timeline.id, to: CMTimeMultiply(timeline.frameDuration, multiplier: Int32(frames)))
+    }
+
+    private static func name(_ frames: Int) -> String { frames == 1 ? "1 frame" : "\(frames) frames" }
 }
 
 /// A selected pattern clip's Pattern group: the Size of its bounds and its

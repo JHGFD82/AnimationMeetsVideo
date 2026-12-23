@@ -27,7 +27,8 @@ struct PatternSetup: Equatable, Sendable {
     /// How long the pattern lasts while it has no art, and so the art
     /// without an end of its own first put in it (`throughoutPattern`).
     /// With art, it lasts as long as that does.
-    var length = Self.standardLength
+    /// A new pattern's is one frame (`addPattern`).
+    var length = Self.unsavedLength
     /// Drawn for its designer's Art with Neighbors: the instance being edited
     /// where its art is, without the Offset, and those around it dimmed. Only
     /// ever set on what the viewer is given (`viewingPattern`), never saved.
@@ -38,8 +39,10 @@ struct PatternSetup: Equatable, Sendable {
         self.cell = cell
     }
 
-    /// A new pattern's length.
-    static let standardLength = CMTime(value: 1, timescale: 1)
+    /// The length a project file leaves out, which was a new pattern's when
+    /// files began to have one: a pattern saved without a length lasts this
+    /// long, so it can't change with what new ones last.
+    static let unsavedLength = CMTime(value: 1, timescale: 1)
 
     /// A new pattern's: Grid, with a cell a quarter of `frame`.
     init(in frame: CGSize) {
@@ -260,7 +263,9 @@ extension EditingProject {
 
     /// Whether the picture of `timeline` doesn't depend on time, so that as
     /// a pattern it has no end: nothing in it moves, plays or sounds, and
-    /// every clip lasts from its first frame to its last.
+    /// every clip lasts from its first frame to its last. A pattern of a
+    /// single frame has one picture whatever is in it, and is held rather
+    /// than gone round again at every frame.
     func isStill(_ timeline: Timeline) -> Bool {
         var visited: Set<UUID> = []
         return isStill(timeline, visited: &visited)
@@ -268,6 +273,7 @@ extension EditingProject {
 
     private func isStill(_ timeline: Timeline, visited: inout Set<UUID>) -> Bool {
         guard visited.insert(timeline.id).inserted else { return true }
+        if timeline.isPattern, timeline.duration <= timeline.frameDuration { return true }
         if let pattern = timeline.pattern, pattern.cell.controls.contains(where: { $0.enabled && $0.isAnimated }) { return false }
         let end = timeline.duration
         return timeline.layers.allSatisfy { layer in
@@ -299,11 +305,16 @@ extension EditingProject {
         return SourceFold(mode: clip.afterItsEnd ?? .loop, length: pattern.duration)
     }
 
-    /// Adds a pattern, empty, the settings of `like` its own.
+    /// Adds a pattern, empty and one frame long, the settings of `like` its
+    /// own.
     @discardableResult
     mutating func addPattern(name: String, like timeline: Timeline) -> UUID {
         let id = addTimeline(name: name, frameSize: timeline.frameSize, frameRate: timeline.frameRate, colorSpace: timeline.colorSpace)
-        updateTimeline(id) { $0.pattern = PatternSetup(in: $0.frameSize) }
+        updateTimeline(id) {
+            var pattern = PatternSetup(in: $0.frameSize)
+            pattern.length = $0.frameDuration
+            $0.pattern = pattern
+        }
         return id
     }
 
@@ -398,18 +409,45 @@ extension EditingProject {
         }
     }
 
-    /// Puts the length of a still pattern, and so of all that is on it, at
-    /// `length`.
-    mutating func setLength(ofStillPattern timelineID: UUID, to length: CMTime) {
-        guard let timeline = timeline(id: timelineID), timeline.isPattern, isStill(timeline) else { return }
-        let length = CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(length, .nearest))
+    /// The clips of `pattern` that reach its end and can go on past it, as
+    /// shapes, text and stills can: those its length is changed by.
+    private func clipsSettingLength(of pattern: Timeline) -> Set<UUID> {
+        let end = pattern.duration
+        func goesOn(_ clip: TimelineClip) -> Bool {
+            if case .timeline(let id) = clip.source { return timeline(id: id).map(isStill) ?? false }
+            return hasEndlessSource(clip)
+        }
+        return Set(pattern.layers.filter { $0.kind == .video }.flatMap(\.clips).filter { clip in
+            CMTimeAbsoluteValue(CMTimeSubtract(clip.endOffset, end)) < Timeline.abutmentTolerance && goesOn(clip)
+        }.map(\.id))
+    }
+
+    /// The shortest `pattern` can be made by its length alone: a frame, or
+    /// as long as what in it stays where it is. Nil where its length can't
+    /// be set, since footage, sound or a section ends it.
+    func shortestLength(of pattern: Timeline) -> CMTime? {
+        let setting = clipsSettingLength(of: pattern), frame = pattern.frameDuration
+        var shortest = frame
+        for clip in pattern.layers.flatMap(\.clips) {
+            shortest = CMTimeMaximum(shortest, setting.contains(clip.id) ? CMTimeAdd(clip.startOffset, frame) : clip.endOffset)
+        }
+        for section in pattern.sections { shortest = CMTimeMaximum(shortest, section.end) }
+        guard pattern.hasContent, setting.isEmpty else { return pattern.frameAligned(shortest, .up) }
+        return nil
+    }
+
+    /// Puts the end of a pattern, and of the clips that reach it, at
+    /// `length`, or as near as `shortestLength(of:)` allows. Whether it is
+    /// still or animated, keyframes stay at their times.
+    mutating func setLength(ofPattern timelineID: UUID, to length: CMTime) {
+        guard let pattern = timeline(id: timelineID), pattern.isPattern, let shortest = shortestLength(of: pattern) else { return }
+        let length = CMTimeMaximum(shortest, pattern.frameAligned(length, .nearest)), setting = clipsSettingLength(of: pattern)
         updateTimeline(timelineID) { timeline in
             timeline.pattern?.length = length
             for l in timeline.layers.indices {
-                for c in timeline.layers[l].clips.indices {
+                for c in timeline.layers[l].clips.indices where setting.contains(timeline.layers[l].clips[c].id) {
                     let clip = timeline.layers[l].clips[c]
-                    guard clip.startOffset == .zero else { continue }
-                    timeline.layers[l].clips[c].trimEnd = CMTimeAdd(clip.trimStart, clip.sourceDuration(forPlaced: length))
+                    timeline.layers[l].clips[c] = clip.lasting(CMTimeSubtract(length, clip.startOffset))
                 }
             }
         }

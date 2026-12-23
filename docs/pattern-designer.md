@@ -212,7 +212,8 @@ and Offset have none, no clip holds video, sound, an effect or generator
 that reads time, or a keyframed mask, every picture clip lasts from the
 pattern's first frame to its last, and every timeline and pattern inside
 it is still. So a shape that starts or ends partway makes the pattern
-animated. Shapes, text and stills added to a pattern take its whole
+animated. A pattern of a single frame is still whatever is in it: it has
+one picture. Shapes, text and stills added to a pattern take its whole
 length, and while it is still, changing the length of the pattern
 changes theirs. A still pattern has no end, as a shape has none. Which
 effects read time is something each has to declare, as each declares now
@@ -321,11 +322,16 @@ It opens from a pattern in the browser or on the timeline, or from:
 
 - **New Pattern** (Generators, the New Shape menu, the File menu): an
   empty one, its defaults those of the open timeline, with one Cut to
-  Cell background layer and one layer for art. It lasts a **second**
+  Cell background layer and one layer for art. It lasts **one frame**
   (`PatternSetup.length`) until it has art, and shapes, text and stills
-  put in it last that long too; Duration in its settings changes it.
+  put in it last that long too. **Duration**, in frames, comes first in
+  its settings and larger than the rest, and changes it, whether the
+  pattern is still or animated: what reaches its end and has no end of
+  its own is made longer or shorter with it (`setLength(ofPattern:to:)`).
   With art, a pattern is as long as its art, so a shorter loop of
-  footage has no gap at its end.
+  footage has no gap at its end, and where footage ends it Duration is
+  only shown. A pattern saved without a length lasts a second, as new
+  ones did.
 - **New Pattern from Clips** in the menu of selected clips: they are
   copied in, separate from then on, with **Hide Originals** to turn off
   the ones they came from. The copies keep their times relative to one
@@ -1773,8 +1779,9 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   pattern, never what uses it, locks the pattern meanwhile, and shows
   the draft in other windows.
 - **Clips brought in are copied**, separate from their originals.
-- **A new pattern lasts a second**, and only while it is empty: a least
-  length would leave a gap in a shorter loop.
+- **A new pattern lasts a frame**, and only while it is empty: a least
+  length would leave a gap in a shorter loop. Most patterns are still,
+  and one that moves is given its frames. Lengths are counted in frames.
 - **Masking is set on the layer**, mixes the layer's result with what is
   below it, so blending, adjustments and transitions keep working, and
   is for every timeline.

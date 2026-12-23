@@ -40,6 +40,7 @@ struct NumericField: View {
     let value: Double
     var unit = ""
     var fractionDigits = 1
+    var typeface = Design.Typeface.numericSmall
     /// How the value reads while not being edited, in place of the number
     /// and unit.
     var label: ((Double) -> String)?
@@ -101,7 +102,7 @@ struct NumericField: View {
         if isEditing {
             TextField("", text: $draft)
                 .textFieldStyle(.plain)
-                .font(Design.Typeface.numericSmall)
+                .font(typeface)
                 .padding(.horizontal, 2)
                 .background(Design.Surface.well.color, in: RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous))
                 .overlay {
@@ -129,7 +130,7 @@ struct NumericField: View {
             let value = dragged ?? value
             let shown = label?(value) ?? NumericExpression.format(value, maxFractionDigits: fractionDigits) + unit
             Text(shown)
-                .font(Design.Typeface.numericSmall)
+                .font(typeface)
                 .foregroundStyle(Design.accent)
                 .lineLimit(1)
                 .fixedSize()

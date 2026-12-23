@@ -148,6 +148,7 @@ enum NumberedPattern {
         var (project, _, _) = try AudioMixSupport.project(playing: url, seconds: 0.5)
         let sound = project.timelines[0].layers
         let pattern = project.addPattern(name: "Tone", like: project.timelines[0])
+        project.editPattern(pattern) { $0.length = CMTime(value: 1, timescale: 1) }
         _ = project.addShapeLayer(.solid, to: pattern, duration: CMTime(value: 1, timescale: 1))
         project.updateTimeline(pattern) { timeline in
             timeline.layers += sound.map { var layer = $0; layer.kind = .sound; return layer }

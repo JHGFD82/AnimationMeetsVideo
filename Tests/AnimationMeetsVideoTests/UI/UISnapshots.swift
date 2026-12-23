@@ -2195,7 +2195,7 @@ struct UISnapshots {
             .background(Design.Surface.raised.color),
             "pattern-layout-pictures", size: CGSize(width: 500, height: 440)
         )
-        project.setLength(ofStillPattern: id, to: CMTime(value: 1, timescale: 1))
+        project.setLength(ofPattern: id, to: CMTime(value: 1, timescale: 1))
         project.editPattern(id) { pattern in
             pattern.cell.changeControl(.offsetPosition) { control in
                 control.number.setAnimated(true, at: .zero)
@@ -2415,7 +2415,7 @@ struct UISnapshots {
         try SnapshotSupport.render(surface, "pattern-designer", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
         try SnapshotSupport.render(surface, "pattern-designer-narrow", size: CGSize(width: 1100, height: 700))
-        // A new one, without art: the viewer black, its length a second.
+        // A new one, without art: the viewer black, its length a frame.
         var empty = project
         let made = empty.addNewPattern(like: empty.timelines[0].id)
         let new = try #require(made)

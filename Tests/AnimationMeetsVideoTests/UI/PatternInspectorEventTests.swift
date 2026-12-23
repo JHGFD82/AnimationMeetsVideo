@@ -41,17 +41,18 @@ extension EventSuites {
             let model = Model()
             let made = model.project.addNewPattern(like: model.project.rootTimelineID)
             let id = try #require(made)
+            model.project.setLength(ofPattern: id, to: CMTime(value: 1, timescale: 1))
             _ = model.project.addShapeLayer(.ellipse, to: id)
             let harness = EventHarness(Settings(model: model, id: id), size: CGSize(width: 340, height: 640), hearsScrolledTaps: true)
             try await harness.settle()
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
-            try await harness.click(at: CGPoint(x: 185, y: 81))
+            try await harness.click(at: CGPoint(x: 185, y: 176))
             try await waitUntil("the field to take the keys") { harness.window.firstResponder is NSText }
             for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
             harness.key(code: 36, characters: "\r")
             try await waitUntil("the width to be set") { width() == 300 }
-            try await harness.click(at: CGPoint(x: 29, y: 81))
+            try await harness.click(at: CGPoint(x: 29, y: 176))
             #expect(model.project.timeline(id: id)?.pattern?.cell.control(.cellSize)?.isAnimated == true)
             #expect(model.project.timeline(id: id).map(model.project.isStill) == false)
         }

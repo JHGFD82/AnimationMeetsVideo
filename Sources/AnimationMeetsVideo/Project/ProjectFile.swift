@@ -1532,13 +1532,14 @@ struct ProjectFile: Codable {
         var layout: String
         /// The cell's and the Offset's controls.
         var cell: EffectEntry
-        /// How long it lasts without art; absent for the standard second.
+        /// How long it lasts without art; absent for a second
+        /// (`PatternSetup.unsavedLength`).
         var length: TimeEntry?
 
         init(_ pattern: PatternSetup) {
             layout = pattern.layout.rawValue
             cell = EffectEntry(pattern.cell)
-            length = pattern.length == PatternSetup.standardLength ? nil : TimeEntry(pattern.length)
+            length = pattern.length == PatternSetup.unsavedLength ? nil : TimeEntry(pattern.length)
         }
 
         var pattern: PatternSetup {
