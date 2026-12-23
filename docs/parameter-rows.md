@@ -99,6 +99,9 @@ other than Keyframing ones, and of its sound effects.
   routed to its clip in its source time. Picks across the timeline's
   lanes and the panel's as one (`LaneKeyframePicks`), so a lasso can
   take keyframes on several rows and clips at once, are not built yet.
+  Where one clip's keyframe is on its end and the next clip's on its first
+  frame, the two are at one time and the row shows the next clip's, which
+  is the one playing there; the other is in the effects panel's lanes.
 - **Driven controls**: a control a Keyframing method drives shows its
   keyframes in the generated keyframes' color, as every lane does, and
   refuses hand edits as everywhere else, since the project's state

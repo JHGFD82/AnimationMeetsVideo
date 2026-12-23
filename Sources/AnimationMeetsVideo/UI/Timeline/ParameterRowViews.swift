@@ -205,15 +205,19 @@ struct ParameterLaneMarks {
     var frame: CMTime
 
     /// Those of `clips` for `key`, each where it plays, only those inside
-    /// the clip's trim. Where two clips' keyframes fall at one time, the
-    /// first's is kept.
+    /// the clip's trim. Where two clips' keyframes fall at one time,
+    /// as one on a clip's end and one on the next clip's first frame do, it
+    /// is the one of the clip that plays there, else the first's.
     init(_ key: ParameterRowKey, of clips: [TimelineClip], frame: CMTime) {
         self.frame = frame
         for clip in clips {
             guard let parameter = clip.parameter(key) else { continue }
             for mark in parameter.control.number.marks where mark.time >= clip.trimStart && mark.time <= clip.trimEnd {
                 let time = clip.timelineTime(forShownSourceTime: mark.time, frame: frame)
-                guard places[time] == nil else { continue }
+                if places[time] != nil {
+                    guard clip.startOffset <= time, time < clip.endOffset else { continue }
+                    marks.removeAll { $0.time == time }
+                }
                 var placed = mark
                 placed.time = time
                 marks.append(placed)
