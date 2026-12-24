@@ -1,10 +1,10 @@
 # Loop tool
 
-Status: **being built; nothing to see in the app yet**. Steps 1 and 2 of
+Status: **being built; not to be released yet**. Steps 1 to 3 of
 [Building it](#building-it) are written, but not yet tested on a Mac: the
-model, how a looped clip's time falls in its source, saving, and playing.
-The rest is planned. The rules under [Decided](#decided) and
-[Defaults](#defaults) are the owner's.
+model, how a looped clip's time falls in its source, saving, playing, and
+the Loop tool on a clip's edges. The rest is planned. The rules under
+[Decided](#decided) and [Defaults](#defaults) are the owner's.
 
 A fifth timeline tool, **Loop (O)**, after Retime in the toolbar. It
 repeats the part of a clip that is used in the timeline, so a clip of 10
@@ -139,8 +139,13 @@ part. `SpeedIntegral` itself stays as it is. Code that reads
 In a new `Model/ClipLooping.swift`, each as a `resolved…` function that
 the drag previews and a mutating one that commits, as `ClipRetiming` has:
 
-- `resolvedLoopEdge(of:edge:to:)`: extend or shorten, looping the clip if
-  it isn't yet.
+- `resolvedLoopEdge(of:in:layer:edge:to:)` and `loopClip` (built): extend
+  or shorten, looping the clip if it isn't yet. Shortened to within one
+  iteration it is an ordinary clip again, its keyframes moved with its
+  trims onto that iteration's footage.
+- `refusal(of:for:on:)` (built): why a tool can't do its edit to a clip,
+  shown as a note. Until steps 5 and 6 it is also what the Arrow, Slip
+  and Retime meet on a looped clip, whose `resolved…` functions give nil.
 - `resolvedLoopPoint(of:index:to:)`: the length is the pointer's distance
   from where the first iteration begins, divided by `index`. The trim is
   then set again so the clip lasts as long as it did; keyframes stay
@@ -177,25 +182,29 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
 - **Subject Mask** mattes are by source frame, so one iteration's are
   made and reused. A Combined Mask drawn over the loop is by clip time.
 - **Filmstrip**: `ClipThumbnails.restarts` already marks each restart.
-  The **waveform** has no fold: `WaveformFileTimes` runs straight between
-  anchors, so it must break at each loop point.
+  The **waveform** (built) has two anchors at each loop point, one for
+  either side, and a bar over one reads both sides
+  (`WaveformFileTimes.ranges`).
 
 ### Interface
 
-- `TimelineTool.loop`: name, glyph, help, O. O is free in the timeline;
-  in the browser it sets the out point, only while that has the focus.
-- Clip block: edges as with Retime, plus a handle on each loop point,
-  drawn under the Loop tool only and left out where iterations are
-  narrower than `nearestRestarts`. The drag previews every iteration, and
-  the readout gives the iteration's length and the number.
+- `TimelineTool.loop` (built): name, glyph, help, O. O is free in the
+  timeline; in the browser it sets the out point, only while that has
+  the focus.
+- Clip block: edges as with Retime (built), which snap to where an
+  iteration ends as well, plus a handle on each loop point, drawn under
+  the Loop tool only and left out where iterations are narrower than
+  `nearestRestarts`. The drag previews every iteration, and the readout
+  gives the iteration's length and the number.
 - A looped clip shows the glyph and "×4" at the end of its name line,
-  with any tool.
+  with any tool (built). A part is said to a tenth, "×3.3".
 - **Keyboard and VoiceOver**, as [accessibility.md](accessibility.md)
   asks for every drag: with the Loop tool `,` and `.` move the end a
-  frame and `⌥,` `⌥.` the start, ten with Shift. The Time rows of the
-  effects panel get **Iteration Length**, the path for loop points. The
-  clip has actions for an iteration more or fewer, a frame longer or
-  shorter each, and Break Apart.
+  frame and `⌥,` `⌥.` the start, ten with Shift (built). The Time rows
+  of the effects panel get **Iteration Length**, the path for loop
+  points. The clip has actions for an iteration more or fewer and a
+  frame at either end (built), and is to get a frame longer or shorter
+  each, and Break Apart.
 - The shortcuts window, `accessibility.md` and `timeline.md` list it.
 
 ### Saving and scripts
@@ -216,14 +225,18 @@ Each step leaves the app working and is tested by itself.
    timelines, sound, copies and footage in use. `LoopedClipTests` has the
    viewer's frames and the sound, `LoopedFrameIdentityTests` an export's;
    `FrameIdentityTests` and `CopiesAgainstFilesTests` have looped cases.
-3. **The Loop tool on an edge**, with the badge, the marks, the waveform,
-   keys and VoiceOver. This much already solves the 10-frame clip.
+3. **The Loop tool on an edge** (written, to be tested on a Mac), with the
+   badge, the marks, the waveform, keys and VoiceOver. This much already
+   solves the 10-frame clip. `ClipLoopingTests`, `LoopToolEventTests`,
+   `ClipWaveformTimesTests`, and `loopedClips` in `UISnapshots`.
 4. **Loop points** and Iteration Length.
 5. **The other tools**: Arrow's breaking off, Slip, Freeze Frame, Break
-   Apart, Remove, and the refusals. Until then the Arrow must not trim a
-   looped clip as an ordinary one.
+   Apart, Remove, and the refusals. Until then the Arrow, Slip and Retime
+   refuse a looped clip, saying so.
 6. **Retime** at a steady speed, then repeated speed keyframes. Until
-   then, a clip with a speed ramp can't be looped.
+   then, a clip with a speed ramp can't be looped. Speed keyframes set on
+   a clip already looped run across the whole loop, and a steady speed set
+   in the Time rows can leave iterations of a part of a frame.
 7. **Documents**: this one's status, `timeline.md`, `accessibility.md`,
    `python-scripting.md`, `project-package.md`.
 

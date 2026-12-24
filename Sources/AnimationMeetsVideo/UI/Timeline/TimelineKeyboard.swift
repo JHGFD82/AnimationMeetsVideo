@@ -90,13 +90,14 @@ extension TimelineView {
            activePanel?.current != .browser, !Self.keepsArrowKeys(event.window?.firstResponder) {
             return moveSelectionAcrossLayers(by: event.keyCode == 126 ? -1 : 1)
         }
-        // With the Retime tool the nudge keys retime the selected clip,
-        // the keyboard path for its drags: , and . move its end a frame,
-        // with Option its start, ten frames with Shift.
-        if tool == .retime, flags.isDisjoint(with: [.command, .control]),
+        // With the Retime and Loop tools the nudge keys do what those do to
+        // the selected clip, the keyboard path for their drags: , and .
+        // move its end a frame, with Option its start, ten frames with
+        // Shift.
+        if tool == .retime || tool == .loop, flags.isDisjoint(with: [.command, .control]),
            let key = event.charactersIgnoringModifiers?.first,
-           let frames = Self.retimeKeyFrames[key] {
-            return retimeSelection(edge: flags.contains(.option) ? .leading : .trailing, byFrames: frames)
+           let frames = Self.edgeKeyFrames[key] {
+            return moveSelectedEdge(flags.contains(.option) ? .leading : .trailing, byFrames: frames, retiming: tool == .retime)
         }
         guard flags.isDisjoint(with: [.command, .control, .option]),
               let key = event.charactersIgnoringModifiers?.lowercased().first
@@ -310,22 +311,31 @@ extension TimelineView {
     /// Moves the selected clip `frames` frames, later when positive, by the
     /// same rules as dragging it, or the clips picked together, each on its
     /// own layer. False with no clip selected.
-    /// The frames each nudge key moves an edge with the Retime tool: Shift
-    /// turns , and . into < and >.
-    static let retimeKeyFrames: [Character: Int] = [",": -1, ".": 1, "<": -10, ">": 10]
+    /// The frames each nudge key moves an edge with the Retime or Loop
+    /// tool: Shift turns , and . into < and >.
+    static let edgeKeyFrames: [Character: Int] = [",": -1, ".": 1, "<": -10, ">": 10]
 
     /// Moves the selected clip's edge `frames` frames later (earlier if
-    /// negative) by changing its speed, as the Retime tool's drag does.
+    /// negative), as the Retime tool's drag does by changing its speed, or
+    /// the Loop tool's by repeating it. One the clip refuses says why.
     /// False with no clip selected.
-    func retimeSelection(edge: ClipEdge, byFrames frames: Int) -> Bool {
+    func moveSelectedEdge(_ edge: ClipEdge, byFrames frames: Int, retiming: Bool) -> Bool {
         guard let selection, selection.timelineID == timelineID,
-              let clip = timeline.layer(id: selection.layerID)?.clips.first(id: selection.timelineClipID)
+              let layer = timeline.layer(id: selection.layerID),
+              let clip = layer.clips.first(id: selection.timelineClipID)
         else {
             return false
         }
+        if let reason = host.readProject().refusal(of: retiming ? .retime : .loop, for: clip, on: layer.kind) {
+            RefusalNotice.shared.tell(reason)
+            return true
+        }
         let distance = CMTimeMultiply(timeline.frameDuration, multiplier: Int32(clamping: frames))
-        let from = edge == .leading ? clip.startOffset : clip.endOffset
-        host.dispatch(.retimeClip(layer: selection.layerID, clip: clip.id, edge, to: CMTimeAdd(from, distance)))
+        let time = CMTimeAdd(edge == .leading ? clip.startOffset : clip.endOffset, distance)
+        host.dispatch(
+            retiming ? .retimeClip(layer: layer.id, clip: clip.id, edge, to: time)
+                : .loopClip(layer: layer.id, clip: clip.id, edge, to: time)
+        )
         return true
     }
 

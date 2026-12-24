@@ -14,6 +14,18 @@ enum TimelineTool: String, CaseIterable, Identifiable {
     /// (`EditingProject.resolvedRetime`). Its middle moves it, as the
     /// arrow does.
     case retime
+    /// Drag a clip's edge to repeat the part of its footage it plays, more
+    /// or fewer times (`EditingProject.resolvedLoopEdge`). Its middle moves
+    /// it, as the arrow does.
+    case loop
+
+    /// Whether its drag of a clip's edge moves that edge.
+    var dragsEdges: Bool {
+        switch self {
+        case .arrow, .retime, .loop: true
+        case .blade, .slip: false
+        }
+    }
 
     var id: Self { self }
 
@@ -23,6 +35,7 @@ enum TimelineTool: String, CaseIterable, Identifiable {
         case .blade: "Blade"
         case .slip: "Slip"
         case .retime: "Retime"
+        case .loop: "Loop"
         }
     }
 
@@ -32,16 +45,19 @@ enum TimelineTool: String, CaseIterable, Identifiable {
         case .blade: "scissors"
         case .slip: "film"
         case .retime: "speedometer"
+        case .loop: Design.Symbol.loopedClip
         }
     }
 
     /// Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch.
+    /// Loop is O, since L plays forward and C loops playback.
     var shortcutKey: Character {
         switch self {
         case .arrow: "a"
         case .blade: "b"
         case .slip: "y"
         case .retime: "r"
+        case .loop: "o"
         }
     }
 
@@ -51,6 +67,7 @@ enum TimelineTool: String, CaseIterable, Identifiable {
         case .blade: "Blade (B): click a clip to split it"
         case .slip: "Slip (Y): drag a clip to change which part of its footage it plays"
         case .retime: "Retime (R): drag a clip's edge to change its speed, or its middle to move it"
+        case .loop: "Loop (O): drag a clip's edge to repeat it, or its middle to move it"
         }
     }
 

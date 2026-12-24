@@ -8,17 +8,40 @@ import SwiftUI
 final class ClipDragBook {
     /// What a drag of the block does.
     enum Kind: Equatable {
-        /// `trim` and `retime` are drags of an edge, by the tool.
-        case move, slip, trim, retime
+        /// `trim`, `retime` and `loop` are drags of an edge, by the tool.
+        case move, slip, trim, retime, loop
 
         /// What dragging the block's middle does with `tool`; nil for the
-        /// blade, which only clicks. The retime tool changes only what the
-        /// edges do.
+        /// blade, which only clicks. The retime and loop tools change
+        /// only what the edges do.
         init?(tool: TimelineTool) {
             switch tool {
-            case .arrow, .retime: self = .move
+            case .arrow, .retime, .loop: self = .move
             case .slip: self = .slip
             case .blade: return nil
+            }
+        }
+
+        /// What dragging an edge does with `tool`; nil for one whose edges
+        /// aren't handles.
+        init?(edgeOf tool: TimelineTool) {
+            switch tool {
+            case .arrow: self = .trim
+            case .retime: self = .retime
+            case .loop: self = .loop
+            case .blade, .slip: return nil
+            }
+        }
+
+        /// What it asks of the clip that the clip may refuse
+        /// (`EditingProject.refusal`); nil for a move.
+        var edit: ClipToolEdit? {
+            switch self {
+            case .move: nil
+            case .slip: .slip
+            case .trim: .trim
+            case .retime: .retime
+            case .loop: .loop
             }
         }
     }

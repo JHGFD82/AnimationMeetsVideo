@@ -51,4 +51,44 @@ struct ClipWaveformTimesTests {
         let firstSpeedOnly = 0.5 * clip.placedDuration.seconds
         #expect(abs(firstSpeedOnly - 8) > 1)
     }
+
+    /// Two seconds of a song played two and a half times, at 50 points a
+    /// second: it goes back to the start of them at each loop point.
+    @Test func aLoopedClipStartsOverAtEachLoopPoint() {
+        var clip = TimelineClip(source: .media(media.id), startOffset: seconds(1), trimStart: seconds(3), trimEnd: seconds(8))
+        clip.loop = ClipLoop(start: seconds(3), length: seconds(2))
+        let times = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: 50, inset: 0, width: 250)
+        for (x, file) in [(CGFloat(0), 3.0), (50, 4), (99, 4.98), (100, 3), (150, 4), (200, 3), (249, 3.98)] {
+            #expect(abs(times.seconds(atX: x) - file) < 0.001)
+        }
+        // A bar over a loop point reads both sides of it, not the whole
+        // iteration between them.
+        let ranges = times.ranges(fromX: 99, to: 101)
+        #expect(ranges.count == 2)
+        #expect(abs(ranges[0].lowerBound - 4.98) < 0.001 && abs(ranges[0].upperBound - 5) < 0.001)
+        #expect(abs(ranges[1].lowerBound - 3) < 0.001 && abs(ranges[1].upperBound - 3.02) < 0.001)
+        #expect(times.ranges(fromX: 98, to: 100).count == 1)
+
+        // Drawn from partway through, and backwards.
+        let later = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: 50, inset: 60, width: 100)
+        #expect(abs(later.seconds(atX: 0) - 4.2) < 0.001 && abs(later.seconds(atX: 50) - 3.2) < 0.001)
+        clip.time.speed = AnimatedValue(-100)
+        clip.trimStart = seconds(0)
+        clip.trimEnd = seconds(5)
+        let backwards = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: 50, inset: 0, width: 250)
+        #expect(abs(backwards.seconds(atX: 0) - 5) < 0.001 && abs(backwards.seconds(atX: 99) - 3.02) < 0.001)
+        #expect(abs(backwards.seconds(atX: 100) - 5) < 0.001)
+    }
+
+    /// Iterations too narrow for a bar each: every bar reads a whole one.
+    @Test func veryShortIterationsAreReadWhole() {
+        var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: .zero, trimEnd: seconds(100))
+        clip.loop = ClipLoop(start: .zero, length: seconds(0.1))
+        let times = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: 2, inset: 0, width: 200)
+        #expect(times.anchors.count <= 200)
+        for x in stride(from: CGFloat(0), to: 200, by: ClipWaveform.barStep) {
+            let ranges = times.ranges(fromX: x, to: x + ClipWaveform.barStep)
+            #expect(ranges.count == 1 && ranges[0].lowerBound == 0 && abs(ranges[0].upperBound - 0.1) < 0.001)
+        }
+    }
 }

@@ -88,7 +88,7 @@ import Testing
         #expect(project.hasEndlessSource(clip) && project.fitsFootage(clip))
         #expect(project.afterItsEnd(of: clip) == nil)
         let layer = project.timelines[0].layers[0].id
-        let longer = try #require(project.resolvedTrimEnd(of: clip.id, in: project.rootTimelineID, layer: layer, to: time(500)))
+        let longer = try #require(project.resolvedLoopEdge(of: clip.id, in: project.rootTimelineID, layer: layer, edge: .trailing, to: time(538)))
         #expect(longer.trimEnd == time(500) && longer.loop == loop)
     }
 

@@ -267,7 +267,7 @@ struct ClipBlockView: View {
                     .overlay(alignment: .bottomLeading) {
                         if showsDetail, let pictures {
                             ClipThumbnails(
-                                clip: shown, footage: pictures, fold: model.fold, pixelsPerSecond: model.pixelsPerSecond,
+                                clip: shown, footage: pictures, fold: fold(of: shown), pixelsPerSecond: model.pixelsPerSecond,
                                 liveX: liveX, drawnX: drawnX, width: drawnWidth, height: model.height - Self.labelBand,
                                 loads: !isLifted && !isTrimming
                             )
@@ -435,8 +435,9 @@ struct ClipBlockView: View {
             // points of either side trims that edge instead of moving the
             // whole clip (SwiftUI resolves overlapping gestures to the
             // topmost hit-testable view at the touch point). The retime
-            // tool drags the same edges to change the clip's speed.
-            if model.tool == .arrow || model.tool == .retime, !model.isLocked {
+            // tool drags the same edges to change the clip's speed, and the
+            // loop tool to repeat it.
+            if model.tool.dragsEdges, !model.isLocked {
                 trimHandle(edge: .leading, liveX: liveX, liveWidth: liveWidth)
                 trimHandle(edge: .trailing, liveX: liveX, liveWidth: liveWidth)
                 if model.tool == .arrow { transitionSideHandles(of: shown, liveX: liveX) }
@@ -481,7 +482,7 @@ struct ClipBlockView: View {
         .accessibilityLabel(accessibilityName)
         .accessibilityValue(accessibilityDescription)
         .accessibilityAddTraits(model.isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Selects the clip. Its actions move, trim and retime it by a frame.")
+        .accessibilityHint("Selects the clip. Its actions move, trim, retime and loop it by a frame.")
         .accessibilityAction { handlers.onSelect() }
         .accessibilityActions { accessibilityEditActions }
         .onChange(of: model.clip.music) { _, _ in musicPointDraft = nil }
@@ -512,6 +513,12 @@ struct ClipBlockView: View {
         }
     }
 
+    /// How the source of the clip as it is drawn goes on past its end: the
+    /// project's answer, but for a drag that loops it, or loops it no more.
+    private func fold(of shown: TimelineClip) -> SourceFold? {
+        shown.loop == model.clip.loop ? model.fold : SourceFold.changing(model.fold, to: shown.loop)
+    }
+
     /// The clip's name and badges, and a retimed clip's speeds along it.
     private func label(of shown: TimelineClip, drawnX: CGFloat, liveX: CGFloat, drawnWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -527,6 +534,7 @@ struct ClipBlockView: View {
                 timeHelp: shown.time.isDefault ? nil
                     : shown.isRetimed ? "Retimed: plays at \(NumericExpression.format(shown.speed(atSource: shown.trimStart), maxFractionDigits: 1))%" : "Time settings",
                 hasShutter: !shown.shutter.isOff,
+                iterations: shown.iterationsText,
                 ink: Design.ink(on: model.clip.color, selected: model.isSelected, enabled: model.clip.enabled, over: .track)
             )
             .equatable()
@@ -566,13 +574,17 @@ struct ClipBlockView: View {
     /// a straight line; a clip whose speed changes along it (more than one
     /// retime mark) is anchored where each speed is set and every
     /// `waveformAnchorStep` points between, so its sound is drawn as far
-    /// as it plays, not at its first speed throughout.
+    /// as it plays, not at its first speed throughout. A looped clip's goes
+    /// back to the start of its iteration at each loop point.
     nonisolated static func waveformFileTimes(
         of clip: TimelineClip, media: MediaClip, pixelsPerSecond: CGFloat, inset: CGFloat, width: CGFloat
     ) -> WaveformFileTimes {
         func fileSeconds(atX x: CGFloat) -> Double {
             let along = CMTime(seconds: Double((inset + x) / pixelsPerSecond), preferredTimescale: 48_000)
             return media.fileTime(forSourceTime: clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, along))).seconds
+        }
+        if let loop = clip.loop, loop.length > .zero, width > 0 {
+            return loopedFileTimes(of: clip, loop: loop, media: media, pixelsPerSecond: pixelsPerSecond, inset: inset, width: width)
         }
         let marks = RetimeMark.marks(of: clip)
         guard marks.count > 1 else {
@@ -584,6 +596,40 @@ struct ClipBlockView: View {
         var xs = Array(stride(from: CGFloat(0), to: width, by: waveformAnchorStep)) + [width]
         xs += marks.map { CGFloat($0.seconds) * pixelsPerSecond - inset }.filter { $0 > 0 && $0 < width }
         return WaveformFileTimes(anchors: xs.map { .init(x: $0, seconds: fileSeconds(atX: $0)) })
+    }
+
+    /// `waveformFileTimes` for a clip that repeats `loop`: a straight line
+    /// for each iteration in view. Where iterations are narrower than one
+    /// of the waveform's bars, each bar reads a whole one.
+    private nonisolated static func loopedFileTimes(
+        of clip: TimelineClip, loop: ClipLoop, media: MediaClip, pixelsPerSecond: CGFloat, inset: CGFloat, width: CGFloat
+    ) -> WaveformFileTimes {
+        let bar = ClipWaveform.barStep
+        let whole = [loop.range.start, loop.range.end].map { media.fileTime(forSourceTime: $0).seconds }
+        let (first, last) = clip.isReversed ? (whole[1], whole[0]) : (whole[0], whole[1])
+        guard CGFloat(clip.placedIteration.seconds) * pixelsPerSecond >= bar else {
+            return WaveformFileTimes(anchors: stride(from: CGFloat(0), to: width, by: bar).flatMap { x -> [WaveformFileTimes.Anchor] in
+                [.init(x: x, seconds: first), .init(x: x + bar, seconds: last)]
+            })
+        }
+        let fold = loop.fold
+        func source(atX x: CGFloat) -> CMTime {
+            let along = CMTime(seconds: Double((inset + x) / pixelsPerSecond), preferredTimescale: 48_000)
+            return clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, along))
+        }
+        let rounds = [fold.round(at: source(atX: 0)), fold.round(at: source(atX: width))].sorted()
+        let points = (rounds[0]...rounds[1] + 1).map { round in
+            CGFloat(CMTimeSubtract(clip.timelineTime(forSourceTime: fold.start(ofRound: round)), clip.startOffset).seconds) * pixelsPerSecond - inset
+        }
+        let ends = [0] + points.filter { $0 > 0.01 && $0 < width - 0.01 }.sorted() + [width]
+        return WaveformFileTimes(anchors: zip(ends, ends.dropFirst()).flatMap { a, b -> [WaveformFileTimes.Anchor] in
+            // The iteration the stretch is in, by its middle: its ends are
+            // two iterations' at once.
+            let into = CMTimeSubtract(fold.start(ofRound: fold.round(at: source(atX: (a + b) / 2))), loop.start)
+            return [a, b].map { x in
+                .init(x: x, seconds: media.fileTime(forSourceTime: CMTimeSubtract(source(atX: x), into)).seconds)
+            }
+        })
     }
 
     /// The clip's volume as a line across the drawn part of the block.
@@ -636,7 +682,7 @@ struct ClipBlockView: View {
     }
 
     /// The pointer over the block: an open hand with the arrow (and the
-    /// retime tool, which moves clips by their middle as it does), closed
+    /// retime and loop tools, which move clips by their middle too), closed
     /// while the clip is carried (but for an Option-drag, which shows the
     /// copy pointer); the resize arrows with the slip tool, which slides
     /// the footage sideways. The trim handles show their own.
@@ -644,7 +690,7 @@ struct ClipBlockView: View {
         // Nothing to grab on a clip open in the motion designer.
         if model.isLocked { return nil }
         return switch model.tool {
-        case .arrow, .retime: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
+        case .arrow, .retime, .loop: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
         case .slip: .columnResize
         case .blade: nil
         }
@@ -680,7 +726,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveChanged(value)
         case .move: moveChanged(value)
         case .slip: slipChanged(value)
-        case .trim, .retime, nil: break
+        case .trim, .retime, .loop, nil: break
         }
     }
 
@@ -691,7 +737,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveEnded()
         case .move: moveEnded(liveX: liveX)
         case .slip: slipEnded()
-        case .trim, .retime, nil: break
+        case .trim, .retime, .loop, nil: break
         }
     }
 
@@ -855,7 +901,14 @@ struct ClipBlockView: View {
         sendGroupMove(nil)
     }
 
+    /// Says why the clip can't have what the drag in progress does, if it
+    /// can't: it stays as it is meanwhile, since nothing resolves.
+    private func tellRefusal() {
+        if let edit = drag.kind?.edit, let reason = handlers.refusal(edit) { RefusalNotice.shared.tell(reason) }
+    }
+
     private func slipChanged(_ value: DragGesture.Value) {
+        tellRefusal()
         let delta = timeDelta(-value.translation.width)
         let slipped = handlers.resolveSlip(delta) ?? model.clip
         drag.slipDelta = delta
@@ -1002,13 +1055,17 @@ struct ClipBlockView: View {
             // scrolls its start out of view isn't culled and lost.
             handlers.onDragging(true)
         }
+        tellRefusal()
         var delta = timeDelta(translation + (autoScroll?.scrolled ?? 0))
         let edgeTime = edge == .leading ? model.clip.startOffset : model.clip.endOffset
-        let snapped = handlers.snapTime(CMTimeAdd(edgeTime, delta))
+        let snapped = snappedEdge(CMTimeAdd(edgeTime, delta))
         if let snapped { delta = CMTimeSubtract(snapped, edgeTime) }
         sendSnapIndicator(snapped)
         let trimmed: TimelineClip
-        if drag.kind == .retime {
+        if drag.kind == .loop {
+            trimmed = handlers.resolveLoop(edge, CMTimeAdd(edgeTime, delta)) ?? model.clip
+            sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
+        } else if drag.kind == .retime {
             // A retime keeps the footage, so the frames at the edges stay
             // the same: the block shows the new length and speed.
             trimmed = handlers.resolveRetime(edge, CMTimeAdd(edgeTime, delta)) ?? model.clip
@@ -1021,8 +1078,9 @@ struct ClipBlockView: View {
             sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
         }
         // Out of footage: the edge turns red while it is held there, as it
-        // turns yellow where it snaps. A retime keeps the footage it has.
-        let limit = drag.kind == .retime ? nil : handlers.footageLimit(edge == .leading)
+        // turns yellow where it snaps. A retime keeps the footage it has,
+        // and a loop goes round it.
+        let limit = drag.kind != .trim ? nil : handlers.footageLimit(edge == .leading)
         let stopped = limit.map { edge == .leading ? trimmed.startOffset <= $0 : trimmed.endOffset >= $0 } ?? false
         let stop: Edge? = stopped ? edge : nil
         if footageStop != stop { footageStop = stop }
@@ -1033,17 +1091,26 @@ struct ClipBlockView: View {
         }
     }
 
-    /// A trim or retime drag ended: commits it, or selects the clip when
-    /// it was a click.
+    /// What an edge dragged to `time` snaps to: with the loop tool, the end
+    /// of an iteration too, if nearer.
+    private func snappedEdge(_ time: CMTime) -> CMTime? {
+        let targets = [handlers.snapTime(time), drag.kind == .loop ? handlers.snapIteration(time) : nil]
+        return targets.compactMap { $0 }.min { abs(CMTimeSubtract($0, time).seconds) < abs(CMTimeSubtract($1, time).seconds) }
+    }
+
+    /// A trim, retime or loop drag ended: commits it, or selects the clip
+    /// when it was a click.
     private func trimEnded(_ edge: Edge) {
         readout?.hide()
         sendSnapIndicator(nil)
         sendTrimPreview(nil)
         footageStop = nil
         if let preview, preview != model.clip {
-            let retiming = drag.kind == .retime
+            let kind = drag.kind
             commitDrop {
-                if retiming { return handlers.onRetime(edge, edge == .leading ? preview.startOffset : preview.endOffset) }
+                let time = edge == .leading ? preview.startOffset : preview.endOffset
+                if kind == .retime { return handlers.onRetime(edge, time) }
+                if kind == .loop { return handlers.onLoop(edge, time) }
                 switch edge {
                 case .leading: return handlers.onTrimStart(preview.trimStart)
                 case .trailing: return handlers.onTrimEnd(preview.trimEnd)
@@ -1060,10 +1127,10 @@ struct ClipBlockView: View {
     }
 
     /// A drag of `edge` moved `translation` sideways, the pointer at
-    /// `pointer`: begins a trim, or a retime with that tool, then follows it.
+    /// `pointer`: begins what the tool does with an edge, then follows it.
     private func edgeDragChanged(_ edge: Edge, translation: CGFloat, pointer: CGPoint) {
         if drag.kind == nil {
-            drag.begin(model.tool == .retime ? .retime : .trim) { cancelDrag() }
+            drag.begin(ClipDragBook.Kind(edgeOf: model.tool) ?? .trim) { cancelDrag() }
             autoScroll?.begin()
         }
         guard !drag.isCancelledDrag else { return }
@@ -1106,7 +1173,7 @@ struct ClipBlockView: View {
         switch event {
         case .changed(let translation, let location):
             if drag.kind == nil {
-                guard model.tool == .arrow || model.tool == .retime, !model.isLocked else { return false }
+                guard model.tool.dragsEdges, !model.isLocked else { return false }
             }
             edgeDragChanged(edge, translation: translation, pointer: location)
         case .ended:

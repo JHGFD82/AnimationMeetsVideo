@@ -31,6 +31,7 @@ extension ClipBlockView {
             "\(times.duration) long",
         ]
         if model.isLocked { parts.insert("open in the Motion Designer, can't be edited here", at: 0) }
+        if let iterations = model.clip.iterationsText { parts.append("looped, plays \(iterations) times") }
         if let transition = model.clip.transitionIn { parts.append("\(transition.kind.name) at the start") }
         if let transition = model.clip.transitionOut { parts.append("\(transition.kind.name) at the end") }
         if !model.clip.enabled { parts.append("turned off") }
@@ -95,15 +96,10 @@ extension ClipBlockView {
             Button(from) { handlers.onClipboard(.newPattern(hidingOriginals: false)) }
             Button("\(from), hiding the original\(model.isInGroup ? "s" : "")") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
         }
-        Button("Trim start one frame earlier") { _ = handlers.onTrimStart(CMTimeSubtract(model.clip.trimStart, frame)) }
-        Button("Trim start one frame later") { _ = handlers.onTrimStart(CMTimeAdd(model.clip.trimStart, frame)) }
-        Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(CMTimeSubtract(model.clip.trimEnd, frame)) }
-        Button("Trim end one frame later") { _ = handlers.onTrimEnd(CMTimeAdd(model.clip.trimEnd, frame)) }
-        // The Retime tool's drags: an edge moves and the speed follows.
-        Button("Retime start one frame earlier") { _ = handlers.onRetime(.leading, CMTimeSubtract(model.clip.startOffset, frame)) }
-        Button("Retime start one frame later") { _ = handlers.onRetime(.leading, CMTimeAdd(model.clip.startOffset, frame)) }
-        Button("Retime end one frame earlier") { _ = handlers.onRetime(.trailing, CMTimeSubtract(model.clip.endOffset, frame)) }
-        Button("Retime end one frame later") { _ = handlers.onRetime(.trailing, CMTimeAdd(model.clip.endOffset, frame)) }
+        // A looped clip's edges are the Loop tool's; trims and retimes of
+        // it are refused (`EditingProject.refusal`).
+        if model.clip.loop == nil { trimAndRetimeActions(frame) }
+        if model.canLoop { loopActions(frame) }
         if let transition = model.clip.transitionIn, model.joinedLead == nil {
             Button("Remove \(transition.kind.name) at start") { handlers.onRemoveTransition(.leading) }
         }
@@ -140,6 +136,37 @@ extension ClipBlockView {
                 Button("Reach down to \(option.name)") { handlers.onSetReach(option.id) }
             }
         }
+    }
+
+    /// The Arrow's and Retime tool's drags of an edge.
+    @ViewBuilder
+    private func trimAndRetimeActions(_ frame: CMTime) -> some View {
+        Button("Trim start one frame earlier") { _ = handlers.onTrimStart(CMTimeSubtract(model.clip.trimStart, frame)) }
+        Button("Trim start one frame later") { _ = handlers.onTrimStart(CMTimeAdd(model.clip.trimStart, frame)) }
+        Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(CMTimeSubtract(model.clip.trimEnd, frame)) }
+        Button("Trim end one frame later") { _ = handlers.onTrimEnd(CMTimeAdd(model.clip.trimEnd, frame)) }
+        // The Retime tool's drags: an edge moves and the speed follows.
+        Button("Retime start one frame earlier") { _ = handlers.onRetime(.leading, CMTimeSubtract(model.clip.startOffset, frame)) }
+        Button("Retime start one frame later") { _ = handlers.onRetime(.leading, CMTimeAdd(model.clip.startOffset, frame)) }
+        Button("Retime end one frame earlier") { _ = handlers.onRetime(.trailing, CMTimeSubtract(model.clip.endOffset, frame)) }
+        Button("Retime end one frame later") { _ = handlers.onRetime(.trailing, CMTimeAdd(model.clip.endOffset, frame)) }
+    }
+
+    /// The Loop tool's drags of an edge: by a frame, and by an iteration at
+    /// the end.
+    @ViewBuilder
+    private func loopActions(_ frame: CMTime) -> some View {
+        let clip = model.clip
+        Button(clip.loop == nil ? "Loop once more" : "Loop one iteration more") {
+            _ = handlers.onLoop(.trailing, CMTimeAdd(clip.endOffset, clip.placedIteration))
+        }
+        if let iterations = clip.iterations, iterations > 1 {
+            Button("Loop one iteration fewer") { _ = handlers.onLoop(.trailing, CMTimeSubtract(clip.endOffset, clip.placedIteration)) }
+        }
+        Button("Loop start one frame earlier") { _ = handlers.onLoop(.leading, CMTimeSubtract(clip.startOffset, frame)) }
+        Button("Loop start one frame later") { _ = handlers.onLoop(.leading, CMTimeAdd(clip.startOffset, frame)) }
+        Button("Loop end one frame earlier") { _ = handlers.onLoop(.trailing, CMTimeSubtract(clip.endOffset, frame)) }
+        Button("Loop end one frame later") { _ = handlers.onLoop(.trailing, CMTimeAdd(clip.endOffset, frame)) }
     }
 }
 

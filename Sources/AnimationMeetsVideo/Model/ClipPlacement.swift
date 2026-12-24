@@ -399,11 +399,15 @@ extension EditingProject {
     /// or a still) has no start either: its start can be drawn out past
     /// it, leaving the trim before zero in the source. The source keeps
     /// its place on the timeline, so its keyframes stay where they are.
+    ///
+    /// Nil for a looped clip, as for `resolvedTrimEnd` and `resolvedSlip`:
+    /// its trims aren't footage (`refusal(of:for:on:)`), and only the Loop
+    /// tool moves its edges (`resolvedLoopEdge`).
     func resolvedTrimStart(
         of id: UUID, in timelineID: UUID, layer layerID: UUID, to proposedTrimStart: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
-        guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
+        guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID), clip.loop == nil else { return nil }
         let locked = isFrameLocked(clip)
         var lowest = timeline.layer(id: layerID)?.earliestStart ?? .zero
         if let footage = footageStart(of: clip, sceneTracks: sceneTracks) {
@@ -434,7 +438,7 @@ extension EditingProject {
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
         guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID),
-              let sourceDuration = sourceDuration(of: clip)
+              clip.loop == nil, let sourceDuration = sourceDuration(of: clip)
         else {
             return nil
         }
@@ -575,7 +579,7 @@ extension EditingProject {
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
         guard let (timeline, clip, _) = placementContext(id, in: timelineID, layer: layerID),
-              let sourceDuration = sourceDuration(of: clip)
+              clip.loop == nil, let sourceDuration = sourceDuration(of: clip)
         else {
             return nil
         }

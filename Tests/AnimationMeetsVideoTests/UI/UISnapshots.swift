@@ -2088,8 +2088,39 @@ struct UISnapshots {
         )
     }
 
-    /// The timeline's tools with each one chosen, the retime tool's
-    /// speedometer last, and a clip retimed to 50% drawn with it: its
+    /// Looped clips with the loop tool: whole iterations, a part at the end,
+    /// iterations too short to mark, and one too narrow for its badge.
+    @Test func loopedClips() throws {
+        func looped(_ start: Double, _ length: Double, iteration: Double) -> TimelineClip {
+            var clip = TimelineClip(
+                source: .media(UUID()), startOffset: CMTime(seconds: start, preferredTimescale: 600),
+                trimStart: .zero, trimEnd: CMTime(seconds: length, preferredTimescale: 600)
+            )
+            clip.loop = ClipLoop(start: .zero, length: CMTime(seconds: iteration, preferredTimescale: 600))
+            return clip
+        }
+        func block(_ clip: TimelineClip, selected: Bool = false) -> some View {
+            var model = ClipBlockModel.sample(clip, selected: selected, height: 48, tool: .loop)
+            model.fold = clip.loop?.fold
+            return ClipBlockView(model: model, handlers: LiveClipHandlers(.inert()))
+                .frame(width: 520, height: 48, alignment: .topLeading)
+                .padding(Design.Space.close)
+        }
+        try SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 0) {
+                block(looped(0.5, 8, iteration: 2))
+                block(looped(0.5, 6.6, iteration: 2), selected: true)
+                block(looped(0.5, 9, iteration: 0.1))
+                block(looped(0.5, 0.9, iteration: 0.3))
+            }
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "looped-clips", size: CGSize(width: 560, height: 280)
+        )
+    }
+
+    /// The timeline's tools with each one chosen, the loop tool's infinity
+    /// sign last, and a clip retimed to 50% drawn with it: its
     /// edges are its handles, its label its speed.
     @Test func timelineToolsWithRetime() throws {
         func picker(_ tool: TimelineTool) -> some View {
@@ -2113,7 +2144,7 @@ struct UISnapshots {
             }
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark),
-            "timeline-tools-retime", size: CGSize(width: 560, height: 204)
+            "timeline-tools-retime", size: CGSize(width: 560, height: 236)
         )
     }
 

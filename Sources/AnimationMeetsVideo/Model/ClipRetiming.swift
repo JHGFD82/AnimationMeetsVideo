@@ -27,12 +27,12 @@ extension EditingProject {
     /// bounded like a trim, by its neighbours, zero and the minimum length,
     /// and by `ClipTime.speedRange` for the stretch that changes. A speed
     /// the Motion Designer wrote no longer is that speed afterwards, so its
-    /// design is cleared. Nil when no length fits.
+    /// design is cleared. Nil when no length fits, and for a looped clip.
     func resolvedRetime(
         of id: UUID, in timelineID: UUID, layer layerID: UUID, edge: ClipEdge, to proposedEdge: CMTime
     ) -> TimelineClip? {
         guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID),
-              let retime = ClipRetime(clip, edge: edge)
+              clip.loop == nil, let retime = ClipRetime(clip, edge: edge)
         else {
             return nil
         }

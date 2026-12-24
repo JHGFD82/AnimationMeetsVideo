@@ -110,6 +110,8 @@ struct LayerClipRow: View {
     let onTrimClipEnd: (UUID, CMTime) -> Bool
     /// Retimes a clip by moving an edge to a timeline time (the Retime tool).
     let onRetimeClip: (UUID, ClipEdge, CMTime) -> Bool
+    /// Repeats a clip by moving an edge to a timeline time (the Loop tool).
+    let onLoopClip: (UUID, ClipEdge, CMTime) -> Bool
     /// The assets' scene scores, read as a trim is dragged (not compared
     /// in `==`), so its edge stops at a cut.
     let sceneTracks: () -> [UUID: ChangeScoreTrack]
@@ -486,6 +488,7 @@ struct LayerClipRow: View {
             effectCount: clip.effects.count { $0.part == nil && $0.kind != .patternClip } + clip.audioEffects.count,
             showsVolumeLine: showsVolumeLines && project.playsAudio(clip),
             fold: project.sourceFold(of: clip),
+            canLoop: project.hasFootageToRepeat(clip) && project.refusal(of: .loop, for: clip, on: layer.kind) == nil,
             isStillPattern: project.isStillPattern(clip),
             passesThrough: clip.passThrough,
             hasPasteChanges: project.hasUnresolvedPasteChanges(clip),
@@ -606,6 +609,15 @@ struct LayerClipRow: View {
             onReimportAsVideo: { stillReimport?.run($0) },
             resolveRetime: { edge, time in project.resolvedRetime(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
             onRetime: { edge, time in onRetimeClip(clip.id, edge, time) },
+            resolveLoop: { edge, time in project.resolvedLoopEdge(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
+            onLoop: { edge, time in onLoopClip(clip.id, edge, time) },
+            snapIteration: { time in
+                guard liveSnap.targets != nil, project.hasFootageToRepeat(clip), let end = clip.iterationEnd(nearest: time),
+                      abs(CMTimeSubtract(end, time).seconds) <= snapTolerance.seconds
+                else { return nil }
+                return end
+            },
+            refusal: { project.refusal(of: $0, for: clip, on: layer.kind) },
             adjoiningClip: { edge in
                 EdgeDragRelay.adjoining(clip, at: edge, among: layer.clips, pixelsPerSecond: pixelsPerSecond)
             },

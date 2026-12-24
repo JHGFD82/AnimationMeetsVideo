@@ -623,6 +623,9 @@ extension TimelineView {
                         onRetimeClip: { clipID, edge, time in
                             clipEdit(clipID) { host.dispatch(TimelineAction.retimeClip(layer: layer.id, clip: clipID, edge, to: time)) }
                         },
+                        onLoopClip: { clipID, edge, time in
+                            clipEdit(clipID) { host.dispatch(TimelineAction.loopClip(layer: layer.id, clip: clipID, edge, to: time)) }
+                        },
                         sceneTracks: sceneTracks,
                         onSetTransition: { clipID, kind, edge in host.dispatch(TimelineAction.setTransition(layer: layer.id, clip: clipID, kind, edge)) },
                         onRemoveTransition: { clipID, edge in host.dispatch(TimelineAction.removeTransition(layer: layer.id, clip: clipID, edge)) },
