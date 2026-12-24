@@ -182,6 +182,9 @@ struct TimelineView: View {
     /// Whether the lasso, let go, is fading out.
     @State var lassoFading = false
     @State var tool: TimelineTool = .arrow
+    /// The marker being named, and the name typed for it so far.
+    @State var renamingMarker: PlacedMarker?
+    @State var markerName = ""
     /// The section selected in the lane under the ruler, for Delete.
     @State var selectedSectionID: UUID?
     /// Whether the loop region is selected in its bar, for Delete.
@@ -551,6 +554,11 @@ struct TimelineView: View {
         }
         .focusedSceneValueUnlessDrafting(\.timelineEditActions, editActions)
         .messageAlert("The Freeze Frame Wasn’t Added", message: $freezeFrameError)
+        .alert("Rename Marker", isPresented: $renamingMarker.isPresent) {
+            TextField("Name", text: $markerName)
+            Button("Rename", action: commitMarkerName)
+            Button("Cancel", role: .cancel) {}
+        }
         .environment(autoScroll)
         // Again whenever the timeline changes: the closures read its
         // length, through this view's copy of it.
@@ -673,7 +681,12 @@ struct TimelineView: View {
             },
             onSnapIndicator: { viewportModel.snapIndicator = $0 },
             onSetColor: { id, color in host.dispatch(.editProject { $0.setColor(color, ofSection: id, in: timelineID) }) },
-            onPickColor: { id in pickColor(ofSection: id) }
+            onPickColor: { id in pickColor(ofSection: id) },
+            snapEdge: { [liveSnap] time, id in
+                liveSnap.targets?.nearest(to: time, within: tolerance, excluding: id, ownMarkers: true, framed: true)
+            },
+            frameRate: timeline.frameRate,
+            markers: markerActions(tolerance: tolerance)
         )
     }
 

@@ -269,6 +269,9 @@ struct TimelineRulerLane: View {
                     parent.stepPlayhead(byFrames: $0)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if !parent.timeline.markers.isEmpty { TimelineMarkerLane(parent: parent, width: width).padding(.bottom, 2) }
+            }
     }
 }
 
@@ -287,7 +290,7 @@ struct TimelineSectionLane: View {
 }
 
 /// What is drawn over every area: the frame grid, the beat markers, the
-/// playhead and the skim line.
+/// timeline's own markers, the playhead and the skim line.
 struct TimelineTrackOverlay: View {
     let parent: TimelineView
     let width: CGFloat
@@ -306,6 +309,9 @@ struct TimelineTrackOverlay: View {
                     markers: parent.beatMarkers, framing: parent.project.beatFraming, frameRate: parent.timeline.frameRate, viewport: viewport,
                     rulerHeight: parent.rulerHeight, height: height
                 )
+            }
+            if !parent.timeline.markers.isEmpty {
+                TimelineMarkerLines(markers: parent.timeline.markers, viewport: viewport, rulerHeight: parent.rulerHeight, height: height)
             }
             // The playhead and the snap line move far more
             // often than anything else here, so they are Core

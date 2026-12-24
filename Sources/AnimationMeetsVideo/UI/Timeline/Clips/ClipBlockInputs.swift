@@ -236,6 +236,8 @@ struct ClipBlockHandlers {
     var snapIteration: (CMTime) -> CMTime? = { _ in nil }
     /// Why the clip can't have what a tool's drag does; nil when it can.
     var refusal: (ClipToolEdit) -> String? = { _ in nil }
+    /// What the flags of the clip's markers do.
+    var markers = MarkerActions()
     /// The clip beside this one whose facing edge shares the trim handle
     /// at an edge (`EdgeDragRelay.adjoining`); nil for none.
     var adjoiningClip: (ClipEdge) -> UUID? = { _ in nil }

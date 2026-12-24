@@ -50,6 +50,13 @@ struct TimelineActions {
     /// them: what they read that may since have changed (see `==`).
     var timelineID: UUID
     var structure: EditingProject
+    /// M: marks what is selected at the playhead, or takes the marker there
+    /// away; naming it, moving it a number of frames with the playhead, and
+    /// going to the next one or the one before.
+    var toggleMarker: () -> Void = {}
+    var renameMarker: () -> Void = {}
+    var jumpToMarker: (_ forward: Bool) -> Void = { _ in }
+    var nudgeMarker: (Int) -> Void = { _ in }
 }
 
 extension TimelineActions: Equatable {
@@ -84,8 +91,8 @@ extension FocusedValues {
 /// one would take the key from a text field or list being typed in. The
 /// timeline's own key handling (`TimelineView.handleKey`) leaves those
 /// alone, so here the key is written after the name instead, as the
-/// keyframe ease menu does. The two splits have modifiers and are real
-/// shortcuts.
+/// keyframe ease menu does. The two splits and Previous Marker have
+/// Command and are real shortcuts.
 struct TimelineCommands: Commands {
     @FocusedValue(\.timelineActions) private var actions
     /// Which items would do something now; each is offered only then.
@@ -145,6 +152,22 @@ struct TimelineCommands: Commands {
                 .disabled(!offers(\.canGoBack))
             Button("Go to End  End") { actions?.goToEnd() }
                 .disabled(!offers(\.canGoForward))
+
+            Divider()
+
+            Button("\(state?.removesMarker == true ? "Delete Marker" : "Add Marker")  M") { actions?.toggleMarker() }
+                .disabled(!offers(\.canMark))
+            Button("Rename Marker at Playhead…") { actions?.renameMarker() }
+                .disabled(!offers(\.hasMarkerHere))
+            Button("Previous Marker") { actions?.jumpToMarker(false) }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!offers(\.hasPreviousMarker))
+            Button("Next Marker  ⇧M") { actions?.jumpToMarker(true) }
+                .disabled(!offers(\.hasNextMarker))
+            Button("Nudge Marker Earlier  ⌥,") { actions?.nudgeMarker(-1) }
+                .disabled(!offers(\.hasMarkerHere))
+            Button("Nudge Marker Later  ⌥.") { actions?.nudgeMarker(1) }
+                .disabled(!offers(\.hasMarkerHere))
 
             Divider()
 

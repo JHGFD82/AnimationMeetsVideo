@@ -562,6 +562,18 @@ final class MotionDesignSession: SecondsViewport {
 
     // MARK: Snapping
 
+    /// The markers put on the timeline, its sections and the run's clips
+    /// (`TimelineMarker`; not the points of a time graph), in timeline
+    /// seconds. The clips' go along with the draft as it retimes them.
+    var markerSeconds: [Double] {
+        settledMarkers + run.pieces.flatMap { drafted($0).placedMarkers(frame: run.frameDuration) }.map(\.time.seconds)
+    }
+
+    /// The ones no edit here moves, so what a drag snaps to.
+    private var settledMarkers: [Double] {
+        timeline.placedMarkers(ofClips: []).map(\.time.seconds)
+    }
+
     /// The beats along the window, which are drawn and snapped to.
     var beatsInWindow: [BeatMarker] {
         let window = window
@@ -575,7 +587,7 @@ final class MotionDesignSession: SecondsViewport {
 
     /// What a dragged time snaps to: the beats while shown, each giving
     /// the frame it goes on, so the picture put there is seen on the beat
-    /// and not a frame after; the playhead,
+    /// and not a frame after; the timeline's and its sections' markers; the playhead,
     /// and the edges of the layer's clips, the run's own but the piece
     /// `excluding` (the one being dragged) included, within `tolerance`
     /// seconds.
@@ -583,6 +595,7 @@ final class MotionDesignSession: SecondsViewport {
         guard snaps else { return nil }
         let clips = run.others + run.pieces.filter { $0.id != id }.map(\.span)
         var targets = ([playhead] + clips.flatMap { [$0.start.seconds, $0.end.seconds] }).map { (at: $0, lands: $0) }
+        targets += settledMarkers.map { (at: $0, lands: $0) }
         if showsBeats { targets += beatsInWindow.map { (at: $0.time.seconds, lands: frameSeconds(of: $0)) } }
         let nearest = targets.min { abs($0.at - seconds) < abs($1.at - seconds) }
         guard let nearest, abs(nearest.at - seconds) <= tolerance else { return nil }

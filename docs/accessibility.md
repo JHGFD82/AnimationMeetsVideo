@@ -29,7 +29,7 @@ take; a selected control is outlined alone.
 The timeline's keys are handled by `TimelineView.handleKey` and listed in
 the **Timeline** menu (`TimelineCommands`). Keys without a modifier are
 written after the item's name rather than set as menu shortcuts, since a
-menu shortcut would take the key from a text field; ⌘B and ⇧⌘B are real
+menu shortcut would take the key from a text field; ⌘B, ⇧⌘B and ⇧⌘M are real
 shortcuts. The keys are left alone while text is being typed, and the
 arrow, Home and End keys also while a list or other control that uses
 them has the keyboard (the browser's Clips list, a slider, a menu, which
@@ -84,6 +84,9 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
+| M | Put a marker at the playhead on the selected clips or section, or on the timeline with nothing selected; again to take it away |
+| ⇧M / ⇧⌘M | Go to the next marker, or the one before |
+| ⌥, / ⌥. | Move the marker at the playhead a frame, the playhead with it; ten with Shift (with the Retime and Loop tools these are the tool's) |
 | ⌥↑ / ⌥↓ | Move the selected clips up or down a layer together, keeping their times: the keyboard path for dragging clips across layers. VoiceOver's actions on a clip do it too |
 | , / . and ⌥, / ⌥. | With the retime tool, retime the selected clip instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the retime tool's drags |
 | , / . and ⌥, / ⌥. | With the loop tool, repeat the selected clip further or less far instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the loop tool's drags |
@@ -184,6 +187,11 @@ playhead to the middle of the view when it lands out of view.
   that reads what masks it and how ("Masked by Video 1, the layer above
   (Luma)"), a mask layer's what it masks; Mask by the layer above and
   Remove mask are among the header's actions.
+- **Markers** on the ruler and in sections are elements, named by their
+  name or "Marker", with their time as the value and actions to go to
+  them, move them a frame, rename and delete them. A clip is one element,
+  so its markers are read in its value and have the same actions among
+  the clip's.
 - **The loop bar** is a group named "Loop". The region in it reads "Loop
   region" and whether it is on, with its span ("On, from 00:00:04:00 to
   00:00:08:00"); pressing selects it, for Delete, and its actions turn

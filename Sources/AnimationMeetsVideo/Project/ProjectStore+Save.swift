@@ -209,7 +209,8 @@ extension ProjectStore {
                                 soundMuted: clip.soundMuted ? true : nil,
                                 music: layer.kind == .music ? nil : clip.music.map(ProjectFile.MusicEntry.init),
                                 followsMusic: clip.followsMusic ? nil : false,
-                                color: clip.color?.hex
+                                color: clip.color?.hex,
+                                markers: ProjectFile.MarkerEntry.entries(clip.markers)
                             )
                         },
                         volume: layer.kind.isAudio && layer.volume != AnimatedValue(0.0)
@@ -231,13 +232,14 @@ extension ProjectStore {
                     ProjectFile.SectionEntry(
                         id: section.id, name: section.name,
                         start: ProjectFile.TimeEntry(section.start), end: ProjectFile.TimeEntry(section.end),
-                        color: section.color?.hex
+                        color: section.color?.hex, markers: ProjectFile.MarkerEntry.entries(section.markers)
                     )
                 },
                 previewBackground: timeline.previewBackground,
                 guides: timeline.guides.isEmpty ? nil : timeline.guides.map {
                     ProjectFile.GuideEntry(id: $0.id, axis: $0.axis.rawValue, position: $0.position)
                 },
+                markers: ProjectFile.MarkerEntry.entries(timeline.markers),
                 pattern: timeline.pattern.map(ProjectFile.PatternEntry.init)
             )
         }

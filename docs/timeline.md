@@ -485,6 +485,59 @@ renaming doesn't rebuild playback. They're saved in `project.json` under
 each timeline as `sections` (`id`, `name`, `start`, `end`, and `color`
 as `"#RRGGBB"` when it has one), left out while a timeline has none.
 
+## Markers
+
+A **marker** is a moment put there to line things up with
+(`TimelineMarker`, `TimelineMarkers.swift`). **M** puts one at the
+playhead, while playing too, on what is selected
+(`TimelineView.markerOwners`):
+
+| Selected | What M marks |
+| --- | --- |
+| A clip, or one of its transitions | The clip |
+| Clips picked together | Each of them the playhead is on |
+| A section | The section |
+| A layer, by its header | Its clip at the playhead |
+| Nothing, or the loop region | The timeline |
+
+M again on the same frame takes the marker away. With several clips, it
+first fills in those without one, and only when all have one takes them
+away. When the playhead isn't on what is selected, M marks nothing and a
+note says why.
+
+- **The timeline's** markers are flags along the foot of the ruler, with
+  a faint line down the tracks. They stay at their time.
+- **A section's** are flags in it and move with it. They are kept from the
+  section's start; dragging the start edge leaves them where they are on
+  the timeline.
+- **A clip's** are flags along its top. They are kept in its source's
+  time, as keyframes are, so they stay on their picture as the clip is
+  moved, trimmed, retimed or slipped. One on footage trimmed away is kept
+  and shows again once it is back. Split, both halves keep them all and
+  each shows its own side's. Detached sound and freeze frames have none.
+
+A flag clicked takes the playhead to it; dragged, it moves within what it
+is on, on frames, snapping (Escape puts it back); double-clicked, it is
+named. Its menu has Go to Marker, Rename and Delete. **⇧M** goes to the
+next marker on anything and **⇧⌘M** to the one before. **⌥, / ⌥.** move
+the marker at the playhead a frame, ten with Shift, the playhead going
+along (with the Retime and Loop tools those keys are the tool's). All are
+in the Timeline menu.
+
+Edges and the playhead snap to every marker (see "Snapping"). The graph
+editors and the Keyframe Designer show the timeline's, its sections' and
+their own clip's markers in the time row and down the plot, and a dragged
+keyframe snaps to them; so do the effects panel's lanes, which the Mask
+Designer shows, and the Motion Designer
+([motion-designer.md](motion-designer.md#beat-markers-and-snapping)).
+There they are only shown: they are put, moved and named on the timeline.
+Beat Match works on a song, not on the timeline, and shows none.
+
+Markers play and draw nothing, so changing one doesn't rebuild playback
+(`CompositionKey` leaves them out). They're saved as `markers` (`id`,
+`time`, and `name` when there is one) under the timeline, section or clip
+they are on, left out while there are none.
+
 ## Loop region
 
 A slim bar between the ruler and the sections, parted from them by a
@@ -592,12 +645,14 @@ line in the header turns it off and on, and the choice is remembered.
 With it on, an edge that comes within 8 points (on screen, at any zoom)
 of a target lands on it (`SnapTargets` in `Snapping.swift`). The targets
 are the timeline's start, the start and end of every clip on every
-layer, the loop points of looped clips, the playhead, and the beat
-markers of the layer chosen in the view options, only those drawn at the
+layer, the loop points of looped clips, every [marker](#markers), the
+playhead, and the beat markers of the layer chosen in the view options, only those drawn at the
 current zoom (zoomed out, every second or fourth beat is drawn, and only
 those snap).
 
-- **Moving a clip** snaps by whichever of its ends is nearer a target.
+- **Moving a clip** or a section snaps by whichever of its ends, or of
+  the markers on it, is nearest a target, so a marked hit can be dropped
+  on a marked beat.
 - **Trimming** with the arrow snaps the edge being dragged.
 - **The blade** cuts at a target near the pointer, so it can cut exactly at
   the playhead or another clip's edge.
@@ -622,11 +677,13 @@ motion designer's snapping and triangles, Beat Keys, Strobe Keys timed to
 beats, and `beats` in scripts and expressions. Sound clips land on the
 beat itself, and the beat tick sounds there.
 
-A clip never snaps to its own edges. While a drag has snapped, a yellow
+A clip never snaps to its own edges, nor to its own markers as it is
+moved; trimming it and the blade do snap to those, since they stay put.
+While a drag has snapped, a yellow
 line runs through the layers at the target. The usual placement rules still
 apply after snapping: a snapped position that would overlap another clip
-goes to the nearest free side, and video still lands on frames. Slipping,
-transitions and keyframes don't snap.
+goes to the nearest free side, and video still lands on frames. Slipping
+and transitions don't snap, and keyframes snap only to markers.
 
 ## Moving and trimming clips
 

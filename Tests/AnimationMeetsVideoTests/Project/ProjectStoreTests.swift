@@ -216,6 +216,33 @@ private struct Sandbox {
         #expect(loaded.project.timeline(id: timelineID)?.sections.first?.color == BarColor(0x05A7A7))
     }
 
+    @Test func roundTripKeepsMarkers() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let timelineID = project.rootTimelineID
+        // Nothing is written for a project without any.
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(try !String(contentsOf: sandbox.projectJSON, encoding: .utf8).contains("\"markers\""))
+
+        let added = project.addSection(named: "Chorus", in: timelineID, from: .zero, to: CMTime(value: 30, timescale: 1))
+        let sectionID = try #require(added)
+        let clip = try #require(project.clipAndLayer(clipID, in: timelineID)).clip
+        let time = CMTimeAdd(clip.startOffset, CMTime(value: 1, timescale: 4))
+        project.toggleMarkers(on: [.timeline, .section(sectionID), .clip(clipID)], at: time, in: timelineID)
+        let marker = try #require(project.timelines[0].placedMarkers().first { $0.id.owner == .section(sectionID) })
+        project.renameMarker(marker.id, in: timelineID, to: "Drop")
+        let placed = try #require(project.timeline(id: timelineID)).placedMarkers()
+        #expect(placed.count == 3)
+
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        let read = try #require(loaded.project.timeline(id: timelineID))
+        #expect(Set(read.placedMarkers().map(\.id)) == Set(placed.map(\.id)))
+        #expect(read.placedMarkers().map(\.time) == placed.map(\.time))
+        #expect(read.sections.first?.markers.first?.name == "Drop")
+    }
+
     /// A hand edit giving two things one ID is refused with a message: the
     /// app takes an ID for one thing, and two media files, layers or
     /// sections with one crashed it once open.

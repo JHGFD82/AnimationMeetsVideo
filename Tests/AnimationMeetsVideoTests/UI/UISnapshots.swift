@@ -3708,6 +3708,36 @@ struct UISnapshots {
         )
     }
 
+    /// Markers: a section with one named and one near its end, and the
+    /// flags over a clip's fill, beside its name.
+    @Test func timelineMarkers() async throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.addSection(named: "Chorus", in: t, from: CMTime(value: 1, timescale: 1), to: CMTime(value: 7, timescale: 1))
+        let section = try #require(project.timelines[0].sections.first)
+        for second in [Int64(3), 6] { project.toggleMarkers(on: [.section(section.id)], at: CMTime(value: second, timescale: 1), in: t) }
+        let width: CGFloat = 480
+        let viewport = TimelineViewport(durationSeconds: 9.6, frameRate: 24, width: width, requestedPixelsPerSecond: nil, requestedScrollX: 0)
+        var clip = TimelineClip(source: .media(UUID()), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 8, timescale: 1))
+        clip.markers = [Int64(0), 2, 5].map { TimelineMarker(time: CMTime(value: $0, timescale: 1)) }
+        try SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLane(
+                    sections: project.timelines[0].sections, viewport: viewport, selectedID: nil,
+                    snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
+                    onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
+                    resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },
+                    onRename: { _, _ in }, onDelete: { _ in }, onSnapIndicator: { _ in }
+                )
+                ClipBlockView(model: .sample(clip), handlers: LiveClipHandlers(.inert()))
+                    .frame(width: width, height: 40, alignment: .leading)
+            }
+            .background(Design.Surface.sunken.color)
+            .preferredColorScheme(.dark),
+            "timeline-markers", size: CGSize(width: width, height: 76)
+        )
+    }
+
     @Test func dragTimecodeLabel() throws {
         try SnapshotSupport.render(
             VStack(alignment: .leading, spacing: 12) {

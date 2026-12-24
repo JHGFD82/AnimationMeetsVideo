@@ -748,7 +748,8 @@ extension TimelineView {
                         onMaskDesign: { clipID in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
                         onConformTimeline: { clip in conformTimeline(to: clip) },
                         onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) },
-                        stillReimport: stillReimport
+                        stillReimport: stillReimport,
+                        markers: markerActions(tolerance: snapTolerance)
                     )
                     // Rows that would draw the same aren't redrawn, so
                     // dragging one clip's value redraws only its layer.

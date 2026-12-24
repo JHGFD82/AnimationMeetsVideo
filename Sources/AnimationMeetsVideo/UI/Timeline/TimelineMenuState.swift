@@ -34,6 +34,14 @@ struct TimelineMenuState: Equatable {
     var canToggleLoop = false
     var canSetLoopStart = false
     var canSetLoopEnd = false
+    /// Markers: whether M would do something, and that it is to take the
+    /// ones there away; whether there is one at the playhead, on anything,
+    /// to name or nudge; and ones to go to.
+    var canMark = false
+    var removesMarker = false
+    var hasMarkerHere = false
+    var hasPreviousMarker = false
+    var hasNextMarker = false
 
     enum EnabledToggle: Equatable {
         case turnOff(count: Int)
@@ -54,6 +62,8 @@ struct TimelineMenuState: Equatable {
         /// together, else the selected clip.
         var clips: Set<UUID>
         var canDelete: Bool
+        /// What M marks (`TimelineView.markerOwners`).
+        var markerOwners: [MarkerOwner] = [.timeline]
     }
 
     /// Works out the state for `timeline` with the playhead at `time`;
@@ -93,6 +103,17 @@ struct TimelineMenuState: Equatable {
                 freezable.contains(clip.id) && !locked.contains(clip.id) && clip.startOffset <= now && now < clip.endOffset
                     && (selection.clips.isEmpty || selection.clips.contains(clip.id))
             }
+            let owners = selection.markerOwners.filter { timeline.canMark($0, at: now) }
+            let placed = timeline.placedMarkers()
+            let here = placed.filter { timeline.snappedToFrame($0.time) == now }
+            state.canMark = !owners.isEmpty && !owners.contains { owner in
+                if case .clip(let id) = owner { locked.contains(id) } else { false }
+            }
+            let marked = Set(here.map(\.id.owner))
+            state.removesMarker = !owners.isEmpty && marked.isSuperset(of: owners)
+            state.hasMarkerHere = !here.isEmpty
+            state.hasPreviousMarker = placed.first.map { timeline.snappedToFrame($0.time) < now } ?? false
+            state.hasNextMarker = placed.last.map { timeline.snappedToFrame($0.time) > now } ?? false
             state.canSetLoopStart = timeline.loopSettingStart(of: loop, to: now) != nil
             state.canSetLoopEnd = timeline.loopSettingEnd(of: loop, to: now) != nil
         } else {
@@ -103,6 +124,10 @@ struct TimelineMenuState: Equatable {
             state.canSplit = clips.contains { !locked.contains($0.id) }
             state.canSplitAll = state.canSplit
             state.canFreezeFrame = !freezable.subtracting(locked).isEmpty
+            state.canMark = true
+            state.hasMarkerHere = !timeline.placedMarkers().isEmpty
+            state.hasPreviousMarker = state.hasMarkerHere
+            state.hasNextMarker = state.hasMarkerHere
             state.canSetLoopStart = hasLength
             state.canSetLoopEnd = hasLength
         }

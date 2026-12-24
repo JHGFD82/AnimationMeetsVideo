@@ -33,6 +33,12 @@ struct SectionLane: View {
     /// Other…, the color picker on it.
     var onSetColor: (UUID, BarColor?) -> Void = { _, _ in }
     var onPickColor: (UUID) -> Void = { _ in }
+    /// What an edge of a section snaps to: as `snap`, and its own markers,
+    /// which stay where they are. `snap` when nil.
+    var snapEdge: ((CMTime, UUID) -> CMTime?)?
+    var frameRate = 24.0
+    /// What the flags of the sections' markers do.
+    var markers = MarkerActions()
 
     static let height: CGFloat = 20
 
@@ -82,6 +88,16 @@ struct SectionLane: View {
                 })
             ForEach(sections) { section in
                 sectionView(section, shown: draft?.id == section.id ? draft ?? section : section)
+            }
+            // Over the sections, not in them: a press on one is its own.
+            ForEach(sections) { section in
+                ForEach((draft?.id == section.id ? draft ?? section : section).placedMarkers) { marker in
+                    MarkerFlag(
+                        marker: marker, x: { viewport.x(atSeconds: $0.seconds) }, pixelsPerSecond: viewport.pixelsPerSecond,
+                        frameRate: frameRate, height: Self.height - 4, actions: markers
+                    )
+                    .offset(y: 2)
+                }
             }
             if let copyDraft {
                 copyPreview(copyDraft)
@@ -202,7 +218,7 @@ struct SectionLane: View {
                         guard escape.follow(onEscape: cancelDrag) else { return }
                         let original = edge == .start ? section.start : section.end
                         let proposed = CMTimeAdd(original, delta(value.translation.width))
-                        let target = snap(proposed, section.id)
+                        let target = snapEdge.map { $0(proposed, section.id) } ?? snap(proposed, section.id)
                         onSnapIndicator(target)
                         let resized = resolveEdge(section.id, edge, target ?? proposed)
                         showDraft(resized)
@@ -255,21 +271,16 @@ struct SectionLane: View {
             .onChanged { value in
                 guard escape.follow(onEscape: cancelDrag) else { return }
                 var start = CMTimeAdd(section.start, delta(value.translation.width))
-                let end = CMTimeAdd(start, section.duration)
-                // Whichever end is nearer a target snaps.
-                let byStart = snap(start, section.id)
-                let byEnd = snap(end, section.id)
-                let startGap = byStart.map { abs(CMTimeSubtract($0, start).seconds) } ?? .infinity
-                let endGap = byEnd.map { abs(CMTimeSubtract($0, end).seconds) } ?? .infinity
-                if let byStart, startGap <= endGap {
-                    start = byStart
-                    onSnapIndicator(byStart)
-                } else if let byEnd {
-                    start = CMTimeSubtract(byEnd, section.duration)
-                    onSnapIndicator(byEnd)
-                } else {
-                    onSnapIndicator(nil)
+                // Whichever end, or marker on it, is nearest a target snaps.
+                var nearest: (start: CMTime, target: CMTime, gap: Double)?
+                for offset in [.zero, section.duration] + section.placedMarkers.map({ CMTimeSubtract($0.time, section.start) }) {
+                    let time = CMTimeAdd(start, offset)
+                    guard let target = snap(time, section.id) else { continue }
+                    let gap = abs(CMTimeSubtract(target, time).seconds)
+                    if gap < nearest?.gap ?? .infinity { nearest = (CMTimeSubtract(target, offset), target, gap) }
                 }
+                if let nearest { start = nearest.start }
+                onSnapIndicator(nearest?.target)
                 isMoving = true
                 // Option leaves the section where it is and shows its copy.
                 let landing: TimelineSection?

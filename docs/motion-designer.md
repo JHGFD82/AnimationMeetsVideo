@@ -291,6 +291,12 @@ toggle turns the beat markers
 off, as the timeline's view options do; like the timeline's choice, it
 is remembered between launches (`Preferences.motionDesignerShowsBeats`).
 
+[Markers](timeline.md#markers) put on the timeline with M are drawn too,
+as flags in the ruler and pink lines down the lanes: the timeline's, its
+sections' and the run's clips', which follow their footage as it is
+retimed. Points snap to the timeline's and the sections'. They aren't the
+markers of a time graph, which M drops here.
+
 ## Lengths and positions
 
 The music can't move in the designer; only footage does, and never

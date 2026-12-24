@@ -117,6 +117,32 @@ struct ProjectFile: Codable {
         var followsMusic: Bool? = nil
         /// `"#RRGGBB"`, the color the person gave it; absent for its tone.
         var color: String? = nil
+        /// In its source time; absent while it has none.
+        var markers: [MarkerEntry]? = nil
+    }
+
+    /// A marker (`TimelineMarker`), in the time of what it is on.
+    struct MarkerEntry: Codable {
+        var id: UUID
+        var time: TimeEntry
+        /// Absent for one without a name.
+        var name: String?
+
+        /// Nil for no markers, which are left out of the file.
+        static func entries(_ markers: [TimelineMarker]) -> [MarkerEntry]? {
+            markers.isEmpty ? nil : markers.map { MarkerEntry(id: $0.id, time: TimeEntry($0.time), name: $0.name.isEmpty ? nil : $0.name) }
+        }
+
+        /// In order; ones without a time, as only a hand edit leaves, go.
+        static func markers(_ entries: [MarkerEntry]?) -> [TimelineMarker] {
+            (entries ?? []).filter { $0.time.time.isNumeric }
+                .map { TimelineMarker(id: $0.id, time: $0.time.time, name: $0.name ?? "") }
+                .sorted { $0.time < $1.time }
+        }
+
+        static let shape = JSONShape.array(.object(ShapeKit.object([
+            .required("id", .uuid), .required("time", .time), .optional("name", .string),
+        ])))
     }
 
     /// The part of its source a looped clip repeats (see `ClipLoop`).
@@ -1555,6 +1581,8 @@ struct ProjectFile: Codable {
         var previewBackground: [Double]?
         /// Absent while the timeline has none.
         var guides: [GuideEntry]?
+        /// The timeline's own; absent while it has none.
+        var markers: [MarkerEntry]?
         /// Absent for a timeline that isn't a pattern.
         var pattern: PatternEntry?
     }
@@ -1601,6 +1629,8 @@ struct ProjectFile: Codable {
         var end: TimeEntry
         /// `"#RRGGBB"`; absent for the sections' tone.
         var color: String? = nil
+        /// From its start; absent while it has none.
+        var markers: [MarkerEntry]? = nil
     }
 
     struct RegionEntry: Codable {
@@ -2096,7 +2126,7 @@ extension ProjectFile {
                 .required("song", .uuid), .required("asset", .uuid), .required("time", .time), .optional("frame", .time),
             ]))),
             .optional("followsMusic", .bool),
-            .optional("color", .color),
+            .optional("color", .color), .optional("markers", MarkerEntry.shape),
             .optional("time", .object(object([
                 .optional("speed", property(.number)),
                 .optional("frameBlending", .choice(["blend", "opticalFlow"], noun: "frame blending")),
@@ -2137,13 +2167,14 @@ extension ProjectFile {
             .required("layers", .array(layer)),
             .optional("sections", .array(.object(object([
                 .required("id", .uuid), .required("name", .string), .required("start", .time), .required("end", .time),
-                .optional("color", .color),
+                .optional("color", .color), .optional("markers", MarkerEntry.shape),
             ])))),
             .optional("previewBackground", .numbers(count: 3)),
             .optional("guides", .array(.object(object([
                 .required("id", .uuid), .required("axis", .choice(TimelineGuide.Axis.allCases.map(\.rawValue), noun: "guide direction")),
                 .required("position", .number),
             ])))),
+            .optional("markers", MarkerEntry.shape),
             .optional("pattern", .object(object([
                 .required("layout", .choice(PatternLayout.allCases.map(\.rawValue), noun: "pattern layout")),
                 .required("cell", .tagged(key: "kind", noun: "pattern cell", [
