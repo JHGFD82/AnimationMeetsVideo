@@ -189,6 +189,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F227 | Freeze frames, the trim preview and thumbnails showed the frame before the one asked for, in files with rounded frame times (from Matroska or MPEG-TS) | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`DirectReadTimeTests`) | nonblocking |
 | F228 | A slowed clip across two scenes showed the first scene's last frame for one frame too many, where one ProRes copy meets the next, in the viewer | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
 | F229 | A playing loop stood still at each turn, in the editor and in Beat Match | 9 | performance | 2 | reported (the owner); cause code-verified | fixed, not yet measured or tried on a Mac | this entry's commit · `LoopTurnerTests` | nonblocking |
+| F230 | Kept thumbnails flashed black as a strip scrolled back into view, and finding the nearest kept one sorted every time ever asked for, on the main thread, on each move of a fast scrub | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `PictureTimesTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5229,6 +5230,17 @@ start (`LoopTurner`; [loop-region.md](loop-region.md), "The turn"), in
 both. The seek stays for what the turner isn't ready for. *Left:* written
 on Linux: measure the gap in the running app, light and heavy, and the
 memory of the second item; try the beat tick over a turn by ear.
+
+**F230 — *(fixed, not measured)* Kept thumbnails came late.**
+*Observed:* in the code. `FilmstripThumbnail` and `TimelineFrame` drew
+black until their task had run, though the picture was in memory.
+`FrameThumbnails` kept every time it had made a picture at, repeats and
+all, for good, and `nearestKept` (the scrub's stand-in) went through every
+file's and sorted all of the file's on each move. *Fixed:* a kept picture
+is drawn in the first pass; the times are kept in order and once
+(`PictureTimes`), searched outward from the one asked for, and forgotten
+with their pictures. A picture two cells ask for is not made twice when
+the second was still waiting its turn.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run

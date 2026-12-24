@@ -503,8 +503,8 @@ struct TimelineFrame: View {
     let preview: TimelinePreview?
     let time: CMTime
     let height: CGFloat
-    /// Off, no picture is made: the one shown stays, or one already kept
-    /// for this time is shown, as for a file's (`FilmstripThumbnail`).
+    /// Off, no picture is made: the one shown stays, or, with none
+    /// yet, one already kept for this time is shown.
     var loads = true
     @State private var loaded: NSImage?
 
@@ -515,7 +515,8 @@ struct TimelineFrame: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.black)
-            if let shown = loaded ?? (loads ? nil : preview?.cachedImage(at: time, height: height)) {
+            // One already kept shows at once, with no wait for the task.
+            if let shown = loaded ?? preview?.cachedImage(at: time, height: height) {
                 Image(nsImage: shown)
                     .resizable()
                     .scaledToFit()

@@ -18,9 +18,10 @@ enum FrameThumbnails {
     /// megabytes' worth, some two thousand filmstrip pictures across files.
     private static let cache = PictureCache(pixelLimit: 32_000_000)
     private static var generators: [String: AVAssetImageGenerator] = [:]
-    /// The times pictures were made at, by file and size, to find the one
-    /// nearest a time when that time has none.
-    private static var madeTimes: [String: [CMTime]] = [:]
+    /// The times pictures were made at, by the file's path and the size,
+    /// in half points tall, to find the one nearest a time when that time
+    /// has none. Asked on every move of a fast scrub.
+    private static var madeTimes: [String: [Int: PictureTimes]] = [:]
     private static let limiter = Limiter(slots: concurrency)
     /// Counts `invalidate`s: a picture being made before one is of the
     /// file as it was, and isn't kept (code-review-notes.md, F128).
@@ -54,42 +55,30 @@ enum FrameThumbnails {
     /// is. Nil when none of the file at that size is kept.
     static func nearestCached(url: URL, time: CMTime, height: CGFloat) -> NSImage? {
         if let exact = cached(url: url, time: time, height: height) { return exact }
-        let times = madeTimes[fileKey(url: url, height: height)] ?? []
-        let before = times.filter { $0 <= time }.sorted(by: >)
-        let after = times.filter { $0 > time }.sorted()
-        for candidate in before + after {
-            if let image = cached(url: url, time: candidate, height: height) { return image }
-        }
-        return nil
+        return madeTimes[url.path]?[halfPoints(height)]?.lastOrNext(from: time) { cached(url: url, time: $0, height: height) }
     }
 
     /// The kept picture of the file nearest `time`, before it or after,
     /// at any size, and the time it is of; the largest of those equally
     /// near. Nil when none of the file is kept.
     static func nearestKept(url: URL, time: CMTime) -> (image: NSImage, time: CMTime)? {
-        let prefix = url.path + "|"
-        let doubledHeights = madeTimes.keys.compactMap { key -> Int? in
-            guard key.hasPrefix(prefix) else { return nil }
-            return Int(key.dropFirst(prefix.count))
+        var nearest: (image: NSImage, time: CMTime)?
+        var distance = Double.infinity
+        for size in (madeTimes[url.path] ?? [:]).keys.sorted(by: >) {
+            let height = CGFloat(size) / 2
+            guard let kept = madeTimes[url.path]?[size]?.nearest(to: time, { cached(url: url, time: $0, height: height) }) else { continue }
+            let off = abs(kept.time.seconds - time.seconds)
+            if off < distance { (nearest, distance) = ((kept.picture, kept.time), off) }
         }
-        let pictures = doubledHeights.flatMap { doubled in
-            (madeTimes[prefix + String(doubled)] ?? []).map { (height: doubled, time: $0, distance: abs($0.seconds - time.seconds)) }
-        }
-        let nearestFirst = pictures.sorted { ($0.distance, -$0.height) < ($1.distance, -$1.height) }
-        for picture in nearestFirst {
-            if let image = cached(url: url, time: picture.time, height: CGFloat(picture.height) / 2) { return (image, picture.time) }
-        }
-        return nil
+        return nearest
     }
 
-    private static func fileKey(url: URL, height: CGFloat) -> String {
-        "\(url.path)|\(Int((height * 2).rounded(.up)))"
-    }
+    private static func halfPoints(_ height: CGFloat) -> Int { Int((height * 2).rounded(.up)) }
 
     /// A still is the same picture at every time, so it is kept once.
     private static func key(url: URL, time: CMTime, height: CGFloat) -> NSString {
         let time = MediaFile.isStill(url) ? .zero : time
-        return "\(url.path)|\(time.value)/\(time.timescale)|\(Int((height * 2).rounded(.up)))" as NSString
+        return "\(url.path)|\(time.value)/\(time.timescale)|\(halfPoints(height))" as NSString
     }
 
     /// The frame at `time` in the file, at most `height` points tall (drawn
@@ -97,11 +86,16 @@ enum FrameThumbnails {
     /// calling task is cancelled before its turn, as a thumbnail scrolled
     /// out of view is.
     static func image(url: URL, time: CMTime, height: CGFloat = 45) async -> NSImage? {
-        let pixels = Int((height * 2).rounded(.up))
+        let pixels = halfPoints(height)
         let key = key(url: url, time: time, height: height)
         if let cached = cache.object(forKey: key) { return cached }
 
         guard await limiter.acquire() else { return nil }
+        // Another cell may have had it made while this one waited.
+        if let cached = cache.object(forKey: key) {
+            await limiter.release()
+            return cached
+        }
         let started = generation
         let made = MediaFile.isStill(url)
             ? await still(url: url, pixels: pixels)
@@ -113,7 +107,7 @@ enum FrameThumbnails {
         // Of the file as it was: shown to the one who asked, not kept.
         guard started == generation else { return image }
         cache.setObject(image, forKey: key)
-        madeTimes[fileKey(url: url, height: height), default: []].append(time)
+        madeTimes[url.path, default: [:]][pixels, default: PictureTimes()].insert(time)
         return image
     }
 
