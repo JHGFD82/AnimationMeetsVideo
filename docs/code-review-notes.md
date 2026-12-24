@@ -191,6 +191,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F229 | A playing loop stood still at each turn, in the editor and in Beat Match | 9 | performance | 2 | reported (the owner); cause code-verified | fixed, not yet measured or tried on a Mac | this entry's commit · `LoopTurnerTests` | nonblocking |
 | F230 | Kept thumbnails flashed black as a strip scrolled back into view, and finding the nearest kept one sorted every time ever asked for, on the main thread, on each move of a fast scrub | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `PictureTimesTests` | nonblocking |
 | F231 | Filmstrips were decoded from the footage again each time a project was opened, thumbnails being kept in memory only | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `ThumbnailStoreTests` | nonblocking |
+| F232 | With an output device chosen in Settings, every device was listed, on the main thread, at each frame skimmed in the browser and up to three times at each change of any preference | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `AudioDevicesTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
