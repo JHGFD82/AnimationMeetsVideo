@@ -110,6 +110,13 @@ struct GraphTimeRow: View {
             }
             index += 1
         }
+        guard let nextFrame = axis.nextFrame else { return }
+        // The clip's own frames between brackets, and the one after them.
+        var plotted = context
+        plotted.clip(to: Path(CGRect(x: plot.minX, y: 0, width: plot.width, height: size.height)))
+        let next = layout.nextFrame(nextFrame, isReversed: axis.clip?.isReversed == true)
+        ClipSpanMarks.drawNextFrame(in: &plotted, x: next.x, width: next.width, minY: 0, height: size.height)
+        ClipSpanMarks.drawBrackets(in: &plotted, from: layout.x(axis.span.lowerBound), to: layout.x(axis.span.upperBound), height: size.height)
     }
 
     /// The labelled step for `seconds` across `width` points: the shortest

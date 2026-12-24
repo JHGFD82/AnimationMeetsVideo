@@ -57,7 +57,7 @@ extension EffectsPanel {
                 if effect.kind.takesInput { inputRow(effect, c, effectDimmed: dimmed) }
             }
         }
-        .selectedRow(state.isPicked(effect.id))
+        .modifier(SelectedLaneRow(isSelected: state.isPicked(effect.id), showsLanes: showsKeyframeLanes))
         .rowPicking(isSelected: state.isPicked(effect.id), onToggle: { state.click(effect: effect.id, in: rowOrder(clip), as: .toggle) })
     }
 

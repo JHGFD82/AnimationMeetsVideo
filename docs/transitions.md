@@ -131,7 +131,8 @@ and after is its layers drawn over that.
   version of the file, as the viewer's does after Replace Media while
   an export runs or waits, doesn't change it. The latest version read
   of each is kept for the next build. That file's stamp is part of the
-  render key. A map that can't be read falls back to noise.
+  render key. A map that can't be read falls back to noise
+  in the viewer; an export stops and names it, missing or unreadable.
   The video counts as used by the timeline: removing it from the project
   is asked about, and pasting the clip into another project brings it.
 - **Flip and Cube** turn each picture in space, project its corners from

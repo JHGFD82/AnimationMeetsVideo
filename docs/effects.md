@@ -736,6 +736,16 @@ retime, right-click for ease presets (Hold among them, see
 [hold keyframes](motion-designer.md#hold-keyframes)) and Delete Keyframe. The panel's
 playhead is the timeline's: scrubbing either moves both.
 
+The lanes go one frame past the clip, to the **next clip's first frame**
+(`ClipSpanMarks`), so a move that carries on into the next clip can be
+timed to it: a keyframe there is on the clip's end, and the clip's last
+frame shows the value just short of it. That frame is shaded, its true
+width but at least 10 points, and brackets on the ruler hold the clip's
+own frames; they only show its length and don't trim it. The outline of
+a selected effect or mask part ends at the clip's end. The Mask
+Designer's list is these lanes, and the graph editors show the same
+([layer-transforms.md](layer-transforms.md)).
+
 Keyframes are **picked across the lanes** (`LaneKeyframePicks`), as clips
 are on the timeline: a click picks a keyframe (and goes to it),
 **Command-click** adds one or takes it out, **Shift-click** picks, on the

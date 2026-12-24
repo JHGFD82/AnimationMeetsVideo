@@ -2,18 +2,40 @@ import Foundation
 
 extension EditingProject {
     /// The names of the media a timeline plays whose files aren't there, in
-    /// the order first met, those of its effects' inputs and of the
-    /// timelines nested in it included: what its export would stop at
-    /// (`CompositionError.missingMedia`). Clips that are off are skipped,
-    /// as they draw nothing.
+    /// the order first met, those of its effects' inputs, its matte wipes'
+    /// mattes and the timelines nested in it included: what its export
+    /// would stop at (`CompositionError.missingMedia`). Clips that are off
+    /// are skipped, as they draw nothing.
     func missingMedia(in timelineID: UUID) -> [String] {
-        var missing: [String] = []
-        var seen = Set<UUID>()
+        mediaRead(in: timelineID).all.filter { media in
+            media.url.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
+        }.map(\.name)
+    }
+
+    /// The name of the first video a matte wipe in a timeline reads its map
+    /// from that `mattes` has no map of, as its file couldn't be read: the
+    /// wipe would be drawn with noise in its place.
+    func unreadMatte(in timelineID: UUID, mattes: MatteMapSet) -> String? {
+        mediaRead(in: timelineID).mattes.first { mattes.images[$0.id] == nil }?.name
+    }
+
+    /// The media a timeline reads, each once, in the order first met; and
+    /// those of them its matte wipes read their maps from.
+    private func mediaRead(in timelineID: UUID) -> (all: [MediaClip], mattes: [MediaClip]) {
+        var all: [MediaClip] = [], mattes: [MediaClip] = []
+        var seen = Set<UUID>(), seenMattes = Set<UUID>()
         var visited = Set<UUID>()
         func look(for mediaID: UUID) {
-            guard seen.insert(mediaID).inserted, let media = mediaClip(id: mediaID), let url = media.url,
-                  !FileManager.default.fileExists(atPath: url.path) else { return }
-            missing.append(media.name)
+            guard seen.insert(mediaID).inserted, let media = mediaClip(id: mediaID) else { return }
+            all.append(media)
+        }
+        func lookForMattes(of clip: TimelineClip) {
+            // A sound's fade reads no map, whatever its kind.
+            guard playsVideo(clip) else { return }
+            for id in clip.transitions.compactMap(\.transition.matteAsset) {
+                look(for: id)
+                if seenMattes.insert(id).inserted, let media = mediaClip(id: id) { mattes.append(media) }
+            }
         }
         func visit(_ id: UUID) {
             guard visited.insert(id).inserted, let timeline = timeline(id: id) else { return }
@@ -26,6 +48,7 @@ extension EditingProject {
                         case nil: continue
                         }
                     }
+                    lookForMattes(of: clip)
                     switch clip.source {
                     case .timeline(let nested):
                         visit(nested)
@@ -38,7 +61,7 @@ extension EditingProject {
             }
         }
         visit(timelineID)
-        return missing
+        return (all, mattes)
     }
 }
 

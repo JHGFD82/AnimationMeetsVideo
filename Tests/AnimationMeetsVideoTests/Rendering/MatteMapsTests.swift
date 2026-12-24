@@ -83,4 +83,81 @@ import Testing
         let later = try #require(viewed.videoComposition?.instructions.first as? LayeredInstruction)
         #expect(try centreGreen(later.mattes, mapID) > 180)
     }
+
+    /// Noise in place of the video chosen is for the viewer only
+    /// (code-review-notes.md, F220), in a nested timeline too.
+    @Test(arguments: [false, true])
+    func aMissingMapStopsAnExportByName(nested: Bool) async throws {
+        let files = try await movies()
+        defer { try? FileManager.default.removeItem(at: files.folder) }
+        var project = try exporting(mapping: files.dark, stays: files.light)
+        var timeline = project.rootTimelineID
+        if nested {
+            let outer = project.addTimeline(name: "Outer", frameSize: CGSize(width: 320, height: 180), frameRate: 24, colorSpace: .rec709)
+            _ = project.embedTimeline(timeline, intoTimeline: outer)
+            timeline = outer
+        }
+        try ExportPreflight.check(project, timelineID: timeline)
+        _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timeline)
+
+        try FileManager.default.removeItem(at: files.dark)
+        #expect(project.missingMedia(in: timeline) == ["map"])
+        #expect(throws: CompositionError.self) { try ExportPreflight.check(project, timelineID: timeline) }
+        let failure = await #expect(throws: CompositionError.self) {
+            _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timeline)
+        }
+        #expect(failure?.errorDescription?.contains("map") == true)
+        _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timeline, forPreview: true)
+    }
+
+    @Test func anUnreadableMapStopsAnExportByName() async throws {
+        let files = try await movies()
+        defer { try? FileManager.default.removeItem(at: files.folder) }
+        let project = try exporting(mapping: files.dark, stays: files.light)
+        try Data("not a movie".utf8).write(to: files.dark)
+
+        #expect(project.missingMedia(in: project.rootTimelineID).isEmpty)
+        let failure = await #expect(throws: CompositionError.self) {
+            _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        }
+        #expect(failure?.errorDescription?.contains("map") == true)
+        _ = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID, forPreview: true)
+    }
+
+    /// A clip that is off draws no wipe, and neither does another kind of
+    /// transition that keeps the map it was given.
+    @Test func aMissingMapNothingDrawsWithIsLeftOut() async throws {
+        let files = try await movies()
+        defer { try? FileManager.default.removeItem(at: files.folder) }
+        let project = try exporting(mapping: files.dark, stays: files.light)
+        let root = project.rootTimelineID
+        let clip = try #require(project.timeline(id: root)?.layers.flatMap(\.clips).first { !$0.transitions.isEmpty })
+        try FileManager.default.removeItem(at: files.dark)
+
+        var off = project
+        off.editClip(clip.id, in: root) { $0.enabled = false }
+        #expect(off.missingMedia(in: root).isEmpty)
+        var dissolve = project
+        dissolve.editClip(clip.id, in: root) { $0.transitionIn?.kind = .crossDissolve }
+        #expect(dissolve.missingMedia(in: root).isEmpty)
+    }
+
+    /// A timeline playing `stays`, wiped in by the map at `map`, which no
+    /// clip plays.
+    private func exporting(mapping map: URL, stays: URL) throws -> EditingProject {
+        var project = EditingProject.empty
+        func media(_ name: String, _ url: URL) -> MediaClip {
+            MediaClip(name: name, kind: .video, url: url, duration: CMTime(value: 24, timescale: 24),
+                      frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        }
+        let matte = media("map", map)
+        project.addMedia(matte)
+        let placed = project.importClip(media("stays", stays), intoTimeline: project.rootTimelineID)
+        var options = TransitionKind.matteWipe.defaultOptions
+        options.matte = .clip(matte.id)
+        project.editClip(try #require(placed).clipID, in: project.rootTimelineID) {
+            $0.transitionIn = ClipTransition(kind: .matteWipe, duration: CMTime(value: 1, timescale: 2), options: options)
+        }
+        return project
+    }
 }
