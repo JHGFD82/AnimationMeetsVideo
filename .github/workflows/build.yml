@@ -12,9 +12,12 @@ on:
       filter:
         description: Only the tests matching this (as swift test --filter), alone
         default: ""
+      commit:
+        description: The commit to test, to compare with; the branch's own if empty
+        default: ""
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.filter }}
+  group: build-${{ github.ref }}-${{ inputs.filter }}-${{ inputs.commit }}
   cancel-in-progress: true
 
 jobs:
@@ -23,13 +26,17 @@ jobs:
     # only Xcode 26, whose Swift rejected code Xcode 27 builds, and
     # crashed on some. The viewer also needs the macOS 26 SDK or later.
     runs-on: xcode-27
-    timeout-minutes: 30
+    # A job stopped at this loses its log, so it is past what the steps take
+    # when a test run is slow: 5, 25 and 10 minutes.
+    timeout-minutes: 60
     # The Xcode the app is developed with, rather than the image's
     # default (27.1). The image's 27.2 is its release candidate.
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.commit || github.sha }}
       - name: Check for the pinned Xcode
         run: |
           if [ ! -d "$DEVELOPER_DIR" ]; then
