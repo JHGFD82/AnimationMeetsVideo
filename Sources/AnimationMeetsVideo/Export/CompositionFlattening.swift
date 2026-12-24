@@ -630,8 +630,18 @@ extension CompositionExporter {
         guard let info = try await trackInfo(of: media, at: url) else { return nil }
 
         let fold = clip.sourceFold(in: media)
+        /// Where the timeline frame that `time` is in ends, or the clip does.
+        func frameEnd(after time: CMTime) -> CMTime {
+            let into = CMTimeSubtract(time, visible.start).seconds / frameDuration.seconds
+            // A frame's start may be a rounding short of it.
+            let frame = Int32(clamping: Int64((into + 1e-4).rounded(.down)) + 1)
+            return CMTimeMinimum(CMTimeAdd(visible.start, CMTimeMultiply(frameDuration, multiplier: frame)), visible.end)
+        }
         func piece(from a: CMTime, to b: CMTime, readsMoment: Bool) -> Placement.Piece {
-            let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: b)
+            // Backwards, a frame shows the moment at its own end, also in a
+            // piece that a step or a loop point ends partway through it.
+            let shownTo = clip.isReversed ? frameEnd(after: a) : b
+            let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: shownTo)
             // A piece plays its span of the source from its lower end, which
             // is what the clip shows at `a` (`shownSourceTime`): forwards its
             // start, backwards a frame's worth below it. Backwards it played

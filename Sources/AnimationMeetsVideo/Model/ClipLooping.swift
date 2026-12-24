@@ -172,7 +172,7 @@ extension EditingProject {
     ) -> IterationEdit? {
         guard let (timeline, clip, _) = placementContext(id, in: timelineID, layer: layerID),
               let layer = timeline.layer(id: layerID), refusal(of: .loop, for: clip, on: layer.kind) == nil,
-              let loop = clip.loop, let begins = clip.firstIterationStart
+              clip.loop != nil, let begins = clip.firstIterationStart
         else {
             return nil
         }
