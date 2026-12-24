@@ -421,4 +421,25 @@ import Testing
         fixture.pattern.ripples = [Self.moving(.direction, length: 1e9, phase: 0.5, scale: 0.5)]
         #expect(abs(try fixture.draw()[100, 70].w - 0.25) < 0.01)
     }
+
+    /// A layer that isn't in the ripple is drawn as if there were none, in
+    /// shapes and footage, with an effect placed in the frame too.
+    @Test func aLayerCanHoldStill() throws {
+        let mask = PatternEffectTests.look("rectangleMask", ["maskSize": [2000, 2000], "maskFeather": [0]])
+        for kind in 0..<3 {
+            var fixture = PatternFixture(.grid, PatternCell(width: 80, height: 60))
+            if kind == 2 {
+                fixture.addShape([PatternFixture.solid(CGSize(width: 80, height: 60)), mask], cut: true)
+            } else {
+                try cover(&fixture, footage: kind == 1)
+            }
+            let before = try fixture.draw()
+            fixture.pattern.ripples = [Self.moving(scale: 0.5, turn: 40)]
+            fixture.pattern.ripples[0].change.color = Self.tint
+            fixture.pattern.ripples[0].change.opacity = 0.3
+            #expect(try fixture.draw().leastAlpha < 0.01)
+            fixture.pattern.stillLayers = [fixture.clips[0].layerID]
+            #expect(try fixture.draw().pixels == before.pixels, "\(kind)")
+        }
+    }
 }

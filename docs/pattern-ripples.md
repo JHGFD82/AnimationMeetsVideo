@@ -1,8 +1,10 @@
 # Pattern ripples
 
-**Status: steps 1 to 3 of [Building it](#building-it) are built; the rest
-is planned.** The waves are worked out, keyframed, saved and drawn, but the
-app has no way to add a ripple yet. The owner has [settled three
+**Status: steps 1 to 4 of [Building it](#building-it) are built; the
+viewer's part, step 5, is planned.** Ripples are added and set in the
+inspector and by scripts, and are drawn, saved and exported. Their handles,
+Show Ripple and Shown at Rest aren't there yet, so art is edited with the
+ripple passing over it. The owner has [settled three
 choices](#settled). What was measured ahead of building it says so.
 
 A ripple is a wave that crosses a [pattern](pattern-designer.md) and
@@ -18,16 +20,18 @@ is changed by the whole of what is set, and between them by a part of it.
 
 **Add a Ripple**, in a new Ripple group of the pattern's inspector, starts
 one that already shows something, as Add a Loop does: **Swell**, **Shrink**,
-**Turn**, **Fade** or **Color**. Each only fills in the settings below. A
-pattern of one frame is given a second, as a loop does. **Remove** takes
-the ripple away.
+**Turn**, **Fade** or **Color** (`PatternRippleStart`). Each only fills in
+the settings below. A pattern of one frame is given a second, as a loop
+does. **Remove**, in the ripple's menu, takes it away. Swell starts at 120%:
+a pattern is drawn a layer at a time, so tiles of one color that grow over
+each other run together, and at 150% most of Bricks was one flat color.
 
 | Setting | What it is | At first |
 | --- | --- | --- |
 | **From** | *Point*: rings going out from it. *Direction*: straight waves. *Random*: each instance at a moment of its own | Point |
 | **Point** | Where the rings start, in the pattern's pixels from its middle; also a handle in the viewer | 0, 0 |
 | **Angle** | Which way straight waves go; also a handle | 0° |
-| **Length** | From one wave to the next, in the pattern's pixels | Four of the wider stride |
+| **Length** | From one wave to the next, in the pattern's pixels | Four of the wider stride, as the Offset shows it |
 | **Width** | How much of the Length the wave takes up. Below 100% the instances rest between waves | 100% |
 | **Waves per Loop** | How many pass in the pattern's Duration, a whole number. Below zero they go the other way; 0 stands still | 1 |
 | **Shift** | Moves the waves along by a part of a Length | 0% |
@@ -83,7 +87,8 @@ Two things follow:
 
 - **Random goes by instance**, since there is no other way for it to stay
   with one that moves. Its twinkle loops by itself, and so does a full
-  turn, but not a scroll. The inspector says so when there are both.
+  turn, but not a scroll. The inspector says so when there are both
+  (`PatternSetup.randomScrolls`).
 - **Contents moves the waves with the pattern**, as it moves everything
   made before it ([Three places to
   animate](pattern-designer.md#three-places-to-animate)). A scroll of
@@ -111,7 +116,7 @@ gap is what was asked for:
   inspector offers this in a note when a change opens gaps.
 - **Check looks at the pattern at rest**, as it does now, because that is
   where a gap is a mistake. It adds "The ripple opens gaps" where the
-  table says so. It needn't look at every frame for a ripple's sake.
+  table says so and the art left nothing of the cell bare. It needn't look at every frame for a ripple's sake.
 - **Which is on top** where instances overlap is the table's order, as for
   overhanging art, and not the larger one. Going by size, two neighbors
   would change places suddenly, at the moment they were equally large.
@@ -190,7 +195,7 @@ average at rest is enough: each pixel changes it by the strength at that
 place, one ripple after another (`PatternAverage.rippled`). Random uses its
 mean strength. Instances made smaller leave the average that much fainter;
 Turn and Move leave it as it is. Where several layers fade, the average fades as one layer
-does, and a layer that keeps its colors isn't told apart.
+does, and a layer that keeps its colors or holds still isn't told apart.
 
 **What it costs.** Measured with `PatternBudget` on an M4 Pro on 23 December
 2026, the middle of three runs, a whole frame of 1,000 instances in
@@ -247,7 +252,8 @@ Scale stops at 400%, past which overlaps cost more than they show.
   the Duration as a loop's do.
 - The file has `ripples` in a pattern that has some, so other patterns'
   files don't change and there is nothing to convert.
-- `TimelineLayer.holdsStill`, beside `keepsColors`.
+- `TimelineLayer.holdsStill`, beside `keepsColors`. Such a layer is drawn
+  as the pattern without its ripples (`PatternDraw.holding`).
 - `PatternRipple` is one ripple at one moment, and gives an instance's
   strength from its center; `InstanceChange` is what all of them make of
   that instance. It is worked out without drawing, so its rules
@@ -276,12 +282,11 @@ Each step is a change that can be merged alone.
    swells of what `PatternSeamTests` draws, from 100.001% to 200%; paths and
    pictures each against where every instance's cell should be; strength 0 is the same to the bit
    as no ripple. Then `PatternBudget`.
-4. **The inspector**: Add a Ripple, the list, the settings, scripts, *Not in the Ripple*, the
+4. **The inspector** (built): Add a Ripple, the list, the settings, scripts, *Not in the Ripple*, the
    notes and Check's line.
 5. **The viewer**: handles, Show Ripple, Shown at Rest.
 
-Nothing is offered in the app until step 4, so steps 1 to 3 can be merged
-as they are ready.
+Steps 1 to 3 offer nothing in the app.
 
 ## Settled
 

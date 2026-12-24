@@ -2202,6 +2202,50 @@ struct UISnapshots {
         )
     }
 
+    /// A pattern's ripples: none, one open and one closed, and a layer that
+    /// can be left out of them; and each start as it is drawn.
+    @Test func patternRipples() async throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made)
+        project.start(id, with: .bricks)
+        func group(_ name: String, open: Set<UUID>, height: CGFloat) throws {
+            try SnapshotSupport.render(
+                PatternRippleGroup(
+                    project: .constant(project), timeline: try #require(project.timeline(id: id)), playhead: PlayheadState(), open: open, onSeek: { _ in }
+                ).padding(8),
+                name, size: CGSize(width: 340, height: height)
+            )
+        }
+        try group("pattern-ripples-none", open: [], height: 120)
+        project.addRipple(.color, toPattern: id)
+        let added = project.addRipple(.turn, toPattern: id)
+        let turn = try #require(added)
+        project.editPattern(id) { setup in
+            setup.changeEffect(turn) { ripple in
+                ripple.changeControl(.rippleShift) { $0.number.setAnimated(true, at: .zero) }
+            }
+        }
+        try group("pattern-ripples-settings", open: [turn], height: 760)
+        try SnapshotSupport.render(
+            CellReachGroup(project: .constant(project), timelineID: id, layerID: try #require(project.timeline(id: id)?.layers.first?.id)),
+            "pattern-ripples-layer", size: CGSize(width: 340, height: 190)
+        )
+        var drawn: [NSImage] = []
+        for start in PatternRippleStart.allCases {
+            project.editPattern(id) { $0.ripples = [] }
+            project.addRipple(start, toPattern: id)
+            let viewed = project.viewingPattern(id, as: PatternShowing(.pattern, in: project.timelines[0].frameSize))
+            drawn.append(try #require(await TimelinePreviews().preview(of: id, in: viewed)?.image(at: .zero, height: 270)))
+        }
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(480)), count: 2), spacing: 8) {
+                ForEach(Array(drawn.enumerated()), id: \.offset) { Image(nsImage: $1).resizable().frame(width: 480, height: 270) }
+            },
+            "pattern-ripples", size: CGSize(width: 980, height: 830)
+        )
+    }
+
     /// Alternating colors: their settings, and patterns drawn with them.
     @Test func patternColors() async throws {
         var drawn: [NSImage] = []

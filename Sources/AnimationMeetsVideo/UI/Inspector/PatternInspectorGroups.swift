@@ -61,6 +61,7 @@ struct PatternInspectorGroups: View {
                          : "Spacing is the room Fit Cell to Art and Follow Art leave between the art and the cell\u{2019}s edge. Below zero, art overhangs.")
                 }
                 colors(of: pattern, in: timeline)
+                PatternRippleGroup(project: $project, timeline: timeline, playhead: playhead, onSeek: onSeek)
                 InspectorGroup("Offset") {
                     rows([.offsetPosition, .offsetScale, .offsetRotation], of: pattern, in: timeline)
                     PatternRow("Loop") { loopMenu(of: pattern) }
@@ -122,18 +123,19 @@ struct PatternInspectorGroups: View {
         }
     }
 
-    /// Show Keyframe Graph in the menu of a row with keyframes.
-    private struct GraphItem: ViewModifier {
-        let show: (() -> Void)?
+}
 
-        func body(content: Content) -> some View {
-            if let show {
-                content
-                    .contextMenu { Button("Show Keyframe Graph", action: show) }
-                    .accessibilityAction(named: "Show keyframe graph", show)
-            } else {
-                content
-            }
+/// Show Keyframe Graph in the menu of a pattern's row with keyframes.
+struct GraphItem: ViewModifier {
+    let show: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let show {
+            content
+                .contextMenu { Button("Show Keyframe Graph", action: show) }
+                .accessibilityAction(named: "Show keyframe graph", show)
+        } else {
+            content
         }
     }
 }
@@ -256,6 +258,9 @@ struct PatternClipInspectorGroup: View {
                         .controlSize(.small)
                         .help("Set the Scale at which a pixel of the pattern is a pixel of the timeline")
                         note("Moves the pattern inside its bounds. Transform moves the bounds with it.")
+                        if placement.control(.contentsPosition)?.isAnimated == true, project.pattern(of: clip)?.pattern?.ripples.contains(where: \.enabled) == true {
+                            note("The pattern\u{2019}s ripples are carried along, so a scroll here may not end as it began. One of the pattern\u{2019}s own Offset does.")
+                        }
                     }
                     .padding(.top, Design.Space.close)
                 } label: {
@@ -295,13 +300,12 @@ struct CellReachGroup: View {
                         glyph: nil, name: "At the Cell\u{2019}s Edge", options: CellReach.allCases.map { ($0, $0.name) }, selection: layer.cellReach
                     ) { picked in project.updateLayer(layerID, in: timelineID) { $0.cellReach = picked } }
                 }
-                if timeline.pattern.map({ $0.cell.choice(.colorings) != ColoringCount.one }) == true {
-                    Toggle("Same Colors in Every Instance", isOn: Binding(
-                        get: { layer.keepsColors }, set: { keeps in project.updateLayer(layerID, in: timelineID) { $0.keepsColors = keeps } }
-                    ))
-                    .toggleStyle(.checkbox)
-                    .font(Design.Typeface.label)
-                    .foregroundStyle(Design.textSecondary)
+                if timeline.pattern.map({ $0.cell.choice(.colorings) != ColoringCount.one || $0.ripplesColors }) == true || layer.keepsColors {
+                    toggle("Same Colors in Every Instance", layer.keepsColors) { $0.keepsColors = $1 }
+                }
+                if timeline.pattern?.ripples.isEmpty == false || layer.holdsStill {
+                    toggle("Not in the Ripple", layer.holdsStill) { $0.holdsStill = $1 }
+                        .help("Leave the layer as it is while ripples pass, as a background in the gaps they open")
                 }
                 note(layer.cellReach == .cutToCell
                      ? "The layer stops at the cell\u{2019}s edge, as a background does."
@@ -309,10 +313,17 @@ struct CellReachGroup: View {
             }
         }
     }
+
+    private func toggle(_ name: String, _ isOn: Bool, _ set: @escaping (inout TimelineLayer, Bool) -> Void) -> some View {
+        Toggle(name, isOn: Binding(get: { isOn }, set: { on in project.updateLayer(layerID, in: timelineID) { set(&$0, on) } }))
+            .toggleStyle(.checkbox)
+            .font(Design.Typeface.label)
+            .foregroundStyle(Design.textSecondary)
+    }
 }
 
 /// A named control in a pattern's groups, as wide as the others' names.
-private struct PatternRow<Content: View>: View {
+struct PatternRow<Content: View>: View {
     let name: String
     @ViewBuilder let content: () -> Content
 
@@ -334,9 +345,18 @@ private struct PatternRow<Content: View>: View {
     }
 }
 
+/// A line under a pattern's settings that says what they do.
+struct PatternNote: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Design.Typeface.label)
+            .foregroundStyle(Design.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 private func note(_ text: String) -> some View {
-    Text(text)
-        .font(Design.Typeface.label)
-        .foregroundStyle(Design.textSecondary)
-        .fixedSize(horizontal: false, vertical: true)
+    PatternNote(text: text)
 }

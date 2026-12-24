@@ -86,7 +86,7 @@ extension CompositionExporter {
             share(&tracks, with: inner)
             parts.append(NestedPart(range: piece.range, children: children, pattern: BuildPattern(
                 layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers,
-                plainLayers: nested.plainLayers,
+                plainLayers: nested.plainLayers, stillLayers: nested.stillLayers,
                 dimsNeighbors: nested.pattern?.dimsNeighbors == true, waveDuration: nested.waveDuration
             )))
         }

@@ -247,4 +247,130 @@ import Testing
         let pattern = try #require(project.timeline(id: id)), copy = pattern.duplicated()
         #expect(copy.pattern?.ripples.count == 1 && copy.pattern?.ripples[0].id != pattern.pattern?.ripples[0].id)
     }
+
+    // MARK: Adding and changing them
+
+    /// Each start does one thing, and at once: some instance is changed.
+    @Test(arguments: PatternRippleStart.allCases) func aNewRippleShowsSomething(_ start: PatternRippleStart) throws {
+        var (project, id) = try made()
+        let added = project.addRipple(start, toPattern: id)
+        let ripple = try #require(added), pattern = try #require(project.timeline(id: id)), setup = try #require(pattern.pattern)
+        #expect(setup.ripples.map(\.id) == [ripple] && setup.ripples[0].displayName == start.name)
+        let wave = try #require(setup.resolvedRipples(at: .zero, duration: pattern.waveDuration).first)
+        #expect(wave.change != .none && wave.source == .point && wave.width == 1)
+        #expect(wave.change.isInPlace == [.fade, .color].contains(start))
+        #expect(setup.ripplesThatOpenGaps.isEmpty == ![.shrink, .turn].contains(start) && setup.ripplesColors == (start == .color))
+        #expect(!project.isStill(pattern) && project.isStillAtRest(pattern))
+    }
+
+    /// Four of the wider stride, as the Offset shows it.
+    @Test func itsWavesFitThePattern() throws {
+        var (project, id) = try made()
+        project.editPattern(id) { setup in
+            PatternSetupTests.set(.cellSize, [90, 60], in: &setup.cell)
+            PatternSetupTests.set(.offsetScale, [200, 200], in: &setup.cell)
+            PatternSetupTests.set(.offsetRotation, [30], in: &setup.cell)
+        }
+        project.addRipple(.swell, toPattern: id)
+        #expect(project.timeline(id: id)?.pattern?.ripples[0].control(.rippleLength)?.number.value.values == [720])
+    }
+
+    /// One frame has no time for waves, so it gets a second, as for a loop.
+    @Test func onePictureGetsASecond() throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made)
+        project.start(id, with: .dots)
+        #expect(try #require(project.timeline(id: id)).isOnePicture)
+        project.addRipple(.turn, toPattern: id)
+        let pattern = try #require(project.timeline(id: id))
+        #expect(pattern.durationInFrames == project.framesInASecond(of: pattern) && !project.isStill(pattern))
+        #expect(project.refusalOfRipple(on: project.timelines[0]) != nil)
+        let refused = project.addRipple(.turn, toPattern: project.rootTimelineID)
+        #expect(refused == nil)
+    }
+
+    @Test func theyAreNamedCopiedMovedAndRemoved() throws {
+        var (project, id) = try made()
+        func names() -> [String] { project.timeline(id: id)?.pattern?.ripples.map(\.displayName) ?? [] }
+        let first = project.addRipple(.swell, toPattern: id), second = project.addRipple(.swell, toPattern: id)
+        #expect(names() == ["Swell", "Swell 2"])
+        let copy = project.duplicateRipple(try #require(first), ofPattern: id)
+        #expect(names() == ["Swell", "Swell 3", "Swell 2"] && copy != first)
+        project.moveRipple(try #require(second), ofPattern: id, toIndex: 0)
+        #expect(names() == ["Swell 2", "Swell", "Swell 3"])
+        // Past an end is at it.
+        project.moveRipple(try #require(second), ofPattern: id, toIndex: 9)
+        #expect(names() == ["Swell", "Swell 3", "Swell 2"])
+        project.removeRipple(try #require(copy), fromPattern: id)
+        #expect(names() == ["Swell", "Swell 2"])
+    }
+
+    /// Asked of every keyframe, on, and with an Amount, so the inspector's
+    /// notes don't come and go with the playhead.
+    @Test func gapsAreForeseen() {
+        func opens(_ change: (inout Effect) -> Void) -> Bool {
+            var setup = PatternSetup()
+            var ripple = Effect(kind: .patternRipple)
+            change(&ripple)
+            setup.ripples = [ripple]
+            return !setup.ripplesThatOpenGaps.isEmpty
+        }
+        #expect(!opens { _ in } && !opens { PatternSetupTests.set(.rippleScale, [250], in: &$0) })
+        #expect(opens { PatternSetupTests.set(.rippleScale, [99], in: &$0) } && opens { PatternSetupTests.set(.rippleMove, [0, 3], in: &$0) })
+        #expect(opens { ripple in
+            ripple.changeControl(.rippleScale) { control in
+                control.number = AnimatedValue(ComponentValue(values: [100]), keyframes: [
+                    Keyframe(time: .zero, value: ComponentValue(values: [100])), Keyframe(time: CMTime(value: 1, timescale: 1), value: ComponentValue(values: [80])),
+                ])
+            }
+        })
+        #expect(!opens { PatternSetupTests.set(.rippleTurn, [40], in: &$0); $0.enabled = false })
+        #expect(!opens { PatternSetupTests.set(.rippleTurn, [40], in: &$0); PatternSetupTests.set(.rippleAmount, [0], in: &$0) })
+    }
+
+    /// Random goes with the instance, and a scroll ends with others there.
+    @Test func aScrollAndRandomAreTold() throws {
+        var (project, id) = try made([Self.ripple(.random)])
+        #expect(project.timeline(id: id)?.pattern?.randomScrolls == false)
+        project.setLoop(.left, onPattern: id)
+        #expect(project.timeline(id: id)?.pattern?.randomScrolls == true)
+        project.editPattern(id) { $0.ripples = [Self.ripple(.point)] }
+        #expect(project.timeline(id: id)?.pattern?.randomScrolls == false)
+    }
+
+    @Test func wavesStayWhole() {
+        var ripple = Self.ripple(waves: 2.6)
+        ripple.roundWaves()
+        #expect(ripple.control(.rippleWaves)?.number.value.values == [3])
+    }
+
+    @Test func aLayerThatHoldsStillIsSaved() async throws {
+        var (project, id) = try made([Self.ripple()])
+        let layer = try #require(project.timeline(id: id)?.layers.last?.id)
+        project.updateLayer(layer, in: id) { $0.holdsStill = true }
+        #expect(project.timeline(id: id)?.stillLayers == [layer])
+        let url = FileManager.default.temporaryDirectory.appending(path: "amv-ripple-\(UUID().uuidString).amv")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await ProjectStore.save(project, to: url)
+        let loaded = try await ProjectStore.load(from: url).project
+        #expect(loaded.timelines == project.timelines)
+    }
+
+    /// Check looks at rest, and says what the ripple does besides, where the
+    /// art left nothing bare.
+    @Test func checkNamesTheRipplesGaps() throws {
+        var (project, id) = try made()
+        project.addRipple(.shrink, toPattern: id)
+        var checkup = PatternCheckup()
+        func text() throws -> String { checkup.text(for: try #require(project.timeline(id: id)), in: project) }
+        #expect(try text() == "No gaps or overlaps")
+        checkup.coversPlane = true
+        #expect(try text() == "No gaps or overlaps. The ripple opens gaps")
+        project.addRipple(.turn, toPattern: id)
+        #expect(try text() == "No gaps or overlaps. The ripples open gaps")
+        project.editPattern(id) { $0.ripples = [] }
+        project.addRipple(.swell, toPattern: id)
+        #expect(try text() == "No gaps or overlaps")
+    }
 }

@@ -25,6 +25,8 @@ struct PatternDraw: Sendable {
     var cutLayers: Set<UUID> = []
     /// The layers whose colors are the same in every instance.
     var plainLayers: Set<UUID> = []
+    /// The layers its ripples leave as they are.
+    var stillLayers: Set<UUID> = []
     /// What each coloring makes of the art's colors, the first nothing, and
     /// which one each instance has.
     var colorings = [ColorChange.none]
@@ -137,8 +139,8 @@ extension PatternDraw {
         colorings.count < 2 || plainLayers.contains(layer) ? (.one, [.none]) : (coloring, colorings)
     }
 
-    /// All it is but which layers it cuts and which keep their colors, for
-    /// a render's key.
+    /// All it is but which layers it cuts, which keep their colors and which
+    /// hold still, for a render's key.
     var keyText: String {
         func number(_ value: Double) -> String { String(format: "%.5f", value) }
         func matrix(_ t: CGAffineTransform) -> [Double] { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(Double.init) }
@@ -212,6 +214,15 @@ struct PatternInstances {
 }
 
 extension PatternDraw {
+    /// The pattern as `layer` is drawn in it: without its ripples, for one
+    /// that isn't in them.
+    func holding(_ layer: UUID?) -> PatternDraw {
+        guard !ripples.isEmpty, let layer, stillLayers.contains(layer) else { return self }
+        var still = self
+        still.ripples = []
+        return still
+    }
+
     /// Whether instances of `layer`'s art differ in color, now or as a
     /// ripple passes, so its own grades have to come before.
     func recolors(_ layer: UUID?) -> Bool {

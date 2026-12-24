@@ -115,6 +115,9 @@ struct TimelineLayer: Identifiable, Equatable {
     /// In a pattern of alternating colors, whether the layer's stay as they
     /// are in every instance.
     var keepsColors = false
+    /// In a pattern with ripples, whether the layer isn't in them: every
+    /// instance of it is as it is at rest.
+    var holdsStill = false
     /// Set on Main's Music layers shown in another timeline (see
     /// `EditingProject.subscript(musicIn:)`); nil on a timeline's own.
     var shared: SharedMusic?

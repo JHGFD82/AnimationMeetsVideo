@@ -1501,6 +1501,9 @@ struct ProjectFile: Codable {
         /// In a pattern, whether its colors stay the same in every instance;
         /// absent when they don't.
         var keepsColors: Bool?
+        /// In a pattern, whether its ripples leave it as it is; absent when
+        /// they don't.
+        var holdsStill: Bool?
     }
 
     struct LayerMaskEntry: Codable {
@@ -2105,7 +2108,7 @@ extension ProjectFile {
             ]))),
             .optional("showsAsMask", .bool),
             .optional("cellReach", .choice(CellReach.allCases.map(\.rawValue), noun: "setting for a layer at its cell's edge")),
-            .optional("keepsColors", .bool),
+            .optional("keepsColors", .bool), .optional("holdsStill", .bool),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),

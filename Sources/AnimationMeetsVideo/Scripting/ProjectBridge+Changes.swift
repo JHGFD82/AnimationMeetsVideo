@@ -55,6 +55,40 @@ extension ProjectBridge {
             guard let keeps = call["keeps"]?.bool else { throw ScriptCallError.value("keeps_colors is True or False") }
             project.updateLayer(layer.id, in: timeline.id) { $0.keepsColors = keeps }
             result = .null
+        case "set_holds_still":
+            let (timeline, layer) = try self.layer(call)
+            guard timeline.isPattern else { throw ScriptCallError.value("\u{201C}\(timeline.name)\u{201D} isn't a pattern, so it has no ripples") }
+            guard let holds = call["holds"]?.bool else { throw ScriptCallError.value("holds_still is True or False") }
+            project.updateLayer(layer.id, in: timeline.id) { $0.holdsStill = holds }
+            result = .null
+        case "add_ripple":
+            let timeline = try self.timeline(call)
+            guard let start = PatternRippleStart.allCases.first(where: { $0.rawValue == call["kind"]?.string || $0.name == call["kind"]?.string }) else {
+                throw ScriptCallError.value("A ripple starts as one of " + PatternRippleStart.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", "))
+            }
+            if let refusal = project.refusalOfRipple(on: timeline) { throw ScriptCallError.value(refusal) }
+            guard let id = project.addRipple(start, toPattern: timeline.id) else { throw ScriptCallError.value("The ripple couldn't be added") }
+            result = JSONValue(id)
+        case "remove_ripple":
+            let (timelineID, ripple) = try self.ripple(call)
+            project.removeRipple(ripple.id, fromPattern: timelineID)
+            result = .null
+        case "move_ripple":
+            let (timelineID, ripple) = try self.ripple(call)
+            guard let index = call["index"]?.int else { throw ScriptCallError.type("move() takes an index") }
+            project.moveRipple(ripple.id, ofPattern: timelineID, toIndex: index)
+            result = .null
+        case "set_ripple":
+            let (timelineID, ripple) = try self.ripple(call)
+            let renames = call.arguments.keys.contains("name")
+            let name = call["name"]?.string?.trimmingCharacters(in: .whitespaces)
+            project.editPattern(timelineID) { setup in
+                setup.changeEffect(ripple.id) { ripple in
+                    if renames { ripple.name = name?.isEmpty == false ? name : nil }
+                    if let enabled = call["enabled"]?.bool { ripple.enabled = enabled }
+                }
+            }
+            result = .null
         case "place_timeline":
             let timeline = try self.timeline(call)
             guard let id = call["source"]?.uuid, let source = project.timeline(id: id) else { throw ScriptCallError.gone("The timeline is no longer in the project.") }
@@ -188,6 +222,7 @@ extension ProjectBridge {
                 let value = try ScriptValue.components(call["value"], for: control.kind, count: control.number.value.values.count)
                 target.edit(&project) { effect in
                     if let c = effect.controlIndex(controlID) { effect.controls[c].number = AnimatedValue(value) }
+                    if control.kind == .rippleWaves { effect.roundWaves() }
                 }
             }
             result = .null
@@ -197,6 +232,9 @@ extension ProjectBridge {
                 throw ScriptCallError.type("A clip's volume can't be set from a script yet")
             }
             guard !control.kind.isChoice else { throw ScriptCallError.type("\(control.kind.name) is a choice, which has no keyframes") }
+            guard control.kind != .rippleWaves else {
+                throw ScriptCallError.type("Waves per Loop has no keyframes, or its waves wouldn't come round: set it to 0 and keyframe Shift")
+            }
             guard let pairs = call["keyframes"]?.array else { throw ScriptCallError.type("keyframes is a list of (time, value)") }
             let timeline = project.timeline(id: target.timelineID)
             let count = control.number.value.values.count

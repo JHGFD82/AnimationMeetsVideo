@@ -209,6 +209,9 @@ extension Timeline {
     /// The layers of a pattern whose colors stay the same in every instance.
     var plainLayers: Set<UUID> { Set(layers.filter(\.keepsColors).map(\.id)) }
 
+    /// The layers of a pattern that its ripples leave as they are.
+    var stillLayers: Set<UUID> { Set(layers.filter(\.holdsStill).map(\.id)) }
+
     /// The layers of a pattern that end at the cell.
     var cutLayers: Set<UUID> {
         Set(layers.filter { $0.cellReach == .cutToCell }.map(\.id))

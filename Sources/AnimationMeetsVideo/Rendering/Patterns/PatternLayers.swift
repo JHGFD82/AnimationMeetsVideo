@@ -309,10 +309,12 @@ extension Drawing {
     @inline(never)
     private func sharedOut(_ index: Int, of stack: PatternStack, on canvas: PatternCanvas) -> CIImage? {
         let frame = canvas.group.frameSize, geometry = canvas.geometry, center = canvas.pattern.center
+        // As the ripples have it, unless its layer isn't in them.
+        let shown = canvas.pattern.holding(stack.clip.layerID)
         guard frame.width > 0, frame.height > 0 else { return nil }
         let margin = patternMargin(frame, geometry, center: center)
         let home = canvas.home ?? PatternHome(
-            detail: patternDetail(frame, margin: margin, size: canvas.size * canvas.pattern.sizes.upperBound), margin: margin
+            detail: patternDetail(frame, margin: margin, size: canvas.size * shown.sizes.upperBound), margin: margin
         )
         guard home.detail > 1e-6 else { return nil }
         let toPicture = CGAffineTransform(translationX: center.x, y: center.y)
@@ -335,7 +337,7 @@ extension Drawing {
             }
         }
         // Smaller instances are read from farther past their edges.
-        let past = 4 / max(canvas.pattern.sizes.lowerBound, 0.1)
+        let past = 4 / max(shown.sizes.lowerBound, 0.1)
         let part = box.insetBy(dx: -past, dy: -past).intersection(edges).integral
         guard part.width >= 1, part.height >= 1 else { return nil }
         let room = patternRoom([stack.steps[index]], in: stack.clip, frame: frame, scale: home.detail, margin: margin)
@@ -363,11 +365,11 @@ extension Drawing {
             if let id = stack.steps[index].against, let mark = stack.steps.firstIndex(of: .mark(id)) { kept[id] = patternPicture(of: stack, upTo: mark, on: inner) }
             let drawn = run(stack.steps[index], of: stack, on: before, keeping: kept, canvas: inner).composited(over: clear).cropped(to: part)
             let picture = PatternPicture(image: drawn, place: place, carries: false)
-            let instances = canvas.pattern.instances(
+            let instances = shown.instances(
                 of: stack.clip.layerID, own == nil ? geometry.cellBox : picture.box, on: canvas.raster, by: toRaster, holding: pattern.firstColoring
             )
             guard let shared = PatternPictures.image(
-                picture, of: geometry, for: instances.placed, colorings: instances.colorings, isCut: true, own: ownOver, overlaps: canvas.pattern.moves,
+                picture, of: geometry, for: instances.placed, colorings: instances.colorings, isCut: true, own: ownOver, overlaps: shown.moves,
                 on: canvas.raster
             ) else { return nil }
             all = all.map { shared.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? shared

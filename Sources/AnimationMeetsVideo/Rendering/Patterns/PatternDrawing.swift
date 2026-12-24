@@ -181,6 +181,7 @@ extension Drawing {
         _ clips: [DrawClip], of group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, on raster: PatternRaster,
         placement: CGAffineTransform, among share: PatternShare = .all
     ) -> CIImage? {
+        let pattern = pattern.holding(clips.first?.layerID)
         let isCut = clips.first.map { pattern.cutLayers.contains($0.layerID) } ?? false
         let layer = clips.first?.layerID, recolors = pattern.recolors(layer)
         let toLocal = CGAffineTransform(translationX: -pattern.center.x, y: -pattern.center.y)

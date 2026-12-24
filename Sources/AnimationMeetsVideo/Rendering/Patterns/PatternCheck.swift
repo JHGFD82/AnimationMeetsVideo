@@ -19,6 +19,8 @@ struct PatternFaults: @unchecked Sendable {
     /// The layers whose soft edge is all that covers a part of the cell, so
     /// that it is see-through there and was perhaps meant to be.
     var softLayers: Set<UUID> = []
+    /// Whether the art leaves nothing of the cell bare, gaps apart.
+    var coversPlane = false
 
     var isClean: Bool { gaps.isEmpty && overlapCount == 0 && softLayers.isEmpty }
 }
@@ -41,6 +43,8 @@ extension PatternMeasure {
             let width = Self.width(of: gap)
             return width > Self.narrowestGap && width < Self.widestGap * geometry.narrowestWidth
         }.map(placed)
+        let bare = uncovered.reduce(0) { $0 + PatternGeometry.area($1) }
+        found.coversPlane = bare < 0.01 * geometry.cellArea || uncovered.count == found.gaps.count
         // A layer that keeps its colors has one coloring everywhere.
         let isMixed = art.contains { !cutLayers.contains($0.layerID) && !plainLayers.contains($0.layerID) }
         let coloring = isMixed ? pattern.coloring : .one
@@ -103,6 +107,8 @@ struct PatternCheckup: Sendable {
     /// The frames with a fault, in order.
     var faults: [PatternFaults] = []
     var framesLookedAt = 0
+    /// Whether the art covers the plane in any of them.
+    var coversPlane = false
 
     /// The first frame with a fault after `time`, or the first of all.
     func next(after time: CMTime) -> PatternFaults? {
@@ -121,7 +127,10 @@ struct PatternCheckup: Sendable {
         if overlaps > 0 { parts.append("\(frames(overlaps)) with overlaps") }
         let soft = faults.reduce(into: Set<UUID>()) { $0.formUnion($1.softLayers) }
         for layer in timeline.layers where soft.contains(layer.id) { parts.append("a soft edge on \(project.displayName(of: layer, in: timeline))") }
-        return parts.isEmpty ? "No gaps or overlaps" : parts.joined(separator: ", ")
+        let found = parts.isEmpty ? "No gaps or overlaps" : parts.joined(separator: ", ")
+        // Looked for at rest, where one is a mistake.
+        guard coversPlane, let ripples = timeline.pattern?.ripplesThatOpenGaps, !ripples.isEmpty else { return found }
+        return found + (ripples.count == 1 ? ". The ripple opens gaps" : ". The ripples open gaps")
     }
 }
 
@@ -167,6 +176,7 @@ extension PatternMeasuring {
             faults.time = time
             if !faults.isClean { checkup.faults.append(faults) }
             checkup.framesLookedAt += 1
+            checkup.coversPlane = checkup.coversPlane || faults.coversPlane
             await progress(Double(index + 1) / Double(times.count))
         }
         return checkup
