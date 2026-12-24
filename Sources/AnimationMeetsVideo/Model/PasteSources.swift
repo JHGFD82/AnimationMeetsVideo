@@ -167,7 +167,7 @@ extension Timeline {
             return layer
         }
         var pattern = pattern
-        if let cell = pattern?.cell { pattern?.cell = cell.duplicated() }
+        pattern?.changeEffects { $0 = $0.duplicated() }
         var copy = Timeline(
             id: id, name: name, layers: layers, frameSize: frameSize, frameRate: frameRate, colorSpace: colorSpace,
             sections: sections.map { var section = $0; section.id = UUID(); return section }, previewBackground: previewBackground,

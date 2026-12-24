@@ -159,7 +159,7 @@ extension PatternMeasuring {
               let first = try await measuring.measure(at: .zero)
         else { return PatternCheckup() }
         var checkup = PatternCheckup()
-        let times = timeline.framesToCheck(readsFootage: first.readsFootage || timeline.playsFootage, isStill: project.isStill(timeline))
+        let times = timeline.framesToCheck(readsFootage: first.readsFootage || timeline.playsFootage, isStill: project.isStillAtRest(timeline))
         for (index, time) in times.enumerated() {
             try Task.checkCancellation()
             guard let measure = try await measuring.measure(at: time) else { continue }

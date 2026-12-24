@@ -24,6 +24,9 @@ struct PatternSetup: Equatable, Sendable {
     /// The cell's and the Offset's controls (`EffectKind.patternCell`),
     /// keyframed in the timeline's time as a clip's effects are in its own.
     var cell = Effect.newCell
+    /// The waves that cross it (`EffectKind.patternRipple`), each on what
+    /// those before it made (docs/pattern-ripples.md).
+    var ripples: [Effect] = []
     /// How long the pattern lasts while it has no art, and so the art
     /// without an end of its own first put in it (`throughoutPattern`).
     /// With art, it lasts as long as that does.
@@ -193,13 +196,13 @@ struct ResolvedPlacement: Equatable, Sendable {
 extension Timeline {
     var isPattern: Bool { pattern != nil }
 
-    /// A pattern's cell and Offset as a clip as long as it is, which draws
-    /// and animates them by a clip's rules. Its ID is the pattern's. Nil
+    /// A pattern's cell, Offset and ripples as a clip as long as it is, which
+    /// draws and animates them by a clip's rules. Its ID is the pattern's. Nil
     /// for a plain timeline.
     var cellClip: TimelineClip? {
         guard let pattern else { return nil }
         var clip = TimelineClip(id: id, source: .graphic, startOffset: .zero, trimStart: .zero, trimEnd: duration, streams: .video)
-        clip.effects = [pattern.cell]
+        clip.effects = pattern.effects
         return clip
     }
 
@@ -270,7 +273,7 @@ extension Timeline {
 
     /// Whether anything in it, or its cell, is keyframed.
     var hasKeyframes: Bool {
-        pattern?.cell.controls.contains(where: \.isAnimated) == true || layers.contains { layer in
+        pattern?.effects.contains { $0.controls.contains(where: \.isAnimated) } == true || layers.contains { layer in
             layer.clips.contains { clip in
                 clip.anchorPoint.isAnimated || clip.effects.contains { effect in
                     effect.kind.isKeyframing || effect.controls.contains(where: \.isAnimated) || !effect.animatedRanges.isEmpty
@@ -301,10 +304,21 @@ extension EditingProject {
         return isStill(timeline, visited: &visited)
     }
 
+    /// Whether it would be without its own ripples, which some things about
+    /// a pattern don't go by.
+    func isStillAtRest(_ timeline: Timeline) -> Bool {
+        var timeline = timeline
+        timeline.pattern?.ripples = []
+        return isStill(timeline)
+    }
+
     private func isStill(_ timeline: Timeline, visited: inout Set<UUID>) -> Bool {
         guard visited.insert(timeline.id).inserted else { return true }
         if timeline.isPattern, timeline.duration <= timeline.frameDuration { return true }
-        if let pattern = timeline.pattern, pattern.cell.controls.contains(where: { $0.enabled && $0.isAnimated }) { return false }
+        if let pattern = timeline.pattern, pattern.effects.contains(where: { effect in
+            // A ripple's waves move without a keyframe.
+            effect.hasMovingWaves || effect.enabled && effect.controls.contains { $0.enabled && $0.isAnimated }
+        }) { return false }
         let end = timeline.duration
         return timeline.layers.allSatisfy { layer in
             layer.clips.allSatisfy { clip in

@@ -89,6 +89,9 @@ struct PatternGeometry: Equatable, Sendable {
 
     var cellBox: CGRect { Self.box(corners) }
 
+    /// Its middle, which a ripple changes an instance about.
+    var cellMiddle: CGPoint { Self.centroid(corners) }
+
     /// The narrowest the cell is across, which says when it is too small to
     /// see.
     var narrowestWidth: Double { Self.narrowest(corners) }

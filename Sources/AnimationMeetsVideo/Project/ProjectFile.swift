@@ -1542,6 +1542,8 @@ struct ProjectFile: Codable {
         var layout: String
         /// The cell's and the Offset's controls.
         var cell: EffectEntry
+        /// Absent while it has none.
+        var ripples: [EffectEntry]?
         /// How long it lasts without art; absent for a second
         /// (`PatternSetup.unsavedLength`).
         var length: TimeEntry?
@@ -1549,6 +1551,7 @@ struct ProjectFile: Codable {
         init(_ pattern: PatternSetup) {
             layout = pattern.layout.rawValue
             cell = EffectEntry(pattern.cell.leavingOutColors)
+            ripples = pattern.ripples.isEmpty ? nil : pattern.ripples.map { EffectEntry($0) }
             length = pattern.length == PatternSetup.unsavedLength ? nil : TimeEntry(pattern.length)
         }
 
@@ -1556,6 +1559,7 @@ struct ProjectFile: Codable {
             var pattern = PatternSetup(layout: PatternLayout(rawValue: layout) ?? .grid, cell: cell.effect ?? Effect(kind: .patternCell))
             if let length = length?.time, length.isNumeric, length > .zero { pattern.length = length }
             pattern.cell.addMissingColors()
+            pattern.ripples = (ripples ?? []).compactMap(\.effect)
             return pattern
         }
     }
@@ -2122,6 +2126,9 @@ extension ProjectFile {
                 .required("cell", .tagged(key: "kind", noun: "pattern cell", [
                     EffectKind.patternCell.rawValue: ShapeKit.effect(.patternCell, extra: pasteChanges),
                 ])),
+                .optional("ripples", .array(.tagged(key: "kind", noun: "pattern ripple", [
+                    EffectKind.patternRipple.rawValue: ShapeKit.effect(.patternRipple, extra: pasteChanges),
+                ]))),
                 .optional("length", .time),
             ]))),
         ]))

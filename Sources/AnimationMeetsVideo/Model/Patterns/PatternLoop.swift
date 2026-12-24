@@ -138,10 +138,12 @@ extension PatternSetup {
     /// ever shown there, so what is there closes a loop, and would no
     /// longer if it stayed. One with another keyframe in its way stays.
     mutating func moveClosingKeyframes(from end: CMTime, to newEnd: CMTime) {
-        for control in cell.controls where control.isAnimated {
-            let times = control.number.keyframes.map(\.time)
-            guard times.count > 1, times.last == end, times[times.count - 2] < newEnd else { continue }
-            cell.changeControl(control.kind) { $0.number.moveKeyframe(at: end, to: newEnd) }
+        changeEffects { effect in
+            for control in effect.controls where control.isAnimated {
+                let times = control.number.keyframes.map(\.time)
+                guard times.count > 1, times.last == end, times[times.count - 2] < newEnd else { continue }
+                effect.changeControl(control.kind) { $0.number.moveKeyframe(at: end, to: newEnd) }
+            }
         }
     }
 }

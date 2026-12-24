@@ -148,6 +148,10 @@ struct StructureKey: Equatable {
                 // It gives the instances their colorings then too.
                 cell.changeControl(.colorings) { $0.choice = ColoringCount.one.rawValue }
                 composition.timelines[t].pattern?.cell = .bare(cell)
+                // And ripples them then, however many there are
+                // (`DrawClip.withValues` takes the whole list). Whether they
+                // leave the pattern still is in `stillPatterns`.
+                composition.timelines[t].pattern?.ripples = []
             }
             for l in composition.timelines[t].layers.indices {
                 for c in composition.timelines[t].layers[l].clips.indices {

@@ -433,10 +433,12 @@ struct BuildPattern {
     var cutLayers: Set<UUID>
     var plainLayers: Set<UUID> = []
     var dimsNeighbors = false
+    var waveDuration: CMTime?
 
     func plan(of frameSize: CGSize) -> PatternPlan {
         var plan = PatternPlan(layout: layout, cell: cell.stack, frameSize: frameSize, outerFrame: outerFrame, cutLayers: cutLayers, plainLayers: plainLayers)
         plan.still.dimsNeighbors = dimsNeighbors
+        plan.waveDuration = waveDuration
         return plan
     }
 }

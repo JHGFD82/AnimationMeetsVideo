@@ -773,6 +773,7 @@ struct Effect: Identifiable, Equatable, Sendable {
         if kind == .waveform { return enabled }
         // A Text Behavior's pattern moves through the letters.
         if kind == .textBehavior { return enabled && moves(control(.behaviorSpeed)) }
+        if kind == .patternRipple { return hasMovingWaves }
         // Otherwise only looks change by themselves, and every look is a
         // package's.
         guard enabled, !isNoOp, let package = kind.definition.package else { return false }
@@ -933,6 +934,9 @@ extension EditingProject {
             return "\(displayName(of: layer, in: timeline)) · \(key.parameter.name)"
         case .patternCell:
             return "\(timeline.name) · Cell · \(key.parameter.name)"
+        case .patternRipple(_, let rippleID):
+            let ripple = timeline.pattern?.ripples.first(id: rippleID)
+            return [timeline.name, ripple?.displayName, key.parameter.name].compactMap { $0 }.joined(separator: " · ")
         case .clipVolume(let clipID), .clipPan(let clipID), .anchorPoint(let clipID), .speed(let clipID):
             return "\(clipName(clipID, in: key.timelineID)) · \(key.parameter.name)"
         case .control(_, let clipID, let effectID, _), .textVariation(_, let clipID, let effectID):

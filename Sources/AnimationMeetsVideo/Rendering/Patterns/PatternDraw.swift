@@ -27,6 +27,8 @@ struct PatternDraw: Sendable {
     /// What each coloring makes of the art's colors, the first nothing, and
     /// which one each instance has.
     var colorings = [ColorChange.none]
+    /// The waves crossing it. (Not drawn yet: docs/pattern-ripples.md.)
+    var ripples: [PatternRipple] = []
     /// Set to draw the pattern as it is around an instance of that coloring.
     var firstColoring = 0
     var coloring: ColoringMap {
@@ -74,6 +76,9 @@ struct PatternPlan: @unchecked Sendable {
     /// The pattern's frame, and that of the timeline the clip is in.
     var frameSize = CGSize.zero
     var outerFrame = CGSize.zero
+    /// How long its ripples' waves have to go round in
+    /// (`Timeline.waveDuration`).
+    var waveDuration: CMTime?
 
     /// One that stays as it is.
     init(_ still: PatternDraw) { self.still = still }
@@ -89,7 +94,8 @@ struct PatternPlan: @unchecked Sendable {
     /// its cell sized by `sizing` where it follows the art.
     func drawn(atRoot time: CMTime, in stack: ClipStack, sizing: ((ResolvedPattern) -> PatternCell)? = nil) -> PatternDraw {
         guard let cell, let effect = cell.effects.first(where: { $0.kind == .patternCell }) else { return still }
-        var pattern = ResolvedPattern(layout: still.layout, cell: effect, at: cell.sourceTime(atLocal: cell.localTime(atRoot: time)))
+        let own = cell.sourceTime(atLocal: cell.localTime(atRoot: time))
+        var pattern = ResolvedPattern(layout: still.layout, cell: effect, at: own)
         let placement = ResolvedPlacement(stack.effects.first { $0.kind == .patternClip }, at: stack.sourceTime(atLocal: stack.localTime(atRoot: time)))
         var drawn = still
         if pattern.followsArt {
@@ -106,6 +112,7 @@ struct PatternPlan: @unchecked Sendable {
             return drawn
         }
         drawn.offset = pattern.offset
+        drawn.ripples = cell.effects.compactMap { PatternRipple($0, at: own, duration: waveDuration) }
         // A stride as it is on the timeline, before Contents.
         let strides = pattern.coloredStrides
         drawn.contents = placement.matrix(strides: strides.map { stride in
@@ -135,7 +142,7 @@ extension PatternDraw {
         return (dimsNeighbors ? "N" : "P") + " \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ") + (follows.map { " follows " + number($0) } ?? "")
             + colorings.dropFirst().map { change in
                 " colors " + (0..<3).flatMap { c in (0..<3).map { number(change.matrix[c][$0]) } }.joined(separator: " ")
-            }.joined()
+            }.joined() + ripples.map(\.keyText).joined()
     }
 }
 

@@ -1,8 +1,9 @@
 # Pattern ripples
 
-**Status: planned, not implemented.** The choices below are proposals
-until it is built; three are [the owner's to settle](#to-settle). What was
-measured ahead of building it says so.
+**Status: step 1 of [Building it](#building-it) is built; the rest is
+planned.** The waves are worked out, keyframed and saved, but nothing draws
+them and the app has no way to add one yet. The owner has [settled three
+choices](#settled). What was measured ahead of building it says so.
 
 A ripple is a wave that crosses a [pattern](pattern-designer.md) and
 changes each instance as it passes: tiles swell, shrink, turn, fade or
@@ -37,8 +38,14 @@ the ripple away.
 All but From and Waves per Loop have keyframes. Waves per Loop doesn't
 because a wave whose speed changes would no longer come round. For that,
 set it to 0 and keyframe Shift, with eases; Shift from 0 to 100% is one
-wave. Amount from 0 to 100% brings a ripple in. There is one ripple in a
-pattern.
+wave. Amount from 0 to 100% brings a ripple in.
+
+**A pattern can have several**, as two stones make in a pond. Each has all
+the settings above, a name and a switch, and is changed, moved and removed
+in a list. An instance is changed by all of them, each by its own strength
+there: Scales and Opacities multiply, Turns and Moves add up, and colors
+are changed by one and then the next, which is the only thing their order
+matters to. Together they never scale past 400%.
 
 For an instance whose center is at a distance `d` from the Point, or
 along the Angle:
@@ -51,7 +58,7 @@ strength = Amount × (½ − ½ cos(2π f / Width)) where f < Width, else 0
 
 It starts and ends at rest without a corner, so no instance jerks. Random
 takes for `d / Length` a number from a hash of which instance it is, the
-same on every Mac.
+same on every Mac. Two Randoms differ.
 
 **An instance changes about the center of its cell**, in the cell's own
 directions, before the layout places it. So a Turn goes the other way in
@@ -65,7 +72,8 @@ set, not that of the art's outline, which would wander as the art moves.
 measured in the pattern's frame after the Offset. A whole number of waves
 in the Duration brings each place back to the strength it began with. A
 one-click scroll or turn ends with some instance, turned and colored the
-same, in every place the first frame had one. Both together therefore
+same, in every place the first frame had one. (Colors come round with a
+scroll; a turn is of a whole circle.) Both together therefore
 still end as they began. Tried with a scroll of two strides and two waves:
 the places and strengths were the same at both ends; with strengths going
 by instance they weren't. Changing the Duration keeps the loop, since the
@@ -119,7 +127,7 @@ An instance scaled to nothing, or faded out, is left out. One at strength
 0 keeps its placement to the bit.
 
 - **Colors.** The change is one 3 × 3 matrix, `ColorChange`, mixed with
-  the identity by the strength and applied after the instance's coloring.
+  the identity by the strength, multiplied for several ripples, and applied after the instance's coloring.
   Each instance carries its own where it now carries a coloring's number.
   Opacity goes with it, on both kinds of layer.
 - **Nothing moving** (colors and Opacity only) is drawn by today's code
@@ -144,8 +152,8 @@ almost on top of each other, which the fill rounds apart. Tried on grids
 and hexagons at 1,600 sizes, turns and strengths, up to a tenth larger:
 3,600 of 419 million pixels fell short of opaque, the worst at 251 of 255,
 a speckle too faint to place and still a seam. With the resting cells
-joined into the same path none did. So where the change is only a Scale of
-100% or more, and a layer's art fills its cell, its resting cells are
+joined into the same path none did. So where every ripple's change is only a
+Scale of 100% or more, and a layer's art fills its cell, its resting cells are
 joined in for the alpha. Art that only partly fills its cell doesn't get
 this, since its resting outline might show; where it meets itself it can
 be short by as much as that.
@@ -153,8 +161,10 @@ be short by as much as that.
 **Too small to see.** Below 8 pixels a cell fades into the average color
 of its period, and a ripple has no one period. The waves are far larger
 than the cells, though, and should still be seen. So the average is taken
-at eight strengths, and each pixel mixes the two nearest its own strength
-at that place. Random uses the average of all eight.
+at eight strengths of each ripple, and each pixel mixes the two nearest its
+own strength at that place. Random uses the average of all eight. How
+several are put together there without 8 × 8 pictures is for step 2 to
+find; changing the resting average by each in turn is the first to try.
 
 **What it costs.** One fill of 1,008 instances of 200 points at 1080p, on
 one core, took 20.6 ms at rest, 28.5 with a Scale up to 150% and 32.3 up
@@ -185,14 +195,20 @@ show.
 
 ## The model
 
-- The settings are controls of `PatternSetup.cell`, as the colorings' are,
-  so keyframes, lanes, undo and scripts reach them already. They are left
-  out of the file while there is no ripple (`leavingOutColors` is the
-  model), so other patterns' files don't change, and are added on opening
-  with IDs made from the cell's.
+- `PatternSetup.ripples` is a list of effects (`EffectKind.patternRipple`),
+  each with an ID, which are on no clip. They follow the cell's effect in
+  `Timeline.cellClip`, by which the compositor has a pattern's keyframes at
+  each moment, so a changed or added ripple is patched into the picture
+  without the viewer's item being built again.
+- A ripple's keyframes are reached by `AnimatedParameter.patternRipple`,
+  with its ID, as the cell's are by `.patternCell`. They go with the end of
+  the Duration as a loop's do.
+- The file has `ripples` in a pattern that has some, so other patterns'
+  files don't change and there is nothing to convert.
 - `TimelineLayer.holdsStill`, beside `keepsColors`.
-- `PatternRipple` is the settings at one moment, and gives an instance's
-  strength from its center. It is worked out without drawing, so its rules
+- `PatternRipple` is one ripple at one moment, and gives an instance's
+  strength from its center; `InstanceChange` is what all of them make of
+  that instance. It is worked out without drawing, so its rules
   are tested without it.
 - **A pattern whose waves move isn't still**, even with no keyframe and
   only shapes in it: `isStill`, `changingRanges`, the render key and
@@ -207,7 +223,7 @@ show.
 
 Each step is a change that can be merged alone.
 
-1. **The waves.** `PatternRipple`, the controls, saving, stillness. Tests:
+1. **The waves** (built). `PatternRipple`, the controls, saving, stillness. Tests:
    the first frame and the one after the last are the same for every From
    and layout, with a one-click scroll and turn; files without a ripple
    are unchanged; a moving one is never held.
@@ -218,25 +234,22 @@ Each step is a change that can be merged alone.
    `PatternSeamTests` with swells from 100.001% to 200%; paths and
    pictures of the same art look alike; strength 0 is the same to the bit
    as no ripple. Then `PatternBudget`.
-4. **The inspector**: Add a Ripple, the settings, *Not in the Ripple*, the
+4. **The inspector**: Add a Ripple, the list, the settings, scripts, *Not in the Ripple*, the
    notes and Check's line.
 5. **The viewer**: handles, Show Ripple, Shown at Rest.
 
 Nothing is offered in the app until step 4, so steps 1 to 3 can be merged
 as they are ready.
 
-## To settle
+## Settled
 
-1. **Art shown at rest while it is selected.** The other way is to leave
-   the ripple showing and let handles sit where the art would be. At rest
-   is proposed: the pen and snapping are useless otherwise.
-2. **What is on top where instances overlap.** The layout's order is
-   proposed, being steady. The largest on top looks better in a big swell
-   but flickers as neighbors pass each other.
-3. **One ripple or several.** One is proposed. Several, added up, make
-   the crossing patterns of two stones in a pond, at a longer inspector
-   and a list to manage. Going over to several later would mean converting
-   the files.
+By the owner, on 23 December 2026:
+
+1. **Art is shown at rest while it is selected**, not rippling with its
+   handles beside it.
+2. **The layout's order decides what is on top** where instances overlap,
+   not their size, which would flicker as neighbors pass each other.
+3. **Several ripples**, not one.
 
 ## Left for later
 

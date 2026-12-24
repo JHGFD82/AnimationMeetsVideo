@@ -65,7 +65,7 @@ import Testing
             #expect(kind.drawsShape == (kind.isShape && kind != .stroke && kind != .textAnimator && kind != .textBehavior), "\(kind.rawValue)")
             for control in kind.controlKinds where control.effectKind == kind {
                 let neutral = switch kind {
-                case .compressor, .limiter, .voiceIsolation, .patternClip, .patternCell: false
+                case .compressor, .limiter, .voiceIsolation, .patternClip, .patternCell, .patternRipple: false
                 default: !(kind.isKeyframing || kind.isLook || kind.isShape)
                 }
                 #expect(control.hasNeutralDefault == neutral, "\(control.rawValue)")
