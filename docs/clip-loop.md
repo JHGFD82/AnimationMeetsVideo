@@ -1,0 +1,239 @@
+# Loop tool
+
+Status: **planned, not implemented**. The rules under
+[Decided](#decided) are the owner's; those under
+[Defaults to confirm](#defaults-to-confirm) were chosen while writing
+this and can still be changed.
+
+A fifth timeline tool, **Loop (O)**, after Retime in the toolbar. It
+repeats the part of a clip that is used in the timeline, so a clip of 10
+frames can last as long as masks and effects need. The result is one
+clip, not a row of copies: one effect stack, one set of keyframes.
+
+This isn't the **loop region** ([loop-region.md](loop-region.md), C),
+which is a stretch of a timeline that playback repeats, nor the
+**Looper** effect, which repeats keyframes. In the app the words are
+*loop region* for the first and *looped clip* for this; one time round is
+an **iteration** and the place two iterations meet is a **loop point**.
+The tool's glyph must differ from `Design.Symbol.loop` ("repeat"), which
+the region has: `infinity`.
+
+## Decided
+
+The examples are a clip of 10 frames looped 4 times, 40 frames long.
+
+| Action | What happens |
+| --- | --- |
+| **Loop tool, a clip's edge** | The clip gets longer or shorter by repeating what it plays. Either edge. |
+| **Loop tool, a loop point** | Every iteration takes the new length and **the clip keeps its own**. At 12 frames each, the 40 frames hold 3 iterations and a third. |
+| **Retime tool, an edge** | Every iteration changes speed alike and their number stays. The dragged edge follows the pointer by one iteration's change, and the rest comes out at the **opposite end**: the right edge dragged 2 frames right gives iterations of 12, a clip of 48, and a start 6 frames earlier. |
+| **Retime reaches another clip** | It stops there, at either end, as at the timeline's start. The number of iterations never changes. |
+| **Arrow tool, an edge, either way** | The iteration at that edge breaks off as an ordinary clip and is trimmed alone; the rest stays looped. Dragged inward it stops at that iteration's minimum length. |
+| **Blade** | Two looped clips with the same in and out points. Every frame shows what it did, so the second can begin partway through an iteration. |
+| **Keyframes on masks, effects, volume, pan and anchor** | Run across the whole loop. Those already there play once, in the first iteration, and hold. |
+| **Speed keyframes** | Repeat in every iteration, being part of how the footage plays, so all iterations last the same. |
+| **Linked sound** | Repeats with the picture; muted or detached as usual. |
+
+One consequence: since any Arrow drag on an edge breaks an iteration
+off, a looped clip is shortened, still looped, with the Loop tool.
+
+## Defaults to confirm
+
+- **Partial iterations.** The Loop tool stops on any frame, not only
+  after a whole iteration, and iteration ends are snap targets.
+- **Which end of the footage a loop point moves.** The out point (the in
+  point of a backwards clip). To change where iterations begin, use
+  Slip.
+- **Extending to the left** continues the pattern backwards, so the
+  first iteration may be partial and nothing already there changes.
+- **Limits of an iteration.** At least one timeline frame; at most the
+  footage there is, kept to its scene as a trim is. The edge turns red
+  there. A loop point can't pass the clip's end.
+- **Whole frames.** An iteration is a whole number of timeline frames,
+  so each one begins on a frame and all look alike.
+- **Breaking off.** The piece keeps a copy of the effects, moved so that
+  every frame looks as it did, and the transition at that edge. If it was
+  partial, extending it reveals the footage that follows. If one
+  iteration is left behind, that is an ordinary clip again. If the
+  footage has run out, so the edge can't move, nothing breaks off.
+- **Retime with a partial iteration at the dragged edge.** The loop
+  point that stays put is at least one whole iteration from the pointer,
+  so a sliver can't make the speed leap.
+- **Slip** moves the in and out points of all iterations together.
+  Keyframes stay where they are on the timeline, unlike an ordinary
+  clip's, which go with the footage.
+- **Moving, copying, color, on and off** treat it as one clip.
+- **Transitions** at its ends play on into further iterations, so a
+  looped clip always has spare footage.
+- **Freeze Frame** cuts the loop as the Blade does.
+- **Undoing a loop.** The clip's menu has **Break Apart Loop** (each
+  iteration a clip) and **Remove Loop** (the first iteration alone).
+- **Nested timelines, patterns and animated pictures** can be looped.
+  For the last two this repeats the part in use; After Its End goes on
+  deciding what is past the source's own end.
+- **Stills, shapes, text and adjustment clips** have nothing to repeat:
+  the Loop tool trims them.
+- **Motion Designer** refuses a looped clip, saying to break it apart.
+  Its time map has one source time for each moment, going one way.
+- **Music layers** refuse the Loop tool. Music that follows from one
+  timeline to another assumes a song plays straight through. Sound on
+  ordinary layers can be looped.
+- **Scene edits.** A cut added or removed inside the looped footage
+  leaves the clip alone.
+
+## How it works
+
+### The model
+
+Animated pictures and patterns already do most of this. `SourceFold`
+(`Model/AfterItsEnd.swift`) lets a clip's source time run on without end
+and says which moment of the source each part shows, so trims, keyframes
+and transitions need no special case. A looped clip is the same, with a
+stretch chosen by the person in place of the whole source:
+
+```swift
+/// The part of its source a clip repeats, in its source time.
+struct ClipLoop: Equatable { var start: CMTime; var length: CMTime }
+// TimelineClip
+var loop: ClipLoop?
+```
+
+`trimStart` and `trimEnd` run on past the stretch. Looping 0–10 four
+times gives a trim of 0–40 and a loop of 0–10. This makes the decisions
+above fall out:
+
+- Keyframes, kept in source time, run across the loop.
+- The Blade changes nothing but trims (`splitClip`).
+- The Loop tool on an edge is a trim, unbounded by the footage.
+- Slip moves `loop.start` and the trims by the same amount. Keyframes
+  stay with the footage under a slip today; here they should stay with
+  the clip, so they shift too.
+
+Changes to `SourceFold`:
+
+- An `origin`: rounds are counted from it, not from zero.
+- A fold inside a fold: the clip's loop first, then the animated
+  picture's or pattern's own.
+- `sourceFold(of:)` answers for any clip with a loop. Its callers are
+  about 30, and each is to be read: some take "has a fold" to mean "has
+  no scenes" or "is an animated picture". `sceneFootage` limits still
+  apply to a loop's stretch.
+
+### Speed
+
+At a steady speed nothing changes. For repeated speed keyframes,
+`speed(atSource:)`, `timelineLength(ofSource:to:)` and
+`sourceTime(atTimelineTime:)` (`Model/ClipTiming.swift`) take the loop
+into account: whole iterations times one iteration's integral, plus the
+part. `SpeedIntegral` itself stays as it is. Code that reads
+`time.speed.keyframes` directly must repeat them: `retimedEdges`,
+`RetimeMark.marks`, `patternPieces` and the scrub sound.
+
+### Edits
+
+In a new `Model/ClipLooping.swift`, each as a `resolved…` function that
+the drag previews and a mutating one that commits, as `ClipRetiming` has:
+
+- `resolvedLoopEdge(of:edge:to:)`: extend or shorten, looping the clip if
+  it isn't yet.
+- `resolvedLoopPoint(of:index:to:)`: the length is the pointer's distance
+  from where the first iteration begins, divided by `index`. The trim is
+  then set again so the clip lasts as long as it did; keyframes stay
+  where they are on the timeline.
+- `resolvedLoopTrim(of:edge:to:)`: breaks off and trims. Gives two clips,
+  so the preview has to draw both. The piece's times move back by whole
+  rounds with `shiftSourceTimes(by:)`, except its speed keyframes, which
+  are already in the first iteration's time.
+- `resolvedRetime` gets a looped case: `ClipRetime` works out the speed of
+  one iteration, the trims stay, and `startOffset` moves so the chosen
+  loop point stays put. Unlike today's retime both ends move, so both
+  neighbours bound it.
+- `breakApartLoop`, `removeLoop`.
+
+### Playing and drawing
+
+- **Media** (`mediaPlacement`, `retimedPlacement`): already cut into
+  pieces by `folded(by:)`, sound included. Copies, rendered frames and
+  the scrub cache follow the fold.
+- **Nested timelines**: only patterns are cut into rounds today
+  (`patternParts`). That is to take any timeline with a fold.
+- **Footage used**: `usedRange(of:)` in place of the raw trims wherever
+  they are taken for file times: `ViewerCopies`, `FootageProcessing`,
+  `ItemUses`, `TimelineTree`, `BeatTimelineMarkers`, Reveal in Browser.
+- **Subject Mask** mattes are by source frame, so one iteration's are
+  made and reused. A Combined Mask drawn over the loop is by clip time.
+- **Filmstrip**: `ClipThumbnails.restarts` already marks each restart.
+  The **waveform** has no fold: `WaveformFileTimes` runs straight between
+  anchors, so it must break at each loop point.
+
+### Interface
+
+- `TimelineTool.loop`: name, glyph, help, O. O is free in the timeline;
+  in the browser it sets the out point, only while that has the focus.
+- Clip block: edges as with Retime, plus a handle on each loop point,
+  drawn under the Loop tool only and left out where iterations are
+  narrower than `nearestRestarts`. The drag previews every iteration, and
+  the readout gives the iteration's length and the number.
+- A looped clip shows the glyph and "×4" at the end of its name line,
+  with any tool.
+- **Keyboard and VoiceOver**, as [accessibility.md](accessibility.md)
+  asks for every drag: with the Loop tool `,` and `.` move the end a
+  frame and `⌥,` `⌥.` the start, ten with Shift. The Time rows of the
+  effects panel get **Iteration Length**, the path for loop points. The
+  clip has actions for an iteration more or fewer, a frame longer or
+  shorter each, and Break Apart.
+- The shortcuts window, `accessibility.md` and `timeline.md` list it.
+
+### Saving and scripts
+
+`loop: { start, length }` on a clip in the project file, absent without
+one. Loading refuses unknown keys, so an older version of the app
+refuses a project with a looped clip rather than play it wrong. Scripts
+get a read-only `loop`; `source_time` and `timeline_time` follow it.
+
+## Building it
+
+Each step leaves the app working and is tested by itself.
+
+1. **The fold.** `ClipLoop`, `SourceFold`'s origin and nesting, saving
+   and loading, the callers read one by one.
+2. **Playing it.** Media, then nested timelines, sound, copies and
+   footage in use. Add looped clips to `FrameIdentityTests`: forwards,
+   backwards, retimed, and at a rate other than the timeline's.
+3. **The Loop tool on an edge**, with the badge, the marks, the waveform,
+   keys and VoiceOver. This much already solves the 10-frame clip.
+4. **Loop points** and Iteration Length.
+5. **The other tools**: Arrow's breaking off, Slip, Freeze Frame, Break
+   Apart, Remove, and the refusals. Until then the Arrow must not trim a
+   looped clip as an ordinary one.
+6. **Retime** at a steady speed, then repeated speed keyframes. Until
+   then, a clip with a speed ramp can't be looped.
+7. **Documents**: this one's status, `timeline.md`, `accessibility.md`,
+   `python-scripting.md`, `project-package.md`.
+
+Steps 3 to 5 can't ship apart: a looped clip meets the other tools as
+soon as it exists.
+
+### Tests
+
+- `ClipLoopingTests`: every row of [Decided](#decided) with its numbers,
+  mirrored at the other edge and on a backwards clip, and against a
+  neighbour and zero.
+- For the Blade and breaking off: every timeline frame shows the same
+  source frame, with the same effect values, before and after.
+- `LoopToolEventTests`, declared in `EventSuites`: edges, loop points,
+  Escape, two clips meeting.
+- `UISnapshots`: whole, partial, narrow and retimed loops.
+- `CopiesAgainstFilesTests` and `RetimedRangeStallProbe` with loops of a
+  few frames, as many short reads of sped-up sound have stalled (F145).
+
+### Risks
+
+- **Trims read as file times.** They are used in about 60 files. One
+  missed shows the wrong frame or copies footage that isn't there. Step 1
+  is mostly this.
+- **Very short loops.** A thousand iterations are a thousand pieces of a
+  composition. `LoadLimitsProbe` has a `loops` case to measure with; the
+  number may need a limit.
+- **Arrow drags making two clips** need a preview of two blocks, which
+  trims don't have today. It is the largest piece of interface work.
