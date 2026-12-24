@@ -111,6 +111,24 @@ import Testing
         #expect(aim.project.clipAndLayer(rig.clipID, in: rig.setting.timelineID)?.clip.effect(id: first)?.kind == .pathMask)
     }
 
+    /// Drawn again, a mask is where it was drawn, whatever its anchor.
+    @Test func aRedrawnMarqueeKeepsItsAnchor() throws {
+        var rig = try Rig()
+        let id = try rig.draw()
+        let plain = try #require(rig.numbers(id, "maskCenter"))
+        rig.project.editEffect(id, ofClip: rig.clipID, in: rig.setting.timelineID) { effect in
+            for index in effect.controls.indices where effect.controls[index].kind.savedName == "maskAnchor" {
+                effect.controls[index].number.value = ComponentValue(values: [100, -50])
+            }
+        }
+        for shape in [TraceTool.Marquee.Shape.rectangle, .ellipse] {
+            try rig.draw(shape)
+            #expect(rig.numbers(id, "maskAnchor") == [100, -50])
+            // 400 by 200: half the width right, a quarter of the height up.
+            #expect(rig.numbers(id, "maskCenter") == [plain[0] + 200, plain[1] - 50])
+        }
+    }
+
     /// Keyframes made by hand aren't thrown away for a new shape.
     @Test func anAnimatedMarqueeIsNotReplaced() throws {
         var rig = try Rig()

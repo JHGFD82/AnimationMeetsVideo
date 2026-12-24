@@ -819,9 +819,10 @@ points and tangents are built (steps 8, 10 and 11, and
   ([effect-packages.md](effect-packages.md#controls)), which is exactly
   a handle. `PointControlHandles` gives every point control of the
   effect selected in the panel a round handle named for the control,
-  with no change to any package: 18 shipped packages (Spotlight, the
-  masks, Twirl, Zoom Blur, Lens Flare…) get one, Corner Mask four. A
-  control opts out with `"handle": false`.
+  with no change to any package: 18 shipped packages (Spotlight,
+  Twirl, Zoom Blur, Lens Flare…) get one, Corner Mask four. A control
+  opts out with `"handle": false`, as Box Mask's and Ellipse Mask's
+  Center do for their anchor's crosshair (below).
 - **Where an effect's point is on screen.** An effect's coordinates are
   the frame's at its place in the stack; Transform effects below it
   move the picture afterwards. The canvas maps through them: the matrix
@@ -839,6 +840,18 @@ points and tangents are built (steps 8, 10 and 11, and
   vector (`spotSize.x`), which they can't today. Checked when the
   package loads, as `graph` is; it changes nothing drawn, so no
   `version` rise.
+- **A mask's anchor** (built). Box Mask and Ellipse Mask have an anchor
+  that works as a clip's does (`AnchoredShapeHandles`, from the package's
+  `viewer.anchor`). The crosshair moves it with the mask kept still,
+  catching on the mask's corners, edge middles and center, in tenths of
+  a percent otherwise (Shift for tens; Option for a tenth of the
+  movement, without catching); a double-click puts it back in the
+  middle. A drag inside the mask moves the mask, snapping as a clip's
+  box does. Width, Height and Angle work about the anchor, and their
+  handles are on the sides away from it, so there is always a lever to
+  pull on. Center shifts as a whole to keep the mask still, every
+  keyframe alike; with Size or Angle animated it is still at the
+  playhead only.
 - **Built-in effects** conform in Swift: `EffectDefinition` gains
   `viewerHandles: (any ViewerHandleSet)?`. First the shapes (Size,
   Position, Rotation, Corner Radius) and a text box's width, which is

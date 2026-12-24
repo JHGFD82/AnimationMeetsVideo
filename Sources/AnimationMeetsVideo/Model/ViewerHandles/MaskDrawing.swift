@@ -168,7 +168,11 @@ extension TraceTool {
                 box.setNumbers("maskFeather", [0])
                 box.takeSettings(from: aim.replaced ?? path)
             }
-            box.setNumbers("maskCenter", [marquee.center.x, marquee.center.y])
+            // Drawn again, it keeps its anchor's place on the shape.
+            let anchor = box.controls.first { $0.kind.savedName == "maskAnchor" && $0.enabled }?.number.value.values ?? [0, 0]
+            let hung = CGPoint(x: anchor[0] * marquee.size.width / 200, y: anchor[1] * marquee.size.height / 200)
+                .applying(CGAffineTransform(rotationAngle: marquee.angle * .pi / 180))
+            box.setNumbers("maskCenter", [marquee.center.x + hung.x, marquee.center.y + hung.y])
             box.setNumbers("maskSize", [marquee.size.width, marquee.size.height])
             box.setNumbers("maskAngle", [marquee.angle])
             clip.effects[index] = box

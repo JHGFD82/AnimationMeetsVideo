@@ -83,6 +83,21 @@ import Testing
         #expect(problem(["guides": [["polygon": ["middle", "middle"], "line": ["middle", "middle"]]]]) != nil)
     }
 
+    @Test func anAnchorNamesItsControls() throws {
+        let whole: [String: Any] = ["shape": "ellipse", "position": "middle", "anchor": "size", "size": "size", "angle": "angle"]
+        let anchor = try #require(try read(manifest(viewer: ["anchor": whole])).viewer?.anchor)
+        #expect(anchor.shape == .ellipse && anchor.position.savedName == "middle" && anchor.angle?.savedName == "angle")
+        func changed(_ key: String, _ value: String?) -> String? {
+            var given = whole
+            given[key] = value
+            return problem(["anchor": given])
+        }
+        #expect(changed("angle", nil) == nil)
+        #expect(changed("position", "size")?.contains("viewer.anchor.position") == true)
+        #expect(changed("anchor", "angle") != nil && changed("size", "missing") != nil && changed("angle", "middle") != nil)
+        #expect(changed("shape", "star") != nil && changed("size", nil) != nil)
+    }
+
     @Test func aHandleReadsXAndYOnlyInItsSets() {
         #expect(problem(["handles": [["name": "A", "x": "x", "y": "0", "set": ["angle": "x"]]]]) != nil)
     }

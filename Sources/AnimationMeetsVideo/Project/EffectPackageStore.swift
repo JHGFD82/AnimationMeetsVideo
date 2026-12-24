@@ -603,6 +603,10 @@ enum EffectPackageStore {
                 ])))),
             ]))),
             .optional("viewer", .object(object([
+                .optional("anchor", .object(object([
+                    .required("shape", .choice(EffectPackage.Viewer.Anchor.Shape.allCases.map(\.rawValue), noun: "shape")),
+                    .required("position", .string), .required("anchor", .string), .required("size", .string), .optional("angle", .string),
+                ]))),
                 .optional("handles", .array(.object(object([
                     .required("name", .string), .required("x", .string), .required("y", .string), .required("set", .any),
                 ])))),
@@ -990,6 +994,21 @@ enum EffectPackageStore {
                 let expression = try parsed(text, names, path)
                 guard expression.type == .vector(2) else { throw JSONShapeError(message: "Expected two numbers, not \(expression.type.noun)", path: path) }
                 return .vector(expression)
+            }
+
+            if let given = entry["anchor"] as? [String: Any] {
+                func control(_ key: String, _ type: EffectExpression.ValueType) throws -> ControlKind {
+                    let name = given[key] as! String
+                    guard names[name] == type else {
+                        throw JSONShapeError(message: "Expected \(type.noun) control, and \"\(name)\" isn't one", path: "viewer.anchor." + key)
+                    }
+                    return ControlKind(package: package, control: name)
+                }
+                viewer.anchor = EffectPackage.Viewer.Anchor(
+                    shape: EffectPackage.Viewer.Anchor.Shape(rawValue: given["shape"] as! String)!,
+                    position: try control("position", .point), anchor: try control("anchor", .vector(2)),
+                    size: try control("size", .vector(2)), angle: given["angle"] == nil ? nil : try control("angle", .number)
+                )
             }
 
             for (index, handle) in handles.enumerated() {
