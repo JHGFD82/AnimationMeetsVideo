@@ -12,7 +12,7 @@ final class NestingLimit {
     /// timeline it is in is used where it shows. A timeline's own clips
     /// aren't limited: they cost a file its size.
     static let mostClips = 20_000
-    /// The most clips that patterns play again, each counted every time
+    /// The most clips that patterns and looped clips play again, each counted every time
     /// round after the first. They can't double as nested timelines do,
     /// only add up with the length of a clip, at some 8 KB each: 1,440
     /// rounds of 13 clips, a second's loop under a 24-minute episode, took
@@ -31,7 +31,7 @@ final class NestingLimit {
 
     private var clips = 0
     private var repeatedClips = 0
-    /// Whether what is being resolved is a pattern's, going round again.
+    /// Whether what is being resolved is a pattern's or looped clip's, going round again.
     var isRepeating = false
 
     /// Counts a clip about to be resolved in a nested timeline.

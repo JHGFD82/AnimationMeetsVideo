@@ -1142,8 +1142,9 @@ extension TimelineClip {
             pan.applyEase(preset, at: source)
             eased = true
         }
-        if self.time.speed.keyframe(at: source) != nil {
-            self.time.speed.applyEase(preset, at: source)
+        let inSpeed = speedTime(source)
+        if self.time.speed.keyframe(at: inSpeed) != nil {
+            self.time.speed.applyEase(preset, at: inSpeed)
             eased = true
         }
         for stack in [\TimelineClip.effects, \.audioEffects] {

@@ -6,7 +6,9 @@ viewport math and the ruler and beat grouping are unit tested. The view
 itself has been checked in offscreen renders, and a clip block's clicks,
 drags and Escape with real events in a test window
 (`ClipBlockInteractionTests`); it has not been driven on screen with a
-trackpad. What is not built is listed under
+trackpad. Looping clips (the Loop tool, and what the other tools do to a
+looped clip) is built and tested, but not yet tried by hand
+([clip-loop.md](clip-loop.md#left-to-do)). What is not built is listed under
 [Not implemented yet](#not-implemented-yet).
 
 The timeline sits under the browser, viewer and inspector and spans the
@@ -559,6 +561,20 @@ is being edited.
   (`retimeClip` / `resolvedRetime`); see [Retiming with the Retime
   tool](#retiming-with-the-retime-tool). Dragging its middle moves it, as
   the Arrow does; its transitions' sides aren't handles with it.
+- **Loop (O)**: dragging a clip's edge repeats the part of its footage it
+  plays, more or fewer times, as one clip (`loopClip` /
+  `resolvedLoopEdge`, `Model/ClipLooping.swift`); see
+  [clip-loop.md](clip-loop.md). Dragging its middle moves it. The edge
+  also snaps to where an iteration ends. Dragging a loop point, where two
+  iterations meet, gives them all a new length, and the clip keeps its
+  own (`setIteration` / `resolvedLoopPoint`). A clip with nothing to repeat (a
+  still, shapes, text, an adjustment) is trimmed. A song on a Music layer
+  is refused, with a note saying why.
+  The Arrow breaks the iteration at an edge off a looped clip and trims it
+  alone (`trimLoop`), Slip moves what every iteration plays, and the
+  clip's menu has **Break Apart Loop** and **Remove Loop**. Retime
+  changes every iteration alike, and the clip grows or shrinks at its
+  other end too (`resolvedLoopRetime`, `Model/ClipLoopRetiming.swift`).
 
 Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch. (P,
 S, R and T showed layer transforms, which moved onto clips; see
@@ -567,13 +583,14 @@ S, R and T showed layer transforms, which moved onto clips; see
 ## Snapping
 
 Snapping is on by default; N or the button with two arrows meeting at a
-line in the header turns it off and on, and the choice is remembered. With
-it on, an edge that comes within 8 points (on screen, at any zoom) of a
-target lands on it (`SnapTargets` in `Snapping.swift`). The targets are the
-timeline's start, the start and end of every clip on every layer, the
-playhead, and the beat markers of the layer chosen in the view options,
-only those drawn at the current zoom (zoomed out, every second or fourth
-beat is drawn, and only those snap).
+line in the header turns it off and on, and the choice is remembered.
+With it on, an edge that comes within 8 points (on screen, at any zoom)
+of a target lands on it (`SnapTargets` in `Snapping.swift`). The targets
+are the timeline's start, the start and end of every clip on every
+layer, the loop points of looped clips, the playhead, and the beat
+markers of the layer chosen in the view options, only those drawn at the
+current zoom (zoomed out, every second or fourth beat is drawn, and only
+those snap).
 
 - **Moving a clip** snaps by whichever of its ends is nearer a target.
 - **Trimming** with the arrow snaps the edge being dragged.
@@ -614,23 +631,23 @@ meet, or leave a gap narrower than a handle, both clips' handles lie on
 the cut, so the press can't say which was meant: the first sideways move
 does. Even one point left drags the left clip's end; right, the right
 clip's start. The later clip's block takes the press and hands the drag
-to its neighbour (`EdgeDragRelay`), which trims it, or retimes it with
-the Retime tool, as if pressed itself; a locked neighbour refuses, and
-the pressed clip keeps it. Tested with real events by `CutEdgeDragTests`.
-While an edge of
-a video or nested timeline clip is dragged, the viewer shows the frame at
-that edge (its first frame for the left edge, its last for the right)
-with its source timecode, read straight from the file, or made from the
-nested timeline (`TrimPreviewSource`), so footage a lengthened edge
-reaches shows too (`TrimPreviewOverlay`). It follows the pointer as the
-drag goes: one frame is read at a time, and when it is done the frame
-where the edge is then is read next. Holding the
-pointer near the left or right edge of the tracks during either drag
-scrolls the timeline that way, faster the closer to the edge
-(`TimelineAutoScroll`), so a clip can be taken past what is in view. Near
-the top or bottom of an area, a clip moved across layers, or media dragged
-in from the browser, scrolls that area up or down the same way
-(`EdgeAutoScroll`, one per area, reached through `TimelineAutoScroll`).
+to its neighbour (`EdgeDragRelay`), which trims it, or does what the
+Retime or Loop tool does, as if pressed itself; a locked neighbour
+refuses, and the pressed clip keeps it. Tested with real events by
+`CutEdgeDragTests`. While an edge of a video or nested timeline clip is
+dragged, the viewer shows the frame at that edge (its first frame for
+the left edge, its last for the right) with its source timecode, read
+straight from the file, or made from the nested timeline
+(`TrimPreviewSource`), so footage a lengthened edge reaches shows too
+(`TrimPreviewOverlay`). It follows the pointer as the drag goes: one
+frame is read at a time, and when it is done the frame where the edge is
+then is read next. Holding the pointer near the left or right edge of
+the tracks during either drag scrolls the timeline that way, faster the
+closer to the edge (`TimelineAutoScroll`), so a clip can be taken past
+what is in view. Near the top or bottom of an area, a clip moved across
+layers, or media dragged in from the browser, scrolls that area up or
+down the same way (`EdgeAutoScroll`, one per area, reached through
+`TimelineAutoScroll`).
 
 **Motion.** A moved clip is drawn where it will land the whole way: on
 the frame its start snaps to and on the row of the layer it will go onto,
@@ -783,7 +800,7 @@ functions commit what they return.
 - An edit let go of that the project **refuses** springs back at once,
   with the block's rim flashing in the warning colour and the alert
   sound, rather than sitting in the wrong place until it gives up.
-- The pointer over a clip is an open hand with the Arrow and Retime, closed while
+- The pointer over a clip is an open hand with the Arrow, Retime and Loop, closed while
   the clip is carried, and the resize arrows with Slip.
 - While a clip is carried or trimmed its pictures and sound aren't read:
   the tiles keep what they show, and what is new comes in once let go.
@@ -1020,7 +1037,8 @@ arrow runs from one to the next; between equal speeds there is none. A
 speed keyframe can hold, which makes a hard step to the next speed with
 no ramp, but the strip doesn't look at holds yet: it still draws an
 arrow between two different speeds across a hold. Badges (effects,
-sound, time, shutter) sit at the end of the name line. Dragging its end trims the source, never stretching the
+sound, time, shutter, and an infinity sign with how many times a looped
+clip plays) sit at the end of the name line. Dragging its end trims the source, never stretching the
 clip; changing the speed moves the clips after it on the layer by as much as
 its end moved, as trimming does. Speed, frame blending, echo and the sound
 choice are in the clip's menu and the effects panel's Time rows (a nested
@@ -1062,6 +1080,10 @@ fill its new length.
 - **Bounds:** as a trim: the clips beside it (nothing else on the layer
   moves), zero, and a frame at least; and the stretch's speed between 1%
   and 10 000% (`ClipTime.speedRange`).
+- **A looped clip** has every iteration changed alike, by these rules for
+  one of them. The dragged edge follows the pointer and the rest comes
+  out at the other end, which other clips bound too; see
+  [clip-loop.md](clip-loop.md).
 - **Music:** a clip following the music is attached again where it now
   sits, as after a trim: its first frame (or the frame chosen) on the
   song's moment under it. Retiming the end leaves that where it was;
@@ -1167,7 +1189,7 @@ speeds, ramps, a variable rate, coarse timescales and a split, in the
 viewer's composition and the export's, the expected frames worked out
 from the files' own stamps rather than the app's mapping. It runs on
 its own, `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`
-(about 45 s): beside the rest of the suite, reading its compositions
+(over 5 minutes, with looped clips): beside the rest of the suite, reading its compositions
 stalled (code-review-notes.md, F138).
 
 ## Freeze frames

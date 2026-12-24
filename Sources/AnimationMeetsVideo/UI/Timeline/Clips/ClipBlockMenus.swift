@@ -165,6 +165,13 @@ extension ClipBlockView {
             Divider()
             timeMenu
         }
+        if model.clip.loop != nil {
+            Divider()
+            Button("Break Apart Loop", action: handlers.onBreakApartLoop)
+                .help("Make each iteration a clip")
+            Button("Remove Loop", action: handlers.onRemoveLoop)
+                .help("Keep one iteration")
+        }
         if let onAttachToMusic = handlers.onAttachToMusic {
             Divider()
             Toggle("Follow Music", isOn: Binding(get: { model.clip.followsMusic }, set: { follows in handlers.onEditClip { $0.followsMusic = follows } }))
@@ -236,11 +243,11 @@ extension ClipBlockView {
 
     @ViewBuilder
     private var afterItsEndMenu: some View {
-        if let fold = model.fold {
+        if let current = model.fold?.afterItsEnd {
             Menu("After Its End") {
                 ForEach(AfterItsEnd.allCases) { mode in
                     Button { handlers.onSetAfterItsEnd(mode) } label: {
-                        if fold.mode == mode { Image(systemName: "checkmark") }
+                        if current == mode { Image(systemName: "checkmark") }
                         Text(mode.name)
                     }
                 }

@@ -17,6 +17,7 @@ import Testing
     enum Edit: String, CaseIterable, Sendable {
         case forward, pingPong, pingPongSlow, pingPongAt30, slowing, nearlyStill, ramp, rampBackwards, fast
         case nestedBackwards, nestedPingPong, nestedSlow, patternLoop, patternHold, patternPingPong, patternTiny
+        case looped, loopedBackwards, loopedFast, loopedNested, loopedOneFrame
         case stutter, singleFrames, repeated, upAgain, stepBack, twoFrames, sliver, backwardsTwice
         case echo, echoBackwards, trails, blend, opticalFlow, slitScan, feedback, dissolve
     }
@@ -57,6 +58,13 @@ import Testing
             clip.afterItsEnd = after
             return clip
         }
+        /// `clip` repeating the footage between two of its frames, for four
+        /// iterations.
+        func looped(_ from: Int64, _ to: Int64, speed: Double = 100) -> [TimelineClip] {
+            var looped = clip(from, from + 4 * (to - from), speed: AnimatedValue(speed))
+            looped.loop = ClipLoop(start: looped.trimStart, length: frames(to - from))
+            return [looped]
+        }
         func ramp(_ a: Double, _ b: Double) -> AnimatedValue<Double> {
             AnimatedValue(a, keyframes: [Keyframe(time: frames(20 + later), value: a), Keyframe(time: frames(32 + later), value: b)])
         }
@@ -81,6 +89,13 @@ import Testing
         case .patternHold: clips = [playing(nested([clip(20, 27)], isPattern: true), 24, after: .hold)]
         case .patternPingPong: clips = [playing(nested(then(20, 28, AnimatedValue(-100)), isPattern: true), 40)]
         case .patternTiny: clips = [playing(nested([clip(20, 22)], isPattern: true), 96, speed: 400)]
+        case .looped: clips = looped(20, 27)
+        case .loopedBackwards: clips = looped(20, 27, speed: -100)
+        case .loopedFast: clips = looped(20, 27, speed: 300)
+        case .loopedNested:
+            clips = [playing(nested(then(28, 36, AnimatedValue(100))), 28)]
+            clips[0].loop = ClipLoop(start: frames(4), length: frames(7))
+        case .loopedOneFrame: clips = looped(20, 21) + [clip(20, 28, at: frames(4))]
         case .stutter: clips = [clip(20, 28), clip(26, 28, at: frames(8)), clip(26, 28, at: frames(10)), clip(26, 34, at: frames(12))]
         case .singleFrames:
             clips = [clip(20, 28)] + [40, 33, 27, 21, 34, 28].enumerated().map { clip($1, $1 + 1, at: frames(8 + Int64($0))) }

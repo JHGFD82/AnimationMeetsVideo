@@ -127,6 +127,10 @@ final class MotionDesignController {
             alert.messageText = "A clip plays backwards"
             alert.informativeText = "The motion designer works on clips that play forwards. Turn off Reverse in the clip's Time settings to design it."
             alert.addButton(withTitle: "OK")
+        case .looped:
+            alert.messageText = "A clip is looped"
+            alert.informativeText = "The motion designer works on clips that play their footage once. Choose Break Apart Loop in the clip's menu to design its iterations."
+            alert.addButton(withTitle: "OK")
         }
         let nest = { [weak self] in
             self?.onEdit { project in

@@ -398,11 +398,14 @@ extension EditingProject {
     /// or a still) has no start either: its start can be drawn out past
     /// it, leaving the trim before zero in the source. The source keeps
     /// its place on the timeline, so its keyframes stay where they are.
+    ///
+    /// Nil for a looped clip, as for `resolvedTrimEnd`: its trims aren't
+    /// footage, and a trim breaks an iteration off it (`resolvedLoopTrim`).
     func resolvedTrimStart(
         of id: UUID, in timelineID: UUID, layer layerID: UUID, to proposedTrimStart: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
-        guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
+        guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID), clip.loop == nil else { return nil }
         let locked = isFrameLocked(clip)
         var lowest = timeline.layer(id: layerID)?.earliestStart ?? .zero
         if let footage = footageStart(of: clip, sceneTracks: sceneTracks) {
@@ -433,7 +436,7 @@ extension EditingProject {
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> TimelineClip? {
         guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID),
-              let sourceDuration = sourceDuration(of: clip)
+              clip.loop == nil, let sourceDuration = sourceDuration(of: clip)
         else {
             return nil
         }
@@ -569,6 +572,7 @@ extension EditingProject {
     /// clips after it in by as much. Video slips by whole frames. A joint at
     /// either end keeps the spare footage it plays (`jointSlipLimits`),
     /// given the assets' scores within the clip's scenes.
+    /// A looped clip slips every iteration (`slippedLoop`).
     func resolvedSlip(
         of id: UUID, in timelineID: UUID, layer layerID: UUID, by proposedDelta: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
@@ -578,6 +582,7 @@ extension EditingProject {
         else {
             return nil
         }
+        if clip.loop != nil { return slippedLoop(clip, in: timeline, by: proposedDelta) }
         let locked = isFrameLocked(clip)
         // The drag is in timeline time; a retimed clip's footage moves by
         // more or less than that.

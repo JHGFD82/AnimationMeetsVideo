@@ -458,9 +458,11 @@ struct ClipSectionHeaderRow<MenuContent: View>: View {
 /// (Reverse, Echo, Motion Blur, Trails), laid out as a control's row is: a
 /// checkbox where a control's stopwatch is, its name, a field for each
 /// number while it is on, the reset button while it is on, and a ⋯ menu.
+/// One that can't be off (a looped clip's iteration) has only its fields.
 struct ToggleFieldsRow: View {
     let title: String
     let isOn: Bool
+    var canTurnOff = true
     var help = ""
     let onToggle: @MainActor (Bool) -> Void
     let fields: [ToggleField]
@@ -486,12 +488,16 @@ struct ToggleFieldsRow: View {
     private var content: some View {
         HStack(spacing: 4) {
             Color.clear.frame(width: 12)
-            Toggle("", isOn: Binding(get: { isOn }, set: { onToggle($0) }))
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 14)
-                .accessibilityLabel(title)
+            if canTurnOff {
+                Toggle("", isOn: Binding(get: { isOn }, set: { onToggle($0) }))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 14)
+                    .accessibilityLabel(title)
+            } else {
+                Color.clear.frame(width: 14)
+            }
             Text(title)
                 .foregroundStyle(isOn ? Design.textSecondary : Design.textTertiary)
                 .lineLimit(1)
@@ -508,8 +514,10 @@ struct ToggleFieldsRow: View {
                 }
             }
             Spacer(minLength: 2)
-            if isOn { RowResetButton(name: title) { onToggle(false) } }
-            RowMenu(name: title) { menu }
+            if canTurnOff {
+                if isOn { RowResetButton(name: title) { onToggle(false) } }
+                RowMenu(name: title) { menu }
+            }
         }
         .font(Design.Typeface.label)
         .padding(.leading, EffectsPanelMetrics.controlIndent - 12)
@@ -519,8 +527,10 @@ struct ToggleFieldsRow: View {
 
     @ViewBuilder
     private var menu: some View {
-        Button("Reset") { onToggle(false) }
-            .disabled(!isOn)
+        if canTurnOff {
+            Button("Reset") { onToggle(false) }
+                .disabled(!isOn)
+        }
     }
 }
 

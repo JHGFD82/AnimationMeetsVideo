@@ -512,6 +512,24 @@ extension TimelineView {
         }
     }
 
+    /// Breaks the looped clips among `ids` apart as one edit, saying why for
+    /// one with too many iterations, which stays.
+    func breakApartLoops(of ids: Set<UUID>) {
+        let project = host.readProject()
+        let refused = ids.compactMap { id in
+            project.clipAndLayer(id, in: timelineID).flatMap { project.breakingApartRefusal(of: $0.clip) }
+        }
+        if let reason = refused.first {
+            RefusalNotice.shared.tell(reason)
+        }
+        host.dispatch(TimelineAction.editProject { project in
+            for id in ids {
+                guard let layerID = project.clipAndLayer(id, in: timelineID)?.layer.id else { continue }
+                project.breakApartLoop(id, in: timelineID, layer: layerID)
+            }
+        })
+    }
+
     /// Carries out `edit` of a clip and says whether it was made: whether
     /// the clip, or the layer it is on, is different afterwards. The host
     /// applies an edit before `dispatch` returns, so the project read back
@@ -626,6 +644,12 @@ extension TimelineView {
                         onRetimeClip: { clipID, edge, time in
                             clipEdit(clipID) { host.dispatch(TimelineAction.retimeClip(layer: layer.id, clip: clipID, edge, to: time)) }
                         },
+                        onLoopClip: { clipID, edge, time in
+                            clipEdit(clipID) { host.dispatch(TimelineAction.loopClip(layer: layer.id, clip: clipID, edge, to: time)) }
+                        },
+                        onSetIteration: { clipID, length in
+                            clipEdit(clipID) { host.dispatch(TimelineAction.setIteration(layer: layer.id, clip: clipID, lasting: length)) }
+                        },
                         sceneTracks: sceneTracks,
                         onSetTransition: { clipID, kind, edge in host.dispatch(TimelineAction.setTransition(layer: layer.id, clip: clipID, kind, edge)) },
                         onRemoveTransition: { clipID, edge in host.dispatch(TimelineAction.removeTransition(layer: layer.id, clip: clipID, edge)) },
@@ -698,6 +722,16 @@ extension TimelineView {
                         onSetAfterItsEnd: { clipID, mode in
                             let ids = clipsActedOn(clipID)
                             host.dispatch(TimelineAction.editProject { $0.setAfterItsEnd(mode, ofClips: ids, in: timelineID) })
+                        },
+                        onBreakApartLoop: { clipID in breakApartLoops(of: clipsActedOn(clipID)) },
+                        onRemoveLoop: { clipID in
+                            let ids = clipsActedOn(clipID)
+                            host.dispatch(TimelineAction.editProject { project in
+                                for id in ids {
+                                    guard let layerID = project.clipAndLayer(id, in: timelineID)?.layer.id else { continue }
+                                    project.removeLoop(id, in: timelineID, layer: layerID)
+                                }
+                            })
                         },
                         onSetReach: { clipID, bottom in
                             host.dispatch(TimelineAction.editProject { $0.setReach(ofClip: clipID, in: timelineID, toLayer: bottom) })

@@ -138,7 +138,7 @@ private struct GraphTimeRowHead: View {
 
     var body: some View {
         let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
-        let x = layout.x(axis.keyTime(atTimeline: time).seconds)
+        let x = layout.x(axis.playheadKeyTime(atTimeline: time).seconds)
         Canvas { context, size in
             guard (layout.plot.minX...layout.plot.maxX).contains(x) else { return }
             var head = Path()

@@ -27,7 +27,8 @@ extension TimelineClip {
     /// picks there; nil for clips that aren't of media.
     var footagePiece: MediaPiece? {
         guard case .media(let assetID) = source else { return nil }
-        return MediaPiece(assetID: assetID, start: trimStart, end: trimEnd)
+        let played = playedRange
+        return MediaPiece(assetID: assetID, start: played.start, end: played.end)
     }
 }
 

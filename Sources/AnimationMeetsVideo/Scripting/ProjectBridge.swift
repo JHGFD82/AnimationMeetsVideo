@@ -196,6 +196,9 @@ actor ProjectBridge {
             "trim_end": ScriptTime.json(clip.trimEnd),
             "enabled": .bool(clip.enabled),
             "after_its_end": working.afterItsEnd(of: clip).map { .string($0.rawValue) } ?? nil,
+            "loop": clip.loop.map { loop -> JSONValue in
+                ["start": ScriptTime.json(loop.start), "length": ScriptTime.json(loop.length)]
+            } ?? .null,
             "source": source,
             // Keyframing effects aren't shown in the stack, but they are in
             // it, and a script can find and remove them.

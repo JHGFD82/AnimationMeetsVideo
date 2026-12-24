@@ -347,7 +347,8 @@ struct TimelineEditorSurface<Library: View>: View {
                     // changed: the card's content isn't this view's.
                     project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
                     timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
-                    onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyMask: design.maskID
+                    onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyMask: design.maskID,
+                    sceneTracks: { [analysis] in analysis.tracks }
                 )
             }
             .environment(graphs)
@@ -471,7 +472,8 @@ struct TimelineEditorSurface<Library: View>: View {
                                             )
                                         }
                                     },
-                                    playback: playback
+                                    playback: playback,
+                                    sceneTracks: { [analysis] in analysis.tracks }
                                 )
                             }
                         }
@@ -886,6 +888,10 @@ struct TimelineEditorSurface<Library: View>: View {
             placeClips { $0.trimClipEnd(clipID, in: timelineID, layer: layerID, to: newTrimEnd, sceneTracks: analysis.tracks) }
         case .retimeClip(let layerID, let clipID, let edge, let time):
             placeClips { $0.retimeClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time) }
+        case .loopClip(let layerID, let clipID, let edge, let time):
+            placeClips { $0.loopClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time) }
+        case .setIteration(let layerID, let clipID, let length):
+            placeClips { $0.setIteration(of: clipID, in: timelineID, layer: layerID, lasting: length, sceneTracks: analysis.tracks) }
         case .editVolume(let layerID, let change):
             project.editVolume(of: layerID, in: timelineID, change)
         case .setTransition(let layerID, let clipID, let kind, let edge):

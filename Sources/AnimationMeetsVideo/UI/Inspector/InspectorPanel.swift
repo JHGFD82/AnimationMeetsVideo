@@ -187,6 +187,9 @@ struct InspectorPanel: View {
                         trimLabel("Out", time: timelineClip.trimEnd)
                     }
                 }
+                // Its trims run on past its footage; the Loop tool moves
+                // its edges.
+                .disabled(timelineClip.loop != nil)
 
                 if let timeline = project.timeline(id: timelineID) {
                     if project.playsAudio(timelineClip) {

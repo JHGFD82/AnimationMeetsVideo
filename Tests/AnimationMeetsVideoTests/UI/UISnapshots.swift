@@ -2088,8 +2088,46 @@ struct UISnapshots {
         )
     }
 
-    /// The timeline's tools with each one chosen, the retime tool's
-    /// speedometer last, and a clip retimed to 50% drawn with it: its
+    /// Looped clips with the loop tool: whole iterations, a part at the end,
+    /// iterations too short to mark, and one too narrow for its badge.
+    @Test func loopedClips() throws {
+        func looped(_ start: Double, _ length: Double, iteration: Double) -> TimelineClip {
+            var clip = TimelineClip(
+                source: .media(UUID()), startOffset: CMTime(seconds: start, preferredTimescale: 600),
+                trimStart: .zero, trimEnd: CMTime(seconds: length, preferredTimescale: 600)
+            )
+            clip.loop = ClipLoop(start: .zero, length: CMTime(seconds: iteration, preferredTimescale: 600))
+            return clip
+        }
+        // Slowing down in every iteration, with its speeds along the bar.
+        var ramp = looped(0.5, 8, iteration: 2)
+        ramp.time.speed = AnimatedValue(100, keyframes: [
+            Keyframe(time: CMTime(seconds: 0.4, preferredTimescale: 600), value: 150.0),
+            Keyframe(time: CMTime(seconds: 1.4, preferredTimescale: 600), value: 80.0),
+        ])
+        func block(_ clip: TimelineClip, selected: Bool = false) -> some View {
+            var model = ClipBlockModel.sample(clip, selected: selected, height: 48, tool: .loop)
+            model.fold = clip.loop?.fold
+            return ClipBlockView(model: model, handlers: LiveClipHandlers(.inert()))
+                .frame(width: 520, height: 48, alignment: .topLeading)
+                .padding(Design.Space.close)
+        }
+        try SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 0) {
+                block(looped(0.5, 8, iteration: 2))
+                block(looped(0.5, 6.6, iteration: 2), selected: true)
+                block(looped(0.5, 9, iteration: 0.1))
+                block(looped(0.5, 0.9, iteration: 0.3))
+                block(ramp)
+            }
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "looped-clips", size: CGSize(width: 560, height: 340)
+        )
+    }
+
+    /// The timeline's tools with each one chosen, the loop tool's infinity
+    /// sign last, and a clip retimed to 50% drawn with it: its
     /// edges are its handles, its label its speed.
     @Test func timelineToolsWithRetime() throws {
         func picker(_ tool: TimelineTool) -> some View {
@@ -2113,7 +2151,7 @@ struct UISnapshots {
             }
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark),
-            "timeline-tools-retime", size: CGSize(width: 560, height: 204)
+            "timeline-tools-retime", size: CGSize(width: 560, height: 236)
         )
     }
 
@@ -2848,6 +2886,54 @@ struct UISnapshots {
                 playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
             ),
             "video-effects-panel", size: CGSize(width: 560, height: 960)
+        )
+    }
+
+    /// The Time rows of a looped clip, with how long each iteration is.
+    @Test func loopedClipEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let video = MediaClip(
+            name: "Walk", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 2),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        let imported = project.importClip(video, intoTimeline: timelineID)
+        let placed = try #require(imported)
+        project.loopClip(placed.clipID, in: timelineID, layer: placed.layerID, edge: .trailing, to: CMTime(value: 2, timescale: 1))
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "looped-clip-effects-panel", size: CGSize(width: 560, height: 700)
+        )
+    }
+
+    /// The Time rows of a looped clip whose speed changes: the keyframes in
+    /// its first whole iteration, and how long each iteration is.
+    @Test func loopedRampEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let video = MediaClip(
+            name: "Walk", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        let imported = project.importClip(video, intoTimeline: timelineID)
+        let placed = try #require(imported)
+        project.editTime(ofClip: placed.clipID, in: timelineID, layer: placed.layerID) {
+            $0.speed = AnimatedValue(100, keyframes: [
+                Keyframe(time: CMTime(value: 1, timescale: 4), value: 100.0), Keyframe(time: CMTime(value: 3, timescale: 4), value: 40.0),
+            ])
+        }
+        project.loopClip(placed.clipID, in: timelineID, layer: placed.layerID, edge: .trailing, to: CMTime(value: 5, timescale: 1))
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "looped-ramp-effects-panel", size: CGSize(width: 560, height: 700)
         )
     }
 
@@ -3629,12 +3715,13 @@ struct UISnapshots {
                 DragTimecodeLabel(value: .time(CMTime(value: 7_225, timescale: 24)), moved: CMTime(value: -1_441, timescale: 24), frameRate: 24)
                 DragTimecodeLabel(value: .time(CMTime(value: 48, timescale: 24)), moved: .zero, frameRate: 24)
                 DragTimecodeLabel(value: .length(CMTime(value: 30, timescale: 24)), moved: CMTime(value: 6, timescale: 24), frameRate: 24)
+                DragTimecodeLabel(value: .length(CMTime(value: 12, timescale: 24)), moved: CMTime(value: 2, timescale: 24), times: "3.3", frameRate: 24)
                 DragTimecodeLabel(value: nil, moved: CMTime(value: -17, timescale: 24), frameRate: 24)
             }
             .padding(20)
             .background(Design.Surface.sunken.color)
             .preferredColorScheme(.dark),
-            "drag-timecode-label", size: CGSize(width: 260, height: 210)
+            "drag-timecode-label", size: CGSize(width: 260, height: 245)
         )
     }
 

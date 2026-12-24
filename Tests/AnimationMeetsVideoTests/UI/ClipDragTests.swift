@@ -24,6 +24,17 @@ struct ClipDragTests {
         #expect(ClipDragBook.gestureMask(for: .retime) == .all)
     }
 
+    /// So does the loop tool; what an edge does is each tool's own.
+    @Test func edgesDoWhatTheirToolDoes() {
+        #expect(ClipDragBook.Kind(tool: .loop) == .move)
+        #expect(ClipDragBook.Kind(edgeOf: .arrow) == .trim)
+        #expect(ClipDragBook.Kind(edgeOf: .retime) == .retime)
+        #expect(ClipDragBook.Kind(edgeOf: .loop) == .loop)
+        for tool in TimelineTool.allCases {
+            #expect((ClipDragBook.Kind(edgeOf: tool) != nil) == tool.dragsEdges)
+        }
+    }
+
     /// Off is `.subviews`, never `.none`, which would also switch off the
     /// gestures inside the block.
     @Test func theBladeSwitchesTheDragOffButNotTheGesturesInside() {

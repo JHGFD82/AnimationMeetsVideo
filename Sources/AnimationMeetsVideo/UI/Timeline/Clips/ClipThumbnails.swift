@@ -114,8 +114,8 @@ struct ClipThumbnails: View {
             if let fold {
                 return fold.time(time).map {
                     Self.frameTime(
-                        at: media.fileTime(forSourceTime: $0).seconds, from: media.fileTime(forSourceTime: .zero),
-                        to: media.fileTime(forSourceTime: fold.length), frame: Timeline.frameDuration(for: media.frameRate),
+                        at: media.fileTime(forSourceTime: $0).seconds, from: media.fileTime(forSourceTime: fold.footage.start),
+                        to: media.fileTime(forSourceTime: fold.footage.end), frame: Timeline.frameDuration(for: media.frameRate),
                         showsMiddle: true, backwards: clip.isReversed
                     )
                 }
@@ -132,7 +132,7 @@ struct ClipThumbnails: View {
         case .timeline(_, let frame, _):
             if let fold {
                 return fold.time(CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)).map {
-                    Self.frameTime(at: $0.seconds, from: .zero, to: fold.length, frame: frame, showsMiddle: false, backwards: clip.isReversed)
+                    Self.frameTime(at: $0.seconds, from: fold.footage.start, to: fold.footage.end, frame: frame, showsMiddle: false, backwards: clip.isReversed)
                 }
             }
             // Drawn, not read: at the frame's own time, as it plays.

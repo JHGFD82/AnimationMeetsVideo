@@ -355,7 +355,7 @@ final class Placement {
                 // Shifted past the end of footage that runs on, it goes
                 // on as the footage does.
                 guard let fold, fileShift != .zero else { return [moved] }
-                return moved.folded(by: fold.times, alignment: fold.alignment)
+                return moved.folded(by: fold.times.forSourceTimes, alignment: fold.alignment)
             }.compactMap { $0.ending(by: end) },
             includesVideo: includesVideo, includesAudio: includesAudio
         )

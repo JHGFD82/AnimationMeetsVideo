@@ -30,7 +30,8 @@ extension EditingProject {
             let range = beforeStart != clip.isReversed
                 ? CMTimeRange(start: CMTimeSubtract(clip.trimStart, span), end: clip.trimStart)
                 : CMTimeRange(start: clip.trimEnd, duration: span)
-            let played = range.intersection(footage)
+            // Looped, what is past its trims is the loop again.
+            let played = (clip.loop?.fold.used(from: range.start, to: range.end) ?? range).intersection(footage)
             if played.isValid, played.duration > .zero { ranges.append(played) }
         }
         for timeline in timelines {

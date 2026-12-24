@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A clip's name and the marks beside it: what kind of source it is, its
-/// sound, effects, paste changes, pass through, time and shutter settings.
+/// sound, effects, paste changes, pass through, time and shutter settings,
+/// and how many times it repeats.
 /// Nothing in it depends on zoom, so the block marks it `.equatable()` and
 /// a zoom redraws every clip's shape without building its label again.
 struct ClipLabelRow: View, Equatable {
@@ -18,6 +19,9 @@ struct ClipLabelRow: View, Equatable {
     /// The clock's help text, nil for a clip with default time settings.
     var timeHelp: String?
     var hasShutter: Bool
+    /// How many times a looped clip repeats ("4", "3.3"); nil for one that
+    /// isn't looped.
+    var iterations: String?
     /// The name's and badges' color: `textOnColor`, or on a color the
     /// person gave the clip, whichever of white and black reads
     /// (`Design.ink`).
@@ -73,6 +77,14 @@ struct ClipLabelRow: View, Equatable {
                     Image(systemName: "camera.aperture")
                         .font(Design.Typeface.micro)
                         .help("Motion blur or trails")
+                }
+                if let iterations {
+                    HStack(spacing: 2) {
+                        Image(systemName: Design.Symbol.loopedClip)
+                        Text("×\(iterations)").font(Design.Typeface.numericMicro)
+                    }
+                    .font(Design.Typeface.micro)
+                    .help("Looped: plays the same footage \(iterations) times")
                 }
             }
             // Quieter than the name, but no lower than 90%:

@@ -270,12 +270,22 @@ struct ParameterTimeAxis {
     /// trimmed range, or the timeline.
     var span: ClosedRange<Double>
     let frameDuration: CMTime
+    /// The looped clip whose speed it is: `clip` is then one of its
+    /// iterations, since speed keyframes repeat in every one.
+    var looped: TimelineClip?
 
     /// The timescale plain seconds are turned into times on.
     static let timescale: CMTimeScale = 240_000
 
     func keyTime(atTimeline time: CMTime) -> CMTime {
         clip?.shownSourceTime(atTimelineTime: time, frame: frameDuration) ?? time
+    }
+
+    /// The parameter's time at the playhead: `keyTime`, but in the
+    /// iteration's own time wherever in a loop the playhead is.
+    func playheadKeyTime(atTimeline time: CMTime) -> CMTime {
+        guard let looped, time >= looped.startOffset, time < looped.endOffset else { return keyTime(atTimeline: time) }
+        return looped.speedTime(looped.shownSourceTime(atTimelineTime: time, frame: frameDuration))
     }
 
     func timelineTime(atKey time: CMTime) -> CMTime {
@@ -337,6 +347,7 @@ struct GraphTimeWarp: Equatable {
     init(_ clip: TimelineClip) {
         var timing = TimelineClip(source: .graphic, startOffset: clip.startOffset, trimStart: clip.trimStart, trimEnd: clip.trimEnd, streams: .video)
         timing.time = clip.time
+        timing.loop = clip.loop
         self.timing = timing
     }
 
@@ -367,9 +378,16 @@ extension EditingProject {
             return ParameterTimeAxis(clip: nil, span: 0...max(timeline.duration.seconds, last, 1), frameDuration: frame)
         case .clipVolume(let clipID), .clipPan(let clipID), .anchorPoint(let clipID), .speed(let clipID),
              .control(_, let clipID, _, _), .textVariation(_, let clipID, _), .textRun(_, _, let clipID, _):
-            guard let clip = clipAndLayer(clipID, in: key.timelineID)?.clip else { return nil }
+            guard var clip = clipAndLayer(clipID, in: key.timelineID)?.clip else { return nil }
+            var looped: TimelineClip?
+            if case .speed = key.parameter, clip.loop != nil {
+                looped = clip
+                clip = clip.shownIteration
+            }
             let start = clip.trimStart.seconds, end = clip.trimEnd.seconds
-            return ParameterTimeAxis(clip: clip, span: min(start, end)...max(start, end, min(start, end) + 1e-3), frameDuration: frame)
+            return ParameterTimeAxis(
+                clip: clip, span: min(start, end)...max(start, end, min(start, end) + 1e-3), frameDuration: frame, looped: looped
+            )
         }
     }
 }

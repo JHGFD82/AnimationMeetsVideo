@@ -192,9 +192,13 @@ extension TimelineClip {
 
     /// How fast the clip plays at a moment of its source, as a percentage,
     /// negative when it plays backwards.
+    ///
+    /// Speed keyframes are part of how the footage plays, so a looped clip
+    /// repeats them in every iteration: they are kept, and read, in the
+    /// part of the source it repeats, where its other keyframes run on.
     func speed(atSource sourceTime: CMTime) -> Double {
         let reversed = isReversed
-        let size = ClipTime.playedSize(time.speed.value(at: sourceTime), reversed: reversed)
+        let size = ClipTime.playedSize(time.speed.value(at: speedTime(sourceTime)), reversed: reversed)
         return reversed ? -size : size
     }
 
@@ -206,6 +210,7 @@ extension TimelineClip {
         let span = CMTimeSubtract(b, a)
         guard !time.speed.isAnimated else {
             let integral = SpeedIntegral.of(time.speed)
+            if let ramp = LoopedRamp(self, integral) { return Self.nearestTick(ramp.at(b) - ramp.at(a)) }
             return Self.nearestTick(integral.length(from: a.seconds, to: b.seconds))
         }
         let speed = abs(speed(atSource: a))
@@ -342,6 +347,7 @@ extension TimelineClip {
         guard elapsed != .zero else { return anchor }
         let integral = SpeedIntegral.of(self.time.speed)
         let passed = reversed ? -elapsed.seconds : elapsed.seconds
+        if let ramp = LoopedRamp(self, integral) { return ramp.source(at: ramp.at(anchor) + passed) }
         return Self.nearestTick(integral.source(atIntegral: integral.at(anchor.seconds) + passed))
     }
 
@@ -352,6 +358,15 @@ extension TimelineClip {
     static func nearestTick(_ seconds: Double) -> CMTime {
         guard seconds.isFinite, abs(seconds) < 1e12 else { return CMTime(seconds: seconds, preferredTimescale: 240_000) }
         return CMTime(value: Int64((seconds * 240_000).rounded()), timescale: 240_000)
+    }
+
+    /// `seconds` on that grid when it is meant to be (`onGrid`), else in
+    /// thousandths of a tick. At 30% a tick of source is three of the
+    /// timeline, so a looped clip begun on one had every loop point off its
+    /// frame.
+    static func finely(_ seconds: Double) -> CMTime {
+        guard seconds.isFinite, abs(seconds) < 1e9 else { return nearestTick(seconds) }
+        return onGrid(CMTime(value: Int64((seconds * Double(finest)).rounded()), timescale: finest))
     }
 
     /// The moment of the source shown at timeline `time`, `frame` being the
@@ -438,7 +453,10 @@ extension TimelineClip {
             // was nearly rounded the other way doesn't go past it.
             let seconds = abs(missing.seconds)
             let towards = tried.isRetimed ? max(seconds - 0.4 / 240_000, seconds * 0.6) : seconds
-            let source = towards * abs(tried.speed(atSource: tried.trimEnd)) / 100
+            // Taken off a looped clip, it is off the iteration before a
+            // loop point, which ends at another speed than one begins at.
+            let end = loop != nil && missing < .zero ? CMTimeSubtract(tried.trimEnd, SourceFold.tolerance) : tried.trimEnd
+            let source = towards * abs(tried.speed(atSource: end)) / 100
             let nudge = CMTime(value: Int64((source * Double(Self.finest)).rounded(.up)), timescale: Self.finest)
             tried.trimEnd = missing > .zero ? CMTimeAdd(tried.trimEnd, nudge) : CMTimeSubtract(tried.trimEnd, nudge)
             guard tried.trimEnd > tried.trimStart else { return self }
@@ -708,8 +726,17 @@ extension EditingProject {
         settings.echo = settings.echo?.clamped
         guard settings != clip.time else { return }
         let old = clip
-        clip.time = settings
-        clip = coveringWholeFrames(clip, in: timeline)
+        if clip.loop != nil {
+            clip = loopedClip(clip, taking: settings, in: timeline)
+            // Put back where it was on the timeline below, from there.
+            if let placement = clip.effects.firstIndex(where: { $0.kind == .patternClip }),
+               let was = old.effects.first(where: { $0.id == clip.effects[placement].id }) {
+                clip.effects[placement] = was
+            }
+        } else {
+            clip.time = settings
+            clip = coveringWholeFrames(clip, in: timeline)
+        }
         clip.keepPatternPlacement(where: old, frame: timeline.frameDuration)
         applyRipple(clip, in: timelineID, layer: layerID)
     }

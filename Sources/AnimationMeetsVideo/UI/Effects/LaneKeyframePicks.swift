@@ -77,7 +77,7 @@ final class LaneKeyframePicks {
     /// the trimmed clip or when its lane hasn't been placed.
     func center(of key: Key) -> CGPoint? {
         guard let lane = lanes[key.lane], !lane.frame.isNull,
-              key.time >= lane.geometry.clip.trimStart, key.time <= lane.geometry.clip.trimEnd
+              key.time >= lane.geometry.timed.trimStart, key.time <= lane.geometry.timed.trimEnd
         else { return nil }
         let x = lane.frame.minX + CGFloat(lane.geometry.lane(fromSource: key.time).seconds) * lane.geometry.pixelsPerSecond
         return CGPoint(x: x, y: lane.frame.midY)

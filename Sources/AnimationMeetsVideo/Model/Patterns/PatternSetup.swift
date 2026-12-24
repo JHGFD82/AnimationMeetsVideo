@@ -349,7 +349,7 @@ extension EditingProject {
     /// while it is still, when it has no end.
     func patternFold(of clip: TimelineClip, in pattern: Timeline) -> SourceFold? {
         guard pattern.duration > .zero, !isStill(pattern) else { return nil }
-        return SourceFold(mode: clip.afterItsEnd ?? .loop, length: pattern.duration)
+        return SourceFold.looping(clip.loop, over: SourceFold(mode: clip.afterItsEnd ?? .loop, length: pattern.duration))
     }
 
     /// Adds a pattern, empty and one frame long, the settings of `like` its

@@ -21,6 +21,7 @@ call = _bridge.call
 
 Section = namedtuple("Section", "name start end")
 Scene = namedtuple("Scene", "start end")
+Loop = namedtuple("Loop", "start length")
 
 
 class _Proxy:
@@ -471,6 +472,14 @@ class Clip(_Proxy):
         """What an animated picture plays past its end: "loop", "hold" or
         "stop". None for a clip that can't play on."""
         return self._read()["after_its_end"]
+
+    @property
+    def loop(self):
+        """The part of its source a looped clip repeats, a `start` and a
+        `length` in source time, or None. Its trims and `source_time` run
+        on past that part, one length further each time round."""
+        loop = self._read()["loop"]
+        return None if loop is None else Loop(time_in(loop["start"]), time_in(loop["length"]))
 
     @property
     def source(self):

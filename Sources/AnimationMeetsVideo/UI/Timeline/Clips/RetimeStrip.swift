@@ -7,12 +7,18 @@ struct RetimeMark: Equatable {
     var seconds: Double
     /// The speed there, as a percentage.
     var speed: Double
+    /// The speed it is reached at, where that is another: at a loop point,
+    /// what the iteration before ends at.
+    var arrives: Double?
 
     /// The readout's marks for `clip`: the speed where it starts, then
     /// every speed keyframe inside it. Empty if it plays at its source's
-    /// own speed.
+    /// own speed. A looped clip's speed keyframes are marked in every
+    /// iteration, with each loop point where the speed jumps, unless it has
+    /// too many to be of use.
     static func marks(of clip: TimelineClip) -> [RetimeMark] {
         guard clip.isRetimed else { return [] }
+        if let loop = clip.loop, clip.time.speed.isAnimated { return marks(of: clip, repeating: loop) }
         // Backwards, the clip starts at the end of its trim.
         var marks = [RetimeMark(seconds: 0, speed: clip.speed(atSource: clip.isReversed ? clip.trimEnd : clip.trimStart))]
         for keyframe in clip.time.speed.keyframes where keyframe.time > clip.trimStart && keyframe.time < clip.trimEnd {
@@ -24,8 +30,32 @@ struct RetimeMark: Equatable {
         return marks.sorted { $0.seconds < $1.seconds }
     }
 
+    private static func marks(of clip: TimelineClip, repeating loop: ClipLoop) -> [RetimeMark] {
+        let one = clip.oneIteration
+        // The speeds an iteration starts and ends playing at.
+        let low = one.speed(atSource: loop.start), high = one.speed(atSource: loop.range.end)
+        let (first, last) = clip.isReversed ? (high, low) : (low, high)
+        let fold = loop.fold
+        let begins = clip.isReversed ? clip.trimEnd : clip.trimStart
+        let isWhole = CMTimeAbsoluteValue(CMTimeSubtract(begins, fold.start(ofRound: fold.round(at: begins)))) <= SourceFold.tolerance
+        var marks = [RetimeMark(seconds: 0, speed: isWhole ? first : clip.speed(atSource: begins))]
+        for time in clip.speedKeyframeTimes() where time > clip.trimStart && time < clip.trimEnd {
+            // One where iterations meet is the loop point's.
+            if CMTimeAbsoluteValue(CMTimeSubtract(time, fold.start(ofRound: fold.round(at: time)))) <= SourceFold.tolerance { continue }
+            marks.append(RetimeMark(
+                seconds: CMTimeSubtract(clip.timelineTime(forSourceTime: time), clip.startOffset).seconds, speed: clip.speed(atSource: time)
+            ))
+        }
+        if abs(first - last) > 0.05 {
+            for point in clip.loopPoints(atMost: 200) {
+                marks.append(RetimeMark(seconds: CMTimeSubtract(point, clip.startOffset).seconds, speed: first, arrives: last))
+            }
+        }
+        return marks.sorted { $0.seconds < $1.seconds }
+    }
+
     /// Whether the speed changes gradually from this mark to `next`.
-    func ramps(to next: RetimeMark) -> Bool { abs(speed - next.speed) > 0.05 }
+    func ramps(to next: RetimeMark) -> Bool { abs(speed - (next.arrives ?? next.speed)) > 0.05 }
 }
 
 /// A retimed clip's speed along its bar: a bar, a space and the speed at

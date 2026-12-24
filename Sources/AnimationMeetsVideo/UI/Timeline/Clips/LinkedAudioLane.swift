@@ -132,6 +132,11 @@ struct LinkedAudioLane: View {
         guard showsChannels || ClipWaveform.strength(atHeight: height) > 0,
               case .media(let media) = project.resolvedInfo(for: clip.source), let url = media.url
         else { return nil }
+        if clip.loop != nil {
+            return (url, ClipBlockView.waveformFileTimes(
+                of: clip, media: media, pixelsPerSecond: pixelsPerSecond, inset: block.drawnX - block.x, width: block.width
+            ))
+        }
         let into = CMTime(seconds: Double((block.drawnX - block.x) / pixelsPerSecond), preferredTimescale: 600)
         let start = clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, into))
         return (url, .linear(start: media.fileTime(forSourceTime: start).seconds, secondsPerPoint: clip.speed(atSource: clip.trimStart) / 100 / Double(pixelsPerSecond)))

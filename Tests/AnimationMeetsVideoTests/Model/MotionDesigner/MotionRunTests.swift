@@ -56,6 +56,12 @@ private struct Layout {
         #expect(MotionRun.opening(Set(layout.shots), in: layout.timelineID, of: layout.project) == .failure(.reversed))
     }
 
+    @Test func refusesLoopedClips() {
+        var layout = Layout(starts: [0])
+        layout.project.editClip(layout.shots[0], in: layout.timelineID) { $0.loop = ClipLoop(start: $0.trimStart, length: CMTime(value: 1, timescale: 24)) }
+        #expect(MotionRun.opening(Set(layout.shots), in: layout.timelineID, of: layout.project) == .failure(.looped))
+    }
+
     @Test func clipsLeftOutBoundTheRun() throws {
         let layout = Layout(starts: [0, 4, 10])
         let run = try layout.run([layout.shots[0], layout.shots[2]])

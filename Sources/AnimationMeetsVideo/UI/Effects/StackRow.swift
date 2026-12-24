@@ -27,6 +27,7 @@ struct LaneKey: Equatable {
     var startOffset: CMTime
     var trimStart: CMTime
     var trimEnd: CMTime
+    var loop: ClipLoop?
     var time: ClipTime
     var frameRate: Double
     var width: CGFloat
@@ -35,6 +36,7 @@ struct LaneKey: Equatable {
         startOffset = geometry.clip.startOffset
         trimStart = geometry.clip.trimStart
         trimEnd = geometry.clip.trimEnd
+        loop = geometry.clip.loop
         time = geometry.clip.time
         frameRate = geometry.timeline.frameRate
         width = geometry.width

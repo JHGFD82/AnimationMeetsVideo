@@ -88,7 +88,7 @@ extension EditingProject {
                 var gain = clip.volume.value(at: source)
                 if heard.layer.kind.isAudio { gain += heard.layer.volume.value(at: time) }
                 guard gain > AudioLevel.silence else { continue }
-                let bands = spectrograms[index].decibels(atSeconds: heard.asset.fileTime(forSourceTime: source).seconds)
+                let bands = spectrograms[index].decibels(atSeconds: heard.asset.fileTime(forSourceTime: clip.loopedTime(source)).seconds)
                 let eq = shaping[index].response(clip: clip.audioEffects, at: source, layer: heard.layer.audioEffects, layerTime: time)
                 for band in bands.indices where bands[band] > Spectrogram.floor {
                     power[band] += pow(10, (bands[band] + gain + eq[band]) / 10)
@@ -117,6 +117,7 @@ extension EditingProject {
             fingerprint.add(heard.asset.alignmentOffset)
             for time in [heard.clip.startOffset, heard.clip.trimStart, heard.clip.trimEnd] { fingerprint.add(time) }
             fingerprint.add(heard.clip.time.speed)
+            fingerprint.add(heard.clip.loop)
             fingerprint.add(heard.clip.volume)
             add(heard.clip.audioEffects)
             if heard.layer.kind.isAudio {

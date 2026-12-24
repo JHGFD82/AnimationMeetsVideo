@@ -98,8 +98,8 @@ else around it, by dragging frames along a time graph.
   line is a steady speed.
 - It opens on one clip or several selected clips (the clip's menu,
   **Motion Designer…**, or **Motion Designer for Selection…** on a clip
-  lassoed with others). Songs, and clips that play backwards, are refused
-  with the reason.
+  lassoed with others). Songs, and clips that play backwards or are
+  looped, are refused with the reason.
 
 ## The panel
 
