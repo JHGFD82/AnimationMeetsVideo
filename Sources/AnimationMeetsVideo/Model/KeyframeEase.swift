@@ -449,7 +449,7 @@ extension EditingProject {
                 change(&effect.controls[c].number)
             }
         case .patternCell(let kind):
-            timelines[tIndex].pattern?.cell.changeControl(kind) { change(&$0.number) }
+            editPattern(key.timelineID) { $0.cell.changeControl(kind) { change(&$0.number) } }
         case .textVariation(let axis, let clipID, let effectID):
             editEffect(effectID, ofClip: clipID, in: key.timelineID) { effect in
                 guard let v = effect.text?.variations.firstIndex(where: { $0.axis == axis }),

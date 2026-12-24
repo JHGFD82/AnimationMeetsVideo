@@ -145,3 +145,57 @@ extension PatternSetup {
         }
     }
 }
+
+// MARK: - Staying a loop
+
+extension PatternSetup {
+    /// The scroll its Offset makes from its first keyframe to its last, and
+    /// how many times over, where that ends with the pattern as it began.
+    /// Follow Art is left out of it: the cell is then the one it was set to.
+    private var scroll: (loop: PatternLoop, times: Double)? {
+        guard let control = cell.control(.offsetPosition), control.enabled, control.number.keyframes.count > 1,
+              let first = control.number.keyframes.first?.value.values, let last = control.number.keyframes.last?.value.values,
+              first.count == 2, last.count == 2
+        else { return nil }
+        let moved = CGVector(dx: last[0] - first[0], dy: last[1] - first[1]), length = Double(moved.length)
+        guard length > 0.01 else { return nil }
+        // Where the nearest stride to two ways is the same, the way it goes
+        // more.
+        let ways = PatternLoop.scrolls.compactMap { loop in loop.direction.map { (loop, Double(moved.dx * $0.dx + moved.dy * $0.dy)) } }
+            .filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+        for (loop, _) in ways {
+            guard let slide = slide(of: loop) else { continue }
+            let times = (length / Double(slide.length)).rounded()
+            if times >= 1, abs(Double(slide.dx) * times - Double(moved.dx)) < 0.01, abs(Double(slide.dy) * times - Double(moved.dy)) < 0.01 {
+                return (loop, times)
+            }
+        }
+        return nil
+    }
+
+    private func slide(of loop: PatternLoop) -> CGVector? {
+        guard let direction = loop.direction else { return nil }
+        let start = resolved(at: .zero)
+        return start.geometry.loopingSlide(toward: direction, through: start.offset, keeping: start.coloring)
+    }
+
+    /// Makes a scroll that looped in `before` loop again after a change: of
+    /// the cell, the layout, the colors, the Offset's Scale or Rotation, or
+    /// the scroll's first keyframe. Any other change to the scroll itself is
+    /// left as it was made.
+    mutating func keepLooping(as before: PatternSetup) {
+        guard self != before, let was = before.cell.control(.offsetPosition), let now = cell.control(.offsetPosition), was.number.keyframes.count > 1,
+              was.enabled, now.enabled
+        else { return }
+        if now.number != was.number {
+            let old = was.number.keyframes, new = now.number.keyframes
+            guard old.count == new.count, old[0].time == new[0].time, old.dropFirst().elementsEqual(new.dropFirst()) else { return }
+        }
+        guard let scroll = before.scroll, let slide = slide(of: scroll.loop), let first = now.number.keyframes.first?.value.values,
+              let last = now.number.keyframes.last
+        else { return }
+        let end = [first[0] + Double(slide.dx) * scroll.times, first[1] + Double(slide.dy) * scroll.times]
+        guard last.value.values != end else { return }
+        cell.changeControl(.offsetPosition) { $0.number.set(ComponentValue(values: end), at: last.time) }
+    }
+}

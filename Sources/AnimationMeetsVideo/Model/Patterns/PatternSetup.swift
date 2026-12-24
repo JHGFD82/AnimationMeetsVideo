@@ -366,8 +366,10 @@ extension EditingProject {
     /// Changes a pattern's layout, cell or Offset.
     mutating func editPattern(_ timelineID: UUID, _ change: (inout PatternSetup) -> Void) {
         updateTimeline(timelineID) { timeline in
-            guard let layout = timeline.pattern?.layout else { return }
+            guard let before = timeline.pattern else { return }
+            let layout = before.layout
             change(&timeline.pattern!)
+            timeline.pattern?.keepLooping(as: before)
             // Another layout has other lines.
             if timeline.pattern?.layout != layout { timeline.releaseJoins() }
         }

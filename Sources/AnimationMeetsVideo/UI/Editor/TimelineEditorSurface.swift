@@ -219,7 +219,8 @@ struct TimelineEditorSurface<Library: View>: View {
     private func viewed(_ project: EditingProject, isHeld: Bool = false) -> EditingProject {
         var project = project
         if isHeld, patternSession != nil, let cell = patternDesign?.gauge.followedCell(of: timelineID) {
-            project.editPattern(timelineID) { $0 = $0.holdingCell(cell) }
+            // Not an edit, which would make a scroll loop with that cell.
+            project.updateTimeline(timelineID) { $0.pattern = $0.pattern?.holdingCell(cell) }
         }
         if let patternShowing { return project.viewingPattern(timelineID, as: patternShowing) }
         if let maskShowing { return maskShowing.applied(to: project, in: timelineID) }

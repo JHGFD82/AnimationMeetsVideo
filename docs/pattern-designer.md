@@ -252,6 +252,17 @@ the Offset's away. The viewer goes over to Pattern, since the other
 views leave the Offset out. With Follow Art on each frame has strides of
 its own, so only turns are allowed.
 
+**A scroll goes on looping** when the cell, the layout, the colorings or
+the Offset's Scale or Rotation change: whoever changes them, its last
+keyframe is moved to where the pattern looks as it does at the first, the
+same way and as many times over (`PatternSetup.keepLooping`, from
+`editPattern`). Moving the first keyframe moves the last with it. Nothing
+says in the file that a scroll is a loop: it is one if it ends on a whole
+loop before the change, so older projects' are kept too, and one whose
+last keyframe is set by hand to anything else is left alone. Keyframes
+between the two stay where they are. The scroll goes by the cell as it is
+in the first frame.
+
 With Offset and Contents both at their home position, the home
 instance's cell is centered in the bounds. Size grows the bounds about
 that center, so a Size keyframe never slides the pattern.
@@ -1314,8 +1325,8 @@ farther in the same time, and a clip whose Position isn't zero shifts. In
 pixels neither happens. The handles catch only on places where the colors
 agree (`isKept`), a one-click scroll runs until they do, and the average
 of a pattern too small to see is of all of them
-(`PatternGeometry.strides(keeping:)`). The Offset is in pixels, so a loop
-set before colorings are added isn't lengthened; add it again.
+(`PatternGeometry.strides(keeping:)`). A one-click
+scroll [goes on looping](#three-places-to-animate) as colorings come and go.
 
 **Overhanging art** keeps its home instance's coloring where it reaches
 into a neighbor, which the drawing order gives for nothing. Where it lies
