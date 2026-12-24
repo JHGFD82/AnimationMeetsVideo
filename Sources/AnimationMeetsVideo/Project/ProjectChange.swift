@@ -128,8 +128,7 @@ private struct Describer {
         }
         let file = fileLabel(media)
         guard let ranges = scenes?(project, assetID), ranges.count > 1 else { return file }
-        let start = CMTimeMinimum(clip.trimStart, clip.trimEnd)
-        let end = CMTimeMaximum(clip.trimStart, clip.trimEnd)
+        let start = clip.playedRange.start, end = clip.playedRange.end
         // The scenes it overlaps; touching a scene at an edge isn't playing it.
         let played = ranges.indices.filter { ranges[$0].end > start && ranges[$0].start < end }
         guard let first = played.first, let last = played.last else { return file }
@@ -276,6 +275,7 @@ private struct Describer {
         }
         if removed.isEmpty {
             let ids = added.map(\.clip.id)
+            if let taken = loopTakenApart(added: added, in: timeline, before: before) { return taken }
             if added.count == 1, let layer = timeline.layer(id: added[0].layerID) {
                 let layerName = quoted(after.displayName(of: layer, in: timeline))
                 return Found(name: "Add \(clipLabel(added[0].clip, in: after)) to \(layerName)", what: "add-clips", ids: ids)
@@ -308,6 +308,28 @@ private struct Describer {
         return Found(name: "Replace \(clipsLabel(removed, in: before))", what: "replace-clips", ids: removedIDs + added.map(\.clip.id))
     }
 
+    /// Clips added beside looped ones that got shorter: iterations broken
+    /// off by a trim, or the loops broken apart.
+    private func loopTakenApart(added: [PlacedClip], in timeline: Timeline, before: EditingProject) -> Found? {
+        guard let was = before.timeline(id: timeline.id) else { return nil }
+        let now = clipsByID(timeline), then = clipsByID(was)
+        let loops = was.layers.flatMap(\.clips).compactMap { clip -> PlacedClip? in
+            guard clip.loop != nil, let left = now[clip.id], left.clip != clip else { return nil }
+            return then[clip.id]
+        }
+        guard !loops.isEmpty, added.allSatisfy({ new in loops.contains { $0.layerID == new.layerID && $0.clip.source == new.clip.source } }) else { return nil }
+        let label = clipsLabel(loops, in: before), ids = loops.map(\.clip.id)
+        let isWhole = loops.allSatisfy { loop in
+            now[loop.clip.id]?.clip.startOffset == loop.clip.startOffset
+                && added.contains { $0.layerID == loop.layerID && $0.clip.endOffset == loop.clip.endOffset }
+        }
+        if isWhole { return Found(name: "Break Apart Loop of \(label)", what: "break-apart-loop", ids: ids) }
+        guard loops.count == 1, added.count == 1, let rest = now[loops[0].clip.id]?.clip else { return nil }
+        return rest.startOffset == loops[0].clip.startOffset
+            ? Found(name: "Trim End of \(label)", what: "trim-end", ids: ids)
+            : Found(name: "Trim Start of \(label)", what: "trim-start", ids: ids)
+    }
+
     private func clipEdit(_ old: PlacedClip, _ new: PlacedClip, in timeline: Timeline, project: EditingProject) -> ClipEdit {
         if old.layerID != new.layerID {
             let layer = timeline.layer(id: new.layerID).map { quoted(project.displayName(of: $0, in: timeline)) } ?? "Another Layer"
@@ -333,6 +355,33 @@ private struct Describer {
             if a.endOffset == b.endOffset { return ClipEdit(template: "Trim Start of %@", what: "trim-start") }
             if a.startOffset == b.startOffset { return ClipEdit(template: "Trim End of %@", what: "trim-end") }
             return ClipEdit(template: "Trim %@", what: "trim")
+        }
+        if let was = a.loop, let loop = b.loop, was.length == loop.length, was.start != loop.start {
+            // Slipped, it takes its keyframes along in the source.
+            var slipped = timing
+            slipped.loop = loop
+            slipped.shiftSourceTimes(by: CMTimeSubtract(loop.start, was.start))
+            if slipped == b { return ClipEdit(template: "Slip %@", what: "slip") }
+        }
+        if a.loop != nil, b.loop != nil {
+            // Retimed, or given iterations of another length: its keyframes
+            // move with its footage either way.
+            if a.time.speed != b.time.speed { return ClipEdit(template: "Change Speed of %@", what: "speed") }
+            if a.loop != b.loop { return ClipEdit(template: "Change Loop of %@", what: "change-loop") }
+        }
+        timing.loop = b.loop
+        // Its source times can have moved with either end of its trim.
+        let shifts = a.loop == b.loop ? [] : [CMTimeSubtract(b.trimStart, a.trimStart), CMTimeSubtract(b.trimEnd, a.trimEnd)]
+        let isLoopEdit = timing == b || shifts.contains { shift in
+            var shifted = timing
+            // Its speed is kept in the part repeated already.
+            shifted.moveSourceTimes { CMTimeAdd($0, shift) }
+            return shifted == b
+        }
+        if isLoopEdit {
+            if a.loop == nil { return ClipEdit(template: "Loop %@", what: "loop") }
+            if b.loop == nil { return ClipEdit(template: "Remove Loop from %@", what: "remove-loop") }
+            return ClipEdit(template: "Change Loop of %@", what: "change-loop")
         }
         if a.transitionIn != b.transitionIn {
             return transitionEdit(a.transitionIn, b.transitionIn, end: "Start", what: "transition-in")

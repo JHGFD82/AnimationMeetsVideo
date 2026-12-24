@@ -89,18 +89,20 @@ struct ClipWaveform: View {
         }
     }
 
-    /// One bar every two points, mirrored about the middle of `band`.
+    /// How far apart the bars are.
+    nonisolated static let barStep: CGFloat = 2
+
+    /// A bar every `barStep` points, mirrored about the middle of `band`.
     nonisolated static func bars(of waveform: Waveform, at fileTimes: WaveformFileTimes, channel: Int?, in band: CGRect) -> Path {
-        let step: CGFloat = 2
+        let step = barStep
         let middle = band.midY
         let reach = max(1, band.height / 2 - 3)
         var path = Path()
         var x: CGFloat = 0
         while x < band.width {
-            let start = fileTimes.seconds(atX: x)
-            // Backwards, the file is read toward its start.
-            let end = fileTimes.seconds(atX: x + step)
-            let peak = CGFloat(waveform.peak(from: min(start, end), to: max(start, end), channel: channel))
+            let peak = CGFloat(fileTimes.ranges(fromX: x, to: x + step).map {
+                waveform.peak(from: $0.lowerBound, to: $0.upperBound, channel: channel)
+            }.max() ?? 0)
             let half = max(0.5, peak * reach)
             path.addRect(CGRect(x: band.minX + x, y: middle - half, width: step - 0.6, height: half * 2))
             x += step
@@ -112,7 +114,8 @@ struct ClipWaveform: View {
 /// Which time of a file each point across a waveform shows: straight
 /// between anchors, and on along the last stretch past the ends. Two
 /// anchors draw sound read at one speed; a clip whose speed changes along
-/// it is anchored every few points, and where each speed is set.
+/// it is anchored every few points, and where each speed is set. Two
+/// anchors at one place are a jump there, where a looped clip starts over.
 struct WaveformFileTimes: Equatable, Sendable {
     struct Anchor: Equatable, Sendable {
         /// Points from the left edge.
@@ -121,19 +124,46 @@ struct WaveformFileTimes: Equatable, Sendable {
         var seconds: Double
     }
 
-    /// Sorted by `x`, at least two, apart.
+    /// Sorted by `x`, at least two; those of a jump in the order given.
     let anchors: [Anchor]
+    /// The first anchor of each jump.
+    private let jumps: [Int]
 
     init(anchors: [Anchor]) {
-        var sorted = anchors.sorted { $0.x < $1.x }
+        var sorted = anchors.enumerated().sorted { ($0.element.x, $0.offset) < ($1.element.x, $1.offset) }.map(\.element)
         if sorted.count == 1 { sorted.append(Anchor(x: sorted[0].x + 1, seconds: sorted[0].seconds)) }
         self.anchors = sorted
+        jumps = sorted.indices.dropLast().filter { sorted[$0].x == sorted[$0 + 1].x }
     }
 
     static func linear(start: Double, secondsPerPoint: Double) -> WaveformFileTimes {
         WaveformFileTimes(anchors: [Anchor(x: 0, seconds: start), Anchor(x: 1, seconds: start + secondsPerPoint)])
     }
 
+    /// The stretches of the file shown from `x` to `end`: one, but for each
+    /// jump between them. Backwards the file is read toward its start, and
+    /// a range is the same either way.
+    func ranges(fromX x: CGFloat, to end: CGFloat) -> [ClosedRange<Double>] {
+        func range(_ a: Double, _ b: Double) -> ClosedRange<Double> { min(a, b)...max(a, b) }
+        var from = seconds(atX: x)
+        var ranges: [ClosedRange<Double>] = []
+        // The first jump past `x`.
+        var low = 0, high = jumps.count
+        while low < high {
+            let middle = (low + high) / 2
+            if anchors[jumps[middle]].x > x { high = middle } else { low = middle + 1 }
+        }
+        for jump in jumps[low...] {
+            guard anchors[jump].x <= end else { break }
+            ranges.append(range(from, anchors[jump].seconds))
+            if anchors[jump].x == end { return ranges }
+            from = anchors[jump + 1].seconds
+        }
+        ranges.append(range(from, seconds(atX: end)))
+        return ranges
+    }
+
+    /// The file time at `x`; at a jump, what comes after it.
     func seconds(atX x: CGFloat) -> Double {
         guard anchors.count >= 2 else { return anchors.first?.seconds ?? 0 }
         // The stretch holding `x`, or the nearest end one.

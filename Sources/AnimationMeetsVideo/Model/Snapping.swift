@@ -109,7 +109,8 @@ final class LiveSnapTargets {
 
 extension EditingProject {
     /// What edges and the playhead snap to in a timeline: its start, every
-    /// clip's start and end on every layer, every section's, `playhead`
+    /// clip's start, end and loop points on every layer, every section's
+    /// start and end, `playhead`
     /// when given, and `markers` (the beat markers shown), with the
     /// timeline's frame length for `framed` snaps to them. `live` is a
     /// playhead read as a drag snaps instead.
@@ -120,6 +121,7 @@ extension EditingProject {
             for clip in layer.clips {
                 targets.append(SnapTargets.Target(time: clip.startOffset, ownerID: clip.id))
                 targets.append(SnapTargets.Target(time: clip.endOffset, ownerID: clip.id))
+                targets += clip.loopPoints().map { SnapTargets.Target(time: $0, ownerID: clip.id) }
             }
         }
         for section in timeline?.sections ?? [] {

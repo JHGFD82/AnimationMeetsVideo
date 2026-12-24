@@ -45,7 +45,7 @@ struct ClipBlockModel: Equatable {
     /// doesn't cut the clip (`LayerClipRow.cut`).
     var visibleX: ClosedRange<CGFloat>
     /// Arrow moves and trims, blade splits where clicked, slip changes the
-    /// footage a clip plays.
+    /// footage a clip plays, retime and loop what dragging an edge does.
     var tool: TimelineTool
     /// Clips with pictures take effects dragged from the effects panel.
     var acceptsEffects: Bool
@@ -58,6 +58,9 @@ struct ClipBlockModel: Equatable {
     var showsVolumeLine: Bool
     /// How the clip goes on past its source's end; nil for one that ends.
     var fold: SourceFold?
+    /// Whether the Loop tool can repeat it, for VoiceOver's actions; false
+    /// for a clip with nothing to repeat too, which the tool only trims.
+    var canLoop = false
     /// Whether it places a pattern whose picture never changes.
     var isStillPattern = false
     /// Whether it places a pattern.
@@ -208,6 +211,31 @@ struct ClipBlockHandlers {
     var resolveRetime: (ClipEdge, CMTime) -> TimelineClip? = { _, _ in nil }
     /// Retimes the clip by moving an edge to a timeline time.
     var onRetime: (ClipEdge, CMTime) -> Bool = { _, _ in false }
+    /// The clip after the Loop tool drags an edge to a timeline time
+    /// (`EditingProject.resolvedLoopEdge`).
+    var resolveLoop: (ClipEdge, CMTime) -> TimelineClip? = { _, _ in nil }
+    /// Repeats the clip more or fewer times, by moving an edge to a
+    /// timeline time.
+    var onLoop: (ClipEdge, CMTime) -> Bool = { _, _ in false }
+    /// The clip after the Loop tool drags a loop point, counted from 1, to
+    /// a timeline time (`EditingProject.resolvedLoopPoint`).
+    var resolveLoopPoint: (Int, CMTime) -> IterationEdit? = { _, _ in nil }
+    /// Gives every iteration of a looped clip a length.
+    var onSetIteration: (CMTime) -> Bool = { _ in false }
+    /// A looped clip after the Arrow drags an edge to a timeline time, and
+    /// the iteration it breaks off, given that one's ID
+    /// (`EditingProject.resolvedLoopTrim`).
+    var resolveLoopTrim: (ClipEdge, CMTime, UUID) -> LoopTrim? = { _, _, _ in nil }
+    /// Makes every iteration of a looped clip, and of the looped clips
+    /// picked with it, a clip.
+    var onBreakApartLoop: () -> Void = {}
+    /// Leaves one iteration of the same clips.
+    var onRemoveLoop: () -> Void = {}
+    /// Where an iteration of this clip would end near a timeline time, if
+    /// snapping is on: what a Loop drag snaps to besides `snapTime`.
+    var snapIteration: (CMTime) -> CMTime? = { _ in nil }
+    /// Why the clip can't have what a tool's drag does; nil when it can.
+    var refusal: (ClipToolEdit) -> String? = { _ in nil }
     /// The clip beside this one whose facing edge shares the trim handle
     /// at an edge (`EdgeDragRelay.adjoining`); nil for none.
     var adjoiningClip: (ClipEdge) -> UUID? = { _ in nil }

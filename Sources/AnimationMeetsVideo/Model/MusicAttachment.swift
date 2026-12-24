@@ -33,7 +33,7 @@ extension TimelineClip {
     /// slipped or retimed.
     func isPlacedDifferently(than other: TimelineClip) -> Bool {
         startOffset != other.startOffset || trimStart != other.trimStart || trimEnd != other.trimEnd
-            || time.speed != other.time.speed
+            || time.speed != other.time.speed || loop != other.loop
     }
 }
 

@@ -106,7 +106,7 @@ struct ClipSliversEventTests {
                 calls.trimmed.append(id)
                 return true
             },
-            onRetimeClip: { _, _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
+            onRetimeClip: { _, _, _ in true }, onLoopClip: { _, _, _ in true }, onSetIteration: { _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
             onSelectTransition: { _, _ in }, onSetTransitionCurve: { _, _, _ in }, onDetachAudio: { _ in }, tool: tool, snap: { $0 },
             onBlade: { id, _ in calls.bladed.append(id) }, onSlip: { _, _ in true }, liveSnap: LiveSnapTargets(), snapTolerance: .zero,
             onSnapIndicator: { _ in }, onTrimPreview: { _, _ in }, onApplyJointEdit: { _, _ in }, onSetTransitionDuration: { _, _, _ in },

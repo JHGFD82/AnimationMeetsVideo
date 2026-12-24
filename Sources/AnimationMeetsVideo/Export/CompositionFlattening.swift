@@ -559,7 +559,7 @@ extension CompositionExporter {
         var pieces = [Placement.Piece(file: wanted, at: CMTimeAdd(visible.start, offset), duration: visible.duration)]
         let fold = clip.sourceFold(in: media)
         if let fold {
-            if fold.mode == .loop, fold.length < frameDuration {
+            if let round = fold.shortestRound, round < frameDuration {
                 // Round more than once a frame: only the moment each frame
                 // starts at is seen.
                 pieces = everyFrame(of: visible, frameDuration: frameDuration).map { a, b in
@@ -630,8 +630,18 @@ extension CompositionExporter {
         guard let info = try await trackInfo(of: media, at: url) else { return nil }
 
         let fold = clip.sourceFold(in: media)
+        /// Where the timeline frame that `time` is in ends, or the clip does.
+        func frameEnd(after time: CMTime) -> CMTime {
+            let into = CMTimeSubtract(time, visible.start).seconds / frameDuration.seconds
+            // A frame's start may be a rounding short of it.
+            let frame = Int32(clamping: Int64((into + 1e-4).rounded(.down)) + 1)
+            return CMTimeMinimum(CMTimeAdd(visible.start, CMTimeMultiply(frameDuration, multiplier: frame)), visible.end)
+        }
         func piece(from a: CMTime, to b: CMTime, readsMoment: Bool) -> Placement.Piece {
-            let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: b)
+            // Backwards, a frame shows the moment at its own end, also in a
+            // piece that a step or a loop point ends partway through it.
+            let shownTo = clip.isReversed ? frameEnd(after: a) : b
+            let first = clip.sourceTime(atTimelineTime: a), last = clip.sourceTime(atTimelineTime: shownTo)
             // A piece plays its span of the source from its lower end, which
             // is what the clip shows at `a` (`shownSourceTime`): forwards its
             // start, backwards a frame's worth below it. Backwards it played
@@ -657,8 +667,8 @@ extension CompositionExporter {
         let edges = retimedEdges(of: clip, over: visible, frameDuration: frameDuration)
         var pieces = zip(edges, edges.dropFirst()).map { piece(from: $0, to: $1, readsMoment: clip.isReversed) }
         if let fold {
-            if !clip.isReversed, fold.mode == .loop, let whole = pieces.first,
-               fold.length.seconds * whole.duration.seconds < frameDuration.seconds * whole.file.duration.seconds {
+            if !clip.isReversed, let round = fold.shortestRound, let whole = pieces.first,
+               round.seconds * whole.duration.seconds < frameDuration.seconds * whole.file.duration.seconds {
                 // Round more than once a frame, as in `mediaPlacement`.
                 pieces = everyFrame(of: visible, frameDuration: frameDuration).map { piece(from: $0, to: $1, readsMoment: true) }
             }
@@ -708,11 +718,24 @@ extension CompositionExporter {
         // A piece plays at one speed, so one also ends where a hold
         // keyframe's step does, rather than spreading the jump over it.
         let keyframes = clip.time.speed.keyframes
-        let steps = zip(keyframes, keyframes.dropFirst()).filter { $0.0.hold }.map { clip.timelineTime(forSourceTime: $0.1.time) }.sorted()
+        // A looped clip repeats them in every iteration, and jumps from the
+        // speed one ends at to the speed the next begins at.
+        let held = zip(keyframes, keyframes.dropFirst()).filter { $0.0.hold }.map(\.1.time)
+        var steps = held.flatMap { clip.sourceTimes(playing: $0) }.map { clip.timelineTime(forSourceTime: $0) }
+        steps += clip.loopPoints(atMost: .max)
+        steps = steps.filter { visible.containsTime($0) }.sorted()
+        // One this close to a frame's edge is taken to be on it: the piece
+        // between them would be too short to stretch.
+        let least = CMTime(value: 1, timescale: 1000)
+        var nextStep = 0
+        // Frames are counted from the start, not from the last edge: after
+        // a step inside a frame, every piece began that far into its frame,
+        // and showed the moment there instead of the frame's own.
+        var frame: Int32 = 1
         var edges = [visible.start]
         var cursor = visible.start
         while cursor < visible.end {
-            var end = CMTimeMinimum(CMTimeAdd(cursor, step), visible.end)
+            var end = CMTimeMinimum(CMTimeAdd(visible.start, CMTimeMultiply(step, multiplier: frame)), visible.end)
             // What is left past a frame too short to be a piece (a clip's
             // end rounded to the nanosecond, 0.3 ns past its last frame)
             // ends the piece before it instead. A piece of its own couldn't
@@ -728,7 +751,8 @@ extension CompositionExporter {
                     """)
                 end = visible.end
             }
-            if let jump = steps.first(where: { $0 > cursor && $0 < end }) { end = jump }
+            while nextStep < steps.count, steps[nextStep] <= CMTimeAdd(cursor, least) { nextStep += 1 }
+            if nextStep < steps.count, steps[nextStep] < CMTimeSubtract(end, least) { end = steps[nextStep] } else { frame += 1 }
             edges.append(end)
             cursor = end
         }

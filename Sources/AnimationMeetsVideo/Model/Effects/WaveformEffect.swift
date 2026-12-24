@@ -529,6 +529,7 @@ extension EditingProject {
                     prints.add(heard.id)
                     for time in [heard.startOffset, heard.trimStart, heard.trimEnd] { prints.add(time) }
                     prints.add(heard.time.speed)
+                    prints.add(heard.loop)
                     prints.add(heard.volume)
                     if let layer = placed.layerVolume { prints.add(layer) }
                     for equalizer in placed.clipEqualizers + placed.layerEqualizers {

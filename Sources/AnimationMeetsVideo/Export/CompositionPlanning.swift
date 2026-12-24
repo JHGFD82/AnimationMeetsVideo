@@ -223,8 +223,11 @@ extension CompositionExporter {
                     // Where its restarts fall, which the file time it
                     // starts at doesn't say.
                     let source = clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: range.start))
-                    let from = fold.mode == .loop ? fold.nearest(source) : source
-                    text += "E \(fold.mode.rawValue) \(number(from.seconds)) \(number(fold.length.seconds))\n"
+                    let from = fold.mode == .loop ? fold.withinRound(source) ?? source : source
+                    text += "E \(fold.mode.rawValue) \(number(from.seconds)) \(number(fold.length.seconds))"
+                    if let start = fold.loopStart { text += " loop:\(number(start.seconds))" }
+                    if let own = fold.ownEnd { text += " own:\(own.mode.rawValue),\(number(own.length.seconds))" }
+                    text += "\n"
                 }
                 // What is done to the footage's time, which the picture
                 // depends on beyond the file time it starts at.

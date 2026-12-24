@@ -56,6 +56,9 @@ struct TimelineClip: Identifiable, Equatable {
     /// For an animated picture: what it plays past its frames' end; nil to
     /// loop. Kept, unused, on a clip that can't play on (`SourceFold`).
     var afterItsEnd: AfterItsEnd?
+    /// The part of its source a looped clip repeats, its trims running on
+    /// past it; nil for a clip that plays straight through.
+    var loop: ClipLoop?
     /// What the clip does to time (speed, frame blending, echo and sound),
     /// above its stack. See `ClipTime`.
     var time = ClipTime()
@@ -128,6 +131,9 @@ extension [TimelineClip] {
         // The halves meet exactly, and the second ends where the clip did.
         first = first.settled(lasting: CMTimeSubtract(secondStart, clip.startOffset))
         second = second.settled(lasting: CMTimeSubtract(clip.endOffset, secondStart))
+        // A half of a looped clip that is within one iteration isn't one.
+        first = first.unloopedWithinOneIteration
+        second = second.unloopedWithinOneIteration
         replaceSubrange(index...index, with: [first, second])
     }
 }

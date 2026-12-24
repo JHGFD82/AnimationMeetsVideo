@@ -603,8 +603,7 @@ final class ViewerCopies {
                           // An animated picture is read through a ProRes movie.
                           asset.kind == .video, !asset.isAnimatedPicture, let url = asset.url, needsCopy(codec: asset.codecName)
                     else { continue }
-                    let usedStart = CMTimeMinimum(clip.trimStart, clip.trimEnd)
-                    let usedEnd = CMTimeMaximum(clip.trimStart, clip.trimEnd)
+                    let usedStart = clip.playedRange.start, usedEnd = clip.playedRange.end
                     let scenes: [SceneRange]
                     if let known = scenesOf[assetID] {
                         scenes = known

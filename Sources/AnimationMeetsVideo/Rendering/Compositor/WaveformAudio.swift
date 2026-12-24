@@ -261,7 +261,7 @@ final class WaveformAudio: @unchecked Sendable {
             if let layer = placed.layerVolume { decibels += layer.value(at: now) }
             let inner = clip.sourceTime(atTimelineTime: now)
             decibels += clip.volume.value(at: inner)
-            now = inner
+            now = clip.loopedTime(inner)
         }
         guard decibels > AudioLevel.silence else { return nil }
         return (Int((source.asset.fileTime(forSourceTime: now).seconds * Samples.rate).rounded()), pow(10, decibels / 20))
@@ -287,6 +287,7 @@ final class WaveformAudio: @unchecked Sendable {
             settings += placed.layerEqualizers.map { Equalizer.settings(of: $0, at: time) }
             time = placed.clip.sourceTime(atTimelineTime: time)
             settings += placed.clipEqualizers.map { Equalizer.settings(of: $0, at: time) }
+            time = placed.clip.loopedTime(time)
         }
         var output = 0.0
         for setting in settings {

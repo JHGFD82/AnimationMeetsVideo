@@ -158,6 +158,22 @@ extension ProjectBridge {
         #expect(try await bridge.value("timeline_time", arguments) == ScriptTime.json(f.clip.timelineTime(forSourceTime: seconds(2))))
     }
 
+    @Test func aLoopedClipGivesThePartItRepeats() async throws {
+        var f = BridgeFixture()
+        #expect(try await ProjectBridge(project: f.project).value("clip", f.clipArguments)["loop"] == .null)
+        f.project.editClip(f.clipID, in: f.timelineID) {
+            $0.trimStart = seconds(1)
+            $0.trimEnd = seconds(5)
+            $0.loop = ClipLoop(start: seconds(1), length: seconds(1))
+        }
+        let bridge = ProjectBridge(project: f.project)
+        #expect(try await bridge.value("clip", f.clipArguments)["loop"] == ["start": ScriptTime.json(seconds(1)), "length": ScriptTime.json(seconds(1))])
+        // Its source time runs on past the part repeated, as its trims do.
+        var arguments = f.clipArguments
+        arguments["time"] = ScriptTime.json(CMTimeAdd(f.clip.startOffset, seconds(2.5)))
+        #expect(try await ScriptTime.time(bridge.value("source_time", arguments), in: nil) == seconds(3.5))
+    }
+
     @Test func anAssetGivesItsNameKindAndDuration() async throws {
         let f = BridgeFixture()
         let asset = try await ProjectBridge(project: f.project).value("asset", ["asset": JSONValue(f.assetID)])

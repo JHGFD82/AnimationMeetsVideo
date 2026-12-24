@@ -211,7 +211,7 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
             onMoveClipToNewLayer: { _, _, _ in false }, onDraggingClip: { _ in }, pushed: [:], onMovePreview: { _ in },
             onDropScenes: { _, _ in false }, onEditJoint: { _ in },
             onTrimClipStart: { _, _ in true }, onTrimClipEnd: { _, _ in true },
-            onRetimeClip: { _, _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
+            onRetimeClip: { _, _, _ in true }, onLoopClip: { _, _, _ in true }, onSetIteration: { _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
             onSelectTransition: { _, _ in }, onSetTransitionCurve: { _, _, _ in }, onDetachAudio: { _ in }, tool: .arrow, snap: { $0 },
             onBlade: { _, _ in }, onSlip: { _, _ in true }, liveSnap: LiveSnapTargets(), snapTolerance: .zero,
             onSnapIndicator: { _ in }, onTrimPreview: { _, _ in }, onApplyJointEdit: { _, _ in }, onSetTransitionDuration: { _, _, _ in },

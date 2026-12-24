@@ -76,7 +76,7 @@ extension EditingProject {
             timeline.layers.flatMap { layer in
                 layer.clips.compactMap { clip -> CMTimeRange? in
                     guard case .timeline(let nestedID) = clip.source, nestedID == timelineID else { return nil }
-                    return CMTimeRange(start: clip.trimStart, end: clip.trimEnd)
+                    return clip.playedRange
                 }
             }
         }

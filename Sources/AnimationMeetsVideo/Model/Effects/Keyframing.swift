@@ -226,6 +226,14 @@ struct KeyframingPrint {
     }
     mutating func add(_ time: CMTime) { add(time.seconds) }
 
+    /// Nothing for a clip that isn't looped, so prints saved before clips
+    /// could be stay as they were.
+    mutating func add(_ loop: ClipLoop?) {
+        guard let loop else { return }
+        add(loop.start)
+        add(loop.length)
+    }
+
     mutating func add(_ id: UUID?) {
         guard let id else { return add(UInt64(0)) }
         withUnsafeBytes(of: id.uuid) { bytes in
@@ -455,6 +463,7 @@ extension EditingProject {
         var fingerprint = KeyframingPrint()
         for time in [clip.startOffset, clip.trimStart, clip.trimEnd, timeline.frameDuration] { fingerprint.add(time) }
         fingerprint.add(clip.time.speed)
+        fingerprint.add(clip.loop)
         if let range = effect.keyframing?.range {
             fingerprint.add(range.start)
             fingerprint.add(range.end)

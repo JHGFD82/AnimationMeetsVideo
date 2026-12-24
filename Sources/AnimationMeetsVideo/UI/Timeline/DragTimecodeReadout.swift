@@ -17,7 +17,8 @@ final class DragTimecodeReadout {
         /// Where the dragged thing (or the edge being dragged) will land,
         /// in the timeline's time.
         case time(CMTime)
-        /// How long a transition being resized will be.
+        /// How long a transition being resized, or an iteration of a
+        /// looped clip, will be.
         case length(CMTime)
     }
 
@@ -27,6 +28,8 @@ final class DragTimecodeReadout {
         /// From where it was picked up to `value`, or how far a slip moved
         /// the footage.
         var moved: CMTime
+        /// How many times a looped clip plays an iteration that long.
+        var times: String?
         /// The pointer, in window coordinates (SwiftUI's `.global`).
         var pointer: CGPoint
     }
@@ -40,9 +43,10 @@ final class DragTimecodeReadout {
         show(.time(time), moved: CMTimeSubtract(time, origin), pointer: pointer)
     }
 
-    /// Shows a transition's whole `length`, changed from `original`.
-    func showLength(_ length: CMTime, from original: CMTime, pointer: CGPoint? = nil) {
-        show(.length(length), moved: CMTimeSubtract(length, original), pointer: pointer)
+    /// Shows a transition's whole `length`, or a looped clip's iteration's
+    /// and how many `times` it plays, changed from `original`.
+    func showLength(_ length: CMTime, from original: CMTime, times: String? = nil, pointer: CGPoint? = nil) {
+        show(.length(length), moved: CMTimeSubtract(length, original), times: times, pointer: pointer)
     }
 
     /// Shows only how far a slip has moved the footage.
@@ -50,9 +54,9 @@ final class DragTimecodeReadout {
         show(nil, moved: moved, pointer: pointer)
     }
 
-    private func show(_ value: Value?, moved: CMTime, pointer: CGPoint?) {
+    private func show(_ value: Value?, moved: CMTime, times: String? = nil, pointer: CGPoint?) {
         guard let pointer = pointer ?? Self.eventPointer() ?? reading?.pointer else { return }
-        let next = Reading(value: value, moved: moved, pointer: pointer)
+        let next = Reading(value: value, moved: moved, times: times, pointer: pointer)
         if next != reading { reading = next }
     }
 
@@ -109,7 +113,7 @@ private struct DragTimecodeBox: View {
                 let frame = proxy.frame(in: .global)
                 let half = size.width / 2
                 let x = min(max(reading.pointer.x - frame.minX, half), max(half, frame.width - half))
-                DragTimecodeLabel(value: reading.value, moved: reading.moved, frameRate: frameRate)
+                DragTimecodeLabel(value: reading.value, moved: reading.moved, times: reading.times, frameRate: frameRate)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                     .position(x: x, y: reading.pointer.y - frame.minY - Self.lift - size.height / 2)
             }
@@ -122,10 +126,12 @@ private struct DragTimecodeBox: View {
 }
 
 /// The timecode a drag lands at, or a transition's length, and beside it
-/// how far it changed; a slip's change alone.
+/// how far it changed; a slip's change alone; and for a looped clip's
+/// iteration how many times it plays.
 struct DragTimecodeLabel: View {
     let value: DragTimecodeReadout.Value?
     let moved: CMTime
+    var times: String?
     let frameRate: Double
 
     var body: some View {
@@ -143,6 +149,9 @@ struct DragTimecodeLabel: View {
             }
             Text(moved.signedCompactTimecode(frameRate: frameRate))
                 .foregroundStyle(value == nil ? Design.textPrimary : Design.textSecondary)
+            if let times {
+                Text("×\(times)").foregroundStyle(Design.textPrimary)
+            }
         }
         .font(Design.Typeface.numericSmall)
         .padding(.horizontal, Design.Space.close)

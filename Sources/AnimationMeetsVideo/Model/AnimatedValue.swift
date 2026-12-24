@@ -179,11 +179,14 @@ struct AnimatedValue<Value: Interpolatable>: Equatable, Sendable {
 
     /// The same with every keyframe `delta` later (earlier if negative).
     func shifted(by delta: CMTime) -> AnimatedValue {
-        AnimatedValue(value, keyframes: keyframes.map { keyframe in
-            var moved = keyframe
-            moved.time = CMTimeAdd(keyframe.time, delta)
-            return moved
-        })
+        movingTimes { CMTimeAdd($0, delta) }
+    }
+
+    /// The same with every keyframe where `move` puts its time.
+    func movingTimes(_ move: (CMTime) -> CMTime) -> AnimatedValue {
+        var moved = self
+        moved.moveKeyframeTimes(move)
+        return moved
     }
 
     /// Sets the value at `time`: a keyframe there when animated (keeping

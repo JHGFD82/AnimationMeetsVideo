@@ -28,14 +28,17 @@ extension EditingProject {
     /// and by `ClipTime.speedRange` for the stretch that changes. A speed
     /// the Motion Designer wrote no longer is that speed afterwards, so its
     /// design is cleared. Nil when no length fits.
+    ///
+    /// A looped clip has every iteration retimed alike, and grows at its
+    /// other end too (`resolvedLoopRetime`).
     func resolvedRetime(
         of id: UUID, in timelineID: UUID, layer layerID: UUID, edge: ClipEdge, to proposedEdge: CMTime
     ) -> TimelineClip? {
-        guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID),
-              let retime = ClipRetime(clip, edge: edge)
-        else {
-            return nil
+        guard let (timeline, clip, others) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
+        if clip.loop != nil {
+            return resolvedLoopRetime(of: clip, in: timeline, layer: layerID, among: others, edge: edge, to: proposedEdge)
         }
+        guard let retime = ClipRetime(clip, edge: edge) else { return nil }
         // An edge left where it is changes nothing, even off a frame.
         if CMTimeCompare(proposedEdge, edge == .leading ? clip.startOffset : clip.endOffset) == 0 { return clip }
         let locked = isFrameLocked(clip)

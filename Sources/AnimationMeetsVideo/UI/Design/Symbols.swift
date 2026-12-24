@@ -12,6 +12,9 @@ extension Design {
         static let play = "play.fill"
         static let pause = "pause.fill"
         static let loop = "repeat"
+        /// A clip that repeats part of its source, and the tool that makes
+        /// one; `loop` is playback going round.
+        static let loopedClip = "infinity"
         /// The beat tick.
         static let tick = "metronome"
         /// Showing a song's beat markers.

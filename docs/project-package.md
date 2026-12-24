@@ -348,7 +348,12 @@ Requirements for the file:
   a video's sound has been detached, `soundMuted` (`true`) only while a
   clip's sound is muted, and `transitionIn` / `transitionOut`
   (`{"kind": "crossDissolve", "duration": "1s"}`) only when the clip has
-  one. A transition's
+  one. A looped clip's `loop` (`{"start": "0s", "length": "10/24s"}`) is
+  the part of its source it repeats, in source time, which its trims run
+  on past; it is absent for any other clip, and a length of zero is read
+  as none (see [clip-loop.md](clip-loop.md#saving-and-scripts)). A version
+  from before the Loop tool refuses a project that has one, as it does any
+  key it doesn't know. A transition's
   `curve` is written only when it isn't linear, as its points:
   `{"time": 0.4, "value": 0.2, "in": [-0.1, 0], "out": [0.2, 0]}`, with
   handles as offsets and absent for a corner. A way in joining two clips

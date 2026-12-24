@@ -8,17 +8,41 @@ import SwiftUI
 final class ClipDragBook {
     /// What a drag of the block does.
     enum Kind: Equatable {
-        /// `trim` and `retime` are drags of an edge, by the tool.
-        case move, slip, trim, retime
+        /// `trim`, `retime` and `loop` are drags of an edge, by the tool.
+        /// `loopPoint` is the loop tool's of a place two iterations meet.
+        case move, slip, trim, retime, loop, loopPoint
 
         /// What dragging the block's middle does with `tool`; nil for the
-        /// blade, which only clicks. The retime tool changes only what the
-        /// edges do.
+        /// blade, which only clicks. The retime and loop tools change
+        /// only what the edges do.
         init?(tool: TimelineTool) {
             switch tool {
-            case .arrow, .retime: self = .move
+            case .arrow, .retime, .loop: self = .move
             case .slip: self = .slip
             case .blade: return nil
+            }
+        }
+
+        /// What dragging an edge does with `tool`; nil for one whose edges
+        /// aren't handles.
+        init?(edgeOf tool: TimelineTool) {
+            switch tool {
+            case .arrow: self = .trim
+            case .retime: self = .retime
+            case .loop: self = .loop
+            case .blade, .slip: return nil
+            }
+        }
+
+        /// What it asks of the clip that the clip may refuse
+        /// (`EditingProject.refusal`); nil for a move.
+        var edit: ClipToolEdit? {
+            switch self {
+            case .move: nil
+            case .slip: .slip
+            case .trim: .trim
+            case .retime: .retime
+            case .loop, .loopPoint: .loop
             }
         }
     }
@@ -47,6 +71,11 @@ final class ClipDragBook {
     private var escape: DragEscape?
     /// How far a slip in progress moves the footage.
     var slipDelta: CMTime?
+    /// The ID of the iteration an Arrow drag breaks off a looped clip, while
+    /// it is only a preview.
+    private(set) var pieceID = UUID()
+    /// How long a loop point drag in progress makes each iteration.
+    var iterationLength: CMTime?
     /// Which way a press on an edge first moved sideways, -1 or 1; nil
     /// until it does. It says which of two clips meeting there was meant
     /// (`EdgeDragRelay`), from the very first point, before the drag
@@ -82,6 +111,7 @@ final class ClipDragBook {
     /// A drag of `kind` began; Escape calls `onEscape` until it ends.
     func begin(_ kind: Kind, onEscape: @escaping () -> Void) {
         self.kind = kind
+        pieceID = UUID()
         isCancelled = false
         escape?.end()
         escape = DragEscape(onEscape: onEscape)

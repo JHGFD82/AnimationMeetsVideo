@@ -370,7 +370,9 @@ works on frames already chosen:
   the same eases and graph editor as any control. Speed keyframes are in
   source time like all others. Speed decides how much source time passes,
   so the clip's length on the timeline follows from it: dragging the
-  clip's end trims the source, it never stretches the clip.
+  clip's end trims the source, it never stretches the clip. In a
+  [looped clip](clip-loop.md) speed keyframes repeat in every iteration,
+  and the row, its lane and its graph show them in one.
 
   A negative speed plays the clip backwards: its leading edge on the
   timeline is the end of its trim, and trimming, splitting and slipping
@@ -430,6 +432,8 @@ works on frames already chosen:
   earlier fixed 24-step Simpson sum read 5% to 3000% over 40 s as 16.3 s
   for 8.54 s; project files saved with it keep their stored times, so a
   ramped clip's end moves to the true length, and nothing migrates them.
+- **Iteration**, for a looped clip: how many frames of the timeline each
+  time round lasts ([clip-loop.md](clip-loop.md)).
 - **After Its End**, for an animated picture (`AfterItsEnd`): Loop, Hold or
   Stop past its last frame and before its first
   ([graphic-layers.md](graphic-layers.md), "Animated pictures").

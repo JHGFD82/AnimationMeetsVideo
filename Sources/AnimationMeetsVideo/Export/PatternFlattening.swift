@@ -3,7 +3,8 @@ import CoreMedia
 import Foundation
 
 // Resolving the timeline a nested clip plays. A pattern's plays on past its
-// end, so it is taken in parts: each time round is the pattern in its own
+// end, and a looped clip repeats a part of any timeline (docs/clip-loop.md),
+// so those are taken in parts: each time round is the timeline in its own
 // time, put in its place by a level of `NestedTime`, and all the rounds
 // share the tracks and volumes of the first (docs/pattern-designer.md, "On
 // the timeline").
@@ -24,7 +25,7 @@ extension CompositionExporter {
         _ nested: Timeline, clip: TimelineClip, project: EditingProject, visiting: Set<UUID>, nesting: NestingLimit,
         visible: CMTimeRange, offset: CMTime, in timeline: Timeline, outer: [MixStage], owner: UUID, silent: Bool
     ) async throws -> (parts: [NestedPart], hosts: [TrackHost]) {
-        guard nested.isPattern else {
+        guard nested.isPattern || clip.loop != nil else {
             // Nested time = this timeline's time - clip.startOffset + clip.trimStart.
             let shift = CMTimeSubtract(clip.startOffset, clip.trimStart)
             // Retimed, it is resolved in its own time, and what comes of it
@@ -49,7 +50,7 @@ extension CompositionExporter {
             return ([NestedPart(range: visible, children: children)], inner)
         }
 
-        let pieces = patternPieces(of: clip, playing: nested, project: project, visible: visible, frame: timeline.frameDuration)
+        let pieces = roundPieces(of: clip, playing: nested, project: project, visible: visible, frame: timeline.frameDuration)
         var parts: [NestedPart] = []
         var tracks: [TrackHost] = []
         // Where each round of its sound plays, for its volumes to follow.
@@ -60,21 +61,24 @@ extension CompositionExporter {
         for (index, piece) in pieces.enumerated() {
             nesting.isRepeating = wasRepeating || index > 0
             try Task.checkCancellation()
-            // The cell is one more thing on it.
-            try nesting.countClip()
+            // A pattern's cell is one more thing on it.
+            let cellClip = nested.isPattern ? nested.cellClip : nil
+            if cellClip != nil { try nesting.countClip() }
             let isSilent = silent || piece.held != nil
             var inner: [TrackHost] = []
             let children = try await flatten(
                 project: project, timelineID: nested.id, visiting: visiting, nesting: nesting,
                 window: piece.window, offset: .zero, outerVolume: [], rootClipID: owner, silent: isSilent, hosts: &inner
             )
-            let cell = BuildNode(
-                content: .graphic,
-                stack: ClipStack(clip: nested.cellClip!, center: center, shift: .zero, colorSpace: nested.colorSpace, frameDuration: nested.frameDuration),
-                range: .invalid, owner: owner, layerID: UUID()
-            )
+            let cell = cellClip.map { cellClip in
+                BuildNode(
+                    content: .graphic,
+                    stack: ClipStack(clip: cellClip, center: center, shift: .zero, colorSpace: nested.colorSpace, frameDuration: nested.frameDuration),
+                    range: .invalid, owner: owner, layerID: UUID()
+                )
+            }
             let level = NestedTime.Level(clip: piece.clip, shift: offset, frame: timeline.frameDuration, held: piece.held)
-            for node in BuildNode.all(in: children + [cell]) { node.stack.nesting.nest(in: level) }
+            for node in BuildNode.all(in: children + [cell].compactMap { $0 }) { node.stack.nesting.nest(in: level) }
             for host in inner {
                 for placement in host.placements { placement.nesting.nest(in: level) }
             }
@@ -84,10 +88,12 @@ extension CompositionExporter {
                 source += edges.map { piece.clip.sourceTime(atTimelineTime: $0).seconds }
             }
             share(&tracks, with: inner)
-            parts.append(NestedPart(range: piece.range, children: children, pattern: BuildPattern(
-                layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers,
-                dimsNeighbors: nested.pattern?.dimsNeighbors == true
-            )))
+            parts.append(NestedPart(range: piece.range, children: children, pattern: cell.map { cell in
+                BuildPattern(
+                    layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers,
+                    dimsNeighbors: nested.pattern?.dimsNeighbors == true
+                )
+            }))
         }
         let map = MixTimeMap(root: root, source: source)
         for host in tracks {
@@ -122,39 +128,39 @@ extension CompositionExporter {
         }
     }
 
-    /// A stretch of a pattern clip that plays one time round of its pattern,
-    /// or holds one moment of it.
-    private struct PatternPiece {
+    /// A stretch of a clip that plays one time round of its timeline, or
+    /// holds one moment of it.
+    private struct RoundPiece {
         /// In the time of the timeline the clip is in.
         var range: CMTimeRange
-        /// What of the pattern plays, in its time.
+        /// What of the nested timeline plays, in its time.
         var window: CMTimeRange
         /// The clip as it would be if this round were the only one.
         var clip: TimelineClip
         var held: NestedTime.Held?
     }
 
-    private static func patternPieces(
-        of clip: TimelineClip, playing pattern: Timeline, project: EditingProject, visible: CMTimeRange, frame: CMTime
-    ) -> [PatternPiece] {
-        func held(_ moment: CMTime, over range: CMTimeRange) -> PatternPiece {
+    private static func roundPieces(
+        of clip: TimelineClip, playing nested: Timeline, project: EditingProject, visible: CMTimeRange, frame: CMTime
+    ) -> [RoundPiece] {
+        func held(_ moment: CMTime, over range: CMTimeRange) -> RoundPiece {
             // From its start, for what is drawn from earlier moments.
-            let end = CMTimeMinimum(pattern.duration, CMTimeAdd(moment, SourceFold.beforeEnd))
-            return PatternPiece(
+            let end = CMTimeMinimum(nested.duration, CMTimeAdd(moment, SourceFold.beforeEnd))
+            return RoundPiece(
                 range: range, window: CMTimeRange(start: .zero, end: end), clip: clip,
                 held: NestedTime.Held(moment: moment, from: range.start, to: range.end)
             )
         }
-        guard pattern.hasContent else { return [] }
-        // Still, it is the same at every moment.
-        guard let fold = project.patternFold(of: clip, in: pattern) else { return [held(.zero, over: visible)] }
+        guard nested.hasContent else { return [] }
+        // A still pattern is the same at every moment.
+        guard let fold = project.sourceFold(of: clip) else { return [held(.zero, over: visible)] }
 
         let first = clip.sourceTime(atTimelineTime: visible.start), last = clip.sourceTime(atTimelineTime: visible.end)
         let low = CMTimeMinimum(first, last), high = CMTimeMaximum(first, last)
         guard high > low else { return [] }
         let speeds = [clip.time.speed.value] + clip.time.speed.keyframes.map(\.value)
         let fastest = (speeds.map(abs).max() ?? 100) / 100
-        if fold.mode == .loop, fold.length.seconds < frame.seconds * fastest {
+        if let round = fold.shortestRound, round.seconds < frame.seconds * fastest {
             // Round more than once a frame: only the moment each frame
             // starts at is seen.
             return everyFrame(of: visible, frameDuration: frame).compactMap { from, to in
@@ -176,14 +182,17 @@ extension CompositionExporter {
             let range = CMTimeRange(start: CMTimeMinimum(a, b), end: CMTimeMaximum(a, b)).intersection(visible)
             guard range.isValid, range.duration > .zero else { return nil }
             if stretch.isHeld { return held(stretch.source.start, over: range) }
-            let began = fold.mode == .loop ? fold.start(ofRound: fold.round(at: stretch.from)) : .zero
             var round = TimelineClip(
-                source: clip.source, startOffset: clip.startOffset, trimStart: CMTimeSubtract(clip.trimStart, began),
-                trimEnd: CMTimeSubtract(clip.trimEnd, began), streams: clip.streams
+                source: clip.source, startOffset: clip.startOffset, trimStart: CMTimeSubtract(clip.trimStart, stretch.ahead),
+                trimEnd: CMTimeSubtract(clip.trimEnd, stretch.ahead), streams: clip.streams
             )
             round.time = clip.time
-            round.time.speed = clip.time.speed.shifted(by: CMTimeMultiply(began, multiplier: -1))
-            return PatternPiece(range: range, window: stretch.source, clip: round)
+            round.time.speed = clip.time.speed.shifted(by: CMTimeMultiply(stretch.ahead, multiplier: -1))
+            // Its speed repeats in each iteration, wherever the round is.
+            if clip.time.speed.isAnimated, let loop = clip.loop {
+                round.loop = ClipLoop(start: CMTimeSubtract(loop.start, stretch.ahead), length: loop.length)
+            }
+            return RoundPiece(range: range, window: stretch.source, clip: round)
         }
     }
 }

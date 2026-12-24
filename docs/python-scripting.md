@@ -594,13 +594,13 @@ multiplies it by up to 8. What keeps runs few and short:
 
 A method's `readPrint` is a fingerprint of what it read. For an
 expression that is: its code, its inputs and seed, the clip's place,
-trim and speed, the frame rate, its range, the clip's shutter where
+trim, speed and loop, the frame rate, its range, the clip's shutter where
 Between Frames follows it, and **each of its reads**:
 
 | Read | Out of date when |
 | --- | --- |
 | A control of a clip, in any timeline | Its value or keyframes change |
-| A clip's or layer's own properties | Its place, trim, speed or name changes |
+| A clip's or layer's own properties | Its place, trim, speed, loop or name changes |
 | A timeline | Its size, frame rate or sections change, or which layers it has and what they are called |
 | `audio` | What it hears changes, as for Audio Keys (`addHeard`) |
 | `beats` | The layer's beats change, or the project's setting for the frames they go on, as for Beat Keys |
@@ -654,7 +654,7 @@ frame, whatever the time's form.
 | `amv.timeline` (the one shown), any timeline | `name`, `frame_size`, `frame_rate`, `frame`, `duration`, `layers`, `layer(name)`, `sections` | `name` (`renameTimeline`), `place(asset)` (`placeAsset`), `place(timeline)` (`embedTimeline`) |
 | `timeline.pattern`, None unless it is a pattern | `layout`, `is_still`, its cell's and Offset's controls by `[…]`, in the pattern's own time | `layout`, a control's `value` and `keyframes` (`editPattern`); Keyframing methods are refused |
 | Layer | `name`, `kind`, `clips`, `clip_at(time)`, `beats`, `cell_reach` (in a pattern) | `name` (`renameLayer`), `cell_reach` (`updateLayer`), `move()` (`moveLayer`), `delete()` (`deleteLayer`) |
-| Clip | `start`, `end`, `trim_start`, `trim_end`, `after_its_end`, `source`, `effects`, `sound_effects`, `volume`, `source_time(time)`, `timeline_time(time)` | `start` (`moveClip`), `trim_start`, `trim_end` (`trimClipStart`, `trimClipEnd`), `split(at)` (`split`), `delete()` (`deleteClip`) |
+| Clip | `start`, `end`, `trim_start`, `trim_end`, `after_its_end`, `loop`, `source`, `effects`, `sound_effects`, `volume`, `source_time(time)`, `timeline_time(time)` | `start` (`moveClip`), `trim_start`, `trim_end` (`trimClipStart`, `trimClipEnd`), `split(at)` (`split`), `delete()` (`deleteClip`) |
 | Effect | `kind`, `name`, `enabled`, its controls by `[…]` | `effects.add(kind)` (`addEffect`), `remove()` (`removeEffect`), `move()` (`moveEffect`), `name`, `enabled` (`editEffect`) |
 | Control | `value`, `keyframes`, `at(time)`, `driven_by` | `value`, `keyframes` (`editEffect`), `drive(method, …)` (`setKeyframing`), `bake()` (`bakeKeyframing`) |
 | Asset | `name`, `path`, `duration`, `scenes` | `name` (`renameMedia`) |
@@ -669,6 +669,15 @@ A whole list is read or written in one call: `control.keyframes` gives
 every keyframe, and assigning a list replaces them. A keyframe's time
 is in its clip's source time, as it is saved; `clip.source_time(time)`
 gives it for a moment of the timeline.
+
+`clip.loop` is the part of its source a looped clip repeats
+([clip-loop.md](clip-loop.md)), a `start` and a `length` in source time,
+or None. It can only be read. The clip's source time runs on past that
+part, one length further each time round, as its trims and keyframes do,
+so the moment of the footage at a source time `s` is
+`loop.start + (s - loop.start) % loop.length`. Setting `trim_start` or
+`trim_end` of a looped clip does what the Arrow does: the iteration there
+becomes a clip of its own, and that one is trimmed.
 
 ### One run, one undo step
 
