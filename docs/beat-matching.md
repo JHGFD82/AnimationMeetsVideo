@@ -110,8 +110,11 @@ step.
    From the keyboard (and VoiceOver), ← → move the selected anchor by
    1 ms, ⌥ by one sample of the file, and ⇧ by 10 ms; there are no nudge
    buttons. A loop toggle repeats the
-   two bars around the selected anchor: a boundary observer at the loop's
-   end jumps back, installed only while a loop plays. A loop whose end
+   two bars around the selected anchor. It turns back without a gap, by a
+   second player item waiting at the loop's start
+   ([loop-region.md](loop-region.md), "The turn"); until that is ready a
+   boundary observer at the loop's end, installed only while a loop
+   plays, jumps back. Such a loop whose end
    lies past the song's audio jumps back `loopEndMargin` (20 ms) short of
    where the audio ends: the player pauses at the end of its item, and
    that pause would take the loop down before it could jump back.

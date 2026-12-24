@@ -50,7 +50,7 @@ final class BeatMatchSession: SecondsViewport {
 
     // MARK: Transport
 
-    let player: AVPlayer
+    let player: AVQueuePlayer
     let clicks: BeatClickPlayer
     /// Where the song is, in seconds of original time: where it was put,
     /// or where it stopped. While playing this stays put, so the panel
@@ -149,6 +149,9 @@ final class BeatMatchSession: SecondsViewport {
     /// Where the song's audio ends in the file, once its tracks are read.
     @ObservationIgnored private var songEnd: CMTime?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
+    /// Takes the loop's turns without a pause, as in the editor.
+    @ObservationIgnored private let turner: LoopTurner
+    @ObservationIgnored private var itemObservation: NSKeyValueObservation?
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// The song's file, kept to read it again after a failure.
     @ObservationIgnored private let url: URL
@@ -176,8 +179,8 @@ final class BeatMatchSession: SecondsViewport {
         original = asset.beatMap
         isDrawing = asset.beatMap.usesSections && !asset.beatMap.sections.contains { !$0.pinnedBeats.isEmpty || $0.isConfirmed }
         // Given the song's audio once its tracks are read (`audioOnly`).
-        player = AVPlayer()
-        player.actionAtItemEnd = .pause
+        player = AVQueuePlayer()
+        turner = LoopTurner(player: player)
         undoManager.levelsOfUndo = Self.undoLevels
         clicks = BeatClickPlayer(player: player)
         // Out of the devices chosen in Settings, like the editor's sound.
@@ -193,6 +196,21 @@ final class BeatMatchSession: SecondsViewport {
             let playing = player.timeControlStatus != .paused
             Task { @MainActor in self?.playingChanged(playing) }
         }
+        itemObservation = player.observe(\.currentItem) { [weak self] _, _ in
+            Task { @MainActor in self?.turner.itemChanged() }
+        }
+        turner.makeItem = { [weak self] in self?.player.currentItem.map { AVPlayerItem(asset: $0.asset) } }
+        // Taps are timed against the song running on.
+        turner.turned = { [weak self] in
+            self?.clicks.turned()
+            self?.tapRun = nil
+        }
+        turner.failed = { [weak self] in
+            guard let self, let loop = watchedLoop else { return }
+            seek(to: loop.lowerBound)
+        }
+        turner.armedChanged = { [clicks] range in clicks.turn = range }
+        clicks.isMidTurn = { [weak turner] in turner?.isMidTurn ?? false }
         refreshTicks()
         load()
         if let library { lookUp(in: library) }
@@ -256,7 +274,9 @@ final class BeatMatchSession: SecondsViewport {
         if let loopObserver { player.removeTimeObserver(loopObserver) }
         loopObserver = nil
         watchedLoop = nil
+        turner.loop(over: nil)
         statusObservation = nil
+        itemObservation = nil
     }
 
     /// The file's audio alone, at the file's own times, for the player, so
@@ -1020,7 +1040,10 @@ final class BeatMatchSession: SecondsViewport {
         playhead = clamped
         tapRun = nil
         let fileTime = CMTimeAdd(CMTime(seconds: clamped, preferredTimescale: 48_000), alignment)
-        player.seek(to: fileTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        player.seek(to: fileTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in self?.turner.arm() }
+        }
     }
 
     /// Watches for the end of the loop while one plays, and for nothing
@@ -1028,6 +1051,9 @@ final class BeatMatchSession: SecondsViewport {
     /// the time. The loop is worked out here, when what it depends on
     /// changes, rather than as the song plays. The view doesn't follow the
     /// playhead: the person browses the song and clicks where to hear.
+    ///
+    /// The turn itself is `turner`'s where it is ready for one, with no
+    /// gap; the jump back is for the turns it isn't.
     ///
     /// A loop running past the song's end jumps back just short of it:
     /// at the end itself the player pauses (`actionAtItemEnd`), and the
@@ -1042,11 +1068,19 @@ final class BeatMatchSession: SecondsViewport {
         if let loopObserver { player.removeTimeObserver(loopObserver) }
         loopObserver = nil
         watchedLoop = loop
-        guard let loop else { return }
+        guard let loop else {
+            turner.loop(over: nil)
+            return
+        }
+        let start = CMTimeAdd(CMTime(seconds: loop.lowerBound, preferredTimescale: 48_000), alignment)
         let end = CMTimeAdd(CMTime(seconds: loop.upperBound, preferredTimescale: 48_000), alignment)
+        turner.loop(over: CMTimeRange(start: start, end: end))
         loopObserver = player.addBoundaryTimeObserver(forTimes: [NSValue(time: end)], queue: .main) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let loop = self.watchedLoop else { return }
+                guard let self, let loop = self.watchedLoop, !self.turner.takesTurn() else { return }
+                // Heard late, after the turn, it is near the start again.
+                let now = self.playerSeconds()
+                if now >= loop.lowerBound, now < (loop.lowerBound + loop.upperBound) / 2 { return }
                 self.seek(to: loop.lowerBound)
             }
         }

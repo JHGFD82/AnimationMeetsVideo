@@ -10,11 +10,15 @@ import SwiftUI
 @MainActor
 @Observable
 final class PlaybackModel {
-    let player: AVPlayer
+    /// A queue, for a loop's turns (`LoopTurner`); it holds one item
+    /// otherwise, and stops at its end as a plain player does.
+    let player: AVQueuePlayer
     /// Blips on the timeline's beat markers during playback.
     let beatClicks: BeatClickPlayer
     /// The loop region of the timeline shown, and the turn back at its end.
     let loop: PlaybackLoop
+    /// Takes the loop's turns without a pause, where it can.
+    @ObservationIgnored let turner: LoopTurner
     private(set) var currentTime: CMTime = .zero
     private(set) var isPlaying = false
     /// Where the pointer skims the timeline while paused: the viewer (and
@@ -131,7 +135,7 @@ final class PlaybackModel {
     private static let motionBlurKey = Preferences.motionBlurInPreview
 
     init() {
-        let player = AVPlayer()
+        let player = AVQueuePlayer()
         // Media is local, so there's no network to wait on: play starts at
         // once from what `prerollIfPaused` has already decoded, instead of
         // waiting for the player to judge its buffer full enough.
@@ -143,7 +147,15 @@ final class PlaybackModel {
         drawingOptions.update(motionBlurInPreview: blur)
         beatClicks = BeatClickPlayer(player: player)
         loop = PlaybackLoop(player: player)
+        turner = LoopTurner(player: player)
         loop.jump = { [weak self] time in self?.jump(to: time) }
+        loop.stretchChanged = { [turner] range in turner.loop(over: range) }
+        loop.turnsItself = { [turner] in turner.takesTurn() }
+        turner.makeItem = { [weak self] in self?.makeTurnItem() }
+        turner.failed = { [weak loop] in loop?.turnBack() }
+        turner.turned = { [weak self] in self?.loopTurned() }
+        turner.armedChanged = { [beatClicks] range in beatClicks.turn = range }
+        beatClicks.isMidTurn = { [weak turner] in turner?.isMidTurn ?? false }
         redrawer.onFrame = { [weak self] buffer, token in self?.receiveRedrawn(buffer, token: token) }
         display.onOutputFrame = { [weak self] buffer, time in self?.receiveOutputFrame(buffer, at: time) }
         timeObserver = player.addPeriodicTimeObserver(
@@ -173,8 +185,10 @@ final class PlaybackModel {
         itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] player, _ in
             let item = player.currentItem
             Task { @MainActor in
-                self?.watchStatus(of: item)
+                // First, so a loop's turn misses no refresh of the screen.
                 self?.display.follow(item)
+                self?.turner.itemChanged()
+                self?.watchStatus(of: item)
             }
         }
         // The Settings window writes the same defaults; follow it.
@@ -306,6 +320,7 @@ final class PlaybackModel {
         playedUsesRenders = false
         if memoryScale != composed.largestUnrenderedScale { memoryScale = composed.largestUnrenderedScale }
         item.videoComposition = composed.videoComposition(scaledBy: level.scale, withoutRenders: true)
+        turner.draw(with: item.videoComposition)
         // Paused, the player draws its frame again from the clips.
         if !isPlaying { display.wake() }
         return true
@@ -319,11 +334,7 @@ final class PlaybackModel {
         let composed = composed.capturing(into: capture)
         self.composed = composed
         if memoryScale != composed.largestScale { memoryScale = composed.largestScale }
-        item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: composed.viewerPixelFormat,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: any Sendable],
-            kCVPixelBufferMetalCompatibilityKey as String: true,
-        ]))
+        item.add(Self.viewerOutput(for: composed))
         prerenderer.cancel()
         scrubCache.reset(frameRate: frameRate)
         showsKept = false
@@ -339,6 +350,44 @@ final class PlaybackModel {
         mixMeter.reset()
         scrubAudio.setComposition(composed, curves: mixCurves)
         tapeScrub.setComposition(composed, curves: mixCurves)
+    }
+
+    /// The output the viewer shows an item's frames through.
+    private static func viewerOutput(for composed: ComposedTimeline) -> AVPlayerItemVideoOutput {
+        AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: composed.viewerPixelFormat,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: any Sendable],
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+        ])
+    }
+
+    /// Another item playing just what the player's does, for the loop's
+    /// next turn. Nil where a second one costs too much: a timeline whose
+    /// frames only just fit in memory, or one with so many sound tracks
+    /// that their threads, about two a track, would add up (F223 in
+    /// docs/code-review-notes.md).
+    private func makeTurnItem() -> AVPlayerItem? {
+        guard !isSwapping, let composed, let playing = player.currentItem, memoryScale >= 1,
+              composed.audioTracks.count <= Self.mostTurnTracks
+        else { return nil }
+        let item = AVPlayerItem(asset: composed.composition)
+        item.add(Self.viewerOutput(for: composed))
+        item.videoComposition = playing.videoComposition
+        // Taps of its own: one can't serve two items.
+        item.audioMix = composed.audioMix(curves: mixCurves, meter: mixMeter)
+        return item
+    }
+
+    /// The most sound tracks a timeline looped without a pause has.
+    static let mostTurnTracks = 128
+
+    /// The loop turned back by going on to another item: the playhead that
+    /// follows the player binds to that one, as after a jump.
+    private func loopTurned() {
+        let time = player.currentTime()
+        if time.isNumeric { currentTime = time }
+        beatClicks.turned()
+        playingJumps += 1
     }
 
     // MARK: The paused frame
@@ -357,6 +406,7 @@ final class PlaybackModel {
         scrubCache.reset(frameRate: frameRate)
         if isPlaying {
             playWithoutRenders()
+            turner.redrawWaiting()
             return
         }
         if redrawPausedFrame() || playWithoutRenders() { return }
@@ -473,6 +523,7 @@ final class PlaybackModel {
             let rate = shuttleRate
             capture.arm(at: nil)
             player.rate = 0
+            turner.letGo()
             player.replaceCurrentItem(with: item)
             display.follow(item)
             await Self.ready(item)
@@ -509,6 +560,7 @@ final class PlaybackModel {
             time = lastTarget
         }
         capture.arm(at: time)
+        turner.letGo()
         player.replaceCurrentItem(with: item)
         display.follow(item)
         if CMTimeCompare(item.currentTime(), time) != 0 {
@@ -581,6 +633,7 @@ final class PlaybackModel {
         forgetRoughSeeks()
         capture.arm(at: nil)
         if player.rate != 0 { player.pause() }
+        turner.letGo()
         player.replaceCurrentItem(with: nil)
         composed = nil
         if memoryScale != 1 { memoryScale = 1 }
@@ -700,6 +753,7 @@ final class PlaybackModel {
         drawingOptions.update(isQuarterSize: wanted == .quarter)
         if let item = player.currentItem, let composed {
             item.videoComposition = composed.videoComposition(scaledBy: wanted.scale, withoutRenders: !playedUsesRenders)
+            turner.draw(with: item.videoComposition)
         }
         // Paused, the player draws the frame again at the new size, which
         // is drawn at full size if it is smaller.
@@ -1118,7 +1172,10 @@ final class PlaybackModel {
         return true
     }
 
-    /// A loop's turn back while playing: the player seeks and plays on.
+    /// A loop's jump back while playing: the player seeks and plays on.
+    /// Where the loop's turner is ready there is no seek, and no pause
+    /// (`LoopTurner`): this is for the turns it isn't ready for, and a
+    /// region drawn, moved or turned on under a playing player.
     /// Not `seek(to:)`, which pauses (the playhead is the master), nor the
     /// paused-seek queue, which is for scrubbing. The beat tick, the audio
     /// taps and the page turn follow the player's jump in time on their
@@ -1128,7 +1185,10 @@ final class PlaybackModel {
         currentTime = time
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             guard finished else { return }
-            Task { @MainActor in self?.playingJumps += 1 }
+            Task { @MainActor in
+                self?.playingJumps += 1
+                self?.turner.arm()
+            }
         }
     }
 

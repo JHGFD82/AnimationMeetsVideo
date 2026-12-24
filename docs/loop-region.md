@@ -345,9 +345,49 @@ rather than a caller:
 - the audio taps, which reset on a jump in time
   ([audio.md](audio.md), "a seek or a loop").
 
-The seek is exact but not seamless: expect a short gap in the sound at
-the turn. That is accepted; a sample-accurate loop would need the range
-composed twice, which isn't worth it for a working aid.
+The seek is exact but not seamless: it throws away what the player had
+decoded, drawn and mixed ahead, so picture and sound stand still until
+that is done again, longer the heavier the timeline. This was accepted at
+first, on the belief that a loop without the gap needed the range composed
+twice. It doesn't: the same composition can be played by two items. The
+jump now serves only a region turned on, drawn or moved under a playing
+player, and the turns the turner below isn't ready for.
+
+**The turn.** `Playback/LoopTurner.swift`, one per player, makes it
+without a seek. `PlaybackModel.player` is an `AVQueuePlayer`:
+
+- While a region repeats, a second item of the same composition, with its
+  own video output and audio taps, waits behind the player's, sent to the
+  region's start. It is made 0.4 s after playing starts and at most 4 s
+  before the end, so starting to play isn't slowed and a long region
+  holds a second item only near its turn. A region under a second of
+  playing has two waiting.
+- Once it can play and is at the start, the turn is *armed*: the item
+  playing gets `forwardPlaybackEndTime` at the region's end, and the
+  player's `actionAtItemEnd` is `.advance`. It is `.pause` at any other
+  time, as a plain player's.
+- After the turn, the item that ended is sent back to the start and waits
+  for the next. `playingJumps` counts the turn, as it does a jump, so the
+  playhead line binds to the new item.
+- Pausing, turning the region off or changing it, playing backward, a
+  recording, and an item swapped in all let the waiting items go.
+- The boundary observer stays. At the end it asks `takesTurn()`: armed, it
+  does nothing, and if the player hasn't gone on half a second later, the
+  loop jumps back and turns by jumps from then on. Not armed, it jumps,
+  unless the player is already in the region's first half, having turned
+  before the observer was heard.
+- No second item is made where the frames only just fit in memory
+  (`memoryScale` below 1) or for more than 128 sound tracks, each of which
+  costs an item about two threads (F223). Those loops turn by jumps.
+- A change of values while playing goes to the waiting item too, which
+  draws its first frames again once the changes pause for 0.2 s.
+- The beat tick schedules a second ahead, so it is told of the armed
+  region (`BeatClickPlayer.turn`) and schedules the start's beats over
+  the turn: one on the region's first frame is heard.
+
+Written without a Mac at hand (F229 in
+[code-review-notes.md](code-review-notes.md)): how close to seamless the
+turn is hasn't been measured.
 
 **The watch.** As `BeatMatchSession.refreshLoop` does it:
 
@@ -356,7 +396,7 @@ composed twice, which isn't worth it for a working aid.
   they differ it removes the old boundary observer and, **only while
   playing**, adds one at the range's end
   (`player.addBoundaryTimeObserver(forTimes:queue:)` on `.main`) whose
-  block calls `jump(to: start)`.
+  block jumps to the start unless the turner takes the turn.
 - It runs when the region, the limits, the suspension or the play state
   changes. `PlaybackModel.playStateChanged` tells the loop
   (`loop.playingChanged(_:)`, not private, so tests can drive it without
@@ -650,7 +690,11 @@ Mirror the source folders (`Tests/AnimationMeetsVideoTests/…`):
   narrowed, cut by a shorter timeline; the watch exists only while
   playing; turning on while playing jumps; resizing with the playhead
   inside doesn't; a range to the item's end is watched 20 ms short;
-  the start rule for play.
+  the start rule for play; the end reached with a turn taken, and heard
+  late.
+- `Playback/LoopTurnerTests`: a real player loops a drawn timeline through
+  several turns with no jump, and stops, pauses and is swapped as before.
+- `Playback/BeatClickPlayerTests`: the beats scheduled over a turn.
 - `Project/ViewStateFileTests`: a loop survives a write and read; a
   file without `loop` reads as none; a damaged one is dropped, and the
   rest of the file still reads.
@@ -686,7 +730,8 @@ build starts.
    none of their own.
 8. **The loop button, C and the menu items** are added so the feature
    works without a pointer and with the timeline's bar hidden.
-9. **Beat Match keeps its own loop.**
+9. **Beat Match keeps its own loop**, but its turns are a `LoopTurner`'s
+   too.
 10. **The loop button shows or hides the bar**, in the main timeline
     and, the same setting, the Motion Designer, as the
     sections button does its row; asked for once the bar was tried.

@@ -72,6 +72,22 @@ final class BeatClickPlayer {
     /// downbeat's 4000.
     nonisolated static let frequencyRange: ClosedRange<Double> = 200...2000
 
+    /// The loop whose next turn the player takes without a seek
+    /// (`LoopTurner`): beats past its end are its start's, scheduled over
+    /// the turn, so one on the loop's first frame is heard.
+    var turn: CMTimeRange? {
+        didSet {
+            guard turn != oldValue, let end = (turn ?? oldValue)?.end, let through = scheduledThrough, through > end else { return }
+            restart()
+        }
+    }
+    /// Whether the player is on the loop's next item, before `turned` says
+    /// so: what is scheduled is for that one.
+    var isMidTurn: () -> Bool = { false }
+    /// The item the last turn went on to, and when.
+    private weak var turnedTo: AVPlayerItem?
+    private var turnedAt: ContinuousClock.Instant?
+
     private let player: AVPlayer
     private let engine = AVAudioEngine()
     private let clickNode = AVAudioPlayerNode()
@@ -97,7 +113,10 @@ final class BeatClickPlayer {
         connectNodes()
 
         let restartOnMain: @Sendable () -> Void = { [weak self] in
-            Task { @MainActor in self?.restart() }
+            Task { @MainActor in
+                guard let self, !self.isTurning else { return }
+                self.restart()
+            }
         }
         observations = [
             player.observe(\.timeControlStatus) { _, _ in restartOnMain() },
@@ -140,6 +159,45 @@ final class BeatClickPlayer {
 
     // MARK: - Scheduling
 
+    /// The loop turned back without a seek: what was scheduled past its
+    /// end is under way, at the start.
+    func turned() {
+        if let turn, let through = scheduledThrough {
+            scheduledThrough = through > turn.end ? CMTimeSubtract(through, turn.duration) : turn.start
+        }
+        turnedTo = player.currentItem
+        turnedAt = .now
+        // Without `restart`, which would drop the beats just under way.
+        let through = scheduledThrough
+        scheduledThrough = nil
+        turn = nil
+        scheduledThrough = through
+    }
+
+    /// Whether what the player just reported is a turn it carried straight
+    /// on through, which leaves what is scheduled as it is. Not once it
+    /// has stopped.
+    private var isTurning: Bool {
+        guard let item = player.currentItem, let timebase = item.timebase, CMTimebaseGetRate(timebase) > 0 else { return false }
+        return isMidTurn() || item === turnedTo && turnedAt.map { .now - $0 < .milliseconds(200) } ?? false
+    }
+
+    /// The beats from `start` up to `end`, in time that runs on past the
+    /// end of `turn` rather than back to its start.
+    nonisolated static func ticks(_ beats: [Tick], from start: CMTime, to end: CMTime, over turn: CMTimeRange?) -> [Tick] {
+        func between(_ start: CMTime, _ end: CMTime) -> [Tick] {
+            guard start < end else { return [] }
+            return Array(beats[beats.lowerBound(of: start.seconds) { $0.time.seconds }...].prefix { $0.time < end })
+        }
+        guard let turn, turn.duration > .zero, end > turn.end else { return between(start, end) }
+        // One turn ahead at most: the next is scheduled after it.
+        let back = CMTimeMinimum(CMTimeSubtract(end, turn.duration), turn.end)
+        let from = CMTimeMaximum(CMTimeSubtract(start, turn.duration), turn.start)
+        return between(start, turn.end) + between(from, back).map {
+            Tick(time: CMTimeAdd($0.time, turn.duration), isDownbeat: $0.isDownbeat)
+        }
+    }
+
     private func restart() {
         clickNode.stop()
         scheduledThrough = nil
@@ -169,14 +227,13 @@ final class BeatClickPlayer {
         // the blips are scheduled for when they are heard, the same way.
         let latency = engine.outputNode.presentationLatency
         let hostClock = CMClockGetHostTimeClock()
-        let start = beats.lowerBound(of: from.seconds) { $0.time.seconds }
-        for beat in beats[start...] {
-            guard CMTimeCompare(beat.time, to) < 0 else { break }
+        for beat in Self.ticks(beats, from: from, to: to, over: turn) {
             let hostTime = CMSyncConvertTime(beat.time, from: timebase, to: hostClock)
             let ticks = AVAudioTime.hostTime(forSeconds: max(0, hostTime.seconds - latency))
             clickNode.scheduleBuffer(beat.isDownbeat ? downbeat : blip, at: AVAudioTime(hostTime: ticks))
         }
-        scheduledThrough = to
+        // `ticks` goes one turn ahead at most.
+        scheduledThrough = turn.map { CMTimeMinimum(to, CMTimeAdd($0.end, $0.duration)) } ?? to
     }
 
     // MARK: - Engine

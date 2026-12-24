@@ -188,6 +188,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F226 | An export showed the frame after a backwards clip's first, where other footage came before it on its layer and the file was read, not its ProRes copy | 2 | export | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
 | F227 | Freeze frames, the trim preview and thumbnails showed the frame before the one asked for, in files with rounded frame times (from Matroska or MPEG-TS) | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`DirectReadTimeTests`) | nonblocking |
 | F228 | A slowed clip across two scenes showed the first scene's last frame for one frame too many, where one ProRes copy meets the next, in the viewer | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
+| F229 | A playing loop stood still at each turn, in the editor and in Beat Match | 9 | performance | 2 | reported (the owner); cause code-verified | fixed, not yet measured or tried on a Mac | this entry's commit · `LoopTurnerTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5217,6 +5218,17 @@ the copies, the usual path, but takes a retimed clip across a scene cut.
 *Cause:* each copy is read a tick late, but the join between them stood
 exactly on the frame, and rounding put it a hair past. *Fixed:* the join
 is a tick early.
+
+**F229 — *(fixed, not measured)* A loop paused at each turn.**
+*Observed:* by the owner, before every replay of a loop region. *Cause:*
+the turn was an exact seek, which empties the player: files are decoded
+from their keyframe, frames drawn and sound mixed again before anything
+moves. Beat Match had the same turn in a copy of its own. *Fixed:* the
+player goes on to a second item of the same composition, waiting at the
+start (`LoopTurner`; [loop-region.md](loop-region.md), "The turn"), in
+both. The seek stays for what the turner isn't ready for. *Left:* written
+on Linux: measure the gap in the running app, light and heavy, and the
+memory of the second item; try the beat tick over a turn by ear.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run
