@@ -63,6 +63,39 @@ struct LoopTurnerTests {
         }
     }
 
+    /// How long the player stood still over `count` turns of a loop: the
+    /// time that went by less the time played.
+    private func stood(over count: Int, turnsItself: Bool) async throws -> Double {
+        var stood = Double.nan
+        try await looping(24..<72) { playback, _, _ in
+            if !turnsItself { playback.turner.makeItem = { nil } }
+            var turns = 0
+            let jump = playback.loop.jump
+            playback.loop.jump = { turns += 1; jump($0) }
+            func all() -> Int { turns + playback.turner.turns }
+            playback.togglePlayback()
+            // From within the second round on, past starting to play.
+            try await wait("the first turn", playback) { all() == 1 && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60) }
+            let clock = CMClockGetHostTimeClock()
+            let from = CMClockGetTime(clock).seconds, at = playback.player.currentTime().seconds
+            try await wait("the last turn", playback) {
+                all() == 1 + count && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60)
+            }
+            let played = Double(count) * 2 + playback.player.currentTime().seconds - at
+            stood = CMClockGetTime(clock).seconds - from - played
+            if turnsItself { #expect(turns == 0, "\(playback.turner.summary)") }
+        }
+        return stood
+    }
+
+    /// What the turner is for: the player stands still for less than it
+    /// does when it seeks back.
+    @Test func itStandsStillForLessThanASeek() async throws {
+        let seeking = try await stood(over: 4, turnsItself: false)
+        let turning = try await stood(over: 4, turnsItself: true)
+        #expect(turning < 0.1 && turning < seeking, "4 turns stood still \(turning) s, by seeks \(seeking) s")
+    }
+
     /// Paused, or its loop turned off, the player is a plain one again.
     @Test func pausingAndTurningOffLetTheWaitingItemsGo() async throws {
         try await looping(24..<72) { playback, _, _ in

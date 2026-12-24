@@ -11,7 +11,7 @@ import CoreMedia
 /// (three for a loop under a second, whose turns come faster than an item
 /// is readied). See docs/loop-region.md, "The turn".
 ///
-/// It only ever takes a turn it is ready for (`isArmed`). Until then, and
+/// It takes the turns it had time to prepare (`isArmed`). For others, and
 /// wherever `makeItem` gives none, the loop turns back by a seek, as its
 /// owner's boundary observer does (`PlaybackLoop`, `BeatMatchSession`).
 /// Nothing waits while nothing loops, so playing without a loop is as it
@@ -42,8 +42,6 @@ final class LoopTurner {
     private(set) var waiting: [AVPlayerItem] = []
 
     private let player: AVQueuePlayer
-    /// Those waiting that are at the start and can play.
-    private var ready: Set<ObjectIdentifier> = []
     /// The player's item as last known, to tell a turn from an item put
     /// in its place.
     private weak var current: AVPlayerItem?
@@ -59,8 +57,11 @@ final class LoopTurner {
     /// How long before the loop's end it is made: enough to open and fill
     /// it, while a long loop doesn't hold a second item for all its length.
     static let lead = 4.0
-    /// Closer to the end than this, an item just readied waits for the
-    /// turn after: this one is the seek's.
+    /// An item put in the queue closer to the end than this waits for the
+    /// turn after: this one is the seek's. Or than half the loop, for a
+    /// shorter one.
+    static let headStart = 0.5
+    /// How close to the end the player still is when it hasn't gone on.
     static let margin = 0.05
     /// How long after the end a turn may take before it is given up on.
     static let patience: Duration = .milliseconds(500)
@@ -100,7 +101,6 @@ final class LoopTurner {
         if let item = player.currentItem, item.forwardPlaybackEndTime.isValid { item.forwardPlaybackEndTime = .invalid }
         for item in waiting where item !== player.currentItem { player.remove(item) }
         waiting = []
-        ready = []
         current = nil
     }
 
@@ -146,8 +146,7 @@ final class LoopTurner {
 
     // MARK: Items
 
-    /// Sends `item` to the start, last in the queue, and arms the next turn
-    /// once it is there.
+    /// Sends `item` to the start, last in the queue.
     private func enqueue(_ item: AVPlayerItem) {
         guard let range else { return }
         item.forwardPlaybackEndTime = .invalid
@@ -157,43 +156,25 @@ final class LoopTurner {
         guard player.canInsert(item, after: nil) else { return }
         player.insert(item, after: nil)
         waiting.append(item)
-        // A queue that is to pause at its item's end may never prepare the
-        // next one. The item playing has no end time until the turn is
-        // armed, so this can end it no sooner.
-        player.actionAtItemEnd = .advance
-        let generation = generation
-        Task { [weak self] in
-            // Ten seconds, after which turns stay seeks.
-            for _ in 1...1000 {
-                try? await Task.sleep(for: .milliseconds(10))
-                guard let self, self.generation == generation, item.status != .failed else { return }
-                guard item.status == .readyToPlay else { continue }
-                // Sent again now it is ready: the first can have been lost.
-                item.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak item] finished in
-                    guard finished else { return }
-                    Task { @MainActor in
-                        guard let self, let item, self.generation == generation else { return }
-                        self.ready.insert(ObjectIdentifier(item))
-                        self.arm()
-                    }
-                }
-                return
-            }
-        }
+        arm()
     }
 
     private func send(_ item: AVPlayerItem, to time: CMTime) {
         item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
     }
 
-    /// Has the player go on to the next item at the loop's end, if one is
-    /// ready and there is still time. Asked again once a seek back lands.
+    /// Has the player go on to the next item at the loop's end, if there is
+    /// one and time to prepare it. Asked again once a seek back lands.
+    ///
+    /// The end is set without waiting for the next item to be ready: a
+    /// queue prepares it only once the item playing nears its end, which
+    /// one going on past the loop's never did (F229).
     func arm() {
-        guard let range, !isArmed, let next = waiting.first, ready.contains(ObjectIdentifier(next)),
-              let item = player.currentItem, item === current,
-              let left = secondsLeft, left > Self.margin
+        guard let range, !isArmed, !waiting.isEmpty, let item = player.currentItem, item === current,
+              let left = secondsLeft, left > min(Self.headStart, range.duration.seconds / speed / 2)
         else { return }
         item.forwardPlaybackEndTime = range.end
+        player.actionAtItemEnd = .advance
         isArmed = true
     }
 
@@ -209,8 +190,6 @@ final class LoopTurner {
         // More than one went by if this is heard late.
         let done = [current].compactMap { $0 } + waiting[..<index]
         waiting.removeFirst(index + 1)
-        ready.remove(ObjectIdentifier(item))
-        for item in done { ready.remove(ObjectIdentifier(item)) }
         current = item
         // With none left waiting, it stays at its end as a plain player.
         if waiting.isEmpty { player.actionAtItemEnd = .pause }
@@ -248,7 +227,7 @@ final class LoopTurner {
     /// Where it stands, for a test that waited for it in vain.
     var summary: String {
         func text(_ item: AVPlayerItem) -> String {
-            "status \(item.status.rawValue) at \(item.currentTime().seconds)\(ready.contains(ObjectIdentifier(item)) ? " ready" : "")"
+            "status \(item.status.rawValue) at \(item.currentTime().seconds)"
                 + (item.error.map { " \($0)" } ?? "")
         }
         return "range \(range.map { "\($0.start.seconds)-\($0.end.seconds)" } ?? "none"), armed \(isArmed), turns \(turns), "

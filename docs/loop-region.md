@@ -362,11 +362,13 @@ without a seek. `PlaybackModel.player` is an `AVQueuePlayer`:
   before the end, so starting to play isn't slowed and a long region
   holds a second item only near its turn. A region under a second of
   playing has two waiting.
-- Once it can play and is at the start, the turn is *armed*: the item
-  playing gets `forwardPlaybackEndTime` at the region's end.
-- The player's `actionAtItemEnd` is `.advance` while an item waits, since
-  a queue that is to pause may never prepare its next item, and `.pause`
-  at any other time, as a plain player's.
+- With an item waiting and half a second left (half the region, for a
+  shorter one), the turn is *armed*: the item playing gets
+  `forwardPlaybackEndTime` at the region's end, and the player's
+  `actionAtItemEnd` is `.advance`. This isn't held back until the next
+  item is ready: a queue prepares it only once the one playing nears its
+  end, so waiting for that never ended. `actionAtItemEnd` is `.pause`
+  while nothing waits, as a plain player's.
 - After the turn, the item that ended is sent back to the start and waits
   for the next. `playingJumps` counts the turn, as it does a jump, so the
   playhead line binds to the new item.
