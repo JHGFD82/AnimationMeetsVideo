@@ -1848,12 +1848,38 @@ struct UISnapshots {
             .frame(width: 300)
             ParameterRowLanes(
                 groups: groups, isClosed: { rows.isClosed($0, on: layer.id) },
-                lane: { row in ParameterLaneMarks(row.key, of: layer.clips, frame: CMTime(value: 1, timescale: 24)) }, currentTime: time, pixelsPerSecond: 80, width: 500,
+                lane: { row in ParameterLaneMarks(row.key, of: layer.clips, frame: CMTime(value: 1, timescale: 24)) { _ in "Walk" } }, currentTime: time, pixelsPerSecond: 80, width: 500,
                 snap: { $0 }, onSeek: { _ in }, onEdit: { _, _, _ in }
             )
         }
         .background(Design.Surface.base.color)
         try SnapshotSupport.render(view, "parameter-rows", size: CGSize(width: 800, height: 120))
+    }
+
+    /// A keyframe on a clip's end and one on the next clip's first frame,
+    /// each half of a diamond on the cut, between whole ones; under it, the
+    /// halves eased and held.
+    @Test func keyframesMeetingOnACut() throws {
+        func lane(easedIn: Bool, holds: Bool) -> some View {
+            let s = { (seconds: Int64) in CMTime(value: seconds, timescale: 1) }
+            return KeyframeLane(
+                marks: [
+                    KeyframeMark(time: s(1), easedIn: false, easedOut: false),
+                    KeyframeMark(time: s(2), easedIn: easedIn, easedOut: false, half: .ending, place: "end of Beach"),
+                    KeyframeMark(time: s(2), easedIn: false, easedOut: easedIn, holds: holds, half: .starting, place: "start of Walk"),
+                    KeyframeMark(time: s(3), easedIn: false, easedOut: false),
+                ],
+                currentTime: .zero, pixelsPerSecond: 40, width: 160, height: 24,
+                snap: { $0 }, onSeek: { _ in }, onMove: { _, _, _ in }, onDelete: { _ in }, onEase: { _, _ in }
+            )
+        }
+        let view = VStack(spacing: 4) {
+            lane(easedIn: false, holds: false)
+            lane(easedIn: true, holds: false)
+            lane(easedIn: false, holds: true)
+        }
+        .background(Design.Surface.sunken.color)
+        try SnapshotSupport.render(view, "keyframes-on-a-cut", size: CGSize(width: 160, height: 80))
     }
 
     /// The inspector for a Waveform clip drawing round-ended bars of the

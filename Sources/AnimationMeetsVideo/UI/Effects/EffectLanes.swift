@@ -114,12 +114,14 @@ struct ParameterLane: View {
                 geometry.lane(fromTimeline: geometry.timeline.snappedToFrame(geometry.timeline(fromLane: lane)))
             },
             onSeek: { lane in onSeek(geometry.timeline(fromLane: lane)) },
-            onMove: { from, to, copy in edits.move(source(from), geometry.source(fromLane: to), copy) },
+            onMove: { from, to, copy in edits.move(source(from.time), geometry.source(fromLane: to), copy) },
             // On one of several picked, the menu acts on them all.
-            onDelete: { lane in
+            onDelete: { mark in
+                let lane = mark.time
                 if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.deletePicked() } else { edits.delete([source(lane)]) }
             },
-            onEase: { lane, preset in
+            onEase: { mark, preset in
+                let lane = mark.time
                 if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.easePicked(preset) } else { edits.ease([source(lane)], preset) }
             },
             timelineTime: { geometry.timeline(fromLane: $0) },

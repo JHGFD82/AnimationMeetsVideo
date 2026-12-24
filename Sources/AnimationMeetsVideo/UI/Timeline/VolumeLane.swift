@@ -37,9 +37,9 @@ struct VolumeLane: View {
             height: Self.height,
             snap: snap,
             onSeek: onSeek,
-            onMove: onMove,
-            onDelete: onDelete,
-            onEase: onEase
+            onMove: { onMove($0.time, $1, $2) },
+            onDelete: { onDelete($0.time) },
+            onEase: { onEase($0.time, $1) }
         )
         .overlay(alignment: .topLeading) {
             // Drawn only across what is on screen: the lane spans the whole

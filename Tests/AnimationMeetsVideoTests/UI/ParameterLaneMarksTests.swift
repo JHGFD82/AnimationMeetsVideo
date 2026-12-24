@@ -7,8 +7,8 @@ import Testing
 @MainActor
 @Suite struct ParameterLaneMarksTests {
     /// A keyframe on a clip's end and one on the next clip's first frame are
-    /// at one time: the row has the one of the clip playing there.
-    @Test func aRowHasTheNextClipsKeyframeWhereTwoMeet() throws {
+    /// at one time: the row has both, each half a diamond.
+    @Test func aRowHasBothClipsKeyframesWhereTwoMeet() throws {
         var project = EditingProject.empty
         let id = project.rootTimelineID
         var clips: [TimelineClip] = []
@@ -28,9 +28,16 @@ import Testing
         }
         let key = ParameterRowKey(effectKind: .transform, ordinal: 0, control: .position)
         for order in [clips, clips.reversed()] {
-            let row = ParameterLaneMarks(key, of: order, frame: CMTime(value: 1, timescale: 24))
-            #expect(row.marks.map(\.time.seconds) == [0, 2, 4])
-            #expect(row.places[CMTime(value: 2, timescale: 1)]?.clip.id == clips[1].id)
+            let row = ParameterLaneMarks(key, of: order, frame: CMTime(value: 1, timescale: 24)) { $0.id == clips[0].id ? "A" : "B" }
+            #expect(row.marks.map(\.time.seconds) == [0, 2, 2, 4])
+            #expect(row.marks.map(\.half) == [nil, .ending, .starting, nil])
+            #expect(row.marks.map(\.place) == [nil, "end of A", "start of B", nil])
+            let owners = row.marks.map { row.places[$0.id] }
+            #expect(owners.map { $0?.clip.id } == [clips[0].id, clips[0].id, clips[1].id, clips[1].id])
+            #expect(owners.map { $0?.source.seconds } == [0, 2, 0, 2])
         }
+        // With only one of the clips on the row, its keyframe is whole.
+        let alone = ParameterLaneMarks(key, of: [clips[0]], frame: CMTime(value: 1, timescale: 24)) { _ in "" }
+        #expect(alone.marks.map(\.half) == [nil, nil])
     }
 }

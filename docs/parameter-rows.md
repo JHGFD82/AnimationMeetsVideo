@@ -100,8 +100,12 @@ other than Keyframing ones, and of its sound effects.
   lanes and the panel's as one (`LaneKeyframePicks`), so a lasso can
   take keyframes on several rows and clips at once, are not built yet.
   Where one clip's keyframe is on its end and the next clip's on its first
-  frame, the two are at one time and the row shows the next clip's, which
-  is the one playing there; the other is in the effects panel's lanes.
+  frame, the two are at one time, and the row shows a **split diamond**:
+  its left half is the ending clip's keyframe, its right half the starting
+  clip's. Each half is pressed, dragged, eased and deleted on its own, and
+  its help and VoiceOver label name its clip ("end of Beach"). Dragged off
+  the cut, it is a whole diamond. With one of the clips selected the row
+  has only that clip's keyframes, so the diamond is whole.
 - **Driven controls**: a control a Keyframing method drives shows its
   keyframes in the generated keyframes' color, as every lane does, and
   refuses hand edits as everywhere else, since the project's state
