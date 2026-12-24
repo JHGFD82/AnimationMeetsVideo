@@ -312,7 +312,7 @@ extension Drawing {
         guard frame.width > 0, frame.height > 0 else { return nil }
         let margin = patternMargin(frame, geometry, center: center)
         let home = canvas.home ?? PatternHome(
-            detail: patternDetail(frame, margin: margin, size: canvas.size), margin: margin
+            detail: patternDetail(frame, margin: margin, size: canvas.size * canvas.pattern.sizes.upperBound), margin: margin
         )
         guard home.detail > 1e-6 else { return nil }
         let toPicture = CGAffineTransform(translationX: center.x, y: center.y)
@@ -334,7 +334,9 @@ extension Drawing {
                 box = box.union(drawn.extent.intersection(edges))
             }
         }
-        let part = box.insetBy(dx: -4, dy: -4).intersection(edges).integral
+        // Smaller instances are read from farther past their edges.
+        let past = 4 / max(canvas.pattern.sizes.lowerBound, 0.1)
+        let part = box.insetBy(dx: -past, dy: -past).intersection(edges).integral
         guard part.width >= 1, part.height >= 1 else { return nil }
         let room = patternRoom([stack.steps[index]], in: stack.clip, frame: frame, scale: home.detail, margin: margin)
             + patternRoom(Array(stack.steps[stack.line..<index]), in: stack.clip, frame: frame, scale: home.detail, margin: margin)
@@ -365,7 +367,8 @@ extension Drawing {
                 of: stack.clip.layerID, own == nil ? geometry.cellBox : picture.box, on: canvas.raster, by: toRaster, holding: pattern.firstColoring
             )
             guard let shared = PatternPictures.image(
-                picture, of: geometry, for: instances.placed, colorings: instances.colorings, isCut: true, own: ownOver, on: canvas.raster
+                picture, of: geometry, for: instances.placed, colorings: instances.colorings, isCut: true, own: ownOver, overlaps: canvas.pattern.moves,
+                on: canvas.raster
             ) else { return nil }
             all = all.map { shared.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? shared
         }

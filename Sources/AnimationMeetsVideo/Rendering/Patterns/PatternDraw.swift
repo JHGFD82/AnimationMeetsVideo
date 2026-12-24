@@ -28,8 +28,7 @@ struct PatternDraw: Sendable {
     /// What each coloring makes of the art's colors, the first nothing, and
     /// which one each instance has.
     var colorings = [ColorChange.none]
-    /// The waves crossing it (docs/pattern-ripples.md). Their colors and
-    /// Opacity are drawn; Scale, Turn and Move aren't yet.
+    /// The waves crossing it (docs/pattern-ripples.md).
     var ripples: [PatternRipple] = []
     /// The Center from the middle of the pattern's frame, which ripples are
     /// measured from.
@@ -183,6 +182,9 @@ struct PlacedInstance {
     /// How much of it shows, of 1.
     var opacity = 1.0
     var instance = PatternInstance.home
+    /// Where the layout has it, while a ripple makes it larger and nothing
+    /// else moves it: it still covers that, and has to without a seam.
+    var resting: CGAffineTransform?
     /// Whether it is the home instance, the art as it is drawn.
     var isHome: Bool { instance == .home }
 }
@@ -220,6 +222,29 @@ extension PatternDraw {
     /// this moment: how the art is drawn mustn't change with the waves.
     var fades: Bool { ripples.contains { $0.change.opacity != 1 } }
 
+    /// Whether instances leave their places or sizes as a ripple passes, and
+    /// so may overlap or part.
+    var moves: Bool { ripples.contains { !$0.change.isInPlace } }
+
+    /// Whether they do only by getting larger. A cell is convex, so one
+    /// grown about its middle covers where it was, and no gap opens.
+    var onlySwells: Bool { moves && ripples.allSatisfy { $0.change.scale >= 1 && $0.change.turn == 0 && $0.change.move == .zero } }
+
+    /// The smallest and largest an instance may get, of its size at rest.
+    var sizes: ClosedRange<Double> {
+        let scales = ripples.map(\.change.scale)
+        return max(scales.reduce(1) { $0 * min($1, 1) }, 0)...min(scales.reduce(1) { $0 * max($1, 1) }, InstanceChange.largestScale)
+    }
+
+    /// `art`'s box, grown to hold it wherever the ripples may put it.
+    private func grown(_ art: CGRect) -> CGRect {
+        guard moves, !art.isNull else { return art }
+        let middle = geometry.cellMiddle
+        let radius = hypot(max(abs(art.minX - middle.x), abs(art.maxX - middle.x)), max(abs(art.minY - middle.y), abs(art.maxY - middle.y)))
+        let reach = Double(radius) * sizes.upperBound + ripples.reduce(0) { $0 + Double($1.change.move.length) }
+        return CGRect(x: middle.x - reach, y: middle.y - reach, width: 2 * reach, height: 2 * reach)
+    }
+
     /// The instances of `layer`'s art, in the box `art`, that may show in
     /// `raster`, each as its coloring and the ripples have it. With
     /// `holding`, for a picture that has its colorings already: only the
@@ -230,7 +255,7 @@ extension PatternDraw {
     ) -> PatternInstances {
         let geometry = geometry
         let (map, changes) = holding == nil ? layer.map(coloring(of:)) ?? (.one, [.none]) : (coloring, [.none])
-        var placed = geometry.placed(art, on: raster, by: placement, coloring: map), colorings = changes
+        var placed = geometry.placed(grown(art), on: raster, by: placement, coloring: map), colorings = changes
         if let holding {
             for index in placed.indices {
                 if placed[index].coloring != holding { placed[index].opacity = 0 }
@@ -245,16 +270,29 @@ extension PatternDraw {
             colorings = [.none]
             colorings.reserveCapacity(placed.count + 1)
         }
+        let moves = moves, onlySwells = onlySwells, middle = geometry.cellMiddle, shown = raster.box.insetBy(dx: -2, dy: -2)
+        var kept: [PlacedInstance] = []
+        kept.reserveCapacity(placed.count)
         for index in placed.indices {
             let change = ripples.change(of: placed[index].instance, in: geometry, offset: offset, center: rippleCenter)
             placed[index].opacity *= change.opacity
+            if moves {
+                // Of no size, it is nowhere.
+                guard change.scale > 1e-3 else { continue }
+                if !change.isInPlace {
+                    if onlySwells { placed[index].resting = placed[index].transform }
+                    placed[index].transform = change.matrix(about: middle).concatenating(placed[index].transform)
+                }
+                guard art.applying(placed[index].transform).intersects(shown) else { continue }
+            }
             if recolors {
                 var color = changes[placed[index].coloring]
                 if change.color != .none { color.matrix = change.color.matrix * color.matrix }
                 placed[index].coloring = colorings.count
                 colorings.append(color)
             }
+            kept.append(placed[index])
         }
-        return PatternInstances(placed: placed, colorings: colorings)
+        return PatternInstances(placed: kept, colorings: colorings)
     }
 }

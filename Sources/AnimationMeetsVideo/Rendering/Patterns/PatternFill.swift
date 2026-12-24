@@ -82,9 +82,12 @@ enum PatternFill {
 
     /// `paths` filled for `instances`, in their order, or for a cut layer
     /// `added` up. Nil when there is nothing to fill.
+    /// `resting` is a cell to be covered where an instance was before a ripple
+    /// made it larger (`PlacedInstance.resting`). Grown by very little, two
+    /// instances' edges are almost on each other, and are rounded apart.
     static func image(
         _ paths: PatternPaths, of part: PatternArt.Part, for instances: [PlacedInstance], colorings: [ColorChange] = [.none], added: Bool,
-        on raster: PatternRaster
+        resting: CGPath? = nil, on raster: PatternRaster
     ) -> CIImage? {
         guard !instances.isEmpty, raster.width > 0, raster.height > 0 else { return nil }
         let pixels = raster.width * raster.height
@@ -96,7 +99,7 @@ enum PatternFill {
         let color = flat == nil ? PatternMemory.shared.stretch(pixels * 8) : nil
         let share = isSeeThrough ? PatternMemory.shared.stretch(pixels * 4) : nil
         guard flat != nil || color != nil, !isSeeThrough || share != nil else { return nil }
-        fill(paths, for: instances, colorings: colorings, added: added, on: raster, covered: covered.buffer, color: color?.buffer, share: share?.buffer)
+        fill(paths, for: instances, colorings: colorings, added: added, resting: resting, on: raster, covered: covered.buffer, color: color?.buffer, share: share?.buffer)
         let parameters = PatternKernels.Fill(
             start: .zero, width: UInt32(raster.width), kind: flat != nil ? 0 : isSeeThrough ? 2 : 1,
             color: flat.map { SIMD4(Float($0[0]), Float($0[1]), Float($0[2]), 1) } ?? .zero, opacity: Float(part.alpha)
@@ -160,12 +163,14 @@ enum PatternFill {
         var bins: Bins
         /// The paint of each of the paths' shapes, for each coloring.
         var paints: [[PatternArt.Paint]]
+        var resting: CGPath?
+        var restingReversed: CGPath?
     }
 
     private static let gray = CGColorSpaceCreateDeviceGray()
 
     private static func fill(
-        _ paths: PatternPaths, for instances: [PlacedInstance], colorings: [ColorChange], added: Bool, on raster: PatternRaster,
+        _ paths: PatternPaths, for instances: [PlacedInstance], colorings: [ColorChange], added: Bool, resting: CGPath?, on raster: PatternRaster,
         covered: MTLBuffer, color: MTLBuffer?, share: MTLBuffer?
     ) {
         let width = raster.width, height = raster.height
@@ -174,7 +179,8 @@ enum PatternFill {
         let boxes = instances.map { paths.box.applying($0.transform).insetBy(dx: -1, dy: -1) }
         let job = Job(
             paths: paths, instances: instances, bins: bins(boxes, side: side, columns: columns, rows: rows),
-            paints: colorings.map { change in paths.shapes.map { change == .none ? $0.paint : $0.paint.changed(by: change) } }
+            paints: colorings.map { change in paths.shapes.map { change == .none ? $0.paint : $0.paint.changed(by: change) } },
+            resting: resting, restingReversed: resting?.reversedDirection()
         )
         let memory = Memory(covered: covered.contents(), color: color?.contents(), share: share?.contents())
         DispatchQueue.concurrentPerform(iterations: columns * rows) { block in
@@ -217,6 +223,9 @@ enum PatternFill {
             let joined = CGMutablePath()
             for instance in instances {
                 joined.addPath(instance.isFlipped ? job.paths.coveredReversed ?? job.paths.covered : job.paths.covered, transform: instance.transform)
+                if let place = instance.resting, let cell = job.resting {
+                    joined.addPath(instance.isFlipped ? job.restingReversed ?? cell : cell, transform: place)
+                }
             }
             whole.setFillColor(gray: 1, alpha: 1)
             whole.addPath(joined)

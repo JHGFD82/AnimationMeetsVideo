@@ -1,9 +1,8 @@
 # Pattern ripples
 
-**Status: steps 1 and 2 of [Building it](#building-it) are built; the rest
-is planned.** The waves are worked out, keyframed and saved, and their
-colors and Opacity are drawn; Scale, Turn and Move aren't, and the app has
-no way to add a ripple yet. The owner has [settled three
+**Status: steps 1 to 3 of [Building it](#building-it) are built; the rest
+is planned.** The waves are worked out, keyframed, saved and drawn, but the
+app has no way to add a ripple yet. The owner has [settled three
 choices](#settled). What was measured ahead of building it says so.
 
 A ripple is a wave that crosses a [pattern](pattern-designer.md) and
@@ -124,7 +123,7 @@ transform of its own, so a ripple changes what is in that list and not how
 it is gone through. `PatternGeometry.placed` works out the strength from
 the instance's center and puts the change before the placement. It looks
 as far past the picture as Scale and Move can bring an instance in from.
-An instance scaled to nothing, or faded out, is left out. One at strength
+An instance scaled to nothing is left out; one faded out is not, below. One at strength
 0 keeps its placement to the bit.
 
 - **Colors.** The change is one 3 × 3 matrix, `ColorChange`, mixed with
@@ -152,10 +151,13 @@ An instance scaled to nothing, or faded out, is left out. One at strength
   since they may overlap and can no longer be added up.
 - **Cut to Cell, of pictures.** Today's pass gives a point to the instance
   whose cell it is deepest in, which is right only while cells don't
-  overlap. A moving layer needs a pass of its own: a point is the last
+  overlap. A pattern that moves takes another way through it (`layered` in
+  `PatternKernels.swift`): a point is the last
   drawn instance's whose cell it is in, and none's in a gap. Every edge
   pixel is still shared out by its 64 points, so nothing is smoothed
-  twice. A point within a rounding error of a cell counts as in it.
+  twice. A point within a rounding error of a cell counts as in it. Each
+  instance is read at the detail its own size needs, and the art's picture
+  is made as large as the largest instance.
 - **Overhanging layers** are drawn as they are.
 - **Effects that read around a pixel** work on the instanced picture, so
   they see the rippled neighbors. Those before that line are worked out
@@ -176,13 +178,18 @@ joined in for the alpha. Art that only partly fills its cell doesn't get
 this, since its resting outline might show; where it meets itself it can
 be short by as much as that.
 
+The app's own drawing did the same: of 1,153 pictures of swells from
+100.003% to 100.1%, 22 had speckles, of 254 in 255, and with the resting
+cells none did. `aTinySwellHasNoSpeckles` keeps the places found.
+
 **Too small to see.** Below 8 pixels a cell fades into the average color
 of its period, and a ripple has no one period. The waves are far larger
 than the cells, though, and should still be seen. Since a change of color
 is linear, the average of a changed instance is the changed average, so one
 average at rest is enough: each pixel changes it by the strength at that
 place, one ripple after another (`PatternAverage.rippled`). Random uses its
-mean strength. Where several layers fade, the average fades as one layer
+mean strength. Instances made smaller leave the average that much fainter;
+Turn and Move leave it as it is. Where several layers fade, the average fades as one layer
 does, and a layer that keeps its colors isn't told apart.
 
 **What it costs.** Measured with `PatternBudget` on an M4 Pro on 23 December
@@ -200,10 +207,16 @@ So a ripple of color costs what alternating colors do, and Opacity a third
 fill on top. At 1080p both together keep up with 30 frames a second and not
 with 60. The budget, 8 ms and 12, is for a pattern at rest.
 
-Size will cost more, since more points reach each block: one fill of 1,008
-instances of 200 points at 1080p, on one core, took 20.6 ms at rest, 28.5
-with a Scale up to 150% and 32.3 up to 200%. Scale stops at 400%, past
-which overlaps cost more than they show.
+The same for instances that move, with a Scale up to 150%:
+
+| Frame | Art | At rest | Swelling | Swelling, turning and color |
+| --- | --- | --- | --- | --- |
+| 1080p | Paths | 7.1 | 8.0 | 17.1 |
+| 1080p | Footage | 16.1 | 20.6 | 29.2 |
+| 4K | Paths | 11.2 | 12.0 | 28.5 |
+| 4K | Footage | 27.1 | 35.6 | 50.7 |
+
+Scale stops at 400%, past which overlaps cost more than they show.
 
 ## In the designer
 
@@ -258,10 +271,10 @@ Each step is a change that can be merged alone.
    are unchanged; a moving one is never held.
 2. **Colors and Opacity** (built), which move nothing: the matrix for each
    instance, and small cells. Tests: art that covers the plane is opaque.
-3. **Scale, Turn and Move**: the paths' order, the pictures' new pass, the
+3. **Scale, Turn and Move** (built): the paths' order, the pictures' new pass, the
    resting cells joined in, instances from outside the picture. Tests:
-   `PatternSeamTests` with swells from 100.001% to 200%; paths and
-   pictures of the same art look alike; strength 0 is the same to the bit
+   swells of what `PatternSeamTests` draws, from 100.001% to 200%; paths and
+   pictures each against where every instance's cell should be; strength 0 is the same to the bit
    as no ripple. Then `PatternBudget`.
 4. **The inspector**: Add a Ripple, the list, the settings, scripts, *Not in the Ripple*, the
    notes and Check's line.

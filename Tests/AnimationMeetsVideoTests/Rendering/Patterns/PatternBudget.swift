@@ -76,6 +76,12 @@ import Testing
                 print("PATTERN \(Int(size.height))p, 1000 instances, rippling color, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
                 fixture.pattern.ripples[0].change.opacity = 0
                 print("PATTERN \(Int(size.height))p, 1000 instances, rippling color and Opacity, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+                fixture.pattern.ripples = [PatternRipple()]
+                fixture.pattern.ripples[0].change.scale = 1.5
+                print("PATTERN \(Int(size.height))p, 1000 instances, swelling, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+                fixture.pattern.ripples[0].change.turn = 60
+                fixture.pattern.ripples[0].change.color = PatternColoringTests.changes[1]
+                print("PATTERN \(Int(size.height))p, 1000 instances, swelling, turning and coloring, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
             }
         }
     }

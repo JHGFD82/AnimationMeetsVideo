@@ -140,20 +140,27 @@ enum PatternPictures {
     /// With `own`, where the art of an instance is, as large as `picture`: a
     /// pixel is then the last drawn's that has art there, and only what none
     /// has goes by the cells. An instance that doesn't show still has its
-    /// place, or its neighbors' art would be taken for what is there.
+    /// place, or its neighbors' art would be taken for what is there. With
+    /// `overlaps`, cells that a ripple has moved lie one over another, or part.
     static func image(
         _ picture: PatternPicture, of geometry: PatternGeometry, for instances: [PlacedInstance], colorings: [ColorChange] = [.none],
-        isCut: Bool, own: CIImage? = nil, on raster: PatternRaster
+        isCut: Bool, own: CIImage? = nil, overlaps: Bool = false, on raster: PatternRaster
     ) -> CIImage? {
         let extent = picture.image.extent
         guard !instances.isEmpty, raster.width > 0, raster.height > 0, !extent.isInfinite, extent.width >= 1, extent.height >= 1,
               abs(picture.place.a * picture.place.d - picture.place.b * picture.place.c) > 1e-12
         else { return nil }
         let toArt = picture.place.inverted()
-        // How many of the picture's pixels one of the raster's is across, at
-        // most: every instance's is the same, being only turned or flipped.
-        let step = instances[0].transform.inverted().concatenating(toArt)
-        let across = max(hypot(Double(step.a), Double(step.b)), hypot(Double(step.c), Double(step.d)))
+        /// Which of the picture's smaller sizes is read, by how many of its
+        /// pixels one of the raster's is across, at most.
+        func level(_ back: CGAffineTransform) -> Float {
+            let step = back.concatenating(toArt)
+            let across = max(hypot(Double(step.a), Double(step.b)), hypot(Double(step.c), Double(step.d)))
+            return across > 1 ? Float(log2(across)) : 0
+        }
+        // Every instance's is the same, being only turned or flipped, but for
+        // those a ripple has changed.
+        let same = level(instances[0].transform.inverted())
         let columns = (raster.width + block - 1) / block, rows = (raster.height + block - 1) / block
         let box = isCut && own == nil ? geometry.cellBox : picture.box
         let boxes = instances.map { box.applying($0.transform).insetBy(dx: -2, dy: -2) }
@@ -163,7 +170,7 @@ enum PatternPictures {
             return PatternKernels.Instance(
                 inverse: SIMD4(Float(back.a), Float(back.c), Float(back.b), Float(back.d)),
                 origin: SIMD2(Float(instance.transform.tx), Float(instance.transform.ty)), coloring: UInt32(instance.coloring),
-                opacity: Float(instance.opacity)
+                opacity: Float(instance.opacity), level: overlaps ? level(back) : same
             )
         }
         let corners = picture.corners
@@ -171,7 +178,7 @@ enum PatternPictures {
         let parameters = PatternKernels.Picture(
             toArt: SIMD4(Float(toArt.a), Float(toArt.c), Float(toArt.b), Float(toArt.d)), toArtOffset: SIMD2(Float(toArt.tx), Float(toArt.ty)),
             artSize: SIMD2(Float(extent.width), Float(extent.height)), start: .zero, columns: UInt32(columns), block: UInt32(block),
-            cellSides: UInt32(geometry.corners.count), isCut: isCut ? 1 : 0, level: across > 1 ? Float(log2(across)) : 0,
+            cellSides: UInt32(geometry.corners.count), isCut: isCut ? overlaps ? 2 : 1 : 0, level: placed.map(\.level).max() ?? 0,
             opacity: Float(picture.opacity), colorings: UInt32(colorings.count)
         )
         guard let work = Shared(

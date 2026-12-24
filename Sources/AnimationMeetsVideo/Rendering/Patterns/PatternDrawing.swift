@@ -200,14 +200,19 @@ extension Drawing {
             for part in art.parts {
                 guard let paths = PatternPaths(part, in: geometry, isCut: isCut) else { continue }
                 let instances = pattern.instances(of: layer, paths.box, on: raster, by: placement)
-                guard let filled = PatternFill.image(paths, of: part, for: share.of(instances.placed), colorings: instances.colorings, added: isCut, on: raster) else { continue }
+                // Moved, even cut instances may overlap, and are laid one over
+                // another.
+                guard let filled = PatternFill.image(
+                    paths, of: part, for: share.of(instances.placed), colorings: instances.colorings, added: isCut && !pattern.moves,
+                    resting: pattern.onlySwells ? paths.wholeCell(of: geometry) : nil, on: raster
+                ) else { continue }
                 let graded = Self.graded(filled, by: part.grades, in: clips[0].stack.colorSpace, over: raster.rect)
                 picture = picture.map { graded.composited(over: $0) } ?? graded
             }
             return picture
         }
         guard var picture = (clips.count == 1 ? patternFootage(of: clips[0], at: time, then: toLocal) : nil)
-            ?? patternRaster(of: clips, in: group, geometry, at: time, margin: margin, isCut: isCut, center: pattern.center, placement: placement)
+            ?? patternRaster(of: clips, in: group, geometry, at: time, margin: margin, isCut: isCut, center: pattern.center, placement: placement, sizes: pattern.sizes)
         else { return nil }
         let box = isCut ? geometry.cellBox : picture.box.insetBy(dx: -1, dy: -1)
         guard isCut || picture.box.intersects(canvas) else { return nil }
@@ -216,7 +221,7 @@ extension Drawing {
             picture.grades = []
         }
         let instances = pattern.instances(of: layer, box, on: raster, by: placement)
-        guard let drawn = PatternPictures.image(picture, of: geometry, for: share.of(instances.placed), colorings: instances.colorings, isCut: isCut, on: raster) else { return nil }
+        guard let drawn = PatternPictures.image(picture, of: geometry, for: share.of(instances.placed), colorings: instances.colorings, isCut: isCut, overlaps: pattern.moves, on: raster) else { return nil }
         return Self.graded(drawn, by: picture.grades, in: clips[0].stack.colorSpace, over: raster.rect)
     }
 
@@ -281,15 +286,16 @@ extension Drawing {
 
     /// Anything else, drawn as one instance's picture in the pattern's own
     /// frame, at twice the size of an instance where that isn't too large,
-    /// since it is sampled once more.
+    /// since it is sampled once more. `sizes` is how small and large ripples
+    /// may make an instance.
     @inline(never)
     private func patternRaster(
         of clips: [DrawClip], in group: GroupDraw, _ geometry: PatternGeometry, at time: CMTime, margin: Double, isCut: Bool, center: CGPoint,
-        placement: CGAffineTransform
+        placement: CGAffineTransform, sizes: ClosedRange<Double>
     ) -> PatternPicture? {
         let frame = group.frameSize
         let size = max(hypot(Double(placement.a), Double(placement.b)), hypot(Double(placement.c), Double(placement.d)))
-        let detail = patternDetail(frame, margin: margin, size: size)
+        let detail = patternDetail(frame, margin: margin, size: size * sizes.upperBound)
         guard detail > 1e-6 else { return nil }
         var drawing = at(time)
         drawing.scale = CGSize(width: detail, height: detail)
@@ -299,7 +305,7 @@ extension Drawing {
         var move = toPicture
         // Two and a half of the output's pixels, which is as far past as a
         // smaller size of it is read.
-        let reach = max(2, 2.5 * detail / size)
+        let reach = max(2, 2.5 * detail / (size * max(sizes.lowerBound, 0.1)))
         if let cell = geometry.cellPath.copy(using: &move) {
             drawing.carry = PatternCarry(cell: cell, corners: geometry.corners.map { $0.applying(toPicture) }, reach: isCut ? 4 * reach : reach)
         }
