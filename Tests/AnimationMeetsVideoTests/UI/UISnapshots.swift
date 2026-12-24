@@ -2676,6 +2676,27 @@ struct UISnapshots {
         )
     }
 
+    /// The Time rows of a looped clip, with how long each iteration is.
+    @Test func loopedClipEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let video = MediaClip(
+            name: "Walk", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 2),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        let imported = project.importClip(video, intoTimeline: timelineID)
+        let placed = try #require(imported)
+        project.loopClip(placed.clipID, in: timelineID, layer: placed.layerID, edge: .trailing, to: CMTime(value: 2, timescale: 1))
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "looped-clip-effects-panel", size: CGSize(width: 560, height: 700)
+        )
+    }
+
     /// The effects panel for a clip with a Subject Mask whose footage
     /// waits for its ProRes copy: the section's note wraps within the
     /// control column rather than widening the panel.
@@ -3454,12 +3475,13 @@ struct UISnapshots {
                 DragTimecodeLabel(value: .time(CMTime(value: 7_225, timescale: 24)), moved: CMTime(value: -1_441, timescale: 24), frameRate: 24)
                 DragTimecodeLabel(value: .time(CMTime(value: 48, timescale: 24)), moved: .zero, frameRate: 24)
                 DragTimecodeLabel(value: .length(CMTime(value: 30, timescale: 24)), moved: CMTime(value: 6, timescale: 24), frameRate: 24)
+                DragTimecodeLabel(value: .length(CMTime(value: 12, timescale: 24)), moved: CMTime(value: 2, timescale: 24), times: "3.3", frameRate: 24)
                 DragTimecodeLabel(value: nil, moved: CMTime(value: -17, timescale: 24), frameRate: 24)
             }
             .padding(20)
             .background(Design.Surface.sunken.color)
             .preferredColorScheme(.dark),
-            "drag-timecode-label", size: CGSize(width: 260, height: 210)
+            "drag-timecode-label", size: CGSize(width: 260, height: 245)
         )
     }
 

@@ -24,11 +24,14 @@ struct EffectsPanel: View {
     var playback: PlaybackModel?
     /// The Combined Mask the Mask Designer shows alone, with its parts.
     var onlyMask: UUID?
+    /// The assets' scene scores, read as an iteration's length is set, so a
+    /// longer one stops at a cut.
+    var sceneTracks: () -> [UUID: ChangeScoreTrack]
 
     init(
         project: Binding<EditingProject>, timelineID: UUID, selection: TimelineSelection?, playhead: PlayheadState,
         state: EffectsPanelState, onSeek: @escaping (CMTime) -> Void, onSelectTransition: @escaping (TransitionEdge) -> Void,
-        playback: PlaybackModel? = nil, onlyMask: UUID? = nil
+        playback: PlaybackModel? = nil, onlyMask: UUID? = nil, sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] }
     ) {
         _project = project
         self.timelineID = timelineID
@@ -39,6 +42,7 @@ struct EffectsPanel: View {
         self.onSelectTransition = onSelectTransition
         self.playback = playback
         self.onlyMask = onlyMask
+        self.sceneTracks = sceneTracks
     }
 
     /// A panel with the playhead parked at `playheadTime`.

@@ -62,6 +62,7 @@ extension EffectsPanel {
         let clip = c.clip
         speedRow(c)
         reverseRow(c)
+        if clip.loop != nil, !clip.time.speed.isAnimated { iterationRow(c) }
         if speedBlockedClipID == clip.id {
             besideLane(EffectNoteRow(note: EffectNote(
                 text: "Speed can't cross zero. To change direction, cut the clip with the Blade tool and set each segment's speed.",
@@ -159,6 +160,38 @@ extension EffectsPanel {
                     editTime(c) { $0.setReversed(on) }
                 },
                 fields: []
+            ),
+            lane: emptyLane(c)
+        )
+    }
+
+    /// How long each iteration of a looped clip is, in frames: the typed way
+    /// to drag its loop points. Clips picked with it that are looped take
+    /// the same length.
+    private func iterationRow(_ c: RowContext) -> some View {
+        let frame = c.timeline.frameDuration.seconds
+        let isFramed = project.isFrameLocked(c.clip)
+        return labelled(
+            ToggleFieldsRow(
+                title: "Iteration",
+                isOn: true,
+                canTurnOff: false,
+                help: "How much of its footage a looped clip repeats. The clip keeps its own length, so longer iterations play fewer times. With the Loop tool, drag a loop point.",
+                onToggle: { _ in },
+                fields: [
+                    ToggleField(
+                        label: "Length", value: frame > 0 ? c.clip.placedIteration.seconds / frame : 0, unit: " fr", step: 0.1,
+                        range: (isFramed ? 1 : 0.01)...100_000, fractionDigits: isFramed ? 0 : 2
+                    ) { value in
+                        let length = CMTime(seconds: value * frame, preferredTimescale: 240_000)
+                        var edited = project
+                        for id in [c.clip.id] + otherPickedClips {
+                            guard let (clip, layer) = edited.clipAndLayer(id, in: timelineID), clip.loop != nil else { continue }
+                            edited.setIteration(of: id, in: timelineID, layer: layer.id, lasting: length, sceneTracks: sceneTracks())
+                        }
+                        project = edited
+                    },
+                ]
             ),
             lane: emptyLane(c)
         )

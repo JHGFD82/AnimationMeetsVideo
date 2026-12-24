@@ -217,6 +217,11 @@ struct ClipBlockHandlers {
     /// Repeats the clip more or fewer times, by moving an edge to a
     /// timeline time.
     var onLoop: (ClipEdge, CMTime) -> Bool = { _, _ in false }
+    /// The clip after the Loop tool drags a loop point, counted from 1, to
+    /// a timeline time (`EditingProject.resolvedLoopPoint`).
+    var resolveLoopPoint: (Int, CMTime) -> IterationEdit? = { _, _ in nil }
+    /// Gives every iteration of a looped clip a length.
+    var onSetIteration: (CMTime) -> Bool = { _ in false }
     /// Where an iteration of this clip would end near a timeline time, if
     /// snapping is on: what a Loop drag snaps to besides `snapTime`.
     var snapIteration: (CMTime) -> CMTime? = { _ in nil }

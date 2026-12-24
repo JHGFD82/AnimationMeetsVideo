@@ -152,8 +152,8 @@ extension ClipBlockView {
         Button("Retime end one frame later") { _ = handlers.onRetime(.trailing, CMTimeAdd(model.clip.endOffset, frame)) }
     }
 
-    /// The Loop tool's drags of an edge: by a frame, and by an iteration at
-    /// the end.
+    /// The Loop tool's drags: an edge by a frame, the end by an iteration,
+    /// and the loop points by a frame more or less for each iteration.
     @ViewBuilder
     private func loopActions(_ frame: CMTime) -> some View {
         let clip = model.clip
@@ -162,6 +162,10 @@ extension ClipBlockView {
         }
         if let iterations = clip.iterations, iterations > 1 {
             Button("Loop one iteration fewer") { _ = handlers.onLoop(.trailing, CMTimeSubtract(clip.endOffset, clip.placedIteration)) }
+        }
+        if clip.loop != nil {
+            Button("Make each iteration one frame longer") { _ = handlers.onSetIteration(CMTimeAdd(clip.placedIteration, frame)) }
+            Button("Make each iteration one frame shorter") { _ = handlers.onSetIteration(CMTimeSubtract(clip.placedIteration, frame)) }
         }
         Button("Loop start one frame earlier") { _ = handlers.onLoop(.leading, CMTimeSubtract(clip.startOffset, frame)) }
         Button("Loop start one frame later") { _ = handlers.onLoop(.leading, CMTimeAdd(clip.startOffset, frame)) }

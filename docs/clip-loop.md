@@ -1,9 +1,9 @@
 # Loop tool
 
-Status: **being built; not to be released yet**. Steps 1 to 3 of
+Status: **being built; not to be released yet**. Steps 1 to 4 of
 [Building it](#building-it) are written, but not yet tested on a Mac: the
 model, how a looped clip's time falls in its source, saving, playing, and
-the Loop tool on a clip's edges. The rest is planned. The rules under
+the Loop tool on a clip's edges and loop points. The rest is planned. The rules under
 [Decided](#decided) and [Defaults](#defaults) are the owner's.
 
 A fifth timeline tool, **Loop (O)**, after Retime in the toolbar. It
@@ -119,8 +119,8 @@ Changes to `SourceFold` (built, with `ClipLoop` in `Model/ClipLoop.swift`):
   animated picture's or pattern's own.
 - `sourceFold(of:)` answers for any clip with a loop. What asked it for
   After Its End asks `afterItsEnd` instead, nil for a looped clip of
-  footage that just ends. The scene's limits (`sceneFootage`) are to
-  apply to the loop's stretch, in step 4.
+  footage that just ends. The scene's limits (`sceneFootage`) apply to
+  the loop's stretch, as one iteration by itself.
 - `TimelineClip.playedRange`, the footage a clip plays, is for what
   goes by footage; its trims are only the clip's own time.
 
@@ -146,10 +146,14 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
 - `refusal(of:for:on:)` (built): why a tool can't do its edit to a clip,
   shown as a note. Until steps 5 and 6 it is also what the Arrow, Slip
   and Retime meet on a looped clip, whose `resolved…` functions give nil.
-- `resolvedLoopPoint(of:index:to:)`: the length is the pointer's distance
-  from where the first iteration begins, divided by `index`. The trim is
-  then set again so the clip lasts as long as it did; keyframes stay
-  where they are on the timeline.
+- `resolvedLoopPoint(of:in:layer:index:to:)` (built): the length is the
+  pointer's distance from where the first iteration begins
+  (`firstIterationStart`, before the clip when that one is partial),
+  divided by `index`, to the nearest frame, so a later point can land a
+  little off the pointer. `resolvedIteration(…lasting:)` and
+  `setIteration` give the clip that length: it starts and lasts as it
+  did, and keyframes stay where they are on the timeline. With one
+  iteration left it is an ordinary clip.
 - `resolvedLoopTrim(of:edge:to:)`: breaks off and trims. Gives two clips,
   so the preview has to draw both. The piece's times move back by whole
   rounds with `shiftSourceTimes(by:)`, except its speed keyframes, which
@@ -191,20 +195,21 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
 - `TimelineTool.loop` (built): name, glyph, help, O. O is free in the
   timeline; in the browser it sets the out point, only while that has
   the focus.
-- Clip block: edges as with Retime (built), which snap to where an
-  iteration ends as well, plus a handle on each loop point, drawn under
-  the Loop tool only and left out where iterations are narrower than
-  `nearestRestarts`. The drag previews every iteration, and the readout
-  gives the iteration's length and the number.
+- Clip block (built): edges as with Retime, which snap to where an
+  iteration ends as well, plus a handle on each loop point
+  (`ClipBlockLoopPoints.swift`), drawn under the Loop tool only and left
+  out where iterations are narrower than `nearestRestarts`. The drag
+  previews every iteration, and the readout gives the iteration's length
+  and the number.
 - A looped clip shows the glyph and "×4" at the end of its name line,
   with any tool (built). A part is said to a tenth, "×3.3".
 - **Keyboard and VoiceOver**, as [accessibility.md](accessibility.md)
   asks for every drag: with the Loop tool `,` and `.` move the end a
   frame and `⌥,` `⌥.` the start, ten with Shift (built). The Time rows
-  of the effects panel get **Iteration Length**, the path for loop
-  points. The clip has actions for an iteration more or fewer and a
-  frame at either end (built), and is to get a frame longer or shorter
-  each, and Break Apart.
+  of the effects panel have **Iteration**, its length in frames, the
+  path for loop points (built; not shown with speed keyframes). The clip
+  has actions for an iteration more or fewer, a frame at either end, and
+  a frame longer or shorter each (built), and is to get Break Apart.
 - The shortcuts window, `accessibility.md` and `timeline.md` list it.
 
 ### Saving and scripts
@@ -229,7 +234,9 @@ Each step leaves the app working and is tested by itself.
    badge, the marks, the waveform, keys and VoiceOver. This much already
    solves the 10-frame clip. `ClipLoopingTests`, `LoopToolEventTests`,
    `ClipWaveformTimesTests`, and `loopedClips` in `UISnapshots`.
-4. **Loop points** and Iteration Length.
+4. **Loop points** (written, to be tested on a Mac), and Iteration in the
+   Time rows. `ClipLoopingTests`, `LoopPointHandleTests`,
+   `LoopToolEventTests`, and `loopedClipEffectsPanel` in `UISnapshots`.
 5. **The other tools**: Arrow's breaking off, Slip, Freeze Frame, Break
    Apart, Remove, and the refusals. Until then the Arrow, Slip and Retime
    refuse a looped clip, saying so.

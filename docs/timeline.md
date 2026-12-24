@@ -563,7 +563,9 @@ is being edited.
   plays, more or fewer times, as one clip (`loopClip` /
   `resolvedLoopEdge`, `Model/ClipLooping.swift`); see
   [clip-loop.md](clip-loop.md). Dragging its middle moves it. The edge
-  also snaps to where an iteration ends. A clip with nothing to repeat (a
+  also snaps to where an iteration ends. Dragging a loop point, where two
+  iterations meet, gives them all a new length, and the clip keeps its
+  own (`setIteration` / `resolvedLoopPoint`). A clip with nothing to repeat (a
   still, shapes, text, an adjustment) is trimmed. A song on a Music layer
   and a clip with speed keyframes are refused, with a note saying why. For
   now so are trims, slips and retimes of a looped clip.

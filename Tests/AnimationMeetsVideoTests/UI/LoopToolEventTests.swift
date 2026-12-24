@@ -20,6 +20,7 @@ struct LoopToolEventTests {
         let clipID = UUID()
         var loops = 0
         var moves = 0
+        var iterations = 0
 
         init() {
             let media = MediaClip(
@@ -49,6 +50,14 @@ struct LoopToolEventTests {
                 let before = clip
                 project.loopClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time)
                 return clip != before
+            }
+            handlers.resolveLoopPoint = { [unowned self] index, time in
+                project.resolvedLoopPoint(of: clipID, in: timelineID, layer: layerID, index: index, to: time)
+            }
+            handlers.onSetIteration = { [unowned self] length in
+                iterations += 1
+                project.setIteration(of: clipID, in: timelineID, layer: layerID, lasting: length)
+                return true
             }
             handlers.refusal = { [unowned self] in project.refusal(of: $0, for: clip, on: .video) }
             return handlers
@@ -97,6 +106,38 @@ struct LoopToolEventTests {
         #expect(abs(editing.clip.startOffset.seconds - 2) < 0.05)
         #expect(editing.clip.endOffset == CMTime(value: 6, timescale: 1))
         #expect(editing.clip.loop != nil)
+    }
+
+    /// Loops the clip to 7 s, so it has loop points at 2, 4 and 6 s.
+    private func looped() -> Editing {
+        let editing = Editing()
+        editing.project.loopClip(
+            editing.clipID, in: editing.timelineID, layer: editing.layerID, edge: .trailing, to: CMTime(value: 7, timescale: 1)
+        )
+        return editing
+    }
+
+    /// The second loop point, at 4 s, dragged to 6 s: three seconds each,
+    /// and the clip ends where it did.
+    @Test func draggingALoopPointChangesEveryIteration() async throws {
+        let editing = looped()
+        let harness = harness(editing)
+        try await harness.press(at: CGPoint(x: 200, y: 20), dragTo: CGPoint(x: 300, y: 20))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 300, y: 20))
+        try await waitUntil("the loop point to be moved") { editing.iterations == 1 }
+        #expect(abs(editing.clip.placedIteration.seconds - 3) < 0.05)
+        #expect(editing.clip.startOffset == .zero && editing.clip.endOffset == CMTime(value: 7, timescale: 1))
+        #expect(editing.loops == 0 && editing.moves == 0)
+    }
+
+    /// Between loop points a drag still moves the clip.
+    @Test func betweenLoopPointsADragMovesTheClip() async throws {
+        let editing = looped()
+        let harness = harness(editing)
+        try await harness.press(at: CGPoint(x: 150, y: 20), dragTo: CGPoint(x: 190, y: 20))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 190, y: 20))
+        try await waitUntil("the move to be made") { editing.moves == 1 }
+        #expect(editing.iterations == 0)
     }
 
     /// As with the Retime tool, a drag of the middle moves the clip.

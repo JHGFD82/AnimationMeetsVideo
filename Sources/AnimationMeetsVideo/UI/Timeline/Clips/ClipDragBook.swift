@@ -9,7 +9,8 @@ final class ClipDragBook {
     /// What a drag of the block does.
     enum Kind: Equatable {
         /// `trim`, `retime` and `loop` are drags of an edge, by the tool.
-        case move, slip, trim, retime, loop
+        /// `loopPoint` is the loop tool's of a place two iterations meet.
+        case move, slip, trim, retime, loop, loopPoint
 
         /// What dragging the block's middle does with `tool`; nil for the
         /// blade, which only clicks. The retime and loop tools change
@@ -41,7 +42,7 @@ final class ClipDragBook {
             case .slip: .slip
             case .trim: .trim
             case .retime: .retime
-            case .loop: .loop
+            case .loop, .loopPoint: .loop
             }
         }
     }
@@ -70,6 +71,8 @@ final class ClipDragBook {
     private var escape: DragEscape?
     /// How far a slip in progress moves the footage.
     var slipDelta: CMTime?
+    /// How long a loop point drag in progress makes each iteration.
+    var iterationLength: CMTime?
     /// Which way a press on an edge first moved sideways, -1 or 1; nil
     /// until it does. It says which of two clips meeting there was meant
     /// (`EdgeDragRelay`), from the very first point, before the drag

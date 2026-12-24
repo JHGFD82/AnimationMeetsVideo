@@ -46,6 +46,10 @@ import Testing
             project.resolvedLoopEdge(of: clipID, in: timelineID, layer: layerID, edge: edge, to: ClipLoopingTests.time(frame))
         }
 
+        func dragged(_ index: Int, to frame: Int64) -> IterationEdit? {
+            project.resolvedLoopPoint(of: clipID, in: timelineID, layer: layerID, index: index, to: ClipLoopingTests.time(frame))
+        }
+
         /// The source frame shown at each frame of the timeline the clip is
         /// on, read a quarter into the frame.
         var shown: [Int64: Int] {
@@ -197,6 +201,76 @@ import Testing
         #expect(l.clip == looped)
         for edit in [ClipToolEdit.trim, .slip, .retime] { #expect(l.project.refusal(of: edit, for: looped, on: .video) != nil) }
         #expect(l.project.refusal(of: .loop, for: looped, on: .video) == nil)
+    }
+
+    // MARK: Loop points
+
+    /// The example in docs/clip-loop.md: 40 frames of ten, given twelve
+    /// each, hold three and a third.
+    @Test func aLoopPointGivesEveryIterationItsLength() throws {
+        var l = Looping()
+        l.loop(.trailing, to: 140)
+        #expect(l.clip.loopPointIndexes(from: .zero, to: time(1000)) == 1..<4)
+        #expect(l.clip.loopPoint(2) == time(120))
+        for (index, frame): (Int, Int64) in [(1, 112), (2, 124), (3, 136)] {
+            let edit = try #require(l.dragged(index, to: frame))
+            #expect(edit.length == time(12) && !edit.isOutOfFootage)
+            #expect(edit.clip.startOffset == time(100) && edit.clip.endOffset == time(140))
+            #expect(edit.clip.loopPoints() == [time(112), time(124), time(136)])
+            #expect(edit.clip.iterationsText == "3.3")
+        }
+        l.project.setIteration(of: l.clipID, in: l.timelineID, layer: l.layerID, lasting: time(12))
+        for frame in Int64(100)..<140 { #expect(l.shown[frame] == 40 + Int(frame - 100) % 12) }
+    }
+
+    /// Backwards, iterations go on starting at the footage's out point, and
+    /// their in point moves.
+    @Test func backwardsTheInPointMoves() throws {
+        var l = Looping(speed: -100)
+        l.loop(.trailing, to: 140)
+        l.project.setIteration(of: l.clipID, in: l.timelineID, layer: l.layerID, lasting: time(12))
+        #expect(l.clip.loop == ClipLoop(start: time(38), length: time(12)))
+        #expect(l.clip.endOffset == time(140))
+        for frame in Int64(100)..<140 { #expect(l.shown[frame] == 49 - Int(frame - 100) % 12) }
+    }
+
+    /// A first iteration played in part goes on beginning where it did,
+    /// before the clip; its keyframes stay where they are on the timeline.
+    @Test func aPartialFirstIterationKeepsItsPlace() {
+        var l = Looping()
+        l.edit { $0.volume = AnimatedValue(100, keyframes: [Keyframe(time: ClipLoopingTests.time(45), value: 50)]) }
+        l.loop(.leading, to: 73)
+        #expect(l.clip.firstIterationStart == time(70))
+        let keyed = l.clip.volume.keyframes.map { l.clip.timelineTime(forSourceTime: $0.time) }
+        l.project.setIteration(of: l.clipID, in: l.timelineID, layer: l.layerID, lasting: time(15))
+        #expect(l.clip.startOffset == time(73) && l.clip.endOffset == time(110))
+        #expect(l.clip.firstIterationStart == time(70))
+        #expect(l.shown[73] == 43 && l.shown[84] == 54 && l.shown[85] == 40)
+        #expect(l.clip.volume.keyframes.map { l.clip.timelineTime(forSourceTime: $0.time) } == keyed)
+    }
+
+    @Test func anIterationIsAFrameAtLeastAndTheClipAtMost() throws {
+        var l = Looping()
+        l.loop(.trailing, to: 140)
+        #expect(try #require(l.dragged(1, to: 20)).length == time(1))
+        // Past the clip's end: one iteration is all it plays.
+        let one = try #require(l.dragged(1, to: 900))
+        #expect(one.length == time(40) && one.clip.loop == nil)
+        #expect(one.clip.trimStart == time(40) && one.clip.trimEnd == time(80))
+        #expect(Looping().dragged(1, to: 112) == nil)
+        #expect(l.dragged(0, to: 112) == nil)
+    }
+
+    @Test func itStopsAtTheEndOfTheFootage() throws {
+        var l = Looping()
+        l.edit {
+            $0.trimStart = ClipLoopingTests.time(380)
+            $0.trimEnd = ClipLoopingTests.time(390)
+        }
+        l.loop(.trailing, to: 160)
+        let edit = try #require(l.dragged(1, to: 150))
+        #expect(edit.length == time(20) && edit.isOutOfFootage)
+        #expect(edit.clip.loop?.range.end == time(400))
     }
 
     // MARK: Snapping

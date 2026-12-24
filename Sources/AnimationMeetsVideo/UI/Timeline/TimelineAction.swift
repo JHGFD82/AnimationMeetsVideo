@@ -25,6 +25,9 @@ enum TimelineAction {
     /// Moves a clip's edge to a timeline time by repeating it (the Loop
     /// tool); see `EditingProject.resolvedLoopEdge`.
     case loopClip(layer: UUID, clip: UUID, ClipEdge, to: CMTime)
+    /// Gives every iteration of a looped clip a length, the clip keeping its
+    /// own; see `EditingProject.resolvedIteration`.
+    case setIteration(layer: UUID, clip: UUID, lasting: CMTime)
     case editVolume(layer: UUID, (inout AnimatedValue<Double>) -> Void)
     case setTransition(layer: UUID, clip: UUID, TransitionKind, TransitionEdge)
     case removeTransition(layer: UUID, clip: UUID, TransitionEdge)

@@ -162,7 +162,9 @@ playhead to the middle of the view when it lands out of view.
   the nudge keys act on it. Its actions move it a frame earlier or
   later, trim either end by a frame, retime either end by a frame (as
   the retime tool's drag does), loop it once more or fewer or by a frame
-  at either end (as the loop tool's does), remove its transitions and
+  at either end (as the loop tool's does), make a looped one's iterations
+  a frame longer or shorter (as dragging a loop point does; the effects
+  panel's Iteration field is the keyboard's way), remove its transitions and
   detach its audio, by the same rules as dragging.
 - **The ruler** is the playhead: its value is the playhead's timecode,
   and adjusting it (VO-Up and VO-Down) steps a frame.

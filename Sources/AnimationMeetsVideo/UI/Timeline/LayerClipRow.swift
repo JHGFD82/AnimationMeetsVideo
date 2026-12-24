@@ -112,6 +112,8 @@ struct LayerClipRow: View {
     let onRetimeClip: (UUID, ClipEdge, CMTime) -> Bool
     /// Repeats a clip by moving an edge to a timeline time (the Loop tool).
     let onLoopClip: (UUID, ClipEdge, CMTime) -> Bool
+    /// Gives every iteration of a looped clip a length.
+    let onSetIteration: (UUID, CMTime) -> Bool
     /// The assets' scene scores, read as a trim is dragged (not compared
     /// in `==`), so its edge stops at a cut.
     let sceneTracks: () -> [UUID: ChangeScoreTrack]
@@ -611,6 +613,10 @@ struct LayerClipRow: View {
             onRetime: { edge, time in onRetimeClip(clip.id, edge, time) },
             resolveLoop: { edge, time in project.resolvedLoopEdge(of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time) },
             onLoop: { edge, time in onLoopClip(clip.id, edge, time) },
+            resolveLoopPoint: { index, time in
+                project.resolvedLoopPoint(of: clip.id, in: timelineID, layer: layer.id, index: index, to: time, sceneTracks: sceneTracks())
+            },
+            onSetIteration: { onSetIteration(clip.id, $0) },
             snapIteration: { time in
                 guard liveSnap.targets != nil, project.hasFootageToRepeat(clip), let end = clip.iterationEnd(nearest: time),
                       abs(CMTimeSubtract(end, time).seconds) <= snapTolerance.seconds

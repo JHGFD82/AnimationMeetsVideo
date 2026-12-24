@@ -34,7 +34,7 @@ struct ClipBlockView: View {
     /// the edit travels up to the app's state and back through the window,
     /// which can take a display frame longer than this view's own state,
     /// and clearing it at once showed the clip's old place for that frame.
-    @State private var preview: TimelineClip?
+    @State var preview: TimelineClip?
     /// While moving: the layer the clip will land on, if not its own, and
     /// how far down that layer is.
     @State private var previewTarget: ClipMovePreview?
@@ -42,10 +42,13 @@ struct ClipBlockView: View {
     /// down from the project.
     @State private var pendingDrop: Int?
     @State private var dropCount = 0
-    @State private var isTrimming = false
+    @State var isTrimming = false
     /// The edge a trim drag holds at the end of the clip's footage (its
     /// file's or its scene's), drawn red; nil while there is more.
     @State private var footageStop: Edge?
+    /// Where a loop point dragged to the end of the footage is held, drawn
+    /// red as `footageStop` is; nil while there is more.
+    @State var loopPointStop: CMTime?
     /// Picked up by a move drag: drawn raised off the track, with an
     /// outline left where it came from.
     @State private var isLifted = false
@@ -68,7 +71,7 @@ struct ClipBlockView: View {
     @State private var bladeX: CGFloat?
     /// The drag in progress, and what it last sent up, kept where writing
     /// it doesn't redraw the block.
-    @State private var drag = ClipDragBook()
+    @State var drag = ClipDragBook()
     /// The timecodes VoiceOver reads, made again only when they change
     /// (`accessibilityDescription`).
     @State var timecodes = ClipTimecodeCache()
@@ -438,6 +441,8 @@ struct ClipBlockView: View {
             // tool drags the same edges to change the clip's speed, and the
             // loop tool to repeat it.
             if model.tool.dragsEdges, !model.isLocked {
+                // Under the edges' handles, which win where they are close.
+                if model.tool == .loop { loopPointHandles(of: shown, fold: fold(of: shown), liveX: liveX, liveWidth: liveWidth) }
                 trimHandle(edge: .leading, liveX: liveX, liveWidth: liveWidth)
                 trimHandle(edge: .trailing, liveX: liveX, liveWidth: liveWidth)
                 if model.tool == .arrow { transitionSideHandles(of: shown, liveX: liveX) }
@@ -703,7 +708,7 @@ struct ClipBlockView: View {
     /// A click on the clip: selects it; with Command adds it to the clips
     /// picked together or takes it out, with Shift picks the clips from the
     /// one last clicked to it.
-    private func clicked() {
+    func clicked() {
         switch SelectClick.current {
         case .toggle: handlers.onToggleInGroup()
         case .extend: handlers.onSelectRange()
@@ -726,7 +731,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveChanged(value)
         case .move: moveChanged(value)
         case .slip: slipChanged(value)
-        case .trim, .retime, .loop, nil: break
+        case .trim, .retime, .loop, .loopPoint, nil: break
         }
     }
 
@@ -737,14 +742,14 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveEnded()
         case .move: moveEnded(liveX: liveX)
         case .slip: slipEnded()
-        case .trim, .retime, .loop, nil: break
+        case .trim, .retime, .loop, .loopPoint, nil: break
         }
     }
 
     /// Escape during a move, trim or slip: the drag is dropped, and the
     /// clip goes back to where it was with nothing edited. The button is
     /// still down; the rest of the drag is ignored.
-    private func cancelDrag() {
+    func cancelDrag() {
         drag.cancel()
         drag.slipDelta = nil
         autoScroll?.end()
@@ -762,6 +767,7 @@ struct ClipBlockView: View {
         sendSnapIndicator(nil)
         sendTrimPreview(nil)
         footageStop = nil
+        loopPointStop = nil
         sendSlipDraft(nil, committing: false)
         withAnimation(Design.Motion.respecting(Design.Motion.springBack)) {
             if carry != .zero { carry = .zero }
@@ -903,7 +909,7 @@ struct ClipBlockView: View {
 
     /// Says why the clip can't have what the drag in progress does, if it
     /// can't: it stays as it is meanwhile, since nothing resolves.
-    private func tellRefusal() {
+    func tellRefusal() {
         if let edit = drag.kind?.edit, let reason = handlers.refusal(edit) { RefusalNotice.shared.tell(reason) }
     }
 
@@ -979,7 +985,7 @@ struct ClipBlockView: View {
     private typealias Edge = ClipEdge
 
     /// Sets the preview for a drag in progress.
-    private func showPreview(_ clip: TimelineClip) {
+    func showPreview(_ clip: TimelineClip) {
         if pendingDrop != nil { pendingDrop = nil }
         if preview != clip { preview = clip }
     }
@@ -990,7 +996,7 @@ struct ClipBlockView: View {
     /// in the warning colour, with a note saying so (or why, where the
     /// edit said), so it is clear the edit didn't happen rather than that
     /// it was slow.
-    private func commitDrop(_ commit: () -> Bool) {
+    func commitDrop(_ commit: () -> Bool) {
         dropCount += 1
         pendingDrop = dropCount
         guard commit() else {
@@ -1006,7 +1012,7 @@ struct ClipBlockView: View {
         flashCount += 1
     }
 
-    private func endDrop() {
+    func endDrop() {
         if pendingDrop != nil { pendingDrop = nil }
         if preview != nil { preview = nil }
         if previewTarget != nil { previewTarget = nil }
@@ -1016,7 +1022,7 @@ struct ClipBlockView: View {
     // What a drag sends up, each only when it changed: these set state the
     // whole timeline reads, and a drag sends on every pointer move.
 
-    private func sendSnapIndicator(_ time: CMTime?) {
+    func sendSnapIndicator(_ time: CMTime?) {
         if drag.snap.changes(to: time) { handlers.onSnapIndicator(time) }
     }
 
