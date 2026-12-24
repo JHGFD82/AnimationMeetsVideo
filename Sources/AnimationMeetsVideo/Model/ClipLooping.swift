@@ -354,11 +354,15 @@ extension TimelineClip {
         guard let fold = loop?.fold else { return self }
         // Backwards it starts at the end of its trim, so that says which
         // iteration it is in.
-        var round = fold.round(at: isReversed ? trimEnd : trimStart)
-        if isReversed, trimEnd <= CMTimeAdd(fold.start(ofRound: round), SourceFold.tolerance) { round -= 1 }
-        guard trimStart >= CMTimeSubtract(fold.start(ofRound: round), slack),
-              trimEnd <= CMTimeAdd(fold.start(ofRound: round + 1), slack)
-        else { return self }
+        var starts = fold.round(at: isReversed ? trimEnd : trimStart)
+        if isReversed, trimEnd <= CMTimeAdd(fold.start(ofRound: starts), SourceFold.tolerance) { starts -= 1 }
+        // Cut a hair the other side of a loop point, as sound is on its
+        // samples, it is in the one its middle is in.
+        let middle = fold.round(at: CMTimeAdd(trimStart, CMTimeMultiplyByRatio(CMTimeSubtract(trimEnd, trimStart), multiplier: 1, divisor: 2)))
+        let within = [starts, middle].first { round in
+            trimStart >= CMTimeSubtract(fold.start(ofRound: round), slack) && trimEnd <= CMTimeAdd(fold.start(ofRound: round + 1), slack)
+        }
+        guard let round = within else { return self }
         var clip = self
         clip.loop = nil
         if round != 0 {

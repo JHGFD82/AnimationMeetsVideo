@@ -57,7 +57,7 @@ extension EditingProject {
             piece.id = pieceID
         }
         // Its last frame can run on past the iteration it starts in.
-        piece = piece.unlooped(within: clip.unsignedSourceLength(ofPlaced: timeline.frameDuration))
+        piece = piece.unlooped(within: cutSlack(of: clip, in: timeline))
         guard piece.loop == nil else { return nil }
 
         // Trimmed where it will be, beside the rest.
@@ -174,8 +174,16 @@ extension EditingProject {
         parts[0].id = clip.id
         // Iterations that don't last whole frames were cut on the next, so
         // one can play a part of a frame of the one after it.
-        let slack = clip.unsignedSourceLength(ofPlaced: timeline.frameDuration)
+        let slack = cutSlack(of: clip, in: timeline)
         return parts.prefix(most).map { $0.loop == nil ? $0 : $0.unlooped(within: slack) }
+    }
+
+    /// How much of its source a piece cut from a looped clip can reach past
+    /// its iteration, its cuts being on frames, or on samples for sound.
+    /// More for sound took a piece shorter than a frame for the end of the
+    /// iteration before.
+    private func cutSlack(of clip: TimelineClip, in timeline: Timeline) -> CMTime {
+        clip.unsignedSourceLength(ofPlaced: isFrameLocked(clip) ? timeline.frameDuration : CMTime(value: 2, timescale: Self.audioPlacementTimescale))
     }
 
     /// Where a looped clip can be cut at its loop points: on the timeline's

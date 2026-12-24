@@ -236,6 +236,22 @@ import Testing
         }
     }
 
+    /// Sound is cut on its samples, a hair either side of a loop point:
+    /// every piece is an ordinary clip all the same.
+    @Test func aPieceAHairPastItsIterationIsOrdinary() {
+        let hair = CMTime(value: 3, timescale: 240_000)
+        for sign in [1.0, -1] {
+            let off = CMTimeMultiply(hair, multiplier: sign > 0 ? -1 : 1)
+            var clip = TimelineClip(
+                source: .media(UUID()), startOffset: time(110), trimStart: CMTimeAdd(time(50), off), trimEnd: CMTimeAdd(time(60), off)
+            )
+            clip.time.speed = AnimatedValue(100 * sign)
+            clip.loop = ClipLoop(start: time(40), length: time(10))
+            let piece = clip.unlooped(within: hair)
+            #expect(piece.loop == nil && piece.trimStart == CMTimeAdd(time(40), off) && piece.trimEnd == CMTimeAdd(time(50), off))
+        }
+    }
+
     /// The names of the undo steps.
     @Test func undoSaysWhatWasDone() {
         let l = Looped()
