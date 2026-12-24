@@ -1,10 +1,9 @@
 # Loop tool
 
-Status: **being built; not to be released yet**. Steps 1 to 6 of
-[Building it](#building-it) are written, but not yet tested on a Mac: the
-model, how a looped clip's time falls in its source, saving, playing,
-the Loop tool on a clip's edges and loop points, what the other tools do
-to a looped clip, and its speed. The rest of the documents are to come.
+Status: **written, but not yet built or tested on a Mac; not to be
+released before it is**. Every step of [Building it](#building-it) is
+written. What is known to be missing or untried is under
+[Left to do](#left-to-do).
 The rules under [Decided](#decided) and [Defaults](#defaults) are the
 owner's.
 
@@ -214,9 +213,6 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   `FootageProcessing`, `ItemUses`, `TimelineTree`, Reveal in Browser and
   the names of undo steps. Beat markers, Audio Keys and the Waveform
   effect follow the loop too.
-- **Left to do**: Blend at the end of an iteration that spans an animated
-  picture's own restart mixes in the picture's next frame, not the
-  iteration's first (`SourceFold.forSourceTimes`).
 - **Subject Mask** mattes are by source frame, so one iteration's are
   made and reused. A Combined Mask drawn over the loop is by clip time.
 - **Filmstrip**: `ClipThumbnails.restarts` already marks each restart.
@@ -251,7 +247,9 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
 `loop: { start, length }` on a clip in the project file, absent without
 one. Loading refuses unknown keys, so an older version of the app
 refuses a project with a looped clip rather than play it wrong. Scripts
-get a read-only `loop`; `source_time` and `timeline_time` follow it.
+get a read-only `loop` with the same two (built, `ProjectBridge.readClip`);
+`source_time` and `timeline_time` run on past the part repeated, as the
+trims do ([python-scripting.md](python-scripting.md#the-amv-module)).
 
 ## Building it
 
@@ -279,8 +277,10 @@ Each step leaves the app working and is tested by itself.
    to be tested on a Mac). `ClipLoopRetimingTests`, `RetimedPiecesTests`,
    `RetimeMarkTests`, `ClipWaveformTimesTests`, `LoopToolEventTests`, and
    `loopedRampEffectsPanel` in `UISnapshots`.
-7. **Documents**: this one's status, `timeline.md`, `accessibility.md`,
-   `python-scripting.md`, `project-package.md`.
+7. **Documents and scripts** (written; the bridge's part to be tested on a
+   Mac): this one's status, `timeline.md`, `accessibility.md`,
+   `python-scripting.md`, `project-package.md`, and `clip.loop` in `amv`.
+   `ProjectBridgeTests`, and `test_helper.py`, which passes.
 
 Steps 3 to 5 can't ship apart: a looped clip meets the other tools as
 soon as it exists.
@@ -298,12 +298,24 @@ soon as it exists.
 - `CopiesAgainstFilesTests` and `RetimedRangeStallProbe` with loops of a
   few frames, as many short reads of sped-up sound have stalled (F145).
 
+### Left to do
+
+- Build it and run every suite on a Mac, the event suites and
+  `FrameIdentityTests` too, and try it by hand.
+- Blend at the end of an iteration that spans an animated picture's own
+  restart mixes in the picture's next frame, not the iteration's first
+  (`SourceFold.forSourceTimes`).
+- Main's Music layers, shown in a looped nested timeline, lie as its
+  first iteration has them.
+- Measure very long loops, and look at an Arrow drag's two blocks on
+  screen (both under [Risks](#risks)).
+
 ### Risks
 
 - **Trims read as file times.** They are used in about 60 files. One
   missed shows the wrong frame or copies footage that isn't there. Step 1
-  read them; the Motion Designer, the inspector's trims, the waveform and
-  Slip still take them for footage, and are for steps 3 and 5.
+  read them, and steps 3 and 5 the waveform, Slip, the inspector's trims
+  and the Motion Designer.
 - **Very short loops.** A thousand iterations are a thousand pieces of a
   composition. `LoadLimitsProbe` has a `loops` case to measure with; the
   number may need a limit.

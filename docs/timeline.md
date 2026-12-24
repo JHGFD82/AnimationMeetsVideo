@@ -6,7 +6,8 @@ viewport math and the ruler and beat grouping are unit tested. The view
 itself has been checked in offscreen renders, and a clip block's clicks,
 drags and Escape with real events in a test window
 (`ClipBlockInteractionTests`); it has not been driven on screen with a
-trackpad. What is not built is listed under
+trackpad. Looping clips (the Loop tool, and what the other tools do to a
+looped clip) is written but not yet tested on a Mac. What is not built is listed under
 [Not implemented yet](#not-implemented-yet).
 
 The timeline sits under the browser, viewer and inspector and spans the
