@@ -195,7 +195,8 @@ Follow Google's change-description conventions for every commit.
   it describes existing or planned behavior; keep them in sync with the code.
 - CI (`.github/workflows/build.yml`) builds and tests on a macOS runner,
   but only when started by hand (`workflow_dispatch`); pushes and pull
-  requests don't trigger it. When a change couldn't be built locally, say
+  requests don't trigger it. Its `filter` input runs only the tests
+  matching it. When a change couldn't be built locally, say
   so rather than assuming CI will check it.
 - `scripts/build-app.sh` wraps the executable into `AnimationMeetsVideo.app`
   with `Packaging/Info.plist`, which declares the `.amv` project type,

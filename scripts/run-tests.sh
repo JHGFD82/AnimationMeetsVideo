@@ -243,6 +243,7 @@ grep -E 'recorded an issue' "$clean" | head -20
 # With no summary the tests didn't build, or their process died: what the
 # compiler or the process said last, since the log may not be at hand.
 if [ -z "$summary" ]; then
+    [ "$hung" -eq 1 ] && { echo "Unfinished:"; cat "$log_dir/hang-$stamp-unfinished.txt"; }
     grep -E '(error|Fatal error): ' "$clean" | sort -u | head -20
     tail -15 "$clean"
 fi
