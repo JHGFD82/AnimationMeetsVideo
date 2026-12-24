@@ -10,6 +10,7 @@ struct PatternRippleGroup: View {
     let playhead: PlayheadState
     let onSeek: (CMTime) -> Void
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
+    @Environment(PatternDesignController.self) private var design: PatternDesignController?
     @State private var open: Set<UUID>
     @State private var renamed: UUID?
     @State private var draftName = ""
@@ -24,6 +25,9 @@ struct PatternRippleGroup: View {
         self.onSeek = onSeek
         _open = State(initialValue: open)
     }
+
+    /// The designer, while this pattern is open in it.
+    private var openDesign: PatternDesignController? { design?.session?.timelineID == timeline.id ? design : nil }
 
     var body: some View {
         if let pattern = timeline.pattern {
@@ -43,6 +47,8 @@ struct PatternRippleGroup: View {
                 .help("Send a wave across the pattern that changes each instance as it passes")
                 ForEach(notes(on: pattern), id: \.self) { PatternNote(text: $0) }
             }
+            // Shown again after a clip was selected, as it was.
+            .onAppear { if let id = openDesign?.openRipple { open.insert(id) } }
         }
     }
 
@@ -66,6 +72,9 @@ struct PatternRippleGroup: View {
         guard let id = project.addRipple(start, toPattern: timeline.id) else { return }
         // One at a time: each has a long list of settings.
         open = [id]
+        // Its art's views are at rest, so the ripple would seem to do nothing.
+        openDesign?.openRipple = id
+        openDesign?.seesRipple = true
         AccessibilityNotification.Announcement("\(start.name) ripple added").post()
     }
 
@@ -75,7 +84,7 @@ struct PatternRippleGroup: View {
         let isOpen = open.contains(ripple.id), name = ripple.displayName
         return HStack(spacing: Design.Space.step) {
             DisclosureChevron(isExpanded: isOpen, label: "\(name)'s settings") {
-                if isOpen { open.remove(ripple.id) } else { open.insert(ripple.id) }
+                toggle(ripple.id)
             }
             Toggle(name, isOn: Binding(get: { ripple.enabled }, set: { on in edit(ripple.id) { $0.enabled = on } }))
                 .toggleStyle(.checkbox)
@@ -114,6 +123,16 @@ struct PatternRippleGroup: View {
         .font(Design.Typeface.label)
     }
 
+    /// The one opened last has its handles in the viewer.
+    private func toggle(_ id: UUID) {
+        if open.remove(id) != nil {
+            if let design = openDesign, design.openRipple == id { design.openRipple = nil }
+        } else {
+            open.insert(id)
+            openDesign?.openRipple = id
+        }
+    }
+
     private func beginRename(_ ripple: Effect) {
         draftName = ripple.displayName
         renamed = ripple.id
@@ -132,6 +151,7 @@ struct PatternRippleGroup: View {
     private func duplicate(_ ripple: Effect, at index: Int) {
         guard let id = project.duplicateRipple(ripple.id, ofPattern: timeline.id) else { return }
         open = [id]
+        openDesign?.openRipple = id
     }
 
     private func edit(_ id: UUID, _ change: (inout Effect) -> Void) {

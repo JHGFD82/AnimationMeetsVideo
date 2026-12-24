@@ -197,7 +197,8 @@ struct ViewerHandlesOverlay: View {
     }
 
     /// The pattern being designed, whose cell is edited as a clip is: its
-    /// handles, or over the finished pattern the Offset's.
+    /// handles, or over the finished pattern the Offset's or the open
+    /// ripple's.
     private func resolvePattern(_ design: PatternDesignController) -> Shown? {
         guard let timeline = project.timeline(id: source.timelineID), let pattern = timeline.pattern, let original = timeline.cellClip else { return nil }
         let held = projectState?.held
@@ -208,6 +209,9 @@ struct ViewerHandlesOverlay: View {
             picked: source.state.picked
         )
         let set: any ViewerHandleSet
+        if let ripple = design.handledRipple(of: pattern) {
+            return Shown(clip: drawn, original: original, context: context, sets: [RippleHandles(rippleID: ripple.id)], name: ripple.displayName)
+        }
         if design.view == .pattern {
             var resolved = pattern.resolved(at: time)
             if resolved.followsArt, let followed { resolved.cell = followed }

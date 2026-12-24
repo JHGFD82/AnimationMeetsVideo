@@ -418,7 +418,8 @@ wins in the pattern. Pattern shows it finished, drawn exactly as a
 pattern clip is whose bounds are the pattern's frame and whose Contents
 are at their home position. The cell's handles show when nothing is
 selected, and a selected clip's when one is. The Offset shows in the
-Pattern view only, where its handle is. The neighbors are dimmed after
+Pattern view only, where its handle is. So do [ripples](pattern-ripples.md#in-the-designer),
+with a **Show Ripple** switch. The neighbors are dimmed after
 the picture is put together, each pixel by the share the home instance
 doesn't have, so dimming never opens a seam. **Show Last Frame** puts
 the last frame beside the first, for judging a loop.

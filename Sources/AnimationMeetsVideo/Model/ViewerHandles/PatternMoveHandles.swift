@@ -416,7 +416,10 @@ extension EditingProject {
         guard var clip = timeline(id: id)?.cellClip else { return }
         change(&clip)
         guard let cell = clip.effects.first, cell.kind == .patternCell else { return }
-        editPattern(id) { $0.cell = cell }
+        editPattern(id) { setup in
+            setup.cell = cell
+            for ripple in clip.effects where ripple.kind == .patternRipple { setup.changeEffect(ripple.id) { $0 = ripple } }
+        }
     }
 }
 

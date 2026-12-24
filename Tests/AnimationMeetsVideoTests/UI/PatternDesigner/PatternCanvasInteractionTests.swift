@@ -105,6 +105,33 @@ struct PatternCanvasInteractionTests {
         }
     }
 
+    /// The open ripple's handles, over the finished pattern.
+    @Test func aRipplesPointAndLengthAreDragged() async throws {
+        try await withRig { rig, harness in
+            let added = rig.state.value.addRipple(.swell, toPattern: rig.pattern), id = try #require(added)
+            rig.state.value.editPattern(rig.pattern) { setup in setup.changeEffect(id) { $0.setNumbers(.rippleLength, [400], at: .zero) } }
+            let cell = rig.now?.cell
+            // At rest first; the badge's button, right of the middle, shows it.
+            rig.design.openRipple = id
+            try await harness.settle(300)
+            #expect(!rig.design.seesRipple)
+            try await harness.click(at: CGPoint(x: Self.well.width / 2 + 62, y: 22))
+            try await harness.settle(300)
+            #expect(rig.design.seesRipple)
+            @MainActor func ripple() -> PatternRipple? {
+                rig.state.value.timeline(id: rig.pattern)?.pattern?.ripples.first.flatMap { PatternRipple($0, at: .zero, duration: nil) }
+            }
+            try await drag(harness, from: rig.place(100, 0), to: rig.place(125, 0))
+            #expect(abs((ripple()?.length ?? 0) - 500) <= 8, "\(String(describing: ripple()?.length))")
+            try await drag(harness, from: rig.place(0, 0), to: rig.place(-60, 40))
+            let point = try #require(ripple()?.point)
+            #expect(abs(point.x + 60) <= 2 && abs(point.y - 40) <= 2)
+            harness.key(code: 124, characters: "\u{F703}")
+            try await harness.settle(200)
+            #expect(ripple()?.point.x == point.x + 1 && rig.now?.cell == cell)
+        }
+    }
+
     /// With snapping on, a side meets the art's edge.
     @Test func aSideSnapsToTheArt() async throws {
         try await withRig(snapping: true) { rig, harness in

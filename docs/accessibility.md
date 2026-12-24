@@ -205,6 +205,10 @@ playhead to the middle of the view when it lands out of view.
   picture still. With an effect selected that has point controls, the
   group holds each point's X and Y instead ("Center X, 120 pixels"),
   and Tab picks among the points.
+- **A pattern's ripple** open in the Pattern Designer has Ripple Point X
+  and Y, Ripple Length and, for straight waves, Ripple Angle in the same
+  group. The badge over a picture without its ripple has a Show Ripple
+  button.
 - **The loupe** a held press opens is decoration, as the readout is;
   the arrow keys' Option steps are the keyboard's way to the same
   fineness.

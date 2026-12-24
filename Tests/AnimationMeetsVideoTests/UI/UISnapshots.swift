@@ -2549,6 +2549,7 @@ struct UISnapshots {
     @Test func patternDesigner() async throws {
         var (project, pattern) = PatternSetupTests.project()
         project.editPattern(pattern) { $0.arrange(PatternArrangement.offered[1]) }
+        project.addRipple(.swell, toPattern: pattern)
         let state = ProjectState(project), history = ProjectHistory(project: project)
         history.current = { state.value }
         let design = PatternDesignController()
@@ -2654,6 +2655,7 @@ struct UISnapshots {
             design.open(pattern)
             defer { design.done() }
             design.view = view
+            design.openRipple = project.timeline(id: pattern)?.pattern?.ripples.first?.id
             await design.gauge.follow(pattern, at: .zero, in: project, copies: nil)
             if checks {
                 design.check(from: .zero) { _ in }
@@ -2683,6 +2685,18 @@ struct UISnapshots {
         }
         var piece = PatternFixture.path([CGPoint(x: -80, y: -60), CGPoint(x: 80, y: -60), CGPoint(x: 80, y: 60), CGPoint(x: -80, y: 60)])
         piece.changeControl(.path) { $0.join([PatternMeeting(point: 1, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 4) }
+        // A ripple's handles over the finished pattern, and it at rest.
+        for (name, view, source) in [("ripple", PatternView.pattern, RippleSource.point), ("ripple-direction", .pattern, .direction), ("ripple-at-rest", .neighbors, .point)] {
+            try await render(name, view: view) { setup in
+                setup.cell.setNumbers(.cellSize, [160, 120], at: .zero)
+                var ripple = Effect(kind: .patternRipple)
+                ripple.changeControl(.rippleFrom) { $0.choice = source.rawValue }
+                ripple.setNumbers(.rippleLength, [700], at: .zero)
+                ripple.setNumbers(.rippleAngle, [30], at: .zero)
+                ripple.setNumbers(.rippleScale, [60], at: .zero)
+                setup.ripples = [ripple]
+            }
+        }
         try await render("joined", art: [piece], caught: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         // Being drawn: a point on the left edge with its image, fainter, on the
         // right; and then placed there, both with their handles.

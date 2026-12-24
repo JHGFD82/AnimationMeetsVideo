@@ -1,10 +1,8 @@
 # Pattern ripples
 
-**Status: steps 1 to 4 of [Building it](#building-it) are built; the
-viewer's part, step 5, is planned.** Ripples are added and set in the
-inspector and by scripts, and are drawn, saved and exported. Their handles,
-Show Ripple and Shown at Rest aren't there yet, so art is edited with the
-ripple passing over it. The owner has [settled three
+**Status: built, all five steps of [Building it](#building-it).** Ripples
+are added and set in the inspector, by handles in the viewer and by
+scripts, and are drawn, saved and exported. The owner has [settled three
 choices](#settled). What was measured ahead of building it says so.
 
 A ripple is a wave that crosses a [pattern](pattern-designer.md) and
@@ -225,20 +223,32 @@ Scale stops at 400%, past which overlaps cost more than they show.
 
 ## In the designer
 
-- **The viewer shows the ripple while playing and at rest**, with a
-  **Show Ripple** switch beside the other view options. It is only a view:
-  the pattern's clips and exports always have it.
-- **Art is edited at rest.** While a clip in the pattern is selected, the
-  handles, the pen, snapping and Joins go by the instances as the layout
-  places them. Drawn over moved ones they would be beside the art, so the
-  picture is drawn at rest too for as long as something is selected and
-  playback is stopped, and a badge says **Shown at Rest**.
-- **Handles**: the Point, and one a Length away for Length and Angle, seen
-  while the Ripple group is open and no clip is selected. Everything they
-  do can be typed in the inspector, and arrow keys move a focused handle,
-  as `accessibility.md` asks.
-- **Lanes and the graph editor** list the ripple's settings with the
-  cell's and the Offset's.
+- **The Pattern view shows the ripple**, playing and at rest, with a
+  **Show Ripple** switch beside the other view options while the pattern
+  has a ripple that is on. It is only a view: the pattern's clips and
+  exports always have it.
+- **Art is edited at rest.** Its handles, the pen, snapping and Joins go by
+  the instances as the layout places them. Drawn over moved ones they would
+  be beside the art, so Art with Neighbors, where art is edited, never has
+  the ripple, whether or not anything is selected; the Pattern view, which
+  has the ripple, never has the art's handles. A badge says **Ripple Shown
+  at Rest** in the first, and in the second with Show Ripple off. Its Show
+  button, as turning on Show Ripple, goes to the Pattern view.
+- **Adding a ripple goes to the Pattern view**, or in the designer's first
+  view it would seem to do nothing.
+- **Handles**, in the Pattern view with Show Ripple on, of the ripple whose
+  settings were opened last, in place of the Offset's: the Point, and a
+  diamond for the Length, and for straight waves their Angle too. It is a
+  quarter of a Length out, since a whole one is often past the edge of the
+  picture; a thin ring, or two lines, show the whole one. Shift keeps the
+  Point to an axis and the Angle to steps of 15°, and Option moves finer.
+  Random has none. Closing the settings brings the Offset's back.
+- **Keys and VoiceOver**: Tab goes from one to the other. The arrows move the
+  Point; on the Length left and right change it, and up and down turn
+  straight waves, or change it too where there is no Angle. Everything they
+  do can be typed in the inspector as well.
+- **The graph editor** has the ripple's keyframed settings, from the menu of
+  each one's row, as the cell's and the Offset's.
 
 ## The model
 
@@ -284,9 +294,9 @@ Each step is a change that can be merged alone.
    as no ripple. Then `PatternBudget`.
 4. **The inspector** (built): Add a Ripple, the list, the settings, scripts, *Not in the Ripple*, the
    notes and Check's line.
-5. **The viewer**: handles, Show Ripple, Shown at Rest.
+5. **The viewer** (built): handles, Show Ripple, Shown at Rest.
 
-Steps 1 to 3 offer nothing in the app.
+Steps 1 to 3 offer nothing in the app by themselves.
 
 ## Settled
 

@@ -14,6 +14,8 @@ struct PatternDesignerBar: View {
     let frame: CMTime
     let hasArt: Bool
     let isOnePicture: Bool
+    /// Whether it has a ripple that is on, to show or not.
+    var hasRipple = false
     let duration: PatternDurationField?
     let onSeek: (CMTime) -> Void
     @AppStorage(Preferences.snapping) private var snapping = true
@@ -56,6 +58,13 @@ struct PatternDesignerBar: View {
             .fixedSize()
             .help("What the viewer shows while this is open: the art alone, the art among its neighbors, dimmed, or the finished pattern")
             .accessibilityLabel("Viewer Shows")
+            if hasRipple {
+                Toggle(isCompact ? "Ripple" : "Show Ripple", isOn: $design.seesRipple)
+                    .toggleStyle(.button)
+                    .fixedSize()
+                    .accessibilityLabel("Show Ripple")
+                    .help("Show the finished pattern with its ripple, or at rest. Clips of it and exports always have it.")
+            }
             if !isOnePicture {
                 Toggle(isCompact ? "Last Frame" : "Show Last Frame", isOn: $design.showsLastFrame)
                     .toggleStyle(.button)

@@ -99,6 +99,10 @@ struct ViewerCanvas: View {
                         }
                     }
                 }
+                if let handles, let design = handles.design, !showsOtherPicture,
+                   let pattern = handles.project.wrappedValue.timeline(id: handles.timelineID), design.showsAtRest(pattern) {
+                    PatternRestBadge(design: design).frame(maxWidth: .infinity, alignment: .top)
+                }
                 // Over every tool, so a drag while Space is held is the
                 // hand's.
                 if isHandHeld { hand(mapping) }

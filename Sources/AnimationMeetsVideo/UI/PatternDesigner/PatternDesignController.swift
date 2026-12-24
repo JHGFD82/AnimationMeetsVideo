@@ -39,6 +39,12 @@ final class PatternDesignController {
     var view = PatternView.neighbors
     /// Show Last Frame: the first and last frames side by side.
     var showsLastFrame = false
+    /// Show Ripple: whether the finished pattern has its ripples in the
+    /// viewer. Clips of it and exports always do.
+    var showsRipple = true
+    /// The ripple whose settings were opened last, which has its handles over
+    /// the finished pattern in place of the Offset's.
+    var openRipple: UUID?
     private(set) var showing: PatternShowing?
     /// The art at the playhead, and what Check found.
     let gauge = PatternGauge()
@@ -138,6 +144,8 @@ final class PatternDesignController {
         if opening.isNew { project.edit { $0.timelines.append(opening.pattern) } }
         lockKey = editor.projectState?.lock(timeline: id, for: editor.windowID, keeping: opening.pattern.itemsUsed)
         showsLastFrame = false
+        showsRipple = true
+        openRipple = nil
         showing = PatternShowing(view, in: opening.pattern.frameSize)
         let card = DraftCard(
             title: "Pattern Designer: \(opening.pattern.name)", name: Design.ToolTone.patternDesigner.name, defaultHeight: 0, minimumHeight: 0,
@@ -175,7 +183,32 @@ final class PatternDesignController {
     func showing(of timelineID: UUID) -> PatternShowing? {
         guard session?.timelineID == timelineID, view != .art, var showing else { return nil }
         showing.view = view
+        showing.isAtRest = view == .pattern && !showsRipple
         return showing
+    }
+
+    /// Whether the viewer shows `pattern`, which has ripples, without them.
+    /// Handles on its art go by where the layout puts it, so only the
+    /// finished pattern, whose art isn't edited there, has them.
+    func showsAtRest(_ pattern: Timeline) -> Bool {
+        guard session?.timelineID == pattern.id, pattern.pattern?.ripples.contains(where: \.enabled) == true else { return false }
+        return view == .neighbors || view == .pattern && !showsRipple
+    }
+
+    /// Show Ripple's switch: on, it goes to the finished pattern, where they
+    /// are seen.
+    var seesRipple: Bool {
+        get { view == .pattern && showsRipple }
+        set {
+            showsRipple = newValue
+            if newValue { view = .pattern }
+        }
+    }
+
+    /// The ripple of `pattern` whose handles show, if any does.
+    func handledRipple(of pattern: PatternSetup) -> Effect? {
+        guard view == .pattern, showsRipple, let openRipple, let ripple = pattern.ripples.first(id: openRipple), RippleHandles.applies(to: ripple) else { return nil }
+        return ripple
     }
 
     // MARK: The cell

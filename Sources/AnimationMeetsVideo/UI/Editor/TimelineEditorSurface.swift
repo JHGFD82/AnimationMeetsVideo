@@ -515,7 +515,8 @@ struct TimelineEditorSurface<Library: View>: View {
                         PatternDesignerBar(
                             design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
                             frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true,
-                            isOnePicture: timeline?.isOnePicture == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },
+                            isOnePicture: timeline?.isOnePicture == true,
+                            hasRipple: timeline?.pattern?.ripples.contains(where: \.enabled) == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },
                             onSeek: { scrub(to: $0) }
                         )
                     }
