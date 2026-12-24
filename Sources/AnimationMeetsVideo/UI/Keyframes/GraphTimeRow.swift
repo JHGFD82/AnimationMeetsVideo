@@ -110,6 +110,11 @@ struct GraphTimeRow: View {
             }
             index += 1
         }
+        for marker in axis.markers(in: timeline) {
+            let at = x(marker.time.seconds)
+            guard at >= plot.minX - 0.5, at <= plot.maxX + 0.5 else { continue }
+            MarkerPennant.draw(in: &context, atX: at, minY: 0, height: size.height)
+        }
         guard let nextFrame = axis.nextFrame else { return }
         // The clip's own frames between brackets, and the one after them.
         var plotted = context

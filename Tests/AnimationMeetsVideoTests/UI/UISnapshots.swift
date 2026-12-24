@@ -3376,6 +3376,41 @@ struct UISnapshots {
     /// turned with it, the crosshair and the opacity chip. Then a turn
     /// under way, with its lever from the crosshair to the pointer and the
     /// readout, the other handles hidden.
+    /// A Box Mask turned about its bottom right corner: the crosshair
+    /// there, its handles on the far sides.
+    @Test func viewerMaskAnchor() throws {
+        let key = Preferences.viewerHandles
+        let remembered = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(true, forKey: key)
+        defer { UserDefaults.standard.set(remembered, forKey: key) }
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: timelineID)
+        let shape = try #require(added)
+        var mask = Effect(kind: EffectKind(package: "rectangleMask"))
+        for (name, values) in ["maskAnchor": [100.0, 100], "maskCenter": [400, 200], "maskAngle": [15]] {
+            mask.changeControl(ControlKind(package: "rectangleMask", control: name)) { $0.number = AnimatedValue(ComponentValue(values: values)) }
+        }
+        project.editClip(shape.clipID, in: timelineID) { $0.effects.append(mask) }
+        let frameSize = try #require(project.timeline(id: timelineID)).frameSize
+        let effects = EffectsPanelState()
+        effects.selectedEffectID = mask.id
+        let view = ZStack {
+            Design.Surface.well.color
+            ViewerCanvas(
+                framing: ViewerFraming(), frameSize: frameSize, playback: PlaybackModel(),
+                handles: ViewerHandlesSource(
+                    project: .constant(project), timelineID: timelineID,
+                    selection: TimelineSelection(timelineID: timelineID, layerID: shape.layerID, timelineClipID: shape.clipID),
+                    effectsState: effects, playhead: PlayheadState(), state: ViewerCanvasState()
+                )
+            )
+        }
+        .environment(ProjectState(project))
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "viewer-mask-anchor", size: CGSize(width: 800, height: 500))
+    }
+
     @Test func viewerHandles() throws {
         let key = Preferences.viewerHandles
         let remembered = UserDefaults.standard.object(forKey: key)
@@ -3705,6 +3740,36 @@ struct UISnapshots {
             .background(Design.Surface.raised.color)
             .preferredColorScheme(.dark),
             "loop-bar", size: CGSize(width: width, height: 6 * LoopBar.height)
+        )
+    }
+
+    /// Markers: a section with one named and one near its end, and the
+    /// flags over a clip's fill, beside its name.
+    @Test func timelineMarkers() async throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.addSection(named: "Chorus", in: t, from: CMTime(value: 1, timescale: 1), to: CMTime(value: 7, timescale: 1))
+        let section = try #require(project.timelines[0].sections.first)
+        for second in [Int64(3), 6] { project.toggleMarkers(on: [.section(section.id)], at: CMTime(value: second, timescale: 1), in: t) }
+        let width: CGFloat = 480
+        let viewport = TimelineViewport(durationSeconds: 9.6, frameRate: 24, width: width, requestedPixelsPerSecond: nil, requestedScrollX: 0)
+        var clip = TimelineClip(source: .media(UUID()), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 8, timescale: 1))
+        clip.markers = [Int64(0), 2, 5].map { TimelineMarker(time: CMTime(value: $0, timescale: 1)) }
+        try SnapshotSupport.render(
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLane(
+                    sections: project.timelines[0].sections, viewport: viewport, selectedID: nil,
+                    snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
+                    onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
+                    resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },
+                    onRename: { _, _ in }, onDelete: { _ in }, onSnapIndicator: { _ in }
+                )
+                ClipBlockView(model: .sample(clip), handlers: LiveClipHandlers(.inert()))
+                    .frame(width: width, height: 40, alignment: .leading)
+            }
+            .background(Design.Surface.sunken.color)
+            .preferredColorScheme(.dark),
+            "timeline-markers", size: CGSize(width: width, height: 76)
         )
     }
 

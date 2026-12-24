@@ -315,6 +315,7 @@ struct KeyframeGraphView: View {
         }
         .overlay { HoverRing(pointer: pointer) { drag == nil ? hit(at: $0, c, layout: layout).point : nil } }
         .overlay(alignment: .topLeading) { lassoOverlay }
+        .overlay { GraphMarkerLines(markers: c.axis.markers(in: c.timeline), axis: c.axis, layout: layout) }
         .overlay { GraphPlayheadLine(playback: hud.playback, parked: hud.playhead, axis: c.axis, layout: layout) }
         .contentShape(Rectangle())
         .gesture(dragGesture(c, layout: layout))
@@ -949,7 +950,9 @@ struct KeyframeGraphView: View {
                     // A keyframe Command- or Shift-dragged joins those picked.
                     if !picked.contains(time) { picked.press(time, current.click) }
                     let (dx, dy) = constrained(gesture.translation)
-                    let toward = dx == 0 ? time : c.axis.snapped(time.seconds + Double(dx) * current.layout.secondsPerPoint)
+                    let toward = dx == 0 ? time : GraphMarkerLines.snapped(
+                        time.seconds + Double(dx) * current.layout.secondsPerPoint, axis: c.axis, timeline: c.timeline, layout: current.layout
+                    )
                     let moved = movedKeyframes(
                         picked.items, dragged: time, component: component, toward: toward, dy: dy, in: current.original, layout: current.layout, c
                     )

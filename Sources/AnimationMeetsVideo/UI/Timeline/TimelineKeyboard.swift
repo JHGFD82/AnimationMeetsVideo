@@ -99,6 +99,12 @@ extension TimelineView {
            let frames = Self.edgeKeyFrames[key] {
             return moveSelectedEdge(flags.contains(.option) ? .leading : .trailing, byFrames: frames, retiming: tool == .retime)
         }
+        // With Option they move the marker at the playhead, ten frames with
+        // Shift: the keyboard path for dragging it.
+        if flags.contains(.option), flags.isDisjoint(with: [.command, .control]),
+           let key = event.charactersIgnoringModifiers?.first, let frames = Self.edgeKeyFrames[key] {
+            return nudgeMarker(byFrames: frames)
+        }
         guard flags.isDisjoint(with: [.command, .control, .option]),
               let key = event.charactersIgnoringModifiers?.lowercased().first
         else {
@@ -121,6 +127,14 @@ extension TimelineView {
         }
         if key == "n", !flags.contains(.shift) {
             snapping.toggle()
+            return true
+        }
+        // M marks what is selected, or the timeline, as in Final Cut Pro
+        // and Premiere; Shift-M goes to the next marker.
+        if key == "m" {
+            if flags.contains(.shift) { return jumpToMarker(forward: true) }
+            // Held down, it mustn't mark and unmark by turns.
+            if !event.isARepeat { toggleMarker() }
             return true
         }
         // C, as Logic's cycle: the loop on or off, made if there is none.
@@ -207,7 +221,7 @@ extension TimelineView {
         let locked = projectState?.lockedClipIDs ?? []
         let deletesLocked = !isLoopSelected && groupSelection.isEmpty && !hasSection
             && layer?.clips.contains { locked.contains($0.id) } == true
-        return TimelineMenuState.Selection(clips: clips, canDelete: hasSelected && !effectsTakeDelete && !deletesLocked)
+        return TimelineMenuState.Selection(clips: clips, canDelete: hasSelected && !effectsTakeDelete && !deletesLocked, markerOwners: markerOwners)
     }
 
     /// What the Timeline menu does in this timeline. See `TimelineCommands`.
@@ -240,7 +254,11 @@ extension TimelineView {
             zoomToFit: { fitToWindow() },
             renderNow: renderer.flatMap { renderer in renderer.canRenderNow ? { renderer.renderNow() } : nil },
             timelineID: timelineID,
-            structure: project.structure
+            structure: project.structure,
+            toggleMarker: { toggleMarker() },
+            renameMarker: { renameMarkerAtPlayhead() },
+            jumpToMarker: { _ = jumpToMarker(forward: $0) },
+            nudgeMarker: { _ = nudgeMarker(byFrames: $0) }
         )
     }
 

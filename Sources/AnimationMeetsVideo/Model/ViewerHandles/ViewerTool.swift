@@ -105,6 +105,7 @@ enum ViewerHandleSets {
                 own.append(points)
             }
             if let fixing { own.insert(fixing, at: 0) }
+            if AnchoredShapeHandles.applies(to: effect) { own.append(AnchoredShapeHandles(effectID: effect.id)) }
             // Drawn over the points, so asked first for a press.
             if DeclaredHandles.applies(to: effect) { own.append(DeclaredHandles(effectID: effect.id)) }
             // A gradient's line over the shape's own handles.

@@ -1,13 +1,14 @@
 {
   "formatVersion": 1,
   "id": "rectangleMask",
-  "version": 1,
+  "version": 2,
   "name": "Box Mask",
   "category": "keying",
   "symbol": "rectangle.dashed",
   "kernel": {"file": "kernel.metal", "function": "amvRectangleMask", "type": "color"},
   "controls": [
-    {"id": "maskCenter", "name": "Center", "type": "point"},
+    {"id": "maskCenter", "name": "Center", "type": "point", "handle": false},
+    {"id": "maskAnchor", "name": "Anchor", "type": "vector", "components": ["X", "Y"], "default": [0, 0], "range": [-10000, 10000], "unit": "%"},
     {"id": "maskSize", "name": "Size", "type": "vector", "components": ["Width", "Height"], "default": [960, 540], "range": [0, 100000], "unit": "px"},
     {"id": "maskRoundness", "name": "Roundness", "type": "number", "default": 0, "range": [0, 50000], "unit": "px"},
     {"id": "maskFeather", "name": "Feather", "type": "number", "default": 20, "range": [0, 10000], "unit": "px"},
@@ -15,16 +16,17 @@
     {"id": "maskKeep", "name": "Keep", "type": "choice", "default": "inside", "options": [{"id": "inside", "name": "Inside"}, {"id": "outside", "name": "Outside"}]}
   ],
   "amount": true,
-  "arguments": ["center(maskCenter)", "maskSize", "scale", "maskRoundness * scale", "maskFeather * scale", "-rad(maskAngle)", "index(maskKeep)"],
+  "arguments": ["center(maskCenter)", "maskAnchor", "maskSize", "scale", "maskRoundness * scale", "maskFeather * scale", "-rad(maskAngle)", "index(maskKeep)"],
   "viewer": {
+    "anchor": {"shape": "rectangle", "position": "maskCenter", "anchor": "maskAnchor", "size": "maskSize", "angle": "maskAngle"},
     "handles": [
-      {"name": "Width", "x": "maskCenter.x + maskSize.x / 2 * cos(rad(maskAngle))", "y": "maskCenter.y + maskSize.x / 2 * sin(rad(maskAngle))", "set": {"maskSize.x": "2 * abs((x - maskCenter.x) * cos(rad(maskAngle)) + (y - maskCenter.y) * sin(rad(maskAngle)))"}},
-      {"name": "Height", "x": "maskCenter.x - maskSize.y / 2 * sin(rad(maskAngle))", "y": "maskCenter.y + maskSize.y / 2 * cos(rad(maskAngle))", "set": {"maskSize.y": "2 * abs((y - maskCenter.y) * cos(rad(maskAngle)) - (x - maskCenter.x) * sin(rad(maskAngle)))"}},
-      {"name": "Angle", "x": "maskCenter.x + (maskSize.x / 2 + 48) * cos(rad(maskAngle))", "y": "maskCenter.y + (maskSize.x / 2 + 48) * sin(rad(maskAngle))", "set": {"maskAngle": "maskAngle + (deg(atan2(y - maskCenter.y, x - maskCenter.x)) - maskAngle) - 360 * round((deg(atan2(y - maskCenter.y, x - maskCenter.x)) - maskAngle) / 360)"}}
+      {"name": "Width", "x": "maskCenter.x + ((1 - 2 * (maskAnchor.x > 0)) * maskSize.x / 2 - maskAnchor.x * maskSize.x / 200) * cos(rad(maskAngle)) - (-maskAnchor.y * maskSize.y / 200) * sin(rad(maskAngle))", "y": "maskCenter.y + ((1 - 2 * (maskAnchor.x > 0)) * maskSize.x / 2 - maskAnchor.x * maskSize.x / 200) * sin(rad(maskAngle)) + (-maskAnchor.y * maskSize.y / 200) * cos(rad(maskAngle))", "set": {"maskSize.x": "2 * abs((x - maskCenter.x) * cos(rad(maskAngle)) + (y - maskCenter.y) * sin(rad(maskAngle))) / abs((1 - 2 * (maskAnchor.x > 0)) - maskAnchor.x / 100)"}},
+      {"name": "Height", "x": "maskCenter.x + (-maskAnchor.x * maskSize.x / 200) * cos(rad(maskAngle)) - ((1 - 2 * (maskAnchor.y > 0)) * maskSize.y / 2 - maskAnchor.y * maskSize.y / 200) * sin(rad(maskAngle))", "y": "maskCenter.y + (-maskAnchor.x * maskSize.x / 200) * sin(rad(maskAngle)) + ((1 - 2 * (maskAnchor.y > 0)) * maskSize.y / 2 - maskAnchor.y * maskSize.y / 200) * cos(rad(maskAngle))", "set": {"maskSize.y": "2 * abs((y - maskCenter.y) * cos(rad(maskAngle)) - (x - maskCenter.x) * sin(rad(maskAngle))) / abs((1 - 2 * (maskAnchor.y > 0)) - maskAnchor.y / 100)"}},
+      {"name": "Angle", "x": "maskCenter.x + ((1 - 2 * (maskAnchor.x > 0)) * (maskSize.x / 2 + 48) - maskAnchor.x * maskSize.x / 200) * cos(rad(maskAngle))", "y": "maskCenter.y + ((1 - 2 * (maskAnchor.x > 0)) * (maskSize.x / 2 + 48) - maskAnchor.x * maskSize.x / 200) * sin(rad(maskAngle))", "set": {"maskAngle": "maskAngle + (deg(atan2(y - maskCenter.y, x - maskCenter.x)) - 180 * (maskAnchor.x > 0) - maskAngle) - 360 * round((deg(atan2(y - maskCenter.y, x - maskCenter.x)) - 180 * (maskAnchor.x > 0) - maskAngle) / 360)"}}
     ],
     "guides": [
-      {"rectangle": {"center": "maskCenter", "size": "maskSize", "angle": "maskAngle"}},
-      {"line": ["maskCenter", ["maskCenter.x + (maskSize.x / 2 + 48) * cos(rad(maskAngle))", "maskCenter.y + (maskSize.x / 2 + 48) * sin(rad(maskAngle))"]]}
+      {"rectangle": {"center": ["maskCenter.x + (-maskAnchor.x * maskSize.x / 200) * cos(rad(maskAngle)) - (-maskAnchor.y * maskSize.y / 200) * sin(rad(maskAngle))", "maskCenter.y + (-maskAnchor.x * maskSize.x / 200) * sin(rad(maskAngle)) + (-maskAnchor.y * maskSize.y / 200) * cos(rad(maskAngle))"], "size": "maskSize", "angle": "maskAngle"}},
+      {"line": ["maskCenter", ["maskCenter.x + ((1 - 2 * (maskAnchor.x > 0)) * (maskSize.x / 2 + 48) - maskAnchor.x * maskSize.x / 200) * cos(rad(maskAngle))", "maskCenter.y + ((1 - 2 * (maskAnchor.x > 0)) * (maskSize.x / 2 + 48) - maskAnchor.x * maskSize.x / 200) * sin(rad(maskAngle))"]]}
     ]
   }
 }

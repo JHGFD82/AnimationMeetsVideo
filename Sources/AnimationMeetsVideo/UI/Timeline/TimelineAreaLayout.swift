@@ -263,8 +263,17 @@ final class TimelineGeometryStore {
     /// Each layer's clip row, in window coordinates.
     var layerRows: [UUID: CGRect] = [:]
     /// The layer names column, across every shown area, in window
-    /// coordinates. Clips and media dropped here go on a new layer.
-    var namesColumn: CGRect = .zero
+    /// coordinates. Clips and media dropped here go on a new layer. Its
+    /// right edge is where the tracks start, which every press and drag on
+    /// them is measured from. Worked out from the two below, as the column
+    /// widens and narrows without the areas moving or changing size.
+    var namesColumn: CGRect {
+        CGRect(x: areasFrame.minX, y: areasFrame.minY, width: namesColumnWidth, height: areasFrame.height)
+    }
+    /// Every shown area together, names and tracks, in window coordinates.
+    var areasFrame: CGRect = .zero
+    /// How wide the names column is drawn (`TimelineView.labelColumnWidth`).
+    var namesColumnWidth: CGFloat = 0
     /// Each shown area's visible part, in window coordinates.
     var areas: [LayerKind: CGRect] = [:]
     /// Each area's names column, as laid out inside its scrolling, in

@@ -63,6 +63,21 @@ struct ClipLaneGeometry {
         CMTimeAdd(clip.startOffset, time)
     }
 
+    /// The markers on the clip and, along it, on its timeline and the
+    /// timeline's sections.
+    var markers: [PlacedMarker] {
+        timeline.placedMarkers(ofClips: [clip.id]).filter { $0.time >= clip.startOffset && $0.time < clip.endOffset }
+    }
+
+    /// Where a keyframe dragged to `time` of the timeline goes: onto a
+    /// marker within 8 points, as edges snap on the timeline and while
+    /// they do, else onto the nearest frame.
+    func snappedToMarker(_ time: CMTime) -> CMTime {
+        let near = Preferences.isSnapping ? markers.map(\.time).min { abs(CMTimeSubtract($0, time).seconds) < abs(CMTimeSubtract($1, time).seconds) } : nil
+        let isClose = near.map { abs(CMTimeSubtract($0, time).seconds) * Double(pixelsPerSecond) <= 8 } ?? false
+        return timeline.snappedToFrame(isClose ? near ?? time : time)
+    }
+
     /// The x of a timeline time in a lane, nil when it is outside the clip.
     func x(ofTimeline time: CMTime) -> CGFloat? {
         let seconds = lane(fromTimeline: time).seconds
@@ -132,7 +147,7 @@ struct ParameterLane: View {
             width: geometry.laneWidth,
             height: height,
             snap: { lane in
-                geometry.lane(fromTimeline: geometry.timeline.snappedToFrame(geometry.timeline(fromLane: lane)))
+                geometry.lane(fromTimeline: geometry.snappedToMarker(geometry.timeline(fromLane: lane)))
             },
             onSeek: { lane in onSeek(geometry.timeline(fromLane: lane)) },
             onMove: { from, to, copy in edits.move(source(from.time), geometry.source(fromLane: to), copy) },
@@ -215,6 +230,10 @@ struct PanelRuler: View {
                     at: CGPoint(x: x + 3, y: size.height / 2 - 1), anchor: .leading
                 )
                 seconds += step
+            }
+            for marker in geometry.markers {
+                guard let x = geometry.x(ofTimeline: marker.time) else { continue }
+                MarkerPennant.draw(in: &context, atX: x, minY: 0, height: size.height)
             }
             ClipSpanMarks.drawNextFrame(in: &context, x: geometry.width, width: geometry.nextFrameWidth, minY: 0, height: size.height)
             ClipSpanMarks.drawBrackets(in: &context, from: 0, to: geometry.width, height: size.height)

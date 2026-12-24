@@ -269,6 +269,12 @@ extension EditingProject {
         else { return nil }
         var joined = first
         joined.transitionOut = second.transitionOut
+        // Each half kept the whole clip's markers, so each gives those on
+        // its own side of the cut, with what was changed on it since.
+        let isReversed = first.isReversed
+        let meeting = isReversed ? first.trimStart : first.trimEnd
+        joined.markers = (first.markers.filter { ($0.time < meeting) != isReversed } + second.markers.filter { ($0.time < meeting) == isReversed })
+            .sorted { $0.time < $1.time }
         if first.isReversed {
             // Backwards, keyframes can't be told apart by side of the cut
             // the way holds need, so only clips animated alike join.
@@ -339,9 +345,9 @@ extension TimelineClip {
     }
 
     /// Moves everything on the clip kept in its source time by `delta`:
-    /// every keyframe (text styles and variations among them), the spans
-    /// and bases its Keyframing effects write to, and the frame it is tied
-    /// to the music by. Driven keyframes that hadn't been edited by hand
+    /// every keyframe (text styles and variations among them), its markers,
+    /// the spans and bases its Keyframing effects write to, and the frame
+    /// it is tied to the music by. Driven keyframes that hadn't been edited by hand
     /// still count as not edited once moved.
     mutating func shiftSourceTimes(by delta: CMTime) {
         moveSourceTimes { CMTimeAdd($0, delta) }
@@ -367,6 +373,7 @@ extension TimelineClip {
             audioEffects[e].moveSourceTimes(move)
         }
         if let frame = music?.frame { music?.frame = move(frame) }
+        for m in markers.indices { markers[m].time = move(markers[m].time) }
         for e in effects.indices where untouched.contains(effects[e].id) {
             if let target = effects[e].keyframing?.target, let number = number(of: target) {
                 effects[e].keyframing?.writtenPrint = EditingProject.fingerprint(of: number)

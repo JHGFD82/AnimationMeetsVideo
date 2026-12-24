@@ -277,9 +277,13 @@ extension EditingProject {
             var section = original
             section.start = CMTimeMaximum(nearest(section.start), previousEnd)
             section.end = CMTimeMaximum(nearest(section.end), CMTimeAdd(section.start, frame))
+            for m in section.markers.indices {
+                section.markers[m].time = CMTimeSubtract(nearest(CMTimeAdd(original.start, section.markers[m].time)), section.start)
+            }
             previousEnd = section.end
             return section
         }
+        for m in timeline.markers.indices { timelines[tIndex].markers[m].time = nearest(timeline.markers[m].time) }
     }
 
     func placementContext(_ id: UUID, in timelineID: UUID, layer layerID: UUID)

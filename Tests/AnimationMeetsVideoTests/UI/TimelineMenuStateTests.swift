@@ -28,6 +28,27 @@ import Testing
         )
     }
 
+    /// M is offered where what is selected is at the playhead, and says
+    /// when it takes a marker away; the jumps where there is one that way.
+    @Test func theMarkerItemsFollowTheSelectionAndThePlayhead() throws {
+        var (timeline, clip) = try timeline(clipAt: 2)
+        func state(at time: Double, _ owner: MarkerOwner, locked: Set<UUID> = []) -> TimelineMenuState {
+            TimelineMenuState.make(
+                timeline: timeline, selection: .init(clips: [], canDelete: false, markerOwners: [owner]),
+                parkedAt: seconds(time), zoomFraction: 0, isFitted: true, locked: locked
+            )
+        }
+        #expect(state(at: 1, .timeline).canMark && !state(at: 1, .clip(clip)).canMark)
+        #expect(state(at: 3, .clip(clip)).canMark && !state(at: 3, .clip(clip), locked: [clip]).canMark)
+        #expect(!state(at: 3, .timeline).hasNextMarker && !state(at: 3, .timeline).hasMarkerHere)
+
+        timeline.markers = [TimelineMarker(time: seconds(3))]
+        let on = state(at: 3, .timeline)
+        #expect(on.hasMarkerHere && on.removesMarker && !on.hasNextMarker && !on.hasPreviousMarker)
+        #expect(state(at: 3, .clip(clip)).hasMarkerHere && !state(at: 3, .clip(clip)).removesMarker)
+        #expect(state(at: 1, .timeline).hasNextMarker && state(at: 5, .timeline).hasPreviousMarker)
+    }
+
     /// Loop Playback is checked while the region is on, and offered with
     /// one or with room to make one; the Set items where they would change
     /// or make one; Remove with one.

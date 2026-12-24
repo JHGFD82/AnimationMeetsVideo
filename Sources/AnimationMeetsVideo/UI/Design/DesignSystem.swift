@@ -151,6 +151,9 @@ enum Design {
     /// The scene splitter's marker, the frame clicked or stepped to: the
     /// same placed-moment tone.
     static let marker = hex(0xFFC95C)
+    /// Markers put on the timeline, a section or a clip with M: pink, far
+    /// from the ambers of beats, snaps and keyframes they stand among.
+    static let timelineMarker = hex(0xFF7FB2)
     /// Keyframes a Keyframing effect wrote: the accent, since the effect
     /// placed them, not the person.
     static let generatedKeyframe = hex(0x4C8DFF)

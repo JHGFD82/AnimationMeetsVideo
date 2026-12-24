@@ -605,6 +605,7 @@ below the effect, so they stay on what it draws.
 | Key | Meaning |
 | --- | --- |
 | `handles` | Diamonds on the picture that move controls. `x` and `y` say where one is, as expressions of the controls. `set` names each control a drag sets, or one part of a vector or point (`spotSize.x`), and its new value: an expression of the controls as they were when the drag began, and of `x` and `y`, the place the handle is dragged to. A vector or point is set a part at a time. |
+| `anchor` | A shape that hangs from an anchor, as Box Mask's does: `{ "shape": "rectangle", "position": "maskCenter", "anchor": "maskAnchor", "size": "maskSize", "angle": "maskAngle" }`, `shape` being `rectangle` or `ellipse` and the rest controls: a point, two vectors of two, and a number (`angle` can be left out). `position` is where the anchor is, and `anchor` its place on the shape, in percent of the way from the middle to the edges, which the kernel must draw it by. The viewer shows a crosshair that moves the anchor, keeping the shape still, and a drag inside the shape moves it. Give the point `"handle": false`, as the crosshair is where its handle would be. |
 | `guides` | Dashed lines drawn with the handles, each one of: `line` (a list of places, open), `polygon` (the same, closed), `ellipse` and `rectangle` (`center` and `size`, each a place, and `angle`, an expression, if it turns). A place is `[x, y]`, two expressions, or one expression giving two numbers, such as a point control's name. |
 
 Handles are checked when the package loads, as the graph's are: `x`, `y`
@@ -613,7 +614,8 @@ and point controls, and no control may be called `x` or `y`. Set values
 are limited to the control's range as any edit is. Like the graph, it
 changes nothing drawn, so `version` needn't rise for it. Shipped:
 Spotlight, Ellipse Mask and Box Mask (width, height and angle, with
-their outline and a line to the angle handle), Corner Mask (its four
+their outline and a line to the angle handle, and for the masks an
+anchor), Corner Mask (its four
 points joined), Gradient Mask (a line from start to end) and Cast
 Shadow (its angle and length, with its ground line).
 

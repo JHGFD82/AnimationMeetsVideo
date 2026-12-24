@@ -139,6 +139,24 @@ struct EffectPackage: Sendable {
             case rectangle(center: Place, size: Place, angle: EffectExpression?)
         }
 
+        /// A shape that hangs from an anchor (`AnchoredShapeHandles`):
+        /// `position` is where the anchor is, `anchor` how far it is from
+        /// the shape's middle, in percent of the way to its edges, so it
+        /// keeps its place on the shape as `size` changes.
+        struct Anchor: Sendable {
+            enum Shape: String, CaseIterable, Sendable {
+                case rectangle, ellipse
+            }
+
+            var shape: Shape
+            var position: ControlKind
+            var anchor: ControlKind
+            var size: ControlKind
+            /// Degrees clockwise; nil for a shape that doesn't turn.
+            var angle: ControlKind?
+        }
+
+        var anchor: Anchor?
         var handles: [Handle] = []
         var guides: [Guide] = []
     }

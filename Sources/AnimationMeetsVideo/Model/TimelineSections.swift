@@ -12,6 +12,8 @@ struct TimelineSection: Identifiable, Equatable {
     var end: CMTime
     /// The color the person gave it; nil for the sections' tone.
     var color: BarColor?
+    /// Moments marked on it, from its start.
+    var markers: [TimelineMarker] = []
 
     var duration: CMTime { CMTimeSubtract(end, start) }
 }
@@ -90,7 +92,7 @@ extension EditingProject {
         var resized = section
         switch edge {
         case .start:
-            resized.start = CMTimeMinimum(CMTimeMaximum(time, previousEnd), CMTimeSubtract(section.end, frame))
+            resized = section.starting(at: CMTimeMinimum(CMTimeMaximum(time, previousEnd), CMTimeSubtract(section.end, frame)))
         case .end:
             resized.end = CMTimeMaximum(CMTimeMinimum(time, nextStart), CMTimeAdd(section.start, frame))
         }
@@ -106,7 +108,7 @@ extension EditingProject {
     /// goes, the section itself staying: on a frame, in the stretch between
     /// sections there, or for a start inside a section the stretch on the
     /// nearer side of it (the other side if the nearer has no room). It
-    /// keeps the section's length and name, cut short to fit the stretch;
+    /// keeps the section's length, name and markers, cut short to fit the stretch;
     /// nil where no stretch holds a frame.
     func resolvedSectionCopy(_ id: UUID, in timelineID: UUID, to proposedStart: CMTime) -> TimelineSection? {
         guard let timeline = timeline(id: timelineID),
@@ -138,7 +140,7 @@ extension EditingProject {
             let start = CMTimeMaximum(gap.start, CMTimeMinimum(wanted, CMTimeSubtract(gap.end, length)))
             let end = CMTimeMinimum(CMTimeAdd(start, length), gap.end)
             guard CMTimeSubtract(end, start) >= frame else { continue }
-            return TimelineSection(name: section.name, start: start, end: end, color: section.color)
+            return TimelineSection(name: section.name, start: start, end: end, color: section.color, markers: section.markers)
         }
         return nil
     }

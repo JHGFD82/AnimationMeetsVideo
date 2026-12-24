@@ -114,6 +114,8 @@ extension EditingProject {
             soundTransitions(of: clip, into: &audio, among: playing, detaching: detaching, in: timeline)
             audio.autoMatteEnabled = false
             audio.effects = []
+            // They stay on the picture, rather than each being there twice.
+            audio.markers = []
             audio.anchorPoint = AnimatedValue(Vector2.zero)
             audioClips.append(audio)
         }
