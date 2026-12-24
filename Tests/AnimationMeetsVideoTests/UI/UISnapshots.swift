@@ -1848,12 +1848,38 @@ struct UISnapshots {
             .frame(width: 300)
             ParameterRowLanes(
                 groups: groups, isClosed: { rows.isClosed($0, on: layer.id) },
-                lane: { row in ParameterLaneMarks(row.key, of: layer.clips, frame: CMTime(value: 1, timescale: 24)) }, currentTime: time, pixelsPerSecond: 80, width: 500,
+                lane: { row in ParameterLaneMarks(row.key, of: layer.clips, frame: CMTime(value: 1, timescale: 24)) { _ in "Walk" } }, currentTime: time, pixelsPerSecond: 80, width: 500,
                 snap: { $0 }, onSeek: { _ in }, onEdit: { _, _, _ in }
             )
         }
         .background(Design.Surface.base.color)
         try SnapshotSupport.render(view, "parameter-rows", size: CGSize(width: 800, height: 120))
+    }
+
+    /// A keyframe on a clip's end and one on the next clip's first frame,
+    /// each half of a diamond on the cut, between whole ones; under it, the
+    /// halves eased and held.
+    @Test func keyframesMeetingOnACut() throws {
+        func lane(easedIn: Bool, holds: Bool) -> some View {
+            let s = { (seconds: Int64) in CMTime(value: seconds, timescale: 1) }
+            return KeyframeLane(
+                marks: [
+                    KeyframeMark(time: s(1), easedIn: false, easedOut: false),
+                    KeyframeMark(time: s(2), easedIn: easedIn, easedOut: false, half: .ending, place: "end of Beach"),
+                    KeyframeMark(time: s(2), easedIn: false, easedOut: easedIn, holds: holds, half: .starting, place: "start of Walk"),
+                    KeyframeMark(time: s(3), easedIn: false, easedOut: false),
+                ],
+                currentTime: .zero, pixelsPerSecond: 40, width: 160, height: 24,
+                snap: { $0 }, onSeek: { _ in }, onMove: { _, _, _ in }, onDelete: { _ in }, onEase: { _, _ in }
+            )
+        }
+        let view = VStack(spacing: 4) {
+            lane(easedIn: false, holds: false)
+            lane(easedIn: true, holds: false)
+            lane(easedIn: false, holds: true)
+        }
+        .background(Design.Surface.sunken.color)
+        try SnapshotSupport.render(view, "keyframes-on-a-cut", size: CGSize(width: 160, height: 80))
     }
 
     /// The inspector for a Waveform clip drawing round-ended bars of the
@@ -3585,6 +3611,42 @@ struct UISnapshots {
         .background(Design.Surface.base.color)
         .preferredColorScheme(.dark)
         try await SnapshotSupport.render(view, "nested-clip-blocks", size: CGSize(width: 560, height: 182), settle: .seconds(3))
+    }
+
+    /// A half-second clip with a keyframe on its end, the next clip's first
+    /// frame, in the effects panel and in its graph: the frame shaded past
+    /// the clip's brackets, and the selected effect's outline short of it.
+    @Test func frameAfterTheClip() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id, duration: CMTime(value: 12, timescale: 24))
+        let shape = try #require(added)
+        let made = project.addEffect(.transform, toClip: shape.clipID, in: id)
+        let transform = try #require(made)
+        var control = UUID()
+        project.editClip(shape.clipID, in: id) { clip in
+            let e = clip.effects.index(of: transform)!
+            control = clip.effects[e].controls[0].id
+            clip.effects[e].controls[0].number = AnimatedValue(ComponentValue(values: [0, 0]), keyframes: [0, 12].map {
+                Keyframe(time: CMTime(value: $0, timescale: 24), value: ComponentValue(values: [Double($0) * 20, 0]))
+            })
+        }
+        let state = EffectsPanelState()
+        state.select(effect: transform)
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: id,
+                selection: TimelineSelection(timelineID: id, layerID: shape.layerID, timelineClipID: shape.clipID),
+                playheadTime: CMTime(value: 6, timescale: 24), state: state, onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "frame-after-clip-panel", size: CGSize(width: 760, height: 420)
+        )
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        let key = ParameterKey(timelineID: id, parameter: .control(.position, clipID: shape.clipID, effectID: transform, controlID: control))
+        try SnapshotSupport.render(
+            KeyframeGraphView(hud: hud, key: key, input: GraphInput()), "frame-after-clip-graph", size: CGSize(width: 620, height: 320)
+        )
     }
 
     /// A selected effect outlined whole, its controls included, in the

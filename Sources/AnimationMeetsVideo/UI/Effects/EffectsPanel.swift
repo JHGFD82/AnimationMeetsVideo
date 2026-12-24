@@ -241,10 +241,15 @@ struct EffectsPanel: View {
     private func stack(of clip: TimelineClip, in timeline: Timeline) -> some View {
         GeometryReader { proxy in
             let laneWidth = max(80, proxy.size.width - lanes.labelWidth - 2 * EffectsPanelMetrics.laneInset)
-            let geometry = ClipLaneGeometry(clip: clip, timeline: timeline, width: laneWidth * lanes.zoom)
+            // The clip, with room after it for the next clip's first frame.
+            let clipWidth = ClipLaneGeometry.clipWidth(of: clip, in: timeline, window: laneWidth)
+            let geometry = ClipLaneGeometry(clip: clip, timeline: timeline, width: clipWidth * lanes.zoom)
             // One frame at its widest is as close as the lanes zoom.
-            let fitPixelsPerSecond = laneWidth / CGFloat(geometry.duration)
-            let maxZoom = CGFloat(max(timeline.frameRate, 1)) * TimelineViewport.maximumFrameWidth / fitPixelsPerSecond
+            let fitPixelsPerSecond = clipWidth / CGFloat(geometry.duration)
+            let fit = LaneFit(
+                width: laneWidth, clipWidth: clipWidth, frameWidth: fitPixelsPerSecond * CGFloat(timeline.frameDuration.seconds),
+                maxZoom: CGFloat(max(timeline.frameRate, 1)) * TimelineViewport.maximumFrameWidth / fitPixelsPerSecond
+            )
             let layer = project.clipAndLayer(clip.id, in: timelineID)?.layer
             let context = RowContext(
                 clip: clip, timeline: timeline, layer: layer ?? TimelineLayer(clips: []),
@@ -268,7 +273,7 @@ struct EffectsPanel: View {
                         .padding(.horizontal, EffectsPanelMetrics.laneInset)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Effect lanes ruler")
-                        .accessibilityValue("Playhead \(timeline.snappedToFrame(playhead.time).compactTimecode(frameRate: timeline.frameRate)), zoom \(Int((lanes.zoom * 100).rounded())) percent")
+                        .accessibilityValue("Playhead \(timeline.snappedToFrame(playhead.time).compactTimecode(frameRate: timeline.frameRate))\(timeline.snappedToFrame(playhead.time) == clip.endOffset ? ", on the frame after the clip" : ""), zoom \(Int((lanes.zoom * 100).rounded())) percent")
                         .accessibilityAdjustableAction { direction in
                             let step = Timeline.frameDuration(for: timeline.frameRate)
                             let now = timeline.snappedToFrame(playhead.time)
@@ -287,6 +292,7 @@ struct EffectsPanel: View {
 
                 ScrollView {
                     rows(context)
+                        .background(alignment: .topLeading) { if showsKeyframeLanes { nextFrameShade(context) } }
                         .overlay(alignment: .topLeading) { if showsKeyframeLanes { playheadLine(context) } }
                         .overlay(alignment: .topLeading) {
                             if let dropLine {
@@ -311,8 +317,9 @@ struct EffectsPanel: View {
             .onPreferenceChange(ControlColumnWidthKey.self) { width in
                 lanes.labelWidth = max(lanes.labelWidth, width.rounded(.up))
             }
-            .onChange(of: laneWidth, initial: true) { _, width in lanes.fit(width: width, maxZoom: maxZoom) }
-            .onChange(of: maxZoom) { _, zoom in lanes.fit(width: laneWidth, maxZoom: zoom) }
+            .onChange(of: fit, initial: true) { _, fit in
+                lanes.fit(width: fit.width, clipWidth: fit.clipWidth, frameWidth: fit.frameWidth, maxZoom: fit.maxZoom)
+            }
             .onChange(of: clip.id) { _, _ in
                 lanes.reset()
                 state.keyframes.clear()
@@ -321,6 +328,14 @@ struct EffectsPanel: View {
             .rubberBandSettling(Bindable(lanes).zoomBand)
             .rubberBandSettling(Bindable(lanes).scrollBand)
         }
+    }
+
+    /// What the lanes are fitted to (`LaneViewport.fit`).
+    private struct LaneFit: Equatable {
+        var width: CGFloat
+        var clipWidth: CGFloat
+        var frameWidth: CGFloat
+        var maxZoom: CGFloat
     }
 
     /// Pinch, Option-scroll and sideways scroll over the lanes zoom and
@@ -485,7 +500,15 @@ struct EffectsPanel: View {
     }
 
     func emptyLane(_ c: RowContext) -> some View {
-        Color.clear.frame(width: c.geometry.width)
+        Color.clear.frame(width: c.geometry.laneWidth)
+    }
+
+    private func nextFrameShade(_ c: RowContext) -> some View {
+        HStack(spacing: 0) {
+            ControlColumn { Color.clear }
+            LaneWindow { NextFrameShade(geometry: c.geometry) }
+                .padding(.horizontal, EffectsPanelMetrics.laneInset)
+        }
     }
 
     private func playheadLine(_ c: RowContext) -> some View {
@@ -494,7 +517,7 @@ struct EffectsPanel: View {
                 ControlColumn { Color.clear.frame(height: 0) }
                 LaneWindow {
                     LanePlayheadLine(playback: playback, parked: c.frameTime(animated: true), geometry: c.geometry)
-                        .frame(width: c.geometry.width, alignment: .topLeading)
+                        .frame(width: c.geometry.laneWidth, alignment: .topLeading)
                 }
                 .padding(.horizontal, EffectsPanelMetrics.laneInset)
             }

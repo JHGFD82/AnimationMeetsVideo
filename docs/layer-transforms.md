@@ -165,6 +165,11 @@ it a frame at a time. A linked panel has one, over its top graph. The
 ruler and graph remain available with zero or one keyframe; **Add
 keyframe at playhead** in the toolbar starts or extends the animation.
 
+On a clip's parameter the time row has the clip's own frames between
+brackets, and the frame after them, the next clip's first, is shaded there
+and down the plot, as in the effects panel's lanes (`ClipSpanMarks`): on
+the right, or on the left for a clip played backwards.
+
 - **Click a keyframe** to select it. The handles of its eased sides
   appear, drawn against the component that changes most over that
   segment. A linear side has no handle.

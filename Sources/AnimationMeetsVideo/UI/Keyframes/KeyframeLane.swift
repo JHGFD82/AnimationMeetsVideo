@@ -9,6 +9,27 @@ struct KeyframeMark: Hashable {
     var easedOut: Bool
     var isGenerated = false
     var holds = false
+    /// The half of a diamond it is drawn as, where a clip's end and the
+    /// next clip's start both have a keyframe; nil is a whole one.
+    var half: KeyframeHalf?
+    /// Whose it is, for a half: "end of Beach".
+    var place: String?
+
+    /// Names it among a lane's: two can be at one time, as halves.
+    struct ID: Hashable {
+        var time: CMTime
+        var half: KeyframeHalf?
+    }
+
+    var id: ID { ID(time: time, half: half) }
+}
+
+/// Which clip's keyframe a half diamond at a cut is.
+enum KeyframeHalf: Hashable {
+    /// The clip ending there: the left half.
+    case ending
+    /// The clip starting there: the right half.
+    case starting
 }
 
 extension AnimatedValue {
@@ -57,10 +78,10 @@ struct KeyframeLane: View {
     let height: CGFloat
     let snap: (CMTime) -> CMTime
     let onSeek: (CMTime) -> Void
-    /// From, to, and whether Option copies it instead.
-    let onMove: (CMTime, CMTime, Bool) -> Void
-    let onDelete: (CMTime) -> Void
-    let onEase: (CMTime, KeyframeEase.Preset) -> Void
+    /// The keyframe, where to, and whether Option copies it instead.
+    let onMove: (KeyframeMark, CMTime, Bool) -> Void
+    let onDelete: (KeyframeMark) -> Void
+    let onEase: (KeyframeMark, KeyframeEase.Preset) -> Void
     /// The timeline's time at a time on the lane, for the timecode shown
     /// while a keyframe is dragged; the same time when the lane spans the
     /// timeline.
@@ -71,7 +92,7 @@ struct KeyframeLane: View {
         ZStack(alignment: .topLeading) {
             Color.black.opacity(0.18)
                 .allowsHitTesting(false)
-            ForEach(marks, id: \.time) { mark in
+            ForEach(marks, id: \.id) { mark in
                 KeyframeDiamond(
                     mark: mark,
                     isAtPlayhead: mark.time == currentTime,
@@ -98,8 +119,16 @@ struct KeyframeMarkShape: Shape {
     var easedIn: Bool
     var easedOut: Bool
     var holds = false
+    /// Only that half of it, a little apart from the other.
+    var half: KeyframeHalf?
 
     func path(in rect: CGRect) -> Path {
+        guard let half else { return whole(in: rect) }
+        let gap = rect.width / 12
+        return whole(in: rect).intersection(Path(half.side(of: rect).offsetBy(dx: half == .ending ? -gap : gap, dy: 0)))
+    }
+
+    private func whole(in rect: CGRect) -> Path {
         let pinch = rect.width * 0.18
         var path = Path()
         path.move(to: CGPoint(x: rect.midX, y: rect.minY))
@@ -126,6 +155,20 @@ struct KeyframeMarkShape: Shape {
     }
 }
 
+extension KeyframeHalf {
+    func side(of rect: CGRect) -> CGRect {
+        CGRect(x: self == .ending ? rect.minX : rect.midX, y: rect.minY, width: rect.width / 2, height: rect.height)
+    }
+}
+
+/// Where a keyframe's mark is pressed: all of its frame, or its half's
+/// side, so each of two halves takes its own clicks.
+private struct KeyframePressShape: Shape {
+    var half: KeyframeHalf?
+
+    func path(in rect: CGRect) -> Path { Path(half?.side(of: rect) ?? rect) }
+}
+
 /// Sets a keyframe's ease from a menu.
 struct KeyframeEaseMenuItems: View {
     let onEase: (KeyframeEase.Preset) -> Void
@@ -145,10 +188,10 @@ private struct KeyframeDiamond: View {
     let height: CGFloat
     let snap: (CMTime) -> CMTime
     let onSeek: (CMTime) -> Void
-    /// From, to, and whether Option copies it instead.
-    let onMove: (CMTime, CMTime, Bool) -> Void
-    let onDelete: (CMTime) -> Void
-    let onEase: (CMTime, KeyframeEase.Preset) -> Void
+    /// The keyframe, where to, and whether Option copies it instead.
+    let onMove: (KeyframeMark, CMTime, Bool) -> Void
+    let onDelete: (KeyframeMark) -> Void
+    let onEase: (KeyframeMark, KeyframeEase.Preset) -> Void
     let timelineTime: (CMTime) -> CMTime
     let picking: KeyframePicking?
 
@@ -176,7 +219,10 @@ private struct KeyframeDiamond: View {
         // Picked with one being dragged, it goes along.
         let shift = isPicked && movesGroup == nil ? picking?.shift().map { CGFloat($0.seconds) * pixelsPerSecond } ?? 0 : 0
         let x = CGFloat(time.seconds) * pixelsPerSecond + dragX + shift
-        let shape = KeyframeMarkShape(easedIn: mark.easedIn, easedOut: mark.easedOut, holds: mark.holds)
+        // A half dragged off its cut is a whole diamond.
+        let shape = KeyframeMarkShape(
+            easedIn: mark.easedIn, easedOut: mark.easedOut, holds: mark.holds, half: dragX == 0 ? mark.half : nil
+        )
         shape
             .fill(isAtPlayhead ? Design.keyframe : mark.isGenerated ? Design.generatedKeyframe : Design.textSecondary)
             .overlay { shape.stroke(Color.black.opacity(0.45), lineWidth: 0.5) }
@@ -186,12 +232,14 @@ private struct KeyframeDiamond: View {
             // Option-dragged, the keyframe stays: a faint one where it is.
             .background {
                 if isCopying, dragX != 0 {
-                    shape.fill(Design.textTertiary.opacity(0.6))
+                    KeyframeMarkShape(easedIn: mark.easedIn, easedOut: mark.easedOut, holds: mark.holds, half: mark.half)
+                        .fill(Design.textTertiary.opacity(0.6))
                         .frame(width: size, height: size)
                         .offset(x: -dragX)
                 }
             }
-            .contentShape(Rectangle())
+            .contentShape(KeyframePressShape(half: mark.half))
+            .contentShape(.accessibility, KeyframePressShape(half: mark.half))
             .offset(x: x - (size + 6) / 2)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -235,10 +283,10 @@ private struct KeyframeDiamond: View {
                             }
                         } else if copying {
                             // The copy arrives as a diamond of its own.
-                            onMove(time, target, true)
+                            onMove(mark, target, true)
                             dragX = 0
                         } else {
-                            onMove(time, target, false)
+                            onMove(mark, target, false)
                             Task { @MainActor in
                                 // In case the move was refused and this
                                 // diamond stays.
@@ -249,13 +297,13 @@ private struct KeyframeDiamond: View {
                     }
             )
             .contextMenu {
-                KeyframeEaseMenuItems { onEase(time, $0) }
+                KeyframeEaseMenuItems { onEase(mark, $0) }
                 Divider()
-                Button("Delete Keyframe", role: .destructive) { onDelete(time) }
+                Button("Delete Keyframe", role: .destructive) { onDelete(mark) }
             }
-            .help(time.formatted)
+            .help([time.formatted, mark.place].compactMap { $0 }.joined(separator: ", "))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(mark.isGenerated ? "Generated keyframe" : "Keyframe") at \(time.formatted)")
+            .accessibilityLabel("\(mark.isGenerated ? "Generated keyframe" : "Keyframe") at \(time.formatted)\(mark.place.map { ", \($0)" } ?? "")")
             .accessibilityValue(
                 [easeDescription, isPicked ? "selected" : nil, isAtPlayhead ? "at the playhead" : nil].compactMap { $0 }.joined(separator: ", ")
             )
@@ -272,9 +320,9 @@ private struct KeyframeDiamond: View {
                     Button("Move a frame later") { picking.nudge(time, 1) }
                 }
                 ForEach(KeyframeEase.Preset.allCases) { preset in
-                    Button(preset.name) { onEase(time, preset) }
+                    Button(preset.name) { onEase(mark, preset) }
                 }
-                Button("Delete keyframe") { onDelete(time) }
+                Button("Delete keyframe") { onDelete(mark) }
             }
     }
 

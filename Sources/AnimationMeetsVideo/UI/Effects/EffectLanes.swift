@@ -3,16 +3,28 @@ import SwiftUI
 
 /// Maps the selected clip's trimmed range onto the effects panel's lanes,
 /// which all show the same stretch of time: from the clip's start to its
-/// end. Keyframes count in the clip's source time, so a keyframe's place in
+/// end, and the frame after it, the next clip's first (`ClipSpanMarks`). Keyframes count in the clip's source time, so a keyframe's place in
 /// the lane is how far it is past the trim start.
 struct ClipLaneGeometry {
     let clip: TimelineClip
     let timeline: Timeline
-    /// The width of every lane.
+    /// The width of the clip in every lane, without the frame after it.
     let width: CGFloat
 
     var duration: Double { max(clip.placedDuration.seconds, 0.001) }
     var pixelsPerSecond: CGFloat { width / CGFloat(duration) }
+    /// The width of the frame after the clip, past `width`.
+    var nextFrameWidth: CGFloat { max(pixelsPerSecond * CGFloat(timeline.frameDuration.seconds), ClipSpanMarks.leastFrameWidth) }
+    /// The whole width of every lane.
+    var laneWidth: CGFloat { width + nextFrameWidth }
+
+    /// How much of `window`, the lanes' width before zooming, the clip
+    /// has, leaving room for the frame after it.
+    static func clipWidth(of clip: TimelineClip, in timeline: Timeline, window: CGFloat) -> CGFloat {
+        let duration = max(clip.placedDuration.seconds, 0.001), frame = timeline.frameDuration.seconds
+        let trueWidth = window * CGFloat(frame / (duration + frame))
+        return window - max(trueWidth, ClipSpanMarks.leastFrameWidth)
+    }
 
     /// A source time as a time in the lane (0 at the clip's start), where it
     /// is shown, which differs from its distance from the trim start when
@@ -96,18 +108,20 @@ struct ParameterLane: View {
             },
             currentTime: geometry.lane(fromTimeline: playhead),
             pixelsPerSecond: geometry.pixelsPerSecond,
-            width: geometry.width,
+            width: geometry.laneWidth,
             height: height,
             snap: { lane in
                 geometry.lane(fromTimeline: geometry.timeline.snappedToFrame(geometry.timeline(fromLane: lane)))
             },
             onSeek: { lane in onSeek(geometry.timeline(fromLane: lane)) },
-            onMove: { from, to, copy in edits.move(source(from), geometry.source(fromLane: to), copy) },
+            onMove: { from, to, copy in edits.move(source(from.time), geometry.source(fromLane: to), copy) },
             // On one of several picked, the menu acts on them all.
-            onDelete: { lane in
+            onDelete: { mark in
+                let lane = mark.time
                 if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.deletePicked() } else { edits.delete([source(lane)]) }
             },
-            onEase: { lane, preset in
+            onEase: { mark, preset in
+                let lane = mark.time
                 if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.easePicked(preset) } else { edits.ease([source(lane)], preset) }
             },
             timelineTime: { geometry.timeline(fromLane: $0) },
@@ -153,8 +167,9 @@ struct ParameterLane: View {
     }
 }
 
-/// The ruler over the effects panel's lanes. Pressing or dragging on it
-/// moves the timeline's playhead.
+/// The ruler over the effects panel's lanes, with the clip's own frames
+/// between brackets. Pressing or dragging on it moves the timeline's
+/// playhead, as far as the frame after the clip.
 struct PanelRuler: View {
     let geometry: ClipLaneGeometry
     let onSeek: (CMTime) -> Void
@@ -169,7 +184,7 @@ struct PanelRuler: View {
             let pps = Double(geometry.pixelsPerSecond)
             let step = Self.steps.first { $0 * pps >= 56 } ?? Self.steps.last!
             var seconds = 0.0
-            while seconds <= geometry.duration + 1e-9 {
+            while seconds < geometry.duration - 1e-9 {
                 let x = CGFloat(seconds * pps)
                 context.fill(Path(CGRect(x: x, y: size.height - 5, width: 1, height: 5)), with: .color(Design.textTertiary))
                 let label = CMTime(seconds: seconds, preferredTimescale: 600)
@@ -180,14 +195,16 @@ struct PanelRuler: View {
                 )
                 seconds += step
             }
+            ClipSpanMarks.drawNextFrame(in: &context, x: geometry.width, width: geometry.nextFrameWidth, minY: 0, height: size.height)
+            ClipSpanMarks.drawBrackets(in: &context, from: 0, to: geometry.width, height: size.height)
         }
-        .frame(width: geometry.width, height: Self.height)
+        .frame(width: geometry.laneWidth, height: Self.height)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in onSeek(geometry.timelineTime(atX: value.location.x)) }
         )
-        .help("Drag to move the playhead")
+        .help("Drag to move the playhead. The brackets hold the clip; the shaded frame after it is the next clip's first.")
     }
 }
 

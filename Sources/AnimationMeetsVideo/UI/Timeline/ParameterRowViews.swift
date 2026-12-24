@@ -176,16 +176,16 @@ struct ParameterRowLanes: View {
                             snap: snap,
                             onSeek: onSeek,
                             onMove: { from, to, copy in
-                                guard let at = marks.places[from] else { return }
+                                guard let at = marks.places[from.id] else { return }
                                 let target = at.clip.shownSourceTime(atTimelineTime: to, frame: marks.frame)
                                 onEdit(row, at.clip.id) { $0.moveKeyframe(at: at.source, to: target, copying: copy) }
                             },
-                            onDelete: { time in
-                                guard let at = marks.places[time] else { return }
+                            onDelete: { mark in
+                                guard let at = marks.places[mark.id] else { return }
                                 onEdit(row, at.clip.id) { $0.removeKeyframe(at: at.source) }
                             },
-                            onEase: { time, preset in
-                                guard let at = marks.places[time] else { return }
+                            onEase: { mark, preset in
+                                guard let at = marks.places[mark.id] else { return }
                                 onEdit(row, at.clip.id) { $0.applyEase(preset, at: at.source) }
                             }
                         )
@@ -199,28 +199,42 @@ struct ParameterRowLanes: View {
 /// A row's keyframes as its lane draws them, in the timeline's time, and
 /// the clip and source time each of them is at.
 struct ParameterLaneMarks {
-    var marks: [KeyframeMark] = []
-    var places: [CMTime: (clip: TimelineClip, source: CMTime)] = [:]
+    private(set) var marks: [KeyframeMark] = []
+    private(set) var places: [KeyframeMark.ID: (clip: TimelineClip, source: CMTime)] = [:]
     /// The timeline's frame, for where a source time is shown.
-    var frame: CMTime
+    let frame: CMTime
 
     /// Those of `clips` for `key`, each where it plays, only those inside
-    /// the clip's trim. Where two clips' keyframes fall at one time, the
-    /// first's is kept.
-    init(_ key: ParameterRowKey, of clips: [TimelineClip], frame: CMTime) {
+    /// the clip's trim. Where two clips' keyframes fall at one time, as one
+    /// on a clip's end and one on the next clip's first frame do, each is
+    /// half a diamond: the earlier clip's the left, the later's the right,
+    /// named by their clips (`name`).
+    init(_ key: ParameterRowKey, of clips: [TimelineClip], frame: CMTime, name: (TimelineClip) -> String) {
         self.frame = frame
-        for clip in clips {
+        // Where a whole diamond is, by its time.
+        var whole: [CMTime: Int] = [:]
+        for clip in clips.sorted(by: { $0.startOffset < $1.startOffset }) {
             guard let parameter = clip.parameter(key) else { continue }
             for mark in parameter.control.number.marks where mark.time >= clip.trimStart && mark.time <= clip.trimEnd {
-                let time = clip.timelineTime(forShownSourceTime: mark.time, frame: frame)
-                guard places[time] == nil else { continue }
                 var placed = mark
-                placed.time = time
+                placed.time = clip.timelineTime(forShownSourceTime: mark.time, frame: frame)
+                if let other = whole[placed.time], let ending = places[marks[other].id], ending.clip.id != clip.id {
+                    places[marks[other].id] = nil
+                    marks[other].half = .ending
+                    marks[other].place = "end of \(name(ending.clip))"
+                    places[marks[other].id] = ending
+                    whole[placed.time] = nil
+                    placed.half = .starting
+                    placed.place = "start of \(name(clip))"
+                } else {
+                    whole[placed.time] = marks.count
+                }
+                guard places[placed.id] == nil else { continue }
                 marks.append(placed)
-                places[time] = (clip, mark.time)
+                places[placed.id] = (clip, mark.time)
             }
         }
-        marks.sort { $0.time < $1.time }
+        marks.sort { ($0.time, $0.half == .starting ? 1 : 0) < ($1.time, $1.half == .starting ? 1 : 0) }
     }
 }
 

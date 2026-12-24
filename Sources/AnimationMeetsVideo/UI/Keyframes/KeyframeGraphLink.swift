@@ -84,7 +84,7 @@ final class KeyframeGraphLink: Identifiable {
         for key in keys {
             guard let axis = project.timeAxis(of: key), let value = project.components(of: key) else { continue }
             frame = axis.frameDuration.seconds
-            let padded = KeyframeGraphLayout.padded(axis.span)
+            let padded = axis.shownSpan
             span = union(span, onTimeline(padded, axis))
             fit = union(fit, onTimeline(KeyframeGraphLayout.fitTimes(value, span: padded, frame: frame), axis))
         }
