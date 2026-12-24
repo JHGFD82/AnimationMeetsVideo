@@ -301,10 +301,15 @@ loses the keyboard, another panel than the browser or viewer is clicked
 the browser shows another tab (`BrowserSkimEnding`).
 
 - Skimming plays from the clip's file with its own player (`BrowserSkim`)
-  shown over the viewer's picture, seeking with zero tolerance, so frames
-  follow the pointer without rebuilding the timeline's composition. Seeks
-  go one at a time and only the newest waiting move is sought next, so a
-  fast pointer skips frames rather than falling behind.
+  shown over the viewer's picture, so frames follow the pointer without
+  rebuilding the timeline's composition. Seeks go one at a time and only
+  the newest waiting move is sought next, so a fast pointer skips frames
+  rather than falling behind. They are exact while the pointer moves
+  slowly; while it moves fast they may land a little off, on a frame
+  quicker to get to but never outside the clip or scene skimmed, and the
+  exact frame follows once it rests for a tenth of a second or play
+  starts. This is how the timeline is scrubbed too (`ScrubPacing`;
+  [rendering.md](rendering.md), "Rough, then exact").
 - Starting to skim stops the timeline if it is playing; its playhead
   stays where it was.
 - Space while skimming plays the clip from the skimmed frame, in the

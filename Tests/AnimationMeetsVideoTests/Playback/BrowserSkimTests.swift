@@ -48,6 +48,58 @@ import Testing
         #expect(skim.player.isMuted)
     }
 
+    /// Moves in quick succession seek roughly, and the player goes to the
+    /// frame itself once they rest.
+    @Test func fastMovesLandExactlyOnceTheyRest() async throws {
+        let clip = try await makeClip()
+        defer { try? FileManager.default.removeItem(at: clip.url!) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+
+        skim.skim(target(clip), at: 0.5)
+        #expect(!skim.isRough) // One move after a rest is exact.
+        skim.skim(target(clip), at: 1.5)
+        skim.skim(target(clip), at: 2.5)
+        #expect(skim.isRough)
+        #expect(skim.seconds == 2.5)
+        try await waitUntil("the player to be sent there exactly") { !skim.isRough }
+        try await waitForPlayer(skim, at: 2.5)
+    }
+
+    /// Space right after a fast move plays from the frame skimmed to.
+    @Test func playingAfterAFastMoveStartsOnItsFrame() async throws {
+        let clip = try await makeClip()
+        defer { try? FileManager.default.removeItem(at: clip.url!) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+
+        skim.skim(target(clip), at: 0)
+        skim.skim(target(clip), at: 1)
+        skim.skim(target(clip), at: 2)
+        #expect(skim.isRough)
+        skim.togglePlay()
+        #expect(!skim.isRough)
+        try await waitUntil("it to play on") { skim.seconds > 2.1 }
+        #expect(skim.isPlaying)
+    }
+
+    /// A rough seek lands within the scene skimmed, never on one beside it.
+    @Test func roughSeeksStayInTheirScene() {
+        let frame = 1.0 / 24
+        func seek(at time: Double) -> BrowserSkim.Seek {
+            BrowserSkim.Seek(time: seconds(time)).landing(within: 1, from: seconds(10), to: seconds(14), frameRate: 24)
+        }
+        let middle = seek(at: 12)
+        #expect(middle.before.seconds == 1 && middle.after.seconds == 1 && !middle.isExact)
+        let early = seek(at: 10.5)
+        #expect(abs(early.before.seconds - (0.5 - frame / 4)) < 0.001 && early.after.seconds == 1)
+        let late = seek(at: 13.75)
+        #expect(late.before.seconds == 1 && abs(late.after.seconds - (0.25 - frame)) < 0.001)
+        // The scene's first and last frames have nowhere to go but in.
+        #expect(seek(at: 10).before == .zero)
+        #expect(seek(at: 14 - frame / 2).after == .zero)
+    }
+
     @Test func aSceneIsSkimmedFromWhereItStarts() async throws {
         let clip = try await makeClip()
         defer { try? FileManager.default.removeItem(at: clip.url!) }

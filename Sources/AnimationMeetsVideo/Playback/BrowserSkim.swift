@@ -110,7 +110,13 @@ final class BrowserSkim {
     @ObservationIgnored private var itemURL: URL?
     @ObservationIgnored private var itemPreview: TimelinePreview?
     @ObservationIgnored private var previewLoad: Task<Void, Never>?
-    @ObservationIgnored private var pendingSeek: CMTime?
+    @ObservationIgnored private var pendingSeek: Seek?
+    /// Seeks roughly while the pointer moves fast, as the timeline's do.
+    @ObservationIgnored private var pacing = ScrubPacing()
+    /// The last seek asked for may land off the frame skimmed to, until
+    /// `landing` has the player go there exactly. Read by tests.
+    @ObservationIgnored private(set) var isRough = false
+    @ObservationIgnored private var landing: Task<Void, Never>?
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
@@ -162,6 +168,7 @@ final class BrowserSkim {
                 itemURL = url
                 itemPreview = nil
                 previewLoad?.cancel()
+                pacing.reset()
                 let asset = Self.asset(at: url)
                 player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 loadSound(of: asset, url: url)
@@ -233,7 +240,7 @@ final class BrowserSkim {
         guard isPlaying else { return false }
         catchUp()
         stopPlaying()
-        chase(fileTime(seconds))
+        chase(fileTime(seconds), exactly: true)
         return true
     }
 
@@ -258,6 +265,7 @@ final class BrowserSkim {
         run = (leaders?(target) ?? []) + [target] + after
         // At the end, with nothing after it, play starts again from the start.
         if !backward, after.isEmpty, seconds >= target.seconds - 1e-3 { skim(target, at: 0) }
+        landBeforePlaying()
         if let first = run.first, let last = run.last {
             player.currentItem?.forwardPlaybackEndTime = Self.fileTime(last.seconds, in: last)
             player.currentItem?.reversePlaybackEndTime = Self.fileTime(0, in: first)
@@ -300,6 +308,10 @@ final class BrowserSkim {
         run = []
         seconds = 0
         pendingSeek = nil
+        landing?.cancel()
+        landing = nil
+        isRough = false
+        pacing.reset()
         itemURL = nil
         itemPreview = nil
         player.replaceCurrentItem(with: nil)
@@ -313,6 +325,7 @@ final class BrowserSkim {
         itemPreview = preview
         soundLoad?.cancel()
         previewLoad?.cancel()
+        pacing.reset()
         player.replaceCurrentItem(with: nil)
         scrubAudio.setFile(nil, tracks: [])
         previewLoad = Task { [weak self] in
@@ -325,7 +338,7 @@ final class BrowserSkim {
                 item.forwardPlaybackEndTime = self.fileTime(target.seconds)
             }
             self.scrubAudio.setComposition(composed, curves: preview.curves)
-            self.chase(self.fileTime(self.seconds))
+            self.chase(self.fileTime(self.seconds), exactly: true)
         }
     }
 
@@ -393,22 +406,74 @@ final class BrowserSkim {
     /// frames a second fall between the 600ths these are counted in, and
     /// some files round their own; a seek a hair early shows the frame
     /// before, so O would have kept the frame seen.
-    private func chase(_ time: CMTime) {
+    ///
+    /// While the pointer moves fast the seeks may land a little off, on a
+    /// frame that is quicker to get to, unless `exactly`; once it rests,
+    /// the player goes to the frame itself (`ScrubPacing`; docs/rendering.md,
+    /// "Rough, then exact").
+    private func chase(_ time: CMTime, exactly: Bool = false) {
         player.isMuted = true
+        landing?.cancel()
+        landing = nil
         let rate = target?.frameRate ?? 0
-        pendingSeek = rate > 0 ? CMTimeAdd(time, CMTime(seconds: 0.25 / rate, preferredTimescale: 90_000)) : time
+        var seek = Seek(time: rate > 0 ? CMTimeAdd(time, CMTime(seconds: 0.25 / rate, preferredTimescale: 90_000)) : time)
+        let off = exactly ? 0 : pacing.tolerance(forMoveTo: time.seconds, at: ProcessInfo.processInfo.systemUptime)
+        if let target, off > 0 {
+            seek = seek.landing(within: off, from: Self.fileTime(0, in: target), to: Self.fileTime(target.seconds, in: target), frameRate: rate)
+        }
+        pendingSeek = seek
+        isRough = !seek.isExact
+        if isRough {
+            landing = Task { [weak self] in
+                try? await Task.sleep(for: ScrubPacing.rest)
+                guard !Task.isCancelled, let self, !self.isPlaying else { return }
+                self.chase(self.fileTime(self.seconds), exactly: true)
+            }
+        }
         if !isSeeking { seekNext() }
     }
 
+    /// Play starts on the frame skimmed to, not where a rough seek of the
+    /// moves before it landed.
+    private func landBeforePlaying() {
+        guard isRough else { return }
+        chase(fileTime(seconds), exactly: true)
+        // At once, in place of a rough one still under way.
+        if pendingSeek != nil { seekNext() }
+    }
+
     private func seekNext() {
-        guard let time = pendingSeek else {
+        guard let seek = pendingSeek else {
             isSeeking = false
             return
         }
         pendingSeek = nil
         isSeeking = true
-        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        player.seek(to: seek.time, toleranceBefore: seek.before, toleranceAfter: seek.after) { [weak self] _ in
             Task { @MainActor in self?.seekNext() }
+        }
+    }
+
+    /// A seek, and how far off it may land.
+    struct Seek: Equatable {
+        var time: CMTime
+        var before = CMTime.zero
+        var after = CMTime.zero
+
+        var isExact: Bool { before == .zero && after == .zero }
+
+        /// The seek landing up to `seconds` off, but on a frame of the
+        /// stretch from `start` to `end`: past either is another scene,
+        /// which would flash by.
+        func landing(within seconds: Double, from start: CMTime, to end: CMTime, frameRate: Double) -> Seek {
+            // A quarter of a frame into the first frame, as seeks aim.
+            let frame = frameRate > 0 ? 1 / frameRate : 0
+            func room(_ room: Double) -> CMTime {
+                CMTime(seconds: max(0, min(seconds, room)), preferredTimescale: 90_000)
+            }
+            return Seek(
+                time: time, before: room((time - start).seconds - frame / 4), after: room((end - time).seconds - frame)
+            )
         }
     }
 
