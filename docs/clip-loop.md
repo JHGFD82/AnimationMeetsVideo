@@ -1,9 +1,10 @@
 # Loop tool
 
-Status: **planned, not implemented**. The rules under
-[Decided](#decided) are the owner's; those under
-[Defaults to confirm](#defaults-to-confirm) were chosen while writing
-this and can still be changed.
+Status: **being built; nothing to see in the app yet**. Step 1 of
+[Building it](#building-it) is written, but not yet built or tested on a
+Mac: the model, how a looped clip's time falls in its source, and saving.
+The rest is planned. The rules under [Decided](#decided) and
+[Defaults](#defaults) are the owner's.
 
 A fifth timeline tool, **Loop (O)**, after Retime in the toolbar. It
 repeats the part of a clip that is used in the timeline, so a clip of 10
@@ -37,7 +38,9 @@ The examples are a clip of 10 frames looped 4 times, 40 frames long.
 One consequence: since any Arrow drag on an edge breaks an iteration
 off, a looped clip is shortened, still looped, with the Loop tool.
 
-## Defaults to confirm
+## Defaults
+
+Chosen while writing this, and accepted by the owner.
 
 - **Partial iterations.** The Loop tool stops on any frame, not only
   after a whole iteration, and iteration ends are snap targets.
@@ -109,15 +112,17 @@ above fall out:
   stay with the footage under a slip today; here they should stay with
   the clip, so they shift too.
 
-Changes to `SourceFold`:
+Changes to `SourceFold` (built, with `ClipLoop` in `Model/ClipLoop.swift`):
 
-- An `origin`: rounds are counted from it, not from zero.
-- A fold inside a fold: the clip's loop first, then the animated
-  picture's or pattern's own.
-- `sourceFold(of:)` answers for any clip with a loop. Its callers are
-  about 30, and each is to be read: some take "has a fold" to mean "has
-  no scenes" or "is an animated picture". `sceneFootage` limits still
-  apply to a loop's stretch.
+- `loopStart`: rounds are counted from it, not from zero.
+- `ownEnd`, a fold inside a fold: the clip's loop first, then the
+  animated picture's or pattern's own.
+- `sourceFold(of:)` answers for any clip with a loop. What asked it for
+  After Its End asks `afterItsEnd` instead, nil for a looped clip of
+  footage that just ends. The scene's limits (`sceneFootage`) are to
+  apply to the loop's stretch, in step 4.
+- `TimelineClip.playedRange`, the footage a clip plays, is for what
+  goes by footage; its trims are only the clip's own time.
 
 ### Speed
 
@@ -157,9 +162,14 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   the scrub cache follow the fold.
 - **Nested timelines**: only patterns are cut into rounds today
   (`patternParts`). That is to take any timeline with a fold.
-- **Footage used**: `usedRange(of:)` in place of the raw trims wherever
-  they are taken for file times: `ViewerCopies`, `FootageProcessing`,
-  `ItemUses`, `TimelineTree`, `BeatTimelineMarkers`, Reveal in Browser.
+- **Footage used** (built): `playedRange` in place of the raw trims
+  wherever they were taken for file times: `ViewerCopies`,
+  `FootageProcessing`, `ItemUses`, `TimelineTree`, Reveal in Browser and
+  the names of undo steps. Beat markers, Audio Keys and the Waveform
+  effect follow the loop too.
+- **Left to do**: Blend at the end of an iteration that spans an animated
+  picture's own restart mixes in the picture's next frame, not the
+  iteration's first (`SourceFold.forSourceTimes`).
 - **Subject Mask** mattes are by source frame, so one iteration's are
   made and reused. A Combined Mask drawn over the loop is by clip time.
 - **Filmstrip**: `ClipThumbnails.restarts` already marks each restart.
@@ -195,8 +205,9 @@ get a read-only `loop`; `source_time` and `timeline_time` follow it.
 
 Each step leaves the app working and is tested by itself.
 
-1. **The fold.** `ClipLoop`, `SourceFold`'s origin and nesting, saving
-   and loading, the callers read one by one.
+1. **The fold** (written, to be built and tested on a Mac). `ClipLoop`,
+   `SourceFold`'s `loopStart` and `ownEnd`, saving and loading, the
+   callers read one by one (`ClipLoopTests`).
 2. **Playing it.** Media, then nested timelines, sound, copies and
    footage in use. Add looped clips to `FrameIdentityTests`: forwards,
    backwards, retimed, and at a rate other than the timeline's.
@@ -231,7 +242,8 @@ soon as it exists.
 
 - **Trims read as file times.** They are used in about 60 files. One
   missed shows the wrong frame or copies footage that isn't there. Step 1
-  is mostly this.
+  read them; the Motion Designer, the inspector's trims, the waveform and
+  Slip still take them for footage, and are for steps 3 and 5.
 - **Very short loops.** A thousand iterations are a thousand pieces of a
   composition. `LoadLimitsProbe` has a `loops` case to measure with; the
   number may need a limit.

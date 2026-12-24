@@ -201,6 +201,7 @@ extension ProjectStore {
                                 passThrough: clip.passThrough ? true : nil,
                                 page: clip.page == 1 ? nil : clip.page,
                                 afterItsEnd: clip.afterItsEnd?.rawValue,
+                                loop: clip.loop.map(ProjectFile.LoopEntry.init),
                                 time: ProjectFile.ClipTimeEntry(clip.time),
                                 shutter: ProjectFile.ShutterEntry(clip.shutter),
                                 reach: clip.source == .adjustment ? clip.reach : nil,

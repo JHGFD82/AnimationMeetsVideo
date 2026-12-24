@@ -96,6 +96,8 @@ struct ProjectFile: Codable {
         var page: Int?
         /// `hold` or `stop`, for an animated picture; absent to loop.
         var afterItsEnd: String?
+        /// The part of its source a looped clip repeats; absent otherwise.
+        var loop: LoopEntry?
         /// Absent while the clip plays at its source's own speed with nothing
         /// else done to time.
         var time: ClipTimeEntry?
@@ -115,6 +117,23 @@ struct ProjectFile: Codable {
         var followsMusic: Bool? = nil
         /// `"#RRGGBB"`, the color the person gave it; absent for its tone.
         var color: String? = nil
+    }
+
+    /// The part of its source a looped clip repeats (see `ClipLoop`).
+    struct LoopEntry: Codable {
+        var start: TimeEntry
+        var length: TimeEntry
+
+        init(_ loop: ClipLoop) {
+            start = TimeEntry(loop.start)
+            length = TimeEntry(loop.length)
+        }
+
+        /// Nil for a length nothing can repeat.
+        var loop: ClipLoop? {
+            guard start.time.isNumeric, length.time.isNumeric, length.time > .zero else { return nil }
+            return ClipLoop(start: start.time, length: length.time)
+        }
     }
 
     /// Where a clip is tied to a song (see `MusicAttachment`).
@@ -2050,6 +2069,7 @@ extension ProjectFile {
             .optional("passThrough", .bool),
             .optional("page", .integer),
             .optional("afterItsEnd", .choice(AfterItsEnd.allCases.map(\.rawValue), noun: "setting for after a clip's end")),
+            .optional("loop", .object(object([.required("start", .time), .required("length", .time)]))),
             .optional("reach", .uuid),
             .optional("enabled", .bool),
             .optional("soundMuted", .bool),

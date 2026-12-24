@@ -142,6 +142,7 @@ extension ProjectStore {
                                 passThrough: clipEntry.passThrough ?? false,
                                 page: max(1, clipEntry.page ?? 1),
                                 afterItsEnd: clipEntry.afterItsEnd.flatMap(AfterItsEnd.init).flatMap { $0 == .loop ? nil : $0 },
+                                loop: clipEntry.loop?.loop,
                                 time: clipEntry.time?.time ?? ClipTime(),
                                 shutter: clipEntry.shutter?.shutter ?? ClipShutter(),
                                 // A reach that names no layer of this timeline
@@ -302,7 +303,8 @@ extension ProjectStore {
                 for clip in layer.clips {
                     guard clip.source.kind == .media, let id = clip.source.id else { continue }
                     var use = uses[id] ?? AssetUse()
-                    use.longest = max(use.longest, clip.trimEnd.time)
+                    // A looped clip's trims run on past what it plays.
+                    use.longest = max(use.longest, clip.loop?.loop?.range.end ?? clip.trimEnd.time)
                     if isVideo { use.isOnVideoLayer = true }
                     if clip.streams == ClipStreams.audio.rawValue { use.playsSoundAlone = true }
                     uses[id] = use

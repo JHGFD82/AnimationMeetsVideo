@@ -559,7 +559,7 @@ extension CompositionExporter {
         var pieces = [Placement.Piece(file: wanted, at: CMTimeAdd(visible.start, offset), duration: visible.duration)]
         let fold = clip.sourceFold(in: media)
         if let fold {
-            if fold.mode == .loop, fold.length < frameDuration {
+            if let round = fold.shortestRound, round < frameDuration {
                 // Round more than once a frame: only the moment each frame
                 // starts at is seen.
                 pieces = everyFrame(of: visible, frameDuration: frameDuration).map { a, b in
@@ -657,8 +657,8 @@ extension CompositionExporter {
         let edges = retimedEdges(of: clip, over: visible, frameDuration: frameDuration)
         var pieces = zip(edges, edges.dropFirst()).map { piece(from: $0, to: $1, readsMoment: clip.isReversed) }
         if let fold {
-            if !clip.isReversed, fold.mode == .loop, let whole = pieces.first,
-               fold.length.seconds * whole.duration.seconds < frameDuration.seconds * whole.file.duration.seconds {
+            if !clip.isReversed, let round = fold.shortestRound, let whole = pieces.first,
+               round.seconds * whole.duration.seconds < frameDuration.seconds * whole.file.duration.seconds {
                 // Round more than once a frame, as in `mediaPlacement`.
                 pieces = everyFrame(of: visible, frameDuration: frameDuration).map { piece(from: $0, to: $1, readsMoment: true) }
             }

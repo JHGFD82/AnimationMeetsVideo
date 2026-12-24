@@ -48,7 +48,8 @@ extension EditingProject {
                             start: clip.startOffset, end: clip.endOffset
                         )
                     }
-                    if Self.source(clip.source, is: item), Self.overlaps(clip.trimStart, clip.trimEnd, range) {
+                    let played = clip.playedRange
+                    if Self.source(clip.source, is: item), Self.overlaps(played.start, played.end, range) {
                         found.append(use())
                     }
                     for effect in clip.effects {

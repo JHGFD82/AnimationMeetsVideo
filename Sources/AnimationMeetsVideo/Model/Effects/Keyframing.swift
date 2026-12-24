@@ -226,6 +226,14 @@ struct KeyframingPrint {
     }
     mutating func add(_ time: CMTime) { add(time.seconds) }
 
+    /// Nothing for a clip that isn't looped, so prints saved before clips
+    /// could be stay as they were.
+    mutating func add(_ loop: ClipLoop?) {
+        guard let loop else { return }
+        add(loop.start)
+        add(loop.length)
+    }
+
     mutating func add(_ id: UUID?) {
         guard let id else { return add(UInt64(0)) }
         withUnsafeBytes(of: id.uuid) { bytes in

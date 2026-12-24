@@ -158,10 +158,11 @@ extension EditingProject {
     }
 
     /// Whether a clip follows the asset's scenes: it plays the asset's
-    /// picture.
+    /// picture, straight through. A looped clip is left as it is, since a
+    /// cut in what it repeats falls in every iteration.
     private func follows(_ clip: TimelineClip, _ assetID: UUID) -> Bool {
         guard case .media(let id) = clip.source, id == assetID else { return false }
-        return clip.streams != .audio
+        return clip.streams != .audio && clip.loop == nil
     }
 
     /// How long a frame of the asset lasts in its own time.
@@ -260,6 +261,7 @@ extension EditingProject {
               first.streams == second.streams, first.enabled == second.enabled,
               first.soundMuted == second.soundMuted, first.autoMatteEnabled == second.autoMatteEnabled,
               first.passThrough == second.passThrough, first.page == second.page, first.afterItsEnd == second.afterItsEnd,
+              first.loop == second.loop,
               first.reach == second.reach,
               first.time == second.time, first.shutter == second.shutter,
               first.followsMusic == second.followsMusic,

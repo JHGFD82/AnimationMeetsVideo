@@ -154,7 +154,7 @@ extension CompositionExporter {
         guard high > low else { return [] }
         let speeds = [clip.time.speed.value] + clip.time.speed.keyframes.map(\.value)
         let fastest = (speeds.map(abs).max() ?? 100) / 100
-        if fold.mode == .loop, fold.length.seconds < frame.seconds * fastest {
+        if let round = fold.shortestRound, round.seconds < frame.seconds * fastest {
             // Round more than once a frame: only the moment each frame
             // starts at is seen.
             return everyFrame(of: visible, frameDuration: frame).compactMap { from, to in
@@ -176,13 +176,12 @@ extension CompositionExporter {
             let range = CMTimeRange(start: CMTimeMinimum(a, b), end: CMTimeMaximum(a, b)).intersection(visible)
             guard range.isValid, range.duration > .zero else { return nil }
             if stretch.isHeld { return held(stretch.source.start, over: range) }
-            let began = fold.mode == .loop ? fold.start(ofRound: fold.round(at: stretch.from)) : .zero
             var round = TimelineClip(
-                source: clip.source, startOffset: clip.startOffset, trimStart: CMTimeSubtract(clip.trimStart, began),
-                trimEnd: CMTimeSubtract(clip.trimEnd, began), streams: clip.streams
+                source: clip.source, startOffset: clip.startOffset, trimStart: CMTimeSubtract(clip.trimStart, stretch.ahead),
+                trimEnd: CMTimeSubtract(clip.trimEnd, stretch.ahead), streams: clip.streams
             )
             round.time = clip.time
-            round.time.speed = clip.time.speed.shifted(by: CMTimeMultiply(began, multiplier: -1))
+            round.time.speed = clip.time.speed.shifted(by: CMTimeMultiply(stretch.ahead, multiplier: -1))
             return PatternPiece(range: range, window: stretch.source, clip: round)
         }
     }

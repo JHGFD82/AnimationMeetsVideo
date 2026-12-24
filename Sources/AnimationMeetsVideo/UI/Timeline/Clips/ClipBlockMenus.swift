@@ -236,11 +236,11 @@ extension ClipBlockView {
 
     @ViewBuilder
     private var afterItsEndMenu: some View {
-        if let fold = model.fold {
+        if let current = model.fold?.afterItsEnd {
             Menu("After Its End") {
                 ForEach(AfterItsEnd.allCases) { mode in
                     Button { handlers.onSetAfterItsEnd(mode) } label: {
-                        if fold.mode == mode { Image(systemName: "checkmark") }
+                        if current == mode { Image(systemName: "checkmark") }
                         Text(mode.name)
                     }
                 }

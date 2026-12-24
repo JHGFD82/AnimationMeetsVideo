@@ -16,8 +16,10 @@ extension EditingProject {
         var markers: [BeatMarker] = []
         for clip in layer.clips {
             if let map = confirmedMap(of: clip) {
-                for beat in map.confirmedBeats where Self.isInTrim(beat.time, of: clip) {
-                    markers.append(BeatMarker(time: clip.timelineTime(forSourceTime: beat.time), position: beat.position))
+                for beat in map.confirmedBeats {
+                    for time in clip.sourceTimes(playing: beat.time) where Self.isInTrim(time, of: clip) {
+                        markers.append(BeatMarker(time: clip.timelineTime(forSourceTime: time), position: beat.position))
+                    }
                 }
                 continue
             }
@@ -25,8 +27,15 @@ extension EditingProject {
             for beat in played.track.beats(from: played.fileStart, to: played.fileEnd) {
                 // A retimed clip plays the file faster or slower, so a beat
                 // lands where the footage under it does.
-                let source = CMTimeAdd(clip.trimStart, CMTimeSubtract(beat, played.fileStart))
-                markers.append(BeatMarker(time: clip.timelineTime(forSourceTime: source)))
+                let source = CMTimeAdd(clip.playedRange.start, CMTimeSubtract(beat, played.fileStart))
+                guard clip.loop != nil else {
+                    markers.append(BeatMarker(time: clip.timelineTime(forSourceTime: source)))
+                    continue
+                }
+                // Looped, it is heard once an iteration.
+                for time in clip.sourceTimes(playing: source) where Self.isInTrim(time, of: clip) {
+                    markers.append(BeatMarker(time: clip.timelineTime(forSourceTime: time)))
+                }
             }
         }
         return markers.sorted { CMTimeCompare($0.time, $1.time) < 0 }
@@ -58,7 +67,9 @@ extension EditingProject {
     func layerHasBeats(_ layer: TimelineLayer, tracks: [UUID: BeatTrack]) -> Bool {
         layer.clips.contains { clip in
             if let map = confirmedMap(of: clip) {
-                return map.confirmedBeats.contains { Self.isInTrim($0.time, of: clip) }
+                return map.confirmedBeats.contains { beat in
+                    clip.sourceTimes(playing: beat.time).contains { Self.isInTrim($0, of: clip) }
+                }
             }
             guard let played = playedBeats(of: clip, tracks: tracks) else { return false }
             return played.track.hasBeats(from: played.fileStart, to: played.fileEnd)
@@ -85,6 +96,6 @@ extension EditingProject {
         guard case .media(let assetID) = clip.source, let track = tracks[assetID],
               let asset = mediaClip(id: assetID), playsAudio(clip)
         else { return nil }
-        return (track, asset.fileTime(forSourceTime: clip.trimStart), asset.fileTime(forSourceTime: clip.trimEnd))
+        return (track, asset.fileTime(forSourceTime: clip.playedRange.start), asset.fileTime(forSourceTime: clip.playedRange.end))
     }
 }

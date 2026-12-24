@@ -128,8 +128,7 @@ private struct Describer {
         }
         let file = fileLabel(media)
         guard let ranges = scenes?(project, assetID), ranges.count > 1 else { return file }
-        let start = CMTimeMinimum(clip.trimStart, clip.trimEnd)
-        let end = CMTimeMaximum(clip.trimStart, clip.trimEnd)
+        let start = clip.playedRange.start, end = clip.playedRange.end
         // The scenes it overlaps; touching a scene at an edge isn't playing it.
         let played = ranges.indices.filter { ranges[$0].end > start && ranges[$0].start < end }
         guard let first = played.first, let last = played.last else { return file }
@@ -333,6 +332,12 @@ private struct Describer {
             if a.endOffset == b.endOffset { return ClipEdit(template: "Trim Start of %@", what: "trim-start") }
             if a.startOffset == b.startOffset { return ClipEdit(template: "Trim End of %@", what: "trim-end") }
             return ClipEdit(template: "Trim %@", what: "trim")
+        }
+        timing.loop = b.loop
+        if timing == b {
+            if a.loop == nil { return ClipEdit(template: "Loop %@", what: "loop") }
+            if b.loop == nil { return ClipEdit(template: "Remove Loop from %@", what: "remove-loop") }
+            return ClipEdit(template: "Change Loop of %@", what: "change-loop")
         }
         if a.transitionIn != b.transitionIn {
             return transitionEdit(a.transitionIn, b.transitionIn, end: "Start", what: "transition-in")

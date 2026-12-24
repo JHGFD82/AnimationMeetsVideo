@@ -73,8 +73,8 @@ enum FootageProcessing {
             guard let asset = project.mediaClip(id: assetID) else { return nil }
             // In the file's own time, as the copies are.
             let used = CMTimeRange(
-                start: asset.fileTime(forSourceTime: CMTimeMinimum(clip.trimStart, clip.trimEnd)),
-                end: asset.fileTime(forSourceTime: CMTimeMaximum(clip.trimStart, clip.trimEnd))
+                start: asset.fileTime(forSourceTime: clip.playedRange.start),
+                end: asset.fileTime(forSourceTime: clip.playedRange.end)
             )
             func reads(_ stretches: [ViewerCopies.Wanted]) -> Bool {
                 stretches.contains { $0.assetID == assetID && $0.range.intersection(used).duration > .zero }
