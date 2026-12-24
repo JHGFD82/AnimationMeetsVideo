@@ -209,9 +209,12 @@ struct CellHandlesTests {
 
     /// The handles are where the drawing has the cell, scaled and turned
     /// Contents in strides included.
-    @Test(arguments: [ContentsUnits.pixels, .strides]) func contentsHandlesAreWhereTheyAreDrawn(_ units: ContentsUnits) throws {
-        let pattern = ResolvedPattern(layout: .grid, cell: context(.grid, [.cellSize: [300, 200]]).clip.effects[0], at: .zero)
-        let set = PatternMoveHandles.contents(pattern, fit: 1), strides = [pattern.geometry.strides.0, pattern.geometry.strides.1]
+    @Test(arguments: [ContentsUnits.pixels, .strides], ColoringCount.allCases)
+    func contentsHandlesAreWhereTheyAreDrawn(_ units: ContentsUnits, count: ColoringCount) throws {
+        var cell = context(.grid, [.cellSize: [300, 200]]).clip.effects[0]
+        cell.changeControl(.colorings) { $0.choice = count.rawValue }
+        let pattern = ResolvedPattern(layout: .grid, cell: cell, at: .zero)
+        let set = PatternMoveHandles.contents(pattern, fit: 1), strides = pattern.coloredStrides
         var contents = Effect(kind: .patternClip)
         contents.changeControl(.contentsUnits) { $0.choice = units.rawValue }
         contents.setNumbers(.contentsPosition, units == .strides ? [1.5, -0.5] : [120, -40], at: .zero)
@@ -260,6 +263,16 @@ struct CellHandlesTests {
         // Home again.
         drag.now = context.center + CGVector(dx: 4, dy: 4)
         #expect(snap.edit(drag, context, by: set).marks.map(\.name) == ["Home Position"])
+    }
+
+    /// Whole strides that change the colors are left out of its snaps.
+    @Test func theOffsetCatchesOnlyWhereTheColorsAgree() {
+        var context = context(.grid, [.cellSize: [300, 200]])
+        for (count, places) in [(ColoringCount.one, 169), (.two, 85)] {
+            context.clip.effects[0].changeControl(.colorings) { $0.choice = count.rawValue }
+            let set = PatternMoveHandles.offset(ResolvedPattern(layout: .grid, cell: context.clip.effects[0], at: .zero))
+            #expect(set.snapTargets(.move, context).count == places)
+        }
     }
 
     /// Cells small on screen would leave a drag nowhere to go but from one

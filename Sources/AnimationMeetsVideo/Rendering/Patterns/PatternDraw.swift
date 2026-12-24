@@ -22,8 +22,18 @@ struct PatternDraw: Sendable {
     var bounds = CGSize.zero
     /// The layers cut to the cell; the others overhang it.
     var cutLayers: Set<UUID> = []
-    /// Which coloring each instance has. One, so far.
-    var coloring = ColoringMap.one
+    /// The layers whose colors are the same in every instance.
+    var plainLayers: Set<UUID> = []
+    /// What each coloring makes of the art's colors, the first nothing, and
+    /// which one each instance has.
+    var colorings = [ColorChange.none]
+    /// Set to draw the pattern as it is around an instance of that coloring.
+    var firstColoring = 0
+    var coloring: ColoringMap {
+        var map = ColoringMap(colorings.count, on: geometry)
+        map.start = firstColoring
+        return map
+    }
     /// Art with Neighbors, for the pattern's designer (`PatternNeighbors`).
     var dimsNeighbors = false
     /// Follow Art's Spacing, for a render's key: the cell then depends on
@@ -68,8 +78,8 @@ struct PatternPlan: @unchecked Sendable {
     /// One that stays as it is.
     init(_ still: PatternDraw) { self.still = still }
 
-    init(layout: PatternLayout, cell: ClipStack, frameSize: CGSize, outerFrame: CGSize, cutLayers: Set<UUID>) {
-        still = PatternDraw(layout: layout, fit: PatternDraw.fit(frameSize, in: outerFrame), cutLayers: cutLayers)
+    init(layout: PatternLayout, cell: ClipStack, frameSize: CGSize, outerFrame: CGSize, cutLayers: Set<UUID>, plainLayers: Set<UUID> = []) {
+        still = PatternDraw(layout: layout, fit: PatternDraw.fit(frameSize, in: outerFrame), cutLayers: cutLayers, plainLayers: plainLayers)
         self.cell = cell
         self.frameSize = frameSize
         self.outerFrame = outerFrame
@@ -87,6 +97,7 @@ struct PatternPlan: @unchecked Sendable {
             if let sizing { pattern.cell = sizing(pattern) }
         }
         drawn.cell = pattern.cell
+        drawn.colorings = pattern.colorings
         drawn.center = CGPoint(x: frameSize.width / 2 + pattern.center.x, y: frameSize.height / 2 + pattern.center.y)
         drawn.bounds = placement.size ?? outerFrame
         if still.dimsNeighbors {
@@ -96,8 +107,8 @@ struct PatternPlan: @unchecked Sendable {
         }
         drawn.offset = pattern.offset
         // A stride as it is on the timeline, before Contents.
-        let strides = pattern.geometry.strides
-        drawn.contents = placement.matrix(strides: [strides.0, strides.1].map { stride in
+        let strides = pattern.coloredStrides
+        drawn.contents = placement.matrix(strides: strides.map { stride in
             let end = CGPoint(x: stride.dx, y: stride.dy).applying(pattern.offset), start = CGPoint.zero.applying(pattern.offset)
             return CGVector(dx: (end.x - start.x) * drawn.fit, dy: (end.y - start.y) * drawn.fit)
         })
@@ -109,13 +120,22 @@ struct PatternPlan: @unchecked Sendable {
 }
 
 extension PatternDraw {
-    /// All it is but which layers it cuts, for a render's key.
+    /// The coloring of `layer`'s art in each instance, and what they are.
+    func coloring(of layer: UUID) -> (map: ColoringMap, changes: [ColorChange]) {
+        colorings.count < 2 || plainLayers.contains(layer) ? (.one, [.none]) : (coloring, colorings)
+    }
+
+    /// All it is but which layers it cuts and which keep their colors, for
+    /// a render's key.
     var keyText: String {
         func number(_ value: Double) -> String { String(format: "%.5f", value) }
         func matrix(_ t: CGAffineTransform) -> [Double] { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(Double.init) }
         let values = [cell.width, cell.height, cell.stagger, cell.lean, cell.point, cell.size, center.x, center.y, bounds.width, bounds.height, fit]
             + matrix(offset) + matrix(contents)
         return (dimsNeighbors ? "N" : "P") + " \(layout.rawValue) \(cell.staggerAxis.rawValue) " + values.map(number).joined(separator: " ") + (follows.map { " follows " + number($0) } ?? "")
+            + colorings.dropFirst().map { change in
+                " colors " + (0..<3).flatMap { c in (0..<3).map { number(change.matrix[c][$0]) } }.joined(separator: " ")
+            }.joined()
     }
 }
 

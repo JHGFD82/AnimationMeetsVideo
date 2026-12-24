@@ -124,3 +124,18 @@ struct PatternArt {
         parts.removeAll { $0.paints.isEmpty }
     }
 }
+
+extension PatternArt.Paint {
+    /// The same in another coloring.
+    func changed(by change: ColorChange) -> PatternArt.Paint {
+        var paint = self
+        paint.color = change.applied(to: color)
+        if var gradient {
+            for index in gradient.fill.gradient.stops.indices {
+                gradient.fill.gradient.stops[index].color = change.applied(to: gradient.fill.gradient.stops[index].color)
+            }
+            paint.gradient = gradient
+        }
+        return paint
+    }
+}

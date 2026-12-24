@@ -48,6 +48,9 @@ struct PatternOverlay: View {
         var parts: [String] = []
         if !faults.gaps.isEmpty { parts.append(faults.gaps.count == 1 ? "1 gap" : "\(faults.gaps.count) gaps") }
         if !faults.overlaps.isEmpty { parts.append(faults.overlaps.count == 1 ? "1 overlap" : "\(faults.overlaps.count) overlaps") }
+        if !faults.mixedOverlaps.isEmpty {
+            parts.append(faults.mixedOverlaps.count == 1 ? "1 overlap of two colorings" : "\(faults.mixedOverlaps.count) overlaps of two colorings")
+        }
         if !faults.softLayers.isEmpty { parts.append("a soft edge that shows what is behind") }
         return parts.joined(separator: ", ")
     }
@@ -62,12 +65,13 @@ struct PatternOverlay: View {
         context.stroke(path, with: .color(Design.ToolTone.patternDesigner.color), lineWidth: 1.5)
     }
 
-    /// Gaps in lines leaning one way, overlaps crossed.
+    /// Gaps in lines leaning one way, overlaps crossed, and those of two
+    /// colorings crossed closer.
     static func draw(_ faults: PatternFaults, through mapping: ViewerMapping, in context: inout GraphicsContext) {
         let toView = CGAffineTransform(
             scaleX: mapping.pointsPerPixel, y: mapping.pointsPerPixel
         ).concatenating(CGAffineTransform(translationX: mapping.toView(.zero).x, y: mapping.toView(.zero).y))
-        func hatch(_ paths: [CGPath], _ color: Color, isCrossed: Bool) {
+        func hatch(_ paths: [CGPath], _ color: Color, isCrossed: Bool, apart: CGFloat = 6) {
             for path in paths {
                 let area = Path(path).applying(toView), box = area.boundingRect.insetBy(dx: -4, dy: -4)
                     .intersection(CGRect(origin: .zero, size: mapping.wellSize))
@@ -75,7 +79,7 @@ struct PatternOverlay: View {
                 context.drawLayer { layer in
                     layer.clip(to: area)
                     var lines = Path()
-                    for x in stride(from: box.minX - box.height, to: box.maxX, by: 6) {
+                    for x in stride(from: box.minX - box.height, to: box.maxX, by: apart) {
                         lines.move(to: CGPoint(x: x, y: box.maxY))
                         lines.addLine(to: CGPoint(x: x + box.height, y: box.minY))
                         if isCrossed {
@@ -93,5 +97,6 @@ struct PatternOverlay: View {
         }
         hatch(faults.gaps, Design.statusDanger, isCrossed: false)
         hatch(faults.overlaps, Design.statusWarning, isCrossed: true)
+        hatch(faults.mixedOverlaps, Design.statusWarning, isCrossed: true, apart: 3)
     }
 }

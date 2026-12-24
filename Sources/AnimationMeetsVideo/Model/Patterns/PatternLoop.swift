@@ -42,10 +42,10 @@ extension PatternGeometry {
     private static let farthest = 12
 
     /// The shortest slide toward `direction` that leaves the pattern as it
-    /// was, once `linear` has scaled and turned it. A stride may go aslant,
+    /// was, colorings and all, once `linear` has scaled and turned it. A stride may go aslant,
     /// as Brick's second does, so several together are tried; where none
     /// goes straight, as with most Leans, it is the stride nearest to it.
-    func loopingSlide(toward direction: CGVector, through linear: CGAffineTransform) -> CGVector? {
+    func loopingSlide(toward direction: CGVector, through linear: CGAffineTransform, keeping coloring: ColoringMap = .one) -> CGVector? {
         func seen(_ across: Int, _ down: Int) -> CGVector {
             let slide = slide(across: Double(across), down: Double(down))
             return CGVector(dx: slide.dx * linear.a + slide.dy * linear.c, dy: slide.dx * linear.b + slide.dy * linear.d)
@@ -54,12 +54,16 @@ extension PatternGeometry {
         func aside(_ slide: CGVector) -> CGFloat { abs(slide.dx * direction.dy - slide.dy * direction.dx) }
 
         let range = -Self.farthest...Self.farthest
-        let straight = range.flatMap { across in range.map { seen(across, $0) } }
+        let straight = range.flatMap { across in range.filter { coloring.isKept(across: across, down: $0) }.map { seen(across, $0) } }
             .filter { along($0) > 1e-3 && aside($0) < 1e-6 * along($0) }
             .min { along($0) < along($1) }
         if let straight { return straight }
-        // Strides and the two between them, either way.
-        return [(1, 0), (0, 1), (1, 1), (1, -1)].flatMap { [seen($0, $1), seen(-$0, -$1)] }
+        // Strides and the two between them, either way, or as many of each
+        // as the colorings come round in.
+        return [(1, 0), (0, 1), (1, 1), (1, -1)].flatMap { across, down in
+            let times = (1...coloring.count).first { coloring.isKept(across: across * $0, down: down * $0) } ?? 1
+            return [seen(across * times, down * times), seen(-across * times, -down * times)]
+        }
             .filter { along($0) > 1e-3 }
             .max { along($0) / $0.length < along($1) / $1.length }
     }
@@ -76,7 +80,7 @@ extension EditingProject {
         // Its strides are then each frame's own, measured from the art.
         if setup.cell.choice(.cellFollowsArt) == OnOff.on { return "The cell follows the art, so a scroll has no one length to go. Turn Follow Art off first." }
         let start = setup.resolved(at: .zero)
-        return start.geometry.loopingSlide(toward: direction, through: start.offset) == nil ? "The Offset\u{2019}s Scale leaves nothing to scroll." : nil
+        return start.geometry.loopingSlide(toward: direction, through: start.offset, keeping: start.coloring) == nil ? "The Offset\u{2019}s Scale leaves nothing to scroll." : nil
     }
 
     /// Animates a pattern's Offset by `loop` at a steady speed over the
@@ -94,7 +98,7 @@ extension EditingProject {
         let end = pattern.duration
         let kind: ControlKind, change: [Double]
         if let direction = loop.direction {
-            guard let slide = start.geometry.loopingSlide(toward: direction, through: start.offset) else { return false }
+            guard let slide = start.geometry.loopingSlide(toward: direction, through: start.offset, keeping: start.coloring) else { return false }
             (kind, change) = (.offsetPosition, [Double(slide.dx), Double(slide.dy)])
         } else {
             (kind, change) = (.offsetRotation, [loop.degrees])

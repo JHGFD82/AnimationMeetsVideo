@@ -166,6 +166,7 @@ actor ProjectBridge {
             "adjustment": .bool(layer.isAdjustment),
             "hidden": .bool(layer.isHidden),
             "masked_by": timeline.maskLayer(of: layer.id).map { JSONValue($0.id) } ?? nil,
+            "keeps_colors": timeline.isPattern ? .bool(layer.keepsColors) : nil,
             "cell_reach": timeline.isPattern ? .string(layer.cellReach.rawValue) : nil,
             "mask_mode": layer.mask.map { .string($0.mode.rawValue) } ?? nil,
             "clips": .array(layer.clips.map { clip in

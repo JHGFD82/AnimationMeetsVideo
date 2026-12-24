@@ -12,6 +12,8 @@ struct PatternMeasure: Sendable {
     var art: [ArtOutline]
     var cutLayers: Set<UUID>
     var frameSize: CGSize
+    /// The layers whose colors are the same in every instance.
+    var plainLayers: Set<UUID> = []
     /// Whether frames of footage had to be looked at for it.
     var readsFootage = false
 
@@ -47,6 +49,7 @@ struct PatternMeasuring {
     private let composed: ComposedTimeline
     private let pattern: PatternSetup
     private let cutLayers: Set<UUID>
+    private let plainLayers: Set<UUID>
     private let frameSize: CGSize
     private let duration: CMTime
 
@@ -59,6 +62,7 @@ struct PatternMeasuring {
         composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true, viewerCopies: copies)
         self.pattern = pattern
         cutLayers = timeline.cutLayers
+        plainLayers = timeline.plainLayers
         frameSize = timeline.frameSize
         duration = timeline.duration
     }
@@ -78,7 +82,9 @@ struct PatternMeasuring {
         }
         var resolved = pattern.resolved(at: time)
         resolved.cell = resolved.followed(art, cutLayers: cutLayers)
-        return PatternMeasure(time: time, pattern: resolved, art: art, cutLayers: cutLayers, frameSize: frameSize, readsFootage: first.needsFrames)
+        return PatternMeasure(
+            time: time, pattern: resolved, art: art, cutLayers: cutLayers, frameSize: frameSize, plainLayers: plainLayers, readsFootage: first.needsFrames
+        )
     }
 
     /// The art's outlines from what is known of it, and whether some of it

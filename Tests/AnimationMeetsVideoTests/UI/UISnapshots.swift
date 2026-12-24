@@ -2179,6 +2179,43 @@ struct UISnapshots {
         )
     }
 
+    /// Alternating colors: their settings, and patterns drawn with them.
+    @Test func patternColors() async throws {
+        var drawn: [NSImage] = []
+        for (arrangement, count) in [(PatternArrangement.layout(.grid), ColoringCount.two), (.brick, .three), (.layout(.hexagon), .three), (.layout(.kaleidoscope), .two)] {
+            var project = EditingProject.empty
+            let made = project.addNewPattern(like: project.rootTimelineID)
+            let id = try #require(made)
+            project.start(id, with: .dots)
+            project.editPattern(id) { pattern in
+                pattern.arrange(arrangement)
+                pattern.cell.changeControl(.colorings) { $0.choice = count.rawValue }
+                PatternSetupTests.set(.secondHue, [140], in: &pattern.cell)
+                PatternSetupTests.set(.thirdTintAmount, [80], in: &pattern.cell)
+                PatternSetupTests.set(.thirdBrightness, [100], in: &pattern.cell)
+            }
+            let viewed = project.viewingPattern(id, as: PatternShowing(.pattern, in: project.timelines[0].frameSize))
+            drawn.append(try #require(await TimelinePreviews().preview(of: id, in: viewed)?.image(at: .zero, height: 270)))
+            guard count == .three, arrangement == .brick else { continue }
+            try SnapshotSupport.render(
+                InspectorPanel(
+                    project: .constant(project), timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                ),
+                "pattern-colors-settings", size: CGSize(width: 340, height: 1000)
+            )
+            try SnapshotSupport.render(
+                CellReachGroup(project: .constant(project), timelineID: id, layerID: try #require(project.timeline(id: id)?.layers.first?.id)),
+                "pattern-colors-layer", size: CGSize(width: 340, height: 160)
+            )
+        }
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(480)), count: 2), spacing: 8) {
+                ForEach(Array(drawn.enumerated()), id: \.offset) { Image(nsImage: $1).resizable().frame(width: 480, height: 270) }
+            },
+            "pattern-colors", size: CGSize(width: 980, height: 556)
+        )
+    }
+
     @Test func patterns() async throws {
         var project = EditingProject.empty
         let root = project.rootTimelineID

@@ -182,6 +182,17 @@ extension ControlKind {
     static let offsetPosition = ControlKind(builtIn: "offsetPosition")
     static let offsetScale = ControlKind(builtIn: "offsetScale")
     static let offsetRotation = ControlKind(builtIn: "offsetRotation")
+    static let colorings = ControlKind(builtIn: "colorings")
+    static let secondTint = ControlKind(builtIn: "secondTint")
+    static let secondTintAmount = ControlKind(builtIn: "secondTintAmount")
+    static let secondHue = ControlKind(builtIn: "secondHue")
+    static let secondSaturation = ControlKind(builtIn: "secondSaturation")
+    static let secondBrightness = ControlKind(builtIn: "secondBrightness")
+    static let thirdTint = ControlKind(builtIn: "thirdTint")
+    static let thirdTintAmount = ControlKind(builtIn: "thirdTintAmount")
+    static let thirdHue = ControlKind(builtIn: "thirdHue")
+    static let thirdSaturation = ControlKind(builtIn: "thirdSaturation")
+    static let thirdBrightness = ControlKind(builtIn: "thirdBrightness")
     // Rectangle
     static let shapeSize = ControlKind(builtIn: "shapeSize")
     static let solidColor = ControlKind(builtIn: "solidColor")
@@ -552,6 +563,7 @@ enum BuiltInEffects {
             sections: [
                 ControlSection("Cell", [.cellSize, .cellSide, .cellStagger, .cellStaggerAxis, .cellLean, .cellPoint, .cellCenter, .cellSpacing, .cellFollowsArt]),
                 ControlSection("Offset", [.offsetPosition, .offsetScale, .offsetRotation]),
+                ControlSection("Colors", [.colorings] + ControlKind.coloringControls.flatMap { $0 }),
             ]
         ),
         // Sound effects (see docs/audio.md, "Sound effects").
@@ -681,6 +693,17 @@ enum BuiltInEffects {
         ControlDefinition(.offsetPosition, "Offset", .patternCell, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
         ControlDefinition(.offsetScale, "Offset Scale", .patternCell, defaults: [100, 100], unit: "%", componentNames: ["x", "y"]),
         ControlDefinition(.offsetRotation, "Offset Rotation", .patternCell, defaults: [0], unit: "°"),
+        ControlDefinition(.colorings, "Alternate", .patternCell, choice: ColoringCount.one),
+        ControlDefinition(.secondTint, "2nd Tint", .patternCell, defaults: [0.25, 0.5, 0.95, 1], dragStep: 0.01, range: 0...1, isColor: true),
+        ControlDefinition(.secondTintAmount, "2nd Tint By", .patternCell, defaults: [0], unit: "%", range: 0...100),
+        ControlDefinition(.secondHue, "2nd Hue", .patternCell, defaults: [0], unit: "°"),
+        ControlDefinition(.secondSaturation, "2nd Saturation", .patternCell, defaults: [100], unit: "%", range: 0...400),
+        ControlDefinition(.secondBrightness, "2nd Brightness", .patternCell, defaults: [65], unit: "%", range: 0...400),
+        ControlDefinition(.thirdTint, "3rd Tint", .patternCell, defaults: [0.95, 0.55, 0.2, 1], dragStep: 0.01, range: 0...1, isColor: true),
+        ControlDefinition(.thirdTintAmount, "3rd Tint By", .patternCell, defaults: [0], unit: "%", range: 0...100),
+        ControlDefinition(.thirdHue, "3rd Hue", .patternCell, defaults: [0], unit: "°"),
+        ControlDefinition(.thirdSaturation, "3rd Saturation", .patternCell, defaults: [100], unit: "%", range: 0...400),
+        ControlDefinition(.thirdBrightness, "3rd Brightness", .patternCell, defaults: [35], unit: "%", range: 0...400),
         // Rectangle
         ControlDefinition(
             .shapeSize, "Size", .rectangle, defaults: [640, 360], unit: " px", range: 0...100_000,

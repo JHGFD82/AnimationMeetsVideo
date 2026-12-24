@@ -23,7 +23,7 @@ struct PatternSetup: Equatable, Sendable {
     var layout = PatternLayout.grid
     /// The cell's and the Offset's controls (`EffectKind.patternCell`),
     /// keyframed in the timeline's time as a clip's effects are in its own.
-    var cell = Effect(kind: .patternCell)
+    var cell = Effect.newCell
     /// How long the pattern lasts while it has no art, and so the art
     /// without an end of its own first put in it (`throughoutPattern`).
     /// With art, it lasts as long as that does.
@@ -34,7 +34,7 @@ struct PatternSetup: Equatable, Sendable {
     /// ever set on what the viewer is given (`viewingPattern`), never saved.
     var dimsNeighbors = false
 
-    init(layout: PatternLayout = .grid, cell: Effect = Effect(kind: .patternCell)) {
+    init(layout: PatternLayout = .grid, cell: Effect = .newCell) {
         self.layout = layout
         self.cell = cell
     }
@@ -68,6 +68,8 @@ struct ResolvedPattern: Equatable, Sendable {
     /// Whether the cell is sized to the art of each frame, which `cell`
     /// isn't yet (`following`).
     var followsArt: Bool
+    /// What each coloring makes of the art's colors, the first nothing.
+    var colorings = [ColorChange.none]
 
     var geometry: PatternGeometry { PatternGeometry(layout, cell) }
 
@@ -89,6 +91,14 @@ struct ResolvedPattern: Equatable, Sendable {
         offset = PatternMove(position: values(.offsetPosition), scale: values(.offsetScale), rotation: values(.offsetRotation)[0]).matrix
         spacing = values(.cellSpacing)[0]
         followsArt = effect.choice(.cellFollowsArt) == OnOff.on
+        let count = effect.choice(.colorings) ?? ColoringCount.one
+        colorings += ControlKind.coloringControls.prefix(count.number - 1).map { kinds in
+            let tint = values(kinds[0]), isTinted = effect.control(kinds[0])?.enabled ?? true
+            return ColorChange(
+                hue: values(kinds[2])[0], saturation: values(kinds[3])[0], tint: tint, amount: isTinted ? values(kinds[1])[0] * tint[3] : 0,
+                brightness: values(kinds[4])[0]
+            )
+        }
     }
 
     /// Follow Art's cell in the frame `art` was found in: the smallest that
@@ -192,6 +202,9 @@ extension Timeline {
         clip.effects = [pattern.cell]
         return clip
     }
+
+    /// The layers of a pattern whose colors stay the same in every instance.
+    var plainLayers: Set<UUID> { Set(layers.filter(\.keepsColors).map(\.id)) }
 
     /// The layers of a pattern that end at the cell.
     var cutLayers: Set<UUID> {

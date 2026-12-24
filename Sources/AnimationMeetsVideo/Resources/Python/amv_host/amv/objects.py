@@ -293,6 +293,16 @@ class Layer(_Proxy):
         call("set_cell_reach", timeline=self._key[0], layer=self._key[1], reach=str(value))
 
     @property
+    def keeps_colors(self):
+        """In a pattern of alternating colors, whether the layer's colors
+        stay the same in every instance; None in any other timeline."""
+        return self._read()["keeps_colors"]
+
+    @keeps_colors.setter
+    def keeps_colors(self, value):
+        call("set_keeps_colors", timeline=self._key[0], layer=self._key[1], keeps=bool(value))
+
+    @property
     def clips(self):
         return [Clip(self._key[0], clip[0]) for clip in self._read()["clips"]]
 

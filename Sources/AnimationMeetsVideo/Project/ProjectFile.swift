@@ -1498,6 +1498,9 @@ struct ProjectFile: Codable {
         /// `CellReach`'s raw value, on a pattern's layers; absent for
         /// Overhangs.
         var cellReach: String?
+        /// In a pattern, whether its colors stay the same in every instance;
+        /// absent when they don't.
+        var keepsColors: Bool?
     }
 
     struct LayerMaskEntry: Codable {
@@ -1545,13 +1548,14 @@ struct ProjectFile: Codable {
 
         init(_ pattern: PatternSetup) {
             layout = pattern.layout.rawValue
-            cell = EffectEntry(pattern.cell)
+            cell = EffectEntry(pattern.cell.leavingOutColors)
             length = pattern.length == PatternSetup.unsavedLength ? nil : TimeEntry(pattern.length)
         }
 
         var pattern: PatternSetup {
             var pattern = PatternSetup(layout: PatternLayout(rawValue: layout) ?? .grid, cell: cell.effect ?? Effect(kind: .patternCell))
             if let length = length?.time, length.isNumeric, length > .zero { pattern.length = length }
+            pattern.cell.addMissingColors()
             return pattern
         }
     }
@@ -2097,6 +2101,7 @@ extension ProjectFile {
             ]))),
             .optional("showsAsMask", .bool),
             .optional("cellReach", .choice(CellReach.allCases.map(\.rawValue), noun: "setting for a layer at its cell's edge")),
+            .optional("keepsColors", .bool),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),

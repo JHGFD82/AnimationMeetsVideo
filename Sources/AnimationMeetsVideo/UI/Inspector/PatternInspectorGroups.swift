@@ -60,11 +60,32 @@ struct PatternInspectorGroups: View {
                          ? "The cell is as large as the art and its Spacing in each frame. Its Center stays where it is set."
                          : "Spacing is the room Fit Cell to Art and Follow Art leave between the art and the cell\u{2019}s edge. Below zero, art overhangs.")
                 }
+                colors(of: pattern, in: timeline)
                 InspectorGroup("Offset") {
                     rows([.offsetPosition, .offsetScale, .offsetRotation], of: pattern, in: timeline)
                     PatternRow("Loop") { loopMenu(of: pattern) }
                     note("Moves every instance at once, for a scroll or a zoom the cell and its art don't follow.")
                 }
+            }
+        }
+    }
+
+    /// The colorings the instances take turns between: the art's own, and
+    /// what the others make of it.
+    private func colors(of pattern: PatternSetup, in timeline: Timeline) -> some View {
+        let count = (pattern.cell.choice(.colorings) ?? ColoringCount.one).number
+        return InspectorGroup("Colors") {
+            rows([.colorings], of: pattern, in: timeline, keyframing: false)
+            ForEach(0..<(count - 1), id: \.self) { index in
+                rows(ControlKind.coloringControls[index], of: pattern, in: timeline)
+            }
+            if count > 1 {
+                let resolved = pattern.resolved(at: playhead.actionTime)
+                note(resolved.geometry.hasAlikeNeighbors(resolved.coloring)
+                     ? "With this layout \(count == 2 ? "two" : "three") can\u{2019}t keep every neighbor different.\(count == 2 ? " Three can." : "")"
+                     : "The first is the art\u{2019}s own colors, and no neighbor has the same. A layer can keep its colors: select a clip on it.")
+            } else {
+                note("Neighboring instances take turns between the art\u{2019}s own colors and others.")
             }
         }
     }
@@ -262,12 +283,20 @@ struct CellReachGroup: View {
     let layerID: UUID
 
     var body: some View {
-        if let layer = project.timeline(id: timelineID)?.layer(id: layerID), layer.kind == .video {
+        if let timeline = project.timeline(id: timelineID), let layer = timeline.layer(id: layerID), layer.kind == .video {
             InspectorGroup("Its Layer") {
                 PatternRow("At the Cell\u{2019}s Edge") {
                     PanelMenuField(
                         glyph: nil, name: "At the Cell\u{2019}s Edge", options: CellReach.allCases.map { ($0, $0.name) }, selection: layer.cellReach
                     ) { picked in project.updateLayer(layerID, in: timelineID) { $0.cellReach = picked } }
+                }
+                if timeline.pattern.map({ $0.cell.choice(.colorings) != ColoringCount.one }) == true {
+                    Toggle("Same Colors in Every Instance", isOn: Binding(
+                        get: { layer.keepsColors }, set: { keeps in project.updateLayer(layerID, in: timelineID) { $0.keepsColors = keeps } }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(Design.textSecondary)
                 }
                 note(layer.cellReach == .cutToCell
                      ? "The layer stops at the cell\u{2019}s edge, as a background does."

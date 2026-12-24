@@ -13,6 +13,8 @@ struct PatternMoveHandles: ViewerHandleSet {
     let cell: [CGPoint]
     /// The pattern's two strides there, before the move.
     let strides: [CGVector]
+    /// Which slides leave each instance its colors.
+    let coloring: ColoringMap
     /// From there to the frame: the clip's own moves.
     let outer: (HandleContext) -> CGAffineTransform
 
@@ -20,7 +22,7 @@ struct PatternMoveHandles: ViewerHandleSet {
     /// frame, its cell `cell` at the playhead.
     static func offset(_ pattern: ResolvedPattern) -> PatternMoveHandles {
         let geometry = pattern.geometry, strides = geometry.strides
-        return PatternMoveHandles(effect: .patternCell, cell: geometry.corners, strides: [strides.0, strides.1]) { context in
+        return PatternMoveHandles(effect: .patternCell, cell: geometry.corners, strides: [strides.0, strides.1], coloring: pattern.coloring) { context in
             CGAffineTransform(translationX: context.center.x, y: context.center.y)
         }
     }
@@ -31,7 +33,7 @@ struct PatternMoveHandles: ViewerHandleSet {
         let placed = pattern.offset.concatenating(CGAffineTransform(scaleX: fit, y: fit)), start = CGPoint.zero.applying(placed)
         return PatternMoveHandles(
             effect: .patternClip, cell: geometry.corners.map { $0.applying(placed) },
-            strides: [strides.0, strides.1].map { CGPoint(x: $0.dx, y: $0.dy).applying(placed) - start }
+            strides: [strides.0, strides.1].map { CGPoint(x: $0.dx, y: $0.dy).applying(placed) - start }, coloring: pattern.coloring
         ) { context in
             CGAffineTransform(translationX: context.center.x, y: context.center.y).concatenating(TransformHandles.fold(context.clip, context).matrix)
         }
@@ -107,7 +109,7 @@ struct PatternMoveHandles: ViewerHandleSet {
         var move = PatternMove(position: set, scale: values(.scale), rotation: values(.rotation)[0])
         if units == .strides {
             // Slid first and then scaled and turned (`ResolvedPlacement`).
-            let slide = Self.slide(set, turned(move))
+            let slide = Self.slide(zip(set, coloring.rounds).map { $0 * Double($1) }, turned(move))
             move.position = [Double(slide.dx), Double(slide.dy)]
         }
         let outer = outer(context)
@@ -163,7 +165,7 @@ struct PatternMoveHandles: ViewerHandleSet {
         return [.point(start, name: "Home Position")] + (-6...6).flatMap { i in
             (-6...6).compactMap { j in
                 let counts = [round[0] + Double(i), round[1] + Double(j)]
-                guard counts != [0, 0] else { return nil }
+                guard counts != [0, 0], coloring.isKept(across: Int(counts[0]), down: Int(counts[1])) else { return nil }
                 let place = Self.slide(counts, strides)
                 return .point(CGPoint(x: place.dx, y: place.dy).applying(reading.outer), name: "A Whole Stride")
             }
@@ -307,8 +309,9 @@ struct PatternMoveHandles: ViewerHandleSet {
         var moved = reading.position
         if reading.units == .strides {
             guard let more = Self.counted(delta, in: turned(reading.move)) else { return nil }
-            let digits = isExact ? 1e6 : 1000.0
-            moved = zip(moved, more).map { (($0 + $1) * digits).rounded() / digits }
+            // A stride that brings the colorings round is longer.
+            let digits = isExact ? 1e6 : coloring.count > 1 ? 10_000.0 : 1000
+            moved = zip(moved, zip(more, coloring.rounds)).map { (($0 + $1.0 / Double($1.1)) * digits).rounded() / digits }
         } else if isExact {
             moved = [((moved[0] + Double(delta.dx)) * 1e6).rounded() / 1e6, ((moved[1] + Double(delta.dy)) * 1e6).rounded() / 1e6]
         } else {

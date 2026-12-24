@@ -157,7 +157,7 @@ extension Drawing {
         _ group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, in region: CGRect
     ) -> CIImage? {
         let side = 64.0
-        let (first, second) = geometry.strides
+        let (first, second) = geometry.strides(keeping: pattern.coloring)
         let toStrides = CGAffineTransform(a: first.dx, b: first.dy, c: second.dx, d: second.dy, tx: 0, ty: 0).inverted()
         let square = CGRect(x: 0, y: 0, width: side, height: side)
         let picture = patternLayers(group.children, over: { _ in .empty() }, on: PatternCanvas(
@@ -174,30 +174,38 @@ extension Drawing {
         placement: CGAffineTransform, among share: PatternShare = .all
     ) -> CIImage? {
         let isCut = clips.first.map { pattern.cutLayers.contains($0.layerID) } ?? false
+        let (coloring, colorings) = clips.first.map { pattern.coloring(of: $0.layerID) } ?? (.one, [.none])
         let toLocal = CGAffineTransform(translationX: -pattern.center.x, y: -pattern.center.y)
         let margin = patternMargin(group.frameSize, geometry, center: pattern.center)
         let canvas = CGRect(origin: .zero, size: group.frameSize)
             .insetBy(dx: -group.frameSize.width * margin, dy: -group.frameSize.height * margin).applying(toLocal)
 
-        if clips.count == 1, var art = patternArt(of: clips[0], at: time, frame: group.frameSize, then: toLocal) {
+        if clips.count == 1, var art = patternArt(of: clips[0], at: time, frame: group.frameSize, then: toLocal),
+           // A grade comes before an instance's coloring, so it can't wait for
+           // the finished picture.
+           colorings.count < 2 || art.parts.allSatisfy(\.grades.isEmpty) {
             art.limit(to: canvas)
             var picture: CIImage?
             for part in art.parts {
                 guard let paths = PatternPaths(part, in: geometry, isCut: isCut) else { continue }
-                let instances = share.of(geometry.placed(paths.box, on: raster, by: placement, coloring: pattern.coloring))
-                guard let filled = PatternFill.image(paths, of: part, for: instances, added: isCut, on: raster) else { continue }
+                let instances = share.of(geometry.placed(paths.box, on: raster, by: placement, coloring: coloring))
+                guard let filled = PatternFill.image(paths, of: part, for: instances, colorings: colorings, added: isCut, on: raster) else { continue }
                 let graded = Self.graded(filled, by: part.grades, in: clips[0].stack.colorSpace, over: raster.rect)
                 picture = picture.map { graded.composited(over: $0) } ?? graded
             }
             return picture
         }
-        guard let picture = (clips.count == 1 ? patternFootage(of: clips[0], at: time, then: toLocal) : nil)
+        guard var picture = (clips.count == 1 ? patternFootage(of: clips[0], at: time, then: toLocal) : nil)
             ?? patternRaster(of: clips, in: group, geometry, at: time, margin: margin, isCut: isCut, center: pattern.center, placement: placement)
         else { return nil }
         let box = isCut ? geometry.cellBox : picture.box.insetBy(dx: -1, dy: -1)
         guard isCut || picture.box.intersects(canvas) else { return nil }
-        let instances = share.of(geometry.placed(box, on: raster, by: placement, coloring: pattern.coloring))
-        guard let drawn = PatternPictures.image(picture, of: geometry, for: instances, isCut: isCut, on: raster) else { return nil }
+        if colorings.count > 1, !picture.grades.isEmpty {
+            picture.image = Self.graded(picture.image, by: picture.grades, in: clips[0].stack.colorSpace, over: picture.image.extent)
+            picture.grades = []
+        }
+        let instances = share.of(geometry.placed(box, on: raster, by: placement, coloring: coloring))
+        guard let drawn = PatternPictures.image(picture, of: geometry, for: instances, colorings: colorings, isCut: isCut, on: raster) else { return nil }
         return Self.graded(drawn, by: picture.grades, in: clips[0].stack.colorSpace, over: raster.rect)
     }
 

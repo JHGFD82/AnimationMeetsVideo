@@ -221,7 +221,8 @@ extension ProjectStore {
                         hidden: layer.isHidden && layer.canHide ? true : nil,
                         mask: layer.kind == .video ? layer.mask.map(ProjectFile.LayerMaskEntry.init) : nil,
                         showsAsMask: layer.kind == .video && layer.showsAsMask ? true : nil,
-                        cellReach: layer.cellReach == .overhangs ? nil : layer.cellReach.rawValue
+                        cellReach: layer.cellReach == .overhangs ? nil : layer.cellReach.rawValue,
+                        keepsColors: layer.keepsColors ? true : nil
                     )
                 },
                 sections: timeline.sections.isEmpty ? nil : timeline.sections.map { section in

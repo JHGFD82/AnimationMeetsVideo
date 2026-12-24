@@ -293,6 +293,8 @@ final class FakeHelper: ScriptHelper, @unchecked Sendable {
         let layers = try #require(read["layers"]?.array)
         _ = try await bridge.value("set_cell_reach", timeline.merging(["layer": layers[0], "reach": "cutToCell"]) { $1 })
         #expect(try await bridge.value("layer", timeline.merging(["layer": layers[0]]) { $1 })["cell_reach"] == "cutToCell")
+        _ = try await bridge.value("set_keeps_colors", timeline.merging(["layer": layers[0], "keeps": true]) { $1 })
+        #expect(try await bridge.value("layer", timeline.merging(["layer": layers[0]]) { $1 })["keeps_colors"] == true)
 
         // Placed, its clip keeps its Pattern group.
         let root = f.timelineID

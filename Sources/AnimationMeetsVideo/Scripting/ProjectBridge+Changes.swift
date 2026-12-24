@@ -49,6 +49,12 @@ extension ProjectBridge {
             }
             project.updateLayer(layer.id, in: timeline.id) { $0.cellReach = reach }
             result = .null
+        case "set_keeps_colors":
+            let (timeline, layer) = try self.layer(call)
+            guard timeline.isPattern else { throw ScriptCallError.value("\u{201C}\(timeline.name)\u{201D} isn't a pattern, so its layers have no colorings") }
+            guard let keeps = call["keeps"]?.bool else { throw ScriptCallError.value("keeps_colors is True or False") }
+            project.updateLayer(layer.id, in: timeline.id) { $0.keepsColors = keeps }
+            result = .null
         case "place_timeline":
             let timeline = try self.timeline(call)
             guard let id = call["source"]?.uuid, let source = project.timeline(id: id) else { throw ScriptCallError.gone("The timeline is no longer in the project.") }

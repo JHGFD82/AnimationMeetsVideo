@@ -1,16 +1,13 @@
 # Pattern Designer
 
-Status: **built** but for [alternating colors](#alternating-colors),
-the last step of [Building it](#building-it), which is still a brief.
-Tessellations and repeating patterns
+Status: **built**. Tessellations and repeating patterns
 as items of the project: a **pattern** is a timeline of its own whose
 art repeats without end, made in a designer beside the Motion, Keyframe
 and Mask Designers, and placed on the timeline as footage is. It brings
 five things that are useful without it: a Solid generator, layers that
 mask layers, animated pictures as video, clips that run on past their
-end, and snapping in the viewer. How instances [alternate in
-color](#alternating-colors) is settled as far as the drawing depends on
-it; the rest of that is a brief for a design still to be made.
+end, and snapping in the viewer. Instances can [alternate in
+color](#alternating-colors).
 
 Spelling is American throughout, as the app's is: color, neighbor.
 
@@ -128,7 +125,7 @@ second form where a language needs one in a sentence).
 | **Contents** | The same move set on one pattern clip, in the clip's time. |
 | **Bounds** | The edges of a pattern clip, which its contents fill. |
 | **Still** | A pattern whose picture doesn't depend on time, and so one with no end. |
-| **Coloring** | One of the sets of colors that instances take turns in ([in part designed](#alternating-colors)). |
+| **Coloring** | One of the sets of colors that instances take turns in ([Alternating colors](#alternating-colors)). |
 | **Seam** | A line showing between two instances where the art should be unbroken. |
 | **Coverage** | How much of a pixel a shape fills, from 0 to 1. Smooth edges are pixels of partial coverage. |
 | **Mask layer** | A layer whose picture cuts another layer, in any timeline. |
@@ -1259,62 +1256,88 @@ A script sees a pattern as a timeline with those settings, under
 
 ## Alternating colors
 
-Instances take turns between two or more **colorings**, so interlocking
-tiles stand apart, as Escher's light and dark birds do. The art is
-drawn once, and a rule decides which coloring each instance has.
+Status: **built**, but not yet tried in the running app.
 
-**Decided now, because the drawing depends on it:** a coloring is
-something applied to a whole instance as it is sampled, a tint, a hue
-shift or a lookup, and not other layers shown or fills swapped. So the
-art is still made once, and what is added is a small map from an
-instance's place in the lattice to its coloring, which `PatternGeometry`
-gives and the draw reads. Footage can only be tinted or looked up
-anyway, which settles it the same way. A coloring can be applied to some
-layers and leave others alone, by a switch on the layer. The draw takes
-the map from the first build, with one coloring, so nothing is rebuilt
-when more come.
+Instances take turns between two or three **colorings**, so interlocking
+tiles stand apart, as Escher's light and dark birds do. The art is drawn
+once, and a rule decides which coloring each instance has.
 
-What else is known:
+**What a coloring is.** Something done to a whole instance's colors as it
+is sampled, and not other layers shown or fills swapped, so the art is
+still made once and footage is colored as shapes are. The first coloring
+is the art as it is drawn. The second and third each have a **Tint** and
+how much of it (**Tint By**), a **Hue** turned by degrees, a
+**Saturation** and a **Brightness**. A Tint is what white becomes; black
+stays black. Switched off it does nothing, and its opacity counts. New
+ones are only darker (65% and 35%), so that turning Alternate on shows.
+`ColorChange` folds the four into one 3 × 3 matrix with nothing added,
+which therefore works on colors multiplied by their alpha, on a
+gradient's stops and on footage alike. Grades of the art come before it.
 
-- **It can't be any assignment.** To repeat, colorings must follow the
-  symmetry: each of its slides, turns and flips either keeps them or
-  swaps them consistently. These are the colored wallpaper groups, 46
-  with two colors, 23 with three and 96 with four; each is a symmetry
-  with a rule sending its moves to swaps of the colorings. The table of
-  symmetries lists them.
-- **Strides lengthen for the person, not the drawing.** A stride of the
-  colored pattern may be several of the lattice's; Contents in strides,
-  its snaps and "one stride looks the same" read the coloring's
-  lattice.
-- **Seams still rule.** Neighboring instances of different colorings
-  meet at a boundary, so a mistake in who owns a sample shows as a line
-  of the wrong color.
-- **Overhanging art keeps its home instance's coloring** where it
-  reaches into a neighbor, which the drawing order gives for nothing;
-  the cut background under it there has the neighbor's. Overlap between
-  two instances of different colorings is a different error from overlap
-  of the same, and is hatched its own way.
+**The rule** is found, not picked. `ColoringMap(_:on:)` looks through the
+rules where each stride and each move of the layout goes on by a fixed
+number of colorings, so every one of them repeats, and takes the one with
+the fewest neighbors alike along an edge; then one that has every coloring
+somewhere, that the turns and flips keep, and that shares the instances
+out evenly. A corner touching doesn't count. So Grid's two are a
+checkerboard.
 
-What to decide, the brief for whoever designs it:
+- **Three keep every neighbor different on every layout.** Two can't
+  where three cells meet that are each beside both others: Brick, Half
+  Drop, a leaning or staggered Grid or Half Turn, Hexagon, Hexagon Half
+  Turn, Three Turn, and Three Turn and Mirror. The inspector says so
+  there, and that three can.
+- **Two follow the whole symmetry** but on Three Turn and Three Turn and
+  Mirror. A flip or a half turn between neighbors can only swap two, so
+  three are kept by the slides and not by those.
+- It is worked out once for a layout and kept. A Stagger or a Lean that is
+  animated doesn't make instances change colors, except that three change
+  where the Stagger passes zero, since the neighbors do.
 
-1. **What a coloring is made of**: a tint, chosen colors swapped for
-   others, a hue shift, a lookup, and how it is edited.
-2. **How a rule is offered**, by picture and name, so that instances
-   sharing an edge differ where that is possible, and what is said where
-   two colors can't do it, as with Hexagon, which needs three.
-3. **How it animates**: keyframed colors, one coloring blending into
-   another, and the turn order moving through the instances over time.
-4. **Where it is set**: in the pattern, or also for one pattern clip, so
-   one pattern can be used in two sets of colors.
-5. **The number of colorings allowed.**
-6. **What happens to Contents set in strides** when colorings are added
-   or taken away, since a stride may then be longer: whether the number
-   or the place is kept.
+**Animated**, each number and the Tint have keyframes as the Offset has,
+so a coloring can become the art's own and back. How many there are, and
+which instance has which, isn't animated.
 
-The answer should give the model, the additions to the table of
-symmetries, tests with known answers, and what it changes above.
-Instances playing at different times or turned by different amounts is
-[not in this plan](#not-in-this-plan): it would mean a picture an
+**Where it is set**: in the pattern (Colors, in the inspector), so
+everywhere it is placed has the same. For another set of colors,
+duplicate the pattern.
+
+**A layer can be left out**: *Same Colors in Every Instance*, with a clip
+on it selected (`TimelineLayer.keepsColors`).
+
+**Strides.** What is meant to leave the pattern as it was goes by the
+colors too. Contents in strides count in each stride as many times over
+as brings the colorings round (`ColoringMap.rounds`), so a scroll of whole
+ones still loops exactly. The number is kept when colorings are added or
+taken away, not the place: a scroll that looped goes on looping, but goes
+farther in the same time, and a clip whose Position isn't zero shifts. In
+pixels neither happens. The handles catch only on places where the colors
+agree (`isKept`), a one-click scroll runs until they do, and the average
+of a pattern too small to see is of all of them
+(`PatternGeometry.strides(keeping:)`). The Offset is in pixels, so a loop
+set before colorings are added isn't lengthened; add it again.
+
+**Overhanging art** keeps its home instance's coloring where it reaches
+into a neighbor, which the drawing order gives for nothing. Where it lies
+over an instance of another coloring, the designer hatches the overlap
+closer and says so, since that shows whatever the art is
+(`PatternFaults.mixedOverlaps`).
+
+**Effects** that read around a pixel read the neighbors as they are
+colored. One after those with a place in the frame is drawn for one
+instance and [given to all](#effects-inside-a-pattern), so with colorings
+it is drawn once for each. With three, on layouts with flips or half
+turns, two instances of one coloring can have neighbors of different
+ones; such a picture then has the home instance's arrangement of them, so
+a blur's edge may take a little of the wrong neighbor's color.
+
+**Saved** as controls of the cell and a field of the layer, left out of
+the file until they are used.
+
+Not built: colors swapped for chosen ones, a lookup, the turn order
+moving over time, four colorings or more, and other colors for one placed
+clip. Instances playing at different times or turned by different amounts
+is [not in this plan](#not-in-this-plan): it would mean a picture an
 instance.
 
 ## Issues expected
@@ -1572,7 +1595,7 @@ Each step leaves the app working, and the first five are useful alone.
 11. (Done: [what it built](#what-step-11-built).) **In the designer**:
     cell handles, snapping to neighboring instances, mirror lines and turning points with Joins, Fit Cell to
     Art and Follow Art, then Check.
-12. **Alternating colors**, as designed.
+12. (Done.) **Alternating colors**, [as described](#alternating-colors).
 
 ### What the spike found
 
@@ -1636,6 +1659,10 @@ milliseconds:
 | 4K | 100 | 7.0 | 14.1 |
 | 4K | 1,000 | 9.6 | 26 |
 | 4K | 10,000 | 41 | 86 |
+
+With three colorings (23 December 2026), 1,000 instances take 14.1 ms of
+paths and 20.6 of footage at 1080p, and 24.3 and 34.9 at 4K:
+paths then need a color pass, as with a gradient. The budget is for one.
 
 Found on the way:
 

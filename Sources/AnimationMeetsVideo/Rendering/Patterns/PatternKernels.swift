@@ -39,6 +39,9 @@ enum PatternKernels {
         var isCut: UInt32
         var level: Float
         var opacity: Float
+        var colorings: UInt32
+        /// The one coloring drawn, counted from 1; 0 for all of them.
+        var only: UInt32 = 0
     }
 
     static let source = """
@@ -75,7 +78,7 @@ enum PatternKernels {
     struct Instance { float4 inverse; float2 origin; uint coloring; uint unused; };
     struct Picture {
         float4 toArt; float2 toArtOffset; float2 artSize; int2 start;
-        uint columns; uint block; uint cellSides; uint isCut; float level; float opacity;
+        uint columns; uint block; uint cellSides; uint isCut; float level; float opacity; uint colorings; uint only;
     };
     // A side: its outward direction, how far out it is, and whether what is
     // inside is carried on past it.
@@ -99,6 +102,12 @@ enum PatternKernels {
         float2 place = float2(dot(picture.toArt.xy, point), dot(picture.toArt.zw, point)) + picture.toArtOffset;
         return art.sample(artSampler, place / picture.artSize, level(picture.level));
     }
+    // The color as the instance's coloring has it.
+    static inline float4 colored(float4 color, constant Instance &instance, constant Picture &picture, constant float3x3 *colorings) {
+        if (picture.only > 0 && instance.coloring + 1 != picture.only) { return float4(0.0); }
+        if (picture.colorings < 2 || instance.coloring == 0) { return color; }
+        return float4(max(colorings[instance.coloring] * color.rgb, 0.0), color.a);
+    }
     // How much of a pixel the picture's own edges leave.
     static inline float coverage(constant Instance &instance, float2 point, constant float4 *sides, bool isCut) {
         float share = 1.0;
@@ -114,7 +123,7 @@ enum PatternKernels {
     // The pixel shared out by the cells.
     static inline float4 shared(
         constant Instance *instances, device const uint *list, uint from, uint to, constant float4 *cell, constant float4 *edges,
-        constant Picture &picture, texture2d<float> art, uint2 pixel
+        constant Picture &picture, constant float3x3 *colorings, texture2d<float> art, uint2 pixel
     ) {
         float4 result = float4(0.0);
         float2 middle = float2(pixel) + 0.5;
@@ -131,23 +140,23 @@ enum PatternKernels {
             room = min(room, (cell[side].z - dot(cell[side].xy, place)) * pixels(instances[owner], cell[side].xy));
         }
         if (room > 0.7072) {
-            result = sampled(art, picture, place) * coverage(instances[owner], place, edges, true);
+            result = colored(sampled(art, picture, place), instances[owner], picture, colorings) * coverage(instances[owner], place, edges, true);
             return result;
         }
         for (uint y = 0; y < 8; y++) {
             for (uint x = 0; x < 8; x++) {
                 float2 spot = float2(pixel) + (float2(x, y) + 0.5) / 8.0;
-                float best = -INFINITY; float2 its = float2(0.0);
+                float best = -INFINITY; float2 its = float2(0.0); uint whose = owner;
                 for (uint index = from; index < to; index++) {
                     float2 point = local(instances[list[index]], spot);
                     float depth = inside(point, cell, picture.cellSides);
-                    if (depth > best) { best = depth; its = point; }
+                    if (depth > best) { best = depth; its = point; whose = list[index]; }
                 }
                 bool shows = true;
                 for (uint side = 0; side < 4; side++) {
                     shows = shows && (edges[side].w > 0.0 || dot(edges[side].xy, its) <= edges[side].z);
                 }
-                if (shows) { result += sampled(art, picture, its); }
+                if (shows) { result += colored(sampled(art, picture, its), instances[whose], picture, colorings); }
             }
         }
         return result / 64.0;
@@ -156,6 +165,7 @@ enum PatternKernels {
     kernel void patternPicture(
         constant Instance *instances [[buffer(0)]], device const uint *starts [[buffer(1)]], device const uint *list [[buffer(2)]],
         constant float4 *cell [[buffer(3)]], constant float4 *edges [[buffer(4)]], constant Picture &picture [[buffer(5)]],
+        constant float3x3 *colorings [[buffer(6)]],
         texture2d<float> art [[texture(0)]], texture2d<float, access::write> target [[texture(1)]], uint2 at [[thread_position_in_grid]]
     ) {
         uint2 pixel = uint2(int2(at) + picture.start);
@@ -172,13 +182,13 @@ enum PatternKernels {
                 float2 point = local(instance, middle);
                 float share = coverage(instance, point, edges, false);
                 if (share <= 0.0) { continue; }
-                result += (1.0 - result.a) * (sampled(art, picture, point) * share);
+                result += (1.0 - result.a) * (colored(sampled(art, picture, point), instance, picture, colorings) * share);
             }
             target.write(result * picture.opacity, at);
             return;
         }
 
-        target.write(shared(instances, list, from, to, cell, edges, picture, art, pixel) * picture.opacity, at);
+        target.write(shared(instances, list, from, to, cell, edges, picture, colorings, art, pixel) * picture.opacity, at);
     }
 
     // A pixel is the last instance's that has art there; what is left of it
@@ -186,6 +196,7 @@ enum PatternKernels {
     kernel void patternOwned(
         constant Instance *instances [[buffer(0)]], device const uint *starts [[buffer(1)]], device const uint *list [[buffer(2)]],
         constant float4 *cell [[buffer(3)]], constant float4 *edges [[buffer(4)]], constant Picture &picture [[buffer(5)]],
+        constant float3x3 *colorings [[buffer(6)]],
         texture2d<float> art [[texture(0)]], texture2d<float, access::write> target [[texture(1)]], texture2d<float> own [[texture(2)]],
         uint2 at [[thread_position_in_grid]]
     ) {
@@ -202,10 +213,10 @@ enum PatternKernels {
             float share = coverage(instance, point, edges, false);
             if (share <= 0.0) { continue; }
             share = min(share * sampled(own, picture, point).a, 1.0) * left;
-            result += sampled(art, picture, point) * share;
+            result += colored(sampled(art, picture, point), instance, picture, colorings) * share;
             left -= share;
         }
-        if (left > 0.0) { result += shared(instances, list, from, to, cell, edges, picture, art, pixel) * left; }
+        if (left > 0.0) { result += shared(instances, list, from, to, cell, edges, picture, colorings, art, pixel) * left; }
         target.write(result * picture.opacity, at);
     }
 

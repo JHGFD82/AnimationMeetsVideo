@@ -436,6 +436,7 @@ protocol ControlChoice: CaseIterable, RawRepresentable where RawValue == String 
 
 extension PatternCell.StaggerAxis: ControlChoice {}
 extension ContentsUnits: ControlChoice {}
+extension ColoringCount: ControlChoice {}
 extension BlendMode: ControlChoice {}
 extension MatteMode: ControlChoice {}
 extension StrokeEdge: ControlChoice {}

@@ -112,6 +112,9 @@ struct TimelineLayer: Identifiable, Equatable {
     var showsAsMask = false
     /// In a pattern, what the layer does at the edge of its cell.
     var cellReach = CellReach.overhangs
+    /// In a pattern of alternating colors, whether the layer's stay as they
+    /// are in every instance.
+    var keepsColors = false
     /// Set on Main's Music layers shown in another timeline (see
     /// `EditingProject.subscript(musicIn:)`); nil on a timeline's own.
     var shared: SharedMusic?

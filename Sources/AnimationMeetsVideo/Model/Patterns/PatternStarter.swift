@@ -38,7 +38,7 @@ enum PatternStarter: String, CaseIterable, Identifiable, Sendable {
 
         /// Gives `setup` its layout and cell, in place of what they were.
         func apply(to setup: inout PatternSetup, in frame: CGSize) {
-            setup.cell.controls = PatternSetup(in: frame).cell.controls
+            setup.cell = PatternSetup(in: frame).cell
             setup.arrange(arrangement)
             setup.cell.set(.cellSize, to: [Double(cell.width), Double(cell.height)])
         }
