@@ -123,6 +123,33 @@ struct TraceInteractionTests {
         try await harness.settle(100)
     }
 
+    /// ⌘Z, or ⇧⌘Z.
+    private func undo(_ harness: EventHarness, redoing: Bool = false) async throws {
+        harness.key(code: 6, characters: "z", flags: redoing ? [.command, .shift] : .command)
+        try await harness.settle(150)
+    }
+
+    /// The project's undo, past the trace's in the window's chain, where the
+    /// editor's window has it.
+    private final class ProjectUndo: NSResponder {
+        var manager: UndoManager?
+        @objc func undo(_ sender: Any?) { manager?.undo() }
+        @objc func redo(_ sender: Any?) { manager?.redo() }
+    }
+
+    private func undoing(_ rig: Rig, _ harness: EventHarness) throws -> ProjectUndo {
+        let undoing = ProjectUndo()
+        undoing.manager = rig.undoManager
+        undoing.insert(after: try #require(TraceUndoResponder.inChain(of: harness.window)), in: try #require(harness.window.contentView))
+        return undoing
+    }
+
+    /// Undo from the Edit menu, which goes along the chain to what takes it.
+    private func undoFromMenu(_ harness: EventHarness) async throws {
+        #expect(harness.window.contentView?.tryToPerform(Selector(("undo:")), with: nil) == true)
+        try await harness.settle(150)
+    }
+
     private var truth: SubjectMatte { InkFigure.matte(InkFigure.outline(center: InkFixture.centers[0])).grown(by: 1) }
     private var round: [CGPoint] { InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 5) }
 
@@ -283,6 +310,111 @@ struct TraceInteractionTests {
             try await harness.settle(100)
             #expect(rig.canvas.tool == .arrow)
             #expect(rig.control == nil)
+        }
+    }
+
+    /// ⌘Z takes back one click at a time and ⇧⌘Z puts it back, with nothing
+    /// undone in the project, which is reached only once none is left.
+    @Test func eachClickIsUndoneOnItsOwn() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            let undoing = try undoing(rig, harness)
+            defer { withExtendedLifetime(undoing) {} }
+            for index in [0, 10, 20] {
+                try await move([round[index]], rig, harness)
+                try await click(round[index], rig, harness)
+            }
+            let three = try #require(rig.canvas.trace.clicking)
+            #expect(three.points.count == 3)
+            for left in [2, 1] {
+                try await undo(harness)
+                #expect(rig.canvas.trace.clicking?.points == Array(three.points.prefix(left)))
+                #expect(rig.canvas.trace.clicking?.ways == Array(three.ways.prefix(left - 1)))
+            }
+            try await undo(harness)
+            #expect(rig.canvas.trace.clicking == nil)
+            for made in 1...3 {
+                try await undo(harness, redoing: true)
+                #expect(rig.canvas.trace.clicking?.points == Array(three.points.prefix(made)))
+            }
+            // A click after an undo goes on from there.
+            try await undo(harness)
+            try await move([round[15]], rig, harness)
+            try await click(round[15], rig, harness)
+            #expect(rig.canvas.trace.clicking?.points.count == 3)
+            #expect(!rig.canvas.trace.canRedo(at: .zero))
+            #expect(rig.control == nil)
+            #expect(!rig.undoManager.canUndo)
+        }
+    }
+
+    /// Undoing the click that closed the outline takes the mask away and
+    /// brings the clicks back; redoing it makes the mask again. The Edit
+    /// menu finds the same undo as ⌘Z.
+    @Test func undoingTheClosingClickBringsTheOutlineBack() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            let undoing = try undoing(rig, harness)
+            defer { withExtendedLifetime(undoing) {} }
+            try await clickRound(round, every: 12, rig, harness)
+            let covered = try #require(rig.covered())
+            #expect(rig.canvas.trace.clicking == nil)
+
+            try await undo(harness)
+            #expect(rig.control == nil)
+            let back = try #require(rig.canvas.trace.clicking)
+            #expect(back.points.count >= 3)
+            try await undo(harness, redoing: true)
+            #expect(rig.covered() == covered)
+            #expect(rig.canvas.trace.clicking == nil)
+
+            // Again, from the menu, then a click further back.
+            try await undoFromMenu(harness)
+            #expect(rig.control == nil)
+            #expect(rig.canvas.trace.clicking == back)
+            let item = NSMenuItem(title: "", action: Selector(("undo:")), keyEquivalent: "")
+            let responder = try #require(TraceUndoResponder.inChain(of: harness.window))
+            #expect(responder.validateMenuItem(item))
+            #expect(item.title == "Undo Trace Click")
+            try await undoFromMenu(harness)
+            #expect(rig.canvas.trace.clicking?.points.count == back.points.count - 1)
+
+            // Gone round and closed again from there.
+            let from = (back.points.count - 2) * 12
+            try await move(round[(from + 1)...], rig, harness)
+            try await click(round[0], rig, harness)
+            try await harness.settle(100)
+            #expect(rig.control != nil)
+        }
+    }
+
+    /// An edit after the outline is undone by itself, and the clicks don't
+    /// come back with it.
+    @Test func anEditAfterTheOutlineIsUndoneAlone() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            let undoing = try undoing(rig, harness)
+            defer { withExtendedLifetime(undoing) {} }
+            try await clickRound(round, rig, harness)
+            let covered = rig.covered()
+            rig.state.value.name = "Renamed"
+            rig.history.nameNextStep("Rename")
+            rig.history.projectDidChange(rig.state.value)
+            try await harness.settle(100)
+            // As the Edit menu does, which ⌘Z reaches when nothing takes it.
+            try await undoFromMenu(harness)
+            #expect(rig.state.value.name != "Renamed")
+            #expect(rig.covered() == covered)
+            #expect(rig.canvas.trace.clicking == nil)
         }
     }
 

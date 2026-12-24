@@ -96,6 +96,116 @@ final class TraceModel {
 
     static var lineWidth: Double { UserDefaults.standard.object(forKey: Preferences.traceLineWidth) as? Double ?? InkTrace.defaultLineWidth }
 
+    // MARK: Undo
+
+    /// What a click (or Return) changes, as it was before one.
+    struct Step: Equatable {
+        var clicking: Clicking?
+        var proposal: Proposal?
+    }
+
+    /// An outline taken into the project, and the steps that led to it:
+    /// undoing it there brings them back.
+    struct Finished {
+        var steps: [Step]
+        var time: CMTime
+        /// The project with it, which says it is still what undo takes away.
+        var project: EditingProject
+        var join: MaskCombining?
+        var carriedFrom: CMTime?
+    }
+
+    /// Before each click so far, the last one last, all at `stepTime`.
+    @ObservationIgnored private(set) var past: [Step] = []
+    @ObservationIgnored private var future: [Step] = []
+    @ObservationIgnored private var stepTime: CMTime?
+    @ObservationIgnored private(set) var finished: Finished?
+    /// The outline whose taking was undone: redo takes it again.
+    @ObservationIgnored private var reopened: Finished?
+
+    private var step: Step {
+        var clicking = clicking.flatMap { $0.time == stepTime ? $0 : nil }
+        // The line begins again from its last point, wherever the pointer is.
+        clicking?.moved = []
+        return Step(clicking: clicking, proposal: proposal)
+    }
+
+    /// Keeps what there is, before a click at `time` changes it.
+    private func remember(at time: CMTime) {
+        if stepTime != time { forgetSteps() }
+        stepTime = time
+        past.append(step)
+        future = []
+        finished = nil
+        reopened = nil
+    }
+
+    private func forgetSteps() {
+        past = []
+        future = []
+        stepTime = nil
+        finished = nil
+        reopened = nil
+    }
+
+    func canUndo(at time: CMTime) -> Bool { !past.isEmpty && stepTime == time && !isWorking }
+    func canRedo(at time: CMTime) -> Bool { !future.isEmpty && stepTime == time && !isWorking }
+
+    func undo() {
+        guard !isWorking, let before = past.popLast() else { return }
+        future.append(step)
+        show(before)
+    }
+
+    func redo() {
+        guard !isWorking, let after = future.popLast() else { return }
+        past.append(step)
+        show(after)
+    }
+
+    private func show(_ step: Step) {
+        clicking = step.clicking
+        proposal = step.proposal
+        live = []
+    }
+
+    /// The outline of `steps` was taken at `time`, which made `project`.
+    func finish(_ steps: [Step], at time: CMTime, project: EditingProject, join: MaskCombining?, carriedFrom: CMTime?) {
+        guard !steps.isEmpty else { return }
+        finished = Finished(steps: steps, time: time, project: project, join: join, carriedFrom: carriedFrom)
+    }
+
+    /// Whether undoing in `project`, at `time`, takes away the outline
+    /// last taken, so its clicks are to come back.
+    func undoReopens(_ project: EditingProject?, at time: CMTime) -> Bool {
+        finished.map { $0.time == time && $0.project == project } ?? false
+    }
+
+    /// The outline last taken is gone from the project: it is as it was
+    /// before the click that closed it.
+    func reopen() -> Finished? {
+        guard let finished, let last = finished.steps.last else { return nil }
+        drop()
+        stepTime = finished.time
+        past = finished.steps.dropLast()
+        show(last)
+        reopened = finished
+        return finished
+    }
+
+    /// Whether redoing at `time` takes the outline reopened again.
+    func redoTakes(at time: CMTime) -> Bool {
+        guard let reopened, !isWorking, future.isEmpty else { return false }
+        return reopened.time == time && step == reopened.steps.last
+    }
+
+    /// The outline reopened is in the project again.
+    func retaken() {
+        guard let reopened else { return }
+        drop()
+        finished = reopened
+    }
+
     // MARK: Clicking
 
     /// An outline being clicked round (see docs/mask-designer.md, "Tracing
@@ -152,6 +262,7 @@ final class TraceModel {
         let shown = proposal.flatMap { $0.time == time ? $0 : nil }
         func onShown(_ at: CGPoint) -> Bool { shown.flatMap { TraceTool.nearest(at, on: $0.outline) }.map { $0.distance <= reach } ?? false }
         guard var now = clicking, now.time == time else {
+            remember(at: time)
             clicking = Clicking(time: time, points: [trace.fixed(near: point, reach: reach)], corrects: onShown(point))
             live = []
             return
@@ -164,6 +275,7 @@ final class TraceModel {
         if kind == .double {
             // The first click put the point: a correction ends there, and
             // a loop goes straight back.
+            remember(at: time)
             if now.corrects { return correct(now, on: trace, time: time, reach: reach, onNothing: onNothing) }
             return close(now, on: trace, time: time, onLoop: onLoop, onNothing: onNothing)
         }
@@ -172,6 +284,7 @@ final class TraceModel {
         }.value
         // Moves while it was found are the next stretch's.
         guard generation == mine, let current = clicking, current.points == now.points, current.ways.count == now.ways.count else { return }
+        remember(at: time)
         now.ways.append(found)
         now.points.append(target)
         now.moved = Array(current.moved.dropFirst(moved.count))
@@ -221,16 +334,17 @@ final class TraceModel {
 
     /// Takes back the last point; with one left, the outline.
     func takeBack() {
-        guard var now = clicking else { return }
-        guard now.points.count > 1 else { return cancelClicking() }
-        now.points.removeLast()
-        now.ways.removeLast()
-        now.moved = []
-        clicking = now
-        live = []
+        guard clicking != nil else { return }
+        undo()
     }
 
+    /// Lets the outline being clicked go, and its steps.
     func cancelClicking() {
+        endClicking()
+        forgetSteps()
+    }
+
+    private func endClicking() {
         clicks?.cancel()
         clicking = nil
         followed = nil
@@ -242,7 +356,8 @@ final class TraceModel {
     func findTheRest(onNothing: @escaping (String) -> Void) {
         guard let now = clicking else { return }
         let ways = now.ways, time = now.time, corrects = now.corrects
-        cancelClicking()
+        remember(at: time)
+        endClicking()
         guard !corrects, !ways.isEmpty else { return }
         run {
             guard let trace = await self.trace(at: time) else { return { onNothing("The picture here can't be read.") } }
@@ -296,7 +411,12 @@ final class TraceModel {
                 trace.loop(joining: [pixels]).flatMap { OutlineFitting.path(around: trace.area(of: $0, edge: edge)) }
             }.value
             guard let path else { return { onNothing("No outline was found there.") } }
-            return { onLoop(path) }
+            return {
+                // Clicked, it can be gone back to; carried, there is
+                // nothing before it.
+                if !self.past.isEmpty { self.remember(at: proposal.time) }
+                onLoop(path)
+            }
         }
     }
 
@@ -344,6 +464,7 @@ final class TraceModel {
             }.value
             guard let found else { return { onNothing("The outline wasn't found on the next drawing.") } }
             return {
+                self.forgetSteps()
                 self.proposal = Proposal(traced: [], rest: Self.points(found.points), onLine: found.onLine, time: next.time, from: earlier)
                 onFound(next.time)
             }
@@ -383,6 +504,7 @@ final class TraceModel {
         if isWorking { isWorking = false }
         if !live.isEmpty { live = [] }
         if proposal != nil { proposal = nil }
+        forgetSteps()
     }
 
     /// Waits for what is being looked for.
