@@ -708,11 +708,20 @@ extension CompositionExporter {
         // A piece plays at one speed, so one also ends where a hold
         // keyframe's step does, rather than spreading the jump over it.
         let keyframes = clip.time.speed.keyframes
-        let steps = zip(keyframes, keyframes.dropFirst()).filter { $0.0.hold }.map { clip.timelineTime(forSourceTime: $0.1.time) }.sorted()
+        let steps = zip(keyframes, keyframes.dropFirst()).filter { $0.0.hold }.map { clip.timelineTime(forSourceTime: $0.1.time) }
+            .filter { visible.containsTime($0) }.sorted()
+        // One this close to a frame's edge is taken to be on it: the piece
+        // between them would be too short to stretch.
+        let least = CMTime(value: 1, timescale: 1000)
+        var nextStep = 0
+        // Frames are counted from the start, not from the last edge: after
+        // a step inside a frame, every piece began that far into its frame,
+        // and showed the moment there instead of the frame's own.
+        var frame: Int32 = 1
         var edges = [visible.start]
         var cursor = visible.start
         while cursor < visible.end {
-            var end = CMTimeMinimum(CMTimeAdd(cursor, step), visible.end)
+            var end = CMTimeMinimum(CMTimeAdd(visible.start, CMTimeMultiply(step, multiplier: frame)), visible.end)
             // What is left past a frame too short to be a piece (a clip's
             // end rounded to the nanosecond, 0.3 ns past its last frame)
             // ends the piece before it instead. A piece of its own couldn't
@@ -728,7 +737,8 @@ extension CompositionExporter {
                     """)
                 end = visible.end
             }
-            if let jump = steps.first(where: { $0 > cursor && $0 < end }) { end = jump }
+            while nextStep < steps.count, steps[nextStep] <= CMTimeAdd(cursor, least) { nextStep += 1 }
+            if nextStep < steps.count, steps[nextStep] < CMTimeSubtract(end, least) { end = steps[nextStep] } else { frame += 1 }
             edges.append(end)
             cursor = end
         }
