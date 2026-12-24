@@ -249,6 +249,16 @@ import Testing
         #expect(l.clip.volume.keyframes.map { l.clip.timelineTime(forSourceTime: $0.time) } == keyed)
     }
 
+    /// The same backwards, where the clip starts nearer its out point.
+    @Test func backwardsAPartialFirstIterationKeepsItsPlace() {
+        var l = Looping(speed: -100)
+        l.loop(.leading, to: 73)
+        l.project.setIteration(of: l.clipID, in: l.timelineID, layer: l.layerID, lasting: time(15))
+        #expect(l.clip.startOffset == time(73) && l.clip.endOffset == time(110))
+        #expect(l.clip.firstIterationStart == time(70))
+        #expect(l.shown[73] == 46 && l.shown[84] == 35 && l.shown[85] == 49)
+    }
+
     @Test func anIterationIsAFrameAtLeastAndTheClipAtMost() throws {
         var l = Looping()
         l.loop(.trailing, to: 140)

@@ -208,8 +208,9 @@ extension EditingProject {
 
         let source = one.sourceDuration(forPlaced: length)
         guard source > .zero else { return nil }
-        // How far into its first iteration the clip starts, in the source.
-        let into = clip.sourceDelta(forPlacedDelta: CMTimeSubtract(clip.startOffset, begins))
+        // How far into its first iteration the clip starts, in the source,
+        // whichever way it plays.
+        let into = one.sourceDuration(forPlaced: CMTimeSubtract(clip.startOffset, begins))
         var changed = clip
         let shift: CMTime
         if clip.isReversed {
