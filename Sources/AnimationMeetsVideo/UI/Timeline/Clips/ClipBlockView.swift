@@ -629,7 +629,8 @@ struct ClipBlockView: View {
     }
 
     /// `waveformFileTimes` for a clip that repeats `loop`: a straight line
-    /// for each iteration in view. Where iterations are narrower than one
+    /// for each iteration in view, or anchored along it where its speed
+    /// changes. Where iterations are narrower than one
     /// of the waveform's bars, each bar reads a whole one.
     private nonisolated static func loopedFileTimes(
         of clip: TimelineClip, loop: ClipLoop, media: MediaClip, pixelsPerSecond: CGFloat, inset: CGFloat, width: CGFloat
@@ -652,11 +653,15 @@ struct ClipBlockView: View {
             CGFloat(CMTimeSubtract(clip.timelineTime(forSourceTime: fold.start(ofRound: round)), clip.startOffset).seconds) * pixelsPerSecond - inset
         }
         let ends = [0] + points.filter { $0 > 0.01 && $0 < width - 0.01 }.sorted() + [width]
+        // Where its speed changes, as for a clip that isn't looped.
+        let marks = clip.time.speed.isAnimated ? RetimeMark.marks(of: clip).map { CGFloat($0.seconds) * pixelsPerSecond - inset } : []
         return WaveformFileTimes(anchors: zip(ends, ends.dropFirst()).flatMap { a, b -> [WaveformFileTimes.Anchor] in
             // The iteration the stretch is in, by its middle: its ends are
             // two iterations' at once.
             let into = CMTimeSubtract(fold.start(ofRound: fold.round(at: source(atX: (a + b) / 2))), loop.start)
-            return [a, b].map { x in
+            let between: [CGFloat] = marks.isEmpty ? [] : (Array(stride(from: a + waveformAnchorStep, to: b, by: waveformAnchorStep))
+                + marks.filter { $0 > a + 0.01 && $0 < b - 0.01 }).sorted()
+            return ([a] + between + [b]).map { x in
                 .init(x: x, seconds: media.fileTime(forSourceTime: CMTimeSubtract(source(atX: x), into)).seconds)
             }
         })

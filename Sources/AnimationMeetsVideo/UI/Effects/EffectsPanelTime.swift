@@ -62,7 +62,7 @@ extension EffectsPanel {
         let clip = c.clip
         speedRow(c)
         reverseRow(c)
-        if clip.loop != nil, !clip.time.speed.isAnimated { iterationRow(c) }
+        if clip.loop != nil { iterationRow(c) }
         if speedBlockedClipID == clip.id {
             besideLane(EffectNoteRow(note: EffectNote(
                 text: "Speed can't cross zero. To change direction, cut the clip with the Blade tool and set each segment's speed.",
@@ -120,7 +120,7 @@ extension EffectsPanel {
                 },
                 isAnimated: speed.isAnimated,
                 isSelected: false,
-                keyframeTimes: speed.keyframes.map { clip.timelineTime(forSourceTime: $0.time) },
+                keyframeTimes: clip.speedKeyframeTimes().map { clip.timelineTime(forSourceTime: $0) }.sorted(),
                 playhead: c.frameTime(animated: speed.isAnimated),
                 onReset: clip.isRetimed ? { editTime(c) { $0.speed = AnimatedValue(100) } } : nil,
                 onSelect: {},
@@ -130,10 +130,10 @@ extension EffectsPanel {
                     let crosses = value == 0 || (value < 0) != clip.isReversed
                     speedBlockedClipID = crosses ? clip.id : nil
                     let allowed = crosses ? (clip.isReversed ? -1.0 : 1.0) : value
-                    editTime(c) { $0.speed.set(allowed, at: c.now.sourceNow) }
+                    editTime(c) { $0.speed.set(allowed, at: clip.speedTime(c.now.sourceNow)) }
                 },
-                onToggleAnimated: { editTime(c) { $0.speed.setAnimated(!$0.speed.isAnimated, at: c.now.sourceNow) } },
-                onToggleKeyframe: { editTime(c) { $0.speed.toggleKeyframe(at: c.now.sourceNow) } },
+                onToggleAnimated: { editTime(c) { $0.speed.setAnimated(!$0.speed.isAnimated, at: clip.speedTime(c.now.sourceNow)) } },
+                onToggleKeyframe: { editTime(c) { $0.speed.toggleKeyframe(at: clip.speedTime(c.now.sourceNow)) } },
                 onSeek: onSeek,
                 onShowGraph: graphs.map { graphs in { graphs.show(key) } }
             ) {
@@ -141,12 +141,12 @@ extension EffectsPanel {
                     .disabled(!clip.isRetimed)
             },
             lane: ParameterLane(
-                id: key, marks: speed.marks, geometry: c.geometry, playhead: c.frameTime(animated: speed.isAnimated),
+                id: key, marks: speed.marks, geometry: c.geometry.forSpeed, playhead: c.frameTime(animated: speed.isAnimated),
                 height: EffectsPanelMetrics.rowHeight, onSeek: onSeek,
                 edits: LaneKeyframeEdits { (change: @escaping (inout AnimatedValue<Double>) -> Void) in editTime(c) { change(&$0.speed) } }
             )
         )
-        .help("How fast the clip plays, as a percentage of its source's own speed. The clip lasts as long as its source does at that speed; keyframes (in the source's time) make a speed ramp.")
+        .help("How fast the clip plays, as a percentage of its source's own speed. The clip lasts as long as its source does at that speed; keyframes (in the source's time) make a speed ramp. In a looped clip they repeat in every iteration.")
     }
 
     private func reverseRow(_ c: RowContext) -> some View {

@@ -61,7 +61,9 @@ struct NestedTime: Sendable {
             // one, a backwards clip ran out half a frame early. A ramp's is
             // what it shows at its end, where running out would show.
             let clip = level.clip
-            let speed = abs(clip.speed(atSource: clip.isReversed ? clip.trimStart : clip.trimEnd))
+            // A looped clip's end is an iteration's, not the next one's start.
+            let end = clip.loop == nil ? clip.trimEnd : CMTimeSubtract(clip.trimEnd, SourceFold.tolerance)
+            let speed = abs(clip.speed(atSource: clip.isReversed ? clip.trimStart : end))
             levels[0].frame = TimelineClip.scaled(level.frame, byPercent: speed)
         }
         levels.insert(level, at: 0)

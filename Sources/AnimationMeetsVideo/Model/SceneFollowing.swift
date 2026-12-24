@@ -344,23 +344,29 @@ extension TimelineClip {
     /// to the music by. Driven keyframes that hadn't been edited by hand
     /// still count as not edited once moved.
     mutating func shiftSourceTimes(by delta: CMTime) {
+        moveSourceTimes { CMTimeAdd($0, delta) }
+        time.speed = time.speed.shifted(by: delta)
+    }
+
+    /// Moves everything `shiftSourceTimes` does, but the speed, to where
+    /// `move` puts its time.
+    mutating func moveSourceTimes(_ move: (CMTime) -> CMTime) {
         let untouched = Set(effects.compactMap { effect -> UUID? in
             guard let setup = effect.keyframing, let target = setup.target, let number = number(of: target),
                   setup.writtenPrint == EditingProject.fingerprint(of: number)
             else { return nil }
             return effect.id
         })
-        anchorPoint = anchorPoint.shifted(by: delta)
-        volume = volume.shifted(by: delta)
-        pan = pan.shifted(by: delta)
-        time.speed = time.speed.shifted(by: delta)
+        anchorPoint = anchorPoint.movingTimes(move)
+        volume = volume.movingTimes(move)
+        pan = pan.movingTimes(move)
         for e in effects.indices {
-            effects[e].shiftSourceTimes(by: delta)
+            effects[e].moveSourceTimes(move)
         }
         for e in audioEffects.indices {
-            audioEffects[e].shiftSourceTimes(by: delta)
+            audioEffects[e].moveSourceTimes(move)
         }
-        if let frame = music?.frame { music?.frame = CMTimeAdd(frame, delta) }
+        if let frame = music?.frame { music?.frame = move(frame) }
         for e in effects.indices where untouched.contains(effects[e].id) {
             if let target = effects[e].keyframing?.target, let number = number(of: target) {
                 effects[e].keyframing?.writtenPrint = EditingProject.fingerprint(of: number)
@@ -439,25 +445,30 @@ extension Effect {
     /// Moves everything on the effect kept in its clip's source time by
     /// `delta`; see `TimelineClip.shiftSourceTimes(by:)`.
     mutating func shiftSourceTimes(by delta: CMTime) {
+        moveSourceTimes { CMTimeAdd($0, delta) }
+    }
+
+    /// The same, to where `move` puts each time.
+    mutating func moveSourceTimes(_ move: (CMTime) -> CMTime) {
         for c in controls.indices {
-            controls[c].number = controls[c].number.shifted(by: delta)
+            controls[c].number = controls[c].number.movingTimes(move)
         }
         if text != nil {
             for v in text!.variations.indices {
-                text!.variations[v].value = text!.variations[v].value.shifted(by: delta)
+                text!.variations[v].value = text!.variations[v].value.movingTimes(move)
             }
             for r in text!.runs.indices {
                 for path in TextRunStyle.numbers {
-                    text!.runs[r].style[keyPath: path] = text!.runs[r].style[keyPath: path]?.shifted(by: delta)
+                    text!.runs[r].style[keyPath: path] = text!.runs[r].style[keyPath: path]?.movingTimes(move)
                 }
                 for path in TextRunStyle.colors {
-                    text!.runs[r].style[keyPath: path] = text!.runs[r].style[keyPath: path]?.shifted(by: delta)
+                    text!.runs[r].style[keyPath: path] = text!.runs[r].style[keyPath: path]?.movingTimes(move)
                 }
             }
         }
         if keyframing != nil {
-            keyframing!.range = keyframing!.range.map { CMTimeRange(start: CMTimeAdd($0.start, delta), duration: $0.duration) }
-            keyframing!.base = keyframing!.base?.shifted(by: delta)
+            keyframing!.range = keyframing!.range.map { CMTimeRange(start: move($0.start), end: move($0.end)) }
+            keyframing!.base = keyframing!.base?.movingTimes(move)
         }
     }
 }

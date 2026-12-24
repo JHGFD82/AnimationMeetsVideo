@@ -363,12 +363,19 @@ private struct Describer {
             slipped.shiftSourceTimes(by: CMTimeSubtract(loop.start, was.start))
             if slipped == b { return ClipEdit(template: "Slip %@", what: "slip") }
         }
+        if a.loop != nil, b.loop != nil {
+            // Retimed, or given iterations of another length: its keyframes
+            // move with its footage either way.
+            if a.time.speed != b.time.speed { return ClipEdit(template: "Change Speed of %@", what: "speed") }
+            if a.loop != b.loop { return ClipEdit(template: "Change Loop of %@", what: "change-loop") }
+        }
         timing.loop = b.loop
         // Its source times can have moved with either end of its trim.
         let shifts = a.loop == b.loop ? [] : [CMTimeSubtract(b.trimStart, a.trimStart), CMTimeSubtract(b.trimEnd, a.trimEnd)]
         let isLoopEdit = timing == b || shifts.contains { shift in
             var shifted = timing
-            shifted.shiftSourceTimes(by: shift)
+            // Its speed is kept in the part repeated already.
+            shifted.moveSourceTimes { CMTimeAdd($0, shift) }
             return shifted == b
         }
         if isLoopEdit {

@@ -1,11 +1,12 @@
 # Loop tool
 
-Status: **being built; not to be released yet**. Steps 1 to 5 of
+Status: **being built; not to be released yet**. Steps 1 to 6 of
 [Building it](#building-it) are written, but not yet tested on a Mac: the
-model, how a looped clip's time falls in its source, saving, playing, and
-the Loop tool on a clip's edges and loop points, and what the other
-tools do to a looped clip. Retiming one is planned. The rules under
-[Decided](#decided) and [Defaults](#defaults) are the owner's.
+model, how a looped clip's time falls in its source, saving, playing,
+the Loop tool on a clip's edges and loop points, what the other tools do
+to a looped clip, and its speed. The rest of the documents are to come.
+The rules under [Decided](#decided) and [Defaults](#defaults) are the
+owner's.
 
 A fifth timeline tool, **Loop (O)**, after Retime in the toolbar. It
 repeats the part of a clip that is used in the timeline, so a clip of 10
@@ -127,13 +128,31 @@ Changes to `SourceFold` (built, with `ClipLoop` in `Model/ClipLoop.swift`):
 
 ### Speed
 
-At a steady speed nothing changes. For repeated speed keyframes,
+At a steady speed nothing changes. Speed keyframes (built) are kept in
+the part of the source repeated, where the clip's other keyframes run on
+past it, and are read there for every iteration (`speedTime`).
 `speed(atSource:)`, `timelineLength(ofSource:to:)` and
 `sourceTime(atTimelineTime:)` (`Model/ClipTiming.swift`) take the loop
 into account: whole iterations times one iteration's integral, plus the
-part. `SpeedIntegral` itself stays as it is. Code that reads
-`time.speed.keyframes` directly must repeat them: `retimedEdges`,
-`RetimeMark.marks`, `patternPieces` and the scrub sound.
+part (`LoopedRamp`). One iteration's is rounded to the 1/240000 s its
+ends are placed on, or the error would add up over hundreds of them.
+`SpeedIntegral` itself stays as it is.
+
+What reads `time.speed.keyframes` directly repeats them:
+
+- `retimedEdges`, the pieces an export and the viewer play, end one at
+  each step and each loop point. `roundPieces` gives a nested timeline's
+  rounds the loop to read their speed by.
+- `RetimeMark.marks`, the speeds along the bar, and the waveform's
+  anchors. A loop point where the speed jumps is a mark, with no arrow
+  over it. Past 200 iterations only the first is marked.
+- The effects panel's Speed row steps through them in every iteration.
+  Its lane, and the speed's graph, show one iteration as an ordinary
+  clip, the first played whole (`shownIteration`), and take the playhead
+  to be in it wherever in the loop it is. An edit there is to them all.
+
+A speed typed, picked or pasted (`editTime`, `loopedClip(_:taking:in:)`)
+keeps the number of iterations and makes each a whole number of frames.
 
 ### Edits
 
@@ -145,8 +164,7 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   iteration it is an ordinary clip again, its keyframes moved with its
   trims onto that iteration's footage.
 - `refusal(of:for:on:)` (built): why a tool can't do its edit to a clip,
-  shown as a note. Until step 6 it is also what Retime meets on a looped
-  clip, whose `resolvedRetime` gives nil.
+  shown as a note: the Loop tool on a Music layer.
 - `resolvedLoopPoint(of:in:layer:index:to:)` (built): the length is the
   pointer's distance from where the first iteration begins
   (`firstIterationStart`, before the clip when that one is partial),
@@ -167,10 +185,15 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   the keyframes move together, up to the ends of the footage.
 - `splitClip` (built) makes a half that is within one iteration an
   ordinary clip, for the Blade and Freeze Frame alike.
-- `resolvedRetime` gets a looped case: `ClipRetime` works out the speed of
-  one iteration, the trims stay, and `startOffset` moves so the chosen
-  loop point stays put. Unlike today's retime both ends move, so both
-  neighbours bound it.
+- `resolvedLoopRetime` (built, `Model/ClipLoopRetiming.swift`), from
+  `resolvedRetime`: `ClipRetime` works out the speed of one iteration of
+  each whole number of frames, and the length whose dragged edge is
+  nearest the pointer is found by halving. `startOffset` moves so the
+  chosen loop point stays put. Unlike an ordinary retime both ends move,
+  so both neighbours bound it. With speed keyframes it changes the
+  stretch by the dragged edge, as on any clip, in every iteration.
+  Everything kept in source time stays on its footage, in its iteration
+  (`takingIteration`).
 - `breakApartLoop` (built): up to 500 clips of one; past that it says why
   not. `removeLoop` (built) keeps the first iteration played whole, where
   it plays.
@@ -218,7 +241,7 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   asks for every drag: with the Loop tool `,` and `.` move the end a
   frame and `⌥,` `⌥.` the start, ten with Shift (built). The Time rows
   of the effects panel have **Iteration**, its length in frames, the
-  path for loop points (built; not shown with speed keyframes). The clip
+  path for loop points (built). The clip
   has actions for an iteration more or fewer, a frame at either end, and
   a frame longer or shorter each, trims, Break Apart and Remove (built).
 - The shortcuts window, `accessibility.md` and `timeline.md` list it.
@@ -252,10 +275,10 @@ Each step leaves the app working and is tested by itself.
    breaking off, Slip, Freeze Frame, Break Apart, Remove, and the Motion
    Designer's refusal. `ClipLoopBreakingTests`, `LoopToolEventTests`. The
    inspector's Trim fields stay off for a looped clip.
-6. **Retime** at a steady speed, then repeated speed keyframes. Until
-   then, a clip with a speed ramp can't be looped. Speed keyframes set on
-   a clip already looped run across the whole loop, and a steady speed set
-   in the Time rows can leave iterations of a part of a frame.
+6. **Retime** at a steady speed, and repeated speed keyframes (written,
+   to be tested on a Mac). `ClipLoopRetimingTests`, `RetimedPiecesTests`,
+   `RetimeMarkTests`, `ClipWaveformTimesTests`, `LoopToolEventTests`, and
+   `loopedRampEffectsPanel` in `UISnapshots`.
 7. **Documents**: this one's status, `timeline.md`, `accessibility.md`,
    `python-scripting.md`, `project-package.md`.
 

@@ -502,7 +502,7 @@ struct KeyframeGraphView: View {
             get: { ZoomScale.fraction(of: viewport.timeZoom(fit: fit, span: padded), in: zooms) },
             set: { fraction in
                 let shown = viewport.shownTimes(fit: fit, span: padded)
-                let playhead = c.axis.keyTime(atTimeline: hud.playhead).seconds
+                let playhead = c.axis.playheadKeyTime(atTimeline: hud.playhead).seconds
                 let anchor = shown.contains(playhead) ? playhead : (shown.lowerBound + shown.upperBound) / 2
                 let factor = ZoomScale.factor(from: viewport.timeZoom(fit: fit, span: padded), toFraction: fraction, in: zooms)
                 viewport.zoomTimes(by: factor, around: anchor, fit: fit, span: padded, frame: frame)
@@ -633,7 +633,7 @@ struct KeyframeGraphView: View {
             let existing = value.keyframes.map(\.time).filter(selected.contains)
             if !existing.isEmpty { return existing }
         }
-        let now = axis.keyTime(atTimeline: timeline.snappedToFrame(playhead)).seconds
+        let now = axis.playheadKeyTime(atTimeline: timeline.snappedToFrame(playhead)).seconds
         let half = timeline.frameDuration.seconds / 2
         let near = KeyframeGraphLayout.indices(of: value.keyframes, from: now - half, through: now + half)
         return near.lazy.map { value.keyframes[$0] }.first { abs($0.time.seconds - now) < half }.map { [$0.time] } ?? []
@@ -643,7 +643,7 @@ struct KeyframeGraphView: View {
     /// Link With; linked, the graph's name and Unlink instead, the panel
     /// having one row of presets for all its graphs.
     private func toolbar(_ c: Context) -> some View {
-        let now = c.axis.keyTime(atTimeline: c.timeline.snappedToFrame(hud.playhead))
+        let now = c.axis.playheadKeyTime(atTimeline: c.timeline.snappedToFrame(hud.playhead))
         let shown = zip(c.value.value(at: now).values, c.offset).map { $0 + $1 }
         let names = key.parameter.componentNames
         return HStack(spacing: Design.Space.step) {
@@ -1172,7 +1172,7 @@ struct KeyframeGraphView: View {
     }
 
     private func addKeyframeAtPlayhead(_ c: Context) {
-        let time = c.axis.keyTime(atTimeline: c.timeline.snappedToFrame(hud.playhead))
+        let time = c.axis.playheadKeyTime(atTimeline: c.timeline.snappedToFrame(hud.playhead))
         addKeyframe(at: time)
         picked.set([time], anchor: time)
     }
@@ -1517,7 +1517,7 @@ private struct GraphPlayheadLine: View {
 
     var body: some View {
         let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
-        let x = layout.x(axis.keyTime(atTimeline: time).seconds)
+        let x = layout.x(axis.playheadKeyTime(atTimeline: time).seconds)
         Canvas { context, _ in
             guard (layout.plot.minX...layout.plot.maxX).contains(x) else { return }
             context.fill(Path(CGRect(x: x - 0.5, y: layout.plot.minY, width: 1, height: layout.plot.height)), with: .color(Design.playhead))

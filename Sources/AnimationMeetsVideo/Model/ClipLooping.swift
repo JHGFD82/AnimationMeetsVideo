@@ -26,19 +26,15 @@ extension EditingProject {
     /// words for the person; nil when it can.
     ///
     /// A song can't be looped, since music followed from one timeline into
-    /// another is taken to play straight through, nor can a clip with speed
-    /// keyframes yet. Nor can a looped clip be retimed yet.
+    /// another is taken to play straight through.
     func refusal(of edit: ClipToolEdit, for clip: TimelineClip, on kind: LayerKind) -> String? {
         switch edit {
         case .loop:
             guard hasFootageToRepeat(clip) else { return nil }
             if kind == .music { return "A song on a Music layer can't be looped. Put it on a Sound layer to loop it." }
-            if clip.time.speed.isAnimated { return "A clip with speed keyframes can't be looped." }
             return nil
-        case .trim, .slip:
+        case .trim, .slip, .retime:
             return nil
-        case .retime:
-            return clip.loop == nil ? nil : "A looped clip can't be retimed. Choose Break Apart Loop in its menu to retime one iteration."
         }
     }
 
@@ -186,12 +182,11 @@ extension EditingProject {
         var longest = room
         var footage: CMTime?
         // One iteration by itself, whose footage is as a trim sees it.
-        var one = clip
-        one.loop = nil
-        one.trimStart = loop.start
-        one.trimEnd = loop.range.end
+        let one = clip.oneIteration
         if let available = footageForIteration(one, sceneTracks: sceneTracks) {
-            let placed = timeline.placementTime(one.timelineLength(ofSource: .zero, to: available), .down, frameLocked: locked)
+            let placed = timeline.placementTime(one.isReversed
+                ? one.timelineLength(ofSource: CMTimeSubtract(one.trimEnd, available), to: one.trimEnd)
+                : one.timelineLength(ofSource: one.trimStart, to: CMTimeAdd(one.trimStart, available)), .down, frameLocked: locked)
             footage = placed
             longest = CMTimeMinimum(longest, placed)
         }
@@ -205,6 +200,24 @@ extension EditingProject {
 
         let source = one.sourceDuration(forPlaced: length)
         guard source > .zero else { return nil }
+        if one.time.speed.isAnimated {
+            // The clip plays other footage at its edges, at other speeds, so
+            // both are found again from where the first iteration begins.
+            var changed = clip
+            let lasting = one.lasting(length)
+            changed.trimStart = lasting.trimStart
+            changed.trimEnd = lasting.trimEnd
+            changed.loop = ClipLoop(start: lasting.trimStart, length: CMTimeSubtract(lasting.trimEnd, lasting.trimStart))
+            changed.startOffset = begins
+            let whole = changed
+            changed.trimStart = whole.sourceTime(atTimelineTime: clip.isReversed ? clip.endOffset : clip.startOffset)
+            changed.trimEnd = whole.sourceTime(atTimelineTime: clip.isReversed ? clip.startOffset : clip.endOffset)
+            changed.startOffset = clip.startOffset
+            changed.moveSourceTimes { whole.sourceTime(atTimelineTime: clip.timelineTime(forSourceTime: $0)) }
+            return IterationEdit(
+                clip: changed.settled(lasting: clip.placedDuration).unloopedWithinOneIteration, length: length, isOutOfFootage: isOutOfFootage
+            )
+        }
         // How far into its first iteration the clip starts, in the source,
         // whichever way it plays.
         let into = one.sourceDuration(forPlaced: CMTimeSubtract(clip.startOffset, begins))
@@ -258,8 +271,8 @@ extension TimelineClip {
         loop ?? ClipLoop(start: trimStart, length: CMTimeSubtract(trimEnd, trimStart))
     }
 
-    /// How long one iteration lasts on the timeline, for a clip at a steady
-    /// speed; all of the clip when it isn't looped.
+    /// How long one iteration lasts on the timeline; all of the clip when it
+    /// isn't looped.
     var placedIteration: CMTime {
         timelineLength(ofSource: iteration.start, to: iteration.range.end)
     }
@@ -331,13 +344,15 @@ extension TimelineClip {
     }
 
     /// Where an iteration would end nearest to `time`, inside the clip or
-    /// past its ends, for a dragged edge to snap to. Nil for a clip whose
-    /// speed changes, which can't be looped.
+    /// past its ends, for a dragged edge to snap to. For a clip that isn't
+    /// looped, where it would once it is.
     func iterationEnd(nearest time: CMTime) -> CMTime? {
         let fold = iteration.fold
-        guard fold.length > .zero, !self.time.speed.isAnimated else { return nil }
-        let round = fold.round(at: sourceTime(atTimelineTime: time))
-        return [round, round + 1].map { timelineTime(forSourceTime: fold.start(ofRound: $0)) }.min {
+        guard fold.length > .zero else { return nil }
+        var looped = self
+        looped.loop = iteration
+        let round = fold.round(at: looped.sourceTime(atTimelineTime: time))
+        return [round, round + 1].map { looped.timelineTime(forSourceTime: fold.start(ofRound: $0)) }.min {
             abs(CMTimeSubtract($0, time).seconds) < abs(CMTimeSubtract($1, time).seconds)
         }
     }
@@ -369,7 +384,8 @@ extension TimelineClip {
             let back = CMTimeSubtract(fold.start(ofRound: 0), fold.start(ofRound: round))
             clip.trimStart = CMTimeAdd(trimStart, back)
             clip.trimEnd = CMTimeAdd(trimEnd, back)
-            clip.shiftSourceTimes(by: back)
+            // Its speed is kept on that footage already.
+            clip.moveSourceTimes { CMTimeAdd($0, back) }
         }
         return clip
     }

@@ -567,11 +567,12 @@ is being edited.
   iterations meet, gives them all a new length, and the clip keeps its
   own (`setIteration` / `resolvedLoopPoint`). A clip with nothing to repeat (a
   still, shapes, text, an adjustment) is trimmed. A song on a Music layer
-  and a clip with speed keyframes are refused, with a note saying why.
+  is refused, with a note saying why.
   The Arrow breaks the iteration at an edge off a looped clip and trims it
   alone (`trimLoop`), Slip moves what every iteration plays, and the
-  clip's menu has **Break Apart Loop** and **Remove Loop**. Retiming one
-  is refused for now.
+  clip's menu has **Break Apart Loop** and **Remove Loop**. Retime
+  changes every iteration alike, and the clip grows or shrinks at its
+  other end too (`resolvedLoopRetime`, `Model/ClipLoopRetiming.swift`).
 
 Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch. (P,
 S, R and T showed layer transforms, which moved onto clips; see
@@ -1077,6 +1078,10 @@ fill its new length.
 - **Bounds:** as a trim: the clips beside it (nothing else on the layer
   moves), zero, and a frame at least; and the stretch's speed between 1%
   and 10 000% (`ClipTime.speedRange`).
+- **A looped clip** has every iteration changed alike, by these rules for
+  one of them. The dragged edge follows the pointer and the rest comes
+  out at the other end, which other clips bound too; see
+  [clip-loop.md](clip-loop.md).
 - **Music:** a clip following the music is attached again where it now
   sits, as after a trim: its first frame (or the frame chosen) on the
   song's moment under it. Retiming the end leaves that where it was;

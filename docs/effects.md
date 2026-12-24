@@ -370,7 +370,9 @@ works on frames already chosen:
   the same eases and graph editor as any control. Speed keyframes are in
   source time like all others. Speed decides how much source time passes,
   so the clip's length on the timeline follows from it: dragging the
-  clip's end trims the source, it never stretches the clip.
+  clip's end trims the source, it never stretches the clip. In a
+  [looped clip](clip-loop.md) speed keyframes repeat in every iteration,
+  and the row, its lane and its graph show them in one.
 
   A negative speed plays the clip backwards: its leading edge on the
   timeline is the end of its trim, and trimming, splitting and slipping

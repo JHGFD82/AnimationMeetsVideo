@@ -43,6 +43,20 @@ import Testing
         #expect(abs((marks.first?.speed ?? 0) - 200) < 1)
     }
 
+    /// Every iteration of a looped clip has its marks, and no arrow runs
+    /// over a loop point, where the speed jumps.
+    @Test func aLoopedClipIsMarkedInEveryIteration() {
+        var c = clip(trim: 0...8)
+        c.loop = ClipLoop(start: .zero, length: second(4))
+        c.time.speed = AnimatedValue(100, keyframes: [Keyframe(time: second(1), value: 100.0), Keyframe(time: second(3), value: 200.0)])
+        let marks = RetimeMark.marks(of: c)
+        let each = c.placedIteration.seconds
+        #expect(marks.map { $0.speed.rounded() } == [100, 100, 200, 100, 100, 200])
+        #expect(abs(marks[3].seconds - each) < 0.001 && abs(marks[4].seconds - each - 1) < 0.001)
+        #expect(marks[3].arrives == 200)
+        #expect(marks[1].ramps(to: marks[2]) && !marks[2].ramps(to: marks[3]) && !marks[3].ramps(to: marks[4]))
+    }
+
     @Test func equalSpeedsDoNotRamp() {
         #expect(!RetimeMark(seconds: 0, speed: 100).ramps(to: RetimeMark(seconds: 1, speed: 100)))
     }

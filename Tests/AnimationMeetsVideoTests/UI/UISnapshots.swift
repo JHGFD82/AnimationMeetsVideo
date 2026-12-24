@@ -2099,6 +2099,12 @@ struct UISnapshots {
             clip.loop = ClipLoop(start: .zero, length: CMTime(seconds: iteration, preferredTimescale: 600))
             return clip
         }
+        // Slowing down in every iteration, with its speeds along the bar.
+        var ramp = looped(0.5, 8, iteration: 2)
+        ramp.time.speed = AnimatedValue(100, keyframes: [
+            Keyframe(time: CMTime(seconds: 0.4, preferredTimescale: 600), value: 150.0),
+            Keyframe(time: CMTime(seconds: 1.4, preferredTimescale: 600), value: 80.0),
+        ])
         func block(_ clip: TimelineClip, selected: Bool = false) -> some View {
             var model = ClipBlockModel.sample(clip, selected: selected, height: 48, tool: .loop)
             model.fold = clip.loop?.fold
@@ -2112,10 +2118,11 @@ struct UISnapshots {
                 block(looped(0.5, 6.6, iteration: 2), selected: true)
                 block(looped(0.5, 9, iteration: 0.1))
                 block(looped(0.5, 0.9, iteration: 0.3))
+                block(ramp)
             }
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark),
-            "looped-clips", size: CGSize(width: 560, height: 280)
+            "looped-clips", size: CGSize(width: 560, height: 340)
         )
     }
 
@@ -2694,6 +2701,33 @@ struct UISnapshots {
                 playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
             ),
             "looped-clip-effects-panel", size: CGSize(width: 560, height: 700)
+        )
+    }
+
+    /// The Time rows of a looped clip whose speed changes: the keyframes in
+    /// its first whole iteration, and how long each iteration is.
+    @Test func loopedRampEffectsPanel() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        let video = MediaClip(
+            name: "Walk", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        let imported = project.importClip(video, intoTimeline: timelineID)
+        let placed = try #require(imported)
+        project.editTime(ofClip: placed.clipID, in: timelineID, layer: placed.layerID) {
+            $0.speed = AnimatedValue(100, keyframes: [
+                Keyframe(time: CMTime(value: 1, timescale: 4), value: 100.0), Keyframe(time: CMTime(value: 3, timescale: 4), value: 40.0),
+            ])
+        }
+        project.loopClip(placed.clipID, in: timelineID, layer: placed.layerID, edge: .trailing, to: CMTime(value: 5, timescale: 1))
+        try SnapshotSupport.render(
+            EffectsPanel(
+                project: .constant(project), timelineID: timelineID,
+                selection: TimelineSelection(timelineID: timelineID, layerID: placed.layerID, timelineClipID: placed.clipID),
+                playheadTime: .zero, state: EffectsPanelState(), onSeek: { _ in }, onSelectTransition: { _ in }
+            ),
+            "looped-ramp-effects-panel", size: CGSize(width: 560, height: 700)
         )
     }
 

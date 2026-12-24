@@ -80,6 +80,20 @@ struct ClipWaveformTimesTests {
         #expect(abs(backwards.seconds(atX: 100) - 5) < 0.001)
     }
 
+    /// A looped clip whose speed changes is drawn as it plays: 1 s at 100%,
+    /// then the other at 50%, in both iterations.
+    @Test func aLoopedRampIsDrawnAsItPlays() {
+        var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: seconds(3), trimEnd: seconds(7))
+        clip.loop = ClipLoop(start: seconds(3), length: seconds(2))
+        clip.time.speed = AnimatedValue(100, keyframes: [
+            Keyframe(time: seconds(3), value: 100.0, hold: true), Keyframe(time: seconds(4), value: 50.0, hold: true),
+        ])
+        let times = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: 50, inset: 0, width: 300)
+        for (x, file) in [(CGFloat(0), 3.0), (25, 3.5), (50, 4), (100, 4.5), (149, 4.99), (150, 3), (175, 3.5), (250, 4.5)] {
+            #expect(abs(times.seconds(atX: x) - file) < 0.002, "at \(x)")
+        }
+    }
+
     /// Iterations too narrow for a bar each: every bar reads a whole one.
     @Test func veryShortIterationsAreReadWhole() {
         var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: .zero, trimEnd: seconds(100))

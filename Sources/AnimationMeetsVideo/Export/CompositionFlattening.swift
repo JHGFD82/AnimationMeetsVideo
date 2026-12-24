@@ -708,8 +708,12 @@ extension CompositionExporter {
         // A piece plays at one speed, so one also ends where a hold
         // keyframe's step does, rather than spreading the jump over it.
         let keyframes = clip.time.speed.keyframes
-        let steps = zip(keyframes, keyframes.dropFirst()).filter { $0.0.hold }.map { clip.timelineTime(forSourceTime: $0.1.time) }
-            .filter { visible.containsTime($0) }.sorted()
+        // A looped clip repeats them in every iteration, and jumps from the
+        // speed one ends at to the speed the next begins at.
+        let held = zip(keyframes, keyframes.dropFirst()).filter { $0.0.hold }.map(\.1.time)
+        var steps = held.flatMap { clip.sourceTimes(playing: $0) }.map { clip.timelineTime(forSourceTime: $0) }
+        steps += clip.loopPoints(atMost: .max)
+        steps = steps.filter { visible.containsTime($0) }.sorted()
         // One this close to a frame's edge is taken to be on it: the piece
         // between them would be too short to stretch.
         let least = CMTime(value: 1, timescale: 1000)

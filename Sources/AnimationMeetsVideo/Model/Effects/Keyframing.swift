@@ -463,6 +463,7 @@ extension EditingProject {
         var fingerprint = KeyframingPrint()
         for time in [clip.startOffset, clip.trimStart, clip.trimEnd, timeline.frameDuration] { fingerprint.add(time) }
         fingerprint.add(clip.time.speed)
+        fingerprint.add(clip.loop)
         if let range = effect.keyframing?.range {
             fingerprint.add(range.start)
             fingerprint.add(range.end)

@@ -188,6 +188,10 @@ extension CompositionExporter {
             )
             round.time = clip.time
             round.time.speed = clip.time.speed.shifted(by: CMTimeMultiply(stretch.ahead, multiplier: -1))
+            // Its speed repeats in each iteration, wherever the round is.
+            if clip.time.speed.isAnimated, let loop = clip.loop {
+                round.loop = ClipLoop(start: CMTimeSubtract(loop.start, stretch.ahead), length: loop.length)
+            }
             return RoundPiece(range: range, window: stretch.source, clip: round)
         }
     }

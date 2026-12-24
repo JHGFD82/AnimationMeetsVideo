@@ -183,21 +183,16 @@ import Testing
                 Keyframe(time: ClipLoopingTests.time(42), value: 100.0), Keyframe(time: ClipLoopingTests.time(47), value: 200.0),
             ])
         }
-        #expect(ramped.resolved(.trailing, to: 140) == nil)
-        #expect(ramped.project.refusal(of: .loop, for: ramped.clip, on: .video) != nil)
+        #expect(ramped.resolved(.trailing, to: 140)?.loop != nil)
+        #expect(ramped.project.refusal(of: .loop, for: ramped.clip, on: .video) == nil)
     }
 
-    /// Retime would take a looped clip's trims for footage: it leaves it
-    /// alone, and says so.
-    @Test func retimeLeavesALoopedClipAlone() {
+    /// No tool refuses a looped clip. Retime is in `ClipLoopRetimingTests`.
+    @Test func everyToolTakesALoopedClip() {
         var l = Looping()
         for edit in [ClipToolEdit.trim, .slip, .retime, .loop] { #expect(l.project.refusal(of: edit, for: l.clip, on: .video) == nil) }
         l.loop(.trailing, to: 140)
-        let looped = l.clip
-        l.project.retimeClip(l.clipID, in: l.timelineID, layer: l.layerID, edge: .trailing, to: time(180))
-        #expect(l.clip == looped)
-        #expect(l.project.refusal(of: .retime, for: looped, on: .video) != nil)
-        for edit in [ClipToolEdit.trim, .slip, .loop] { #expect(l.project.refusal(of: edit, for: looped, on: .video) == nil) }
+        for edit in [ClipToolEdit.trim, .slip, .retime, .loop] { #expect(l.project.refusal(of: edit, for: l.clip, on: .video) == nil) }
     }
 
     // MARK: Loop points

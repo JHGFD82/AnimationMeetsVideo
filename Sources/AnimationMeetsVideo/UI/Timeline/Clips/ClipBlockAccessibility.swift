@@ -97,8 +97,7 @@ extension ClipBlockView {
             Button("\(from), hiding the original\(model.isInGroup ? "s" : "")") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
         }
         trimActions(frame)
-        // A looped clip can't be retimed (`EditingProject.refusal`).
-        if model.clip.loop == nil { retimeActions(frame) }
+        retimeActions(frame)
         if model.canLoop { loopActions(frame) }
         if let transition = model.clip.transitionIn, model.joinedLead == nil {
             Button("Remove \(transition.kind.name) at start") { handlers.onRemoveTransition(.leading) }

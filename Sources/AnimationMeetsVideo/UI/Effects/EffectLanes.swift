@@ -10,6 +10,20 @@ struct ClipLaneGeometry {
     let timeline: Timeline
     /// The width of the clip in every lane, without the frame after it.
     let width: CGFloat
+    /// The iteration of a looped clip the lane's keyframes are in, for its
+    /// speed's, which repeat in every one; nil for the others, which run
+    /// across the clip.
+    var iteration: TimelineClip?
+
+    /// What the lane's source times are placed by.
+    var timed: TimelineClip { iteration ?? clip }
+
+    /// The lanes' geometry for the clip's speed.
+    var forSpeed: ClipLaneGeometry {
+        var geometry = self
+        if clip.loop != nil { geometry.iteration = clip.shownIteration }
+        return geometry
+    }
 
     var duration: Double { max(clip.placedDuration.seconds, 0.001) }
     var pixelsPerSecond: CGFloat { width / CGFloat(duration) }
@@ -30,11 +44,14 @@ struct ClipLaneGeometry {
     /// is shown, which differs from its distance from the trim start when
     /// the clip is retimed (`TimelineClip.shownSourceTime`).
     func lane(fromSource time: CMTime) -> CMTime {
-        CMTimeSubtract(clip.timelineTime(forShownSourceTime: time, frame: timeline.frameDuration), clip.startOffset)
+        CMTimeSubtract(timed.timelineTime(forShownSourceTime: time, frame: timeline.frameDuration), clip.startOffset)
     }
 
     func source(fromLane time: CMTime) -> CMTime {
-        clip.shownSourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, time), frame: timeline.frameDuration)
+        let shown = timed.shownSourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, time), frame: timeline.frameDuration)
+        guard let iteration else { return shown }
+        // One dragged past the iteration stops at its edge.
+        return CMTimeMinimum(CMTimeMaximum(shown, iteration.trimStart), iteration.trimEnd)
     }
 
     /// A timeline time as a time in the lane.
@@ -90,8 +107,12 @@ struct ParameterLane: View {
     @Environment(LaneKeyframePicks.self) private var picks: LaneKeyframePicks?
 
     var body: some View {
-        let clip = geometry.clip
-        let inside = marks.filter { $0.time >= clip.trimStart && $0.time <= clip.trimEnd }
+        let clip = geometry.timed
+        let inside = marks.filter { mark in
+            guard mark.time >= clip.trimStart, mark.time <= clip.trimEnd else { return false }
+            // An iteration can begin before the clip does, or end after it.
+            return geometry.iteration == nil || (0...geometry.duration).contains(geometry.lane(fromSource: mark.time).seconds)
+        }
         let before = marks.filter { $0.time < clip.trimStart }.count
         let after = marks.filter { $0.time > clip.trimEnd }.count
         // Each diamond's source time, by its time in the lane, so a pick

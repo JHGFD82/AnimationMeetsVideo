@@ -22,6 +22,7 @@ struct LoopToolEventTests {
         var moves = 0
         var iterations = 0
         var trims = 0
+        var retimes = 0
         var clips: [TimelineClip] { project.timelines[0].layer(id: layerID)!.clips }
 
         init() {
@@ -55,6 +56,15 @@ struct LoopToolEventTests {
             }
             handlers.resolveLoopPoint = { [unowned self] index, time in
                 project.resolvedLoopPoint(of: clipID, in: timelineID, layer: layerID, index: index, to: time)
+            }
+            handlers.resolveRetime = { [unowned self] edge, time in
+                project.resolvedRetime(of: clipID, in: timelineID, layer: layerID, edge: edge, to: time)
+            }
+            handlers.onRetime = { [unowned self] edge, time in
+                retimes += 1
+                let before = clip
+                project.retimeClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time)
+                return clip != before
             }
             handlers.onSetIteration = { [unowned self] length in
                 iterations += 1
@@ -139,6 +149,24 @@ struct LoopToolEventTests {
         #expect(abs(editing.clip.placedIteration.seconds - 3) < 0.05)
         #expect(editing.clip.startOffset == .zero && editing.clip.endOffset == CMTime(value: 7, timescale: 1))
         #expect(editing.loops == 0 && editing.moves == 0)
+    }
+
+    /// The Retime tool changes every iteration: with loop points at 2, 4
+    /// and 6 s, the one at 4 s stays put, so the end drawn in by half a
+    /// second brings the start in too.
+    @Test func retimingAnEdgeChangesEveryIteration() async throws {
+        let editing = looped()
+        let harness = harness(editing, tool: .retime)
+        try await harness.press(at: CGPoint(x: 349, y: 20), dragTo: CGPoint(x: 324, y: 20))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 324, y: 20))
+        try await waitUntil("the retime to be made") { editing.retimes == 1 }
+        let clip = editing.clip
+        #expect(abs(clip.endOffset.seconds - 6.5) < 0.1)
+        #expect(clip.loopPoints().contains(CMTime(value: 4, timescale: 1)))
+        #expect(abs(clip.startOffset.seconds - 2.0 / 3) < 0.2)
+        #expect(abs(clip.placedIteration.seconds - 5.0 / 3) < 0.1)
+        #expect(abs((clip.iterations ?? 0) - 3.5) < 0.05)
+        #expect(editing.trims == 0 && editing.loops == 0 && editing.moves == 0)
     }
 
     /// The Arrow breaks the last iteration, a second of one from 6 s, off

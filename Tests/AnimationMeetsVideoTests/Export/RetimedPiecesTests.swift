@@ -26,4 +26,16 @@ import Testing
             #expect(frames(of: clip) == ((100...114).map(Double.init) + [step]).sorted())
         }
     }
+
+    /// A looped clip steps in every iteration, and at each loop point goes
+    /// back to the speed an iteration begins at.
+    @Test func aLoopedClipStepsInEveryIteration() {
+        var clip = TimelineClip(source: .media(UUID()), startOffset: time(100), trimStart: time(40), trimEnd: time(59.5))
+        clip.loop = ClipLoop(start: time(40), length: time(9.75))
+        clip.time.speed = AnimatedValue(100, keyframes: [
+            Keyframe(time: time(40), value: 100.0, hold: true), Keyframe(time: time(45.5), value: 50.0, hold: true),
+        ])
+        #expect(clip.placedIteration == time(14))
+        #expect(frames(of: clip) == ((100...128).map(Double.init) + [105.5, 119.5]).sorted())
+    }
 }

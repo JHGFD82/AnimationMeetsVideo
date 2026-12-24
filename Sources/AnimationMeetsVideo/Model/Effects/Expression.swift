@@ -223,6 +223,7 @@ extension EditingProject {
         }
         for time in [clip.startOffset, clip.trimStart, clip.trimEnd, timeline.frameDuration] { fingerprint.add(time) }
         fingerprint.add(clip.time.speed)
+        fingerprint.add(clip.loop)
         let setup = effect.keyframing
         if let range = setup?.range {
             fingerprint.add(range.start)
@@ -273,6 +274,7 @@ extension EditingProject {
                 // Read on its own clip's clock, which its place maps.
                 for time in [clip.startOffset, clip.trimStart, clip.trimEnd] { fingerprint.add(time) }
                 fingerprint.add(clip.time.speed)
+                fingerprint.add(clip.loop)
                 if let control = clip.effect(id: effectID)?.controls.first(id: controlID) {
                     fingerprint.add(control.number) { $0.values }
                 } else {
@@ -286,6 +288,7 @@ extension EditingProject {
                 guard let clip = clipAndLayer(clipID, in: timeline.id)?.clip else { fingerprint.add(UInt64(3)); continue }
                 for time in [clip.startOffset, clip.trimStart, clip.trimEnd] { fingerprint.add(time) }
                 fingerprint.add(clip.time.speed)
+                fingerprint.add(clip.loop)
                 fingerprint.add(clipName(clipID, in: timeline.id))
             case .layer(let layerID):
                 fingerprint.add(UInt64(6))

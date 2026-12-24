@@ -113,7 +113,11 @@ extension EditingProject {
             let (earlier, later) = clip.isReversed ? (after, before) : (before, after)
             delta = CMTimeMinimum(CMTimeMaximum(delta, CMTimeMultiply(earlier, multiplier: -1)), later)
         }
-        let shift = clip.sourceDelta(forPlacedDelta: delta)
+        var shift = clip.sourceDelta(forPlacedDelta: delta)
+        if clip.time.speed.isAnimated, !hasEndlessSource(one) {
+            // That goes by one speed, and the room was found by them all.
+            shift = CMTimeMinimum(CMTimeMaximum(shift, CMTimeMultiply(loop.start, multiplier: -1)), CMTimeSubtract(length, loop.range.end))
+        }
         guard shift != .zero else { return clip }
         var slipped = clip
         slipped.loop?.start = CMTimeAdd(loop.start, shift)
@@ -224,8 +228,12 @@ extension EditingProject {
 }
 
 extension TimelineClip {
-    /// How much source plays in a length of the timeline, whichever way.
+    /// How much source plays in a length of the timeline, whichever way: at
+    /// the fastest it goes, where its speed changes.
     fileprivate func unsignedSourceLength(ofPlaced length: CMTime) -> CMTime {
-        CMTimeAbsoluteValue(sourceDelta(forPlacedDelta: length))
+        guard let fastest = time.speed.keyframes.map({ abs($0.value) }).max() else {
+            return CMTimeAbsoluteValue(sourceDelta(forPlacedDelta: length))
+        }
+        return Self.scaled(length, byPercent: fastest)
     }
 }
