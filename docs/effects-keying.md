@@ -28,8 +28,8 @@ it mixes its alpha in.
 | Difference Key | general, input | Clears what matches a clean plate dropped onto it. Controls: Tolerance, Softness, Invert, View. |
 | Despill | color | Takes a key color's cast out of what is kept. Controls: Spill Color, Range. |
 | Matte Choker | general | Shrinks or grows the alpha's edge and feathers it. Controls: Shrink/Grow, Feather. |
-| Box Mask | color | Keeps inside (or outside) a rectangle. Controls: Center, Size, Roundness, Feather, Angle, Keep. |
-| Ellipse Mask | color | Keeps inside (or outside) an ellipse. Controls: Center, Size, Feather, Angle, Keep. |
+| Box Mask | color | Keeps inside (or outside) a rectangle. Controls: Center, Anchor, Size, Roundness, Feather, Angle, Keep. |
+| Ellipse Mask | color | Keeps inside (or outside) an ellipse. Controls: Center, Anchor, Size, Feather, Angle, Keep. |
 | Corner Mask | color | Keeps inside (or outside) four corners, a garbage matte. Controls: Top Left, Top Right, Bottom Right, Bottom Left, Feather, Keep. |
 | Path Mask | Swift | Keeps inside (or outside) a closed path drawn with the pen. Controls: Path, Feather, Expand, Keep. Adding it picks the pen. |
 | Subject Mask | Swift | Keeps the subject (or the rest) of the clip's footage, or on an adjustment clip of the top footage it reaches; cuts nothing until its mattes are made. Clicks in the viewer fix it. Controls: View (Result, Matte, Matte Over Picture), Follows (on an adjustment clip, which footage reached: Top, Second, Third, Bottom), Fix Point, Path (adds to the subject), Snap to Ink, Feather, Expand, Keep. |
@@ -109,6 +109,22 @@ scaled to the output, so a mask looks the same at any viewer size.
 Center and the corners are point controls: an offset from the middle of
 the frame, down positive. Angle turns the shape clockwise. Keep Outside
 inverts the mask.
+
+Box Mask and Ellipse Mask have an **Anchor**, the point of the shape
+that Size and Angle work about, keyframes' in between included. It is in
+percent of the way from the middle to the edges, along the shape's own
+axes, right and down: 0, 0 is the middle, 100, 0 the middle of the right
+edge, −100, −100 the top left corner, and past 100 it is outside. In
+percent, it stays on its spot as the size changes, so a Box Mask
+anchored on its left edge wipes to the right as its width grows. Center
+is where the anchor is in the frame: the shape's middle until the anchor
+is moved. In the viewer the crosshair moves the anchor and leaves the
+mask where it is, changing Center to match, and a drag inside the mask
+moves both ([viewer-handles.md](viewer-handles.md#an-effects-own-handles)).
+Typing an Anchor changes it alone, so the mask moves to put that spot at
+Center. A mask saved before there was an anchor draws as it did, and
+gets the control when its crosshair is first dragged, or from the
+effect's menu of controls.
 
 The ellipse's distance is estimated from its gradient, so its feather is
 even all the way round. The Corner Mask's corners can make any

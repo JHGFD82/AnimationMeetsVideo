@@ -121,6 +121,40 @@ struct ViewerCanvasInteractionTests {
         }
     }
 
+    /// Box Mask picked: its crosshair moves the anchor and leaves the mask
+    /// where it is, and a drag inside moves the mask and not the clip.
+    @Test func aMasksAnchorAndInsideAreDragged() async throws {
+        try await withHandles(true) {
+            let rig = try Rig()
+            let mask = Effect(kind: EffectKind(package: "rectangleMask"))
+            rig.state.value.editClip(rig.clipID, in: rig.timelineID) { $0.effects.append(mask) }
+            rig.effects.selectedEffectID = mask.id
+            @MainActor func numbers(_ name: String) -> [Double] {
+                rig.clip?.effect(id: mask.id)?.control(ControlKind(package: "rectangleMask", control: name))?.values(at: .zero) ?? []
+            }
+            let harness = EventHarness(rig.view, size: Self.well)
+            try await harness.settle(200)
+            let mapping = ViewerMapping(frameSize: rig.frameSize, wellSize: Self.well)
+            let middle = CGPoint(x: rig.frameSize.width / 2, y: rig.frameSize.height / 2)
+            // The mask starts 960 by 540: onto its right edge's middle.
+            let edge = mapping.toView(CGPoint(x: middle.x + 480, y: middle.y))
+            try await harness.press(at: mapping.toView(middle), dragTo: edge)
+            harness.mouse(.leftMouseUp, at: edge)
+            try await harness.settle(200)
+            #expect(numbers("maskAnchor") == [100, 0] && numbers("maskCenter") == [480, 0])
+            let inside = mapping.toView(CGPoint(x: middle.x - 200, y: middle.y - 100))
+            let end = CGPoint(x: inside.x + 40, y: inside.y + 25)
+            try await harness.press(at: inside, dragTo: end)
+            harness.mouse(.leftMouseUp, at: end)
+            try await harness.settle(200)
+            let moved = numbers("maskCenter")
+            try #require(moved.count == 2)
+            #expect(abs(moved[0] - 480 - 40 * rig.pixelsPerPoint) <= 1 && abs(moved[1] - 25 * rig.pixelsPerPoint) <= 1)
+            #expect(numbers("maskAnchor") == [100, 0])
+            #expect(rig.clip?.effects.contains { $0.kind == .transform } == false)
+        }
+    }
+
     @Test func aPressThatBarelyMovesChangesNothing() async throws {
         try await withHandles(true) {
             let rig = try Rig()

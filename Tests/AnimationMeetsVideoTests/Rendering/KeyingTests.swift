@@ -327,6 +327,30 @@ private struct Picture {
         #expect(close(h.pixel(none, x: 2, y: 2), color))
     }
 
+    /// A mask hung from its anchor is the plain one whose middle is where
+    /// that puts it: turned about it, and sized from it.
+    @Test(arguments: ["rectangleMask", "ellipseMask"])
+    func aMaskTurnsAndSizesAboutItsAnchor(id: String) throws {
+        let h = field()
+        let mask = try Self.kind(id)
+        // On its right edge, at the frame's middle: it reaches left.
+        let left = try draw([look(mask, ["maskSize": [32, 16], "maskFeather": [0], "maskAnchor": [100, 0]])], h)
+        #expect(h.pixel(left, x: 4, y: 16).w == 1 && h.pixel(left, x: 30, y: 16).w == 1 && h.pixel(left, x: 34, y: 16).w == 0)
+        // Narrower, the right edge stays.
+        let narrow = try draw([look(mask, ["maskSize": [16, 16], "maskFeather": [0], "maskAnchor": [100, 0]])], h)
+        #expect(h.pixel(narrow, x: 12, y: 16).w == 0 && h.pixel(narrow, x: 30, y: 16).w == 1 && h.pixel(narrow, x: 34, y: 16).w == 0)
+        // Turned a quarter clockwise, it reaches up.
+        let up = try draw([look(mask, ["maskSize": [32, 16], "maskFeather": [0], "maskAnchor": [100, 0], "maskAngle": [90]])], h)
+        #expect(h.pixel(up, x: 32, y: 4).w == 1 && h.pixel(up, x: 32, y: 20).w == 0 && h.pixel(up, x: 12, y: 16).w == 0)
+        // Off both axes and part of the way round, down positive.
+        let c = cos(30 * Double.pi / 180), s = sin(30 * Double.pi / 180), x = 0.5 * 12, y = -1.0 * 6
+        let hung = try draw([look(mask, ["maskSize": [24, 12], "maskFeather": [4], "maskAnchor": [50, -100], "maskAngle": [30], "maskCenter": [3, 2]])], h)
+        let plain = try draw([look(mask, [
+            "maskSize": [24, 12], "maskFeather": [4], "maskAngle": [30], "maskCenter": [3 - (x * c - y * s), 2 - (x * s + y * c)],
+        ])], h)
+        #expect(zip(hung, plain).allSatisfy { close($0, $1) })
+    }
+
     @Test func anEllipseMaskKeepsACircle() throws {
         let h = field()
         let mask = try Self.kind("ellipseMask")

@@ -211,7 +211,9 @@ playhead to the middle of the view when it lands out of view.
   move it to the box's center, corners and edge middles, keeping the
   picture still. With an effect selected that has point controls, the
   group holds each point's X and Y instead ("Center X, 120 pixels"),
-  and Tab picks among the points.
+  and Tab picks among the points. A Box or Ellipse Mask has Center X and
+  Y and Anchor X and Y, in percent, the anchor with the same moves to the
+  mask's corners, edge middles and center, keeping the mask still.
 - **A pattern's ripple** open in the Pattern Designer has Ripple Point X
   and Y, Ripple Length and, for straight waves, Ripple Angle in the same
   group. The badge over a picture without its ripple has a Show Ripple
