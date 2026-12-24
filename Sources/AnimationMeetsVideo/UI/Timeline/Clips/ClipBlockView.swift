@@ -1117,10 +1117,10 @@ struct ClipBlockView: View {
                 let time = edge == .leading ? preview.startOffset : preview.endOffset
                 if kind == .retime { return handlers.onRetime(edge, time) }
                 if kind == .loop { return handlers.onLoop(edge, time) }
-                switch edge {
-                case .leading: return handlers.onTrimStart(preview.trimStart)
-                case .trailing: return handlers.onTrimEnd(preview.trimEnd)
-                }
+                // What plays at the edge, as the preview asked for it:
+                // backwards, the start of the clip is the end of its trim.
+                let source = model.clip.sourceTime(atTimelineTime: time)
+                return edge == .leading ? handlers.onTrimStart(source) : handlers.onTrimEnd(source)
             }
         } else {
             if !isTrimming { clicked() }

@@ -141,10 +141,12 @@ extension ClipBlockView {
     /// The Arrow's and Retime tool's drags of an edge.
     @ViewBuilder
     private func trimAndRetimeActions(_ frame: CMTime) -> some View {
-        Button("Trim start one frame earlier") { _ = handlers.onTrimStart(CMTimeSubtract(model.clip.trimStart, frame)) }
-        Button("Trim start one frame later") { _ = handlers.onTrimStart(CMTimeAdd(model.clip.trimStart, frame)) }
-        Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(CMTimeSubtract(model.clip.trimEnd, frame)) }
-        Button("Trim end one frame later") { _ = handlers.onTrimEnd(CMTimeAdd(model.clip.trimEnd, frame)) }
+        // In the source, by what plays a frame of the timeline away.
+        let clip = model.clip
+        Button("Trim start one frame earlier") { _ = handlers.onTrimStart(clip.sourceTime(atTimelineTime: CMTimeSubtract(clip.startOffset, frame))) }
+        Button("Trim start one frame later") { _ = handlers.onTrimStart(clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, frame))) }
+        Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(clip.sourceTime(atTimelineTime: CMTimeSubtract(clip.endOffset, frame))) }
+        Button("Trim end one frame later") { _ = handlers.onTrimEnd(clip.sourceTime(atTimelineTime: CMTimeAdd(clip.endOffset, frame))) }
         // The Retime tool's drags: an edge moves and the speed follows.
         Button("Retime start one frame earlier") { _ = handlers.onRetime(.leading, CMTimeSubtract(model.clip.startOffset, frame)) }
         Button("Retime start one frame later") { _ = handlers.onRetime(.leading, CMTimeAdd(model.clip.startOffset, frame)) }
