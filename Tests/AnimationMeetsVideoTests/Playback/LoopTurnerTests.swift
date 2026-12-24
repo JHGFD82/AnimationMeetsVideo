@@ -93,6 +93,7 @@ struct LoopTurnerTests {
     @Test func itStandsStillForLessThanASeek() async throws {
         let seeking = try await stood(over: 4, turnsItself: false)
         let turning = try await stood(over: 4, turnsItself: true)
+        print("Measured: 4 turns of a 2 s loop stood still \(turning) s, by seeks \(seeking) s")
         #expect(turning < 0.1 && turning < seeking, "4 turns stood still \(turning) s, by seeks \(seeking) s")
     }
 

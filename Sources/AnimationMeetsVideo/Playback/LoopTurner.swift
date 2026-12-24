@@ -43,8 +43,9 @@ final class LoopTurner {
 
     private let player: AVQueuePlayer
     /// The player's item as last known, to tell a turn from an item put
-    /// in its place.
-    private weak var current: AVPlayerItem?
+    /// in its place. Held, since the queue lets go of the item that ended,
+    /// which is to be sent back in; let go of with the loop (`letGo`).
+    private var current: AVPlayerItem?
     /// Bumped whenever the items waiting are let go, so what was started
     /// for them stops.
     private var generation = 0
