@@ -101,9 +101,9 @@ class FakeApp:
                          "duration": [10, 1], "layers": ["L1"], "sections": [{"name": "Intro", "start": [0, 1], "end": [2, 1]}]}
         self.clips = {
             "C1": {"layer": "L1", "name": "One", "start": [0, 1], "end": [4, 1], "trim_start": [0, 1], "trim_end": [4, 1],
-                   "enabled": True, "source": {"kind": "media", "id": "A1"}, "effects": ["E1"], "sound_effects": []},
+                   "enabled": True, "loop": None, "source": {"kind": "media", "id": "A1"}, "effects": ["E1"], "sound_effects": []},
             "C2": {"layer": "L1", "name": "Two", "start": [4, 1], "end": [10, 1], "trim_start": [1, 2], "trim_end": [13, 2],
-                   "enabled": True, "source": {"kind": "graphic", "id": None}, "effects": [], "sound_effects": []},
+                   "enabled": True, "loop": {"start": [1, 2], "length": [5, 12]}, "source": {"kind": "graphic", "id": None}, "effects": [], "sound_effects": []},
         }
         self.controls = {
             "K1": {"kind": "position", "name": "Position", "value": [0, 0], "keyframes": [[[0, 1], [0, 0]], [[1, 1], [100, 50]]],
@@ -287,6 +287,15 @@ class HelperTests(unittest.TestCase):
             ("set_start", {"timeline": "T1", "clip": "C1", "time": 0.5}),
             ("set_trim_end", {"timeline": "T1", "clip": "C1", "time": [2, 1]}),
         ])
+
+    def test_a_looped_clip_gives_the_part_it_repeats(self):
+        _, result = self.line("[c.loop for c in amv.project.timelines[0].layers[0].clips]")
+        self.assertEqual(result["display"], "[None, Loop(start=Fraction(1, 2), length=Fraction(5, 12))]")
+
+    def test_a_loop_is_read_only(self):
+        _, error = self.line("amv.project.timelines[0].layers[0].clips[1].loop = None")
+        self.assertEqual(error["type"], "error")
+        self.assertEqual(self.app.changes, [])
 
     def test_keyframes_are_replaced_in_one_call(self):
         code = "c = amv.project.timelines[0].layers[0].clips[0]\nc.effects[0]['position'].keyframes = [(0, (1, 2)), (Fraction(1, 2), [3, 4])]"
