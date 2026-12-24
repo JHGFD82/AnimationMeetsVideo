@@ -4,7 +4,8 @@ import CoreMedia
 import ImageIO
 
 /// Small pictures of a file's frames, for filmstrips, scene lists and
-/// replacement checks. Made on request and kept in memory only (see
+/// replacement checks. Made on request and kept in memory, and a video's
+/// in the Caches folder for the next time too (`ThumbnailStore`; see
 /// docs/browser.md, "Filmstrips"): a few at a time, so a long strip at one
 /// second a thumbnail doesn't swamp the decoder, from one generator per
 /// file and size.
@@ -90,6 +91,14 @@ enum FrameThumbnails {
         let key = key(url: url, time: time, height: height)
         if let cached = cache.object(forKey: key) { return cached }
 
+        // One kept on disk needs no decoder, so it doesn't wait for a turn.
+        let asked = generation
+        let isStill = MediaFile.isStill(url)
+        let place = isStill ? nil : await ThumbnailStore.shared.place(of: url, time: time, pixels: pixels)
+        if let place, !Task.isCancelled, let stored = await ThumbnailStore.shared.image(at: place) {
+            return keep(stored, of: url, time: time, height: height, asOf: asked)
+        }
+
         guard await limiter.acquire() else { return nil }
         // Another cell may have had it made while this one waited.
         if let cached = cache.object(forKey: key) {
@@ -97,17 +106,30 @@ enum FrameThumbnails {
             return cached
         }
         let started = generation
-        let made = MediaFile.isStill(url)
+        let made = isStill
             ? await still(url: url, pixels: pixels)
             : await render(HandedOver(value: generator(for: url, pixels: pixels)), time: MediaTrackCache.shared.readTime(time, in: url))
         await limiter.release()
 
         guard let made else { return nil }
-        let image = NSImage(cgImage: made, size: NSSize(width: made.width, height: made.height))
-        // Of the file as it was: shown to the one who asked, not kept.
+        if let place, started == generation {
+            let picture = HandedOver(value: made)
+            Task.detached(priority: .utility) {
+                // Not of a file that changed while it was read.
+                guard await ThumbnailStore.shared.place(of: url, time: time, pixels: pixels) == place else { return }
+                await ThumbnailStore.shared.keep(picture.value, at: place)
+            }
+        }
+        return keep(made, of: url, time: time, height: height, asOf: started)
+    }
+
+    /// Keeps a picture in memory, unless it is of the file as it was before
+    /// an `invalidate`: then it is shown to the one who asked, not kept.
+    private static func keep(_ picture: CGImage, of url: URL, time: CMTime, height: CGFloat, asOf started: Int) -> NSImage {
+        let image = NSImage(cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
         guard started == generation else { return image }
-        cache.setObject(image, forKey: key)
-        madeTimes[url.path, default: [:]][pixels, default: PictureTimes()].insert(time)
+        cache.setObject(image, forKey: key(url: url, time: time, height: height))
+        madeTimes[url.path, default: [:]][halfPoints(height), default: PictureTimes()].insert(time)
         return image
     }
 

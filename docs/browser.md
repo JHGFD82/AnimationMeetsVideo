@@ -265,9 +265,18 @@ Pro, so a long clip takes more rows rather than a wider panel.
   (`FilmstripMarks`), and the rules between a row's clips as one shape
   (code-review-notes.md, F207).
 - Thumbnails are made as they scroll into view, at the size drawn, and
-  kept in memory only. Nothing is written to disk: small frames are cheap
-  to make again, and storing them would go against keeping per-asset data
-  small ([README](README.md), "Shared principles").
+  kept in memory. A video's are also written as small JPEGs to the user's
+  Caches folder (`ThumbnailStore`), so opening the project again doesn't
+  decode them all again. They were kept in memory only at first, small
+  frames being thought cheap to make: they are small, but one from
+  long-GOP footage takes decoding every frame since its keyframe. Nothing
+  goes in the project, so the data kept per asset is as small as before,
+  and it can all be made again ([README](README.md), "Shared principles").
+  A file's are named for its path, size and date, so a changed file's
+  aren't shown; the files least recently used go past 200 MB in all, and
+  none are written while the disk is almost full. Stills (read quickly as
+  they are), pictures that are see-through or have more than 8 bits a
+  channel, and files in the temporary folder aren't written.
 - The settings popover (a button in the browser's tab bar) holds time per
   thumbnail and thumbnail size. Both are app-wide preferences, not part of
   the project.

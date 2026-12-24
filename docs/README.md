@@ -94,7 +94,8 @@ implemented**.
   timeline and not of the footage; see [rendering.md](rendering.md)),
   Matroska reference movies (`Cache/References/`), a stereo copy of a
   mono sound file so it can be panned (in the user's Caches folder; see
-  [audio.md](audio.md)), and the ProRes copies of the clips the
+  [audio.md](audio.md)), filmstrip thumbnails (there too; see
+  [browser.md](browser.md)), and the ProRes copies of the clips the
   timelines use (`Cache/ViewerCopies/`), which take the most room.
   Copying files into `Media/` is the person's choice.
 - **The person is responsible for the footage.** The app detects and reports
