@@ -10,13 +10,18 @@ enum SubjectMaskFollowing {
     struct Followed {
         /// The clip whose footage it is.
         let clip: DrawClip
-        let media: MediaDraw
+        /// The footage's file: for a freeze frame, the video's it was read
+        /// from.
+        let url: URL
+        /// Orients the file's frames, and so its mattes, and fits them into
+        /// the frame of the timeline.
+        let base: CGAffineTransform
         /// The file's frame shown then.
         let frame: Int
     }
 
-    /// Nil when `clip` follows no footage then: a graphic, a still, a
-    /// nested timeline, or an adjustment over none (or over too few for
+    /// Nil when `clip` follows no footage then: a graphic, a still
+    /// that isn't a freeze frame's, a nested timeline, or an adjustment over none (or over too few for
     /// `follows`).
     static func followed(by clip: DrawClip, at time: CMTime, follows: SubjectFollows = .top) -> Followed? {
         switch clip.content {
@@ -35,10 +40,13 @@ enum SubjectMaskFollowing {
     }
 
     private static func frame(of clip: DrawClip, _ media: MediaDraw, at time: CMTime) -> Followed? {
+        if let frozen = media.frozen { return Followed(clip: clip, url: frozen.url, base: frozen.base, frame: frozen.frame) }
         guard media.still == nil, media.frameDuration.seconds > 0 else { return nil }
         let local = clip.stack.localTime(atRoot: time)
         let seconds = media.fileSeconds(at: clip.stack.sourceTime(atLocal: local))
-        return Followed(clip: clip, media: media, frame: SubjectMaskStore.frame(at: seconds, frameDuration: media.frameDuration.seconds))
+        return Followed(
+            clip: clip, url: media.url, base: media.base, frame: SubjectMaskStore.frame(at: seconds, frameDuration: media.frameDuration.seconds)
+        )
     }
 
     /// Whether `clip`'s stack has a Subject Mask that is on.
@@ -56,8 +64,8 @@ enum SubjectMaskFollowing {
         let follows = Set(clip.stack.effects.filter { $0.kind == .subjectMask && $0.enabled }.map(\.subjectFollows))
         return SubjectFollows.allCases.filter(follows.contains).map { follows in
             guard let followed = followed(by: clip, at: time, follows: follows) else { return "s -\n" }
-            let written = SubjectMaskStore.shared.stamp(of: followed.media.url, frame: followed.frame) ?? 0
-            return "s \(followed.media.url.path) \(followed.frame) \(String(format: "%.6f", written))\n"
+            let written = SubjectMaskStore.shared.stamp(of: followed.url, frame: followed.frame) ?? 0
+            return "s \(followed.url.path) \(followed.frame) \(String(format: "%.6f", written))\n"
         }.joined()
     }
 }

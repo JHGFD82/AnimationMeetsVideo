@@ -54,6 +54,10 @@ struct MediaClip: Identifiable, Equatable {
     /// Its season, episode and place in an order, which the person sets
     /// (`MediaInfo.swift`). Kept when the file is replaced.
     var info = MediaInfo()
+    /// For the still of a freeze frame, the frame of video it is, whose
+    /// subject a Subject Mask on it cuts to (`FreezeFrames.swift`). Gone
+    /// once the still is replaced by another picture.
+    var frozenFrom: FrozenFrame?
 
     /// What the asset is called everywhere: its given name, or with none
     /// its episode ("Episode 5"), or "Untitled". Setting it gives it.
@@ -84,6 +88,7 @@ struct MediaClip: Identifiable, Equatable {
         alignmentOffset = other.alignmentOffset
         previousPaths = other.previousPaths
         originalDuration = other.originalDuration
+        frozenFrom = other.frozenFrom
     }
 
     /// True once the asset points at a file other than the one it was

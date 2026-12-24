@@ -315,14 +315,24 @@ final class SubjectMaskMaker {
         }
         var inkless: Set<UUID> = []
         for entry in reached where !entry.usesInk {
-            if case .media(let assetID) = entry.clip.source { inkless.insert(assetID) }
+            guard case .media(let assetID) = entry.clip.source else { continue }
+            // A freeze frame's footage is the video it was read from.
+            let video = project.mediaClip(id: assetID).flatMap { project.frozenFrame(of: $0, rate: entry.timeline.frameRate)?.video.id }
+            inkless.insert(video ?? assetID)
         }
         for (timeline, clip, _) in reached {
             func add(_ clip: TimelineClip) {
-                guard clip.streams != .audio, case .media(let assetID) = clip.source,
-                      let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url,
-                      let used = clip.usedRange(of: asset)
-                else { return }
+                guard clip.streams != .audio, case .media(let mediaID) = clip.source, let media = project.mediaClip(id: mediaID) else { return }
+                if let from = project.frozenFrame(of: media, rate: timeline.frameRate), let time = media.frozenFrom?.time {
+                    // The one frame, found with the rest of its scene as
+                    // for a clip playing it, so the same matte serves both.
+                    return add(from.video, from.url, CMTimeRange(start: time, duration: CMTime(seconds: from.frameSeconds, preferredTimescale: 90_000)))
+                }
+                guard media.kind == .video, let url = media.url, let used = clip.usedRange(of: media) else { return }
+                add(media, url, used)
+            }
+            func add(_ asset: MediaClip, _ url: URL, _ used: CMTimeRange) {
+                let assetID = asset.id
                 let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
                 let frameSeconds = Timeline.frameDuration(for: rate).seconds
                 let usedStart = used.start, usedEnd = used.end

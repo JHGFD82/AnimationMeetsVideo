@@ -452,7 +452,7 @@ final class BuildNode {
         case media(Placement, base: CGAffineTransform, extras: PlacementExtras)
         /// A still, drawn throughout the node's range with no track. Its
         /// trails are its own picture at earlier moments.
-        case still(StillPicture, url: URL, base: CGAffineTransform, trails: [(delay: CMTime, strength: Double)])
+        case still(StillPicture, url: URL, base: CGAffineTransform, frozen: FrozenDraw?, trails: [(delay: CMTime, strength: Double)])
         case group(frameSize: CGSize, toOuter: CGAffineTransform, passThrough: Bool, children: [BuildNode], pattern: BuildPattern? = nil)
         case adjustment(reachedLayerIDs: Set<UUID>, reachesAll: Bool)
         /// A shape clip, drawn throughout the node's range.
@@ -509,7 +509,7 @@ final class BuildNode {
     func settle(frame: CMTime) {
         let nesting = stack.nesting
         guard !nesting.isEmpty, range.isValid else { return }
-        if case .still(_, _, _, let trails) = content {
+        if case .still(_, _, _, _, let trails) = content {
             trailRanges = trails.map {
                 nesting.rootRange(showing: CMTimeRange(start: CMTimeAdd(range.start, $0.delay), duration: range.duration), frame: frame)
             }
@@ -569,7 +569,7 @@ final class BuildNode {
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )
-        case .still(let picture, let url, let base, let trails):
+        case .still(let picture, let url, let base, let frozen, let trails):
             return DrawClip(
                 content: .media(MediaDraw(
                     trackID: kCMPersistentTrackID_Invalid, base: base, url: url,
@@ -581,7 +581,7 @@ final class BuildNode {
                             strength: trail.strength, delay: trail.delay
                         )
                     },
-                    still: picture
+                    still: picture, frozen: frozen
                 )),
                 stack: stack, range: range, owner: owner, layerID: layerID, inputs: frozenInputs()
             )

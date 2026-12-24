@@ -179,6 +179,53 @@ struct DraftCardInteractionTests {
         #expect(counts.undos == 2)
     }
 
+    /// An outline being traced in the viewer, which the Mask Designer's card
+    /// leaves working, is undone before the draft, from ⌘Z and from the
+    /// menu, and the card goes from the responder chain whichever came first.
+    @Test func undoTakesAClickOfATraceBeforeTheDraft() async throws {
+        UserDefaults.standard.removeObject(forKey: Self.heightKey)
+        let counts = Counts()
+        let card = DraftCard(
+            title: "Test Card", name: "Test", defaultHeight: 200, minimumHeight: 100, heightKey: Self.heightKey,
+            undo: DraftUndo(manager: UndoManager(), canUndo: { true }, canRedo: { false }, undo: { counts.undos += 1 }, redo: {}),
+            content: CardContent(counts: counts), onClose: {}
+        )
+        var clicks = 2
+        let trace = TraceUndo(
+            canUndo: { clicks > 0 }, canRedo: { false }, undo: { _ in clicks -= 1 }, redo: { _ in },
+            undoTitle: { nil }, redoTitle: { nil }
+        )
+        let harness = EventHarness(
+            Editor(counts: counts, card: card).overlay(alignment: .top) { trace.frame(height: 100) }, size: Self.size
+        )
+        defer { close(card) }
+        card.liveFrame = CGRect(x: 0, y: 0, width: Self.size.width, height: 120)
+        try await harness.settle(300)
+
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await harness.settle()
+        #expect(clicks == 1)
+        let responder = try #require(harness.window.firstResponder)
+        #expect(responder.tryToPerform(#selector(DraftCardResponder.undo(_:)), with: nil))
+        #expect(clicks == 0)
+        #expect(counts.undos == 0)
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await harness.settle()
+        #expect(responder.tryToPerform(#selector(DraftCardResponder.undo(_:)), with: nil))
+        #expect(counts.undos == 2)
+
+        /// What is in the window's chain past its content.
+        func chain() -> [NSResponder] {
+            Array(sequence(first: harness.window.contentView! as NSResponder, next: \.nextResponder).dropFirst().prefix(10))
+        }
+        #expect(chain().first is TraceUndoResponder)
+        #expect(chain().filter { $0 is DraftCardResponder }.count == 1)
+        #expect(chain().contains { $0 === harness.window })
+        card.end()
+        #expect(!chain().contains { $0 is DraftCardResponder })
+        #expect(chain().contains { $0 === harness.window })
+    }
+
     /// ⌘Z with a field of the card open enters what was typed, then undoes
     /// the draft's last step, which is that.
     @Test func undoWhileTypingInTheCardUndoesTheDraft() async throws {

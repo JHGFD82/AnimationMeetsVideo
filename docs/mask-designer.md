@@ -165,6 +165,15 @@ whatever is drawn inside.
   redraws it. A click on the first point (a ring shows when it is near)
   closes the outline; a **double-click** closes it straight back from
   there. **Delete** takes back the last point and **Escape** all of them.
+- **Each click is undone on its own.** While an outline is traced, Undo
+  (⌘Z, or the Edit menu's) takes back the last click, or the Return that
+  found the rest, and Redo puts it back. The clicks aren't steps of the
+  project's history: `TraceUndoResponder` takes Undo before the project,
+  or the Mask Designer's card, does, while the viewer is the active panel.
+  The mask made is one step there. Undoing it, if nothing was changed
+  since and the playhead is still on that frame, also brings the outline
+  back as it was before the click that closed it, to go on from. Escape,
+  another clip or another tool lets the clicks go for good.
 - **It needn't be exact.** The line within a reach of the pointer (a
   circle shows it) is what is followed. The brush narrows by itself
   where another line comes near or the line turns ahead, so the pointer

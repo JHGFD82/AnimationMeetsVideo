@@ -96,6 +96,31 @@ import Testing
         #expect(freeze.placedDuration == CMTime(value: 1001 * 60, timescale: 30000))
     }
 
+    /// The still knows which frame of the video it is, until it is another
+    /// picture.
+    @Test func theStillIsKnownByItsFrameUntilReplaced() throws {
+        var (project, _, first, _) = try Self.twoClips()
+        let tl = project.rootTimelineID
+        let source = try #require(project.clipAndLayer(first, in: tl)?.clip)
+        guard case .media(let assetID) = source.source else { return }
+        let index = try #require(project.clips.firstIndex { $0.id == assetID })
+        project.clips[index].url = URL(filePath: "/m.mov")
+        project.clips[index].alignmentOffset = CMTime(value: 2, timescale: 24)
+        let target = try #require(project.freezeFrameTarget(in: tl, at: Self.seconds(1), selected: []))
+        var still = Self.still()
+        still.url = URL(filePath: "/freeze.png")
+        project.insertFreezeFrame(still, for: target, in: tl)
+        let kept = try #require(project.mediaClip(id: still.id))
+        #expect(kept.frozenFrom == FrozenFrame(assetID: assetID, time: Self.seconds(1)))
+        // Frame 24, two later in the realigned file.
+        #expect(project.frozenFrame(of: kept, rate: 30)?.frame == 26)
+
+        var other = Self.still()
+        other.url = URL(filePath: "/other.png")
+        project.replaceMedia(id: still.id, with: other, offset: .zero)
+        #expect(project.mediaClip(id: still.id)?.frozenFrom == nil)
+    }
+
     @Test func picksTheSelectedClipElseTheTopmost() throws {
         var project = EditingProject.empty
         let tl = project.rootTimelineID

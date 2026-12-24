@@ -128,6 +128,18 @@ struct InputSource: Equatable, Sendable {
     var pieces: [Piece]
 }
 
+/// The frame of video a freeze frame's still is, for the matte of it a
+/// Subject Mask cuts to.
+struct FrozenDraw: Sendable {
+    /// The video's file, as the project names it.
+    var url: URL
+    /// The file's frame, as mattes are numbered.
+    var frame: Int
+    /// What orients the video's frames and fits them into the frame of the
+    /// timeline: mattes are as the file's frames are, the still upright.
+    var base: CGAffineTransform
+}
+
 /// A picture read from a composition track, or a still, which has none.
 struct MediaDraw: @unchecked Sendable {
     /// Invalid for a still.
@@ -177,6 +189,8 @@ struct MediaDraw: @unchecked Sendable {
     /// The picture of a still, drawn in place of a track's frames at every
     /// moment (see docs/graphic-layers.md).
     var still: StillPicture?
+    /// For a freeze frame's still, the frame of video it is.
+    var frozen: FrozenDraw?
     /// The size of the track's frames before `base`, when they have no
     /// transparency; nil when they may, and for stills.
     var opaqueSize: CGSize?

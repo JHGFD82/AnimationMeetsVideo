@@ -247,6 +247,19 @@ by the clip's own file, not by what AVFoundation opens for it: a
 Matroska file's are found though it is read through its reference
 movie.
 
+### Freeze frames
+
+A [freeze frame](timeline.md#freeze-frames) is a still, but it knows the
+frame of video it was read from (`FrozenFrame`), and is cut with that
+frame's matte: the same one the clip on either side is cut with, so the
+edge doesn't jump where the freeze begins, and fixes made on either show
+on both. Its video's scene is made for it even where nothing else plays
+it. An adjustment clip's Subject Mask follows one as it does footage.
+
+Other stills aren't cut, nor is a freeze frame once its picture is
+replaced or its video is removed from the project, nor one added before
+this was kept: add it again.
+
 ## Click to fix
 
 With a Subject Mask selected in the effects panel and Show Handles on,

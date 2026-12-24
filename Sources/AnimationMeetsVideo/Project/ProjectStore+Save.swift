@@ -269,6 +269,7 @@ extension ProjectStore {
                     keywords: clip.keywords.isEmpty ? nil : clip.keywords.map(ProjectFile.KeywordEntry.init),
                     credits: clip.credits.isEmpty ? nil : clip.credits.map(ProjectFile.CreditsEntry.init),
                     info: clip.info.isEmpty ? nil : ProjectFile.InfoEntry(clip.info),
+                    frozenFrom: clip.frozenFrom.map(ProjectFile.FrozenFrameEntry.init),
                     kind: clip.kind.rawValue,
                     duration: ProjectFile.TimeEntry(clip.duration),
                     frameRate: clip.frameRate,

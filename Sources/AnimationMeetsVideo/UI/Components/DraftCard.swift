@@ -212,6 +212,8 @@ final class DraftCard {
     /// does, and makes that the step undone. SwiftUI tells the field it was
     /// left in a turn of its own.
     private func performUndo(redoing: Bool = false) {
+        // A click of an outline being traced on the card's picture first.
+        if let trace = TraceUndoResponder.inChain(of: window), trace.takes(redoing: redoing) { return trace.perform(redoing: redoing) }
         guard let window, window.firstResponder is NSText else { return undoNow(redoing: redoing) }
         window.makeFirstResponder(window.contentView)
         DispatchQueue.main.async { [weak self] in
@@ -239,16 +241,15 @@ final class DraftCard {
     /// Puts the card's responder after the window's content, where the
     /// Edit menu's Undo and the File menu's Close reach it before the
     /// window, which would undo the project or close.
+    /// An outline being traced on the card's picture comes before it.
     private func insertResponder() {
-        guard let content = window?.contentView, content.nextResponder !== responder else { return }
-        responder.nextResponder = content.nextResponder
-        content.nextResponder = responder
+        guard let content = window?.contentView else { return }
+        responder.insert(after: TraceUndoResponder.inChain(of: window) ?? content, in: content)
     }
 
     private func removeResponder() {
-        guard let content = window?.contentView, content.nextResponder === responder else { return }
-        content.nextResponder = responder.nextResponder
-        responder.nextResponder = nil
+        guard let content = window?.contentView else { return }
+        responder.remove(from: content)
     }
 
     // MARK: Asking

@@ -1659,6 +1659,23 @@ private struct Sandbox {
     }
 }
 
+@Suite struct FrozenFramePersistenceTests {
+    @Test func whatAFreezeIsAFrameOfSurvivesSaveAndLoad() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, assetID) = sandbox.makeProject()
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(!(try String(contentsOf: sandbox.projectJSON, encoding: .utf8)).contains("frozenFrom"))
+
+        let index = try #require(project.clips.firstIndex { $0.id == assetID })
+        let frozen = FrozenFrame(assetID: UUID(), time: CMTime(value: 1001, timescale: 24000))
+        project.clips[index].frozenFrom = frozen
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.mediaClip(id: assetID)?.frozenFrom == frozen)
+    }
+}
+
 @Suite struct CreditsPersistenceTests {
     @Test func creditsSurviveSaveAndLoadAndAreOmittedWithNone() async throws {
         let sandbox = try Sandbox()

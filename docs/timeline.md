@@ -1230,6 +1230,10 @@ for 2 seconds:
   whether it is on, each keyframed value held at its value at that frame,
   so nothing animated moves while the frame is held. No sound, speed,
   transitions or music attachment: a still has none.
+- **Its subject.** The still remembers which frame of which video it is
+  (`MediaClip.frozenFrom`, saved with the project), so a Subject Mask on
+  it cuts as it does on the clip
+  ([subject-mask.md](subject-mask.md#freeze-frames)).
 - **Undo** names it "Add Freeze Frame to …". The frame is read before the
   edit is made; if the clip has moved or gone by then, nothing is added,
   the picture is deleted and an alert says so.

@@ -1800,6 +1800,18 @@ struct ProjectFile: Codable {
         }
     }
 
+    struct FrozenFrameEntry: Codable {
+        var asset: UUID
+        var time: TimeEntry
+
+        init(_ frozen: FrozenFrame) {
+            asset = frozen.assetID
+            time = TimeEntry(frozen.time)
+        }
+
+        var frozen: FrozenFrame { FrozenFrame(assetID: asset, time: time.time) }
+    }
+
     struct AssetEntry: Codable {
         var id: UUID
         var name: String
@@ -1829,6 +1841,9 @@ struct ProjectFile: Codable {
         /// Its season, episode and place in an order; absent while none
         /// is set.
         var info: InfoEntry?
+        /// The frame of video a freeze frame's still is; absent for any
+        /// other asset, and for freezes made before it was kept.
+        var frozenFrom: FrozenFrameEntry?
         /// What the file was when last saved (a `MediaKind` name, its
         /// length, rate, codec, `ProjectColorSpace` name and whether it
         /// has sound), so an asset whose file can't be opened stays in the
@@ -2170,6 +2185,7 @@ extension ProjectFile {
             .optional("fileStamp", .object(object([.required("byteCount", .integer), .optional("modified", .number)]))),
             .optional("referenceForgotten", .bool),
             .optional("skipsSceneDetection", .bool),
+            .optional("frozenFrom", .object(object([.required("asset", .uuid), .required("time", .time)]))),
             .optional("keywords", .array(.object(object([
                 .required("name", .string),
                 .optional("ranges", .array(.object(object([.required("start", .time), .required("end", .time)])))),

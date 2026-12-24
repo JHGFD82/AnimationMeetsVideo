@@ -120,6 +120,11 @@ struct TraceOverlay: View {
         // see it, so it is heard here, and claimed while there is one.
         .background(KeyClaim(keys: [.delete, .deleteForward], isActive: takesSizeKeys && model.clicking != nil, onOutsidePress: {}))
         .background(KeyPressMonitor(handler: { sizeKey($0) || deleteKey($0) }, takesClaimedKeys: true))
+        // Before the project's undo, or the Mask Designer's.
+        .background(TraceUndo(
+            canUndo: { undoes() }, canRedo: { redoes() }, undo: { undo(through: $0) }, redo: { redo(through: $0) },
+            undoTitle: { model.canUndo(at: time) ? "Undo Trace Click" : nil }, redoTitle: { model.canRedo(at: time) ? "Redo Trace Click" : nil }
+        ))
         // The picture and its lines are ready by the time a click needs them.
         .task(id: Place(time: time, isLive: live, clipID: source.selection?.timelineClipID, effectID: source.effectsState.selectedEffectID)) {
             // real time: the playhead rests before its frame is read.
@@ -305,11 +310,13 @@ struct TraceOverlay: View {
     /// `path` as the mask's shape here, one undo step.
     private func keep(_ path: FreePath, from earlier: CMTime? = nil, goingOn: Bool = false) {
         guard let aim = aim(earlier == nil ? join : nil) else { return refuse() }
+        let steps = model.past, joined = join
         join = nil
         model.drop()
         let edited = TraceTool.project(of: aim, tracing: path, from: earlier, timelineID: source.timelineID)
         history?.nameNextStep("Trace Outline")
         source.project.wrappedValue = edited
+        model.finish(steps, at: time, project: edited, join: joined, carriedFrom: earlier)
         if let made = aim.made {
             source.state.select?(TimelineSelection(timelineID: source.timelineID, layerID: made.layerID, timelineClipID: made.clipID))
             source.effectsState.select(effect: made.effectID)
@@ -362,6 +369,42 @@ struct TraceOverlay: View {
         case .locked: if let projectState { projectState.onRefused(.lockedClip) } else { ClipLockRefusal.signal() }
         case .driven: RefusalNotice.shared.tell(RefusalReason.drivenControl)
         }
+    }
+
+    // MARK: Undo
+
+    /// Whether undo is about the outline: the last click on it, or the
+    /// outline just taken, whose clicks come back as it goes.
+    private func undoes() -> Bool {
+        isLive && takesSizeKeys && (model.canUndo(at: time) || model.undoReopens(projectState?.value, at: time))
+    }
+
+    private func redoes() -> Bool { isLive && takesSizeKeys && (model.canRedo(at: time) || model.redoTakes(at: time)) }
+
+    /// `projects` undoes what the project's, or the designer's, undo is at.
+    private func undo(through projects: () -> Void) {
+        if model.canUndo(at: time) {
+            model.undo()
+            AccessibilityNotification.Announcement("Trace click undone").post()
+            return
+        }
+        let before = projectState?.value
+        projects()
+        // Refused, the outline is still there.
+        guard projectState?.value != before, let finished = model.reopen() else { return }
+        join = finished.join
+        carriedFrom = finished.carriedFrom
+    }
+
+    private func redo(through projects: () -> Void) {
+        if model.canRedo(at: time) {
+            model.redo()
+            AccessibilityNotification.Announcement("Trace click redone").post()
+            return
+        }
+        let before = projectState?.value
+        projects()
+        if projectState?.value != before { model.retaken() }
     }
 
     // MARK: Keys

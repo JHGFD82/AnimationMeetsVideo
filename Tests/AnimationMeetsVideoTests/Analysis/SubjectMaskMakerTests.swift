@@ -50,6 +50,32 @@ import Testing
 
     /// Vision finds no subject in a flat gray movie, so each frame's matte
     /// is empty; but each frame has one, numbered as the compositor counts.
+    /// A freeze frame alone wants its scene of the video it was read from:
+    /// the same stretch a clip playing it there wants.
+    @Test func aFreezeFrameWantsItsVideosScene() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let placed = try await fixture.addClip(luma: 128)
+        fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        let playing = SubjectMaskMaker.stretches(in: fixture.project)
+        let target = try #require(fixture.project.freezeFrameTarget(in: fixture.timelineID, at: CMTime(value: 12, timescale: 24), selected: []))
+        let still = MediaClip(
+            name: "f", kind: .image, url: fixture.directory.appending(path: "f.png"), duration: MediaClip.stillLength,
+            frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+        )
+        let made = fixture.project.insertFreezeFrame(still, for: target, in: fixture.timelineID)
+        let freezeID = try #require(made)
+        #expect(SubjectMaskMaker.stretches(in: fixture.project) == playing)
+        let timeline = try #require(fixture.project.timeline(id: fixture.timelineID))
+        for clip in timeline.layers.flatMap(\.clips) where clip.id != freezeID {
+            fixture.project.editClip(clip.id, in: fixture.timelineID) { $0.effects = [] }
+        }
+        let alone = SubjectMaskMaker.stretches(in: fixture.project)
+        #expect(alone.count == 1)
+        #expect(alone.first?.assetID == target.assetID)
+        #expect(alone.first?.frames.contains(12) == true)
+    }
+
     @Test func makesAMatteForEveryFrameOfTheStretch() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
