@@ -77,12 +77,12 @@ extension EventSuites {
             try await harness.settle()
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
-            try await harness.click(at: CGPoint(x: 185, y: 176))
+            try await harness.click(at: CGPoint(x: 185, y: 183))
             try await waitUntil("the field to take the keys") { harness.window.firstResponder is NSText }
             for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
             harness.key(code: 36, characters: "\r")
             try await waitUntil("the width to be set") { width() == 300 }
-            try await harness.click(at: CGPoint(x: 29, y: 176))
+            try await harness.click(at: CGPoint(x: 29, y: 183))
             #expect(model.project.timeline(id: id)?.pattern?.cell.control(.cellSize)?.isAnimated == true)
             #expect(model.project.timeline(id: id).map(model.project.isStill) == false)
         }
