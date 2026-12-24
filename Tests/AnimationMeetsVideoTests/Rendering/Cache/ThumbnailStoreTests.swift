@@ -13,9 +13,10 @@ struct ThumbnailStoreTests {
     }
 
     private func picture(gray: CGFloat = 0.5, alpha: CGFloat = 1) throws -> CGImage {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(
             data: nil, width: 160, height: 90, bitsPerComponent: 8, bytesPerRow: 0,
-            space: try #require(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         context.setFillColor(red: gray, green: gray, blue: gray, alpha: alpha)
         context.fill(CGRect(x: 0, y: 0, width: 160, height: 90))
@@ -46,11 +47,12 @@ struct ThumbnailStoreTests {
     @Test func aSeeThroughPictureIsntKept() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        #expect(ThumbnailStore.isPlain(try picture()))
-        #expect(!ThumbnailStore.isPlain(try picture(alpha: 0.5)))
+        let solid = try picture(), seeThrough = try picture(alpha: 0.5)
+        #expect(ThumbnailStore.isPlain(solid))
+        #expect(!ThumbnailStore.isPlain(seeThrough))
         let store = ThumbnailStore(folder: folder, freeSpace: { _ in nil })
         let place = store.place(inFolder: "file", time: time, pixels: 90)
-        await store.keep(try picture(alpha: 0.5), at: place)
+        await store.keep(seeThrough, at: place)
         #expect(await store.image(at: place) == nil)
     }
 

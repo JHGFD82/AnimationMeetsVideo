@@ -12,7 +12,7 @@ struct LoopTurnerTests {
     private func frame(_ number: Int64) -> CMTime { CMTime(value: number, timescale: 24) }
 
     /// A player on a six-second clip, looping `frames` of it.
-    private func looping(_ frames: Range<Int64>, _ body: (PlaybackModel, ComposedTimeline, StructureKey) async throws -> Void) async throws {
+    private func looping(_ frames: Range<Int64>, _ body: @MainActor (PlaybackModel, ComposedTimeline, StructureKey) async throws -> Void) async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
         try await fixture.addClip(luma: 200, frames: 144)
