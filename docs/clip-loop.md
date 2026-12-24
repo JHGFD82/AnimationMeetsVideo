@@ -1,8 +1,8 @@
 # Loop tool
 
-Status: **written, but not yet built or tested on a Mac; not to be
-released before it is**. Every step of [Building it](#building-it) is
-written. What is known to be missing or untried is under
+Status: **built and tested on a Mac, but not yet tried by hand; not to
+be released before it is**. Every step of [Building it](#building-it) is
+done. What is known to be missing or untried is under
 [Left to do](#left-to-do).
 The rules under [Decided](#decided) and [Defaults](#defaults) are the
 owner's.
@@ -140,7 +140,9 @@ ends are placed on, or the error would add up over hundreds of them.
 What reads `time.speed.keyframes` directly repeats them:
 
 - `retimedEdges`, the pieces an export and the viewer play, end one at
-  each step and each loop point. `roundPieces` gives a nested timeline's
+  each step and each loop point. Backwards, a piece ended partway through
+  a frame still shows the moment at that frame's end (`shownSourceTime`),
+  not at its own, which would be the wrong side of the loop point. `roundPieces` gives a nested timeline's
   rounds the loop to read their speed by.
 - `RetimeMark.marks`, the speeds along the bar, and the waveform's
   anchors. A loop point where the speed jumps is a mark, with no arrow
@@ -255,32 +257,31 @@ trims do ([python-scripting.md](python-scripting.md#the-amv-module)).
 
 Each step leaves the app working and is tested by itself.
 
-1. **The fold** (written, to be built and tested on a Mac). `ClipLoop`,
+1. **The fold** (built). `ClipLoop`,
    `SourceFold`'s `loopStart` and `ownEnd`, saving and loading, the
    callers read one by one (`ClipLoopTests`).
-2. **Playing it** (written, to be tested on a Mac). Media, nested
+2. **Playing it** (built). Media, nested
    timelines, sound, copies and footage in use. `LoopedClipTests` has the
    viewer's frames and the sound, `LoopedFrameIdentityTests` an export's;
    `FrameIdentityTests` and `CopiesAgainstFilesTests` have looped cases.
-3. **The Loop tool on an edge** (written, to be tested on a Mac), with the
+3. **The Loop tool on an edge** (built), with the
    badge, the marks, the waveform, keys and VoiceOver. This much already
    solves the 10-frame clip. `ClipLoopingTests`, `LoopToolEventTests`,
    `ClipWaveformTimesTests`, and `loopedClips` in `UISnapshots`.
-4. **Loop points** (written, to be tested on a Mac), and Iteration in the
+4. **Loop points** (built), and Iteration in the
    Time rows. `ClipLoopingTests`, `LoopPointHandleTests`,
    `LoopToolEventTests`, and `loopedClipEffectsPanel` in `UISnapshots`.
-5. **The other tools** (written, to be tested on a Mac): the Arrow's
+5. **The other tools** (built): the Arrow's
    breaking off, Slip, Freeze Frame, Break Apart, Remove, and the Motion
    Designer's refusal. `ClipLoopBreakingTests`, `LoopToolEventTests`. The
    inspector's Trim fields stay off for a looped clip.
-6. **Retime** at a steady speed, and repeated speed keyframes (written,
-   to be tested on a Mac). `ClipLoopRetimingTests`, `RetimedPiecesTests`,
+6. **Retime** at a steady speed, and repeated speed keyframes (built).
+   `ClipLoopRetimingTests`, `RetimedPiecesTests`,
    `RetimeMarkTests`, `ClipWaveformTimesTests`, `LoopToolEventTests`, and
    `loopedRampEffectsPanel` in `UISnapshots`.
-7. **Documents and scripts** (written; the bridge's part to be tested on a
-   Mac): this one's status, `timeline.md`, `accessibility.md`,
+7. **Documents and scripts** (done): this one's status, `timeline.md`, `accessibility.md`,
    `python-scripting.md`, `project-package.md`, and `clip.loop` in `amv`.
-   `ProjectBridgeTests`, and `test_helper.py`, which passes.
+   `ProjectBridgeTests`, and `test_helper.py`.
 
 Steps 3 to 5 can't ship apart: a looped clip meets the other tools as
 soon as it exists.
@@ -300,8 +301,15 @@ soon as it exists.
 
 ### Left to do
 
-- Build it and run every suite on a Mac, the event suites and
-  `FrameIdentityTests` too, and try it by hand.
+- Try it by hand in the app. On 2026-12-24 the whole suite passed on a
+  Mac, and by themselves the frame identity suites, `LoopToolEventTests`,
+  `BackwardsTrimEventTests` and `ClipBlockInteractionTests`.
+- Run what that left out: the other event suites, the looped cases of
+  `UISnapshots`, looked at, and `CopiesAgainstFilesTests` with
+  `COPIES_IN_VIEWER=1`.
+- Test the picture of a backwards clip with a hold keyframe's step inside
+  a frame. It is read as at a loop point, but only where its pieces end is
+  tested (`RetimedPiecesTests`).
 - Blend at the end of an iteration that spans an animated picture's own
   restart mixes in the picture's next frame, not the iteration's first
   (`SourceFold.forSourceTimes`).
