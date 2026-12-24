@@ -59,6 +59,13 @@ struct PatternPaths {
         }
     }
 
+    /// The cell of `geometry`, where all of it is covered; nil otherwise.
+    func wholeCell(of geometry: PatternGeometry) -> CGPath? {
+        let cell = geometry.cellPath
+        let bare = PatternGeometry.area(cell.subtracting(covered, using: .winding))
+        return bare < 1e-6 * geometry.cellArea ? cell : nil
+    }
+
     /// The one color all of it is, if it is.
     var flatColor: [Double]? {
         guard let first = shapes.first?.paint, first.gradient == nil, shapes.allSatisfy({ $0.paint.gradient == nil && $0.paint.color == first.color })

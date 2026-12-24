@@ -2199,11 +2199,165 @@ struct UISnapshots {
     /// The settings of an open pattern, still and with a keyframed Offset;
     /// a clip of it in the inspector and the effects panel; and the
     /// filmstrip of the clip, finished, with a mark at each restart.
+    /// Every layout with the pattern's own art, once each is drawn.
+    @Test func patternLayoutGallery() async throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made)
+        project.start(id, with: .bricks)
+        let ellipse = project.addShapeLayer(.ellipse, to: id)
+        let shape = try #require(ellipse)
+        project.editClip(shape.clipID, in: id) { clip in
+            clip.effects[0].changeControl(.shapeSize) { $0.number = AnimatedValue(ComponentValue(values: [90, 50])) }
+            clip.effects[0].changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [50, -20])) }
+            clip.effects[0].changeControl(.fill) { $0.number = AnimatedValue(ComponentValue(values: [0.8, 0.25, 0.2, 1])) }
+        }
+        var pictures: [PatternArrangement: NSImage] = [:]
+        for layout in PatternArrangement.offered {
+            let picture = await PatternLayoutGallery.picture(of: id, as: layout, in: project, at: .zero)
+            pictures[layout] = try #require(picture, "\(layout.name)")
+        }
+        let timeline = try #require(project.timeline(id: id))
+        try SnapshotSupport.render(
+            PatternLayoutGallery(project: project, timeline: timeline, selection: .brick, time: .zero, pictures: pictures) { _ in },
+            "pattern-layout-gallery", size: CGSize(width: 520, height: 640)
+        )
+    }
+
+    /// Each starter as it is drawn, to hold beside its picture.
+    @Test func patternStarters() async throws {
+        var drawn: [NSImage] = []
+        for starter in PatternStarter.allCases {
+            var project = EditingProject.empty
+            let made = project.addNewPattern(like: project.rootTimelineID)
+            let id = try #require(made)
+            project.start(id, with: starter)
+            let viewed = project.viewingPattern(id, as: PatternShowing(.pattern, in: project.timelines[0].frameSize))
+            drawn.append(try #require(await TimelinePreviews().preview(of: id, in: viewed)?.image(at: .zero, height: 270)))
+        }
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(480)), count: 2), spacing: 8) {
+                ForEach(Array(drawn.enumerated()), id: \.offset) { Image(nsImage: $1).resizable().frame(width: 480, height: 270) }
+            },
+            "pattern-starters", size: CGSize(width: 980, height: 830)
+        )
+    }
+
+    /// Each palette on a pattern's own art, and without any.
+    @Test func patternPalettes() async throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made), empty = try #require(project.timeline(id: id))
+        try SnapshotSupport.render(
+            PatternPaletteGallery(project: project, timeline: empty, selection: nil, time: .zero) { _ in },
+            "pattern-palettes-empty", size: CGSize(width: 520, height: 360)
+        )
+        project.start(id, with: .dots)
+        project.editPattern(id) { $0.arrange(.brick); $0.paint(.sunset) }
+        var pictures: [PatternPalette: NSImage] = [:]
+        for palette in PatternPalette.allCases {
+            let picture = await PatternPaletteGallery.picture(of: id, in: palette, project, at: .zero)
+            pictures[palette] = try #require(picture)
+        }
+        let timeline = try #require(project.timeline(id: id))
+        try SnapshotSupport.render(
+            PatternPaletteGallery(project: project, timeline: timeline, selection: timeline.pattern?.palette, time: .zero, pictures: pictures) { _ in },
+            "pattern-palettes", size: CGSize(width: 520, height: 360)
+        )
+    }
+
+    /// A pattern's ripples: none, one open and one closed, and a layer that
+    /// can be left out of them; and each start as it is drawn.
+    @Test func patternRipples() async throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made)
+        project.start(id, with: .bricks)
+        func group(_ name: String, open: Set<UUID>, height: CGFloat) throws {
+            try SnapshotSupport.render(
+                PatternRippleGroup(
+                    project: .constant(project), timeline: try #require(project.timeline(id: id)), playhead: PlayheadState(), open: open, onSeek: { _ in }
+                ).padding(8),
+                name, size: CGSize(width: 340, height: height)
+            )
+        }
+        try group("pattern-ripples-none", open: [], height: 120)
+        project.addRipple(.color, toPattern: id)
+        let added = project.addRipple(.turn, toPattern: id)
+        let turn = try #require(added)
+        project.editPattern(id) { setup in
+            setup.changeEffect(turn) { ripple in
+                ripple.changeControl(.rippleShift) { $0.number.setAnimated(true, at: .zero) }
+            }
+        }
+        try group("pattern-ripples-settings", open: [turn], height: 760)
+        try SnapshotSupport.render(
+            CellReachGroup(project: .constant(project), timelineID: id, layerID: try #require(project.timeline(id: id)?.layers.first?.id)),
+            "pattern-ripples-layer", size: CGSize(width: 340, height: 190)
+        )
+        var drawn: [NSImage] = []
+        for start in PatternRippleStart.allCases {
+            project.editPattern(id) { $0.ripples = [] }
+            project.addRipple(start, toPattern: id)
+            let viewed = project.viewingPattern(id, as: PatternShowing(.pattern, in: project.timelines[0].frameSize))
+            drawn.append(try #require(await TimelinePreviews().preview(of: id, in: viewed)?.image(at: .zero, height: 270)))
+        }
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(480)), count: 2), spacing: 8) {
+                ForEach(Array(drawn.enumerated()), id: \.offset) { Image(nsImage: $1).resizable().frame(width: 480, height: 270) }
+            },
+            "pattern-ripples", size: CGSize(width: 980, height: 830)
+        )
+    }
+
+    /// Alternating colors: their settings, and patterns drawn with them.
+    @Test func patternColors() async throws {
+        var drawn: [NSImage] = []
+        for (arrangement, count) in [(PatternArrangement.layout(.grid), ColoringCount.two), (.brick, .three), (.layout(.hexagon), .three), (.layout(.kaleidoscope), .two)] {
+            var project = EditingProject.empty
+            let made = project.addNewPattern(like: project.rootTimelineID)
+            let id = try #require(made)
+            project.start(id, with: .dots)
+            project.editPattern(id) { pattern in
+                pattern.arrange(arrangement)
+                pattern.cell.changeControl(.colorings) { $0.choice = count.rawValue }
+                PatternSetupTests.set(.secondHue, [140], in: &pattern.cell)
+                PatternSetupTests.set(.thirdTintAmount, [80], in: &pattern.cell)
+                PatternSetupTests.set(.thirdBrightness, [100], in: &pattern.cell)
+            }
+            let viewed = project.viewingPattern(id, as: PatternShowing(.pattern, in: project.timelines[0].frameSize))
+            drawn.append(try #require(await TimelinePreviews().preview(of: id, in: viewed)?.image(at: .zero, height: 270)))
+            guard count == .three, arrangement == .brick else { continue }
+            try SnapshotSupport.render(
+                InspectorPanel(
+                    project: .constant(project), timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                ),
+                "pattern-colors-settings", size: CGSize(width: 340, height: 1000)
+            )
+            try SnapshotSupport.render(
+                CellReachGroup(project: .constant(project), timelineID: id, layerID: try #require(project.timeline(id: id)?.layers.first?.id)),
+                "pattern-colors-layer", size: CGSize(width: 340, height: 160)
+            )
+        }
+        try SnapshotSupport.render(
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(480)), count: 2), spacing: 8) {
+                ForEach(Array(drawn.enumerated()), id: \.offset) { Image(nsImage: $1).resizable().frame(width: 480, height: 270) }
+            },
+            "pattern-colors", size: CGSize(width: 980, height: 556)
+        )
+    }
+
     @Test func patterns() async throws {
         var project = EditingProject.empty
         let root = project.rootTimelineID
         let made = project.addNewPattern(like: root)
         let id = try #require(made)
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "pattern-settings-new", size: CGSize(width: 340, height: 820)
+        )
         let ellipse = project.addShapeLayer(.ellipse, to: id)
         project.editClip(try #require(ellipse).clipID, in: id) { clip in
             clip.effects[0].changeControl(.shapeSize) { $0.number = AnimatedValue(ComponentValue(values: [240, 200])) }
@@ -2259,7 +2413,7 @@ struct UISnapshots {
             .background(Design.Surface.raised.color),
             "pattern-layout-pictures", size: CGSize(width: 500, height: 440)
         )
-        project.setLength(ofStillPattern: id, to: CMTime(value: 1, timescale: 1))
+        project.setLength(ofPattern: id, to: CMTime(value: 1, timescale: 1))
         project.editPattern(id) { pattern in
             pattern.cell.changeControl(.offsetPosition) { control in
                 control.number.setAnimated(true, at: .zero)
@@ -2459,6 +2613,7 @@ struct UISnapshots {
     @Test func patternDesigner() async throws {
         var (project, pattern) = PatternSetupTests.project()
         project.editPattern(pattern) { $0.arrange(PatternArrangement.offered[1]) }
+        project.addRipple(.swell, toPattern: pattern)
         let state = ProjectState(project), history = ProjectHistory(project: project)
         history.current = { state.value }
         let design = PatternDesignController()
@@ -2479,7 +2634,7 @@ struct UISnapshots {
         try SnapshotSupport.render(surface, "pattern-designer", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
         try SnapshotSupport.render(surface, "pattern-designer-narrow", size: CGSize(width: 1100, height: 700))
-        // A new one, without art: the viewer black, its length a second.
+        // A new one, without art: the viewer black, its length a frame.
         var empty = project
         let made = empty.addNewPattern(like: empty.timelines[0].id)
         let new = try #require(made)
@@ -2495,6 +2650,20 @@ struct UISnapshots {
         .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
         .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder()).environment(design)
         try SnapshotSupport.render(opened, "pattern-designer-new", size: CGSize(width: 1500, height: 900))
+        // Keyframed while it is a frame long, it is offered more.
+        empty.editPattern(new) { $0.cell.changeControl(.offsetPosition) { $0.number.setAnimated(true, at: .zero) } }
+        state.value = empty
+        for (name, width) in [("pattern-designer-keyframed", 1500.0), ("pattern-designer-keyframed-narrow", 1100)] {
+            let keyframed = TimelineEditorSurface(
+                stored: .constant(empty), timelineID: new, selection: .constant(nil), playback: PlaybackModel(), analysis: AssetAnalysis(),
+                projectName: "Film"
+            ) { Color.clear }
+            .environment(state)
+            .environment(\.projectHistory, history)
+            .environment(RenderScheduler()).environment(MediaImports()).environment(BeatMatchController()).environment(MotionDesignController())
+            .environment(BrowserSkim()).environment(SceneSplitter()).environment(UsesFinder()).environment(design)
+            try SnapshotSupport.render(keyframed, name, size: CGSize(width: width, height: 800))
+        }
         // The picture of each view.
         // Without the solid, which is white from edge to edge.
         project.updateTimeline(pattern) { $0.layers.removeLast() }
@@ -2518,11 +2687,14 @@ struct UISnapshots {
         let handlesKey = Preferences.viewerHandles, remembered = UserDefaults.standard.object(forKey: handlesKey)
         UserDefaults.standard.set(true, forKey: handlesKey)
         defer { UserDefaults.standard.set(remembered, forKey: handlesKey) }
+        let snaps = UserDefaults.standard.object(forKey: Preferences.snapping)
+        UserDefaults.standard.set(true, forKey: Preferences.snapping)
+        defer { UserDefaults.standard.set(snaps, forKey: Preferences.snapping) }
         let art = [
             PatternFixture.ellipse(CGSize(width: 90, height: 90), at: CGPoint(x: 70, y: 0)),
             PatternFixture.solid(CGSize(width: 156, height: 118)),
         ]
-        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, art: [Effect] = art, caught: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
+        func render(_ name: String, layout: PatternLayout = .grid, view: PatternView = .neighbors, checks: Bool = false, art: [Effect] = art, caught: Bool = false, pen: Bool = false, _ change: @escaping (inout PatternSetup) -> Void) async throws {
             let (project, pattern) = PatternMeasuringTests.project([art], layout: layout, change)
             let clip = project.timeline(id: pattern)!.layers[0].clips[0], effects = EffectsPanelState(), canvas = ViewerCanvasState()
             if caught {
@@ -2533,6 +2705,11 @@ struct UISnapshots {
                     marks: [SnapMark(from: CGPoint(x: 400, y: 100), to: CGPoint(x: 400, y: 260), name: "Point 1, next instance")]
                 )
             }
+            if pen {
+                canvas.tool = .pen
+                canvas.pen.target = PenTarget(clipID: clip.id, effectID: art[0].id)
+                canvas.picked = PathHandles.Part.vertex(0).handle
+            }
             let state = ProjectState(project), history = ProjectHistory(project: project), design = PatternDesignController()
             history.current = { state.value }
             design.connect(PatternDesignController.Editor(
@@ -2542,6 +2719,7 @@ struct UISnapshots {
             design.open(pattern)
             defer { design.done() }
             design.view = view
+            design.openRipple = project.timeline(id: pattern)?.pattern?.ripples.first?.id
             await design.gauge.follow(pattern, at: .zero, in: project, copies: nil)
             if checks {
                 design.check(from: .zero) { _ in }
@@ -2570,8 +2748,36 @@ struct UISnapshots {
             )
         }
         var piece = PatternFixture.path([CGPoint(x: -80, y: -60), CGPoint(x: 80, y: -60), CGPoint(x: 80, y: 60), CGPoint(x: -80, y: 60)])
-        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 4) }
+        piece.changeControl(.path) { $0.join([PatternMeeting(point: 1, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 4) }
+        // A ripple's handles over the finished pattern, and it at rest.
+        for (name, view, source) in [("ripple", PatternView.pattern, RippleSource.point), ("ripple-direction", .pattern, .direction), ("ripple-at-rest", .neighbors, .point)] {
+            try await render(name, view: view) { setup in
+                setup.cell.setNumbers(.cellSize, [160, 120], at: .zero)
+                var ripple = Effect(kind: .patternRipple)
+                ripple.changeControl(.rippleFrom) { $0.choice = source.rawValue }
+                ripple.setNumbers(.rippleLength, [700], at: .zero)
+                ripple.setNumbers(.rippleAngle, [30], at: .zero)
+                ripple.setNumbers(.rippleScale, [60], at: .zero)
+                setup.ripples = [ripple]
+            }
+        }
         try await render("joined", art: [piece], caught: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
+        // Being drawn: a point on the left edge with its image, fainter, on the
+        // right; and then placed there, both with their handles.
+        var wave = PatternFixture.path([CGPoint(x: -80, y: 10), CGPoint(x: -10, y: -30)])
+        wave.changeControl(.path) { control in
+            control.closed = false
+            control.mapPath { path in
+                path.vertices[0].inTangent = CGVector(dx: -24, dy: -20)
+                path.vertices[0].outTangent = CGVector(dx: 24, dy: 20)
+            }
+        }
+        try await render("pen-edge", art: [wave], pen: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
+        wave.changeControl(.path) { control in
+            control.mapPath { $0.vertices.append(FreePath.Vertex(CGPoint(x: 80, y: 10))) }
+            control.join([PatternMeeting(point: 2, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 3, linkingHandles: true)
+        }
+        try await render("pen-edge-linked", art: [wave], pen: true) { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("cell") { $0.cell.setNumbers(.cellSize, [160, 120], at: .zero) }
         try await render("faults", checks: true) { $0.cell.setNumbers(.cellSize, [160, 114], at: .zero) }
         try await render("hexagon", layout: .hexagon) { $0.cell.setNumbers(.cellSize, [220, 200], at: .zero) }

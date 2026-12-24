@@ -69,8 +69,9 @@ extension TimelineLayer {
 }
 
 extension Timeline {
-    /// Whether clips in it can be tied to the music it shows.
-    var tiesFootageToMusic: Bool { !layers.contains { $0.shared?.actsAsMain == false } }
+    /// Whether clips in it can be tied to the music it shows. A pattern
+    /// shows none.
+    var tiesFootageToMusic: Bool { !isPattern && !layers.contains { $0.shared?.actsAsMain == false } }
 
     fileprivate mutating func replaceMusicLayers(with music: [TimelineLayer]) {
         var rest = music[...]
@@ -243,11 +244,15 @@ extension EditingProject {
     /// The project as the editor open on a timeline shows and edits it:
     /// with Main's Music layers in that timeline too, where they play.
     /// Written back, what changed on them, and any Music layer added, goes
-    /// to Main, so every timeline has it. On Main it is the project itself.
+    /// to Main, so every timeline has it. On Main it is the project itself,
+    /// and on a pattern, which repeats wherever it is placed and so lies
+    /// along no one part of a song.
     subscript(musicIn view: MusicView) -> EditingProject {
-        get { showingMusic(in: view) }
-        set { storeMusic(of: newValue, shownIn: view) }
+        get { isPattern(view) ? self : showingMusic(in: view) }
+        set { if isPattern(view) { self = newValue } else { storeMusic(of: newValue, shownIn: view) } }
     }
+
+    private func isPattern(_ view: MusicView) -> Bool { timeline(id: view.timelineID)?.isPattern == true }
 
     private func showingMusic(in view: MusicView) -> EditingProject {
         guard hasProjectMusic, let placement = musicPlacement(in: view), let main = timeline(id: rootTimelineID),
@@ -305,9 +310,9 @@ extension EditingProject {
         }
         for timeline in holders {
             let view = MusicView(timelineID: timeline.id)
-            // Read through the lens and written back, they go to Main.
-            let shown = self[musicIn: view]
-            self[musicIn: view] = shown
+            // Read through the lens and written back, they go to Main: a
+            // pattern's too, which the editor shows without it.
+            storeMusic(of: showingMusic(in: view), shownIn: view)
         }
         return !holders.isEmpty
     }

@@ -19,6 +19,13 @@ struct TimelineAreaLayout: Equatable, Codable {
     static let layerHeightRange: ClosedRange<CGFloat> = 24...240
 
     var hidden: Set<LayerKind> = []
+    /// Areas the timeline shown doesn't have, whatever is hidden
+    /// (`Timeline.absentAreas`). The timeline's own, so it isn't saved.
+    var absent: Set<LayerKind> = []
+    /// Whether the timeline shown is one picture (`Timeline.isOnePicture`),
+    /// which has no time to show: no ruler, loop or sections row, whatever
+    /// is turned on. The timeline's own too.
+    var isOnePicture = false
     /// Whether the sections lane under the ruler shows.
     var showsSections = true
     /// Whether the loop bar under the ruler shows.
@@ -28,8 +35,16 @@ struct TimelineAreaLayout: Equatable, Codable {
     /// Layers sized apart from their area, as a multiple of its height.
     var layerScales: [UUID: CGFloat] = [:]
 
+    /// Whether each row is there to see, as `showsLoop` and `showsSections`
+    /// say what was asked for.
+    var hasLoopRow: Bool { showsLoop && !isOnePicture }
+    var hasSectionsRow: Bool { showsSections && !isOnePicture }
+
     /// The shown areas, top to bottom.
-    var shown: [LayerKind] { Self.order.filter { !hidden.contains($0) } }
+    var shown: [LayerKind] { present.filter { !hidden.contains($0) } }
+
+    /// The areas the timeline has, shown or hidden.
+    var present: [LayerKind] { Self.order.filter { !absent.contains($0) } }
 
     func isShown(_ kind: LayerKind) -> Bool { !hidden.contains(kind) }
 
@@ -213,6 +228,18 @@ extension TimelineAreaLayout {
         guard !layout.showsLoop else { return }
         layout.showsLoop = true
         UserDefaults.standard.set(layout.rawValue, forKey: Preferences.timelineAreaLayout)
+    }
+}
+
+extension Timeline {
+    /// The areas this timeline goes without: a pattern is made of pictures,
+    /// so Sound and Music, but for one that has sound from before that was
+    /// so, which would otherwise play with nothing to delete it by.
+    var absentAreas: Set<LayerKind> {
+        guard isPattern else { return [] }
+        return Set(LayerKind.allCases.filter { kind in
+            kind.isAudio && !layers.contains { $0.kind == kind && !$0.clips.isEmpty }
+        })
     }
 }
 

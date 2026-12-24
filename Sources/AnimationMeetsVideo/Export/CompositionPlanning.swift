@@ -331,11 +331,13 @@ extension CompositionExporter {
             }
             return text
         }
-        /// Which of a pattern's clips end at the cell, in the order they
-        /// are described in; empty for any other group.
+        /// Which of a pattern's clips end at the cell, and which keep their
+        /// colors or hold still, in the order they are described in; empty for any other group.
         func cutText(of group: GroupDraw) -> String {
             guard let pattern = group.pattern else { return "" }
             return "cut " + group.children.map { pattern.still.cutLayers.contains($0.layerID) ? "1" : "0" }.joined() + "\n"
+                + (pattern.still.plainLayers.isEmpty ? "" : "plain " + group.children.map { pattern.still.plainLayers.contains($0.layerID) ? "1" : "0" }.joined() + "\n")
+                + (pattern.still.stillLayers.isEmpty ? "" : "still " + group.children.map { pattern.still.stillLayers.contains($0.layerID) ? "1" : "0" }.joined() + "\n")
         }
         /// One frame's resolved stack and transition, as the key reads them.
         func frameText(_ resolved: ResolvedClip, of clip: DrawClip) -> String {

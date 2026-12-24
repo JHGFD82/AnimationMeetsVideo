@@ -12,10 +12,10 @@ enum PatternSnapTargets {
     private static let most = 64
 
     /// In the frame's pixels. `art` is the art's outlines at the playhead
-    /// (`PatternMeasure`), of which `clip`, the one dragged, is left out: its
+    /// (`PatternMeasure`), of which `clipID`'s, the one dragged, is left out: its
     /// images move with it (`images`). Of its own path only the points not
     /// `moving` stay.
-    static func gather(_ plane: PatternPlane, art: [ArtOutline], dragging clip: TimelineClip, moving: Set<Int>, path: PathHandles.Located?, name: (UUID) -> String?) -> [SnapFeature] {
+    static func gather(_ plane: PatternPlane, art: [ArtOutline], dragging clipID: UUID, moving: Set<Int>, path: PathHandles.Located?, name: (UUID) -> String?) -> [SnapFeature] {
         let neighbors = plane.geometry.neighbors.compactMap(plane.move)
         var targets: [SnapFeature] = []
         // The art beyond first: meeting it is what closes a gap.
@@ -25,7 +25,13 @@ enum PatternSnapTargets {
                 targets += neighbors.map { .point(place.applying($0), name: "Point \(index + 1), next instance") }
             }
         }
-        for one in art where one.clipID != clip.id {
+        for (id, other) in plane.others where id != path?.effect.id && other.isShown && other.joined.vertices.count <= most {
+            let of = name(other.clipID).map { " of \($0)" } ?? ""
+            for (index, vertex) in other.joined.vertices.enumerated() {
+                targets += neighbors.map { .point(vertex.point.applying($0), name: "Point \(index + 1)\(of), next instance") }
+            }
+        }
+        for one in art where one.clipID != clipID {
             let features = features(of: one.path, name: one.clipID.flatMap(name))
             targets += neighbors.flatMap { move in features.map { named($0.applying(move), "\($0.name), next instance") } }
         }
@@ -103,14 +109,50 @@ enum PatternSnapTargets {
 
 extension PenTool.Outcome {
     /// Holds the point the pen has just placed to what it caught on, in a
-    /// pattern: a mirror line, a turning point, or another point's image.
-    mutating func joinPlaced(_ target: PenTarget, _ setting: PenTool.Setting, plane: PatternPlane?) {
+    /// pattern: a mirror line, a turning point, or another point's image,
+    /// whose handles it then has; `dragged`, that one takes the placed one's.
+    mutating func joinPlaced(_ target: PenTarget, _ setting: PenTool.Setting, plane: PatternPlane?, dragged: Bool) {
         let target = made.map { PenTarget(clipID: $0.clipID, effectID: $0.effectID) } ?? target
         guard let plane, let picked, let located = PenTool.locate(target, in: project, setting) else { return }
-        let met = plane.met([picked], of: located.path, located.control.joins, toFrame: located.toFrame)
+        let met = plane.met([picked], of: located.path, located.control.joins, toFrame: located.toFrame, own: target.effectID)
         guard !met.isEmpty else { return }
         project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in
-            effect.changeControl(.path) { $0.join(met, count: located.path.vertices.count) }
+            let ids = effect.pathPointIDs(count: located.path.vertices.count)
+            effect.changeControl(.path) { control in
+                control.join(met, count: located.path.vertices.count, linkingHandles: true, ids: ids)
+                let joins = control.joins, toFrame = located.toFrame
+                if dragged {
+                    let path = control.freePath(at: located.sourceTime)
+                    let (carried, isCarried) = plane.carrying(path, joins, toFrame: toFrame) { $0.point == picked }
+                    if isCarried { control.setPath(carried, at: located.sourceTime) }
+                } else {
+                    // At every keyframe, as the point was added.
+                    control.mapPath { path in
+                        let joined = plane.joining(path, joins, toFrame: toFrame)
+                        for side in [TangentSide.in, .out] { path[HandleSpot(point: picked, side: side)] = joined[HandleSpot(point: picked, side: side)] }
+                    }
+                }
+            }
         }
+    }
+
+    /// Takes along the other paths that Joins of the pen's go by, from how
+    /// they were in `before`.
+    mutating func carryPaths(_ target: PenTarget, from before: EditingProject, _ setting: PenTool.Setting) {
+        let target = made.map { PenTarget(clipID: $0.clipID, effectID: $0.effectID) } ?? target
+        guard let edited = project.clipAndLayer(target.clipID, in: setting.timelineID)?.clip, !edited.effects.joinedPathIDs.isEmpty else { return }
+        // A clip just made was there with nothing joined.
+        var context = PenTool.context(target, in: before, setting)
+        if context == nil {
+            context = PenTool.context(target, in: project, setting)
+            context?.clip.effects = edited.effects.map { effect in
+                var effect = effect
+                effect.changeControl(.path) { $0.releaseJoins() }
+                return effect
+            }
+            if let clip = context?.clip { context = context?.reaching(clip) }
+        }
+        guard let context else { return }
+        project.carry(context.carries(to: edited), in: setting.timelineID)
     }
 }

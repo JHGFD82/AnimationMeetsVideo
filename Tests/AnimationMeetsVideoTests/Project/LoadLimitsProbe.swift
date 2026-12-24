@@ -129,6 +129,7 @@ struct LoadLimitsProbe {
         var project = EditingProject.empty
         let second = CMTime(value: 1, timescale: 1)
         let pattern = project.addPattern(name: "Loop", like: project.timelines[0])
+        project.editPattern(pattern) { $0.length = second }
         for _ in 0..<13 { _ = project.addShapeLayer(.ellipse, to: pattern, duration: second) }
         project.editPattern(pattern) { setup in
             setup.cell.changeControl(.offsetPosition) { control in

@@ -268,9 +268,8 @@ extension EditingProject {
             timelines[tIndex].layers[lIndex] = layer
         }
 
-        if var cell = timeline.pattern?.cell {
-            for c in cell.controls.indices { cell.controls[c].number.moveKeyframeTimes(nearest) }
-            timelines[tIndex].pattern?.cell = cell
+        timelines[tIndex].pattern?.changeEffects { effect in
+            for c in effect.controls.indices { effect.controls[c].number.moveKeyframeTimes(nearest) }
         }
 
         var previousEnd = CMTime.zero

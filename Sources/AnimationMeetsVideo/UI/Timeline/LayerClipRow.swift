@@ -121,7 +121,8 @@ struct LayerClipRow: View {
     let onRemoveTransition: (UUID, TransitionEdge) -> Void
     let onSelectTransition: (TimelineClip, TransitionEdge) -> Void
     let onSetTransitionCurve: (UUID, TransitionEdge, TransitionCurve) -> Void
-    let onDetachAudio: (UUID) -> Void
+    /// Nil in a pattern, which has no layers of sound.
+    let onDetachAudio: ((UUID) -> Void)?
     let tool: TimelineTool
     /// Rounds a time onto the timeline's frames.
     let snap: (CMTime) -> CMTime
@@ -578,7 +579,7 @@ struct LayerClipRow: View {
             onRemoveTransition: { edge in onRemoveTransition(clip.id, edge) },
             onSelectTransition: { edge in onSelectTransition(clip, edge) },
             onSetTransitionCurve: { edge, curve in onSetTransitionCurve(clip.id, edge, curve) },
-            onDetachAudio: { onDetachAudio(clip.id) },
+            onDetachAudio: onDetachAudio.map { detach in { detach(clip.id) } },
             snap: snap,
             onBlade: { time in onBlade(clip.id, time) },
             resolveSlip: { project.resolvedSlip(of: clip.id, in: timelineID, layer: layer.id, by: $0, sceneTracks: sceneTracks()) },

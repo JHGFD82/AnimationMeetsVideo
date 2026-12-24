@@ -167,7 +167,9 @@ extension ProjectStore {
                         mask: (LayerKind(rawValue: layerEntry.kind) ?? .video) == .video
                             ? layerEntry.mask.flatMap { $0.layer.map(layerIDs.contains) == false ? nil : $0.mask } : nil,
                         showsAsMask: layerEntry.showsAsMask ?? false,
-                        cellReach: layerEntry.cellReach.flatMap(CellReach.init) ?? .overhangs
+                        cellReach: layerEntry.cellReach.flatMap(CellReach.init) ?? .overhangs,
+                        keepsColors: layerEntry.keepsColors ?? false,
+                        holdsStill: layerEntry.holdsStill ?? false
                     )
                 },
                 frameSize: CGSize(width: entry.width, height: entry.height),

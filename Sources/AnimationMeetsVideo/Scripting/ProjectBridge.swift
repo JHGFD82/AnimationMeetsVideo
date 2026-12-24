@@ -94,6 +94,7 @@ actor ProjectBridge {
         case "layer": return try readLayer(call)
         case "clip": return try readClip(call)
         case "effect": return try readEffect(call)
+        case "ripple": return Self.read(try ripple(call).ripple)
         case "control": return try readControl(call)
         case "control_at": return try readControlAt(call)
         case "source_time": return try readSourceTime(call)
@@ -149,6 +150,7 @@ actor ProjectBridge {
                     "layout": .string(pattern.layout.rawValue),
                     "still": .bool(working.isStill(timeline)),
                     "controls": .array(pattern.cell.controls.map { [JSONValue($0.id), .string($0.kind.rawValue), .string($0.kind.name)] }),
+                    "ripples": .array(pattern.ripples.map { JSONValue($0.id) }),
                 ]
             } ?? nil,
             "sections": .array(timeline.sections.map { section in
@@ -166,6 +168,8 @@ actor ProjectBridge {
             "adjustment": .bool(layer.isAdjustment),
             "hidden": .bool(layer.isHidden),
             "masked_by": timeline.maskLayer(of: layer.id).map { JSONValue($0.id) } ?? nil,
+            "keeps_colors": timeline.isPattern ? .bool(layer.keepsColors) : nil,
+            "holds_still": timeline.isPattern ? .bool(layer.holdsStill) : nil,
             "cell_reach": timeline.isPattern ? .string(layer.cellReach.rawValue) : nil,
             "mask_mode": layer.mask.map { .string($0.mode.rawValue) } ?? nil,
             "clips": .array(layer.clips.map { clip in
@@ -204,8 +208,11 @@ actor ProjectBridge {
     }
 
     private func readEffect(_ call: HelperCall) throws -> JSONValue {
-        let (_, _, effect) = try self.effect(call)
-        return [
+        Self.read(try self.effect(call).2)
+    }
+
+    private static func read(_ effect: Effect) -> JSONValue {
+        [
             "kind": .string(effect.missing?.kind ?? effect.kind.rawValue),
             "name": .string(effect.displayName),
             "enabled": .bool(effect.enabled),
@@ -462,17 +469,28 @@ actor ProjectBridge {
         var clip: TimelineClip
         var target: KeyframingTarget
         var kind: Kind
-        /// A pattern's cell or Offset: `clip` is `Timeline.cellClip`.
+        /// A pattern's cell, Offset or ripple: `clip` is `Timeline.cellClip`.
         var isPattern = false
 
         /// Changes the effect whose control this is.
         func edit(_ project: inout EditingProject, _ change: (inout Effect) -> Void) {
+            guard case .control(let effectID, _) = target else { return }
             if isPattern {
-                project.editPattern(timelineID) { change(&$0.cell) }
-            } else if case .control(let effectID, _) = target {
+                project.editPattern(timelineID) { $0.changeEffect(effectID, change) }
+            } else {
                 project.editEffect(effectID, ofClip: clip.id, in: timelineID, change)
             }
         }
+    }
+
+    /// One of a pattern's ripples, from `timeline` and `ripple` in
+    /// `arguments` (the call's own, by default).
+    func ripple(_ call: HelperCall, in arguments: [String: JSONValue]? = nil) throws -> (timelineID: UUID, ripple: Effect) {
+        let timelineID = try uuid(call, "timeline", in: arguments), id = try uuid(call, "ripple", in: arguments)
+        guard let ripple = working.timeline(id: timelineID)?.pattern?.ripples.first(id: id) else {
+            throw ScriptCallError.gone("The ripple is no longer in the pattern.")
+        }
+        return (timelineID, ripple)
     }
 
     func target(_ call: HelperCall) throws -> Target {
@@ -483,9 +501,10 @@ actor ProjectBridge {
         }
         if arguments["pattern"] == .bool(true) {
             let timeline = try self.timeline(call, key: "target")
-            guard let clip = timeline.cellClip, let cell = timeline.pattern?.cell else {
+            guard let clip = timeline.cellClip, var cell = timeline.pattern?.cell else {
                 throw ScriptCallError.gone("\u{201C}\(timeline.name)\u{201D} isn't a pattern.")
             }
+            if arguments["ripple"] != nil { cell = try ripple(call, in: arguments).ripple }
             guard let control = cell.controls.first(id: try uuid(call, "control", in: arguments)) else {
                 throw ScriptCallError.gone("The control is no longer in the pattern.")
             }

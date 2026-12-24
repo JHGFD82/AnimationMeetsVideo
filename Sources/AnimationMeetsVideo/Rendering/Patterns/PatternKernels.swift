@@ -24,7 +24,36 @@ enum PatternKernels {
         var inverse: SIMD4<Float>
         var origin: SIMD2<Float>
         var coloring: UInt32
+        var opacity: Float
+        /// Which of the art's smaller sizes it is read from.
+        var level: Float
+        var unused = SIMD3<Float>.zero
+    }
+
+    /// A ripple, for the pattern too small to see.
+    struct Ripple {
+        var red: SIMD4<Float>
+        var green: SIMD4<Float>
+        var blue: SIMD4<Float>
+        var from: SIMD2<Float>
+        var way: SIMD2<Float>
+        var perLength: Float
+        var width: Float
+        var phase: Float
+        var amount: Float
+        var opacity: Float
+        var source: UInt32
+        var scale: Float
         var unused: UInt32 = 0
+    }
+
+    struct Waves {
+        /// From the picture's pixels, rows from the top, to where the
+        /// ripples are measured.
+        var toPlace: SIMD4<Float>
+        var toPlaceOffset: SIMD2<Float>
+        var start: SIMD2<Int32>
+        var count: UInt32
     }
 
     struct Picture {
@@ -36,9 +65,12 @@ enum PatternKernels {
         var columns: UInt32
         var block: UInt32
         var cellSides: UInt32
+        /// 2: cut to cells that may lie over each other.
         var isCut: UInt32
+        /// The largest of the instances'.
         var level: Float
         var opacity: Float
+        var colorings: UInt32
     }
 
     static let source = """
@@ -72,10 +104,10 @@ enum PatternKernels {
         target.write(result * fill.opacity, at);
     }
 
-    struct Instance { float4 inverse; float2 origin; uint coloring; uint unused; };
+    struct Instance { float4 inverse; float2 origin; uint coloring; float opacity; float level; float3 unused; };
     struct Picture {
         float4 toArt; float2 toArtOffset; float2 artSize; int2 start;
-        uint columns; uint block; uint cellSides; uint isCut; float level; float opacity;
+        uint columns; uint block; uint cellSides; uint isCut; float level; float opacity; uint colorings;
     };
     // A side: its outward direction, how far out it is, and whether what is
     // inside is carried on past it.
@@ -95,9 +127,14 @@ enum PatternKernels {
         float2 slope = float2(dot(instance.inverse.xz, direction), dot(instance.inverse.yw, direction));
         return 1.0 / max(length(slope), 1e-12);
     }
-    static inline float4 sampled(texture2d<float> art, constant Picture &picture, float2 point) {
+    static inline float4 sampled(texture2d<float> art, constant Picture &picture, constant Instance &instance, float2 point) {
         float2 place = float2(dot(picture.toArt.xy, point), dot(picture.toArt.zw, point)) + picture.toArtOffset;
-        return art.sample(artSampler, place / picture.artSize, level(picture.level));
+        return art.sample(artSampler, place / picture.artSize, level(instance.level));
+    }
+    // The color as the instance's coloring and opacity have it.
+    static inline float4 colored(float4 color, constant Instance &instance, constant Picture &picture, device const float3x3 *colorings) {
+        if (picture.colorings > 1 && instance.coloring > 0) { color.rgb = max(colorings[instance.coloring] * color.rgb, 0.0); }
+        return color * instance.opacity;
     }
     // How much of a pixel the picture's own edges leave.
     static inline float coverage(constant Instance &instance, float2 point, constant float4 *sides, bool isCut) {
@@ -114,7 +151,7 @@ enum PatternKernels {
     // The pixel shared out by the cells.
     static inline float4 shared(
         constant Instance *instances, device const uint *list, uint from, uint to, constant float4 *cell, constant float4 *edges,
-        constant Picture &picture, texture2d<float> art, uint2 pixel
+        constant Picture &picture, device const float3x3 *colorings, texture2d<float> art, uint2 pixel
     ) {
         float4 result = float4(0.0);
         float2 middle = float2(pixel) + 0.5;
@@ -131,23 +168,72 @@ enum PatternKernels {
             room = min(room, (cell[side].z - dot(cell[side].xy, place)) * pixels(instances[owner], cell[side].xy));
         }
         if (room > 0.7072) {
-            result = sampled(art, picture, place) * coverage(instances[owner], place, edges, true);
+            result = colored(sampled(art, picture, instances[owner], place), instances[owner], picture, colorings) * coverage(instances[owner], place, edges, true);
             return result;
         }
         for (uint y = 0; y < 8; y++) {
             for (uint x = 0; x < 8; x++) {
                 float2 spot = float2(pixel) + (float2(x, y) + 0.5) / 8.0;
-                float best = -INFINITY; float2 its = float2(0.0);
+                float best = -INFINITY; float2 its = float2(0.0); uint whose = owner;
                 for (uint index = from; index < to; index++) {
                     float2 point = local(instances[list[index]], spot);
                     float depth = inside(point, cell, picture.cellSides);
-                    if (depth > best) { best = depth; its = point; }
+                    if (depth > best) { best = depth; its = point; whose = list[index]; }
                 }
                 bool shows = true;
                 for (uint side = 0; side < 4; side++) {
                     shows = shows && (edges[side].w > 0.0 || dot(edges[side].xy, its) <= edges[side].z);
                 }
-                if (shows) { result += sampled(art, picture, its); }
+                if (shows) { result += colored(sampled(art, picture, instances[whose], its), instances[whose], picture, colorings); }
+            }
+        }
+        return result / 64.0;
+    }
+
+    // How deep in the cell a point is, in pixels of the raster.
+    static inline float room(constant Instance &instance, float2 point, constant float4 *cell, uint count) {
+        float room = INFINITY;
+        for (uint side = 0; side < count; side++) { room = min(room, (cell[side].z - dot(cell[side].xy, point)) * pixels(instance, cell[side].xy)); }
+        return room;
+    }
+
+    // The pixel where cells may lie over each other, or part: each point of
+    // it is the last drawn's whose cell has it, or nobody's. Only an
+    // instance that has faded shows what is under it.
+    static inline float4 layered(
+        constant Instance *instances, device const uint *list, uint from, uint to, constant float4 *cell, constant float4 *edges,
+        constant Picture &picture, device const float3x3 *colorings, texture2d<float> art, uint2 pixel
+    ) {
+        float4 result = float4(0.0);
+        float2 middle = float2(pixel) + 0.5;
+        bool isShared = false;
+        for (uint index = to; index > from && result.a < 1.0; index--) {
+            constant Instance &instance = instances[list[index - 1]];
+            float2 point = local(instance, middle);
+            float depth = room(instance, point, cell, picture.cellSides);
+            if (depth < -0.7072) { continue; }
+            if (depth <= 0.7072) { isShared = true; break; }
+            result += (1.0 - result.a) * (colored(sampled(art, picture, instance, point), instance, picture, colorings) * coverage(instance, point, edges, true));
+        }
+        if (!isShared) { return result; }
+        result = float4(0.0);
+        for (uint y = 0; y < 8; y++) {
+            for (uint x = 0; x < 8; x++) {
+                float2 spot = float2(pixel) + (float2(x, y) + 0.5) / 8.0;
+                float4 color = float4(0.0);
+                for (uint index = to; index > from && color.a < 1.0; index--) {
+                    constant Instance &instance = instances[list[index - 1]];
+                    float2 point = local(instance, spot);
+                    // On an edge within rounding is in, or a point between two
+                    // cells at rest could be in neither.
+                    if (room(instance, point, cell, picture.cellSides) < -0.002) { continue; }
+                    bool shows = true;
+                    for (uint side = 0; side < 4; side++) {
+                        shows = shows && (edges[side].w > 0.0 || dot(edges[side].xy, point) <= edges[side].z);
+                    }
+                    if (shows) { color += (1.0 - color.a) * colored(sampled(art, picture, instance, point), instance, picture, colorings); }
+                }
+                result += color;
             }
         }
         return result / 64.0;
@@ -156,6 +242,7 @@ enum PatternKernels {
     kernel void patternPicture(
         constant Instance *instances [[buffer(0)]], device const uint *starts [[buffer(1)]], device const uint *list [[buffer(2)]],
         constant float4 *cell [[buffer(3)]], constant float4 *edges [[buffer(4)]], constant Picture &picture [[buffer(5)]],
+        device const float3x3 *colorings [[buffer(6)]],
         texture2d<float> art [[texture(0)]], texture2d<float, access::write> target [[texture(1)]], uint2 at [[thread_position_in_grid]]
     ) {
         uint2 pixel = uint2(int2(at) + picture.start);
@@ -172,13 +259,16 @@ enum PatternKernels {
                 float2 point = local(instance, middle);
                 float share = coverage(instance, point, edges, false);
                 if (share <= 0.0) { continue; }
-                result += (1.0 - result.a) * (sampled(art, picture, point) * share);
+                result += (1.0 - result.a) * (colored(sampled(art, picture, instance, point), instance, picture, colorings) * share);
             }
             target.write(result * picture.opacity, at);
             return;
         }
 
-        target.write(shared(instances, list, from, to, cell, edges, picture, art, pixel) * picture.opacity, at);
+        float4 color = picture.isCut == 2
+            ? layered(instances, list, from, to, cell, edges, picture, colorings, art, pixel)
+            : shared(instances, list, from, to, cell, edges, picture, colorings, art, pixel);
+        target.write(color * picture.opacity, at);
     }
 
     // A pixel is the last instance's that has art there; what is left of it
@@ -186,6 +276,7 @@ enum PatternKernels {
     kernel void patternOwned(
         constant Instance *instances [[buffer(0)]], device const uint *starts [[buffer(1)]], device const uint *list [[buffer(2)]],
         constant float4 *cell [[buffer(3)]], constant float4 *edges [[buffer(4)]], constant Picture &picture [[buffer(5)]],
+        device const float3x3 *colorings [[buffer(6)]],
         texture2d<float> art [[texture(0)]], texture2d<float, access::write> target [[texture(1)]], texture2d<float> own [[texture(2)]],
         uint2 at [[thread_position_in_grid]]
     ) {
@@ -201,11 +292,16 @@ enum PatternKernels {
             float2 point = local(instance, middle);
             float share = coverage(instance, point, edges, false);
             if (share <= 0.0) { continue; }
-            share = min(share * sampled(own, picture, point).a, 1.0) * left;
-            result += sampled(art, picture, point) * share;
+            share = min(share * sampled(own, picture, instance, point).a, 1.0) * left;
+            result += colored(sampled(art, picture, instance, point), instance, picture, colorings) * share;
             left -= share;
         }
-        if (left > 0.0) { result += shared(instances, list, from, to, cell, edges, picture, art, pixel) * left; }
+        if (left > 0.0) {
+            float4 color = picture.isCut == 2
+                ? layered(instances, list, from, to, cell, edges, picture, colorings, art, pixel)
+                : shared(instances, list, from, to, cell, edges, picture, colorings, art, pixel);
+            result += color * left;
+        }
         target.write(result * picture.opacity, at);
     }
 
@@ -218,6 +314,42 @@ enum PatternKernels {
             for (uint x = 0; x < size.x; x++) { sum += picture.read(uint2(x, y)); }
         }
         target.write(sum / float(size.x * size.y), at);
+    }
+
+    struct Ripple {
+        float4 red; float4 green; float4 blue; float2 from; float2 way;
+        float perLength; float width; float phase; float amount; float opacity; uint source; float scale; uint unused;
+    };
+    struct Waves { float4 toPlace; float2 toPlaceOffset; int2 start; uint count; };
+
+    // What `PatternRipple` makes of an instance, made of the average by where
+    // each pixel is.
+    kernel void patternRippled(
+        texture2d<float> flat [[texture(0)]], texture2d<float, access::write> target [[texture(1)]],
+        constant Ripple *ripples [[buffer(0)]], constant Waves &waves [[buffer(1)]], uint2 at [[thread_position_in_grid]]
+    ) {
+        float2 pixel = float2(int2(at) + waves.start) + 0.5;
+        float2 place = float2(dot(waves.toPlace.xy, pixel), dot(waves.toPlace.zw, pixel)) + waves.toPlaceOffset;
+        float4 color = flat.read(at);
+        float scale = 1.0;
+        for (uint index = 0; index < waves.count; index++) {
+            constant Ripple &ripple = ripples[index];
+            // Instances at moments of their own are at every one.
+            float strength = 0.5 * ripple.width;
+            if (ripple.source < 2) {
+                float along = ripple.source == 0 ? length(place - ripple.from) : dot(place, ripple.way);
+                float into = fract(along * ripple.perLength - ripple.phase);
+                strength = into < ripple.width ? 0.5 - 0.5 * cos(2.0 * M_PI_F * into / ripple.width) : 0.0;
+            }
+            strength *= ripple.amount;
+            float3 changed = float3(dot(ripple.red.xyz, color.rgb), dot(ripple.green.xyz, color.rgb), dot(ripple.blue.xyz, color.rgb));
+            color.rgb = max(mix(color.rgb, changed, strength), 0.0);
+            color *= mix(1.0, ripple.opacity, strength);
+            scale *= mix(1.0, ripple.scale, strength);
+        }
+        // Smaller instances leave that much less covered.
+        color *= min(scale * scale, 1.0);
+        target.write(color, at);
     }
 
     kernel void patternFade(
@@ -379,6 +511,58 @@ enum PatternAverage {
         let padded = picture.composited(over: CIImage(color: .clear).cropped(to: rect)).cropped(to: rect)
         return PatternStage.image(Average(of: rect), over: CGRect(x: 0, y: 0, width: 1, height: 1), from: [padded])?
             .clampedToExtent().cropped(to: region)
+    }
+
+    private final class Rippled: PatternStage.Work {
+        let ripples: [PatternKernels.Ripple]
+        var waves: PatternKernels.Waves
+        let raster: PatternRaster
+
+        init(_ ripples: [PatternKernels.Ripple], _ waves: PatternKernels.Waves, on raster: PatternRaster) {
+            self.ripples = ripples
+            self.waves = waves
+            self.raster = raster
+            super.init(kernel: "patternRippled", inputs: 1)
+        }
+
+        override func encode(
+            _ encoder: MTLComputeCommandEncoder, inputs: [any CIImageProcessorInput], art: [MTLTexture], output: any CIImageProcessorOutput
+        ) {
+            var waves = waves
+            waves.start = raster.start(of: output.region)
+            encoder.setTexture(inputs.first?.metalTexture, index: 0)
+            encoder.setTexture(output.metalTexture, index: 1)
+            encoder.setBuffer(
+                encoder.device.makeBuffer(bytes: ripples, length: ripples.count * MemoryLayout<PatternKernels.Ripple>.stride, options: .storageModeShared),
+                offset: 0, index: 0
+            )
+            encoder.setBytes(&waves, length: MemoryLayout<PatternKernels.Waves>.stride, index: 1)
+        }
+    }
+
+    /// A pattern's average with its ripples' colors, Opacity and Scale, as strong at
+    /// each pixel as they are on an instance there: cells too small to see
+    /// have waves that aren't. `toPlace` is from the picture to where ripples
+    /// are measured.
+    static func rippled(_ flat: CIImage, by ripples: [PatternRipple], over region: CGRect, toPlace: CGAffineTransform) -> CIImage? {
+        let shown = ripples.filter { $0.change.color != .none || $0.change.opacity != 1 || $0.change.scale < 1 }
+        guard !shown.isEmpty else { return flat }
+        let raster = PatternRaster(rect: region), matrix = raster.fromImage.inverted().concatenating(toPlace)
+        let kernels = shown.map { ripple in
+            let color = ripple.change.color.sampled.transpose, angle = ripple.angle * .pi / 180
+            return PatternKernels.Ripple(
+                red: SIMD4(color.columns.0, 0), green: SIMD4(color.columns.1, 0), blue: SIMD4(color.columns.2, 0),
+                from: SIMD2(Float(ripple.point.x), Float(ripple.point.y)), way: SIMD2(Float(cos(angle)), Float(sin(angle))),
+                perLength: Float(1 / ripple.length), width: Float(ripple.width), phase: Float(ripple.phase), amount: Float(ripple.amount),
+                opacity: Float(ripple.change.opacity), source: ripple.source == .point ? 0 : ripple.source == .direction ? 1 : 2,
+                scale: Float(ripple.change.scale)
+            )
+        }
+        let waves = PatternKernels.Waves(
+            toPlace: SIMD4(Float(matrix.a), Float(matrix.c), Float(matrix.b), Float(matrix.d)),
+            toPlaceOffset: SIMD2(Float(matrix.tx), Float(matrix.ty)), start: .zero, count: UInt32(kernels.count)
+        )
+        return PatternStage.image(Rippled(kernels, waves, on: raster), over: region, from: [flat])
     }
 
     static func fade(_ picture: CIImage, into flat: CIImage, by share: Double, over region: CGRect) -> CIImage? {

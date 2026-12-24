@@ -112,6 +112,9 @@ extension EditingProject {
             copy.layers[l].clips = copy.layers[l].clips.map { $0.duplicated(keepingJoins: true) }
             copy.layers[l].audioEffects = copy.layers[l].audioEffects.map { $0.duplicated() }
         }
+        var before = timelines[index]
+        before.layers.removeAll { $0.kind == .music }
+        copy.renewJoins(from: before)
         for l in copy.layers.indices {
             if case .layer(let mask)? = copy.layers[l].mask?.source {
                 if let renewed = layerIDs[mask] { copy.layers[l].mask?.source = .layer(renewed) } else { copy.layers[l].mask = nil }

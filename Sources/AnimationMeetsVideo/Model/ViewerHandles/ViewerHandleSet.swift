@@ -451,6 +451,9 @@ protocol ViewerHandleSet {
     /// they are with the clip in `context`; empty for a drag that doesn't
     /// snap.
     func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature]
+    /// What a drag of `handle` can catch on that only this set knows of,
+    /// besides what any can.
+    func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature]
     /// What the arrows can pick with Tab, in order.
     func keyTargets(_ context: HandleContext) -> [HandleKeyTarget]
     /// What a handle changes, back at its default: VoiceOver's Reset.
@@ -462,6 +465,7 @@ protocol ViewerHandleSet {
 
 extension ViewerHandleSet {
     func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] { [] }
+    func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] { [] }
 }
 
 /// Finding the handle under the pointer, in view points.

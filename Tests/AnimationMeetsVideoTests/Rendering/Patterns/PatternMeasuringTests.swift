@@ -92,7 +92,7 @@ struct PatternMeasuringTests {
     /// where the designer measures it.
     @Test func followArtLeavesJoinedArtOut() async throws {
         var piece = PatternFixture.path([CGPoint(x: -100, y: -50), CGPoint(x: 100, y: -50), CGPoint(x: 0, y: 0)], [1, 1, 1, 1])
-        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3) }
+        piece.changeControl(.path) { $0.join([PatternMeeting(point: 1, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 3) }
         let (project, id) = Self.project([[PatternFixture.solid(CGSize(width: 40, height: 60))], [piece]]) { setup in
             setup.cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.on.rawValue }
         }
@@ -130,7 +130,7 @@ struct PatternMeasuringTests {
     /// the clips' values, without a rebuild.
     @Test func aDragOfTheCellMovesJoinedArt() throws {
         var piece = PatternFixture.path([CGPoint(x: -50, y: -30), CGPoint(x: 50, y: -30), CGPoint(x: 0, y: 30)])
-        piece.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3) }
+        piece.changeControl(.path) { $0.join([PatternMeeting(point: 1, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 3) }
         var (project, id) = Self.project([[piece]]) { $0.cell.setNumbers(.cellSize, [100, 60], at: .zero) }
         let timeline = try #require(project.timeline(id: id)), clip = timeline.layers[0].clips[0]
         var stack = ClipStack(clip: clip, center: CGPoint(x: 320, y: 180), shift: .zero)

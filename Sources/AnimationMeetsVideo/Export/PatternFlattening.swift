@@ -91,7 +91,8 @@ extension CompositionExporter {
             parts.append(NestedPart(range: piece.range, children: children, pattern: cell.map { cell in
                 BuildPattern(
                     layout: nested.pattern?.layout ?? .grid, cell: cell, outerFrame: timeline.frameSize, cutLayers: nested.cutLayers,
-                    dimsNeighbors: nested.pattern?.dimsNeighbors == true
+                    plainLayers: nested.plainLayers, stillLayers: nested.stillLayers,
+                    dimsNeighbors: nested.pattern?.dimsNeighbors == true, waveDuration: nested.waveDuration
                 )
             }))
         }

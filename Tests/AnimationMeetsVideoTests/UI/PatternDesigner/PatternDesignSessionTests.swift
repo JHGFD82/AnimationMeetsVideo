@@ -248,6 +248,32 @@ struct PatternDesignSessionTests {
         #expect(!editor.design.isActive && !editor.history.isInSession)
     }
 
+    /// Show Ripple is of the viewer alone, and the art's views are at rest.
+    @Test func theRippleIsShownOrAtRest() throws {
+        let (editor, pattern) = editor()
+        editor.design.open(pattern)
+        editor.edit { _ = $0.addRipple(.swell, toPattern: pattern) }
+        let project = editor.state.value, ripple = try #require(project.timeline(id: pattern)?.pattern?.ripples.first)
+        let timeline = try #require(project.timeline(id: pattern))
+        @MainActor func shown() throws -> PatternSetup? {
+            let showing = try #require(editor.design.showing(of: pattern))
+            return project.viewingPattern(pattern, as: showing).timeline(id: showing.copyID)?.pattern
+        }
+        #expect(editor.design.view == .neighbors && editor.design.showsAtRest(timeline) && !editor.design.seesRipple)
+        editor.design.seesRipple = true
+        #expect(editor.design.view == .pattern && !editor.design.showsAtRest(timeline))
+        #expect(try shown()?.ripples == [ripple])
+        editor.design.openRipple = ripple.id
+        #expect(timeline.pattern.flatMap(editor.design.handledRipple)?.id == ripple.id)
+        editor.design.seesRipple = false
+        #expect(editor.design.view == .pattern && editor.design.showsAtRest(timeline))
+        #expect(try shown()?.ripples.isEmpty == true && timeline.pattern.flatMap(editor.design.handledRipple) == nil)
+        #expect(editor.state.value == project)
+        editor.design.view = .art
+        #expect(!editor.design.showsAtRest(timeline))
+        editor.design.done()
+    }
+
     @Test func theViewsAreTheSamePictureEachTime() {
         let (editor, pattern) = editor()
         #expect(editor.design.showing(of: pattern) == nil)

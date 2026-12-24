@@ -105,6 +105,33 @@ struct PatternCanvasInteractionTests {
         }
     }
 
+    /// The open ripple's handles, over the finished pattern.
+    @Test func aRipplesPointAndLengthAreDragged() async throws {
+        try await withRig { rig, harness in
+            let added = rig.state.value.addRipple(.swell, toPattern: rig.pattern), id = try #require(added)
+            rig.state.value.editPattern(rig.pattern) { setup in setup.changeEffect(id) { $0.setNumbers(.rippleLength, [400], at: .zero) } }
+            let cell = rig.now?.cell
+            // At rest first; the badge's button, right of the middle, shows it.
+            rig.design.openRipple = id
+            try await harness.settle(300)
+            #expect(!rig.design.seesRipple)
+            try await harness.click(at: CGPoint(x: Self.well.width / 2 + 62, y: 22))
+            try await harness.settle(300)
+            #expect(rig.design.seesRipple)
+            @MainActor func ripple() -> PatternRipple? {
+                rig.state.value.timeline(id: rig.pattern)?.pattern?.ripples.first.flatMap { PatternRipple($0, at: .zero, duration: nil) }
+            }
+            try await drag(harness, from: rig.place(100, 0), to: rig.place(125, 0))
+            #expect(abs((ripple()?.length ?? 0) - 500) <= 8, "\(String(describing: ripple()?.length))")
+            try await drag(harness, from: rig.place(0, 0), to: rig.place(-60, 40))
+            let point = try #require(ripple()?.point)
+            #expect(abs(point.x + 60) <= 2 && abs(point.y - 40) <= 2)
+            harness.key(code: 124, characters: "\u{F703}")
+            try await harness.settle(200)
+            #expect(ripple()?.point.x == point.x + 1 && rig.now?.cell == cell)
+        }
+    }
+
     /// With snapping on, a side meets the art's edge.
     @Test func aSideSnapsToTheArt() async throws {
         try await withRig(snapping: true) { rig, harness in
@@ -142,7 +169,7 @@ struct PatternCanvasInteractionTests {
         try await withRig(path: path) { rig, harness in
             rig.state.value.updateTimeline(rig.pattern) { timeline in
                 timeline.layers[0].clips[0].effects[0].changeControl(.path) { control in
-                    control.join([(1, PatternInstance(move: 1, across: 0, down: 0), nil)], count: 3)
+                    control.join([PatternMeeting(point: 1, instance: PatternInstance(move: 1, across: 0, down: 0))], count: 3)
                 }
             }
             try await harness.settle(300)
@@ -153,6 +180,87 @@ struct PatternCanvasInteractionTests {
             let at = located.path.vertices[1].point
             try await drag(harness, from: rig.place(at.x, at.y), to: rig.place(at.x + 40, at.y + 30))
             #expect(rig.state.value.timeline(id: rig.pattern)?.joinedPointCount == 0)
+        }
+    }
+
+    /// A point dragged near one of another layer's path, a cell over, is held
+    /// to it, and from then on a drag of it takes that one along.
+    @Test func aPointIsJoinedToAnotherPath() async throws {
+        let path = PatternFixture.path([CGPoint(x: 120, y: -40), CGPoint(x: 60, y: 30), CGPoint(x: 40, y: -30)])
+        try await withRig(snapping: true, path: path) { rig, harness in
+            let other = PatternFixture.path([CGPoint(x: -150, y: 20), CGPoint(x: -90, y: -30), CGPoint(x: -90, y: 40)])
+            rig.state.value.editPattern(rig.pattern) { $0.layout = .grid }
+            rig.state.value.updateTimeline(rig.pattern) { timeline in
+                var clip = TimelineClip(source: .graphic, startOffset: .zero, trimStart: .zero, trimEnd: PatternMeasuringTests.second, streams: .video)
+                clip.effects = [other]
+                timeline.layers.append(TimelineLayer(kind: .video, clips: [clip]))
+            }
+            try await harness.settle(300)
+            @MainActor func point(_ id: UUID) -> CGPoint? {
+                rig.state.value.timeline(id: rig.pattern)?.layers.flatMap(\.clips).flatMap(\.effects).first { $0.id == id }?
+                    .control(.path)?.freePath(at: .zero).vertices.first?.point
+            }
+            try await drag(harness, from: rig.place(120, -40), to: rig.place(148, 18))
+            #expect(rig.state.value.timeline(id: rig.pattern)?.joinedPointCount == 1)
+            #expect(point(path.id).map { ($0 - CGPoint(x: 150, y: 20)).length < 0.01 } == true, "\(String(describing: point(path.id)))")
+            try await drag(harness, from: rig.place(150, 20), to: rig.place(120, 60))
+            let held = try #require(point(path.id)), its = try #require(point(other.id))
+            #expect((held - (its + CGVector(dx: 300, dy: 0))).length < 0.01 && its.y > 50, "\(held) \(its)")
+        }
+    }
+
+    /// The pen's point near an edge catches on it, one near its image across
+    /// the cell on that, with its handles; Shift-Return places it too.
+    @Test func thePenDrawsFromEdgeToEdge() async throws {
+        for byKey in [false, true] {
+            try await withRig(snapping: true) { rig, harness in
+                rig.canvas.tool = .pen
+                rig.canvas.select = { rig.selection = $0 }
+                try await harness.settle(300)
+                @MainActor func control() -> EffectControl? {
+                    rig.state.value.timeline(id: rig.pattern)?.layers.flatMap(\.clips).flatMap(\.effects).first { $0.kind == .path }?.control(.path)
+                }
+                try await drag(harness, from: rig.place(-147, 30), to: rig.place(-110, 5))
+                #expect(control()?.freePath(at: .zero).vertices.first?.point.x == -150)
+                if byKey {
+                    harness.key(code: 36, characters: "\r", flags: .shift)
+                    try await harness.settle(300)
+                } else {
+                    try await harness.click(at: rig.place(148, 31))
+                    try await harness.settle(300)
+                }
+                let made = try #require(control()), vertices = made.freePath(at: .zero).vertices
+                #expect(vertices.count == 2 && made.linkedPoints(with: 0) == [0, 1])
+                guard vertices.count == 2 else { return }
+                #expect((vertices[1].point - (vertices[0].point + CGVector(dx: 300, dy: 0))).length < 0.01)
+                #expect(vertices[1].outTangent == vertices[0].outTangent && vertices[0].outTangent.dx > 0)
+            }
+        }
+    }
+
+    /// Before the first point is let go its image shows across the cell, and
+    /// the image's handles follow the drag.
+    @Test func theImageFollowsTheHandlesBeingPulled() async throws {
+        try await withRig(snapping: true) { rig, harness in
+            rig.canvas.tool = .pen
+            try await harness.settle(300)
+            /// Whether the pen's magenta is drawn at a place in the frame.
+            @MainActor func isDrawn(_ x: Double, _ y: Double) throws -> Bool {
+                let host = try #require(harness.window.contentView), at = rig.place(x, y)
+                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let scale = Double(rep.pixelsWide) / host.bounds.width
+                let color = try #require(rep.colorAt(x: Int(at.x * scale), y: Int(at.y * scale))?.usingColorSpace(.sRGB))
+                return color.redComponent > 0.3 && color.greenComponent < color.redComponent / 2 && color.blueComponent > 0.15
+            }
+            try await harness.press(at: rig.place(-150, 30), dragTo: rig.place(-110, 0))
+            try await harness.settle(200)
+            #expect(try isDrawn(190, 0) && !isDrawn(190, 70))
+            harness.mouse(.leftMouseDragged, at: rig.place(-110, 70))
+            try await harness.settle(200)
+            #expect(try isDrawn(190, 70) && !isDrawn(190, 0))
+            harness.mouse(.leftMouseUp, at: rig.place(-110, 70))
+            try await harness.settle(300)
         }
     }
 
@@ -177,6 +285,22 @@ struct PatternCanvasInteractionTests {
             #expect(rig.now?.cell.width == 300 && rig.now?.center == .zero)
             try await drag(harness, from: rig.place(30, 30), to: rig.place(50, 30))
             #expect(abs((rig.now?.center.x ?? 0) - 20) <= 1)
+        }
+    }
+
+    /// With snapping on, a drag that ends a few pixels from a whole stride
+    /// is put on it.
+    @Test func theOffsetIsDraggedOntoAStride() async throws {
+        try await withRig { rig, harness in
+            rig.design.view = .pattern
+            try await harness.settle(300)
+            let kept = UserDefaults.standard.object(forKey: Preferences.snapping)
+            UserDefaults.standard.set(true, forKey: Preferences.snapping)
+            defer { UserDefaults.standard.set(kept, forKey: Preferences.snapping) }
+            try await harness.settle(200)
+            try await drag(harness, from: rig.place(40, 40), to: rig.place(343, 38))
+            let moved = try #require(rig.now)
+            #expect(abs(moved.offset.tx - 300) < 1e-3 && abs(moved.offset.ty) < 1e-3)
         }
     }
 

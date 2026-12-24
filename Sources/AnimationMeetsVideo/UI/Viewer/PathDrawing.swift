@@ -28,9 +28,9 @@ enum PathDrawing {
     }
 
     /// From a point to its tangent's end.
-    static func tangentLine(_ path: Path, color: Color, in context: inout GraphicsContext) {
-        context.stroke(path, with: .color(casing), lineWidth: 2.5)
-        context.stroke(path, with: .color(color), lineWidth: 1)
+    static func tangentLine(_ path: Path, color: Color, alpha: Double = 1, in context: inout GraphicsContext) {
+        context.stroke(path, with: .color(casing.opacity(alpha)), lineWidth: 2.5)
+        context.stroke(path, with: .color(color.opacity(alpha)), lineWidth: 1)
     }
 
     /// A point at `place` (view points): hollow, or filled when picked.

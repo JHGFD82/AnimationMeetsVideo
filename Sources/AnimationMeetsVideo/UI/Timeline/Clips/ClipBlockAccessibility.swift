@@ -105,8 +105,8 @@ extension ClipBlockView {
         if let transition = model.clip.transitionOut {
             Button("Remove \(transition.kind.name) at end") { handlers.onRemoveTransition(.trailing) }
         }
-        if model.hasLinkedAudio {
-            Button("Detach audio", action: handlers.onDetachAudio)
+        if model.hasLinkedAudio, let onDetachAudio = handlers.onDetachAudio {
+            Button("Detach audio", action: onDetachAudio)
         }
         if let onBeatMatch = handlers.onBeatMatch {
             Button("Beat match", action: onBeatMatch)

@@ -1,16 +1,13 @@
 # Pattern Designer
 
-Status: **built** but for [alternating colors](#alternating-colors),
-the last step of [Building it](#building-it), which is still a brief.
-Tessellations and repeating patterns
+Status: **built**. Tessellations and repeating patterns
 as items of the project: a **pattern** is a timeline of its own whose
 art repeats without end, made in a designer beside the Motion, Keyframe
 and Mask Designers, and placed on the timeline as footage is. It brings
 five things that are useful without it: a Solid generator, layers that
 mask layers, animated pictures as video, clips that run on past their
-end, and snapping in the viewer. How instances [alternate in
-color](#alternating-colors) is settled as far as the drawing depends on
-it; the rest of that is a brief for a design still to be made.
+end, and snapping in the viewer. Instances can [alternate in
+color](#alternating-colors).
 
 Spelling is American throughout, as the app's is: color, neighbor.
 
@@ -128,7 +125,7 @@ second form where a language needs one in a sentence).
 | **Contents** | The same move set on one pattern clip, in the clip's time. |
 | **Bounds** | The edges of a pattern clip, which its contents fill. |
 | **Still** | A pattern whose picture doesn't depend on time, and so one with no end. |
-| **Coloring** | One of the sets of colors that instances take turns in ([in part designed](#alternating-colors)). |
+| **Coloring** | One of the sets of colors that instances take turns in ([Alternating colors](#alternating-colors)). |
 | **Seam** | A line showing between two instances where the art should be unbroken. |
 | **Coverage** | How much of a pixel a shape fills, from 0 to 1. Smooth edges are pixels of partial coverage. |
 | **Mask layer** | A layer whose picture cuts another layer, in any timeline. |
@@ -212,7 +209,8 @@ and Offset have none, no clip holds video, sound, an effect or generator
 that reads time, or a keyframed mask, every picture clip lasts from the
 pattern's first frame to its last, and every timeline and pattern inside
 it is still. So a shape that starts or ends partway makes the pattern
-animated. Shapes, text and stills added to a pattern take its whole
+animated. A pattern of a single frame is still whatever is in it: it has
+one picture. Shapes, text and stills added to a pattern take its whole
 length, and while it is still, changing the length of the pattern
 changes theirs. A still pattern has no end, as a shape has none. Which
 effects read time is something each has to declare, as each declares now
@@ -236,6 +234,34 @@ keyframes:
 So a scroll can be made in the designer, where every pattern clip has
 it, or in one clip's Contents, or both, which add up. Moving the clip
 instead carries its bounds into view, as moving footage does.
+
+**Loops in one click.** **Add a Loop**, with the Offset's settings,
+scrolls the pattern left, right, up or down until it looks as it did, or
+turns it once either way, at a steady speed over the whole of its
+Duration (`PatternLoop`). A pattern of one frame is given a second. The
+scroll is the shortest that goes straight that way, as the Offset has
+the pattern scaled and turned: two rows down on Brick, whose stride goes
+aslant. Where none does, as with most Leans, it is the stride nearest
+to it. The last keyframe is at the pattern's end, a frame after the last
+one shown, or that picture would be there twice; when Duration is
+changed it goes with the end, as any of the cell's or the Offset's there
+does, unless another keyframe is in its way. Trimming the art instead
+leaves it. A scroll takes the place of Position's keyframes and a turn
+of Rotation's, so there can be one of each; **Stop Moving** takes all
+the Offset's away. The viewer goes over to Pattern, since the other
+views leave the Offset out. With Follow Art on each frame has strides of
+its own, so only turns are allowed.
+
+**A scroll goes on looping** when the cell, the layout, the colorings or
+the Offset's Scale or Rotation change: whoever changes them, its last
+keyframe is moved to where the pattern looks as it does at the first, the
+same way and as many times over (`PatternSetup.keepLooping`, from
+`editPattern`). Moving the first keyframe moves the last with it. Nothing
+says in the file that a scroll is a loop: it is one if it ends on a whole
+loop before the change, so older projects' are kept too, and one whose
+last keyframe is set by hand to anything else is left alone. Keyframes
+between the two stay where they are. The scroll goes by the cell as it is
+in the first frame.
 
 With Offset and Contents both at their home position, the home
 instance's cell is centered in the bounds. Size grows the bounds about
@@ -321,11 +347,29 @@ It opens from a pattern in the browser or on the timeline, or from:
 
 - **New Pattern** (Generators, the New Shape menu, the File menu): an
   empty one, its defaults those of the open timeline, with one Cut to
-  Cell background layer and one layer for art. It lasts a **second**
+  Cell background layer and one layer for art. It lasts **one frame**
   (`PatternSetup.length`) until it has art, and shapes, text and stills
-  put in it last that long too; Duration in its settings changes it.
+  put in it last that long too. **Duration**, in frames, comes first in
+  its settings and larger than the rest, and changes it, whether the
+  pattern is still or animated: what reaches its end and has no end of
+  its own is made longer or shorter with it (`setLength(ofPattern:to:)`).
   With art, a pattern is as long as its art, so a shorter loop of
-  footage has no gap at its end.
+  footage has no gap at its end, and where footage ends it Duration is
+  only shown. A pattern saved without a length lasts a second, as new
+  ones did.
+  While it is one frame (`Timeline.isOnePicture`) there is no time to
+  show: its timeline has no ruler, loop or sections row, and the
+  designer's strip no transport or Show Last Frame. What was turned on
+  comes back with the second frame. With a keyframe anywhere in it, a
+  button by Duration makes it a second long (`framesToOffer`).
+
+  **Starters.** While it is empty, **Start With** in its settings has six
+  to click: Dots, Polka Dots, Stripes, Checks, Bricks and Halftone
+  (`PatternStarter`). One sets the layout and the cell, putting back an
+  Offset already set, and puts a Solid on the Background layer and one
+  clip of shapes above it, all ordinary and one step to undo. Checks is
+  one square in a Brick cell, so changing it changes them all. The group
+  is gone once there is a clip.
 - **New Pattern from Clips** in the menu of selected clips: they are
   copied in, separate from then on, with **Hide Originals** to turn off
   the ones they came from. The copies keep their times relative to one
@@ -337,6 +381,11 @@ It opens from a pattern in the browser or on the timeline, or from:
   so nothing overhangs until the person makes the cell smaller or moves
   art over its edge.
 
+**Layout** opens a gallery of every layout, each drawn with the
+pattern's own art as picking it would leave it (`PatternLayoutGallery`),
+one after another. Until its own is drawn, and in a pattern with no art,
+a tile shows the layout's mirror lines and turning points.
+
 The designer is a **mode of the window**. The card (`DraftCard`) along
 the bottom holds the pattern's own timeline, with its settings and
 their keyframes beside it, in place of the editor's timeline. The
@@ -344,6 +393,11 @@ viewer, browser, inspector and effects panel stay lit and work on the
 pattern; the editor's transport, timeline tools and project-wide menus
 are dimmed. What is live is a set of panels the mode names, not a
 rectangle given to the card.
+
+Its timeline has a **Video area only**. A pattern shows and plays none
+of the project's music, sound alone can't be put in it, and the sound of
+a video in it can't be detached. One that has sound clips from before
+that was so keeps its Sound area until they are deleted.
 
 The card looks like the other designers': the same grip, title and close
 button along its rounded top (`DraftCardGrip`), the same strip under
@@ -364,7 +418,8 @@ wins in the pattern. Pattern shows it finished, drawn exactly as a
 pattern clip is whose bounds are the pattern's frame and whose Contents
 are at their home position. The cell's handles show when nothing is
 selected, and a selected clip's when one is. The Offset shows in the
-Pattern view only, where its handle is. The neighbors are dimmed after
+Pattern view only, where its handle is. So do [ripples](pattern-ripples.md#in-the-designer),
+with a **Show Ripple** switch. The neighbors are dimmed after
 the picture is put together, each pixel by the share the home instance
 doesn't have, so dimming never opens a seam. **Show Last Frame** puts
 the last frame beside the first, for judging a loop.
@@ -572,6 +627,23 @@ released by dragging the point away with snapping lifted, or from the
 point's menu; the lane of a joined point says that a Join has the last
 word.
 
+**Matching points on the edges.** While the pen draws with snapping on,
+each point on the cell's edge shows again, fainter, wherever the layout
+has it on the edge: straight across on Grid, shifted on Brick, turned on
+the layouts that turn. The faint one's handles move with the ones being
+pulled. A click on it, or ⇧Return, places a real point there with a Join
+to the first. That Join **links their handles** too: each is the other's
+image, so dragging either moves both, and a line that leaves one side of
+the cell comes in at the other without a kink. The path's order can't be
+guessed, so nothing is placed until it is asked for. Option-dragging a
+handle moves it alone, as it does in an ease point's pair, and unlinks
+the two; a click on the last point, which takes its out handle away,
+does as well. The points stay joined. Where a whole stretch is another's
+image, that says what its curve is, linked or not. A point on a mirror
+line is its own image, so it has no match to show. A Join made with the
+arrow doesn't link handles, since both points have a shape already; the
+point's Link Handles does.
+
 A Join has to name a point for good, and a path's points are known today
 only by their number, which adding or removing one changes. So the
 points of a path with a Join get IDs of their own, kept through edits
@@ -579,10 +651,16 @@ and in the file. A whole piece of art, dragged onto a line or its own
 image, is held by its Position in the same way. Moving or trimming a clip
 keeps its Joins, and splitting one gives them to both halves, which are
 where it was. A duplicated or pasted clip starts without Joins; a copy
-of the whole pattern keeps them. Another layout has other lines, so
-picking one releases them all, and says so. **Two pieces of art that
-meet** have no Join: that is a snap, and Check finds what opens between
-them. Art that only happens to lie near such a line, with no
+of the whole pattern keeps them, between its own paths. Another layout has other lines, so
+picking one releases them all, and says so. **Two paths** can be joined as one
+can to itself: a point dragged or drawn onto the image of another path's,
+in a neighboring instance, on this layer or another, is held to it, and
+a drag of either moves both. So an outline can leave one side of the cell
+as one path and come in at the other as the next, and the pen shows the
+other paths' points on the edges faintly too. Each may hold a point of
+the other. Points that meet inside one cell have no Join, nor do other
+**pieces of art that meet**: those are snaps, and Check finds what opens
+between them. Art that only happens to lie near such a line, with no
 Join, is drawn where it is, and Check reports the gap or overlap as it
 would any other.
 
@@ -784,6 +862,14 @@ Join.
   visible layers; guides; and in the designer the cell, the art in
   **neighboring instances**, and the layout's mirror lines and turning
   points.
+- **The Offset and Contents** move by the middle of the home cell. It
+  catches on the frame and guides as anything does, on its home
+  position, and on the places **whole strides** from there, where the
+  pattern looks as it does at home, so that a move keyframed from one to
+  another loops. Those are left out where cells are under 40 points apart
+  on screen: the drag would only jump from one to the next. Scaling
+  catches by the corner dragged. Shift has a line of its own to keep to,
+  so with it nothing is caught.
 - **Guides** are new: dragged out from the viewer's edges, saved with
   the timeline, hidden and shown from the View menu, removed by dragging
   them off. In a pattern they are placed in its frame, as anywhere, and
@@ -1182,62 +1268,98 @@ A script sees a pattern as a timeline with those settings, under
 
 ## Alternating colors
 
-Instances take turns between two or more **colorings**, so interlocking
-tiles stand apart, as Escher's light and dark birds do. The art is
-drawn once, and a rule decides which coloring each instance has.
+Status: **built**, but not yet tried in the running app.
 
-**Decided now, because the drawing depends on it:** a coloring is
-something applied to a whole instance as it is sampled, a tint, a hue
-shift or a lookup, and not other layers shown or fills swapped. So the
-art is still made once, and what is added is a small map from an
-instance's place in the lattice to its coloring, which `PatternGeometry`
-gives and the draw reads. Footage can only be tinted or looked up
-anyway, which settles it the same way. A coloring can be applied to some
-layers and leave others alone, by a switch on the layer. The draw takes
-the map from the first build, with one coloring, so nothing is rebuilt
-when more come.
+Instances take turns between two or three **colorings**, so interlocking
+tiles stand apart, as Escher's light and dark birds do. The art is drawn
+once, and a rule decides which coloring each instance has.
 
-What else is known:
+**What a coloring is.** Something done to a whole instance's colors as it
+is sampled, and not other layers shown or fills swapped, so the art is
+still made once and footage is colored as shapes are. The first coloring
+is the art as it is drawn. The second and third each have a **Tint** and
+how much of it (**Tint By**), a **Hue** turned by degrees, a
+**Saturation** and a **Brightness**. A Tint is what white becomes; black
+stays black. Switched off it does nothing, and its opacity counts. New
+ones are only darker (65% and 35%), so that turning Alternate on shows.
+`ColorChange` folds the four into one 3 × 3 matrix with nothing added,
+which therefore works on colors multiplied by their alpha, on a
+gradient's stops and on footage alike. Grades of the art come before it.
 
-- **It can't be any assignment.** To repeat, colorings must follow the
-  symmetry: each of its slides, turns and flips either keeps them or
-  swaps them consistently. These are the colored wallpaper groups, 46
-  with two colors, 23 with three and 96 with four; each is a symmetry
-  with a rule sending its moves to swaps of the colorings. The table of
-  symmetries lists them.
-- **Strides lengthen for the person, not the drawing.** A stride of the
-  colored pattern may be several of the lattice's; Contents in strides,
-  its snaps and "one stride looks the same" read the coloring's
-  lattice.
-- **Seams still rule.** Neighboring instances of different colorings
-  meet at a boundary, so a mistake in who owns a sample shows as a line
-  of the wrong color.
-- **Overhanging art keeps its home instance's coloring** where it
-  reaches into a neighbor, which the drawing order gives for nothing;
-  the cut background under it there has the neighbor's. Overlap between
-  two instances of different colorings is a different error from overlap
-  of the same, and is hatched its own way.
+**Palettes** (`PatternPalette`) set both others at once, picked from
+pictures of the pattern's own art in each, as a layout is. There are
+twelve. Some change the art's colors (Shades, Near Hues, Opposites, Triad)
+and so do little to gray art; others tint it (Sunset, Ocean, Forest). A
+pattern without colorings gets as many as its layout needs to keep
+neighbors apart. One takes the place of what was set, keyframes too. It
+isn't remembered: the field names the palette whose settings are there,
+or says Custom. Two colorings use a palette's first color, and going over
+to three adds its second.
 
-What to decide, the brief for whoever designs it:
+**The rule** is found, not picked. `ColoringMap(_:on:)` looks through the
+rules where each stride and each move of the layout goes on by a fixed
+number of colorings, so every one of them repeats, and takes the one with
+the fewest neighbors alike along an edge; then one that has every coloring
+somewhere, that the turns and flips keep, and that shares the instances
+out evenly. A corner touching doesn't count. So Grid's two are a
+checkerboard.
 
-1. **What a coloring is made of**: a tint, chosen colors swapped for
-   others, a hue shift, a lookup, and how it is edited.
-2. **How a rule is offered**, by picture and name, so that instances
-   sharing an edge differ where that is possible, and what is said where
-   two colors can't do it, as with Hexagon, which needs three.
-3. **How it animates**: keyframed colors, one coloring blending into
-   another, and the turn order moving through the instances over time.
-4. **Where it is set**: in the pattern, or also for one pattern clip, so
-   one pattern can be used in two sets of colors.
-5. **The number of colorings allowed.**
-6. **What happens to Contents set in strides** when colorings are added
-   or taken away, since a stride may then be longer: whether the number
-   or the place is kept.
+- **Three keep every neighbor different on every layout.** Two can't
+  where three cells meet that are each beside both others: Brick, Half
+  Drop, a leaning or staggered Grid or Half Turn, Hexagon, Hexagon Half
+  Turn, Three Turn, and Three Turn and Mirror. The inspector says so
+  there, and that three can.
+- **Two follow the whole symmetry** but on Three Turn and Three Turn and
+  Mirror. A flip or a half turn between neighbors can only swap two, so
+  three are kept by the slides and not by those.
+- It is worked out once for a layout and kept. A Stagger or a Lean that is
+  animated doesn't make instances change colors, except that three change
+  where the Stagger passes zero, since the neighbors do.
 
-The answer should give the model, the additions to the table of
-symmetries, tests with known answers, and what it changes above.
-Instances playing at different times or turned by different amounts is
-[not in this plan](#not-in-this-plan): it would mean a picture an
+**Animated**, each number and the Tint have keyframes as the Offset has,
+so a coloring can become the art's own and back. How many there are, and
+which instance has which, isn't animated.
+
+**Where it is set**: in the pattern (Colors, in the inspector), so
+everywhere it is placed has the same. For another set of colors,
+duplicate the pattern.
+
+**A layer can be left out**: *Same Colors in Every Instance*, with a clip
+on it selected (`TimelineLayer.keepsColors`).
+
+**Strides.** What is meant to leave the pattern as it was goes by the
+colors too. Contents in strides count in each stride as many times over
+as brings the colorings round (`ColoringMap.rounds`), so a scroll of whole
+ones still loops exactly. The number is kept when colorings are added or
+taken away, not the place: a scroll that looped goes on looping, but goes
+farther in the same time, and a clip whose Position isn't zero shifts. In
+pixels neither happens. The handles catch only on places where the colors
+agree (`isKept`), a one-click scroll runs until they do, and the average
+of a pattern too small to see is of all of them
+(`PatternGeometry.strides(keeping:)`). A one-click
+scroll [goes on looping](#three-places-to-animate) as colorings come and go.
+
+**Overhanging art** keeps its home instance's coloring where it reaches
+into a neighbor, which the drawing order gives for nothing. Where it lies
+over an instance of another coloring, the designer hatches the overlap
+closer and says so, since that shows whatever the art is
+(`PatternFaults.mixedOverlaps`).
+
+**Effects** that read around a pixel read the neighbors as they are
+colored. One after those with a place in the frame is drawn for one
+instance and [given to all](#effects-inside-a-pattern), so with colorings
+it is drawn once for each. With three, on layouts with flips or half
+turns, two instances of one coloring can have neighbors of different
+ones; such a picture then has the home instance's arrangement of them, so
+a blur's edge may take a little of the wrong neighbor's color.
+
+**Saved** as controls of the cell and a field of the layer, left out of
+the file until they are used.
+
+Not built: colors swapped for chosen ones, a lookup, the turn order
+moving over time, four colorings or more, and other colors for one placed
+clip. Instances playing at different times or turned by different amounts
+is [not in this plan](#not-in-this-plan): it would mean a picture an
 instance.
 
 ## Issues expected
@@ -1495,7 +1617,7 @@ Each step leaves the app working, and the first five are useful alone.
 11. (Done: [what it built](#what-step-11-built).) **In the designer**:
     cell handles, snapping to neighboring instances, mirror lines and turning points with Joins, Fit Cell to
     Art and Follow Art, then Check.
-12. **Alternating colors**, as designed.
+12. (Done.) **Alternating colors**, [as described](#alternating-colors).
 
 ### What the spike found
 
@@ -1559,6 +1681,10 @@ milliseconds:
 | 4K | 100 | 7.0 | 14.1 |
 | 4K | 1,000 | 9.6 | 26 |
 | 4K | 10,000 | 41 | 86 |
+
+With three colorings (23 December 2026), 1,000 instances take 14.1 ms of
+paths and 20.6 of footage at 1080p, and 24.3 and 34.9 at 4K:
+paths then need a color pass, as with a gradient. The budget is for one.
 
 Found on the way:
 
@@ -1670,7 +1796,10 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   another timeline is refused with a note. The viewer's own transport
   goes on working, since it plays the pattern. In a window too narrow for
   the settings beside the timeline they are in the inspector alone, while
-  nothing is selected.
+  nothing is selected; Duration is in the strip as well
+  (`PatternDurationField`), so it always shows. The audio meter and Scrub
+  Audio are offered only while footage in the pattern has sound
+  (`offersSound`).
 - **Other designers** (Motion, Keyframe, Mask, Beat Match) don't open
   while a pattern is being designed, nor it while one of them is open in
   the project: the history holds one session at a time. Graph windows
@@ -1722,6 +1851,11 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   finished picture, and no other tool. Contents' show while the clip's
   Pattern group is picked in the effects panel, dashed. The Offset's and
   Contents' don't snap.
+- **Handles that move together** (`PatternHandles`, added later):
+  `handleImages` says which handle each is the image of, by a link or by
+  a whole stretch, and everything reads that. Drawing goes from source to
+  image (`joining`); an edit of an image goes back to its source first
+  (`carrying`). The link is an optional `handles` in a Join's entry.
 - **The tile** (`PatternGauge`, `PatternOverlay`) is outlined over the
   art while handles show, found again in the background when a drag
   ends or the playhead stops.
@@ -1751,8 +1885,17 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   between two such points the curve too. A piece: one of the corners,
   edge middles or center of its box likewise, a shape's in parts of its
   Size, so a corner stays one as the shape grows; a clip moved by its
-  Transform is held by a fixed place in its picture. A point of one path
-  isn't held to another path's.
+  Transform is held by a fixed place in its picture.
+- **Another path's point** (`PatternOtherPaths`): the Join names that
+  path by its effect (`path` in the file) and the point by its ID, which a
+  path keeps once it has them, joined or not. Drawing works out one clip at
+  a time, so a clip whose Joins go by other paths carries those clips'
+  stacks (`PatternLattice.paths`), with their keyframes among the times it
+  changes at. They are put into the `PatternPlane` as paths in the frame's
+  pixels, and settled together, since each of two may go by the other. An
+  edit of a held point or handle becomes an edit of the other path as well
+  (`HandleContext.carries`), in one undo step. With the other path gone the
+  point is where its own keyframes have it.
 - **Releasing**: a drag with snapping lifted or off, Release Join in the
   control's menu and among VoiceOver's actions, and deleting the point,
   which says so. A mask that cuts a joined side leaves its Join: the
@@ -1773,8 +1916,11 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   pattern, never what uses it, locks the pattern meanwhile, and shows
   the draft in other windows.
 - **Clips brought in are copied**, separate from their originals.
-- **A new pattern lasts a second**, and only while it is empty: a least
-  length would leave a gap in a shorter loop.
+- **A new pattern lasts a frame**, and only while it is empty: a least
+  length would leave a gap in a shorter loop. Most patterns are still,
+  and one that moves is given its frames. Lengths are counted in frames.
+- **No Sound or Music area in a pattern**: it is made of pictures, and
+  repeats, so it lies along no one part of a song.
 - **Masking is set on the layer**, mixes the layer's result with what is
   below it, so blending, adjustments and transitions keep working, and
   is for every timeline.
@@ -1811,9 +1957,9 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
 
 - Finding the nearest tile to any drawing.
 - Tilings that never repeat (Penrose), and curved space (Circle Limit).
-- Instances playing at different times or turned by different amounts:
-  the footage has to be read at each delay, as Echo does, and the
-  period is no longer one picture.
+- Instances playing at different times: the footage has to be read at
+  each delay, as Echo does. Instances changed by different amounts are
+  in [pattern-ripples.md](pattern-ripples.md).
 - Exporting one period as a picture that repeats by itself.
 - Converting between color spaces in nested timelines, patterns
   included.

@@ -69,7 +69,7 @@ struct PatternJoinTests {
         #expect(lines.count >= 2)
         let (a, b) = (lines[0], lines[1])
         var control = control([.zero, CGPoint(x: 5, y: 0), CGPoint(x: 0, y: 5)])
-        control.join([(0, a.instance, nil), (0, b.instance, nil)], count: 3)
+        control.join([PatternMeeting(point: 0, instance: a.instance), PatternMeeting(point: 0, instance: b.instance)], count: 3)
         let at = plane.joining(control.freePath(at: .zero), control.joins, toFrame: Self.toFrame).vertices[0].point.applying(Self.toFrame)
         #expect(distance(at, from: a) < 1e-9 && distance(at, from: b) < 1e-9)
         // A third is only a snap.
@@ -87,7 +87,7 @@ struct PatternJoinTests {
         path.vertices[3].outTangent = CGVector(dx: 12, dy: -10)
         path.vertices[0].inTangent = CGVector(dx: -8, dy: 14)
         control.setPath(path, at: .zero)
-        control.join([(1, right, 0), (2, right, 3)], count: 4)
+        control.join([PatternMeeting(point: 1, instance: right, source: .own(0)), PatternMeeting(point: 2, instance: right, source: .own(3))], count: 4)
         let joined = plane.joining(control.freePath(at: .zero), control.joins, toFrame: Self.toFrame)
         #expect((joined.vertices[1].point - CGPoint(x: 50, y: -30)).length < 1e-9)
         #expect((joined.vertices[2].point - CGPoint(x: 50, y: 30)).length < 1e-9)
@@ -100,7 +100,7 @@ struct PatternJoinTests {
         let plane = plane(.grid)
         let path = control([CGPoint(x: -50, y: -30), CGPoint(x: 50, y: -30), CGPoint(x: 3, y: 30)]).freePath(at: .zero)
         let met = plane.met([1], of: path, [], toFrame: Self.toFrame)
-        #expect(met.count == 1 && met[0].source == 0)
+        #expect(met.count == 1 && met[0].source == .own(0))
         // Not the other way round as well.
         var held = control(path.vertices.map(\.point))
         held.join(met, count: 3)
@@ -111,7 +111,7 @@ struct PatternJoinTests {
     @Test func joinsFollowTheirPoints() {
         var control = control([.zero, CGPoint(x: 10, y: 0), CGPoint(x: 10, y: 10), CGPoint(x: 0, y: 10)])
         let line = PatternInstance(move: 1, across: 0, down: 0)
-        control.join([(2, line, nil), (3, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 4)
+        control.join([PatternMeeting(point: 2, instance: line), PatternMeeting(point: 3, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 4)
         control.mapPath { $0.split(segment: 0, at: 0.5) }
         #expect(control.isJoined(3) && control.isJoined(4) && !control.isJoined(1) && control.pointIDs.count == 5)
         control.mapPath { $0.remove(1) }
@@ -122,7 +122,7 @@ struct PatternJoinTests {
         control.mapPath { $0.remove(3) }
         #expect(!control.isJoined(0) && control.isJoined(1) && control.joins.count == 1)
         control.releaseJoins(of: [1])
-        #expect(control.joins.isEmpty && control.pointIDs.isEmpty)
+        #expect(control.joins.isEmpty && control.pointIDs.count == 3)
     }
 
     /// Its keyframes move it, and the Join has the last word.
@@ -134,7 +134,7 @@ struct PatternJoinTests {
             var path = control.freePath(at: .zero)
             path.vertices[0].point = CGPoint(x: 9, y: -14)
             control.setPath(path, at: CMTime(value: 1, timescale: 1))
-            control.join([(0, line.instance, nil)], count: 3)
+            control.join([PatternMeeting(point: 0, instance: line.instance)], count: 3)
         }
         let turned = PatternFixture.transform(position: CGVector(dx: 6, dy: 3), rotation: 25)
         for at in [0.0, 0.4, 1] {
@@ -152,7 +152,7 @@ struct PatternJoinTests {
 
     private func joinedProject() -> (project: EditingProject, id: UUID, clip: UUID) {
         var effect = PatternFixture.path([CGPoint(x: -50, y: -30), CGPoint(x: 50, y: -30), CGPoint(x: 0, y: 30)])
-        effect.changeControl(.path) { $0.join([(1, PatternInstance(move: 0, across: 1, down: 0), 0)], count: 3) }
+        effect.changeControl(.path) { $0.join([PatternMeeting(point: 1, instance: PatternInstance(move: 0, across: 1, down: 0), source: .own(0))], count: 3) }
         let (project, id) = PatternMeasuringTests.project([[effect]]) { $0.cell.setNumbers(.cellSize, [100, 60], at: .zero) }
         return (project, id, project.timeline(id: id)!.layers[0].clips[0].id)
     }
@@ -214,7 +214,7 @@ struct PatternJoinTests {
             var drag = HandleDrag(handle: handle, start: start)
             drag.move(to: start + change, about: nil, holdingWithin: 0)
             var snap = SnapDrag(
-                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip, moving: [], path: nil) { _ in nil },
+                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip.id, moving: [], path: nil) { _ in nil },
                 images: PatternSnapTargets.images(plane), reach: 5
             )
             if lifted { snap.setCommand(true) }
@@ -267,7 +267,7 @@ struct PatternJoinTests {
         let plane = try #require(timeline.patternPlane(at: .zero))
         let context = HandleContext(clip: clip, sourceTime: .zero, frameSize: timeline.frameSize, pictureRect: .zero, plane: plane)
         let located = try #require(PathHandles.locate(clip.effects[0].id, context))
-        let targets = PatternSnapTargets.gather(plane, art: [], dragging: clip, moving: [2], path: located) { _ in nil }
+        let targets = PatternSnapTargets.gather(plane, art: [], dragging: clip.id, moving: [2], path: located) { _ in nil }
         // Point 1 in the instance to the right is where point 2 is.
         #expect(targets.contains { $0.name == "Point 1, next instance" && ($0.place - CGPoint(x: 370, y: 150)).length < 1e-9 })
         #expect(!targets.contains { $0.name.hasPrefix("Point 3") })
@@ -293,7 +293,7 @@ struct PatternJoinTests {
             drag.move(to: end, about: nil, holdingWithin: 0)
             let located = PathHandles.locate(effect.id, context())
             var snap = SnapDrag(
-                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip, moving: [0], path: located) { _ in nil },
+                targets: PatternSnapTargets.gather(plane, art: [], dragging: clip.id, moving: [0], path: located) { _ in nil },
                 images: PatternSnapTargets.images(plane), reach: 6
             )
             if lifted { snap.setCommand(true) }

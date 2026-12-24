@@ -65,6 +65,8 @@ enum PenTool {
         var locked: Set<UUID> = []
         /// The Mask Designer's mask, while it is open.
         var designedMask: DesignedMask?
+        /// A pattern's cell while it follows the art, as it is measured.
+        var followed: PatternCell?
     }
 
     /// The mask the Mask Designer is open on.
@@ -79,15 +81,19 @@ enum PenTool {
     /// when the clip isn't under the playhead, or the effect is gone, off
     /// or not a path.
     static func locate(_ target: PenTarget, in project: EditingProject, _ setting: Setting) -> PathHandles.Located? {
+        context(target, in: project, setting).flatMap { PathHandles.locate(target.effectID, $0) }
+    }
+
+    static func context(_ target: PenTarget, in project: EditingProject, _ setting: Setting) -> HandleContext? {
         guard let timeline = project.timeline(id: setting.timelineID),
               let found = project.clipAndLayer(target.clipID, in: setting.timelineID), found.layer.plays(found.clip),
               case let clip = found.clip, setting.time >= clip.startOffset, setting.time < clip.endOffset
         else { return nil }
-        let context = HandleContext(
+        return HandleContext(
             clip: clip, sourceTime: clip.shownSourceTime(atTimelineTime: setting.time, frame: timeline.frameDuration), frameSize: timeline.frameSize,
-            pictureRect: .zero, selectedEffectID: target.effectID, shownUpTo: setting.shownUpTo, plane: timeline.patternPlane(at: setting.time)
+            pictureRect: .zero, selectedEffectID: target.effectID, shownUpTo: setting.shownUpTo,
+            plane: timeline.patternPlane(at: setting.time, followed: setting.followed)
         )
-        return PathHandles.locate(target.effectID, context)
     }
 
     /// Whether the pen's path is being drawn: it is still there, has a
@@ -133,7 +139,7 @@ enum PenTool {
             return hypot(Double(view.x - point.x), Double(view.y - point.y))
         }
         if tangents {
-            for index in PathHandles.pointsShowingTangents(of: path, picked: picked) {
+            for index in PathHandles.pointsShowingTangents(of: located, picked: picked) {
                 let vertex = path.vertices[index]
                 for (side, tangent) in [(TangentSide.out, vertex.outTangent), (.in, vertex.inTangent)] where tangent != .zero {
                     if distance(vertex.point + tangent) <= 6 { return .tangent(index, side) }
@@ -195,7 +201,8 @@ enum PenTool {
         /// Option on a point: a click makes it linear, a drag pulls fresh
         /// mirrored tangents out of it.
         case convert(Int)
-        /// Option on a tangent's end: moves it alone, breaking the pair.
+        /// Option on a tangent's end: moves it alone, breaking the pair, and
+        /// what links it to a point on the cell's other edge.
         case moveTangent(Int, TangentSide)
         /// Option on a stretch: bends it through the pointer.
         case bend(segment: Int, t: Double)
@@ -518,6 +525,8 @@ enum PenTool {
         case .retract:
             guard let last = path.vertices.indices.last else { return nil }
             path.vertices[last].outTangent = stroke.dragged ? stroke.outTangent(from: path.vertices[last].point) : .zero
+            // It breaks the point's pair, and what it is linked to.
+            control.linkHandles(of: last, false)
             control.setPath(path, at: time)
             picked = last
             name = "Convert Point"
@@ -531,6 +540,7 @@ enum PenTool {
             let last = path.vertices.count - 1
             if stroke.dragged {
                 path.vertices[last].outTangent = stroke.outTangent(from: path.vertices[last].point)
+                control.linkHandles(of: last, false)
                 control.setPath(path, at: time)
             }
             state.added = .points(from: path.vertices.count)
@@ -566,6 +576,7 @@ enum PenTool {
             guard stroke.dragged, path.vertices.indices.contains(index) else { return nil }
             let tangent = tenths(snappedIf(stroke.shift, stroke.pointer - path.vertices[index].point))
             path = PathHandles.moving(tangent: side, of: index, in: path, to: tangent, keepsPair: false)
+            control.linkHandles(of: index, false)
             control.setPath(path, at: time)
             picked = index
             name = "Convert Point"
@@ -584,6 +595,9 @@ enum PenTool {
         project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in
             if let index = effect.controls.firstIndex(where: { $0.id == control.id }) { effect.controls[index] = control }
         }
+        if stroke.action != .place, let context = context(target, in: begun.project, setting) {
+            project.editClip(target.clipID, in: setting.timelineID) { $0 = context.carryingHandles($0, target.effectID) }
+        }
         var carriesOn = false
         if case .carryOn = stroke.action { carriesOn = true }
         if project == begun.project, !begun.starts, !carriesOn { return nil }
@@ -597,6 +611,23 @@ enum PenTool {
             vertices: path.vertices.reversed().map { FreePath.Vertex($0.point, in: $0.outTangent, out: $0.inTangent, id: $0.id) },
             closed: path.closed
         )
+    }
+
+    /// ⇧Return: a point where the layout has the image of point `index`, or
+    /// of the first on the cell's edge, joined to it and its handles linked;
+    /// nil where there is none.
+    static func placeImage(of index: Int?, _ state: PenState, in project: EditingProject, _ setting: Setting) -> Outcome? {
+        guard isDrawing(state, in: project, setting), let target = state.target, let context = context(target, in: project, setting),
+              let plane = context.plane, let located = PathHandles.locate(target.effectID, context),
+              case let images = plane.edgeImages(of: located.path, toFrame: located.toFrame),
+              let image = images.first(where: { $0.source == index }) ?? images.first, let spot = located.toPath(image.place),
+              case .success(let begun) = begin(.place, on: target, state: state, in: project, setting)
+        else { return nil }
+        var stroke = Stroke(action: .place, at: spot)
+        stroke.caught = spot - wholePixels(spot)
+        var outcome = step(begun, stroke, setting)
+        outcome?.joinPlaced(target, setting, plane: plane, dragged: false)
+        return outcome
     }
 
     // MARK: Ending a draw

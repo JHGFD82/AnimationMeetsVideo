@@ -1475,7 +1475,8 @@ struct ClipsTab: View {
 
     private func addToTimeline(_ pieces: [MediaPiece]) {
         guard let result = project.addPieces(pieces, intoTimeline: activeTimelineID, mutingSound: mutesAddedSound),
-              let clipID = result.clipIDs.first else { return }
+              let clipID = result.clipIDs.first
+        else { return RefusalNotice.shared.tellIfSound(pieces, refusedBy: activeTimelineID, in: project) }
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: result.layerID, timelineClipID: clipID)
     }
 

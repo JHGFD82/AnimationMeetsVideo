@@ -197,7 +197,8 @@ struct ViewerHandlesOverlay: View {
     }
 
     /// The pattern being designed, whose cell is edited as a clip is: its
-    /// handles, or over the finished pattern the Offset's.
+    /// handles, or over the finished pattern the Offset's or the open
+    /// ripple's.
     private func resolvePattern(_ design: PatternDesignController) -> Shown? {
         guard let timeline = project.timeline(id: source.timelineID), let pattern = timeline.pattern, let original = timeline.cellClip else { return nil }
         let held = projectState?.held
@@ -208,6 +209,9 @@ struct ViewerHandlesOverlay: View {
             picked: source.state.picked
         )
         let set: any ViewerHandleSet
+        if let ripple = design.handledRipple(of: pattern) {
+            return Shown(clip: drawn, original: original, context: context, sets: [RippleHandles(rippleID: ripple.id)], name: ripple.displayName)
+        }
         if design.view == .pattern {
             var resolved = pattern.resolved(at: time)
             if resolved.followsArt, let followed { resolved.cell = followed }
@@ -774,7 +778,7 @@ struct ViewerHandlesOverlay: View {
         book.snap = snapping ? SnapDrag(
             targets: ViewerSnapTargets.gather(
                 in: project, timelineID: source.timelineID, at: time, excluding: context.clip.id, guides: showsGuides,
-                visible: mapping.visibleRect, near: mapping.toFrame(book.startView), pattern: extra.0,
+                visible: mapping.visibleRect, near: mapping.toFrame(book.startView), pattern: extra.0 + (book.set?.snapTargets(id, context) ?? []),
                 pictureSize: { source.state.pictureSizes[$0] }
             ),
             images: extra.1,
@@ -839,7 +843,7 @@ struct ViewerHandlesOverlay: View {
             handle: drag.handle, clipID: start.id, clip: edited, readout: readout, pointer: book.pointer, marks: marks, loupe: loupe
         )
         let binding = source.project, timelineID = source.timelineID
-        let write = { binding.wrappedValue.editHandledClip(start.id, in: timelineID) { $0 = edited } }
+        let write = { binding.wrappedValue.editHandledClip(context, to: edited, in: timelineID) { $0 = edited } }
         if let projectState {
             projectState.hold(write)
             // The panel rows of what the drag changes show it as it goes.
@@ -934,7 +938,9 @@ struct ViewerHandlesOverlay: View {
         if project.handledClip(start.id, in: source.timelineID) != edited {
             // Only what the drag changed: the clip may have been written
             // from elsewhere since the drag began.
-            source.project.wrappedValue.editHandledClip(start.id, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
+            if let context = book.shown {
+                source.project.wrappedValue.editHandledClip(context, to: edited, in: source.timelineID) { $0 = $0.applyingDrag(from: start, to: edited) }
+            }
         }
         source.state.drag = nil
         let history = self.history
@@ -1032,7 +1038,9 @@ struct ViewerHandlesOverlay: View {
         // The arrows slide what is held along its line.
         let edited = shown.context.held(edit.applied(to: shown.original))
         guard edited != shown.original else { return }
-        source.project.wrappedValue.editHandledClip(shown.original.id, in: source.timelineID) { $0 = edited }
+        var context = shown.context
+        context.clip = shown.original
+        source.project.wrappedValue.editHandledClip(context, to: edited, in: source.timelineID) { $0 = edited }
     }
 
     // MARK: VoiceOver

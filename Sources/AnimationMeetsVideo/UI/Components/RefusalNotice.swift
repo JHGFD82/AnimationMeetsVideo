@@ -55,6 +55,20 @@ final class RefusalNotice {
     }
 }
 
+extension RefusalNotice {
+    func tellNoSoundInPattern() {
+        tell("A pattern is made from pictures. Sound alone can\u{2019}t be in one.")
+    }
+
+    /// Says so if `pieces` couldn't go in `timelineID` for being sound.
+    func tellIfSound(_ pieces: [MediaPiece], refusedBy timelineID: UUID, in project: EditingProject) {
+        guard project.timeline(id: timelineID)?.isPattern == true,
+              pieces.contains(where: { project.mediaClip(id: $0.assetID)?.kind == .audio })
+        else { return }
+        tellNoSoundInPattern()
+    }
+}
+
 /// The note a `RefusalNotice` holds, at the top of the editor, under its
 /// header. Only the window in front shows it, since that is where what
 /// was refused was asked for. A click takes it away; it never takes the

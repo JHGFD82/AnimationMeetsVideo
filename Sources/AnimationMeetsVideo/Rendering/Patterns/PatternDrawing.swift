@@ -95,7 +95,12 @@ extension Drawing {
             picture = patternLayers(group, pattern, geometry, at: time, on: region, placement: placement)
         }
         if narrowest < Self.patternFadesFrom {
-            let flat = patternAverage(group, pattern, geometry, at: time, in: region)
+            // Its waves are far larger than its cells, and still show.
+            let toPlace = placement.inverted().concatenating(pattern.offset)
+                .concatenating(CGAffineTransform(translationX: pattern.rippleCenter.x, y: pattern.rippleCenter.y))
+            let flat = patternAverage(group, pattern, geometry, at: time, in: region).flatMap {
+                PatternAverage.rippled($0, by: pattern.ripples, over: region, toPlace: toPlace)
+            }
             let share = ((Self.patternFadesFrom - narrowest) / (Self.patternFadesFrom - Self.patternIsFlatBelow)).clamped(between: 0, and: 1)
             picture = share == 1 ? flat : flat.flatMap { PatternAverage.fade(picture ?? .empty(), into: $0, by: share, over: region) }
         }
@@ -157,7 +162,10 @@ extension Drawing {
         _ group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, in region: CGRect
     ) -> CIImage? {
         let side = 64.0
-        let (first, second) = geometry.strides
+        // What ripples do comes after: it isn't the same in every period.
+        var pattern = pattern
+        pattern.ripples = []
+        let (first, second) = geometry.strides(keeping: pattern.coloring)
         let toStrides = CGAffineTransform(a: first.dx, b: first.dy, c: second.dx, d: second.dy, tx: 0, ty: 0).inverted()
         let square = CGRect(x: 0, y: 0, width: side, height: side)
         let picture = patternLayers(group.children, over: { _ in .empty() }, on: PatternCanvas(
@@ -173,31 +181,48 @@ extension Drawing {
         _ clips: [DrawClip], of group: GroupDraw, _ pattern: PatternDraw, _ geometry: PatternGeometry, at time: CMTime, on raster: PatternRaster,
         placement: CGAffineTransform, among share: PatternShare = .all
     ) -> CIImage? {
+        let pattern = pattern.holding(clips.first?.layerID)
         let isCut = clips.first.map { pattern.cutLayers.contains($0.layerID) } ?? false
+        let layer = clips.first?.layerID, recolors = pattern.recolors(layer)
         let toLocal = CGAffineTransform(translationX: -pattern.center.x, y: -pattern.center.y)
         let margin = patternMargin(group.frameSize, geometry, center: pattern.center)
         let canvas = CGRect(origin: .zero, size: group.frameSize)
             .insetBy(dx: -group.frameSize.width * margin, dy: -group.frameSize.height * margin).applying(toLocal)
 
-        if clips.count == 1, var art = patternArt(of: clips[0], at: time, frame: group.frameSize, then: toLocal) {
+        if clips.count == 1, var art = patternArt(of: clips[0], at: time, frame: group.frameSize, then: toLocal),
+           // A grade comes before an instance's coloring, so it can't wait for
+           // the finished picture.
+           !recolors || art.parts.allSatisfy(\.grades.isEmpty),
+           // Parts are filled one over another, and would show through each
+           // other where an instance is to fade as a whole.
+           !pattern.fades || art.parts.count == 1 {
             art.limit(to: canvas)
             var picture: CIImage?
             for part in art.parts {
                 guard let paths = PatternPaths(part, in: geometry, isCut: isCut) else { continue }
-                let instances = share.of(geometry.placed(paths.box, on: raster, by: placement, coloring: pattern.coloring))
-                guard let filled = PatternFill.image(paths, of: part, for: instances, added: isCut, on: raster) else { continue }
+                let instances = pattern.instances(of: layer, paths.box, on: raster, by: placement)
+                // Moved, even cut instances may overlap, and are laid one over
+                // another.
+                guard let filled = PatternFill.image(
+                    paths, of: part, for: share.of(instances.placed), colorings: instances.colorings, added: isCut && !pattern.moves,
+                    resting: pattern.onlySwells ? paths.wholeCell(of: geometry) : nil, on: raster
+                ) else { continue }
                 let graded = Self.graded(filled, by: part.grades, in: clips[0].stack.colorSpace, over: raster.rect)
                 picture = picture.map { graded.composited(over: $0) } ?? graded
             }
             return picture
         }
-        guard let picture = (clips.count == 1 ? patternFootage(of: clips[0], at: time, then: toLocal) : nil)
-            ?? patternRaster(of: clips, in: group, geometry, at: time, margin: margin, isCut: isCut, center: pattern.center, placement: placement)
+        guard var picture = (clips.count == 1 ? patternFootage(of: clips[0], at: time, then: toLocal) : nil)
+            ?? patternRaster(of: clips, in: group, geometry, at: time, margin: margin, isCut: isCut, center: pattern.center, placement: placement, sizes: pattern.sizes)
         else { return nil }
         let box = isCut ? geometry.cellBox : picture.box.insetBy(dx: -1, dy: -1)
         guard isCut || picture.box.intersects(canvas) else { return nil }
-        let instances = share.of(geometry.placed(box, on: raster, by: placement, coloring: pattern.coloring))
-        guard let drawn = PatternPictures.image(picture, of: geometry, for: instances, isCut: isCut, on: raster) else { return nil }
+        if recolors, !picture.grades.isEmpty {
+            picture.image = Self.graded(picture.image, by: picture.grades, in: clips[0].stack.colorSpace, over: picture.image.extent)
+            picture.grades = []
+        }
+        let instances = pattern.instances(of: layer, box, on: raster, by: placement)
+        guard let drawn = PatternPictures.image(picture, of: geometry, for: share.of(instances.placed), colorings: instances.colorings, isCut: isCut, overlaps: pattern.moves, on: raster) else { return nil }
         return Self.graded(drawn, by: picture.grades, in: clips[0].stack.colorSpace, over: raster.rect)
     }
 
@@ -262,15 +287,16 @@ extension Drawing {
 
     /// Anything else, drawn as one instance's picture in the pattern's own
     /// frame, at twice the size of an instance where that isn't too large,
-    /// since it is sampled once more.
+    /// since it is sampled once more. `sizes` is how small and large ripples
+    /// may make an instance.
     @inline(never)
     private func patternRaster(
         of clips: [DrawClip], in group: GroupDraw, _ geometry: PatternGeometry, at time: CMTime, margin: Double, isCut: Bool, center: CGPoint,
-        placement: CGAffineTransform
+        placement: CGAffineTransform, sizes: ClosedRange<Double>
     ) -> PatternPicture? {
         let frame = group.frameSize
         let size = max(hypot(Double(placement.a), Double(placement.b)), hypot(Double(placement.c), Double(placement.d)))
-        let detail = patternDetail(frame, margin: margin, size: size)
+        let detail = patternDetail(frame, margin: margin, size: size * sizes.upperBound)
         guard detail > 1e-6 else { return nil }
         var drawing = at(time)
         drawing.scale = CGSize(width: detail, height: detail)
@@ -280,7 +306,7 @@ extension Drawing {
         var move = toPicture
         // Two and a half of the output's pixels, which is as far past as a
         // smaller size of it is read.
-        let reach = max(2, 2.5 * detail / size)
+        let reach = max(2, 2.5 * detail / (size * max(sizes.lowerBound, 0.1)))
         if let cell = geometry.cellPath.copy(using: &move) {
             drawing.carry = PatternCarry(cell: cell, corners: geometry.corners.map { $0.applying(toPicture) }, reach: isCut ? 4 * reach : reach)
         }

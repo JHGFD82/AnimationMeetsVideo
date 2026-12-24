@@ -35,23 +35,69 @@ extension EventSuites {
             #expect(model.made == 1)
         }
 
+        /// An empty one is filled by a click on a starter, which are then
+        /// gone.
+        @Test func aStarterIsClicked() async throws {
+            let model = Model()
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let id = try #require(made)
+            let harness = EventHarness(Settings(model: model, id: id), size: CGSize(width: 340, height: 640), hearsScrolledTaps: true)
+            try await harness.settle()
+            try await harness.click(at: CGPoint(x: 60, y: 170))
+            try await waitUntil("the art") { model.project.timeline(id: id)?.hasClips == true }
+            #expect(model.project.timeline(id: id)?.pattern?.arrangement == .layout(.grid))
+        }
+
+        /// A click on a tile picks that layout.
+        @Test func aLayoutIsClicked() async throws {
+            let model = Model()
+            var picked: [PatternArrangement] = []
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let id = try #require(made)
+            let timeline = try #require(model.project.timeline(id: id))
+            let harness = EventHarness(
+                PatternLayoutGallery(project: model.project, timeline: timeline, selection: .layout(.grid), time: .zero) { picked.append($0) },
+                size: CGSize(width: 520, height: 640)
+            )
+            try await harness.settle()
+            // The second of the first row.
+            try await harness.click(at: CGPoint(x: 200, y: 80))
+            #expect(picked == [.brick])
+        }
+
+        /// And one on a palette picks that.
+        @Test func aPaletteIsClicked() async throws {
+            let model = Model()
+            var picked: [PatternPalette] = []
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let timeline = try #require(made.flatMap { model.project.timeline(id: $0) })
+            let harness = EventHarness(
+                PatternPaletteGallery(project: model.project, timeline: timeline, selection: nil, time: .zero) { picked.append($0) },
+                size: CGSize(width: 520, height: 360)
+            )
+            try await harness.settle()
+            try await harness.click(at: CGPoint(x: 200, y: 80))
+            #expect(picked == [.faded])
+        }
+
         /// Its Width is typed as any field's is, and a stopwatch pressed in
         /// the inspector keyframes the pattern, which then has an end.
         @Test func theCellIsSetAndKeyframedThere() async throws {
             let model = Model()
             let made = model.project.addNewPattern(like: model.project.rootTimelineID)
             let id = try #require(made)
+            model.project.setLength(ofPattern: id, to: CMTime(value: 1, timescale: 1))
             _ = model.project.addShapeLayer(.ellipse, to: id)
             let harness = EventHarness(Settings(model: model, id: id), size: CGSize(width: 340, height: 640), hearsScrolledTaps: true)
             try await harness.settle()
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
-            try await harness.click(at: CGPoint(x: 185, y: 81))
+            try await harness.click(at: CGPoint(x: 185, y: 183))
             try await waitUntil("the field to take the keys") { harness.window.firstResponder is NSText }
             for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
             harness.key(code: 36, characters: "\r")
             try await waitUntil("the width to be set") { width() == 300 }
-            try await harness.click(at: CGPoint(x: 29, y: 81))
+            try await harness.click(at: CGPoint(x: 29, y: 183))
             #expect(model.project.timeline(id: id)?.pattern?.cell.control(.cellSize)?.isAnimated == true)
             #expect(model.project.timeline(id: id).map(model.project.isStill) == false)
         }

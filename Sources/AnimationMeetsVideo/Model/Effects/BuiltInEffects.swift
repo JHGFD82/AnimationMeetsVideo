@@ -50,6 +50,8 @@ extension EffectKind {
     /// and a pattern's cell and Offset (`PatternSetup.cell`), on no clip.
     static let patternClip = EffectKind(builtIn: "patternClip")
     static let patternCell = EffectKind(builtIn: "patternCell")
+    /// A wave that crosses a pattern (`PatternSetup.ripples`), on no clip.
+    static let patternRipple = EffectKind(builtIn: "patternRipple")
     /// Sound effects (see docs/audio.md, "Sound effects").
     static let equalizer = EffectKind(builtIn: "equalizer")
     static let compressor = EffectKind(builtIn: "compressor")
@@ -182,6 +184,34 @@ extension ControlKind {
     static let offsetPosition = ControlKind(builtIn: "offsetPosition")
     static let offsetScale = ControlKind(builtIn: "offsetScale")
     static let offsetRotation = ControlKind(builtIn: "offsetRotation")
+    static let colorings = ControlKind(builtIn: "colorings")
+    static let secondTint = ControlKind(builtIn: "secondTint")
+    static let rippleFrom = ControlKind(builtIn: "rippleFrom")
+    static let ripplePoint = ControlKind(builtIn: "ripplePoint")
+    static let rippleAngle = ControlKind(builtIn: "rippleAngle")
+    static let rippleLength = ControlKind(builtIn: "rippleLength")
+    static let rippleWidth = ControlKind(builtIn: "rippleWidth")
+    static let rippleWaves = ControlKind(builtIn: "rippleWaves")
+    static let rippleShift = ControlKind(builtIn: "rippleShift")
+    static let rippleAmount = ControlKind(builtIn: "rippleAmount")
+    static let rippleScale = ControlKind(builtIn: "rippleScale")
+    static let rippleTurn = ControlKind(builtIn: "rippleTurn")
+    static let rippleMove = ControlKind(builtIn: "rippleMove")
+    static let rippleOpacity = ControlKind(builtIn: "rippleOpacity")
+    static let rippleTint = ControlKind(builtIn: "rippleTint")
+    static let rippleTintAmount = ControlKind(builtIn: "rippleTintAmount")
+    static let rippleHue = ControlKind(builtIn: "rippleHue")
+    static let rippleSaturation = ControlKind(builtIn: "rippleSaturation")
+    static let rippleBrightness = ControlKind(builtIn: "rippleBrightness")
+    static let secondTintAmount = ControlKind(builtIn: "secondTintAmount")
+    static let secondHue = ControlKind(builtIn: "secondHue")
+    static let secondSaturation = ControlKind(builtIn: "secondSaturation")
+    static let secondBrightness = ControlKind(builtIn: "secondBrightness")
+    static let thirdTint = ControlKind(builtIn: "thirdTint")
+    static let thirdTintAmount = ControlKind(builtIn: "thirdTintAmount")
+    static let thirdHue = ControlKind(builtIn: "thirdHue")
+    static let thirdSaturation = ControlKind(builtIn: "thirdSaturation")
+    static let thirdBrightness = ControlKind(builtIn: "thirdBrightness")
     // Rectangle
     static let shapeSize = ControlKind(builtIn: "shapeSize")
     static let solidColor = ControlKind(builtIn: "solidColor")
@@ -423,7 +453,7 @@ enum BuiltInEffects {
         "displace", "liquid", "twirl", "wave", "kaleidoscope", "mirrorTile", "chromaticAberration",
         "flowSmear", "slitScan", "feedback",
         "solid", "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
-        "patternClip", "patternCell",
+        "patternClip", "patternCell", "patternRipple",
         "equalizer", "compressor", "limiter", "voiceIsolation",
         "audioKeys", "beatKeys", "strobeKeys", "wiggler", "oscillator", "smoother", "looper", "timeStep", "overshoot", "expression",
     ]
@@ -552,6 +582,17 @@ enum BuiltInEffects {
             sections: [
                 ControlSection("Cell", [.cellSize, .cellSide, .cellStagger, .cellStaggerAxis, .cellLean, .cellPoint, .cellCenter, .cellSpacing, .cellFollowsArt]),
                 ControlSection("Offset", [.offsetPosition, .offsetScale, .offsetRotation]),
+                ControlSection("Colors", [.colorings] + ControlKind.coloringControls.flatMap { $0 }),
+            ]
+        ),
+        EffectDefinition(
+            .patternRipple, "Ripple", .pattern, "dot.radiowaves.left.and.right",
+            sections: [
+                ControlSection("Waves", [
+                    .rippleFrom, .ripplePoint, .rippleAngle, .rippleLength, .rippleWidth, .rippleWaves, .rippleShift, .rippleAmount,
+                ]),
+                ControlSection("Instances", [.rippleScale, .rippleTurn, .rippleMove, .rippleOpacity]),
+                ControlSection("Colors", [.rippleTint, .rippleTintAmount, .rippleHue, .rippleSaturation, .rippleBrightness]),
             ]
         ),
         // Sound effects (see docs/audio.md, "Sound effects").
@@ -681,6 +722,34 @@ enum BuiltInEffects {
         ControlDefinition(.offsetPosition, "Offset", .patternCell, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
         ControlDefinition(.offsetScale, "Offset Scale", .patternCell, defaults: [100, 100], unit: "%", componentNames: ["x", "y"]),
         ControlDefinition(.offsetRotation, "Offset Rotation", .patternCell, defaults: [0], unit: "°"),
+        ControlDefinition(.colorings, "Alternate", .patternCell, choice: ColoringCount.one),
+        ControlDefinition(.secondTint, "2nd Tint", .patternCell, defaults: [0.25, 0.5, 0.95, 1], dragStep: 0.01, range: 0...1, isColor: true),
+        ControlDefinition(.secondTintAmount, "2nd Tint By", .patternCell, defaults: [0], unit: "%", range: 0...100),
+        ControlDefinition(.secondHue, "2nd Hue", .patternCell, defaults: [0], unit: "°"),
+        ControlDefinition(.secondSaturation, "2nd Saturation", .patternCell, defaults: [100], unit: "%", range: 0...400),
+        ControlDefinition(.secondBrightness, "2nd Brightness", .patternCell, defaults: [65], unit: "%", range: 0...400),
+        ControlDefinition(.thirdTint, "3rd Tint", .patternCell, defaults: [0.95, 0.55, 0.2, 1], dragStep: 0.01, range: 0...1, isColor: true),
+        ControlDefinition(.thirdTintAmount, "3rd Tint By", .patternCell, defaults: [0], unit: "%", range: 0...100),
+        ControlDefinition(.thirdHue, "3rd Hue", .patternCell, defaults: [0], unit: "°"),
+        ControlDefinition(.thirdSaturation, "3rd Saturation", .patternCell, defaults: [100], unit: "%", range: 0...400),
+        ControlDefinition(.thirdBrightness, "3rd Brightness", .patternCell, defaults: [35], unit: "%", range: 0...400),
+        ControlDefinition(.rippleFrom, "From", .patternRipple, choice: RippleSource.point),
+        ControlDefinition(.ripplePoint, "Point", .patternRipple, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.rippleAngle, "Angle", .patternRipple, defaults: [0], unit: "°"),
+        ControlDefinition(.rippleLength, "Length", .patternRipple, defaults: [1000], unit: " px", range: 1...100_000),
+        ControlDefinition(.rippleWidth, "Width", .patternRipple, defaults: [100], unit: "%", range: 1...100),
+        ControlDefinition(.rippleWaves, "Waves per Loop", .patternRipple, defaults: [1], range: -100...100),
+        ControlDefinition(.rippleShift, "Shift", .patternRipple, defaults: [0], unit: "%"),
+        ControlDefinition(.rippleAmount, "Amount", .patternRipple, defaults: [100], unit: "%", range: 0...100),
+        ControlDefinition(.rippleScale, "Scale", .patternRipple, defaults: [100], unit: "%", range: 0...400),
+        ControlDefinition(.rippleTurn, "Turn", .patternRipple, defaults: [0], unit: "°"),
+        ControlDefinition(.rippleMove, "Move", .patternRipple, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.rippleOpacity, "Opacity", .patternRipple, defaults: [100], unit: "%", range: 0...100),
+        ControlDefinition(.rippleTint, "Tint", .patternRipple, defaults: [0.25, 0.5, 0.95, 1], dragStep: 0.01, range: 0...1, isColor: true),
+        ControlDefinition(.rippleTintAmount, "Tint By", .patternRipple, defaults: [0], unit: "%", range: 0...100),
+        ControlDefinition(.rippleHue, "Hue", .patternRipple, defaults: [0], unit: "°"),
+        ControlDefinition(.rippleSaturation, "Saturation", .patternRipple, defaults: [100], unit: "%", range: 0...400),
+        ControlDefinition(.rippleBrightness, "Brightness", .patternRipple, defaults: [100], unit: "%", range: 0...400),
         // Rectangle
         ControlDefinition(
             .shapeSize, "Size", .rectangle, defaults: [640, 360], unit: " px", range: 0...100_000,

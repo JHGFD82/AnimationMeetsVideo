@@ -15,7 +15,8 @@ struct LinkedAudioLane: View {
     let showsChannels: Bool
     let visibleX: ClosedRange<CGFloat>
     let onSelectClip: (TimelineClip) -> Void
-    let onDetachAudio: (UUID) -> Void
+    /// Nil in a pattern, which has no layers of sound.
+    let onDetachAudio: ((UUID) -> Void)?
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// Where the pointer is over the lane, kept as a place in the view, as
@@ -64,7 +65,7 @@ struct LinkedAudioLane: View {
                 LinkedAudioSlivers(slivers: parted.slivers.map(sliver), height: height, splitsChannels: showsChannels, actions: pointer)
                     .equatable()
                     .contextMenu {
-                        if let x = pointer.pointerViewX, let clip = clip(atX: visibleX.lowerBound + x, among: parted.slivers) {
+                        if let onDetachAudio, let x = pointer.pointerViewX, let clip = clip(atX: visibleX.lowerBound + x, among: parted.slivers) {
                             Button("Detach Audio") { onDetachAudio(clip.id) }
                         }
                     }
@@ -114,7 +115,7 @@ struct LinkedAudioLane: View {
         .contentShape(Rectangle())
         .onTapGesture { onSelectClip(clip) }
         .contextMenu {
-            Button("Detach Audio") { onDetachAudio(clip.id) }
+            if let onDetachAudio { Button("Detach Audio") { onDetachAudio(clip.id) } }
         }
         .offset(x: block.drawnX)
     }

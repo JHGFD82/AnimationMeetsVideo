@@ -95,6 +95,7 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "Esc", does: "Cancel the path being drawn; with nothing drawn, back to the arrow"),
             Shortcut(keys: "⌘Return", does: "Add a point after the picked one, or the first at the middle of the frame"),
             Shortcut(keys: "⌥Return", does: "Make the picked point linear or ease"),
+            Shortcut(keys: "⇧Return", does: "In a pattern: place a point drawn on the cell's edge again on the other edge"),
             Shortcut(keys: "⌫", does: "Remove the picked points, or the last while drawing"),
             Shortcut(keys: "⌘A", does: "Pick every point of the path, to move them together"),
             Shortcut(keys: "Tab ← → ↑ ↓", does: "Pick a point, and nudge the picked points; ten with ⇧, a tenth with ⌥"),

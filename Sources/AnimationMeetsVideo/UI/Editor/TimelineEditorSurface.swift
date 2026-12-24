@@ -219,7 +219,8 @@ struct TimelineEditorSurface<Library: View>: View {
     private func viewed(_ project: EditingProject, isHeld: Bool = false) -> EditingProject {
         var project = project
         if isHeld, patternSession != nil, let cell = patternDesign?.gauge.followedCell(of: timelineID) {
-            project.editPattern(timelineID) { $0 = $0.holdingCell(cell) }
+            // Not an edit, which would make a scroll loop with that cell.
+            project.updateTimeline(timelineID) { $0.pattern = $0.pattern?.holdingCell(cell) }
         }
         if let patternShowing { return project.viewingPattern(timelineID, as: patternShowing) }
         if let maskShowing { return maskShowing.applied(to: project, in: timelineID) }
@@ -515,7 +516,10 @@ struct TimelineEditorSurface<Library: View>: View {
                         }
                         PatternDesignerBar(
                             design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
-                            frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true, onSeek: { scrub(to: $0) }
+                            frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true,
+                            isOnePicture: timeline?.isOnePicture == true,
+                            hasRipple: timeline?.pattern?.ripples.contains(where: \.enabled) == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },
+                            onSeek: { scrub(to: $0) }
                         )
                     }
                     HStack(spacing: 0) {
@@ -524,7 +528,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? 280 : 0)) {
                             PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
                         }
-                        if showsMeter {
+                        if showsMeter, hasSound {
                             AudioMeterView(playback: playback)
                                 .frame(width: AudioMeterView.columnWidth)
                                 .grooved(.leading)
@@ -648,7 +652,7 @@ struct TimelineEditorSurface<Library: View>: View {
             connectGraphsUndo()
             if patternSession != nil { activePanel.current = .timeline }
         }
-        .onChange(of: patternSession != nil && patternDesign?.showsLastFrame == true) { _, shows in
+        .onChange(of: patternSession != nil && patternDesign?.showsLastFrame == true && timeline?.isOnePicture == false) { _, shows in
             if shows { showLastFrame() } else { trimPreview.clear() }
         }
         .onDisappear {
@@ -844,7 +848,10 @@ struct TimelineEditorSurface<Library: View>: View {
                   let clipID = result.clipIDs.first {
             firstClip = (result.layerID, clipID)
         }
-        guard let firstClip else { return false }
+        guard let firstClip else {
+            RefusalNotice.shared.tellIfSound(pieces, refusedBy: timelineID, in: project)
+            return false
+        }
         selection = TimelineSelection(timelineID: timelineID, layerID: firstClip.layerID, timelineClipID: firstClip.clipID)
         return true
     }
@@ -950,10 +957,12 @@ struct TimelineEditorSurface<Library: View>: View {
         nestedPreviews.projectChanged(stored, copies: copies)
     }
 
+    private var hasSound: Bool { timeline.map(project.offersSound) ?? true }
+
     /// Show Last Frame: the finished pattern's first and last frames over the
     /// viewer, to judge how it loops.
     private func showLastFrame() {
-        guard patternDesign?.showsLastFrame == true, patternSession != nil, let timeline, timeline.duration > .zero,
+        guard patternDesign?.showsLastFrame == true, patternSession != nil, let timeline, timeline.duration > .zero, !timeline.isOnePicture,
               let preview = nestedPreviews.preview(of: timelineID)
         else { return }
         let last = CMTimeMaximum(.zero, CMTimeSubtract(timeline.duration, timeline.frameDuration))

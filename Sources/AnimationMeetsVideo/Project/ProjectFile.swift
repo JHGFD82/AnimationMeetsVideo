@@ -528,20 +528,26 @@ struct ProjectFile: Codable {
         var instance: [Int]
         /// The point it is the image of; absent for its own.
         var source: UUID?
+        /// The effect whose path that is a point of; absent for the same one.
+        var path: UUID?
+        /// Whether its handles are its source's too; absent when not.
+        var handles: Bool?
 
         init(_ join: PatternJoin) {
             point = join.point
             instance = [join.instance.move, join.instance.across, join.instance.down]
             source = join.source
+            path = join.path
+            handles = join.linksHandles ? true : nil
         }
 
         var join: PatternJoin {
             let n = instance.count == 3 ? instance : [0, 0, 0]
-            return PatternJoin(point: point, instance: PatternInstance(move: n[0], across: n[1], down: n[2]), source: source)
+            return PatternJoin(point: point, instance: PatternInstance(move: n[0], across: n[1], down: n[2]), source: source, path: path, linksHandles: handles ?? false)
         }
 
         static let shape = JSONObjectShape(fields: [
-            .required("point", .uuid), .required("instance", .numbers(count: 3)), .optional("source", .uuid),
+            .required("point", .uuid), .required("instance", .numbers(count: 3)), .optional("source", .uuid), .optional("path", .uuid), .optional("handles", .bool),
         ])
     }
 
@@ -585,7 +591,8 @@ struct ProjectFile: Codable {
         /// Paths only; absent while open.
         var closed: Bool?
         /// Paths only; absent without Joins: the points' IDs, one for each,
-        /// and what holds some of them to a pattern's layout.
+        /// which another path's Joins may go by, and what holds some of them
+        /// to a pattern's layout.
         var points: [UUID]?
         var joins: [JoinEntry]?
         /// Positions only; absent unless what holds the art to a pattern's
@@ -607,7 +614,7 @@ struct ProjectFile: Codable {
             linked = control.kind.isLinkable && control.linked != control.kind.linksByDefault ? control.linked : nil
             squircle = control.kind == .cornerRadius && control.squircle ? true : nil
             closed = control.kind.isPath && control.closed ? true : nil
-            points = control.joins.isEmpty ? nil : control.pointIDs
+            points = control.pointIDs.isEmpty ? nil : control.pointIDs
             joins = control.joins.isEmpty ? nil : control.joins.map(JoinEntry.init)
             holds = control.holds.isEmpty ? nil : control.holds.map(HoldEntry.init)
             paint = control.kind.takesGradient ? control.paint.map(PaintEntry.init) : nil
@@ -636,16 +643,16 @@ struct ProjectFile: Codable {
             control.squircle = squircle ?? false
             control.closed = kind.isPath && closed == true
             if ControlEntry.isHeld(kind) { control.holds = (holds ?? []).prefix(2).map(\.hold) }
-            if kind.isPath, let points, let joins {
+            if kind.isPath, let points {
                 // Only between points it has, and no more than two each.
                 let known = Set(points)
                 var counts: [UUID: Int] = [:]
-                control.joins = joins.map(\.join).filter { join in
-                    guard known.contains(join.point), join.source.map(known.contains) ?? true, counts[join.point, default: 0] < 2 else { return false }
+                control.joins = (joins ?? []).map(\.join).filter { join in
+                    guard known.contains(join.point), join.path != nil || join.source.map(known.contains) ?? true, counts[join.point, default: 0] < 2 else { return false }
                     counts[join.point, default: 0] += 1
                     return true
                 }
-                control.pointIDs = control.joins.isEmpty ? [] : points
+                control.pointIDs = points
             }
             if kind.isChoice {
                 if case .text(let name) = value { control.choice = name }
@@ -1510,6 +1517,12 @@ struct ProjectFile: Codable {
         /// `CellReach`'s raw value, on a pattern's layers; absent for
         /// Overhangs.
         var cellReach: String?
+        /// In a pattern, whether its colors stay the same in every instance;
+        /// absent when they don't.
+        var keepsColors: Bool?
+        /// In a pattern, whether its ripples leave it as it is; absent when
+        /// they don't.
+        var holdsStill: Bool?
     }
 
     struct LayerMaskEntry: Codable {
@@ -1551,18 +1564,24 @@ struct ProjectFile: Codable {
         var layout: String
         /// The cell's and the Offset's controls.
         var cell: EffectEntry
-        /// How long it lasts without art; absent for the standard second.
+        /// Absent while it has none.
+        var ripples: [EffectEntry]?
+        /// How long it lasts without art; absent for a second
+        /// (`PatternSetup.unsavedLength`).
         var length: TimeEntry?
 
         init(_ pattern: PatternSetup) {
             layout = pattern.layout.rawValue
-            cell = EffectEntry(pattern.cell)
-            length = pattern.length == PatternSetup.standardLength ? nil : TimeEntry(pattern.length)
+            cell = EffectEntry(pattern.cell.leavingOutColors)
+            ripples = pattern.ripples.isEmpty ? nil : pattern.ripples.map { EffectEntry($0) }
+            length = pattern.length == PatternSetup.unsavedLength ? nil : TimeEntry(pattern.length)
         }
 
         var pattern: PatternSetup {
             var pattern = PatternSetup(layout: PatternLayout(rawValue: layout) ?? .grid, cell: cell.effect ?? Effect(kind: .patternCell))
             if let length = length?.time, length.isNumeric, length > .zero { pattern.length = length }
+            pattern.cell.addMissingColors()
+            pattern.ripples = (ripples ?? []).compactMap(\.effect)
             return pattern
         }
     }
@@ -2109,6 +2128,7 @@ extension ProjectFile {
             ]))),
             .optional("showsAsMask", .bool),
             .optional("cellReach", .choice(CellReach.allCases.map(\.rawValue), noun: "setting for a layer at its cell's edge")),
+            .optional("keepsColors", .bool), .optional("holdsStill", .bool),
         ]))
         let timeline = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string),
@@ -2129,6 +2149,9 @@ extension ProjectFile {
                 .required("cell", .tagged(key: "kind", noun: "pattern cell", [
                     EffectKind.patternCell.rawValue: ShapeKit.effect(.patternCell, extra: pasteChanges),
                 ])),
+                .optional("ripples", .array(.tagged(key: "kind", noun: "pattern ripple", [
+                    EffectKind.patternRipple.rawValue: ShapeKit.effect(.patternRipple, extra: pasteChanges),
+                ]))),
                 .optional("length", .time),
             ]))),
         ]))

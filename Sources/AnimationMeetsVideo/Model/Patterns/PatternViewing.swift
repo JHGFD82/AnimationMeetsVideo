@@ -33,6 +33,8 @@ struct PatternShowing: Equatable {
     var view: PatternView
     var copyID = UUID()
     var placement: Effect
+    /// The finished pattern without its ripples: Show Ripple is off.
+    var isAtRest = false
 
     init(_ view: PatternView, in frame: CGSize) {
         self.view = view
@@ -50,6 +52,7 @@ extension EditingProject {
         var copy = timelines[index]
         copy.id = showing.copyID
         copy.pattern?.dimsNeighbors = showing.view == .neighbors
+        if showing.isAtRest { copy.pattern?.ripples = [] }
         // The project's music plays in the timeline shown, not in what it
         // places.
         let music = copy.layers.filter { $0.kind == .music }

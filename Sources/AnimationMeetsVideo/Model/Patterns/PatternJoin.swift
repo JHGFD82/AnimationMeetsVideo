@@ -15,6 +15,12 @@ struct PatternJoin: Equatable, Sendable {
     var instance: PatternInstance
     /// The point it is the image of; nil for its own.
     var source: UUID?
+    /// The path that point is of, by its effect; nil for the same one.
+    var path: UUID?
+    /// Whether its handles are its source's too, so that a curve runs on
+    /// from one side of the cell to the other: set as the pen places a point
+    /// where an edge's other one is.
+    var linksHandles = false
 }
 
 /// Where a pattern's layout is at one moment, for the Joins of its art.
@@ -22,6 +28,8 @@ struct PatternPlane: Equatable, Sendable {
     var geometry: PatternGeometry
     /// The cell's Center, in the frame's pixels.
     var center: CGPoint
+    /// The paths Joins may go by, by their effects (`PatternOtherPaths`).
+    var others: [UUID: OtherPath] = [:]
 
     init(geometry: PatternGeometry, center: CGPoint) {
         self.geometry = geometry
@@ -46,7 +54,7 @@ struct PatternPlane: Equatable, Sendable {
     // MARK: Placing
 
     /// `path` with its joined points where their Joins put them, by the
-    /// shortest way from where it has them. `toFrame` is from its
+    /// shortest way from where it has them, and their handles. `toFrame` is from its
     /// coordinates to the frame's.
     func joining(_ path: FreePath, _ joins: [PatternJoin], toFrame: CGAffineTransform) -> FreePath {
         guard !joins.isEmpty, abs(toFrame.a * toFrame.d - toFrame.b * toFrame.c) > 1e-12 else { return path }
@@ -56,6 +64,7 @@ struct PatternPlane: Equatable, Sendable {
             let drawn = path.vertices[i].point.applying(toFrame)
             guard let id = path.vertices[i].id, let held = byPoint[id] else { return drawn }
             if let image = held.first(where: { $0.source != nil }) {
+                if image.path != nil { return self.place(image) ?? drawn }
                 guard let source = image.source.flatMap({ index[$0] }), source != i, !passed.contains(source), let move = move(image.instance)
                 else { return drawn }
                 return place(source, passed.union([i])).applying(move)
@@ -67,48 +76,20 @@ struct PatternPlane: Equatable, Sendable {
             guard let i = index[id] else { continue }
             joined.vertices[i].point = place(i, []).applying(back)
         }
-        // A stretch between two points held to the image of another's ends
-        // is that one's image, its curve too.
-        let n = path.vertices.count
-        for i in 0..<path.segmentCount {
-            let next = path.segmentEnd(i)
-            guard let a = byPoint[path.vertices[i].id]?.first(where: { $0.source != nil }), let from = a.source.flatMap({ index[$0] }),
-                  let turned = move(a.instance).map({ toFrame.concatenating($0).concatenating(back) })
-            else { continue }
-            func image(_ tangent: CGVector) -> CGVector {
-                CGVector(dx: turned.a * tangent.dx + turned.c * tangent.dy, dy: turned.b * tangent.dx + turned.d * tangent.dy)
-            }
-            guard let b = byPoint[path.vertices[next].id]?.first(where: { $0.source != nil }), b.instance == a.instance,
-                  let to = b.source.flatMap({ index[$0] })
-            else { continue }
-            if to == (from + 1) % n, path.closed || to > from {
-                joined.vertices[i].outTangent = image(path.vertices[from].outTangent)
-                joined.vertices[next].inTangent = image(path.vertices[to].inTangent)
-            } else if from == (to + 1) % n, path.closed || from > to {
-                joined.vertices[i].outTangent = image(path.vertices[from].inTangent)
-                joined.vertices[next].inTangent = image(path.vertices[to].outTangent)
-            }
+        // Another path's handles first, which points of this one may have
+        // from one another.
+        var path = path
+        for (spot, handle) in otherHandles(path, joins) {
+            guard let other = others[handle.path]?.joined else { continue }
+            path[spot] = FreePath.Vertex(.zero, in: other[handle.spot]).applying(handle.move.concatenating(back)).inTangent
+            joined[spot] = path[spot]
         }
-        // And one from a point to its own image, under a move that undoes
-        // itself, is the same either way along.
-        for join in joins {
-            guard let source = join.source, let i = index[join.point], let j = index[source], let move = move(join.instance),
-                  case let twice = move.concatenating(move), abs(twice.a - 1) + abs(twice.b) + abs(twice.tx) + abs(twice.ty) < 1e-6 * max(1, geometry.cellRadius)
-            else { continue }
-            let turned = toFrame.concatenating(move).concatenating(back)
-            func image(_ tangent: CGVector) -> CGVector {
-                CGVector(dx: turned.a * tangent.dx + turned.c * tangent.dy, dy: turned.b * tangent.dx + turned.d * tangent.dy)
-            }
-            if j == (i + 1) % n, path.closed || j > i {
-                joined.vertices[i].outTangent = image(path.vertices[j].inTangent)
-            } else if i == (j + 1) % n, path.closed || i > j {
-                joined.vertices[i].inTangent = image(path.vertices[j].outTangent)
-            }
-        }
+        let images = handleImages(path, joins, toFrame: toFrame)
+        for spot in images.keys { joined[spot] = resolved(spot, in: path, images) }
         return joined
     }
 
-    private static func index(_ path: FreePath) -> [UUID: Int] {
+    static func index(_ path: FreePath) -> [UUID: Int] {
         var index: [UUID: Int] = [:]
         for (i, vertex) in path.vertices.enumerated() { if let id = vertex.id { index[id] = i } }
         return index
@@ -120,15 +101,16 @@ struct PatternPlane: Equatable, Sendable {
     /// `path` as drawn: at a turning point, on a mirror line, on two that
     /// cross, or on another point's image in a neighboring instance. Those
     /// already in `joins` are left out, as is one that would hold a point
-    /// already held at a spot.
-    func met(_ points: [Int], of path: FreePath, _ joins: [PatternJoin], toFrame: CGAffineTransform) -> [(point: Int, instance: PatternInstance, source: Int?)] {
+    /// already held at a spot. `own` is the path's effect, whose points may
+    /// be on those of another path too.
+    func met(_ points: [Int], of path: FreePath, _ joins: [PatternJoin], toFrame: CGAffineTransform, own: UUID? = nil) -> [PatternMeeting] {
         // Within a hundredth of a pixel, as snapping counts it.
         let near = 0.01
         let index = Self.index(path)
         let places = path.vertices.map { $0.point.applying(toFrame) }
         let symmetries = geometry.symmetries()
         let neighbors = geometry.neighbors.compactMap { instance in move(instance).map { (instance, $0) } }
-        var found: [(point: Int, instance: PatternInstance, source: Int?)] = []
+        var found: [PatternMeeting] = []
         /// What each point is worked out from, so that none goes round to
         /// itself.
         var sources: [Int: Int] = [:]
@@ -158,7 +140,7 @@ struct PatternPlane: Equatable, Sendable {
             guard !isSpot(held) else { continue }
             func add(_ instance: PatternInstance) {
                 held.append(PatternJoin(point: UUID(), instance: instance))
-                found.append((i, instance, nil))
+                found.append(PatternMeeting(point: i, instance: instance))
             }
             // A turning point first: where mirrors cross there is one, and
             // it holds by itself.
@@ -179,10 +161,21 @@ struct PatternPlane: Equatable, Sendable {
             }
             guard held.isEmpty else { continue }
             search: for (instance, move) in neighbors {
-                for j in places.indices where j != i && (places[j].applying(move) - places[i]).length < near && !comes(j, from: i) {
+                for j in places.indices where j != i && (places[j].applying(move) - places[i]).length < near && !comes(j, from: i)
+                    && !self.comes(path.vertices[j].id, of: own ?? UUID(), from: path.vertices[i].id, of: own, joins) {
                     sources[i] = j
-                    found.append((i, instance, j))
+                    found.append(PatternMeeting(point: i, instance: instance, source: .own(j)))
                     break search
+                }
+            }
+            guard own != nil, sources[i] == nil else { continue }
+            search: for (instance, move) in neighbors {
+                for (id, other) in others where id != own && other.isShown {
+                    for vertex in other.joined.vertices where (vertex.point.applying(move) - places[i]).length < near {
+                        guard let point = vertex.id, !self.comes(point, of: id, from: path.vertices[i].id, of: own, joins) else { continue }
+                        found.append(PatternMeeting(point: i, instance: instance, source: .other(path: id, point: point)))
+                        break search
+                    }
                 }
             }
         }
@@ -206,6 +199,20 @@ struct PatternPlane: Equatable, Sendable {
     }
 }
 
+/// Where a point was found to be held (`PatternPlane.met`).
+struct PatternMeeting: Equatable {
+    /// Whose image it is on: another point of its path, or one of another.
+    enum Source: Equatable {
+        case own(Int)
+        case other(path: UUID, point: UUID)
+    }
+
+    var point: Int
+    var instance: PatternInstance
+    /// Nil for its own image.
+    var source: Source?
+}
+
 private extension Dictionary where Key == UUID {
     subscript(_ id: UUID?) -> Value? { id.flatMap { self[$0] } }
 }
@@ -220,40 +227,53 @@ extension EffectControl {
 
     /// Holds points as `PatternPlane.met` found them. Its points get their
     /// IDs with the first Join.
-    mutating func join(_ found: [(point: Int, instance: PatternInstance, source: Int?)], count: Int) {
+    /// `ids` are those they get where another path may know them by theirs
+    /// (`Effect.pathPointIDs`).
+    mutating func join(_ found: [PatternMeeting], count: Int, linkingHandles: Bool = false, ids: [UUID]? = nil) {
         guard kind.isPath, !found.isEmpty else { return }
         if pointIDs.count != count {
-            pointIDs = (0..<count).map { _ in UUID() }
+            pointIDs = ids.flatMap { $0.count == count ? $0 : nil } ?? (0..<count).map { _ in UUID() }
             joins = []
         }
-        for one in found where pointIDs.indices.contains(one.point) && one.source.map(pointIDs.indices.contains) ?? true {
-            joins.append(PatternJoin(point: pointIDs[one.point], instance: one.instance, source: one.source.map { pointIDs[$0] }))
+        for one in found where pointIDs.indices.contains(one.point) {
+            var join = PatternJoin(point: pointIDs[one.point], instance: one.instance, linksHandles: linkingHandles && one.source != nil)
+            switch one.source {
+            case .own(let index):
+                guard pointIDs.indices.contains(index) else { continue }
+                join.source = pointIDs[index]
+            case .other(let path, let point):
+                (join.path, join.source) = (path, point)
+            case nil: break
+            }
+            joins.append(join)
         }
     }
 
     /// Releases points from their Joins; all of them without `indices`.
     /// They stay where their keyframes have them. Points that are the image
-    /// of one released stay its image.
+    /// of one released stay its image, and the points keep their IDs, which
+    /// another path's Joins may go by.
     mutating func releaseJoins(of indices: Set<Int>? = nil) {
         guard let indices else {
             joins = []
-            pointIDs = []
             return
         }
         let released = Set(indices.filter(pointIDs.indices.contains).map { pointIDs[$0] })
         joins.removeAll { released.contains($0.point) }
-        if joins.isEmpty { pointIDs = [] }
     }
 
     /// Takes the points' IDs from `path`, an edit of this control's, and lets
     /// go of the Joins whose points have gone. A new point gets an ID.
     mutating func followPoints(of path: FreePath) {
-        guard !joins.isEmpty else { return }
+        guard !pointIDs.isEmpty else { return }
         let count = path.vertices.count
         if path.vertices.allSatisfy({ $0.id == nil }) {
             // Set from outside, by numbers alone: point for point while
             // there are as many.
-            if pointIDs.count != count, !number.isAnimated { releaseJoins() }
+            if pointIDs.count != count, !number.isAnimated {
+                releaseJoins()
+                pointIDs = []
+            }
             return
         }
         let kept = Set(path.vertices.compactMap(\.id))
@@ -264,8 +284,7 @@ extension EffectControl {
             return UUID()
         }
         let all = Set(pointIDs)
-        joins.removeAll { !all.contains($0.point) || $0.source.map { !all.contains($0) } ?? false }
-        if joins.isEmpty { pointIDs = [] }
+        joins.removeAll { join in !all.contains(join.point) || join.path == nil && join.source.map { !all.contains($0) } ?? false }
     }
 }
 
@@ -275,9 +294,12 @@ extension Effect {
 
     /// Without its Joins, as a copy starts.
     func withoutJoins() -> Effect {
-        guard hasJoins else { return self }
+        guard hasJoins || controls.contains(where: { !$0.pointIDs.isEmpty }) else { return self }
         var copy = self
-        for index in copy.controls.indices { copy.controls[index].releaseJoins() }
+        for index in copy.controls.indices {
+            copy.controls[index].releaseJoins()
+            copy.controls[index].pointIDs = []
+        }
         copy.releaseHolds()
         return copy
     }
@@ -322,11 +344,18 @@ extension TimelineClip {
 
 extension Timeline {
     /// Where a pattern's layout is at `time`, its cell `followed` where it
-    /// follows the art; nil for a plain timeline.
+    /// follows the art, with every path of its art; nil for a plain
+    /// timeline.
     func patternPlane(at time: CMTime, followed: PatternCell? = nil) -> PatternPlane? {
         guard var resolved = pattern?.resolved(at: time) else { return nil }
         if resolved.followsArt, let followed { resolved.cell = followed }
-        return PatternPlane(resolved, frame: frameSize)
+        let shown = Set(layers.flatMap { layer in
+            layer.clips.filter { layer.plays($0) && time >= $0.startOffset && time < $0.endOffset }.map(\.id)
+        })
+        let center = CGPoint(x: frameSize.width / 2, y: frameSize.height / 2)
+        return PatternPlane(resolved, frame: frameSize).with(
+            pathClips(for: nil).map { ClipStack(clip: $0, center: center, shift: .zero, frameDuration: frameDuration) }, at: time, isShown: shown.contains
+        )
     }
 
     /// How many points and pieces of its art are held by a Join.

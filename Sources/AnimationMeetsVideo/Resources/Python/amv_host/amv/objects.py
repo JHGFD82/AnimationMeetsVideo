@@ -231,8 +231,72 @@ class Pattern(_Proxy):
                 return PatternControl(self._key[0], None, None, cid)
         raise LookupError("A pattern has no control called “%s”" % name)
 
+    @property
+    def ripples(self):
+        """The waves that cross it, each on what those before it made."""
+        return [Ripple(self._key[0], ripple) for ripple in self._read()["ripples"]]
+
+    def add_ripple(self, kind="swell"):
+        """Adds a "swell", "shrink", "turn", "fade" or "color" after the
+        others, to change from there. A pattern of one frame gets a second."""
+        return Ripple(self._key[0], call("add_ripple", timeline=self._key[0], kind=str(kind)))
+
     def __repr__(self):
         return "<Pattern %r>" % _try(lambda: self.timeline.name)
+
+
+class Ripple(_Proxy):
+    """A wave that crosses a pattern and changes each instance as it
+    passes. Its controls are looked up as an effect's are, by kind
+    ("rippleScale") or name, and keyframed in the pattern's own time."""
+
+    __slots__ = ()
+
+    def _read(self):
+        return call("ripple", timeline=self._key[0], ripple=self._key[1])
+
+    def _change(self, method, **arguments):
+        return call(method, timeline=self._key[0], ripple=self._key[1], **arguments)
+
+    @property
+    def pattern(self):
+        return Pattern(self._key[0])
+
+    @property
+    def name(self):
+        return self._read()["name"]
+
+    @name.setter
+    def name(self, value):
+        self._change("set_ripple", name=None if value is None else str(value))
+
+    @property
+    def enabled(self):
+        return self._read()["enabled"]
+
+    @enabled.setter
+    def enabled(self, value):
+        self._change("set_ripple", enabled=bool(value))
+
+    @property
+    def controls(self):
+        return [RippleControl(self._key[0], None, self._key[1], c[0]) for c in self._read()["controls"]]
+
+    def __getitem__(self, name):
+        for cid, kind, title in self._read()["controls"]:
+            if name in (kind, title):
+                return RippleControl(self._key[0], None, self._key[1], cid)
+        raise LookupError("%s has no control called “%s”" % (_try(lambda: self.name), name))
+
+    def remove(self):
+        self._change("remove_ripple")
+
+    def move(self, index):
+        """Moves it to `index` among the pattern's ripples, 0 the first."""
+        self._change("move_ripple", index=int(index))
+
+    def __repr__(self):
+        return "<Ripple %r>" % _try(lambda: self.name)
 
 
 # MARK: - Layer
@@ -292,6 +356,26 @@ class Layer(_Proxy):
     @cell_reach.setter
     def cell_reach(self, value):
         call("set_cell_reach", timeline=self._key[0], layer=self._key[1], reach=str(value))
+
+    @property
+    def keeps_colors(self):
+        """In a pattern of alternating colors, whether the layer's colors
+        stay the same in every instance; None in any other timeline."""
+        return self._read()["keeps_colors"]
+
+    @keeps_colors.setter
+    def keeps_colors(self, value):
+        call("set_keeps_colors", timeline=self._key[0], layer=self._key[1], keeps=bool(value))
+
+    @property
+    def holds_still(self):
+        """In a pattern, whether its ripples leave the layer as it is;
+        None in any other timeline."""
+        return self._read()["holds_still"]
+
+    @holds_still.setter
+    def holds_still(self, value):
+        call("set_holds_still", timeline=self._key[0], layer=self._key[1], holds=bool(value))
 
     @property
     def clips(self):
@@ -675,6 +759,23 @@ class PatternControl(Control):
 
     @property
     def clip(self):
+        return None
+
+
+class RippleControl(PatternControl):
+    """One of a ripple's controls, in its pattern's time."""
+
+    __slots__ = ()
+
+    def _target(self):
+        return {"timeline": self._key[0], "pattern": True, "ripple": self._key[2], "control": self._key[3]}
+
+    @property
+    def ripple(self):
+        return Ripple(self._key[0], self._key[2])
+
+    @property
+    def effect(self):
         return None
 
     @property

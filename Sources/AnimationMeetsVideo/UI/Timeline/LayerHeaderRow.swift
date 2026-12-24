@@ -190,7 +190,7 @@ struct LayerHeaderRow: View {
             if let isAudioExpanded {
                 Divider()
                 Button(isAudioExpanded ? "Hide Linked Audio" : "Show Linked Audio", action: onToggleAudio)
-                Button("Detach Audio", action: onDetachAudio)
+                if !inPattern { Button("Detach Audio", action: onDetachAudio) }
             }
             if let isChannelsExpanded {
                 Divider()

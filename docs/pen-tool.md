@@ -80,6 +80,7 @@ As Illustrator's pen, with one path being drawn at a time:
 | Space while dragging | **Moves the point** being placed, tangents and all, until Space is let go; then the drag shapes the tangents again. |
 | Click the first point | **Closes** the path. Dragging as it closes shapes the closing curve (the first point's in tangent; its out tangent mirrors unless Option is held). The draw is done. |
 | Click the last point | Removes its out tangent, so the next stretch leaves it straight. Dragging from it pulls a new one. |
+| Click the faint point on a pattern's other edge | Places the match of a point drawn on the cell's edge, with the same handles, which move together from then on ([pattern-designer.md](pattern-designer.md#sizing-the-cell-to-the-art)). |
 | Return (or Enter) | Ends the draw, **open**. A shape stays a line; a mask is closed with a straight stretch, since an open mask cuts nothing. |
 | Escape | **Cancels the draw** ([below](#escape)). |
 
@@ -482,6 +483,8 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   | Remove Point | ⌫ | Removes the picked point. While a path is being drawn this is the last point. (With the arrow, Delete still deletes the clip.) |
   | Make Linear / Make Ease | ⌥Return | Linear: the Option-click. Ease: tangents worked out for it (in line with each other, parallel to the line between its two neighbours, each a third of the way to its neighbour; an end point gets one, toward its neighbour), since the keyboard has no drag. |
   | Close Path / Open Path | on the path's element | |
+  | Add Matching Point on the Other Edge | ⇧Return | In a pattern, with snapping on: the faint point, for the picked point on the cell's edge or else the first that has one. |
+  | Unlink Handles / Link Handles | on the point's element | Lets the handles of two matching points go their own way, as Option-dragging one does, or ties them again. |
   | End Path | Return | |
 
 - The pen's lines, points and the preview are `.decorative()`; the

@@ -12,11 +12,17 @@ struct PatternFaults: @unchecked Sendable {
     var gaps: [CGPath] = []
     /// Where art lies over the next instance's.
     var overlaps: [CGPath] = []
+    /// The same, where the next instance has another coloring, so that it
+    /// shows whatever the art is.
+    var mixedOverlaps: [CGPath] = []
+    var overlapCount: Int { overlaps.count + mixedOverlaps.count }
     /// The layers whose soft edge is all that covers a part of the cell, so
     /// that it is see-through there and was perhaps meant to be.
     var softLayers: Set<UUID> = []
+    /// Whether the art leaves nothing of the cell bare, gaps apart.
+    var coversPlane = false
 
-    var isClean: Bool { gaps.isEmpty && overlaps.isEmpty && softLayers.isEmpty }
+    var isClean: Bool { gaps.isEmpty && overlapCount == 0 && softLayers.isEmpty }
 }
 
 extension PatternMeasure {
@@ -37,10 +43,16 @@ extension PatternMeasure {
             let width = Self.width(of: gap)
             return width > Self.narrowestGap && width < Self.widestGap * geometry.narrowestWidth
         }.map(placed)
+        let bare = uncovered.reduce(0) { $0 + PatternGeometry.area($1) }
+        found.coversPlane = bare < 0.01 * geometry.cellArea || uncovered.count == found.gaps.count
+        // A layer that keeps its colors has one coloring everywhere.
+        let isMixed = art.contains { !cutLayers.contains($0.layerID) && !plainLayers.contains($0.layerID) }
+        let coloring = isMixed ? pattern.coloring : .one
         for instance in geometry.overlaps(art: over) {
             var move = geometry.move(instance)
             guard let image = over.copy(using: &move) else { continue }
-            found.overlaps.append(placed(over.intersection(image, using: .winding)))
+            let shared = placed(over.intersection(image, using: .winding))
+            if coloring.coloring(of: instance) == coloring.coloring(of: .home) { found.overlaps.append(shared) } else { found.mixedOverlaps.append(shared) }
         }
         // A soft layer matters where nothing else covers what it does.
         for layer in Set(art.filter(\.isSoft).map(\.layerID)) {
@@ -95,6 +107,8 @@ struct PatternCheckup: Sendable {
     /// The frames with a fault, in order.
     var faults: [PatternFaults] = []
     var framesLookedAt = 0
+    /// Whether the art covers the plane in any of them.
+    var coversPlane = false
 
     /// The first frame with a fault after `time`, or the first of all.
     func next(after time: CMTime) -> PatternFaults? {
@@ -107,13 +121,16 @@ struct PatternCheckup: Sendable {
     /// "2 frames with gaps, 1 with overlaps".
     func text(for timeline: Timeline, in project: EditingProject) -> String {
         func frames(_ count: Int) -> String { count == 1 ? "1 frame" : "\(count) frames" }
-        let gaps = faults.count { !$0.gaps.isEmpty }, overlaps = faults.count { !$0.overlaps.isEmpty }
+        let gaps = faults.count { !$0.gaps.isEmpty }, overlaps = faults.count { $0.overlapCount > 0 }
         var parts: [String] = []
         if gaps > 0 { parts.append("\(frames(gaps)) with gaps") }
         if overlaps > 0 { parts.append("\(frames(overlaps)) with overlaps") }
         let soft = faults.reduce(into: Set<UUID>()) { $0.formUnion($1.softLayers) }
         for layer in timeline.layers where soft.contains(layer.id) { parts.append("a soft edge on \(project.displayName(of: layer, in: timeline))") }
-        return parts.isEmpty ? "No gaps or overlaps" : parts.joined(separator: ", ")
+        let found = parts.isEmpty ? "No gaps or overlaps" : parts.joined(separator: ", ")
+        // Looked for at rest, where one is a mistake.
+        guard coversPlane, let ripples = timeline.pattern?.ripplesThatOpenGaps, !ripples.isEmpty else { return found }
+        return found + (ripples.count == 1 ? ". The ripple opens gaps" : ". The ripples open gaps")
     }
 }
 
@@ -151,7 +168,7 @@ extension PatternMeasuring {
               let first = try await measuring.measure(at: .zero)
         else { return PatternCheckup() }
         var checkup = PatternCheckup()
-        let times = timeline.framesToCheck(readsFootage: first.readsFootage || timeline.playsFootage, isStill: project.isStill(timeline))
+        let times = timeline.framesToCheck(readsFootage: first.readsFootage || timeline.playsFootage, isStill: project.isStillAtRest(timeline))
         for (index, time) in times.enumerated() {
             try Task.checkCancellation()
             guard let measure = try await measuring.measure(at: time) else { continue }
@@ -159,6 +176,7 @@ extension PatternMeasuring {
             faults.time = time
             if !faults.isClean { checkup.faults.append(faults) }
             checkup.framesLookedAt += 1
+            checkup.coversPlane = checkup.coversPlane || faults.coversPlane
             await progress(Double(index + 1) / Double(times.count))
         }
         return checkup

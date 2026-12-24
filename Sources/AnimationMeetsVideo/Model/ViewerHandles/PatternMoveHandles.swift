@@ -13,6 +13,8 @@ struct PatternMoveHandles: ViewerHandleSet {
     let cell: [CGPoint]
     /// The pattern's two strides there, before the move.
     let strides: [CGVector]
+    /// Which slides leave each instance its colors.
+    let coloring: ColoringMap
     /// From there to the frame: the clip's own moves.
     let outer: (HandleContext) -> CGAffineTransform
 
@@ -20,7 +22,7 @@ struct PatternMoveHandles: ViewerHandleSet {
     /// frame, its cell `cell` at the playhead.
     static func offset(_ pattern: ResolvedPattern) -> PatternMoveHandles {
         let geometry = pattern.geometry, strides = geometry.strides
-        return PatternMoveHandles(effect: .patternCell, cell: geometry.corners, strides: [strides.0, strides.1]) { context in
+        return PatternMoveHandles(effect: .patternCell, cell: geometry.corners, strides: [strides.0, strides.1], coloring: pattern.coloring) { context in
             CGAffineTransform(translationX: context.center.x, y: context.center.y)
         }
     }
@@ -31,7 +33,7 @@ struct PatternMoveHandles: ViewerHandleSet {
         let placed = pattern.offset.concatenating(CGAffineTransform(scaleX: fit, y: fit)), start = CGPoint.zero.applying(placed)
         return PatternMoveHandles(
             effect: .patternClip, cell: geometry.corners.map { $0.applying(placed) },
-            strides: [strides.0, strides.1].map { CGPoint(x: $0.dx, y: $0.dy).applying(placed) - start }
+            strides: [strides.0, strides.1].map { CGPoint(x: $0.dx, y: $0.dy).applying(placed) - start }, coloring: pattern.coloring
         ) { context in
             CGAffineTransform(translationX: context.center.x, y: context.center.y).concatenating(TransformHandles.fold(context.clip, context).matrix)
         }
@@ -106,12 +108,68 @@ struct PatternMoveHandles: ViewerHandleSet {
         let set = values(.position)
         var move = PatternMove(position: set, scale: values(.scale), rotation: values(.rotation)[0])
         if units == .strides {
-            move.position = [
-                Double(strides[0].dx) * set[0] + Double(strides[1].dx) * set[1], Double(strides[0].dy) * set[0] + Double(strides[1].dy) * set[1],
-            ]
+            // Slid first and then scaled and turned (`ResolvedPlacement`).
+            let slide = Self.slide(zip(set, coloring.rounds).map { $0 * Double($1) }, turned(move))
+            move.position = [Double(slide.dx), Double(slide.dy)]
         }
         let outer = outer(context)
         return Reading(index: index, move: move, position: set, units: units, matrix: move.matrix.concatenating(outer), outer: outer)
+    }
+
+    /// The two strides as `move` scales and turns them.
+    private func turned(_ move: PatternMove) -> [CGVector] {
+        let turned = move.turned
+        return strides.map { CGPoint(x: $0.dx, y: $0.dy).applying(turned) - .zero }
+    }
+
+    private static func slide(_ counts: [Double], _ strides: [CGVector]) -> CGVector {
+        CGVector(dx: strides[0].dx * counts[0] + strides[1].dx * counts[1], dy: strides[0].dy * counts[0] + strides[1].dy * counts[1])
+    }
+
+    /// `delta` in `strides`; nil where they are no two directions.
+    private static func counted(_ delta: CGVector, in strides: [CGVector]) -> [Double]? {
+        let (a, b) = (strides[0], strides[1]), whole = Double(a.dx * b.dy - a.dy * b.dx)
+        guard abs(whole) > 1e-9 else { return nil }
+        return [Double(delta.dx * b.dy - delta.dy * b.dx) / whole, Double(a.dx * delta.dy - a.dy * delta.dx) / whole]
+    }
+
+    // MARK: Snapping
+
+    /// The middle, for a move, or the corner scaled by. A turn has Shift.
+    func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        guard let reading = reading(context) else { return [] }
+        switch handle {
+        case .move: return [.point(reading.middle, name: "Center of the Cell")]
+        case .scale(let corner): return [.point(corner.point(in: box).applying(reading.matrix), name: corner.name)]
+        default: return []
+        }
+    }
+
+    /// How far apart the places a whole stride from home must be on screen,
+    /// in points: nearer, a drag would only go from one to the next.
+    private static let apart = 40.0
+
+    /// For a move, the home position and the places whole strides from it,
+    /// where the pattern looks as it does at home, so that one keyframed
+    /// from one to another loops. Those round where it is.
+    func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        guard handle == .move, let reading = reading(context) else { return [] }
+        let strides = turned(reading.move), start = CGPoint.zero.applying(reading.outer)
+        let shortest = [strides[0], strides[1], strides[0] + strides[1], strides[0] - strides[1]]
+            .map { Double((CGPoint(x: $0.dx, y: $0.dy).applying(reading.outer) - start).length) }.min() ?? 0
+        guard shortest >= context.pixels(Self.apart),
+              let at = Self.counted(CGVector(dx: reading.move.position[0], dy: reading.move.position[1]), in: strides),
+              at.allSatisfy({ abs($0) < 1e6 })
+        else { return [.point(start, name: "Home Position")] }
+        let round = at.map { $0.rounded() }
+        return [.point(start, name: "Home Position")] + (-6...6).flatMap { i in
+            (-6...6).compactMap { j in
+                let counts = [round[0] + Double(i), round[1] + Double(j)]
+                guard counts != [0, 0], coloring.isKept(across: Int(counts[0]), down: Int(counts[1])) else { return nil }
+                let place = Self.slide(counts, strides)
+                return .point(CGPoint(x: place.dx, y: place.dy).applying(reading.outer), name: "A Whole Stride")
+            }
+        }
     }
 
     /// The box round the cell, whose corners scale and turn it.
@@ -200,7 +258,8 @@ struct PatternMoveHandles: ViewerHandleSet {
     }
 
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
-        guard let part = Part(drag.handle), let reading = reading(context) else { return nil }
+        // Shift has the drag kept to a line of its own, so it catches on none.
+        guard let part = Part(drag.handle), !(drag.exact && drag.shift), let reading = reading(context) else { return nil }
         let middle = reading.middle
         switch part {
         case .position:
@@ -209,13 +268,12 @@ struct PatternMoveHandles: ViewerHandleSet {
             let back = outer.inverted()
             var delta = CGPoint(x: drag.delta.dx, y: drag.delta.dy).applying(back) - CGPoint.zero.applying(back)
             if drag.shift {
-                let turned = reading.move.turned
-                delta = Self.along(delta, [CGVector(dx: 1, dy: 0), CGVector(dx: 0, dy: 1)] + strides.map { CGPoint(x: $0.dx, y: $0.dy).applying(turned) - .zero })
+                delta = Self.along(delta, [CGVector(dx: 1, dy: 0), CGVector(dx: 0, dy: 1)] + turned(reading.move))
             }
             if drag.option { delta = CGVector(dx: delta.dx * 0.1, dy: delta.dy * 0.1) }
             // Along a stride whole pixels would leave the line.
             let step = drag.option || drag.fine || drag.shift ? 0.1 : 1
-            return position(by: delta, step: step, reading, context)
+            return position(by: delta, step: step, isExact: drag.exact, reading, context)
         case .scale:
             let from = drag.start - middle, reach = Double(from.dx * from.dx + from.dy * from.dy), start = reading.move.scale
             guard reach > 1e-9 else { return nil }
@@ -235,7 +293,7 @@ struct PatternMoveHandles: ViewerHandleSet {
                 let factor = 1 + Double(drag.delta.dx * from.dx + drag.delta.dy * from.dy) / reach
                 scaled = start.map { $0 * factor }
             }
-            scaled = scaled.map { ($0 * 10).rounded() / 10 }
+            scaled = scaled.map { drag.settled($0, to: 0.1) }
             return write(.scale, scaled, reading, context, readout: HandleFormat.scale(scaled), isApart: drag.shift && scaled[0] != scaled[1])
         case .rotation:
             // The other way on a flipped clip.
@@ -247,14 +305,15 @@ struct PatternMoveHandles: ViewerHandleSet {
     }
 
     /// Moved by `delta` of the timeline's pixels.
-    private func position(by delta: CGVector, step: Double, _ reading: Reading, _ context: HandleContext) -> HandleEdit? {
+    private func position(by delta: CGVector, step: Double, isExact: Bool = false, _ reading: Reading, _ context: HandleContext) -> HandleEdit? {
         var moved = reading.position
         if reading.units == .strides {
-            let (a, b) = (strides[0], strides[1]), whole = Double(a.dx * b.dy - a.dy * b.dx)
-            guard abs(whole) > 1e-9 else { return nil }
-            moved[0] += Double(delta.dx * b.dy - delta.dy * b.dx) / whole
-            moved[1] += Double(a.dx * delta.dy - a.dy * delta.dx) / whole
-            moved = moved.map { ($0 * 1000).rounded() / 1000 }
+            guard let more = Self.counted(delta, in: turned(reading.move)) else { return nil }
+            // A stride that brings the colorings round is longer.
+            let digits = isExact ? 1e6 : coloring.count > 1 ? 10_000.0 : 1000
+            moved = zip(moved, zip(more, coloring.rounds)).map { (($0 + $1.0 / Double($1.1)) * digits).rounded() / digits }
+        } else if isExact {
+            moved = [((moved[0] + Double(delta.dx)) * 1e6).rounded() / 1e6, ((moved[1] + Double(delta.dy)) * 1e6).rounded() / 1e6]
         } else {
             moved = [((moved[0] + Double(delta.dx)) / step).rounded() * step, ((moved[1] + Double(delta.dy)) / step).rounded() * step]
         }
@@ -357,6 +416,14 @@ extension EditingProject {
         guard var clip = timeline(id: id)?.cellClip else { return }
         change(&clip)
         guard let cell = clip.effects.first, cell.kind == .patternCell else { return }
-        editPattern(id) { $0.cell = cell }
+        editPattern(id) { setup in
+            setup.cell = cell
+            for ripple in clip.effects where ripple.kind == .patternRipple { setup.changeEffect(ripple.id) { $0 = ripple } }
+        }
     }
+}
+
+private extension CGVector {
+    static func + (a: CGVector, b: CGVector) -> CGVector { CGVector(dx: a.dx + b.dx, dy: a.dy + b.dy) }
+    static func - (a: CGVector, b: CGVector) -> CGVector { CGVector(dx: a.dx - b.dx, dy: a.dy - b.dy) }
 }

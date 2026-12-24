@@ -90,6 +90,9 @@ struct PenOverlay: View {
             if isDrawing {
                 Button("End Path") { endDraw() }
                 Button("Cancel Path") { cancelDraw() }
+                if let shown = live ? shown : nil, !edgeImages(shown.located).isEmpty {
+                    Button("Add Matching Point on the Other Edge") { placeEdgeImage() }
+                }
             }
             Button("Add Point") { addPointAfterPicked() }
             Button("Pick All Points") { pickAllPoints() }
@@ -130,7 +133,7 @@ struct PenOverlay: View {
         PenTool.Setting(
             timelineID: source.timelineID, time: time, selection: source.selection,
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
-            locked: projectState?.lockedClipIDs ?? []
+            locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID)
         )
     }
 
@@ -141,14 +144,29 @@ struct PenOverlay: View {
         return Set(ViewerSnapTargets.shownClips(in: timeline, at: time).compactMap { ShownPicture($0.clip) })
     }
 
-    private var isDrawing: Bool { PenTool.isDrawing(source.state.pen, in: drawnProject, setting) }
+    private var isDrawing: Bool { PenTool.isDrawing(penState, in: drawnProject, setting) }
+
+    /// What the pen works on, from the press under way on: a path it starts
+    /// shows as its first point's handles are pulled.
+    private var penState: PenState { book.outcome?.state ?? source.state.pen }
 
     /// The path the pen works on, as drawn.
     private func current() -> (target: PenTarget, located: PathHandles.Located)? {
-        PenTool.current(source.state.pen, in: drawnProject, setting)
+        PenTool.current(penState, in: drawnProject, setting)
     }
 
-    private var picked: Int? { PathHandles.Part(source.state.picked)?.vertex }
+    private var picked: Int? {
+        if let outcome = book.outcome { return outcome.picked }
+        return PathHandles.Part(source.state.picked)?.vertex
+    }
+
+    /// In a pattern, the images on the cell's other edges of the points drawn
+    /// on one, for the next point to be placed on.
+    private func edgeImages(_ located: PathHandles.Located) -> [PatternPlane.EdgeImage] {
+        guard snapping, isDrawing, let design = source.design, design.view != .pattern, let plane = source.plane(in: drawnProject, at: time) else { return [] }
+        return plane.edgeImages(of: located.path, toFrame: located.toFrame)
+            + plane.otherEdgeImages(besides: located.effect.id, located.path, toFrame: located.toFrame)
+    }
 
     // MARK: Drawing
 
@@ -171,6 +189,18 @@ struct PenOverlay: View {
             if path.closed { line.closeSubpath() }
             PathDrawing.line(line, color: color, in: &context)
         }
+        // Fainter, as they aren't points of the path yet.
+        for image in edgeImages(located) {
+            let place = mapping.toView(image.place)
+            for end in [image.inEnd, image.outEnd].compactMap({ $0 }).map(mapping.toView) {
+                var stick = Path()
+                stick.move(to: place)
+                stick.addLine(to: end)
+                PathDrawing.tangentLine(stick, color: color, alpha: 0.55, in: &context)
+                PathDrawing.tangentEnd(at: end, color: color, alpha: 0.55, in: &context)
+            }
+            PathDrawing.vertex(at: place, picked: false, color: color, alpha: 0.55, in: &context)
+        }
         // The next stretch, from the last point to the pointer, curved by
         // the last point's out tangent.
         if isDrawing, book.begun == nil, !source.state.isHandHeld, !commandDown, let pointer, let last = path.vertices.last,
@@ -185,7 +215,7 @@ struct PenOverlay: View {
             PathDrawing.preview(next, color: color, in: &context)
         }
         let picked = picked ?? (isDrawing ? path.vertices.count - 1 : nil)
-        for index in PathHandles.pointsShowingTangents(of: path, picked: picked) {
+        for index in PathHandles.pointsShowingTangents(of: located, picked: picked) {
             let vertex = path.vertices[index]
             for tangent in [vertex.inTangent, vertex.outTangent] where tangent != .zero {
                 var stick = Path()
@@ -388,8 +418,9 @@ struct PenOverlay: View {
         }
         var outcome = PenTool.step(begun, stroke, setting)
         if stroke.action == .place, !source.state.snapMarks.isEmpty {
-            outcome?.joinPlaced(begun.target, setting, plane: source.plane(in: project, at: time))
+            outcome?.joinPlaced(begun.target, setting, plane: source.plane(in: project, at: time), dragged: stroke.dragged)
         }
+        outcome?.carryPaths(begun.target, from: begun.project, setting)
         book.outcome = outcome
         let edited = outcome?.project ?? begun.project
         let binding = source.project
@@ -594,7 +625,7 @@ struct PenOverlay: View {
         book.arrowEdited = edited
         book.arrowName = edit?.actionName ?? book.arrowName
         let binding = source.project, timelineID = source.timelineID
-        let write = { binding.wrappedValue.editClip(edited.id, in: timelineID) { $0 = edited } }
+        let write = { binding.wrappedValue.editHandledClip(context, to: edited, in: timelineID) { $0 = edited } }
         if let projectState { projectState.hold(write) } else { write() }
     }
 
@@ -613,7 +644,9 @@ struct PenOverlay: View {
         source.state.isPenPressed = false
         if let edited = book.arrowEdited, project.clipAndLayer(edited.id, in: source.timelineID)?.clip != edited {
             if let before = book.arrowContext?.clip { SnapMarkDrawing.announce(source.state.snapMarks, from: before, to: edited) }
-            source.project.wrappedValue.editClip(edited.id, in: source.timelineID) { $0 = edited }
+            if let context = book.arrowContext {
+                source.project.wrappedValue.editHandledClip(context, to: edited, in: source.timelineID) { $0 = edited }
+            }
             history?.nameNextStep(book.arrowName)
         }
         let history = self.history
@@ -641,6 +674,8 @@ struct PenOverlay: View {
                 addPointAfterPicked()
             } else if press.modifiers.contains(.option) {
                 convertPicked()
+            } else if press.modifiers.contains(.shift) {
+                placeEdgeImage()
             } else {
                 endDraw()
             }
@@ -673,7 +708,8 @@ struct PenOverlay: View {
 
     /// An edit of the project from a key or VoiceOver, as one undo step.
     private func apply(_ outcome: PenTool.Outcome?) {
-        guard let outcome else { return }
+        guard var outcome else { return }
+        if let target = outcome.state.target ?? source.state.pen.target { outcome.carryPaths(target, from: project, setting) }
         source.state.pen = outcome.state
         source.state.pointSelection = nil
         source.state.picked = outcome.picked.map { PathHandles.Part.vertex($0).handle } ?? source.state.picked
@@ -689,6 +725,16 @@ struct PenOverlay: View {
     /// Return: ends the draw.
     private func endDraw() {
         apply(PenTool.end(source.state.pen, in: project, setting))
+    }
+
+    /// ⇧Return: a point on the cell's other edge, the image of the picked
+    /// one or of the first that has one.
+    private func placeEdgeImage() {
+        guard snapping, let outcome = PenTool.placeImage(of: keyPoint(), source.state.pen, in: project, setting) else {
+            if source.design != nil { show(notice: "No point on the cell\u{2019}s edge is without its match.") }
+            return
+        }
+        apply(outcome)
     }
 
     /// Escape while drawing: the draw goes, as one step of its own.
@@ -708,7 +754,7 @@ struct PenOverlay: View {
             return
         }
         guard let edit = make(PathHandles(effectID: shown.target.effectID), context) else { return }
-        let edited = edit.applied(to: context.clip)
+        let edited = context.carryingHandles(edit.applied(to: context.clip), shown.target.effectID)
         guard edited != context.clip else { return }
         history?.nameNextStep(edit.actionName)
         source.project.wrappedValue.editClip(edited.id, in: source.timelineID) { $0 = edited }

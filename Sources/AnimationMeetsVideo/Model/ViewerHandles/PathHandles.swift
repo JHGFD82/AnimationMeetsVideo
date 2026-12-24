@@ -109,6 +109,14 @@ struct PathHandles: ViewerHandleSet {
         return Array(Set(shown)).sorted()
     }
 
+    /// The same, with the points whose handles are linked to the picked one's
+    /// (`PatternJoin.linksHandles`), which move as it does.
+    static func pointsShowingTangents(of located: Located, picked: Int?) -> [Int] {
+        guard let picked, located.path.vertices.indices.contains(picked) else { return [] }
+        return located.control.linkedPoints(with: picked).union(pointsShowingTangents(of: located.path, picked: picked))
+            .filter(located.path.vertices.indices.contains).sorted()
+    }
+
     /// The points picked: those picked together, with the picked one, all
     /// on the path.
     static func selected(_ context: HandleContext, in path: FreePath) -> Set<Int> {
@@ -127,7 +135,7 @@ struct PathHandles: ViewerHandleSet {
         let selected = Self.selected(context, in: path)
         var list: [ViewerHandle] = []
         // Tangents first: drawn over the points, so asked first.
-        for index in Self.pointsShowingTangents(of: path, picked: picked) {
+        for index in Self.pointsShowingTangents(of: located, picked: picked) {
             let vertex = path.vertices[index]
             for (side, tangent) in [(TangentSide.in, vertex.inTangent), (.out, vertex.outTangent)] where tangent != .zero {
                 list.append(ViewerHandle(
@@ -161,7 +169,7 @@ struct PathHandles: ViewerHandleSet {
         let path = located.path
         guard !path.isEmpty else { return [] }
         var result = [ViewerOutline(points: flattened(path).map(located.frame), isClosed: path.closed, style: .path)]
-        for index in pointsShowingTangents(of: path, picked: picked) {
+        for index in pointsShowingTangents(of: located, picked: picked) {
             let vertex = path.vertices[index]
             for tangent in [vertex.inTangent, vertex.outTangent] where tangent != .zero {
                 result.append(ViewerOutline(
@@ -225,7 +233,8 @@ struct PathHandles: ViewerHandleSet {
     /// it by as much; with Shift kept to the axis the drag is nearer on
     /// screen, with Option a tenth of the pointer's movement, in tenths. A tangent's end follows the pointer, in
     /// tenths; on an ease point the opposite tangent stays in line with it
-    /// at its own length, and on a broken one it moves alone.
+    /// at its own length, and on a broken one it moves alone. One linked to
+    /// another's takes that along (`HandleContext.carryingHandles`).
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
         guard let part = Part(drag.handle), let located = Self.locate(effectID, context),
               located.path.vertices.indices.contains(part.vertex)
@@ -350,6 +359,13 @@ struct PathHandles: ViewerHandleSet {
                     edit(context, name: "Release Join") { $0.releaseJoins(of: [index]) }
                 })
             }
+            let isLinked = located.control.linkedPoints(with: index).count > 1
+            if isLinked || located.control.isImage(index) {
+                let name = isLinked ? "Unlink Handles" : "Link Handles"
+                actions.append(HandleAction(name: name) { context in
+                    edit(context, name: name) { $0.linkHandles(of: index, !isLinked) }
+                })
+            }
             if path.vertices.count >= 2 {
                 actions.append(HandleAction(name: path.closed ? "Open Path" : "Close Path") { context in
                     edit(context, name: path.closed ? "Open Path" : "Close Path") { $0.closed.toggle() }
@@ -357,7 +373,7 @@ struct PathHandles: ViewerHandleSet {
             }
             return HandleKeyTarget(
                 handle: Part.vertex(index).handle, name: Self.name(of: index, in: path),
-                value: Self.text(of: index, in: path) + (located.control.isJoined(index) ? ", joined" : ""),
+                value: Self.text(of: index, in: path) + (located.control.isJoined(index) ? ", joined" : "") + (isLinked ? ", handles linked" : ""),
                 axes: [
                     HandleAxis(name: "\(name) X, \(kind.name.lowercased())", value: "\(HandleFormat.number(Double(point.x))) pixels",
                                increment: .right, decrement: .left, larger: ("Move 10 pixels right", "Move 10 pixels left")),
@@ -409,6 +425,7 @@ struct PathHandles: ViewerHandleSet {
         var result = context.clip
         guard let index = result.effects.index(of: effectID) else { return nil }
         result.effects[index].changeControl(.path, change)
+        result = context.carryingHandles(result, effectID)
         guard result != context.clip else { return nil }
         return HandleEdit(change: { $0 = result }, readout: name, actionName: name)
     }
@@ -422,16 +439,21 @@ struct PathHandles: ViewerHandleSet {
         _ path: FreePath, _ located: Located, _ context: HandleContext, moving: Set<Int>, drag: HandleDrag? = nil, readout: String?, actionName: String
     ) -> HandleEdit? {
         var control = located.control, path = path, made = 0
-        if let plane = context.plane {
+        if var plane = context.plane {
             if drag?.releases == true { control.releaseJoins(of: moving) }
             for index in moving where !control.joins.isEmpty {
                 let (source, place) = plane.source(of: index, at: located.frame(path.vertices[index].point), in: path, control.joins)
                 if source != index, !moving.contains(source), let point = located.toPath(place) { path.vertices[source].point = point }
+                // Another path's point goes along (`HandleContext.carries`).
+                if let id = path.vertices[source].id, let join = control.joins.first(where: { $0.point == id && $0.path != nil }) {
+                    plane.carry(join, to: place)
+                }
             }
+            plane.settle()
             path = plane.joining(path, control.joins, toFrame: located.toFrame)
             if drag?.joins == true {
-                let met = plane.met(moving.sorted(), of: path, control.joins, toFrame: located.toFrame)
-                control.join(met, count: path.vertices.count)
+                let met = plane.met(moving.sorted(), of: path, control.joins, toFrame: located.toFrame, own: effectID)
+                control.join(met, count: path.vertices.count, ids: located.effect.pathPointIDs(count: path.vertices.count))
                 made = Set(met.map(\.point)).count
             }
         }
@@ -454,6 +476,7 @@ struct PathHandles: ViewerHandleSet {
         var result = context.clip
         guard let index = result.effects.index(of: effectID) else { return nil }
         result.effects[index].changeControl(.path) { $0.setPath(path, at: context.sourceTime) }
+        result = context.carryingHandles(result, effectID)
         return HandleEdit(change: { $0 = result }, readout: readout, actionName: actionName)
     }
 }

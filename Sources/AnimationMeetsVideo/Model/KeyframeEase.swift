@@ -174,6 +174,8 @@ enum AnimatedParameter: Hashable {
     /// (`TextContent.variations`).
     case textVariation(axis: String, clipID: UUID, effectID: UUID)
     case patternCell(ControlKind)
+    /// One of a pattern's ripples' numbers.
+    case patternRipple(ControlKind, rippleID: UUID)
     /// A setting of a Text effect's letters styled apart, the run starting
     /// at code unit `start` (`TextContent.runs`).
     case textRun(TextRunSetting, start: Int, clipID: UUID, effectID: UUID)
@@ -184,7 +186,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: "Pan"
         case .speed: "Speed"
         case .anchorPoint: "Anchor Point"
-        case .control(let kind, _, _, _), .patternCell(let kind): kind.name
+        case .control(let kind, _, _, _), .patternCell(let kind), .patternRipple(let kind, _): kind.name
         case .textVariation(let axis, _, _): FontCatalog.axisName(axis)
         case .textRun(let setting, _, _, _): setting.name
         }
@@ -197,7 +199,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: ["Pan"]
         case .speed: ["Speed"]
         case .anchorPoint: ["x", "y"]
-        case .control(let kind, _, _, _), .patternCell(let kind): kind.componentNames
+        case .control(let kind, _, _, _), .patternCell(let kind), .patternRipple(let kind, _): kind.componentNames
         case .textVariation: [name]
         case .textRun(let setting, _, _, _): setting.componentNames
         }
@@ -216,7 +218,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: AudioPan.clamped(component)
         case .speed: ClipTime.clampedSpeed(component)
         case .anchorPoint: component
-        case .control(let kind, _, _, _), .patternCell(let kind): kind.clamped(component)
+        case .control(let kind, _, _, _), .patternCell(let kind), .patternRipple(let kind, _): kind.clamped(component)
         // A font keeps an axis to its own range as it draws.
         case .textVariation: component
         case .textRun(let setting, _, _, _): component.clamped(between: setting.range.lowerBound, and: setting.range.upperBound)
@@ -226,7 +228,7 @@ enum AnimatedParameter: Hashable {
     /// One stored component limited to what the parameter allows there.
     func clamped(_ component: Double, index: Int) -> Double {
         switch self {
-        case .control(let kind, _, _, _), .patternCell(let kind): kind.clamped(component, index: index)
+        case .control(let kind, _, _, _), .patternCell(let kind), .patternRipple(let kind, _): kind.clamped(component, index: index)
         default: clamped(component)
         }
     }
@@ -238,7 +240,7 @@ enum AnimatedParameter: Hashable {
         case .layerPan, .clipPan: AudioPan.label(shown)
         case .speed: NumericExpression.format(shown, maxFractionDigits: 1) + "%"
         case .anchorPoint: NumericExpression.format(shown, maxFractionDigits: 1) + " px"
-        case .control(let kind, _, _, _), .patternCell(let kind): kind.label(shown)
+        case .control(let kind, _, _, _), .patternCell(let kind), .patternRipple(let kind, _): kind.label(shown)
         case .textVariation: NumericExpression.format(shown, maxFractionDigits: 2)
         case .textRun(let setting, _, _, _): NumericExpression.format(shown, maxFractionDigits: setting.isColor ? 3 : 1) + setting.unit
         }
@@ -247,7 +249,7 @@ enum AnimatedParameter: Hashable {
     /// One component's shown value with its unit.
     func label(_ shown: Double, component index: Int) -> String {
         switch self {
-        case .control(let kind, _, _, _), .patternCell(let kind): kind.label(shown, component: index)
+        case .control(let kind, _, _, _), .patternCell(let kind), .patternRipple(let kind, _): kind.label(shown, component: index)
         default: label(shown)
         }
     }
@@ -371,7 +373,7 @@ extension EditingProject {
         guard let timeline = timeline(id: key.timelineID) else { return nil }
         let frame = timeline.frameDuration
         switch key.parameter {
-        case .layerVolume, .layerPan, .patternCell:
+        case .layerVolume, .layerPan, .patternCell, .patternRipple:
             let last = components(of: key)?.keyframes.last?.time.seconds ?? 0
             return ParameterTimeAxis(clip: nil, span: 0...max(timeline.duration.seconds, last, 1), frameDuration: frame)
         case .clipVolume(let clipID), .clipPan(let clipID), .anchorPoint(let clipID), .speed(let clipID),
@@ -414,6 +416,8 @@ extension EditingProject {
             return control.flatMap { $0.kind.isChoice ? nil : $0.number }
         case .patternCell(let kind):
             return timeline.pattern?.cell.control(kind).flatMap { $0.kind.isChoice ? nil : $0.number }
+        case .patternRipple(let kind, let rippleID):
+            return timeline.pattern?.ripples.first(id: rippleID)?.control(kind).flatMap { $0.kind.isChoice ? nil : $0.number }
         case .textVariation(let axis, let clipID, let effectID):
             let text = clipAndLayer(clipID, in: key.timelineID)?.clip.effect(id: effectID)?.text
             return text?.variations.first { $0.axis == axis }?.value.asComponents
@@ -467,7 +471,9 @@ extension EditingProject {
                 change(&effect.controls[c].number)
             }
         case .patternCell(let kind):
-            timelines[tIndex].pattern?.cell.changeControl(kind) { change(&$0.number) }
+            editPattern(key.timelineID) { $0.cell.changeControl(kind) { change(&$0.number) } }
+        case .patternRipple(let kind, let rippleID):
+            editPattern(key.timelineID) { $0.changeEffect(rippleID) { $0.changeControl(kind) { change(&$0.number) } } }
         case .textVariation(let axis, let clipID, let effectID):
             editEffect(effectID, ofClip: clipID, in: key.timelineID) { effect in
                 guard let v = effect.text?.variations.firstIndex(where: { $0.axis == axis }),

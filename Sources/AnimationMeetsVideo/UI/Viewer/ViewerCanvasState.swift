@@ -229,23 +229,26 @@ struct ViewerHandlesSource {
             moving = picked.contains(index) ? picked : [index]
         }
         return (
-            PatternSnapTargets.gather(plane, art: art, dragging: context.clip, moving: moving, path: located, name: name), PatternSnapTargets.images(plane)
+            PatternSnapTargets.gather(plane, art: art, dragging: context.clip.id, moving: moving, path: located, name: name), PatternSnapTargets.images(plane)
         )
     }
 
-    /// The same for a point the pen places on a clip's path.
+    /// The same for a point the pen places on a clip's path. The first of a
+    /// new one has no clip in the project yet, and catches as any other.
     @MainActor func patternTargets(placingOn clipID: UUID, _ effectID: UUID?, at time: CMTime) -> ([SnapFeature], [SnapImage]) {
         let project = project.wrappedValue
-        guard let design, design.view != .pattern, let plane = plane(in: project, at: time), let timeline = project.timeline(id: timelineID),
-              let clip = project.clipAndLayer(clipID, in: timelineID)?.clip
+        guard let design, design.view != .pattern, let plane = plane(in: project, at: time), let timeline = project.timeline(id: timelineID)
         else { return ([], []) }
-        let context = HandleContext(
-            clip: clip, sourceTime: clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration), frameSize: timeline.frameSize,
-            pictureRect: .zero, plane: plane
-        )
+        let context = project.clipAndLayer(clipID, in: timelineID).map { found in
+            HandleContext(
+                clip: found.clip, sourceTime: found.clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration),
+                frameSize: timeline.frameSize, pictureRect: .zero, plane: plane
+            )
+        }
         return (
             PatternSnapTargets.gather(
-                plane, art: design.gauge.art(of: timelineID, at: time), dragging: clip, moving: [], path: effectID.flatMap { PathHandles.locate($0, context) }
+                plane, art: design.gauge.art(of: timelineID, at: time), dragging: clipID, moving: [],
+                path: context.flatMap { context in effectID.flatMap { PathHandles.locate($0, context) } }
             ) { project.clipName($0, in: timelineID) },
             []
         )

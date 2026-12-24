@@ -44,7 +44,7 @@ struct SnapDrag {
         let edit = context.edit(drag, by: set)
         guard !isLifted, !drag.option, !drag.fine else { return (edit, []) }
         var reached = context
-        reached.clip = edit?.applied(to: context.clip) ?? context.held(context.clip)
+        reached = context.reaching(edit?.applied(to: context.clip) ?? context.held(context.clip))
         // What a drag a little further would do, from the clip as this one
         // left it: how each place moves, whatever the stack makes of it.
         func further(_ d: CGVector, joins: Bool = false) -> HandleEdit? {
@@ -59,8 +59,7 @@ struct SnapDrag {
         let here = set.snapFeatures(drag.handle, reached)
         guard !here.isEmpty else { return (edit, []) }
         func places(_ d: CGVector) -> [CGPoint] {
-            var after = reached
-            if let edit = further(d) { after.clip = edit.applied(to: reached.clip) }
+            let after = further(d).map { reached.reaching($0.applied(to: reached.clip)) } ?? reached
             let there = set.snapFeatures(drag.handle, after)
             return there.count == here.count ? there.map(\.place) : here.map(\.place)
         }

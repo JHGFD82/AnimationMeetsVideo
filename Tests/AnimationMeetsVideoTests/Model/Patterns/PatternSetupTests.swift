@@ -58,32 +58,134 @@ struct PatternSetupTests {
         #expect(pattern.layers.allSatisfy { $0.clips[0].startOffset == .zero && $0.clips[0].endOffset == pattern.duration })
         #expect(project.isStill(pattern))
         #expect(pattern.layers.map(\.cellReach) == [.overhangs, .cutToCell])
-        project.setLength(ofStillPattern: id, to: CMTime(value: 2, timescale: 1))
+        project.setLength(ofPattern: id, to: CMTime(value: 2, timescale: 1))
         #expect(project.timeline(id: id)?.duration == CMTime(value: 2, timescale: 1))
         #expect(project.timeline(id: id)?.layers.allSatisfy { $0.clips[0].placedDuration == CMTime(value: 2, timescale: 1) } == true)
     }
 
-    @Test func aNewPatternLastsASecondAndSoDoesItsArt() throws {
+    @Test func aNewPatternLastsAFrameAndSoDoesItsArt() throws {
         var project = EditingProject.empty
         let added = project.addNewPattern(like: project.timelines[0].id)
-        let id = try #require(added)
-        #expect(project.timeline(id: id)?.duration == Self.second)
+        let id = try #require(added), frame = project.timelines[0].frameDuration
+        #expect(project.timeline(id: id)?.duration == frame)
+        #expect(project.timeline(id: id)?.durationInFrames == 1)
         _ = project.addShapeLayer(.ellipse, to: id)
         let pattern = try #require(project.timeline(id: id))
-        #expect(pattern.duration == Self.second && project.isStill(pattern))
-        #expect(pattern.layers.flatMap(\.clips).map(\.placedDuration) == [Self.second])
+        #expect(pattern.duration == frame && project.isStill(pattern))
+        #expect(pattern.layers.flatMap(\.clips).map(\.placedDuration) == [frame])
+    }
+
+    @Test func anAnimatedPatternsLengthCanStillBeSet() throws {
+        var project = EditingProject.empty
+        let added = project.addNewPattern(like: project.timelines[0].id)
+        let id = try #require(added), frame = project.timelines[0].frameDuration
+        let shape = project.addShapeLayer(.ellipse, to: id)
+        project.editPattern(id) { pattern in
+            pattern.cell.changeControl(.offsetPosition) { $0.number.setAnimated(true, at: .zero) }
+        }
+        // Of one frame there is one picture, held as a still one's is.
+        #expect(project.timeline(id: id).map(project.isStill) == true)
+        let ten = CMTimeMultiply(frame, multiplier: 10)
+        project.setLength(ofPattern: id, to: ten)
+        #expect(project.timeline(id: id)?.durationInFrames == 10)
+        #expect(project.timeline(id: id).map(project.isStill) == false)
+        // A clip that begins later keeps its place, and a frame.
+        let clipID = try #require(shape).clipID
+        project.editClip(clipID, in: id) { $0.startOffset = CMTimeMultiply(frame, multiplier: 4) }
+        project.setLength(ofPattern: id, to: frame)
+        #expect(project.timeline(id: id)?.durationInFrames == 5)
+    }
+
+    /// A frame can't show keyframes, so frames are offered with the first one,
+    /// wherever it is; not once there are some, nor where footage sets the
+    /// length.
+    @Test(arguments: [true, false]) func aKeyframedFrameIsOfferedMore(inItsCell: Bool) throws {
+        var project = EditingProject.empty
+        project.timelines[0].frameRate = 30
+        let added = project.addNewPattern(like: project.timelines[0].id)
+        let id = try #require(added), shape = project.addShapeLayer(.ellipse, to: id)
+        let clipID = try #require(shape).clipID
+        #expect(project.timeline(id: id)?.isOnePicture == true && project.timelines[0].isOnePicture == false)
+        #expect(project.timeline(id: id).flatMap(project.framesToOffer) == nil)
+        if inItsCell {
+            project.editPattern(id) { $0.cell.changeControl(.offsetPosition) { $0.number.setAnimated(true, at: .zero) } }
+        } else {
+            project.editClip(clipID, in: id) { $0.effects[0].changeControl(.shapeSize) { $0.number.setAnimated(true, at: .zero) } }
+        }
+        let pattern = try #require(project.timeline(id: id))
+        #expect(project.framesToOffer(pattern) == 30)
+        project.setLength(ofPattern: id, to: CMTimeMultiply(pattern.frameDuration, multiplier: 30))
+        let longer = try #require(project.timeline(id: id))
+        #expect(longer.durationInFrames == 30 && !longer.isOnePicture && project.framesToOffer(longer) == nil)
+    }
+
+    @Test func soundIsOfferedOnlyWhereThereIsSome() throws {
+        var project = EditingProject.empty
+        let id = project.addPattern(name: "Pattern", like: project.timelines[0])
+        #expect(project.offersSound(project.timelines[0]))
+        #expect(project.timeline(id: id).map(project.offersSound) == false)
+        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true)
+        project.importClip(film, intoTimeline: id)
+        #expect(project.timeline(id: id).map(project.offersSound) == true)
+    }
+
+    @Test func footageSetsAPatternsLength() throws {
+        var project = EditingProject.empty
+        let id = project.addPattern(name: "Pattern", like: project.timelines[0])
+        let shot = MediaClip(name: "Shot", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        project.importClip(shot, intoTimeline: id)
+        let pattern = try #require(project.timeline(id: id))
+        #expect(project.shortestLength(of: pattern) == nil)
+        project.setLength(ofPattern: id, to: CMTime(value: 2, timescale: 1))
+        #expect(project.timeline(id: id) == pattern)
+    }
+
+    @Test func aFrameLongPatternKeepsAFrameAtASlowerRate() {
+        var project = EditingProject.empty
+        project.timelines[0].frameRate = 60
+        let id = project.addPattern(name: "Pattern", like: project.timelines[0])
+        project.updateTimeline(id) { $0.frameRate = 12 }
+        #expect(project.timeline(id: id)?.durationInFrames == 1)
+    }
+
+    @Test func soundAloneCantGoInAPattern() throws {
+        var project = EditingProject.empty
+        let id = project.addPattern(name: "Pattern", like: project.timelines[0]), main = project.rootTimelineID
+        let song = MediaClip(name: "Song", kind: .audio, url: nil, duration: Self.second, frameRate: 0, colorSpace: .rec709, codecName: "AAC", hasAudio: true)
+        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true)
+        let inMain = project.importClip(song, intoTimeline: main)
+        let songClip = try #require(inMain).clipID
+        let asset = project.placeAsset(song.id, intoTimeline: id)
+        #expect(asset == nil)
+        let pieces = project.addPieces([MediaPiece(assetID: song.id, start: .zero, end: Self.second)], intoTimeline: id)
+        #expect(pieces == nil)
+        let bundle = try #require(project.clipBundle(songClip, in: main))
+        #expect(!project.canPaste(bundle, into: id))
+        // A video brings its own, which stays with it.
+        let placed = project.importClip(film, intoTimeline: id)
+        let layer = try #require(placed).layerID
+        let detached = project.detachAudio(in: id, layer: layer)
+        #expect(detached == nil)
+        #expect(project.timeline(id: id)?.absentAreas == [.sound, .music])
+        #expect(project.timeline(id: main)?.absentAreas == [])
     }
 
     @Test func anEmptyPatternsLengthIsWhatItsArtLasts() throws {
         var project = EditingProject.empty
         let added = project.addNewPattern(like: project.timelines[0].id)
         let id = try #require(added), two = CMTime(value: 2, timescale: 1)
-        project.setLength(ofStillPattern: id, to: two)
+        project.setLength(ofPattern: id, to: two)
         #expect(project.timeline(id: id)?.duration == two)
-        // Kept in the file, where the standard second isn't written.
+        // Kept in the file. One without a length, from when a new pattern
+        // lasted a second, still does.
         let setup = try #require(project.timeline(id: id)?.pattern)
         #expect(ProjectFile.PatternEntry(setup).pattern.length == two)
         #expect(ProjectFile.PatternEntry(PatternSetup()).length == nil)
+        #expect(ProjectFile.PatternEntry(PatternSetup()).pattern.length == Self.second)
+        let fresh = project.addPattern(name: "Fresh", like: project.timelines[0])
+        let one = try #require(project.timeline(id: fresh))
+        let saved = try #require(one.pattern)
+        #expect(ProjectFile.PatternEntry(saved).pattern.length == one.frameDuration)
         _ = project.addShapeLayer(.ellipse, to: id)
         #expect(project.timeline(id: id)?.duration == two)
     }
@@ -122,7 +224,7 @@ struct PatternSetupTests {
 
     @Test func aStillPatternHasNoEnd() throws {
         var (project, id) = Self.project()
-        project.setLength(ofStillPattern: id, to: Self.second)
+        project.setLength(ofPattern: id, to: Self.second)
         let embeddedPlaced = project.embedTimeline(id, intoTimeline: project.rootTimelineID)
         let placed = try #require(embeddedPlaced)
         var clip = try #require(project.clipAndLayer(placed.clipID, in: project.rootTimelineID)?.clip)

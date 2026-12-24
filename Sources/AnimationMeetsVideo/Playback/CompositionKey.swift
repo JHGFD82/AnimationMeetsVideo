@@ -145,7 +145,13 @@ struct StructureKey: Equatable {
                 // The compositor sizes a cell that follows its art as it
                 // draws, so whether it does is a value.
                 cell.changeControl(.cellFollowsArt) { $0.choice = OnOff.off.rawValue }
+                // It gives the instances their colorings then too.
+                cell.changeControl(.colorings) { $0.choice = ColoringCount.one.rawValue }
                 composition.timelines[t].pattern?.cell = .bare(cell)
+                // And ripples them then, however many there are
+                // (`DrawClip.withValues` takes the whole list). Whether they
+                // leave the pattern still is in `stillPatterns`.
+                composition.timelines[t].pattern?.ripples = []
             }
             for l in composition.timelines[t].layers.indices {
                 for c in composition.timelines[t].layers[l].clips.indices {

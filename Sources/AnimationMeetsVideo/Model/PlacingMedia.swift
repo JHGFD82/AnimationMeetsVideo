@@ -36,8 +36,11 @@ extension EditingProject {
     /// Whether a piece can go into `timelineID`: its asset is there, or its
     /// timeline can be embedded there (not in itself, nor in a timeline it
     /// is drawn into).
+    /// Sound alone can't go in a pattern.
     func canPlace(_ piece: MediaPiece, in timelineID: UUID) -> Bool {
-        piece.isTimeline ? canEmbed(piece.assetID, into: timelineID) : mediaClip(id: piece.assetID) != nil
+        if piece.isTimeline { return canEmbed(piece.assetID, into: timelineID) }
+        guard let media = mediaClip(id: piece.assetID) else { return false }
+        return media.kind != .audio || timeline(id: timelineID)?.isPattern != true
     }
 
     /// Whether `pieces` can all go into `timelineID` together, as a drop

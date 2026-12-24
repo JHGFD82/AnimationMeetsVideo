@@ -109,9 +109,11 @@ extension EditingProject {
     /// timelines this project lacks come with the bundle when it was
     /// copied in another project (`PasteSources`).
     func canPaste(_ bundle: ClipBundle, into timelineID: UUID) -> Bool {
-        guard timeline(id: timelineID) != nil else { return false }
+        guard let timeline = timeline(id: timelineID) else { return false }
+        // Sound alone can't go in a pattern.
+        if timeline.isPattern, bundle.layerKind.isAudio { return false }
         if case .timeline(let nestedID) = bundle.clip.source {
-            return timeline(id: nestedID) != nil ? canEmbed(nestedID, into: timelineID) : bundle.sources.hasTimeline(nestedID)
+            return self.timeline(id: nestedID) != nil ? canEmbed(nestedID, into: timelineID) : bundle.sources.hasTimeline(nestedID)
         }
         if case .media(let assetID) = bundle.clip.source {
             return mediaClip(id: assetID) != nil || bundle.sources.hasMedia(assetID)

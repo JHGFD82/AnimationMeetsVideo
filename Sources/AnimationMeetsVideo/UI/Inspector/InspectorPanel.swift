@@ -254,7 +254,7 @@ struct InspectorPanel: View {
                 }
 
                 InspectorGroup("Arrange") {
-                    if project.canDetachAudio(timelineClip) {
+                    if project.canDetachAudio(timelineClip), project.timeline(id: timelineID)?.isPattern != true {
                         Button("Detach Audio") {
                             project.detachAudio(of: [timelineClip.id], in: timelineID, layer: selection.layerID)
                         }

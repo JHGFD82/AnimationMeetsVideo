@@ -52,15 +52,19 @@ enum PatternPictures {
         let list: MTLBuffer
         let cell: [SIMD4<Float>]
         let edges: [SIMD4<Float>]
+        let colorings: MTLBuffer
 
         init?(
             _ parameters: PatternKernels.Picture, on raster: PatternRaster, art: CGRect, instances: [PatternKernels.Instance],
-            starts: [UInt32], list: [UInt32], cell: [SIMD4<Float>], edges: [SIMD4<Float>], hasOwn: Bool
+            starts: [UInt32], list: [UInt32], cell: [SIMD4<Float>], edges: [SIMD4<Float>], colorings: [simd_float3x3], hasOwn: Bool
         ) {
             func buffer<T: BitwiseCopyable>(_ values: [T]) -> MTLBuffer? {
                 MetalDevice.shared?.makeBuffer(bytes: values, length: max(values.count, 1) * MemoryLayout<T>.stride, options: .storageModeShared)
             }
-            guard let instances = buffer(instances), let starts = buffer(starts), let list = buffer(list.isEmpty ? [0] : list) else { return nil }
+            // Rippling, there is a coloring for each instance.
+            guard let instances = buffer(instances), let starts = buffer(starts), let list = buffer(list.isEmpty ? [0] : list),
+                  let colorings = buffer(colorings)
+            else { return nil }
             self.parameters = parameters
             self.raster = raster
             artRect = art
@@ -70,6 +74,7 @@ enum PatternPictures {
             self.list = list
             self.cell = cell
             self.edges = edges
+            self.colorings = colorings
             super.init(kernel: hasOwn ? "patternOwned" : "patternPicture", inputs: hasOwn ? 2 : 1)
         }
 
@@ -111,6 +116,7 @@ enum PatternPictures {
             encoder.setBytes(cell, length: cell.count * MemoryLayout<SIMD4<Float>>.stride, index: 3)
             encoder.setBytes(edges, length: edges.count * MemoryLayout<SIMD4<Float>>.stride, index: 4)
             encoder.setBytes(&parameters, length: MemoryLayout<PatternKernels.Picture>.stride, index: 5)
+            encoder.setBuffer(colorings, offset: 0, index: 6)
             encoder.setTexture(art.first, index: 0)
             encoder.setTexture(output.metalTexture, index: 1)
             if art.count > 1 { encoder.setTexture(art[1], index: 2) }
@@ -133,20 +139,28 @@ enum PatternPictures {
 
     /// With `own`, where the art of an instance is, as large as `picture`: a
     /// pixel is then the last drawn's that has art there, and only what none
-    /// has goes by the cells.
+    /// has goes by the cells. An instance that doesn't show still has its
+    /// place, or its neighbors' art would be taken for what is there. With
+    /// `overlaps`, cells that a ripple has moved lie one over another, or part.
     static func image(
-        _ picture: PatternPicture, of geometry: PatternGeometry, for instances: [PlacedInstance], isCut: Bool, own: CIImage? = nil,
-        on raster: PatternRaster
+        _ picture: PatternPicture, of geometry: PatternGeometry, for instances: [PlacedInstance], colorings: [ColorChange] = [.none],
+        isCut: Bool, own: CIImage? = nil, overlaps: Bool = false, on raster: PatternRaster
     ) -> CIImage? {
         let extent = picture.image.extent
         guard !instances.isEmpty, raster.width > 0, raster.height > 0, !extent.isInfinite, extent.width >= 1, extent.height >= 1,
               abs(picture.place.a * picture.place.d - picture.place.b * picture.place.c) > 1e-12
         else { return nil }
         let toArt = picture.place.inverted()
-        // How many of the picture's pixels one of the raster's is across, at
-        // most: every instance's is the same, being only turned or flipped.
-        let step = instances[0].transform.inverted().concatenating(toArt)
-        let across = max(hypot(Double(step.a), Double(step.b)), hypot(Double(step.c), Double(step.d)))
+        /// Which of the picture's smaller sizes is read, by how many of its
+        /// pixels one of the raster's is across, at most.
+        func level(_ back: CGAffineTransform) -> Float {
+            let step = back.concatenating(toArt)
+            let across = max(hypot(Double(step.a), Double(step.b)), hypot(Double(step.c), Double(step.d)))
+            return across > 1 ? Float(log2(across)) : 0
+        }
+        // Every instance's is the same, being only turned or flipped, but for
+        // those a ripple has changed.
+        let same = level(instances[0].transform.inverted())
         let columns = (raster.width + block - 1) / block, rows = (raster.height + block - 1) / block
         let box = isCut && own == nil ? geometry.cellBox : picture.box
         let boxes = instances.map { box.applying($0.transform).insetBy(dx: -2, dy: -2) }
@@ -155,7 +169,8 @@ enum PatternPictures {
             let back = instance.transform.inverted()
             return PatternKernels.Instance(
                 inverse: SIMD4(Float(back.a), Float(back.c), Float(back.b), Float(back.d)),
-                origin: SIMD2(Float(instance.transform.tx), Float(instance.transform.ty)), coloring: UInt32(instance.coloring)
+                origin: SIMD2(Float(instance.transform.tx), Float(instance.transform.ty)), coloring: UInt32(instance.coloring),
+                opacity: Float(instance.opacity), level: overlaps ? level(back) : same
             )
         }
         let corners = picture.corners
@@ -163,12 +178,12 @@ enum PatternPictures {
         let parameters = PatternKernels.Picture(
             toArt: SIMD4(Float(toArt.a), Float(toArt.c), Float(toArt.b), Float(toArt.d)), toArtOffset: SIMD2(Float(toArt.tx), Float(toArt.ty)),
             artSize: SIMD2(Float(extent.width), Float(extent.height)), start: .zero, columns: UInt32(columns), block: UInt32(block),
-            cellSides: UInt32(geometry.corners.count), isCut: isCut ? 1 : 0, level: across > 1 ? Float(log2(across)) : 0,
-            opacity: Float(picture.opacity)
+            cellSides: UInt32(geometry.corners.count), isCut: isCut ? overlaps ? 2 : 1 : 0, level: placed.map(\.level).max() ?? 0,
+            opacity: Float(picture.opacity), colorings: UInt32(colorings.count)
         )
         guard let work = Shared(
             parameters, on: raster, art: extent, instances: placed, starts: starts, list: list, cell: sides(geometry.corners),
-            edges: sides(corners, carried: carried), hasOwn: own != nil
+            edges: sides(corners, carried: carried), colorings: colorings.map(\.sampled), hasOwn: own != nil
         ) else { return nil }
         return PatternStage.image(work, over: raster.rect, from: [picture.image] + (own.map { [$0] } ?? []))
     }

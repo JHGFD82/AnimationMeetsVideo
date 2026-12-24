@@ -293,6 +293,8 @@ final class FakeHelper: ScriptHelper, @unchecked Sendable {
         let layers = try #require(read["layers"]?.array)
         _ = try await bridge.value("set_cell_reach", timeline.merging(["layer": layers[0], "reach": "cutToCell"]) { $1 })
         #expect(try await bridge.value("layer", timeline.merging(["layer": layers[0]]) { $1 })["cell_reach"] == "cutToCell")
+        _ = try await bridge.value("set_keeps_colors", timeline.merging(["layer": layers[0], "keeps": true]) { $1 })
+        #expect(try await bridge.value("layer", timeline.merging(["layer": layers[0]]) { $1 })["keeps_colors"] == true)
 
         // Placed, its clip keeps its Pattern group.
         let root = f.timelineID
@@ -303,6 +305,49 @@ final class FakeHelper: ScriptHelper, @unchecked Sendable {
         let group = try #require(effects.first)
         #expect(await bridge.error("remove_effect", ["timeline": JSONValue(root), "clip": clip, "effect": group])?.kind == .value)
         #expect(await bridge.error("place_timeline", ["timeline": JSONValue(id), "source": JSONValue(id)])?.kind == .value)
+    }
+
+    @Test func aPatternsRipplesAreReadAndChanged() async throws {
+        let f = BridgeFixture()
+        let bridge = ProjectBridge(project: f.project)
+        let id = try #require(try await bridge.value("add_pattern", ["name": "Dots"]).uuid)
+        let timeline: [String: JSONValue] = ["timeline": JSONValue(id)]
+        #expect(try await bridge.value("timeline", timeline)["pattern"]?["ripples"] == [])
+        #expect(await bridge.error("add_ripple", timeline.merging(["kind": "splash"]) { $1 })?.kind == .value)
+        #expect(await bridge.error("add_ripple", ["timeline": JSONValue(f.timelineID), "kind": "swell"])?.kind == .value)
+        let swell = try await bridge.value("add_ripple", timeline.merging(["kind": "swell"]) { $1 })
+        let turn = try await bridge.value("add_ripple", timeline.merging(["kind": "turn"]) { $1 })
+        #expect(try await bridge.value("timeline", timeline)["pattern"]?["ripples"] == [swell, turn])
+
+        let ripple = timeline.merging(["ripple": swell]) { $1 }
+        _ = try await bridge.value("set_ripple", ripple.merging(["name": "Pond", "enabled": false]) { $1 })
+        let read = try await bridge.value("ripple", ripple)
+        #expect(read["name"] == "Pond" && read["enabled"] == false && read["kind"] == "patternRipple")
+        let effect = try #require(await bridge.working.timeline(id: id)?.pattern?.ripples.first)
+        func target(_ kind: ControlKind) -> [String: JSONValue] {
+            ["target": ["timeline": JSONValue(id), "pattern": .bool(true), "ripple": swell, "control": JSONValue(effect.control(kind)!.id)]]
+        }
+        _ = try await bridge.value("set_control", target(.rippleScale).merging(["value": 70]) { $1 })
+        _ = try await bridge.value("set_control", target(.rippleWaves).merging(["value": 1.7]) { $1 })
+        _ = try await bridge.value("set_control", target(.rippleFrom).merging(["value": "direction"]) { $1 })
+        _ = try await bridge.value("set_keyframes", target(.rippleShift).merging(["keyframes": [[[0, 1], 0], [[1, 1], 100]]]) { $1 })
+        #expect(try await bridge.value("control_at", target(.rippleShift).merging(["times": [[1, 2]]]) { $1 }) == [50])
+        #expect(await bridge.error("set_keyframes", target(.rippleWaves).merging(["keyframes": [[[0, 1], 0]]]) { $1 })?.kind == .type)
+        #expect(await bridge.error("drive", target(.rippleShift).merging(["method": "wiggler"]) { $1 })?.kind == .value)
+        let changed = try #require(await bridge.working.timeline(id: id)?.pattern?.ripples.first)
+        #expect(changed.control(.rippleScale)?.number.value.values == [70] && changed.control(.rippleWaves)?.number.value.values == [2])
+        #expect(changed.choice(.rippleFrom) == RippleSource.direction)
+
+        _ = try await bridge.value("move_ripple", ripple.merging(["index": 1]) { $1 })
+        #expect(try await bridge.value("timeline", timeline)["pattern"]?["ripples"] == [turn, swell])
+        _ = try await bridge.value("remove_ripple", ripple)
+        #expect(try await bridge.value("timeline", timeline)["pattern"]?["ripples"] == [turn])
+        #expect(await bridge.error("ripple", ripple)?.kind == .gone)
+
+        let layers = try #require(try await bridge.value("timeline", timeline)["layers"]?.array), layer = timeline.merging(["layer": layers[0]]) { $1 }
+        _ = try await bridge.value("set_holds_still", layer.merging(["holds": true]) { $1 })
+        #expect(try await bridge.value("layer", layer)["holds_still"] == true)
+        #expect(await bridge.error("set_holds_still", ["timeline": JSONValue(f.timelineID), "layer": JSONValue(f.layerID), "holds": true])?.kind == .value)
     }
 
     @Test func aPlainTimelineHasNoPatternSettings() async throws {

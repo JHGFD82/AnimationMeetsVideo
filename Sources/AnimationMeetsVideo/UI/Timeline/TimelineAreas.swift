@@ -222,6 +222,7 @@ extension TimelineView {
                             column: { geometryStore.namesColumn },
                             viewFrame: { geometryStore.headerColumns[kind] ?? .zero },
                             isAudio: { project.mediaClip(id: $0)?.kind == .audio },
+                            takesAudio: !timeline.isPattern,
                             onHover: { hover in if hover != newLayerHover { newLayerHover = hover } },
                             onDrop: { payloads, kind in _ = host.dropScenes(payloads, onLayer: nil, at: playheadTime, kind: kind) }
                         ))
@@ -347,7 +348,9 @@ extension TimelineView {
                             .padding(.leading, 30)
                             .frame(height: block.audioLaneHeight, alignment: .leading)
                             .contextMenu {
-                                Button("Detach Audio") { host.dispatch(TimelineAction.detachAudio(layer: layer.id, clips: nil)) }
+                                if !timeline.isPattern {
+                                    Button("Detach Audio") { host.dispatch(TimelineAction.detachAudio(layer: layer.id, clips: nil)) }
+                                }
                             }
                     }
                     if block.showsVolume {
@@ -652,7 +655,7 @@ extension TimelineView {
                         onRemoveTransition: { clipID, edge in host.dispatch(TimelineAction.removeTransition(layer: layer.id, clip: clipID, edge)) },
                         onSelectTransition: { clip, edge in host.dispatch(TimelineAction.selectTransition(layer: layer.id, clip: clip, edge)) },
                         onSetTransitionCurve: { clipID, edge, curve in host.dispatch(TimelineAction.setTransitionCurve(layer: layer.id, clip: clipID, edge, curve)) },
-                        onDetachAudio: { clipID in detachAudio(of: clipsActedOn(clipID)) },
+                        onDetachAudio: timeline.isPattern ? nil : { clipID in detachAudio(of: clipsActedOn(clipID)) },
                         tool: tool,
                         snap: { timeline.snappedToFrame($0) },
                         onBlade: { clipID, time in host.dispatch(TimelineAction.bladeClip(layer: layer.id, clip: clipID, at: time)) },
@@ -804,7 +807,7 @@ extension TimelineView {
                             showsChannels: block.showsChannels,
                             visibleX: visibleX,
                             onSelectClip: { clip in host.dispatch(TimelineAction.selectClip(layer: layer.id, clip: clip)) },
-                            onDetachAudio: { clipID in host.dispatch(TimelineAction.detachAudio(layer: layer.id, clips: [clipID])) }
+                            onDetachAudio: timeline.isPattern ? nil : { clipID in host.dispatch(TimelineAction.detachAudio(layer: layer.id, clips: [clipID])) }
                         )
                     }
                     if block.showsVolume {

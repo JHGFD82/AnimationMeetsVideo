@@ -60,4 +60,29 @@ import Testing
             }
         }
     }
+
+    /// With colorings, or a ripple of color, the paths have a color pass as
+    /// well.
+    @Test func withColorings() throws {
+        for size in [CGSize(width: 1920, height: 1080), CGSize(width: 3840, height: 2160)] {
+            for footage in [false, true] {
+                var fixture = try fixture(size, instances: 1000, points: 200, footage: footage)
+                fixture.pattern.colorings = PatternColoringTests.changes
+                print("PATTERN \(Int(size.height))p, 1000 instances, three colorings, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+                fixture.pattern.colorings = [.none]
+                var ripple = PatternRipple()
+                ripple.change.color = PatternColoringTests.changes[1]
+                fixture.pattern.ripples = [ripple]
+                print("PATTERN \(Int(size.height))p, 1000 instances, rippling color, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+                fixture.pattern.ripples[0].change.opacity = 0
+                print("PATTERN \(Int(size.height))p, 1000 instances, rippling color and Opacity, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+                fixture.pattern.ripples = [PatternRipple()]
+                fixture.pattern.ripples[0].change.scale = 1.5
+                print("PATTERN \(Int(size.height))p, 1000 instances, swelling, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+                fixture.pattern.ripples[0].change.turn = 60
+                fixture.pattern.ripples[0].change.color = PatternColoringTests.changes[1]
+                print("PATTERN \(Int(size.height))p, 1000 instances, swelling, turning and coloring, \(footage ? "cut footage" : "cut paths"): \(try milliseconds(fixture)) ms")
+            }
+        }
+    }
 }

@@ -83,7 +83,21 @@ struct TimelineView: View {
     @State var channelsRevealed: Set<UUID> = []
     /// Which areas show, how they share the height, and each one's layer
     /// height (its vertical zoom).
-    @AppStorage(Preferences.timelineAreaLayout) var areaLayout = TimelineAreaLayout()
+    @AppStorage(Preferences.timelineAreaLayout) private var savedAreaLayout = TimelineAreaLayout()
+    /// The saved layout, without the areas this timeline doesn't have.
+    var areaLayout: TimelineAreaLayout {
+        get {
+            var layout = savedAreaLayout
+            layout.absent = timeline.absentAreas
+            layout.isOnePicture = timeline.isOnePicture
+            return layout
+        }
+        nonmutating set { savedAreaLayout = newValue }
+    }
+    /// Whether to offer what is about sound: in a pattern, only while its
+    /// footage has some.
+    private var hasSound: Bool { project.offersSound(timeline) }
+    private var areaLayoutBinding: Binding<TimelineAreaLayout> { Binding(get: { areaLayout }, set: { areaLayout = $0 }) }
     /// The layout while a boundary drag, the layer height slider or a
     /// vertical pinch is under way, written to `areaLayout` (and so to the
     /// defaults) once, when it ends; nil otherwise.
@@ -343,8 +357,10 @@ struct TimelineView: View {
                     .accessibilityHint("Shows the rows picked again")
                 }
                 Spacer()
-                PlayheadReader(playhead: playhead) { parked in
-                    PlayheadTimecode(playback: playback, parked: parked, frameRate: timeline.frameRate)
+                if !timeline.isOnePicture {
+                    PlayheadReader(playhead: playhead) { parked in
+                        PlayheadTimecode(playback: playback, parked: parked, frameRate: timeline.frameRate)
+                    }
                 }
                 TimelineHeaderZoomSliders(
                     timeline: self,
@@ -379,49 +395,56 @@ struct TimelineView: View {
                     .accessibilityLabel("View options")
                     .popover(isPresented: $showingViewOptions) {
                         ViewOptionsPopover(
-                            zoomFraction: zoomFractionBinding, onFit: fitToWindow, areaLayout: $areaLayout,
+                            zoomFraction: zoomFractionBinding, onFit: fitToWindow, areaLayout: areaLayoutBinding,
                             followsPlayhead: $followsPlayhead,
                             beatLayers: beatLayerChoices, beatLayerID: beatLayerSelection,
                             clickOnBeats: $clickOnBeats, clickFrequency: $beatClickFrequency,
-                            clickVolume: $beatClickVolume, onPreviewClick: { beatClicks.preview() }
+                            clickVolume: $beatClickVolume, onPreviewClick: { beatClicks.preview() },
+                            hasSound: hasSound
                         )
                     }
                     // Into the layout a gesture is changing too, if any, which
                     // is the one drawn: written to the defaults alone, the
                     // bar stayed until the gesture's layout was let go.
-                    Toggle(isOn: Binding(
-                        get: { shownAreaLayout.showsLoop },
-                        set: { shown in
-                            areaLayout.showsLoop = shown
-                            liveAreaLayout?.showsLoop = shown
+                    if !timeline.isOnePicture {
+                        Toggle(isOn: Binding(
+                            get: { shownAreaLayout.showsLoop },
+                            set: { shown in
+                                areaLayout.showsLoop = shown
+                                liveAreaLayout?.showsLoop = shown
+                            }
+                        )) {
+                            Image(systemName: Design.Symbol.loop)
                         }
-                    )) {
-                        Image(systemName: Design.Symbol.loop)
+                        .help(shownAreaLayout.showsLoop ? "Hide the loop row and turn the loop off" : "Show the loop row and turn the loop on")
+                        .accessibilityLabel("Loop row")
+                        Toggle(isOn: areaLayoutBinding.showsSections) {
+                            Image(systemName: "rectangle.split.3x1")
+                        }
+                        .help(shownAreaLayout.showsSections ? "Hide the sections row" : "Show the sections row")
+                        .accessibilityLabel("Sections row")
                     }
-                    .help(shownAreaLayout.showsLoop ? "Hide the loop row and turn the loop off" : "Show the loop row and turn the loop on")
-                    .accessibilityLabel("Loop row")
-                    Toggle(isOn: $areaLayout.showsSections) {
-                        Image(systemName: "rectangle.split.3x1")
-                    }
-                    .help(shownAreaLayout.showsSections ? "Hide the sections row" : "Show the sections row")
-                    .accessibilityLabel("Sections row")
                 }
                 .buttonStyle(.icon)
                 .toggleStyle(.icon)
                 Groove(axis: .vertical).frame(height: 16)
                 HStack(spacing: 2) {
-                    Button {
-                        showingRecord = true
-                    } label: {
-                        Image(systemName: recorder.isRecording ? "record.circle.fill" : Design.Symbol.record)
-                            .foregroundStyle(recorder.isRecording ? Design.statusDanger : Design.textSecondary)
-                    }
-                    .help(recorder.isRecording ? "Recording: open to stop" : "Record a take from a microphone or an app onto a new Sound layer")
-                    .accessibilityLabel(recorder.isRecording ? "Recording" : "Record")
-                    .popover(isPresented: $showingRecord) {
-                        RecordPopover(
-                            recorder: recorder, isSaving: isSavingTake, onRecord: startRecording, onStop: stopRecording, error: recordError
-                        )
+                    // A pattern has no Sound layers for a take to go on; one
+                    // begun on another timeline can still be stopped.
+                    if !timeline.isPattern || recorder.isRecording || isSavingTake || showingRecord {
+                        Button {
+                            showingRecord = true
+                        } label: {
+                            Image(systemName: recorder.isRecording ? "record.circle.fill" : Design.Symbol.record)
+                                .foregroundStyle(recorder.isRecording ? Design.statusDanger : Design.textSecondary)
+                        }
+                        .help(recorder.isRecording ? "Recording: open to stop" : "Record a take from a microphone or an app onto a new Sound layer")
+                        .accessibilityLabel(recorder.isRecording ? "Recording" : "Record")
+                        .popover(isPresented: $showingRecord) {
+                            RecordPopover(
+                                recorder: recorder, isSaving: isSavingTake, onRecord: startRecording, onStop: stopRecording, error: recordError
+                            )
+                        }
                     }
                     Toggle(isOn: $snapping) {
                         Image(systemName: Design.Symbol.snap)
@@ -467,11 +490,13 @@ struct TimelineView: View {
                     }
                     .help(showsEffectsLibrary ? "Hide the Effects Library" : "Show the Effects Library")
                     .accessibilityLabel("Effects Library")
-                    Toggle(isOn: $showsMeter) {
-                        Image(systemName: "chart.bar.fill")
+                    if hasSound {
+                        Toggle(isOn: $showsMeter) {
+                            Image(systemName: "chart.bar.fill")
+                        }
+                        .help(showsMeter ? "Hide the audio meter" : "Show the audio meter: every track together, left and right")
+                        .accessibilityLabel("Audio meter")
                     }
-                    .help(showsMeter ? "Hide the audio meter" : "Show the audio meter: every track together, left and right")
-                    .accessibilityLabel("Audio meter")
                     Toggle(isOn: $showsSidePanel) {
                         Image(systemName: "sidebar.right")
                     }
