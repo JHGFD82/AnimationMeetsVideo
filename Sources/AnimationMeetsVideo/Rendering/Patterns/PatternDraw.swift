@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreMedia
 import Foundation
+import simd
 
 /// What makes a group of clips a pattern (docs/pattern-designer.md,
 /// "Drawing it"): where its instances are, and how they are put into the
@@ -27,8 +28,12 @@ struct PatternDraw: Sendable {
     /// What each coloring makes of the art's colors, the first nothing, and
     /// which one each instance has.
     var colorings = [ColorChange.none]
-    /// The waves crossing it. (Not drawn yet: docs/pattern-ripples.md.)
+    /// The waves crossing it (docs/pattern-ripples.md). Their colors and
+    /// Opacity are drawn; Scale, Turn and Move aren't yet.
     var ripples: [PatternRipple] = []
+    /// The Center from the middle of the pattern's frame, which ripples are
+    /// measured from.
+    var rippleCenter = CGPoint.zero
     /// Set to draw the pattern as it is around an instance of that coloring.
     var firstColoring = 0
     var coloring: ColoringMap {
@@ -112,6 +117,7 @@ struct PatternPlan: @unchecked Sendable {
             return drawn
         }
         drawn.offset = pattern.offset
+        drawn.rippleCenter = pattern.center
         drawn.ripples = cell.effects.compactMap { PatternRipple($0, at: own, duration: waveDuration) }
         // A stride as it is on the timeline, before Contents.
         let strides = pattern.coloredStrides
@@ -172,9 +178,13 @@ struct PlacedInstance {
     var transform: CGAffineTransform
     /// Whether it is flipped next to the home instance.
     var isFlipped: Bool
+    /// Which of the colorings it is drawn with is its.
     var coloring: Int
+    /// How much of it shows, of 1.
+    var opacity = 1.0
+    var instance = PatternInstance.home
     /// Whether it is the home instance, the art as it is drawn.
-    var isHome = false
+    var isHome: Bool { instance == .home }
 }
 
 extension PatternGeometry {
@@ -186,8 +196,65 @@ extension PatternGeometry {
             let move = move(instance)
             return PlacedInstance(
                 transform: move.concatenating(placement), isFlipped: Self.flips(moves[instance.move]), coloring: coloring.coloring(of: instance),
-                isHome: instance == .home
+                instance: instance
             )
         }
+    }
+}
+
+/// The instances to draw, and the colorings they have among them, the first
+/// of which is none.
+struct PatternInstances {
+    var placed: [PlacedInstance]
+    var colorings: [ColorChange]
+}
+
+extension PatternDraw {
+    /// Whether instances of `layer`'s art differ in color, now or as a
+    /// ripple passes, so its own grades have to come before.
+    func recolors(_ layer: UUID?) -> Bool {
+        !(layer.map(plainLayers.contains) ?? false) && (colorings.count > 1 || ripples.contains { $0.change.color != .none })
+    }
+
+    /// Whether instances fade as a ripple passes. Not whether any does at
+    /// this moment: how the art is drawn mustn't change with the waves.
+    var fades: Bool { ripples.contains { $0.change.opacity != 1 } }
+
+    /// The instances of `layer`'s art, in the box `art`, that may show in
+    /// `raster`, each as its coloring and the ripples have it. With
+    /// `holding`, for a picture that has its colorings already: only the
+    /// instances with that one show, and the rest have their place but
+    /// nothing in it.
+    func instances(
+        of layer: UUID?, _ art: CGRect, on raster: PatternRaster, by placement: CGAffineTransform, holding: Int? = nil
+    ) -> PatternInstances {
+        let geometry = geometry
+        let (map, changes) = holding == nil ? layer.map(coloring(of:)) ?? (.one, [.none]) : (coloring, [.none])
+        var placed = geometry.placed(art, on: raster, by: placement, coloring: map), colorings = changes
+        if let holding {
+            for index in placed.indices {
+                if placed[index].coloring != holding { placed[index].opacity = 0 }
+                placed[index].coloring = 0
+            }
+        }
+        guard !ripples.isEmpty else { return PatternInstances(placed: placed, colorings: colorings) }
+        // Each instance then has a coloring to itself, its own changed by
+        // the ripples.
+        let recolors = !(layer.map(plainLayers.contains) ?? false) && ripples.contains { $0.change.color != .none }
+        if recolors {
+            colorings = [.none]
+            colorings.reserveCapacity(placed.count + 1)
+        }
+        for index in placed.indices {
+            let change = ripples.change(of: placed[index].instance, in: geometry, offset: offset, center: rippleCenter)
+            placed[index].opacity *= change.opacity
+            if recolors {
+                var color = changes[placed[index].coloring]
+                if change.color != .none { color.matrix = change.color.matrix * color.matrix }
+                placed[index].coloring = colorings.count
+                colorings.append(color)
+            }
+        }
+        return PatternInstances(placed: placed, colorings: colorings)
     }
 }

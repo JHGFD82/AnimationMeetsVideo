@@ -1,8 +1,9 @@
 # Pattern ripples
 
-**Status: step 1 of [Building it](#building-it) is built; the rest is
-planned.** The waves are worked out, keyframed and saved, but nothing draws
-them and the app has no way to add one yet. The owner has [settled three
+**Status: steps 1 and 2 of [Building it](#building-it) are built; the rest
+is planned.** The waves are worked out, keyframed and saved, and their
+colors and Opacity are drawn; Scale, Turn and Move aren't, and the app has
+no way to add a ripple yet. The owner has [settled three
 choices](#settled). What was measured ahead of building it says so.
 
 A ripple is a wave that crosses a [pattern](pattern-designer.md) and
@@ -127,9 +128,22 @@ An instance scaled to nothing, or faded out, is left out. One at strength
 0 keeps its placement to the bit.
 
 - **Colors.** The change is one 3 × 3 matrix, `ColorChange`, mixed with
-  the identity by the strength, multiplied for several ripples, and applied after the instance's coloring.
-  Each instance carries its own where it now carries a coloring's number.
-  Opacity goes with it, on both kinds of layer.
+  the identity by the strength, multiplied for several ripples, and applied
+  after the instance's coloring. Both kinds of drawing already look an
+  instance's coloring up in a list; under a ripple the list has an entry
+  for each instance (`PatternDraw.instances`). A layer that keeps the *Same
+  Colors in Every Instance* keeps them in a ripple too, but fades.
+- **Opacity.** Each instance carries its own. A path's instance is filled
+  as a see-through paint is, its color divided by how much it covers, so
+  tiles that fade alike have no line between them where they are cut to the
+  cell. Shapes laid over each other in an instance fade as one. Art with
+  parts of different opacities is made a picture first, for the same
+  reason. Each layer fades by itself, so a background shows through what
+  is over it as both fade. An instance faded out keeps its place, or its
+  neighbors' art would be taken for what is there.
+- **How art is drawn goes by what a ripple can do**, not by how strong it is
+  just then, or art would go from paths to a picture partway through a
+  wave.
 - **Nothing moving** (colors and Opacity only) is drawn by today's code
   paths, each point still being one instance's.
 - **Cut to Cell, of paths.** Cut to the cell first and moved after, so the
@@ -145,7 +159,11 @@ An instance scaled to nothing, or faded out, is left out. One at strength
 - **Overhanging layers** are drawn as they are.
 - **Effects that read around a pixel** work on the instanced picture, so
   they see the rippled neighbors. Those before that line are worked out
-  once, at rest.
+  once, at rest. So are those with a place in the frame, a gradient or a
+  mask, and what is before them: no two instances have the same waves
+  around them, and drawing each among its own would take a picture for
+  every one. The ripple is then put on each instance as the picture is
+  given to it.
 
 **A swell needs one more thing.** Tiles grown by very little have edges
 almost on top of each other, which the fill rounds apart. Tried on grids
@@ -160,21 +178,32 @@ be short by as much as that.
 
 **Too small to see.** Below 8 pixels a cell fades into the average color
 of its period, and a ripple has no one period. The waves are far larger
-than the cells, though, and should still be seen. So the average is taken
-at eight strengths of each ripple, and each pixel mixes the two nearest its
-own strength at that place. Random uses the average of all eight. How
-several are put together there without 8 × 8 pictures is for step 2 to
-find; changing the resting average by each in turn is the first to try.
+than the cells, though, and should still be seen. Since a change of color
+is linear, the average of a changed instance is the changed average, so one
+average at rest is enough: each pixel changes it by the strength at that
+place, one ripple after another (`PatternAverage.rippled`). Random uses its
+mean strength. Where several layers fade, the average fades as one layer
+does, and a layer that keeps its colors isn't told apart.
 
-**What it costs.** One fill of 1,008 instances of 200 points at 1080p, on
-one core, took 20.6 ms at rest, 28.5 with a Scale up to 150% and 32.3 up
-to 200%, more points reaching each block. Any change of color needs the
-color pass that alternating colors do. That made a frame 14.1 ms with
-three colorings, against 7.1 with one, so a frame rippling in both size
-and color may take some 20 ms at 1080p. That is within a frame at 30 a
-second and not at 60. `PatternBudget` gets a case for it, and the numbers
-go here. Scale stops at 400%, past which overlaps cost more than they
-show.
+**What it costs.** Measured with `PatternBudget` on an M4 Pro on 23 December
+2026, the middle of three runs, a whole frame of 1,000 instances in
+milliseconds:
+
+| Frame | Art | At rest | Three colorings | Rippling color | Color and Opacity |
+| --- | --- | --- | --- | --- | --- |
+| 1080p | Paths | 7.3 | 14.4 | 14.8 | 21.4 |
+| 1080p | Footage | 16.0 | 20.7 | 20.7 | 26.2 |
+| 4K | Paths | 11.2 | 24.7 | 24.7 | 38.8 |
+| 4K | Footage | 26.8 | 35.2 | 34.9 | 45.4 |
+
+So a ripple of color costs what alternating colors do, and Opacity a third
+fill on top. At 1080p both together keep up with 30 frames a second and not
+with 60. The budget, 8 ms and 12, is for a pattern at rest.
+
+Size will cost more, since more points reach each block: one fill of 1,008
+instances of 200 points at 1080p, on one core, took 20.6 ms at rest, 28.5
+with a Scale up to 150% and 32.3 up to 200%. Scale stops at 400%, past
+which overlaps cost more than they show.
 
 ## In the designer
 
@@ -227,7 +256,7 @@ Each step is a change that can be merged alone.
    the first frame and the one after the last are the same for every From
    and layout, with a one-click scroll and turn; files without a ripple
    are unchanged; a moving one is never held.
-2. **Colors and Opacity**, which move nothing: the matrix for each
+2. **Colors and Opacity** (built), which move nothing: the matrix for each
    instance, and small cells. Tests: art that covers the plane is opaque.
 3. **Scale, Turn and Move**: the paths' order, the pictures' new pass, the
    resting cells joined in, instances from outside the picture. Tests:

@@ -351,15 +351,21 @@ extension Drawing {
         for coloring in 0..<count {
             var pattern = canvas.pattern
             pattern.firstColoring = (canvas.pattern.firstColoring + coloring) % count
+            // No two instances have the same waves around them, so the step
+            // works on the pattern at rest, and what the ripples make of each
+            // comes as it is given to it.
+            pattern.ripples = []
             let inner = PatternCanvas(canvas.group, pattern, geometry, at: canvas.time, on: grown, placement: toPicture, home: home)
             guard let before = patternPicture(of: stack, upTo: index, on: inner) else { return nil }
             var kept: [UUID: CIImage] = [:]
             if let id = stack.steps[index].against, let mark = stack.steps.firstIndex(of: .mark(id)) { kept[id] = patternPicture(of: stack, upTo: mark, on: inner) }
             let drawn = run(stack.steps[index], of: stack, on: before, keeping: kept, canvas: inner).composited(over: clear).cropped(to: part)
             let picture = PatternPicture(image: drawn, place: place, carries: false)
-            let instances = geometry.placed(own == nil ? geometry.cellBox : picture.box, on: canvas.raster, by: toRaster, coloring: canvas.pattern.coloring)
+            let instances = canvas.pattern.instances(
+                of: stack.clip.layerID, own == nil ? geometry.cellBox : picture.box, on: canvas.raster, by: toRaster, holding: pattern.firstColoring
+            )
             guard let shared = PatternPictures.image(
-                picture, of: geometry, for: instances, only: count > 1 ? pattern.firstColoring : nil, isCut: true, own: ownOver, on: canvas.raster
+                picture, of: geometry, for: instances.placed, colorings: instances.colorings, isCut: true, own: ownOver, on: canvas.raster
             ) else { return nil }
             all = all.map { shared.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? shared
         }

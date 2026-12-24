@@ -88,14 +88,17 @@ enum PatternFill {
     ) -> CIImage? {
         guard !instances.isEmpty, raster.width > 0, raster.height > 0 else { return nil }
         let pixels = raster.width * raster.height
-        let flat = part.isSeeThrough || colorings.count > 1 ? nil : paths.flatColor
+        // Fading, an instance is a see-through paint: how much color there is
+        // is told from how much is covered.
+        let isSeeThrough = part.isSeeThrough || instances.contains { $0.opacity != 1 }
+        let flat = isSeeThrough || colorings.count > 1 ? nil : paths.flatColor
         guard let covered = PatternMemory.shared.stretch(pixels * 4) else { return nil }
         let color = flat == nil ? PatternMemory.shared.stretch(pixels * 8) : nil
-        let share = part.isSeeThrough ? PatternMemory.shared.stretch(pixels * 4) : nil
-        guard flat != nil || color != nil, !part.isSeeThrough || share != nil else { return nil }
+        let share = isSeeThrough ? PatternMemory.shared.stretch(pixels * 4) : nil
+        guard flat != nil || color != nil, !isSeeThrough || share != nil else { return nil }
         fill(paths, for: instances, colorings: colorings, added: added, on: raster, covered: covered.buffer, color: color?.buffer, share: share?.buffer)
         let parameters = PatternKernels.Fill(
-            start: .zero, width: UInt32(raster.width), kind: flat != nil ? 0 : part.isSeeThrough ? 2 : 1,
+            start: .zero, width: UInt32(raster.width), kind: flat != nil ? 0 : isSeeThrough ? 2 : 1,
             color: flat.map { SIMD4(Float($0[0]), Float($0[1]), Float($0[2]), 1) } ?? .zero, opacity: Float(part.alpha)
         )
         return PatternStage.image(Fill(parameters, on: raster, covered: covered, color: color, share: share), over: raster.rect)
@@ -245,10 +248,17 @@ enum PatternFill {
         for instance in instances {
             color.saveGState()
             color.concatenate(instance.transform)
+            // Shapes laid over each other fade as one, or those under would
+            // show; added up, none is over another.
+            let fades = instance.opacity != 1, isGrouped = fades && !added && job.paths.shapes.count > 1
+            if fades { color.setAlpha((added ? 0.5 : 1) * instance.opacity) }
+            if isGrouped {
+                color.beginTransparencyLayer(auxiliaryInfo: nil)
+            }
             let paints = job.paints[job.paints.indices.contains(instance.coloring) ? instance.coloring : 0]
             for (shape, paint) in zip(job.paths.shapes, paints) {
                 let area = instance.isFlipped ? shape.reversed ?? shape.area : shape.area
-                if memory.share != nil, !added {
+                if memory.share != nil, !added, !isGrouped {
                     // A see-through paint takes the place of the instances
                     // before it, by how much it covers: laid over them, it
                     // would be thicker where two meet.
@@ -274,6 +284,7 @@ enum PatternFill {
                     color.fillPath()
                 }
             }
+            if isGrouped { color.endTransparencyLayer() }
             color.restoreGState()
         }
     }
