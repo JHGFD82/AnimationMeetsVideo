@@ -98,6 +98,17 @@ import Testing
         #expect(abs(moved) < 0.001)
     }
 
+    /// The areas' frame isn't reported again as the column widens, since it
+    /// doesn't change; the tracks' edge has to move all the same.
+    @Test func theTracksEdgeFollowsTheNamesColumnWithoutTheAreasMoving() {
+        let store = TimelineGeometryStore()
+        store.areasFrame = CGRect(x: 40, y: 500, width: 1_200, height: 300)
+        store.namesColumnWidth = 150
+        #expect(store.namesColumn == CGRect(x: 40, y: 500, width: 150, height: 300))
+        store.namesColumnWidth = 300
+        #expect(store.namesColumn.maxX == 340)
+    }
+
     @Test func aFittedTimelineComesBackToTheFitWhenTheColumnNarrowsAgain() {
         let fitted = viewport()
         let seconds = fitted.seconds(atX: 300)

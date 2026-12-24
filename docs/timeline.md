@@ -200,6 +200,11 @@ song does not.
   It shrinks as the tracks are scrolled right and is gone once they pass
   the start; fitting, switching timelines and zooming out to the fit
   clear it. The scrollbar counts it as part of the span while it lasts.
+  Presses and drags are measured from the column's right edge
+  (`TimelineGeometryStore.namesColumn`), whose width is noted apart from
+  the areas' frame: the frame isn't reported again when only the column
+  changes, and a width noted with it put the playhead 150 points off the
+  pointer until something else resized the areas.
 - Zoom and scroll are view state: they reset when switching timelines and
   are not saved.
 
