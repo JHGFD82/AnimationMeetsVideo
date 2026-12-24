@@ -146,6 +146,58 @@ import Testing
         return (project, id)
     }
 
+    // MARK: Palettes
+
+    /// Picked, a palette is the one shown, with as many colorings as the
+    /// layout needs or as there were.
+    @Test(arguments: PatternPalette.allCases) func aPaletteIsPicked(_ palette: PatternPalette) throws {
+        var (project, id) = try project(.one)
+        #expect(project.timeline(id: id)?.pattern?.palette == nil)
+        project.editPattern(id) { $0.paint(palette) }
+        var setup = try #require(project.timeline(id: id)?.pattern)
+        #expect(setup.coloringCount == .two && setup.palette == palette)
+        #expect(setup.resolved(at: .zero).colorings == [.none, palette.looks[0].change])
+        // Going over to three stays in it.
+        setup.cell.changeControl(.colorings) { $0.choice = ColoringCount.three.rawValue }
+        #expect(setup.palette == palette)
+        #expect(setup.resolved(at: .zero).colorings == [.none] + palette.looks.map(\.change))
+        #expect(ProjectFile.PatternEntry(setup).pattern.palette == palette)
+
+        project.editPattern(id) { $0.cell.changeControl(.colorings) { $0.choice = ColoringCount.one.rawValue }; $0.arrange(.brick); $0.paint(palette) }
+        #expect(project.timeline(id: id)?.pattern?.coloringCount == .three)
+    }
+
+    /// Its colorings differ from each other, and from the art's.
+    @Test(arguments: PatternPalette.allCases) func aPalettesColorsDiffer(_ palette: PatternPalette) {
+        #expect(palette.looks.count == ControlKind.coloringControls.count)
+        let made = [PatternStarter.paper] + palette.looks.map { $0.change.applied(to: PatternStarter.paper) }
+        for i in made.indices {
+            for j in made.indices where j > i { #expect(zip(made[i], made[j]).contains { abs($0 - $1) > 0.08 }, "\(i) \(j)") }
+        }
+    }
+
+    /// Changed by hand or animated, it is one's own; a palette picked then
+    /// takes the place of both.
+    @Test func aPaletteTakesThePlaceOfOnesOwn() throws {
+        var (project, id) = try project(.one)
+        project.editPattern(id) { $0.paint(.ocean) }
+        func palette() -> PatternPalette? { project.timeline(id: id)?.pattern?.palette }
+        // What isn't in use doesn't count.
+        project.editPattern(id) { PatternSetupTests.set(.thirdHue, [10], in: &$0.cell) }
+        #expect(palette() == .ocean)
+        project.editPattern(id) { PatternSetupTests.set(.secondHue, [10], in: &$0.cell) }
+        #expect(palette() == nil)
+        project.editPattern(id) { $0.paint(.ocean) }
+        project.editPattern(id) { $0.cell.changeControl(.secondHue) { $0.number.setAnimated(true, at: .zero) } }
+        #expect(palette() == nil)
+        project.editPattern(id) { $0.paint(.triad) }
+        #expect(palette() == .triad && project.timeline(id: id)?.pattern?.cell.control(.secondHue)?.isAnimated == false)
+        // Alternating without one having been picked is only darker.
+        var plain = PatternSetup()
+        plain.cell.changeControl(.colorings) { $0.choice = ColoringCount.three.rawValue }
+        #expect(plain.palette == .shades)
+    }
+
     /// A scroll ends where the colors have come round as well.
     @Test func aLoopComesRoundInColorToo() throws {
         for (count, times) in [(ColoringCount.one, 1.0), (.two, 2), (.three, 3)] {

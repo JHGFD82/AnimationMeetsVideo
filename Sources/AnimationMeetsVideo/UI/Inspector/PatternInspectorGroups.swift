@@ -73,8 +73,13 @@ struct PatternInspectorGroups: View {
     /// The colorings the instances take turns between: the art's own, and
     /// what the others make of it.
     private func colors(of pattern: PatternSetup, in timeline: Timeline) -> some View {
-        let count = (pattern.cell.choice(.colorings) ?? ColoringCount.one).number
+        let count = pattern.coloringCount.number
         return InspectorGroup("Colors") {
+            PatternRow("Palette") {
+                PatternPalettePicker(project: project, timeline: timeline, setup: pattern, playhead: playhead) { picked in
+                    project.editPattern(timelineID) { $0.paint(picked) }
+                }
+            }
             rows([.colorings], of: pattern, in: timeline, keyframing: false)
             ForEach(0..<(count - 1), id: \.self) { index in
                 rows(ControlKind.coloringControls[index], of: pattern, in: timeline)

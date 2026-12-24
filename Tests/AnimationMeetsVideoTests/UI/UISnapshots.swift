@@ -2179,6 +2179,29 @@ struct UISnapshots {
         )
     }
 
+    /// Each palette on a pattern's own art, and without any.
+    @Test func patternPalettes() async throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made), empty = try #require(project.timeline(id: id))
+        try SnapshotSupport.render(
+            PatternPaletteGallery(project: project, timeline: empty, selection: nil, time: .zero) { _ in },
+            "pattern-palettes-empty", size: CGSize(width: 520, height: 360)
+        )
+        project.start(id, with: .dots)
+        project.editPattern(id) { $0.arrange(.brick); $0.paint(.sunset) }
+        var pictures: [PatternPalette: NSImage] = [:]
+        for palette in PatternPalette.allCases {
+            let picture = await PatternPaletteGallery.picture(of: id, in: palette, project, at: .zero)
+            pictures[palette] = try #require(picture)
+        }
+        let timeline = try #require(project.timeline(id: id))
+        try SnapshotSupport.render(
+            PatternPaletteGallery(project: project, timeline: timeline, selection: timeline.pattern?.palette, time: .zero, pictures: pictures) { _ in },
+            "pattern-palettes", size: CGSize(width: 520, height: 360)
+        )
+    }
+
     /// Alternating colors: their settings, and patterns drawn with them.
     @Test func patternColors() async throws {
         var drawn: [NSImage] = []

@@ -1285,6 +1285,16 @@ ones are only darker (65% and 35%), so that turning Alternate on shows.
 which therefore works on colors multiplied by their alpha, on a
 gradient's stops and on footage alike. Grades of the art come before it.
 
+**Palettes** (`PatternPalette`) set both others at once, picked from
+pictures of the pattern's own art in each, as a layout is. There are
+twelve. Some change the art's colors (Shades, Near Hues, Opposites, Triad)
+and so do little to gray art; others tint it (Sunset, Ocean, Forest). A
+pattern without colorings gets as many as its layout needs to keep
+neighbors apart. One takes the place of what was set, keyframes too. It
+isn't remembered: the field names the palette whose settings are there,
+or says Custom. Two colorings use a palette's first color, and going over
+to three adds its second.
+
 **The rule** is found, not picked. `ColoringMap(_:on:)` looks through the
 rules where each stride and each move of the layout goes on by a fixed
 number of colorings, so every one of them repeats, and takes the one with

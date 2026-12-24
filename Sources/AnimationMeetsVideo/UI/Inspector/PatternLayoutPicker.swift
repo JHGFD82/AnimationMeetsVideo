@@ -12,9 +12,26 @@ struct PatternLayoutPicker: View {
     @State private var isOpen = false
 
     var body: some View {
+        PatternPickerField(name: "Layout", value: selection.name, isOpen: $isOpen) {
+            PatternLayoutGallery(project: project, timeline: timeline, selection: selection, time: playhead.actionTime) { picked in
+                isOpen = false
+                onPick(picked)
+            }
+        }
+    }
+}
+
+/// A field that opens a gallery of a pattern's art in each choice.
+struct PatternPickerField<Gallery: View>: View {
+    let name: String
+    let value: String
+    @Binding var isOpen: Bool
+    @ViewBuilder let gallery: () -> Gallery
+
+    var body: some View {
         Button { isOpen = true } label: {
-            PanelField(glyph: nil, name: "Layout") {
-                Text(selection.name)
+            PanelField(glyph: nil, name: name) {
+                Text(value)
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textPrimary)
                     .lineLimit(1)
@@ -26,16 +43,55 @@ struct PatternLayoutPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Layout")
-        .accessibilityLabel("Layout")
-        .accessibilityValue(selection.name)
-        .popover(isPresented: $isOpen) {
-            PatternLayoutGallery(project: project, timeline: timeline, selection: selection, time: playhead.actionTime) { picked in
-                isOpen = false
-                onPick(picked)
-            }
-        }
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityValue(value)
+        .popover(isPresented: $isOpen, content: gallery)
     }
+}
+
+/// One choice of such a gallery: its picture, or `placeholder` until that is
+/// drawn, over its name.
+struct PatternTile<Placeholder: View>: View {
+    let name: String
+    let isOn: Bool
+    let picture: NSImage?
+    @ViewBuilder let placeholder: () -> Placeholder
+    let onPick: () -> Void
+
+    var body: some View {
+        Button(action: onPick) {
+            VStack(spacing: Design.Space.tight) {
+                ZStack {
+                    Rectangle().fill(Color.black)
+                    if let picture {
+                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        placeholder()
+                    }
+                }
+                .frame(width: PatternTileSize.size.width, height: PatternTileSize.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(isOn ? Color.accentColor : Design.hairline, lineWidth: isOn ? 2 : 1)
+                }
+                Text(name)
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(isOn ? Design.textPrimary : Design.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+enum PatternTileSize {
+    static let size = CGSize(width: 112, height: 63)
 }
 
 /// Every layout as a tile: the pattern as it would be with it, or for one
@@ -60,17 +116,15 @@ struct PatternLayoutGallery: View {
         _pictures = State(initialValue: pictures)
     }
 
-    static let tile = CGSize(width: 112, height: 63)
-
     var body: some View {
-        PopoverFrame(width: 4 * Self.tile.width + 3 * Design.Space.step + 2 * Design.Space.rail, spacing: Design.Space.step) {
+        PopoverFrame(width: 4 * PatternTileSize.size.width + 3 * Design.Space.step + 2 * Design.Space.rail, spacing: Design.Space.step) {
             Text("Layout")
                 .font(Design.Typeface.groupTitle)
                 .foregroundStyle(Design.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(Self.tile.width), spacing: Design.Space.step), count: 4), spacing: Design.Space.step
+                    columns: Array(repeating: GridItem(.fixed(PatternTileSize.size.width), spacing: Design.Space.step), count: 4), spacing: Design.Space.step
                 ) {
                     ForEach(PatternArrangement.offered, id: \.self) { tile($0) }
                 }
@@ -86,35 +140,11 @@ struct PatternLayoutGallery: View {
     }
 
     private func tile(_ layout: PatternArrangement) -> some View {
-        let isOn = layout == selection
-        return Button { onPick(layout) } label: {
-            VStack(spacing: Design.Space.tight) {
-                ZStack {
-                    Rectangle().fill(Color.black)
-                    if let picture = pictures[layout] {
-                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        // Until its own is drawn.
-                        Image(nsImage: PatternLayoutPicture.image(layout)).opacity(timeline.hasClips ? 0.5 : 1)
-                    }
-                }
-                .frame(width: Self.tile.width, height: Self.tile.height)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 4)
-                        .strokeBorder(isOn ? Color.accentColor : Design.hairline, lineWidth: isOn ? 2 : 1)
-                }
-                Text(layout.name)
-                    .font(Design.Typeface.label)
-                    .foregroundStyle(isOn ? Design.textPrimary : Design.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .contentShape(Rectangle())
+        PatternTile(name: layout.name, isOn: layout == selection, picture: pictures[layout]) {
+            Image(nsImage: PatternLayoutPicture.image(layout)).opacity(timeline.hasClips ? 0.5 : 1)
+        } onPick: {
+            onPick(layout)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(layout.name)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     /// One after another, so that they don't keep the viewer waiting; what
@@ -131,6 +161,6 @@ struct PatternLayoutGallery: View {
     static func picture(of id: UUID, as layout: PatternArrangement, in project: EditingProject, at time: CMTime) async -> NSImage? {
         var changed = project
         changed.editPattern(id) { $0.arrange(layout) }
-        return await TimelinePreview(timelineID: id, project: changed).image(at: time, height: tile.height)
+        return await TimelinePreview(timelineID: id, project: changed).image(at: time, height: PatternTileSize.size.height)
     }
 }

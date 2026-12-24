@@ -65,6 +65,21 @@ extension EventSuites {
             #expect(picked == [.brick])
         }
 
+        /// And one on a palette picks that.
+        @Test func aPaletteIsClicked() async throws {
+            let model = Model()
+            var picked: [PatternPalette] = []
+            let made = model.project.addNewPattern(like: model.project.rootTimelineID)
+            let timeline = try #require(made.flatMap { model.project.timeline(id: $0) })
+            let harness = EventHarness(
+                PatternPaletteGallery(project: model.project, timeline: timeline, selection: nil, time: .zero) { picked.append($0) },
+                size: CGSize(width: 520, height: 360)
+            )
+            try await harness.settle()
+            try await harness.click(at: CGPoint(x: 200, y: 80))
+            #expect(picked == [.faded])
+        }
+
         /// Its Width is typed as any field's is, and a stopwatch pressed in
         /// the inspector keyframes the pattern, which then has an end.
         @Test func theCellIsSetAndKeyframedThere() async throws {
