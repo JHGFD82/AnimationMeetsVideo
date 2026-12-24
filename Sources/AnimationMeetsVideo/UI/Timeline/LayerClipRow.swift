@@ -165,6 +165,9 @@ struct LayerClipRow: View {
     let onEditClip: (UUID, (inout TimelineClip) -> Void) -> Void
     /// Sets what an animated picture plays past its end.
     var onSetAfterItsEnd: (UUID, AfterItsEnd) -> Void = { _, _ in }
+    /// Makes every iteration of a looped clip a clip, or leaves only one.
+    var onBreakApartLoop: (UUID) -> Void = { _ in }
+    var onRemoveLoop: (UUID) -> Void = { _ in }
     /// Sets how far down an adjustment clip reaches: to a layer, or every
     /// layer below for nil.
     let onSetReach: (UUID, UUID?) -> Void
@@ -617,6 +620,13 @@ struct LayerClipRow: View {
                 project.resolvedLoopPoint(of: clip.id, in: timelineID, layer: layer.id, index: index, to: time, sceneTracks: sceneTracks())
             },
             onSetIteration: { onSetIteration(clip.id, $0) },
+            resolveLoopTrim: { edge, time, pieceID in
+                project.resolvedLoopTrim(
+                    of: clip.id, in: timelineID, layer: layer.id, edge: edge, to: time, pieceID: pieceID, sceneTracks: sceneTracks()
+                )
+            },
+            onBreakApartLoop: { onBreakApartLoop(clip.id) },
+            onRemoveLoop: { onRemoveLoop(clip.id) },
             snapIteration: { time in
                 guard liveSnap.targets != nil, project.hasFootageToRepeat(clip), let end = clip.iterationEnd(nearest: time),
                       abs(CMTimeSubtract(end, time).seconds) <= snapTolerance.seconds

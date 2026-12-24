@@ -131,6 +131,9 @@ extension [TimelineClip] {
         // The halves meet exactly, and the second ends where the clip did.
         first = first.settled(lasting: CMTimeSubtract(secondStart, clip.startOffset))
         second = second.settled(lasting: CMTimeSubtract(clip.endOffset, secondStart))
+        // A half of a looped clip that is within one iteration isn't one.
+        first = first.unloopedWithinOneIteration
+        second = second.unloopedWithinOneIteration
         replaceSubrange(index...index, with: [first, second])
     }
 }

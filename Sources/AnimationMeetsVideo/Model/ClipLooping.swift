@@ -27,8 +27,7 @@ extension EditingProject {
     ///
     /// A song can't be looped, since music followed from one timeline into
     /// another is taken to play straight through, nor can a clip with speed
-    /// keyframes yet. A looped clip's trims run on past its footage, so the
-    /// tools that read them as footage leave it alone for now.
+    /// keyframes yet. Nor can a looped clip be retimed yet.
     func refusal(of edit: ClipToolEdit, for clip: TimelineClip, on kind: LayerKind) -> String? {
         switch edit {
         case .loop:
@@ -36,12 +35,10 @@ extension EditingProject {
             if kind == .music { return "A song on a Music layer can't be looped. Put it on a Sound layer to loop it." }
             if clip.time.speed.isAnimated { return "A clip with speed keyframes can't be looped." }
             return nil
-        case .trim:
-            return clip.loop == nil ? nil : "This clip is looped. Drag its edges with the Loop tool (O) to change how long it is."
-        case .slip:
-            return clip.loop == nil ? nil : "A looped clip can't be slipped."
+        case .trim, .slip:
+            return nil
         case .retime:
-            return clip.loop == nil ? nil : "A looped clip can't be retimed."
+            return clip.loop == nil ? nil : "A looped clip can't be retimed. Choose Break Apart Loop in its menu to retime one iteration."
         }
     }
 
@@ -349,10 +346,19 @@ extension TimelineClip {
     /// part of one iteration. Everything kept in its source time moves back
     /// with its trims onto the footage that iteration plays, so each frame
     /// looks as it did.
-    var unloopedWithinOneIteration: TimelineClip {
+    var unloopedWithinOneIteration: TimelineClip { unlooped(within: SourceFold.tolerance) }
+
+    /// The same for a clip that may reach past its iteration by `slack` of
+    /// its source.
+    func unlooped(within slack: CMTime) -> TimelineClip {
         guard let fold = loop?.fold else { return self }
-        let round = fold.round(at: trimStart)
-        guard trimEnd <= CMTimeAdd(fold.start(ofRound: round + 1), SourceFold.tolerance) else { return self }
+        // Backwards it starts at the end of its trim, so that says which
+        // iteration it is in.
+        var round = fold.round(at: isReversed ? trimEnd : trimStart)
+        if isReversed, trimEnd <= CMTimeAdd(fold.start(ofRound: round), SourceFold.tolerance) { round -= 1 }
+        guard trimStart >= CMTimeSubtract(fold.start(ofRound: round), slack),
+              trimEnd <= CMTimeAdd(fold.start(ofRound: round + 1), slack)
+        else { return self }
         var clip = self
         clip.loop = nil
         if round != 0 {

@@ -71,6 +71,9 @@ final class ClipDragBook {
     private var escape: DragEscape?
     /// How far a slip in progress moves the footage.
     var slipDelta: CMTime?
+    /// The ID of the iteration an Arrow drag breaks off a looped clip, while
+    /// it is only a preview.
+    private(set) var pieceID = UUID()
     /// How long a loop point drag in progress makes each iteration.
     var iterationLength: CMTime?
     /// Which way a press on an edge first moved sideways, -1 or 1; nil
@@ -108,6 +111,7 @@ final class ClipDragBook {
     /// A drag of `kind` began; Escape calls `onEscape` until it ends.
     func begin(_ kind: Kind, onEscape: @escaping () -> Void) {
         self.kind = kind
+        pieceID = UUID()
         isCancelled = false
         escape?.end()
         escape = DragEscape(onEscape: onEscape)

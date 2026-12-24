@@ -46,6 +46,9 @@ struct ClipBlockView: View {
     /// The edge a trim drag holds at the end of the clip's footage (its
     /// file's or its scene's), drawn red; nil while there is more.
     @State private var footageStop: Edge?
+    /// The iteration an Arrow drag has broken off a looped clip, drawn
+    /// beside `preview`, which is the rest of it.
+    @State private var loopPiece: TimelineClip?
     /// Where a loop point dragged to the end of the footage is held, drawn
     /// red as `footageStop` is; nil while there is more.
     @State var loopPointStop: CMTime?
@@ -251,7 +254,7 @@ struct ClipBlockView: View {
                 RoundedRectangle(cornerRadius: 1, style: .continuous)
                     .fill(Design.footageLimit)
                     .frame(width: 3, height: model.height + 4)
-                    .offset(x: (footageStop == .leading ? liveX : liveX + liveWidth) - 1.5, y: -2)
+                    .offset(x: stopX(footageStop, of: loopPiece ?? shown) - 1.5, y: -2)
                     .zIndex(2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -448,6 +451,7 @@ struct ClipBlockView: View {
                 if model.tool == .arrow { transitionSideHandles(of: shown, liveX: liveX) }
             }
             musicLinkMarks(of: shown)
+            if let loopPiece { brokenOff(loopPiece) }
             if model.tool == .blade, let bladeX {
                 Rectangle()
                     .fill(Design.skim)
@@ -516,6 +520,27 @@ struct ClipBlockView: View {
                 flash(refused: false)
             }
         }
+    }
+
+    /// Where a trimmed edge of `clip` is in the row.
+    private func stopX(_ edge: Edge, of clip: TimelineClip) -> CGFloat {
+        CGFloat((edge == .leading ? clip.startOffset : clip.endOffset).seconds) * model.pixelsPerSecond
+    }
+
+    /// The iteration being broken off a looped clip, drawn as the block it
+    /// will be. Type-erased, as a block can't have its own type inside it.
+    private func brokenOff(_ piece: TimelineClip) -> AnyView {
+        var beside = model
+        beside.clip = piece
+        beside.fold = SourceFold.changing(model.fold, to: nil)
+        beside.isSelected = false
+        beside.selectedTransition = nil
+        if piece.transitionIn == nil { beside.joinedLead = nil }
+        return AnyView(
+            ClipBlockView(model: beside, handlers: live)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
     }
 
     /// How the source of the clip as it is drawn goes on past its end: the
@@ -1015,6 +1040,7 @@ struct ClipBlockView: View {
     func endDrop() {
         if pendingDrop != nil { pendingDrop = nil }
         if preview != nil { preview = nil }
+        if loopPiece != nil { loopPiece = nil }
         if previewTarget != nil { previewTarget = nil }
         sendMovePreview(nil)
     }
@@ -1068,7 +1094,14 @@ struct ClipBlockView: View {
         if let snapped { delta = CMTimeSubtract(snapped, edgeTime) }
         sendSnapIndicator(snapped)
         let trimmed: TimelineClip
-        if drag.kind == .loop {
+        /// What is left of a looped clip an iteration breaks off, and
+        /// whether that one is out of footage.
+        var broken: LoopTrim?
+        if drag.kind == .trim, model.clip.loop != nil {
+            broken = handlers.resolveLoopTrim(edge, CMTimeAdd(edgeTime, delta), drag.pieceID)
+            trimmed = broken?.trimmed ?? model.clip
+            sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
+        } else if drag.kind == .loop {
             trimmed = handlers.resolveLoop(edge, CMTimeAdd(edgeTime, delta)) ?? model.clip
             sendTrimPreview(trimmed, frames: edge == .leading ? .first : .last)
         } else if drag.kind == .retime {
@@ -1086,11 +1119,12 @@ struct ClipBlockView: View {
         // Out of footage: the edge turns red while it is held there, as it
         // turns yellow where it snaps. A retime keeps the footage it has,
         // and a loop goes round it.
-        let limit = drag.kind != .trim ? nil : handlers.footageLimit(edge == .leading)
-        let stopped = limit.map { edge == .leading ? trimmed.startOffset <= $0 : trimmed.endOffset >= $0 } ?? false
+        let limit = drag.kind != .trim || model.clip.loop != nil ? nil : handlers.footageLimit(edge == .leading)
+        let stopped = broken?.isOutOfFootage ?? limit.map { edge == .leading ? trimmed.startOffset <= $0 : trimmed.endOffset >= $0 } ?? false
         let stop: Edge? = stopped ? edge : nil
         if footageStop != stop { footageStop = stop }
-        showPreview(trimmed)
+        showPreview(broken?.rest ?? trimmed)
+        if loopPiece != broken?.piece { loopPiece = broken?.piece }
         switch edge {
         case .leading: readout?.show(trimmed.startOffset, from: model.clip.startOffset, pointer: pointer)
         case .trailing: readout?.show(trimmed.endOffset, from: model.clip.endOffset, pointer: pointer)
@@ -1114,7 +1148,8 @@ struct ClipBlockView: View {
         if let preview, preview != model.clip {
             let kind = drag.kind
             commitDrop {
-                let time = edge == .leading ? preview.startOffset : preview.endOffset
+                let dragged = loopPiece ?? preview
+                let time = edge == .leading ? dragged.startOffset : dragged.endOffset
                 if kind == .retime { return handlers.onRetime(edge, time) }
                 if kind == .loop { return handlers.onLoop(edge, time) }
                 // What plays at the edge, as the preview asked for it:

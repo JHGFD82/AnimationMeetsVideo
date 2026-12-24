@@ -392,10 +392,14 @@ struct EditingProject: Identifiable, Equatable {
     /// timeline, and `source_time` in an expression counts from the new
     /// start when it runs again.
     /// A source that runs on keeps its times, which say where in it each is.
+    /// A looped clip has the iteration there broken off (`trimLoop`).
     mutating func trimClipStart(
         _ id: UUID, in timelineID: UUID, layer layerID: UUID, to proposedTrimStart: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) {
+        if let clip = timeline(id: timelineID)?.layer(id: layerID)?.clips.first(id: id), clip.loop != nil {
+            return trimLoop(id, in: timelineID, layer: layerID, edge: .leading, to: clip.timelineTime(forSourceTime: proposedTrimStart), sceneTracks: sceneTracks)
+        }
         guard var trimmed = resolvedTrimStart(of: id, in: timelineID, layer: layerID, to: proposedTrimStart, sceneTracks: sceneTracks) else { return }
         if hasEndlessSource(trimmed), sourceFold(of: trimmed) == nil, !trimmed.isReversed, trimmed.trimStart < .zero {
             let delta = CMTimeMultiply(trimmed.trimStart, multiplier: -1)
@@ -408,10 +412,14 @@ struct EditingProject: Identifiable, Equatable {
 
     /// Drags the clip's trailing edge; the start stays fixed and only the
     /// trimmed-out duration changes. See `resolvedTrimEnd(of:in:layer:to:)`.
+    /// A looped clip has the iteration there broken off (`trimLoop`).
     mutating func trimClipEnd(
         _ id: UUID, in timelineID: UUID, layer layerID: UUID, to proposedTrimEnd: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) {
+        if let clip = timeline(id: timelineID)?.layer(id: layerID)?.clips.first(id: id), clip.loop != nil {
+            return trimLoop(id, in: timelineID, layer: layerID, edge: .trailing, to: clip.timelineTime(forSourceTime: proposedTrimEnd), sceneTracks: sceneTracks)
+        }
         guard let trimmed = resolvedTrimEnd(of: id, in: timelineID, layer: layerID, to: proposedTrimEnd, sceneTracks: sceneTracks) else { return }
         updateClip(id, in: timelineID, layer: layerID) { $0 = trimmed }
     }

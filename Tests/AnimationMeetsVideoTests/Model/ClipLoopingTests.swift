@@ -187,20 +187,17 @@ import Testing
         #expect(ramped.project.refusal(of: .loop, for: ramped.clip, on: .video) != nil)
     }
 
-    /// The Arrow, Slip and Retime would take a looped clip's trims for
-    /// footage: they leave it alone, and say so.
-    @Test func otherToolsLeaveALoopedClipAlone() {
+    /// Retime would take a looped clip's trims for footage: it leaves it
+    /// alone, and says so.
+    @Test func retimeLeavesALoopedClipAlone() {
         var l = Looping()
         for edit in [ClipToolEdit.trim, .slip, .retime, .loop] { #expect(l.project.refusal(of: edit, for: l.clip, on: .video) == nil) }
         l.loop(.trailing, to: 140)
         let looped = l.clip
-        l.project.trimClipStart(l.clipID, in: l.timelineID, layer: l.layerID, to: time(44))
-        l.project.trimClipEnd(l.clipID, in: l.timelineID, layer: l.layerID, to: time(60))
-        l.project.slipClip(l.clipID, in: l.timelineID, layer: l.layerID, by: time(3))
         l.project.retimeClip(l.clipID, in: l.timelineID, layer: l.layerID, edge: .trailing, to: time(180))
         #expect(l.clip == looped)
-        for edit in [ClipToolEdit.trim, .slip, .retime] { #expect(l.project.refusal(of: edit, for: looped, on: .video) != nil) }
-        #expect(l.project.refusal(of: .loop, for: looped, on: .video) == nil)
+        #expect(l.project.refusal(of: .retime, for: looped, on: .video) != nil)
+        for edit in [ClipToolEdit.trim, .slip, .loop] { #expect(l.project.refusal(of: edit, for: looped, on: .video) == nil) }
     }
 
     // MARK: Loop points

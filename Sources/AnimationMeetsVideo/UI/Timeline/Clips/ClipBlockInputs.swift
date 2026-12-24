@@ -222,6 +222,15 @@ struct ClipBlockHandlers {
     var resolveLoopPoint: (Int, CMTime) -> IterationEdit? = { _, _ in nil }
     /// Gives every iteration of a looped clip a length.
     var onSetIteration: (CMTime) -> Bool = { _ in false }
+    /// A looped clip after the Arrow drags an edge to a timeline time, and
+    /// the iteration it breaks off, given that one's ID
+    /// (`EditingProject.resolvedLoopTrim`).
+    var resolveLoopTrim: (ClipEdge, CMTime, UUID) -> LoopTrim? = { _, _, _ in nil }
+    /// Makes every iteration of a looped clip, and of the looped clips
+    /// picked with it, a clip.
+    var onBreakApartLoop: () -> Void = {}
+    /// Leaves one iteration of the same clips.
+    var onRemoveLoop: () -> Void = {}
     /// Where an iteration of this clip would end near a timeline time, if
     /// snapping is on: what a Loop drag snaps to besides `snapTime`.
     var snapIteration: (CMTime) -> CMTime? = { _ in nil }

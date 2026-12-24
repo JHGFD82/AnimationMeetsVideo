@@ -1,9 +1,10 @@
 # Loop tool
 
-Status: **being built; not to be released yet**. Steps 1 to 4 of
+Status: **being built; not to be released yet**. Steps 1 to 5 of
 [Building it](#building-it) are written, but not yet tested on a Mac: the
 model, how a looped clip's time falls in its source, saving, playing, and
-the Loop tool on a clip's edges and loop points. The rest is planned. The rules under
+the Loop tool on a clip's edges and loop points, and what the other
+tools do to a looped clip. Retiming one is planned. The rules under
 [Decided](#decided) and [Defaults](#defaults) are the owner's.
 
 A fifth timeline tool, **Loop (O)**, after Retime in the toolbar. It
@@ -144,8 +145,8 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   iteration it is an ordinary clip again, its keyframes moved with its
   trims onto that iteration's footage.
 - `refusal(of:for:on:)` (built): why a tool can't do its edit to a clip,
-  shown as a note. Until steps 5 and 6 it is also what the Arrow, Slip
-  and Retime meet on a looped clip, whose `resolved…` functions give nil.
+  shown as a note. Until step 6 it is also what Retime meets on a looped
+  clip, whose `resolvedRetime` gives nil.
 - `resolvedLoopPoint(of:in:layer:index:to:)` (built): the length is the
   pointer's distance from where the first iteration begins
   (`firstIterationStart`, before the clip when that one is partial),
@@ -154,15 +155,25 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   `setIteration` give the clip that length: it starts and lasts as it
   did, and keyframes stay where they are on the timeline. With one
   iteration left it is an ordinary clip.
-- `resolvedLoopTrim(of:edge:to:)`: breaks off and trims. Gives two clips,
-  so the preview has to draw both. The piece's times move back by whole
-  rounds with `shiftSourceTimes(by:)`, except its speed keyframes, which
-  are already in the first iteration's time.
+- `resolvedLoopTrim(of:in:layer:edge:to:pieceID:)` and `trimLoop` (built,
+  `Model/ClipLoopBreaking.swift`): splits at the loop point nearest the
+  edge and trims the piece beside the rest, as `resolvedTrimStart` and
+  `resolvedTrimEnd` do any clip. The rest keeps the clip's ID, so the
+  selection and an open Mask Designer stay on the loop. `trimClipStart`
+  and `trimClipEnd` come here for a looped clip, so a script's trims break
+  an iteration off too. An edge dragged on a cut with a transition over it
+  (a roll) lengthens or shortens the loop instead.
+- `slippedLoop` (built), from `resolvedSlip`: `loop.start`, the trims and
+  the keyframes move together, up to the ends of the footage.
+- `splitClip` (built) makes a half that is within one iteration an
+  ordinary clip, for the Blade and Freeze Frame alike.
 - `resolvedRetime` gets a looped case: `ClipRetime` works out the speed of
   one iteration, the trims stay, and `startOffset` moves so the chosen
   loop point stays put. Unlike today's retime both ends move, so both
   neighbours bound it.
-- `breakApartLoop`, `removeLoop`.
+- `breakApartLoop` (built): up to 500 clips of one; past that it says why
+  not. `removeLoop` (built) keeps the first iteration played whole, where
+  it plays.
 
 ### Playing and drawing
 
@@ -209,7 +220,7 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   of the effects panel have **Iteration**, its length in frames, the
   path for loop points (built; not shown with speed keyframes). The clip
   has actions for an iteration more or fewer, a frame at either end, and
-  a frame longer or shorter each (built), and is to get Break Apart.
+  a frame longer or shorter each, trims, Break Apart and Remove (built).
 - The shortcuts window, `accessibility.md` and `timeline.md` list it.
 
 ### Saving and scripts
@@ -237,9 +248,10 @@ Each step leaves the app working and is tested by itself.
 4. **Loop points** (written, to be tested on a Mac), and Iteration in the
    Time rows. `ClipLoopingTests`, `LoopPointHandleTests`,
    `LoopToolEventTests`, and `loopedClipEffectsPanel` in `UISnapshots`.
-5. **The other tools**: Arrow's breaking off, Slip, Freeze Frame, Break
-   Apart, Remove, and the refusals. Until then the Arrow, Slip and Retime
-   refuse a looped clip, saying so.
+5. **The other tools** (written, to be tested on a Mac): the Arrow's
+   breaking off, Slip, Freeze Frame, Break Apart, Remove, and the Motion
+   Designer's refusal. `ClipLoopBreakingTests`, `LoopToolEventTests`. The
+   inspector's Trim fields stay off for a looped clip.
 6. **Retime** at a steady speed, then repeated speed keyframes. Until
    then, a clip with a speed ramp can't be looped. Speed keyframes set on
    a clip already looped run across the whole loop, and a steady speed set
@@ -272,5 +284,6 @@ soon as it exists.
 - **Very short loops.** A thousand iterations are a thousand pieces of a
   composition. `LoadLimitsProbe` has a `loops` case to measure with; the
   number may need a limit.
-- **Arrow drags making two clips** need a preview of two blocks, which
-  trims don't have today. It is the largest piece of interface work.
+- **Arrow drags making two clips** show two blocks: the clip's own draws
+  the rest, and a second one inside it, which takes no clicks, the piece
+  (`ClipBlockView.brokenOff`). It is still to be looked at on screen.

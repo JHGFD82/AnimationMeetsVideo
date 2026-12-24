@@ -567,8 +567,11 @@ is being edited.
   iterations meet, gives them all a new length, and the clip keeps its
   own (`setIteration` / `resolvedLoopPoint`). A clip with nothing to repeat (a
   still, shapes, text, an adjustment) is trimmed. A song on a Music layer
-  and a clip with speed keyframes are refused, with a note saying why. For
-  now so are trims, slips and retimes of a looped clip.
+  and a clip with speed keyframes are refused, with a note saying why.
+  The Arrow breaks the iteration at an edge off a looped clip and trims it
+  alone (`trimLoop`), Slip moves what every iteration plays, and the
+  clip's menu has **Break Apart Loop** and **Remove Loop**. Retiming one
+  is refused for now.
 
 Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch. (P,
 S, R and T showed layer transforms, which moved onto clips; see

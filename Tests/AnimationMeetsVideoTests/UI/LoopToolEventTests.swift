@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// The Loop tool's drags with real events (see `EventHarness`; run with
+/// The Loop tool's drags, and the Arrow's of a looped clip, with real events (see `EventHarness`; run with
 /// `UI_EVENTS=1`): an edge dragged repeats the clip in the project, through
 /// the same handlers the timeline's rows give a block.
 @MainActor
@@ -21,6 +21,8 @@ struct LoopToolEventTests {
         var loops = 0
         var moves = 0
         var iterations = 0
+        var trims = 0
+        var clips: [TimelineClip] { project.timelines[0].layer(id: layerID)!.clips }
 
         init() {
             let media = MediaClip(
@@ -33,7 +35,7 @@ struct LoopToolEventTests {
             project.timelines[0].layers.append(TimelineLayer(id: layerID, customName: nil, kind: .video, clips: [clip]))
         }
 
-        var clip: TimelineClip { project.timelines[0].layer(id: layerID)!.clips[0] }
+        var clip: TimelineClip { project.timelines[0].layer(id: layerID)!.clips.first(id: clipID)! }
         var timelineID: UUID { project.rootTimelineID }
 
         var handlers: ClipBlockHandlers {
@@ -59,6 +61,14 @@ struct LoopToolEventTests {
                 project.setIteration(of: clipID, in: timelineID, layer: layerID, lasting: length)
                 return true
             }
+            handlers.resolveLoopTrim = { [unowned self] edge, time, pieceID in
+                project.resolvedLoopTrim(of: clipID, in: timelineID, layer: layerID, edge: edge, to: time, pieceID: pieceID)
+            }
+            handlers.onTrimEnd = { [unowned self] time in
+                trims += 1
+                project.trimClipEnd(clipID, in: timelineID, layer: layerID, to: time)
+                return true
+            }
             handlers.refusal = { [unowned self] in project.refusal(of: $0, for: clip, on: .video) }
             return handlers
         }
@@ -69,14 +79,15 @@ struct LoopToolEventTests {
     private struct Block: View {
         let editing: Editing
         let box: LiveClipHandlers
+        var tool = TimelineTool.loop
 
         var body: some View {
-            ClipBlockView(model: .sample(editing.clip, tool: .loop), handlers: box)
+            ClipBlockView(model: .sample(editing.clip, tool: tool), handlers: box)
         }
     }
 
-    private func harness(_ editing: Editing) -> EventHarness {
-        EventHarness(Block(editing: editing, box: LiveClipHandlers(editing.handlers)), size: CGSize(width: 400, height: 40))
+    private func harness(_ editing: Editing, tool: TimelineTool = .loop) -> EventHarness {
+        EventHarness(Block(editing: editing, box: LiveClipHandlers(editing.handlers), tool: tool), size: CGSize(width: 400, height: 40))
     }
 
     /// Dragging the end from 2 s to 7 s plays the clip twice and a half, its
@@ -128,6 +139,22 @@ struct LoopToolEventTests {
         #expect(abs(editing.clip.placedIteration.seconds - 3) < 0.05)
         #expect(editing.clip.startOffset == .zero && editing.clip.endOffset == CMTime(value: 7, timescale: 1))
         #expect(editing.loops == 0 && editing.moves == 0)
+    }
+
+    /// The Arrow breaks the last iteration, a second of one from 6 s, off
+    /// and draws it out by half a second.
+    @Test func theArrowBreaksAnIterationOff() async throws {
+        let editing = looped()
+        let harness = harness(editing, tool: .arrow)
+        try await harness.press(at: CGPoint(x: 349, y: 20), dragTo: CGPoint(x: 374, y: 20))
+        #expect(editing.clips.count == 1)
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 374, y: 20))
+        try await waitUntil("the trim to be made") { editing.trims == 1 }
+        #expect(editing.clips.count == 2)
+        #expect(editing.clip.endOffset == CMTime(value: 6, timescale: 1))
+        let piece = try #require(editing.clips.first { $0.id != editing.clipID })
+        #expect(piece.loop == nil && piece.startOffset == CMTime(value: 6, timescale: 1))
+        #expect(abs(piece.endOffset.seconds - 7.5) < 0.05)
     }
 
     /// Between loop points a drag still moves the clip.

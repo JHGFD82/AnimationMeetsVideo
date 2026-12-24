@@ -17,6 +17,9 @@ struct MotionRun: Equatable {
         case musicLayer
         /// Clips that play backwards can't be designed.
         case reversed
+        /// Nor can looped ones: a run's map of a clip has one moment of the
+        /// source for each of the timeline, going one way.
+        case looped
     }
 
     typealias Edge = ClipTimeMap.Edge
@@ -89,6 +92,7 @@ struct MotionRun: Equatable {
         guard layer.kind != .music else { return .failure(.musicLayer) }
         let picked = layer.clips.filter { ids.contains($0.id) }.sorted { $0.startOffset < $1.startOffset }
         guard !picked.contains(where: \.isReversed) else { return .failure(.reversed) }
+        guard !picked.contains(where: { $0.loop != nil }) else { return .failure(.looped) }
         let frame = timeline.frameDuration
         return .success(MotionRun(
             timelineID: timelineID, layerID: layer.id, frameDuration: frame,
