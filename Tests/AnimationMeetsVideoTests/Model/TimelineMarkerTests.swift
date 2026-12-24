@@ -111,8 +111,9 @@ import Testing
         // Moving the clip, its own marker is no target; trimming it is.
         #expect(targets.nearest(to: at(51), within: near, excluding: clip) == nil)
         #expect(targets.nearest(to: at(51), within: near, excluding: clip, ownMarkers: true) == at(50))
-        // Its marker, 10 frames in, comes near the timeline's.
-        let snapped = targets.snappedStart(at(25), duration: at(200), marks: [at(10)], within: near, excluding: clip)
+        // Its marker, 10 frames in, comes near the timeline's, with its
+        // start out of reach of the section's, which would go first.
+        let snapped = targets.snappedStart(at(27), duration: at(200), marks: [at(10)], within: near, excluding: clip)
         #expect(snapped?.start == at(26) && snapped?.target == at(36))
     }
 
