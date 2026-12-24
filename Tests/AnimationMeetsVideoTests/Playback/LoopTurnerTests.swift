@@ -72,7 +72,7 @@ struct LoopTurnerTests {
             var turns = 0
             let jump = playback.loop.jump
             playback.loop.jump = { turns += 1; jump($0) }
-            func all() -> Int { turns + playback.turner.turns }
+            @MainActor func all() -> Int { turns + playback.turner.turns }
             playback.togglePlayback()
             // From within the second round on, past starting to play.
             try await wait("the first turn", playback) { all() == 1 && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60) }
