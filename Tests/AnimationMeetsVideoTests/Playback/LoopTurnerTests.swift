@@ -27,6 +27,19 @@ struct LoopTurnerTests {
         try await body(playback, composed, key)
     }
 
+    private struct NeverCame: Error, CustomStringConvertible { let description: String }
+
+    /// Waits on the turner, saying where it stood if it never came.
+    private func wait(_ what: String, _ playback: PlaybackModel, _ condition: () -> Bool) async throws {
+        let clock = ContinuousClock(), deadline = clock.now + .seconds(20)
+        while !condition() {
+            guard clock.now < deadline else {
+                throw NeverCame(description: "\(what) never came: \(playback.turner.summary); playing \(playback.isPlaying)")
+            }
+            try await Task.sleep(for: .milliseconds(5)) // real time: the player's own
+        }
+    }
+
     /// Two items take turns, three for a loop under a second, and nothing
     /// jumps.
     @Test(arguments: [24..<72, 24..<42] as [Range<Int64>])
@@ -35,11 +48,11 @@ struct LoopTurnerTests {
             var jumps = 0
             let jump = playback.loop.jump
             playback.togglePlayback()
-            try await waitUntil("a turn to be armed") { playback.turner.isArmed }
+            try await wait("a turn to be armed", playback) { playback.turner.isArmed }
             playback.loop.jump = { jumps += 1; jump($0) }
             var items: Set<ObjectIdentifier> = []
             for turn in 1...3 {
-                try await waitUntil("turn \(turn)") { playback.turner.turns >= turn }
+                try await wait("turn \(turn)", playback) { playback.turner.turns >= turn }
                 items.insert(ObjectIdentifier(try #require(playback.player.currentItem)))
                 let now = playback.player.currentTime()
                 #expect(now >= frame(frames.lowerBound) && now < frame(frames.upperBound))
@@ -54,7 +67,7 @@ struct LoopTurnerTests {
     @Test func pausingAndTurningOffLetTheWaitingItemsGo() async throws {
         try await looping(24..<72) { playback, _, _ in
             playback.togglePlayback()
-            try await waitUntil("a turn to be armed") { playback.turner.isArmed }
+            try await wait("a turn to be armed", playback) { playback.turner.isArmed }
             #expect(playback.player.items().count == 2)
             playback.pause()
             try await waitUntil("the player to pause") { !playback.isPlaying }
@@ -63,7 +76,7 @@ struct LoopTurnerTests {
             #expect(playback.player.currentItem?.forwardPlaybackEndTime.isValid == false)
 
             playback.togglePlayback()
-            try await waitUntil("a turn to be armed again") { playback.turner.isArmed }
+            try await wait("a turn to be armed again", playback) { playback.turner.isArmed }
             playback.loop.toggle()
             #expect(!playback.turner.isArmed && playback.player.items().count == 1)
             try await waitUntil("it to play on past the end") { playback.player.currentTime() > frame(80) }
@@ -75,12 +88,12 @@ struct LoopTurnerTests {
     @Test func anItemSwappedInLoopsOn() async throws {
         try await looping(24..<72) { playback, composed, key in
             playback.togglePlayback()
-            try await waitUntil("a turn to be armed") { playback.turner.isArmed }
+            try await wait("a turn to be armed", playback) { playback.turner.isArmed }
             let old = playback.player.items()
             await playback.swap(to: composed, key: key, frameRate: 24, at: frame(30))
             #expect(!playback.player.items().contains { item in old.contains { $0 === item } })
             let turns = playback.turner.turns
-            try await waitUntil("a turn after the swap") { playback.turner.turns > turns }
+            try await wait("a turn after the swap", playback) { playback.turner.turns > turns }
             #expect(playback.isPlaying)
         }
     }

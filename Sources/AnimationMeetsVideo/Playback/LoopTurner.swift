@@ -157,20 +157,27 @@ final class LoopTurner {
         guard player.canInsert(item, after: nil) else { return }
         player.insert(item, after: nil)
         waiting.append(item)
+        // A queue that is to pause at its item's end may never prepare the
+        // next one. The item playing has no end time until the turn is
+        // armed, so this can end it no sooner.
+        player.actionAtItemEnd = .advance
         let generation = generation
         Task { [weak self] in
-            // Five seconds, after which turns stay seeks.
-            for attempt in 1...500 {
+            // Ten seconds, after which turns stay seeks.
+            for _ in 1...1000 {
                 try? await Task.sleep(for: .milliseconds(10))
                 guard let self, self.generation == generation, item.status != .failed else { return }
                 guard item.status == .readyToPlay else { continue }
-                if abs(CMTimeSubtract(item.currentTime(), range.start).seconds) < 0.001 {
-                    self.ready.insert(ObjectIdentifier(item))
-                    self.arm()
-                    return
+                // Sent again now it is ready: the first can have been lost.
+                item.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak item] finished in
+                    guard finished else { return }
+                    Task { @MainActor in
+                        guard let self, let item, self.generation == generation else { return }
+                        self.ready.insert(ObjectIdentifier(item))
+                        self.arm()
+                    }
                 }
-                // A seek made before the item was ready can be lost.
-                if attempt.isMultiple(of: 50) { self.send(item, to: range.start) }
+                return
             }
         }
     }
@@ -187,7 +194,6 @@ final class LoopTurner {
               let left = secondsLeft, left > Self.margin
         else { return }
         item.forwardPlaybackEndTime = range.end
-        player.actionAtItemEnd = .advance
         isArmed = true
     }
 
@@ -206,8 +212,8 @@ final class LoopTurner {
         ready.remove(ObjectIdentifier(item))
         for item in done { ready.remove(ObjectIdentifier(item)) }
         current = item
-        // Not armed until the item now playing is told where to end.
-        player.actionAtItemEnd = .pause
+        // With none left waiting, it stays at its end as a plain player.
+        if waiting.isEmpty { player.actionAtItemEnd = .pause }
         turns += 1
         turned()
         isArmed = false
@@ -237,6 +243,17 @@ final class LoopTurner {
             self.failed()
         }
         return true
+    }
+
+    /// Where it stands, for a test that waited for it in vain.
+    var summary: String {
+        func text(_ item: AVPlayerItem) -> String {
+            "status \(item.status.rawValue) at \(item.currentTime().seconds)\(ready.contains(ObjectIdentifier(item)) ? " ready" : "")"
+                + (item.error.map { " \($0)" } ?? "")
+        }
+        return "range \(range.map { "\($0.start.seconds)-\($0.end.seconds)" } ?? "none"), armed \(isArmed), turns \(turns), "
+            + "rate \(player.rate), left \(secondsLeft ?? -1), making \(making != nil), known item \(current === player.currentItem), "
+            + "playing [\(player.currentItem.map(text) ?? "nothing")], waiting \(waiting.map(text)), queue \(player.items().count)"
     }
 
     // MARK: What they draw

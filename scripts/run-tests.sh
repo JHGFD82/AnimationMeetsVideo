@@ -239,7 +239,7 @@ if [ -n "$required" ]; then
         fi
     done
 fi
-grep -E 'recorded an issue' "$clean" | head -20
+grep -E 'recorded an issue' "$clean" | cut -c1-900 | head -20
 # With no summary the tests didn't build, or their process died: what the
 # compiler or the process said last, since the log may not be at hand.
 if [ -z "$summary" ]; then
