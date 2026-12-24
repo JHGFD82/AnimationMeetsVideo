@@ -148,6 +148,11 @@ struct MotionDesignLanes: View {
                 )
                 seconds += spacing
             }
+            for marker in session.markerSeconds {
+                let x = session.x(of: marker)
+                guard x >= -MarkerPennant.size.width, x <= size.width else { continue }
+                MarkerPennant.draw(in: &context, atX: x, minY: size.height - 12, height: 12)
+            }
         }
         .frame(width: width, height: Self.rulerHeight)
         .background(Design.Surface.raised.color)
@@ -894,6 +899,10 @@ struct MotionDesignLanes: View {
         let graphTop = pinTop + Self.filmHeight
         return ZStack(alignment: .topLeading) {
             Canvas { context, size in
+                for marker in session.markerSeconds {
+                    let line = CGRect(x: session.x(of: marker) - 0.5, y: Self.rulerHeight, width: 1, height: size.height - Self.rulerHeight)
+                    context.fill(Path(line), with: .color(Design.timelineMarker.opacity(0.5)))
+                }
                 for (index, piece) in session.run.pieces.enumerated() {
                     for point in piece.map.points where point.locked {
                         let at = location(of: point, piece: index, stack: stack)

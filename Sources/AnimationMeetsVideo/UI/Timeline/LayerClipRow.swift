@@ -187,6 +187,13 @@ struct LayerClipRow: View {
     /// clips picked with it.
     var onPickColor: (UUID) -> Void = { _ in }
     var stillReimport: StillReimport?
+    /// What the flags of the clips' markers do.
+    var markers = MarkerActions()
+
+    /// How far into a clip its markers are, to snap by as it is moved.
+    private func markerOffsets(of clip: TimelineClip) -> [CMTime] {
+        clip.placedMarkers(frame: Timeline.frameDuration(for: frameRate)).map { CMTimeSubtract($0.time, clip.startOffset) }
+    }
 
     /// While a slip shortens a clip: how far the clips after it move in.
     private struct FollowerShift: Equatable {
@@ -585,9 +592,16 @@ struct LayerClipRow: View {
             resolveSlip: { project.resolvedSlip(of: clip.id, in: timelineID, layer: layer.id, by: $0, sceneTracks: sceneTracks()) },
             onSlip: { delta in onSlip(clip.id, delta) },
             onSlipDraft: { draft, committing in slipDraft(of: clip, draft, committing: committing) },
-            snapTime: { liveSnap.targets?.nearest(to: $0, within: snapTolerance, excluding: clip.id, framed: project.isFrameLocked(clip)) },
+            // For what leaves the clip's footage where it is, so its own
+            // markers count.
+            snapTime: {
+                liveSnap.targets?.nearest(to: $0, within: snapTolerance, excluding: clip.id, ownMarkers: true, framed: project.isFrameLocked(clip))
+            },
             snapSpan: { start, duration in
-                liveSnap.targets?.snappedStart(start, duration: duration, within: snapTolerance, excluding: clip.id, framed: project.isFrameLocked(clip))
+                liveSnap.targets?.snappedStart(
+                    start, duration: duration, marks: markerOffsets(of: clip), within: snapTolerance, excluding: clip.id,
+                    framed: project.isFrameLocked(clip)
+                )
             },
             onSnapIndicator: onSnapIndicator,
             onSetTransitionDuration: { edge, duration in onSetTransitionDuration(clip.id, edge, duration) },
@@ -635,6 +649,7 @@ struct LayerClipRow: View {
                 return end
             },
             refusal: { project.refusal(of: $0, for: clip, on: layer.kind) },
+            markers: markers,
             adjoiningClip: { edge in
                 EdgeDragRelay.adjoining(clip, at: edge, among: layer.clips, pixelsPerSecond: pixelsPerSecond)
             },

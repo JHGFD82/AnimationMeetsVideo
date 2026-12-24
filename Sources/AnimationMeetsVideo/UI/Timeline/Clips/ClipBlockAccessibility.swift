@@ -39,6 +39,13 @@ extension ClipBlockView {
         if model.playsSound, model.clip.soundMuted { parts.append("sound muted") }
         if let reach = model.reach { parts.append("reaches \(reach.summary)") }
         if let time = musicPointTime(of: model.clip) { parts.append("tied to the music at \(time.timecode(frameRate: model.frameRate))") }
+        let marked = placedMarkers(of: model.clip)
+        if !marked.isEmpty {
+            parts.append("marked at " + marked.map { marker in
+                let time = marker.time.timecode(frameRate: model.frameRate)
+                return marker.name.isEmpty ? time : "\(time), \(marker.name)"
+            }.joined(separator: "; "))
+        }
         return parts.joined(separator: ", ")
     }
 
@@ -96,6 +103,7 @@ extension ClipBlockView {
             Button(from) { handlers.onClipboard(.newPattern(hidingOriginals: false)) }
             Button("\(from), hiding the original\(model.isInGroup ? "s" : "")") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
         }
+        markerEditActions(frame)
         trimActions(frame)
         retimeActions(frame)
         if model.canLoop { loopActions(frame) }

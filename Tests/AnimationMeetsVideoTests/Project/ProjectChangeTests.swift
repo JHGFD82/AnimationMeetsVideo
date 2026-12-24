@@ -223,6 +223,24 @@ import Testing
         #expect(moveA?.identity != moveB?.identity)
     }
 
+    @Test func namesMarkerEditsByWhatTheyAreOn() throws {
+        var (project, _, clipID) = Self.oneClip()
+        let timelineID = project.rootTimelineID
+        let made = project.addSection(named: "Chorus", in: timelineID, from: .zero, to: Self.second)
+        let section = try #require(made)
+        let half = CMTime(value: 1, timescale: 2)
+        let timelineName = try #require(project.timeline(id: timelineID)).name
+        #expect(name(project) { $0.toggleMarkers(on: [.clip(clipID)], at: half, in: timelineID) } == "Add Marker to Interview")
+        #expect(name(project) { $0.toggleMarkers(on: [.section(section)], at: half, in: timelineID) } == "Add Marker to Section \u{201C}Chorus\u{201D}")
+        #expect(name(project) { $0.toggleMarkers(on: [.timeline], at: half, in: timelineID) } == "Add Marker to \u{201C}\(timelineName)\u{201D}")
+
+        project.toggleMarkers(on: [.clip(clipID)], at: half, in: timelineID)
+        let marker = try #require(project.timeline(id: timelineID)?.placedMarkers().first)
+        #expect(name(project) { $0.moveMarker(marker.id, in: timelineID, to: .zero) } == "Move Marker on Interview")
+        #expect(name(project) { $0.renameMarker(marker.id, in: timelineID, to: "Hit") } == "Rename Marker on Interview")
+        #expect(name(project) { $0.deleteMarker(marker.id, in: timelineID) } == "Delete Marker from Interview")
+    }
+
     /// docs/bar-colors.md, "Undo names": recolors are named for what they
     /// recolor, and a quick run of them on the same bars is one step.
     @Test func namesColorsAndClearLayer() throws {

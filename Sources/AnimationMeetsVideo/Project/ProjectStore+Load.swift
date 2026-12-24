@@ -155,7 +155,8 @@ extension ProjectStore {
                                 soundMuted: clipEntry.soundMuted ?? false,
                                 music: clipEntry.followsMusic == false ? nil : clipEntry.music?.attachment,
                                 followsMusic: clipEntry.followsMusic ?? true,
-                                color: clipEntry.color.flatMap(BarColor.init(hex:))
+                                color: clipEntry.color.flatMap(BarColor.init(hex:)),
+                                markers: ProjectFile.MarkerEntry.markers(clipEntry.markers)
                             )
                         },
                         volume: layerEntry.volume?.property(default: 0.0) { AudioLevel.clamped($0) } ?? AnimatedValue(0.0),
@@ -177,13 +178,19 @@ extension ProjectStore {
                 frameRate: entry.frameRate,
                 colorSpace: ProjectColorSpace(rawValue: entry.colorSpace) ?? .rec709,
                 sections: (entry.sections ?? [])
-                    .map { TimelineSection(id: $0.id, name: $0.name, start: $0.start.time, end: $0.end.time, color: $0.color.flatMap(BarColor.init(hex:))) }
+                    .map {
+                        TimelineSection(
+                            id: $0.id, name: $0.name, start: $0.start.time, end: $0.end.time,
+                            color: $0.color.flatMap(BarColor.init(hex:)), markers: ProjectFile.MarkerEntry.markers($0.markers)
+                        )
+                    }
                     .filter { $0.end > $0.start }
                     .sorted { $0.start < $1.start },
                 previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } },
                 guides: (entry.guides ?? []).compactMap { guide in
                     TimelineGuide.Axis(rawValue: guide.axis).map { TimelineGuide(id: guide.id, axis: $0, position: guide.position) }
                 },
+                markers: ProjectFile.MarkerEntry.markers(entry.markers),
                 pattern: entry.pattern?.pattern
             )
         }
@@ -364,6 +371,11 @@ extension ProjectStore {
         for timeline in file.timelines {
             try once(timeline.layers.map(\.id), "layers of the timeline \u{201C}\(timeline.name)\u{201D}")
             try once(timeline.sections?.map(\.id) ?? [], "sections of the timeline \u{201C}\(timeline.name)\u{201D}")
+            // A marker's ID is its own only among those of what it is on.
+            let marked = [timeline.markers] + (timeline.sections ?? []).map(\.markers) + timeline.layers.flatMap(\.clips).map(\.markers)
+            for markers in marked {
+                try once(markers?.map(\.id) ?? [], "markers of the timeline \u{201C}\(timeline.name)\u{201D}")
+            }
         }
     }
 

@@ -89,6 +89,9 @@ struct TimelineClip: Identifiable, Equatable {
     /// the clip (a split's halves, a paste, a duplicate, detached audio)
     /// keep it. See docs/bar-colors.md.
     var color: BarColor?
+    /// Moments marked on the clip, in its source time like its keyframes.
+    /// They play and draw nothing.
+    var markers: [TimelineMarker] = []
 
     /// The length of the part of the source the clip plays. How long it lasts
     /// on the timeline is `placedDuration`, which differs when it is retimed.

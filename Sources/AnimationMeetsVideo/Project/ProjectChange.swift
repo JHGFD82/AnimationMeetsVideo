@@ -157,6 +157,12 @@ private struct Describer {
             return Found(name: "Delete Section \(quoted(removed[0].name))", what: "delete-section", ids: [removed[0].id])
         case (0, 0, 1):
             let (was, now) = changed[0]
+            var remarked = was
+            remarked.markers = now.markers
+            if remarked == now {
+                let edit = markersEdit(was.markers, now.markers)
+                return Found(name: edit.name(for: "Section \(quoted(now.name))"), what: "section-" + edit.what, ids: [now.id] + edit.ids)
+            }
             var recolored = was
             recolored.color = now.color
             if recolored == now {
@@ -174,6 +180,26 @@ private struct Describer {
             return Found(name: "Edit Section \(quoted(now.name))", what: "edit-section", ids: [now.id])
         default:
             return Found(name: "Edit Sections of \(quoted(timeline.name))", what: "sections", ids: [timeline.id])
+        }
+    }
+
+    // MARK: Markers
+
+    /// A change to the markers of one thing, named with a place for what
+    /// that is ("%@"): "Add Marker to Section “Chorus”".
+    private func markersEdit(_ old: [TimelineMarker], _ new: [TimelineMarker]) -> ClipEdit {
+        let added = new.filter { marker in !old.contains { $0.id == marker.id } }
+        let removed = old.filter { marker in !new.contains { $0.id == marker.id } }
+        let changed = new.compactMap { marker in old.first { $0.id == marker.id && $0 != marker }.map { ($0, marker) } }
+        switch (added.count, removed.count, changed.count) {
+        case (1, 0, 0): return ClipEdit(template: "Add Marker to %@", what: "add-marker", ids: [added[0].id])
+        case (0, 1, 0): return ClipEdit(template: "Delete Marker from %@", what: "delete-marker", ids: [removed[0].id])
+        case (0, 0, 1):
+            let (was, now) = changed[0]
+            return was.time == now.time
+                ? ClipEdit(template: "Rename Marker on %@", what: "rename-marker", ids: [now.id])
+                : ClipEdit(template: "Move Marker on %@", what: "move-marker", ids: [now.id])
+        default: return ClipEdit(template: "Edit Markers on %@", what: "markers")
         }
     }
 
@@ -216,6 +242,10 @@ private struct Describer {
         }
         if old.sections != new.sections {
             return sectionsChange(old.sections, new.sections, in: new)
+        }
+        if old.markers != new.markers {
+            let edit = markersEdit(old.markers, new.markers)
+            return Found(name: edit.name(for: quoted(new.name)), what: "timeline-" + edit.what, ids: [new.id] + edit.ids)
         }
 
         // Clips that changed in place, in timeline order.
@@ -343,6 +373,7 @@ private struct Describer {
         // Without the color in its identity, so the color panel's stream
         // of changes to the same clips is one step.
         if a.changingOnly(b, \.color) { return ClipEdit(template: "Change Color of %@", what: "clip-color") }
+        if a.changingOnly(b, \.markers) { return markersEdit(a.markers, b.markers) }
         if a.changingOnly(b, \.startOffset) { return ClipEdit(template: "Move %@", what: "move") }
         var timing = a
         timing.startOffset = b.startOffset

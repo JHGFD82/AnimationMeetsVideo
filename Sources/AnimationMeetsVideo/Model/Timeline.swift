@@ -21,6 +21,9 @@ struct Timeline: Identifiable, Equatable {
     var previewBackground: [Double]?
     /// Lines drags in the viewer catch on, drawn only there.
     var guides: [TimelineGuide] = []
+    /// Moments marked on the timeline itself; its sections and clips have
+    /// their own.
+    var markers: [TimelineMarker] = []
     /// What makes it a pattern (docs/pattern-designer.md); nil for a plain
     /// timeline.
     var pattern: PatternSetup?

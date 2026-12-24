@@ -2,7 +2,7 @@ import CoreMedia
 import SwiftUI
 
 /// Everything that affects the rendered composition. Layer renames, section
-/// names and timeline names are stripped so they don't swap the player item and
+/// names, timeline names and markers are stripped so they don't swap the player item and
 /// interrupt playback; a replaced file or a new alignment is included so
 /// they do.
 struct CompositionKey: Equatable {
@@ -34,7 +34,8 @@ struct CompositionKey: Equatable {
         let hearsSound = project.timelines.contains { timeline in
             timeline.layers.contains { layer in layer.clips.contains { clip in clip.effects.contains { $0.kind == .waveform } } }
         }
-        timelines = project.timelines.map { timeline in
+        timelines = project.timelines.map { marked in
+            let timeline = marked.withoutMarkers()
             guard !hearsSound else {
                 var copy = timeline
                 copy.name = ""

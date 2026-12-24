@@ -38,6 +38,8 @@ enum Preferences {
     // MARK: Timeline
 
     static let snapping = "snapping"
+    /// Whether the timeline snaps, for a drag elsewhere that follows it.
+    static var isSnapping: Bool { UserDefaults.standard.object(forKey: snapping) as? Bool ?? true }
     static let followsPlayhead = "followsPlayhead"
     static let clickOnBeats = "clickOnBeats"
     /// A `BeatMarkerChoices`: whose beats each timeline shows.

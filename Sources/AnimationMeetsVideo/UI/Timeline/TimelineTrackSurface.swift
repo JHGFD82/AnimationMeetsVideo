@@ -131,11 +131,11 @@ extension TimelineView {
                         .frame(maxHeight: .infinity)
                 }
             }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                var column = frame
-                column.size.width = labelColumnWidth
-                geometryStore.namesColumn = column
-            }
+            // The column's width is kept apart from the frame: this runs
+            // only when the frame changes, which it doesn't as the column
+            // widens, so a width noted here would be left behind.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometryStore.areasFrame = $0 }
+            .onChange(of: labelColumnWidth, initial: true) { _, width in geometryStore.namesColumnWidth = width }
             .overlay {
                 if shownAreas.isEmpty {
                     Text("Every area is hidden. Show one in View Options.")
@@ -198,9 +198,12 @@ extension TimelineView {
         // window, and so does the playhead under the pointer, rather than
         // all of it being pushed right with the column's edge. Narrowing
         // near the start leaves empty room before 0:00 until scrolled.
-        .onChange(of: labelColumnWidth) { before, after in
-            let old = self.viewport(width: geometry.size.width - before)
-            let kept = old.keepingPlace(asLeftEdgeMovesBy: after - before)
+        // Showing another timeline can change the width too, but that one
+        // comes back as it was left, and isn't moved from there.
+        .onChange(of: ShownColumn(timelineID: timelineID, width: labelColumnWidth)) { before, after in
+            guard before.timelineID == after.timelineID else { return }
+            let old = self.viewport(width: geometry.size.width - before.width)
+            let kept = old.keepingPlace(asLeftEdgeMovesBy: after.width - before.width)
             viewportModel.zoomedPixelsPerSecond = kept.pixelsPerSecond
             viewportModel.scrollX = kept.pixelsPerSecond == nil ? 0 : kept.scrollX
             viewportModel.leadIn = kept.leadIn
@@ -216,6 +219,12 @@ extension TimelineView {
                 ) : nil
         }
     }
+}
+
+/// The names column's width, and the timeline it is that wide for.
+private struct ShownColumn: Equatable {
+    var timelineID: UUID
+    var width: CGFloat
 }
 
 /// What the snap targets are built from. The beat markers go by their
@@ -260,6 +269,9 @@ struct TimelineRulerLane: View {
                     parent.stepPlayhead(byFrames: $0)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if !parent.timeline.markers.isEmpty { TimelineMarkerLane(parent: parent, width: width).padding(.bottom, 2) }
+            }
     }
 }
 
@@ -278,7 +290,7 @@ struct TimelineSectionLane: View {
 }
 
 /// What is drawn over every area: the frame grid, the beat markers, the
-/// playhead and the skim line.
+/// timeline's own markers, the playhead and the skim line.
 struct TimelineTrackOverlay: View {
     let parent: TimelineView
     let width: CGFloat
@@ -297,6 +309,9 @@ struct TimelineTrackOverlay: View {
                     markers: parent.beatMarkers, framing: parent.project.beatFraming, frameRate: parent.timeline.frameRate, viewport: viewport,
                     rulerHeight: parent.rulerHeight, height: height
                 )
+            }
+            if !parent.timeline.markers.isEmpty {
+                TimelineMarkerLines(markers: parent.timeline.markers, viewport: viewport, rulerHeight: parent.rulerHeight, height: height)
             }
             // The playhead and the snap line move far more
             // often than anything else here, so they are Core

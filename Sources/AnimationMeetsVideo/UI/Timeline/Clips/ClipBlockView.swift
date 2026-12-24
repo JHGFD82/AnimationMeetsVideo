@@ -437,6 +437,9 @@ struct ClipBlockView: View {
                 }
             })
 
+            // Under the edges' handles, which win over a flag at an end.
+            markerFlags(of: shown)
+
             // Edge handles are layered on top so grabbing within a few
             // points of either side trims that edge instead of moving the
             // whole clip (SwiftUI resolves overlapping gestures to the
