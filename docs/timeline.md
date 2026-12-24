@@ -7,7 +7,8 @@ itself has been checked in offscreen renders, and a clip block's clicks,
 drags and Escape with real events in a test window
 (`ClipBlockInteractionTests`); it has not been driven on screen with a
 trackpad. Looping clips (the Loop tool, and what the other tools do to a
-looped clip) is written but not yet tested on a Mac. What is not built is listed under
+looped clip) is built and tested, but not yet tried by hand
+([clip-loop.md](clip-loop.md#left-to-do)). What is not built is listed under
 [Not implemented yet](#not-implemented-yet).
 
 The timeline sits under the browser, viewer and inspector and spans the
@@ -1188,7 +1189,7 @@ speeds, ramps, a variable rate, coarse timescales and a split, in the
 viewer's composition and the export's, the expected frames worked out
 from the files' own stamps rather than the app's mapping. It runs on
 its own, `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`
-(about 45 s): beside the rest of the suite, reading its compositions
+(over 5 minutes, with looped clips): beside the rest of the suite, reading its compositions
 stalled (code-review-notes.md, F138).
 
 ## Freeze frames

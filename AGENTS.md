@@ -91,7 +91,9 @@ Follow Google's change-description conventions for every commit.
   the helper with all but one of the pool's threads held.
 - Which source frame each timeline frame shows is checked by
   `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
-  (about 200 s): beside the whole suite its composition reads have
+  (over 5 minutes; through `scripts/run-tests.sh`, with
+  `STALL_SECONDS=600`, since most of it is one test): beside the whole
+  suite its composition reads have
   stalled (`docs/code-review-notes.md`, F138). CI runs it alone after
   the suite; run it yourself after a change to how clips are placed,
   retimed or read, since the pre-commit hook's whole-suite run skips it.

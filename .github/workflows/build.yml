@@ -53,10 +53,12 @@ jobs:
       # Which source frame each timeline frame shows (docs/timeline.md),
       # alone: beside the rest of the suite its composition reads have
       # stalled (code-review-notes.md, F138). Required to have run, so
-      # the gate can't skip it quietly.
+      # the gate can't skip it quietly. Nearly all its cases are one test,
+      # which finishes only after the last of them (216 s by itself on the
+      # development Mac), so it takes a longer STALL_SECONDS.
       - name: Check frame identity
         if: always()
-        run: FRAME_IDENTITY=1 REQUIRED_SUITES=FrameIdentityTests STALL_SECONDS=180 LOG_DIR=build/test-logs scripts/run-tests.sh --filter FrameIdentityTests
+        run: FRAME_IDENTITY=1 REQUIRED_SUITES=FrameIdentityTests STALL_SECONDS=600 LOG_DIR=build/test-logs scripts/run-tests.sh --filter FrameIdentityTests
       - name: Upload the test logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
