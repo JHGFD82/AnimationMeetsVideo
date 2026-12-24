@@ -196,7 +196,7 @@ extension CompositionExporter {
                         let shown = CMTimeRange(start: placedStart, duration: duration).intersection(window)
                         guard shown.isValid, shown.duration > .zero else { return nil }
                         return BuildNode(
-                            content: .still(still.picture, url: still.url, base: still.base, trails: []), stack: stack,
+                            content: .still(still.picture, url: still.url, base: still.base, frozen: still.frozen, trails: []), stack: stack,
                             range: CMTimeRange(start: CMTimeAdd(shown.start, offset), duration: shown.duration),
                             owner: owner, layerID: layer.id
                         )
@@ -375,7 +375,7 @@ extension CompositionExporter {
                                 (1...trails.count).map { k in (delay: CMTimeMultiply(trails.delay, multiplier: Int32(k)), strength: pow(trails.decay, Double(k))) }
                             } ?? []
                             ownNodes.append(BuildNode(
-                                content: .still(still.picture, url: still.url, base: still.base, trails: trails), stack: clipStack,
+                                content: .still(still.picture, url: still.url, base: still.base, frozen: still.frozen, trails: trails), stack: clipStack,
                                 range: CMTimeRange(start: CMTimeAdd(shown.start, offset), duration: shown.duration),
                                 owner: owner, layerID: layer.id, inputs: inputs
                             ))
@@ -788,7 +788,7 @@ extension CompositionExporter {
     /// `skipsMissingMedia`).
     static func stillDraw(
         of clip: TimelineClip, project: EditingProject, in timeline: Timeline
-    ) async throws -> (picture: StillPicture, url: URL, base: CGAffineTransform)? {
+    ) async throws -> (picture: StillPicture, url: URL, base: CGAffineTransform, frozen: FrozenDraw?)? {
         guard case .media(let mediaID) = clip.source, let media = project.mediaClip(id: mediaID), media.kind == .image else {
             return nil
         }
@@ -801,7 +801,25 @@ extension CompositionExporter {
         ) else {
             throw MediaImportError.unreadableImage
         }
-        return (picture, url, fitTransform(from: picture.size, to: timeline.frameSize))
+        return (picture, url, fitTransform(from: picture.size, to: timeline.frameSize), try await frozenDraw(of: media, project: project, in: timeline))
+    }
+
+    /// The frame of video `still` is, when it is a freeze frame's. Nil,
+    /// rather than a failure, when the video can't be read: the still is
+    /// drawn without it, and only a Subject Mask has nothing to cut to.
+    private static func frozenDraw(of still: MediaClip, project: EditingProject, in timeline: Timeline) async throws -> FrozenDraw? {
+        guard let from = project.frozenFrame(of: still, rate: timeline.frameRate) else { return nil }
+        do {
+            let info = try await MediaTrackCache.shared.info(for: from.url)
+            return FrozenDraw(
+                url: from.url, frame: from.frame,
+                base: info.orientedTransform.concatenating(fitTransform(from: info.orientedSize, to: timeline.frameSize))
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
     }
 
     /// Scales `source` to fit inside `target` (aspect-preserving) and centers

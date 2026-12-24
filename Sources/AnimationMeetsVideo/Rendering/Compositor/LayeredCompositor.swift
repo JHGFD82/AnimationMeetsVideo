@@ -1489,7 +1489,7 @@ struct Drawing {
         inOutput: (CGAffineTransform) -> CGAffineTransform, placed: (CGAffineTransform) -> CGAffineTransform
     ) -> CIImage? {
         guard let followed = SubjectMaskFollowing.followed(by: clip, at: time, follows: mask.follows),
-              let picture = SubjectMaskStore.shared.matte(of: followed.media.url, frame: followed.frame)
+              let picture = SubjectMaskStore.shared.matte(of: followed.url, frame: followed.frame)
         else { return nil }
         // The footage's own moves, when it is another clip's, reached by
         // an adjustment: the adjustment's own are in `moved`, and both
@@ -1502,7 +1502,7 @@ struct Drawing {
         }
         var matte = CIImage(cgImage: picture, options: [.colorSpace: NSNull()]).transformed(
             by: Self.flip(height: CGFloat(picture.height))
-                .concatenating(followed.media.base)
+                .concatenating(followed.base)
                 .concatenating(frameToOutput)
                 .concatenating(footageMoves)
                 .concatenating(moved)

@@ -80,6 +80,7 @@ extension ProjectStore {
             for keyword in asset.keywords ?? [] { keyword.apply(to: &clip) }
             clip.credits = (asset.credits ?? []).compactMap(\.mark)
             clip.info = asset.info?.info ?? MediaInfo()
+            clip.frozenFrom = asset.frozenFrom?.frozen
             clip.acceptedStamp = asset.fileStamp ?? FileStamp(url: url)
             importedClips[asset.id] = clip
             orderedIDs.append(asset.id)

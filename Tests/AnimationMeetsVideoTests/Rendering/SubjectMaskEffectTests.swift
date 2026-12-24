@@ -56,6 +56,81 @@ import Testing
         #expect(try await level(120, 60, of: composed) < 10)
     }
 
+    /// A freeze frame of a masked clip is cut to the subject of the frame it
+    /// is, as is one an adjustment clip reaches; its fixes are to that frame
+    /// of the video, and its matte is the video's.
+    @Test(arguments: [false, true]) func cutsAFreezeFrameToTheSubjectOfItsFrame(byAdjustment: Bool) async throws {
+        var fixture = try DrawingFixture()
+        let timelineID = fixture.timelineID
+        let clip = try await fixture.addClip(luma: 255)
+        let url = try url(of: clip.clipID, in: fixture)
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        if !byAdjustment { fixture.project.editClip(clip.clipID, in: timelineID) { $0.effects = [Effect(kind: .subjectMask)] } }
+        // Frozen at frame 12 for 2 s: frames 12 to 59 of the timeline.
+        let target = try #require(fixture.project.freezeFrameTarget(in: timelineID, at: CMTime(value: 12, timescale: 24), selected: []))
+        let video = try #require(fixture.project.mediaClip(id: target.assetID))
+        let still = try await FreezeFrameCapture.capture(video, at: target.shownTime, packageURL: nil, unsaved: fixture.directory)
+        let made = fixture.project.insertFreezeFrame(still, for: target, in: timelineID)
+        let freezeID = try #require(made)
+        var maskedID = freezeID
+        if byAdjustment {
+            let added = fixture.project.addAdjustmentLayer(to: timelineID)
+            maskedID = try #require(added).clipID
+            fixture.project.editClip(maskedID, in: timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        }
+        try SubjectMaskStore.shared.write(matte { x, _ in x < 64 }, of: url, frame: 12)
+        let composed = try await fixture.build()
+        #expect(try await level(20, 36, of: composed) > 240)
+        #expect(try await level(100, 36, of: composed) < 10)
+
+        let timeline = try #require(fixture.project.timeline(id: timelineID))
+        let masked = try #require(fixture.project.clipAndLayer(maskedID, in: timelineID)?.clip)
+        let followed = try #require(SubjectFixAiming.followed(by: masked, in: timeline, at: second, project: fixture.project))
+        #expect(followed.assetID == video.id && followed.frame == 12)
+        #expect(SubjectFixAiming.time(of: 12, in: followed, timeline: timeline, project: fixture.project) == target.time)
+        #expect(SubjectFixAiming.time(of: 13, in: followed, timeline: timeline, project: fixture.project) == nil)
+        let fix = SubjectFixAiming.target(
+            at: CGPoint(x: 32, y: 36), of: masked, in: timelineID, at: second, project: fixture.project, kind: .remove
+        )
+        #expect(fix?.assetID == video.id && fix?.frame == 12)
+        #expect(abs((fix?.x ?? 0) - 0.25) < 0.01)
+    }
+
+    /// Mattes are as the file's frames are, a freeze's still upright: of a
+    /// video shot on its side, the freeze is cut where the clip is.
+    @Test func aFreezeFramesMatteIsTurnedAsItsVideoIs() async throws {
+        var fixture = try DrawingFixture()
+        let url = fixture.directory.appending(path: "turned.mov")
+        try await writeMovie(
+            to: url, segments: [(luma: 255, frames: 48)], transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 72, ty: 0)
+        )
+        defer {
+            SubjectMaskStore.shared.remove(url)
+            fixture.cleanUp()
+        }
+        let video = MediaClip(
+            name: "turned", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+        let placed = fixture.project.importClip(video, intoTimeline: fixture.timelineID)
+        let clipID = try #require(placed).clipID
+        fixture.project.editClip(clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        let target = try #require(fixture.project.freezeFrameTarget(in: fixture.timelineID, at: CMTime(value: 12, timescale: 24), selected: []))
+        let still = try await FreezeFrameCapture.capture(video, at: target.shownTime, packageURL: nil, unsaved: fixture.directory)
+        fixture.project.insertFreezeFrame(still, for: target, in: fixture.timelineID)
+        // The first quarter of the file's width: the top quarter, upright.
+        for frame in [6, 12] { try SubjectMaskStore.shared.write(matte { x, _ in x < 32 }, of: url, frame: frame) }
+        let composed = try await fixture.build()
+        for (y, isKept) in [(8.0, true), (30, false), (64, false)] {
+            for frame: Int64 in [6, 24] {
+                let level = try await grayLevel(of: composed, at: CMTime(value: frame, timescale: 24), x: 0.5, y: y / 72)
+                #expect(isKept ? level > 240 : level < 10, "row \(y) of frame \(frame) is \(level)")
+            }
+        }
+    }
+
     @Test func cutsNothingUntilTheMatteIsMade() async throws {
         var fixture = try DrawingFixture()
         let url = try await masked(&fixture, writesMatte: false)

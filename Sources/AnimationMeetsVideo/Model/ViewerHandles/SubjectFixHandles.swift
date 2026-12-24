@@ -179,19 +179,14 @@ enum SubjectFixAiming {
         ), abs(whole.a * whole.d - whole.b * whole.c) > 1e-12 else { return nil }
         switch clip.source {
         case .media(let assetID):
-            guard let asset = project.mediaClip(id: assetID), let url = asset.url else { return nil }
-            let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
-            guard let shown = clip.fileTime(in: asset, forSourceTime: sourceTime) else { return nil }
-            let frame = SubjectMaskStore.frame(
-                at: shown.seconds, frameDuration: Timeline.frameDuration(for: rate).seconds
-            )
-            guard let matte = store.matte(of: url.standardizedFileURL, frame: frame), matte.width > 0, matte.height > 0 else { return nil }
+            guard let footage = footage(assetID, of: clip, at: sourceTime, in: timeline, project: project),
+                  let matte = store.matte(of: footage.url, frame: footage.frame), matte.width > 0, matte.height > 0 else { return nil }
             let size = CGSize(width: matte.width, height: matte.height)
             let rect = CGRect(origin: .zero, size: size).applying(.fitting(size, into: timeline.frameSize))
             let toFootage = whole.inverted()
                 .concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
                 .concatenating(CGAffineTransform(scaleX: 1 / rect.width, y: 1 / rect.height))
-            return Aim(assetID: assetID, frame: frame, toFootage: toFootage, aspect: Double(matte.width) / Double(matte.height))
+            return Aim(assetID: footage.assetID, frame: footage.frame, toFootage: toFootage, aspect: Double(matte.width) / Double(matte.height))
         case .adjustment:
             guard let reached = reachedFootage(below: clip, in: timeline, at: time, project: project, follows: follows),
                   var aim = aim(of: reached, in: timelineID, at: time, project: project, store: store)
@@ -212,6 +207,25 @@ enum SubjectFixAiming {
         /// How long a frame of the file is, as mattes count them.
         var frameSeconds: Double
         var frame: Int
+        /// The clip is a freeze frame, which shows this one frame throughout.
+        var isFrozen = false
+    }
+
+    /// The video `clip`, of the asset `assetID`, shows at `sourceTime`, and
+    /// which frame of it: a freeze frame's is the one it was read from.
+    private static func footage(
+        _ assetID: UUID, of clip: TimelineClip, at sourceTime: CMTime, in timeline: Timeline, project: EditingProject
+    ) -> Followed? {
+        guard let asset = project.mediaClip(id: assetID) else { return nil }
+        if let from = project.frozenFrame(of: asset, rate: timeline.frameRate) {
+            return Followed(
+                clip: clip, assetID: from.video.id, url: from.url.standardizedFileURL, frameSeconds: from.frameSeconds, frame: from.frame, isFrozen: true
+            )
+        }
+        guard asset.kind == .video, let url = asset.url, let shown = clip.fileTime(in: asset, forSourceTime: sourceTime) else { return nil }
+        let frameSeconds = Timeline.frameDuration(for: asset.frameRate > 0 ? asset.frameRate : timeline.frameRate).seconds
+        let frame = SubjectMaskStore.frame(at: shown.seconds, frameDuration: frameSeconds)
+        return Followed(clip: clip, assetID: assetID, url: url.standardizedFileURL, frameSeconds: frameSeconds, frame: frame)
     }
 
     static func followed(
@@ -219,13 +233,7 @@ enum SubjectFixAiming {
     ) -> Followed? {
         switch clip.source {
         case .media(let assetID):
-            guard let asset = project.mediaClip(id: assetID), asset.kind == .video, let url = asset.url else { return nil }
-            let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
-            let frameSeconds = Timeline.frameDuration(for: rate).seconds
-            let sourceTime = clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
-            guard let shown = clip.fileTime(in: asset, forSourceTime: sourceTime) else { return nil }
-            let frame = SubjectMaskStore.frame(at: shown.seconds, frameDuration: frameSeconds)
-            return Followed(clip: clip, assetID: assetID, url: url.standardizedFileURL, frameSeconds: frameSeconds, frame: frame)
+            return footage(assetID, of: clip, at: clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration), in: timeline, project: project)
         case .adjustment:
             return reachedFootage(below: clip, in: timeline, at: time, project: project, follows: follows)
                 .flatMap { followed(by: $0, in: timeline, at: time, project: project) }
@@ -237,6 +245,7 @@ enum SubjectFixAiming {
     /// The timeline time `followed.clip` shows frame `frame` of its file
     /// at, the middle of it; nil when the clip doesn't show it.
     static func time(of frame: Int, in followed: Followed, timeline: Timeline, project: EditingProject) -> CMTime? {
+        if followed.isFrozen { return frame == followed.frame ? followed.clip.startOffset : nil }
         let alignment = project.mediaClip(id: followed.assetID)?.alignmentOffset.seconds ?? 0
         let source = CMTime(seconds: (Double(frame) + 0.5) * followed.frameSeconds - alignment, preferredTimescale: 600_000)
         // Footage that loops shows it once a round: the first is taken.
@@ -277,8 +286,8 @@ enum SubjectFixAiming {
         return target(at: point, of: clip, in: timelineID, at: time, project: project, kind: kind, follows: follows)
     }
 
-    /// The clip of video footage an adjustment clip reaches at `time`
-    /// that `follows` picks, counted from the top.
+    /// The clip of video footage, or a freeze frame of some, an adjustment
+    /// clip reaches at `time` that `follows` picks, counted from the top.
     static func reachedFootage(
         below adjustment: TimelineClip, in timeline: Timeline, at time: CMTime, project: EditingProject, follows: SubjectFollows = .top
     ) -> TimelineClip? {
@@ -287,9 +296,9 @@ enum SubjectFixAiming {
         for layer in timeline.layers[(index + 1)...] where layer.kind == .video && !layer.isHidden && !timeline.isOnlyMask(layer) {
             if let clip = layer.clips.first(where: { clip in
                 guard clip.enabled, clip.streams != .audio, time >= clip.startOffset, time < clip.endOffset,
-                      case .media(let id) = clip.source
+                      case .media(let id) = clip.source, let media = project.mediaClip(id: id)
                 else { return false }
-                return project.mediaClip(id: id)?.kind == .video
+                return media.kind == .video || project.frozenFrame(of: media, rate: timeline.frameRate) != nil
             }) {
                 reached.append(clip)
                 if follows == .top { break }

@@ -400,7 +400,7 @@ extension EffectsPanel {
         if followed == nil {
             status = c.clip.source == .adjustment
                 ? "No footage under it here, so it cuts nothing."
-                : "It cuts only video footage."
+                : "It cuts only video footage, and freeze frames added from it."
         } else if let note {
             let percent = Int((note.progress * 100).rounded())
             status = made

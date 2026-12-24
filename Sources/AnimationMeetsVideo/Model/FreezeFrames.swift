@@ -7,6 +7,15 @@ import Foundation
 // replaced and trimmed as any still is; this is where it goes on the
 // timeline.
 
+/// The frame of video a freeze frame's still is: what is known of that
+/// frame, its subject's matte, is so of the still.
+struct FrozenFrame: Equatable, Sendable {
+    /// The video it was read from.
+    var assetID: UUID
+    /// When in the video, in original time.
+    var time: CMTime
+}
+
 /// The clip a freeze frame is made from, and where.
 struct FreezeFrameTarget: Equatable {
     var layerID: UUID
@@ -74,6 +83,8 @@ extension EditingProject {
               still.kind == .image
         else { return nil }
         let length = CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(length, .nearest))
+        var still = still
+        still.frozenFrom = FrozenFrame(assetID: target.assetID, time: target.shownTime)
         if mediaClip(id: still.id) == nil { addMedia(still) }
 
         var freeze = clip.frozen(at: target.sourceTime)
@@ -92,6 +103,19 @@ extension EditingProject {
             layer.clips.sort { $0.startOffset < $1.startOffset }
         }
         return freeze.id
+    }
+
+    /// The video `still`, a freeze frame's, was read from, and which frame
+    /// of its file it is, as mattes are numbered (`SubjectMaskStore`).
+    /// `rate` is for a video whose own isn't known. Nil for any other
+    /// picture, and once the video has left the project.
+    func frozenFrame(of still: MediaClip, rate: Double) -> (video: MediaClip, url: URL, frameSeconds: Double, frame: Int)? {
+        guard still.kind == .image, let from = still.frozenFrom,
+              let video = mediaClip(id: from.assetID), video.kind == .video, let url = video.url
+        else { return nil }
+        let frameSeconds = Timeline.frameDuration(for: video.frameRate > 0 ? video.frameRate : rate).seconds
+        let frame = SubjectMaskStore.frame(at: video.fileTime(forSourceTime: from.time).seconds, frameDuration: frameSeconds)
+        return (video, url, frameSeconds, frame)
     }
 }
 
