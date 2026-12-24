@@ -1,8 +1,8 @@
 # Loop tool
 
-Status: **being built; nothing to see in the app yet**. Step 1 of
-[Building it](#building-it) is written, but not yet built or tested on a
-Mac: the model, how a looped clip's time falls in its source, and saving.
+Status: **being built; nothing to see in the app yet**. Steps 1 and 2 of
+[Building it](#building-it) are written, but not yet tested on a Mac: the
+model, how a looped clip's time falls in its source, saving, and playing.
 The rest is planned. The rules under [Decided](#decided) and
 [Defaults](#defaults) are the owner's.
 
@@ -160,8 +160,12 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
 - **Media** (`mediaPlacement`, `retimedPlacement`): already cut into
   pieces by `folded(by:)`, sound included. Copies, rendered frames and
   the scrub cache follow the fold.
-- **Nested timelines**: only patterns are cut into rounds today
-  (`patternParts`). That is to take any timeline with a fold.
+- **Nested timelines** (built): `flattenNested` takes a looped one in
+  rounds, as it does a pattern, each placed by a level of `NestedTime`
+  and all sharing the tracks of the first. The clips of every round after
+  the first count toward `NestingLimit.mostRepeatedClips`.
+- **Main's Music layers** shown in a looped nested timeline lie as its
+  first iteration has them.
 - **Footage used** (built): `playedRange` in place of the raw trims
   wherever they were taken for file times: `ViewerCopies`,
   `FootageProcessing`, `ItemUses`, `TimelineTree`, Reveal in Browser and
@@ -208,9 +212,10 @@ Each step leaves the app working and is tested by itself.
 1. **The fold** (written, to be built and tested on a Mac). `ClipLoop`,
    `SourceFold`'s `loopStart` and `ownEnd`, saving and loading, the
    callers read one by one (`ClipLoopTests`).
-2. **Playing it.** Media, then nested timelines, sound, copies and
-   footage in use. Add looped clips to `FrameIdentityTests`: forwards,
-   backwards, retimed, and at a rate other than the timeline's.
+2. **Playing it** (written, to be tested on a Mac). Media, nested
+   timelines, sound, copies and footage in use. `LoopedClipTests` has the
+   viewer's frames and the sound, `LoopedFrameIdentityTests` an export's;
+   `FrameIdentityTests` and `CopiesAgainstFilesTests` have looped cases.
 3. **The Loop tool on an edge**, with the badge, the marks, the waveform,
    keys and VoiceOver. This much already solves the 10-frame clip.
 4. **Loop points** and Iteration Length.

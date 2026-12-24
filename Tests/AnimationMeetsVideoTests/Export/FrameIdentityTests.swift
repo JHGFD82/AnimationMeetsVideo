@@ -86,10 +86,28 @@ struct FrameIdentityTests {
         var splitAt: Int?
         /// For an animated picture, played past both its ends.
         var afterItsEnd: AfterItsEnd?
+        /// The part of the source it repeats.
+        var loop: ClipLoop?
         var testDescription: String {
             let rate = Double(timeline.timescale) / Double(timeline.value)
             let speeds = speed.keyframes.isEmpty ? "\(speed.value)%" : speed.keyframes.map { "\($0.value)%" }.joined(separator: "→")
-            return "\(source) on \(String(format: "%.3f", rate)) at \(speeds)\(splitAt.map { ", split at \($0)" } ?? "")\(afterItsEnd.map { ", then \($0)" } ?? "")"
+            return "\(source) on \(String(format: "%.3f", rate)) at \(speeds)\(splitAt.map { ", split at \($0)" } ?? "")\(afterItsEnd.map { ", then \($0)" } ?? "")\(loop.map { ", looping \($0.length.seconds) s" } ?? "")"
+        }
+
+        /// The moment of the source `moment` plays, a looped clip's in the
+        /// part it repeats.
+        func wrapped(_ moment: Double) -> Double {
+            guard let loop else { return moment }
+            let into = moment - loop.start.seconds, length = loop.length.seconds
+            return loop.start.seconds + into - (into / length).rounded(.down) * length
+        }
+
+        /// Whether `moment` is where an iteration starts but for rounding,
+        /// which says whether it or the last one's end is shown.
+        func isRestart(_ moment: Double) -> Bool {
+            guard let loop else { return false }
+            let rounds = (moment - loop.start.seconds) / loop.length.seconds
+            return abs(rounds - rounds.rounded()) * loop.length.seconds < 1e-5
         }
     }
 
@@ -144,6 +162,19 @@ struct FrameIdentityTests {
         for speed in [100.0, 400, -400] {
             cases.append(Case(source: "tiny GIF", timeline: t24, speed: AnimatedValue(speed), trimStart: before, trimEnd: after, afterItsEnd: .loop))
         }
+        // Looped: from before the part repeated to partway through an
+        // iteration, on its own rate and others, retimed and backwards.
+        let loop = ClipLoop(start: CMTime(value: 10, timescale: 24), length: CMTime(value: 7, timescale: 24))
+        let looped = (start: CMTime(value: 6, timescale: 24), end: CMTime(value: 49, timescale: 24))
+        for source in ["24", "29.97", "60"] {
+            for timeline in [t24, t2997] {
+                cases.append(Case(source: source, timeline: timeline, trimStart: looped.start, trimEnd: looped.end, loop: loop))
+            }
+            for speed in [-100.0, 200, 37.5, -37.5] {
+                cases.append(Case(source: source, timeline: t24, speed: AnimatedValue(speed), trimStart: looped.start, trimEnd: looped.end, loop: loop))
+            }
+        }
+        cases.append(Case(source: "24", timeline: t24, trimStart: looped.start, trimEnd: looped.end, splitAt: 20, loop: loop))
         // Coarse timescales.
         cases.append(Case(source: "23.976@1000", timeline: t2997))
         cases.append(Case(source: "23.976@1000", timeline: t24))
@@ -167,7 +198,10 @@ struct FrameIdentityTests {
 
         let expected: [Set<Int>] = (0..<frames).map { k in
             let moment = oracle.shownSource(timelineFrame: k, frame: frame)
-            guard let mode = testCase.afterItsEnd else { return file.shown(atSource: moment) }
+            guard let mode = testCase.afterItsEnd else {
+                guard let loop = testCase.loop, testCase.isRestart(moment) else { return file.shown(atSource: testCase.wrapped(moment)) }
+                return file.shown(atSource: loop.start.seconds).union(file.shown(atSource: loop.range.end.seconds - 1e-4))
+            }
             return file.shown(atSource: moment, after: mode)
         }
         // The frame its maker meant, where the stamps allow it (rule 4):
@@ -176,7 +210,7 @@ struct FrameIdentityTests {
         if source.meantIsShown, case .constant(let duration) = source.timing {
             let window = file.exactGrid ? 1e-5 : file.nudge + file.tick / 2 + 1e-6
             for k in 0..<frames {
-                let moment = oracle.shownSource(timelineFrame: k, frame: frame)
+                let moment = testCase.wrapped(oracle.shownSource(timelineFrame: k, frame: frame))
                 let meant = Int(((moment + 1e-9) / duration.seconds).rounded(.down))
                 let nearestEdge = (moment / duration.seconds).rounded() * duration.seconds
                 let ambiguous = abs(moment - nearestEdge) <= window
@@ -219,6 +253,7 @@ struct FrameIdentityTests {
         var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: testCase.trimStart, trimEnd: testCase.trimEnd)
         clip.time.speed = testCase.speed
         clip.afterItsEnd = testCase.afterItsEnd
+        clip.loop = testCase.loop
         let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
         project.timelines[0].layers = [layer]
         if let split = testCase.splitAt {

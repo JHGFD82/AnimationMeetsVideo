@@ -8,9 +8,9 @@ import Foundation
 // pictures' tracks, its clips' stacks and transitions, and its volumes.
 
 /// The way from root time into a retimed nested timeline's time, through
-/// every retimed clip it is nested in, and every pattern that loops or is
-/// held (`CompositionExporter.patternParts`). Empty for what is in none: its times
-/// are root times.
+/// every retimed clip it is nested in, and every pattern or looped
+/// clip that goes round or is held (`CompositionExporter.flattenNested`). Empty
+/// for what is in none: its times are root times.
 struct NestedTime: Sendable {
     struct Level: Sendable {
         /// The retimed clip of the nested timeline.
