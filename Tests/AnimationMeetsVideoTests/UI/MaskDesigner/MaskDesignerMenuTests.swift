@@ -129,7 +129,8 @@ struct MaskDesignerMenuTests {
         graphs.onEdit { motion = $0.addTextMotion(.wave, toText: design.effectID, ofClip: clipID, in: main) }
         try await harness.settle(300)
         #expect(motion != nil && state.value.clipAndLayer(clipID, in: main)?.clip.textAnimators(of: design.effectID).map(\.id) == motion.map { [$0] })
-        graphs.cancelDesigner()
+        // As its Cancel does once the person agrees to it.
+        graphs.discardDesignerChanges()
         try await harness.settle(300)
         #expect(graphs.effectDesign == nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
