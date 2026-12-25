@@ -48,7 +48,11 @@ struct ColorWheel: View {
                     .focusEffectDisabled()
                     .focused($isFocused)
                     .claimsKeys(Self.keys, while: $isFocused)
-                    .onKeyPress(keys: Self.keys) { handle($0, time) }
+                    .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { handle($0, time) }
+                    .onDeleteKey(while: isFocused) {
+                        lean(to: .zero, at: time)
+                        return true
+                    }
                     .accessibilityElement()
                     .accessibilityLabel("\(wheel.kind.name) Balance")
                     .accessibilityValue(balance.text)
@@ -188,7 +192,7 @@ struct ColorWheel: View {
         case .rightArrow: nudge(SIMD2(step, 0), time)
         case .upArrow: nudge(SIMD2(0, step), time)
         case .downArrow: nudge(SIMD2(0, -step), time)
-        default: lean(to: .zero, at: time)
+        default: return .ignored
         }
         return .handled
     }
