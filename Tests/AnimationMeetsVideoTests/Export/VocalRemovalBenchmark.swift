@@ -20,52 +20,7 @@ import Testing
 /// `https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip`.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["VOCALS_BENCH"] != nil))
 struct VocalRemovalBenchmark {
-    typealias Stereo = [[Float]]
-
-    private static func songs() async throws -> [URL] {
-        let place = try #require(ProcessInfo.processInfo.environment["VOCALS_BENCH"])
-        var folder = URL(filePath: place)
-        if place.hasPrefix("https://") {
-            folder = FileManager.default.temporaryDirectory.appending(path: "amv-vocals-bench")
-            if !FileManager.default.fileExists(atPath: folder.path) {
-                let (zip, _) = try await URLSession.shared.download(from: try #require(URL(string: place)))
-                let unzip = Process()
-                unzip.executableURL = URL(filePath: "/usr/bin/ditto")
-                unzip.arguments = ["-x", "-k", zip.path, folder.path]
-                try unzip.run()
-                unzip.waitUntilExit()
-            }
-        }
-        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
-        return files.filter { $0.lastPathComponent.hasSuffix(".stem.mp4") }.sorted { $0.path < $1.path }
-    }
-
-    /// Every sound track of a file, in order, at 44.1 kHz in stereo.
-    private static func tracks(of url: URL) async throws -> [Stereo] {
-        let asset = AVURLAsset(url: url)
-        var all: [Stereo] = []
-        for track in try await asset.loadTracks(withMediaType: .audio) {
-            let reader = try AVAssetReader(asset: asset)
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-                AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
-                AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
-            ])
-            reader.add(output)
-            let samples = try await OffPool.run {
-                var samples: [Float] = []
-                reader.startReading()
-                while let buffer = output.copyNextSampleBuffer() {
-                    guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-                    var chunk = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-                    _ = chunk.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
-                    samples += chunk
-                }
-                return samples
-            }
-            all.append((0..<2).map { channel in stride(from: channel, to: samples.count, by: 2).map { samples[$0] } })
-        }
-        return all
-    }
+    typealias Stereo = StemSongs.Stereo
 
     /// `sound` through `unit`, 512 frames at a time, with a quarter second
     /// more to flush what it holds back; the mean and the longest time a
@@ -220,8 +175,8 @@ struct VocalRemovalBenchmark {
         let format = stereo.streamDescription.pointee, one = mono.streamDescription.pointee
         var sums: [String: (vocals: Double, rest: Double, gain: Double, mean: Double, worst: Double, count: Double)] = [:]
         let most = Int(ProcessInfo.processInfo.environment["VOCALS_SONGS"] ?? "") ?? 12
-        for song in try await Self.songs() where sums.values.first?.count ?? 0 < Double(most) {
-            let tracks = try await Self.tracks(of: song)
+        for song in try await StemSongs.files() where sums.values.first?.count ?? 0 < Double(most) {
+            let tracks = try await StemSongs.tracks(of: song)
             guard tracks.count == 5, let count = tracks.map({ $0[0].count }).min() else {
                 print("Measured: \(song.lastPathComponent) has \(tracks.count) tracks")
                 continue
