@@ -2718,10 +2718,9 @@ struct UISnapshots {
         try render(project, picked: try #require(wave), "text-designer-behavior", size: CGSize(width: 1300, height: 380))
         try render(project, picked: try #require(wave), "text-designer-narrow", size: CGSize(width: 1000, height: 260))
         let rise = project.addTextMotion(.riseIn, toText: text, ofClip: placed.clipID, in: id)
-        project.slideTextMotion(
-            try #require(rise), by: 0.4, from: try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first(id: try #require(rise))),
-            at: .zero, ofClip: placed.clipID, in: id
-        )
+        let riseID = try #require(rise)
+        let motion = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first(id: riseID))
+        project.slideTextMotion(riseID, by: 0.4, from: motion, at: .zero, ofClip: placed.clipID, in: id)
         try render(project, picked: try #require(rise), "text-designer-animator", size: CGSize(width: 1300, height: 380))
     }
 
