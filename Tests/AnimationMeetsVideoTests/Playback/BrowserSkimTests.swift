@@ -218,7 +218,8 @@ import Testing
     /// ends a range just before the frame seen: at 23.976 frames a second,
     /// as most anime runs, frame times fall between the 600ths of a second
     /// the position is counted in, and a seek rounded down to one showed
-    /// the frame before.
+    /// the frame before. At a scene's end it is the scene's last frame, not
+    /// the next one's first.
     @Test func theViewerShowsTheFrameStoppedOn() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-skim-ntsc-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -243,8 +244,19 @@ import Testing
         item.add(output)
         try await waitUntil("the movie to open", every: .milliseconds(10)) { item.status == .readyToPlay }
 
-        for frame in [1, 2, 3, 10, 11, 12, 13, 30, 31] {
-            skim.skim(whole, at: Double(frame) / clip.frameRate)
+        func scene(from start: Int, to end: Int) -> BrowserSkim.Target {
+            func time(_ frame: Int) -> CMTime { CMTime(value: CMTimeValue(frame) * 1001, timescale: 24_000) }
+            return BrowserSkim.Target(item: start, clip: clip, start: time(start), duration: time(end - start))
+        }
+        var cases = [1, 2, 3, 10, 11, 12, 13, 30, 31].map { (target: whole, seconds: Double($0) / clip.frameRate, frame: $0) }
+        for (start, end) in [(10, 20), (20, 31), (31, 32), (32, 48)] {
+            let scene = scene(from: start, to: end)
+            cases.append((scene, 0, start))
+            cases.append((scene, scene.seconds, end - 1))
+        }
+        for (target, seconds, frame) in cases {
+            skim.skim(target, at: seconds)
+            #expect(skim.seconds == seconds)
             var shown = -1
             try? await waitUntil("frame \(frame) to show", limit: .seconds(3), every: .milliseconds(10)) {
                 var time = CMTime.invalid
