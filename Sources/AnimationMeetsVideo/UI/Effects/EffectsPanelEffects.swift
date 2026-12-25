@@ -161,7 +161,7 @@ extension EffectsPanel {
                 if effect.kind.takesInput {
                     inputRow(effect, c, effectDimmed: dimmed)
                 }
-                if onlyMask == nil, effect.kind.cutsPicture, effect.missing == nil, clip.lineRestorer(of: effect.id) == nil {
+                if onlyEffect == nil, effect.kind.cutsPicture, effect.missing == nil, clip.lineRestorer(of: effect.id) == nil {
                     besideLane(RestoreLinesRow { restoreLines(cutBy: effect, in: clip) })
                 }
             }
@@ -270,6 +270,7 @@ extension EffectsPanel {
         }
         Button(effect.enabled ? "Disable" : "Enable") { editEffect(effect.id, in: clip) { $0.enabled.toggle() } }
         keyframeDesignerItem(effect, in: clip)
+        effectDesignerItems(effect, in: clip)
         if !effect.kind.isAudio, effect.missing == nil {
             Toggle("Show Up to Here", isOn: Binding(
                 get: { state.showUpTo == EffectsPanelState.ShowUpTo(clipID: clip.id, effectID: effect.id) },
@@ -320,6 +321,20 @@ extension EffectsPanel {
                 graphs.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clip.id), target: target)
             }
             .help("Make this control's keyframes from a sound, the beats, a wiggle, a wave and more, against its graph")
+        }
+    }
+
+    /// The designers this effect is worked on in: a Text effect's or a
+    /// Text Behavior's Text Designer…. Not in a designer.
+    @ViewBuilder
+    func effectDesignerItems(_ effect: Effect, in clip: TimelineClip) -> some View {
+        if let graphs, onlyEffect == nil, project.hasEffectStack(clip) {
+            ForEach(EffectDesignerKind.allCases.filter { $0.works(on: effect, in: clip) }) { kind in
+                Button("\(kind.name)…") {
+                    graphs.openEffectDesigner(kind, KeyframeDesignerKey(timelineID: timelineID, clipID: clip.id), effect: effect.id)
+                }
+                .help(kind.help)
+            }
         }
     }
 
@@ -449,6 +464,7 @@ extension EffectsPanel {
     @ViewBuilder
     private func drawingMenu(_ effect: Effect, in clip: TimelineClip) -> some View {
         keyframeDesignerItem(effect, in: clip)
+        effectDesignerItems(effect, in: clip)
         convertToPathItem(effect, in: clip)
         fitToFrameItem(effect, in: clip)
         Button("Reset") { editEffect(effect.id, in: clip) { $0.reset(in: timeline?.frameSize) } }

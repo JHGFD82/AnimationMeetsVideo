@@ -22,8 +22,8 @@ struct EffectsPanel: View {
     /// rest of the panel stays at the parked playhead, so playing redraws
     /// only the line. Nil leaves the line parked.
     var playback: PlaybackModel?
-    /// The Combined Mask the Mask Designer shows alone, with its parts.
-    var onlyMask: UUID?
+    /// The effect a designer shows alone: a Combined Mask, with its parts.
+    var onlyEffect: UUID?
     /// The assets' scene scores, read as an iteration's length is set, so a
     /// longer one stops at a cut.
     var sceneTracks: () -> [UUID: ChangeScoreTrack]
@@ -31,7 +31,7 @@ struct EffectsPanel: View {
     init(
         project: Binding<EditingProject>, timelineID: UUID, selection: TimelineSelection?, playhead: PlayheadState,
         state: EffectsPanelState, onSeek: @escaping (CMTime) -> Void, onSelectTransition: @escaping (TransitionEdge) -> Void,
-        playback: PlaybackModel? = nil, onlyMask: UUID? = nil, sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] }
+        playback: PlaybackModel? = nil, onlyEffect: UUID? = nil, sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] }
     ) {
         _project = project
         self.timelineID = timelineID
@@ -41,7 +41,7 @@ struct EffectsPanel: View {
         self.onSeek = onSeek
         self.onSelectTransition = onSelectTransition
         self.playback = playback
-        self.onlyMask = onlyMask
+        self.onlyEffect = onlyEffect
         self.sceneTracks = sceneTracks
     }
 
@@ -399,9 +399,9 @@ struct EffectsPanel: View {
 
     @ViewBuilder
     private func rows(_ c: RowContext) -> some View {
-        if let onlyMask {
+        if let onlyEffect {
             VStack(spacing: 0) {
-                if let mask = c.clip.effect(id: onlyMask) { effectRows(mask, c) }
+                if let effect = c.clip.effect(id: onlyEffect) { effectRows(effect, c) }
             }
         } else {
             allRows(c)

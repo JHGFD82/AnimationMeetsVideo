@@ -85,6 +85,16 @@ final class TextLayout: @unchecked Sendable {
             /// Its pieces of its letter's underline and strikethrough, in
             /// the same space as its outline, so they move with it.
             var rules: [CGRect] = []
+
+            /// Which of the units a range counts in it is in.
+            func index(countedBy unit: TextAnimatorUnit) -> Int {
+                switch unit {
+                case .characters: character
+                case .charactersExcludingSpaces: letter
+                case .words: word
+                case .lines: line
+                }
+            }
         }
 
         var glyphs: [Glyph] = []
@@ -96,6 +106,16 @@ final class TextLayout: @unchecked Sendable {
         var letterCount = 0
         var wordCount = 0
         var lineCount = 0
+
+        /// How many of the units a range counts in there are.
+        func count(of unit: TextAnimatorUnit) -> Int {
+            switch unit {
+            case .characters: characterCount
+            case .charactersExcludingSpaces: letterCount
+            case .words: wordCount
+            case .lines: lineCount
+            }
+        }
     }
 
     /// Blocks set, by what was set. Cleared whole when full: a size

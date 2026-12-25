@@ -134,6 +134,11 @@ extension ClipBlockView {
         if let onMaskDesign = handlers.onMaskDesign, model.acceptsEffects, !model.isInGroup {
             Button("Open in mask designer", action: onMaskDesign)
         }
+        if !model.isInGroup {
+            ForEach(handlers.effectDesigners) { kind in
+                Button(kind.openAction) { handlers.onDesignEffect(kind) }
+            }
+        }
         if let onMotionDesign = handlers.onMotionDesign {
             Button(model.isInGroup ? "Open selection in motion designer" : "Open in motion designer", action: onMotionDesign)
         }

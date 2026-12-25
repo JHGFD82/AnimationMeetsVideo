@@ -49,7 +49,7 @@ struct DesignMenuTests {
 
         var project = EditingProject.empty
         let main = project.rootTimelineID
-        let added = project.addShapeLayer(.rectangle, to: main)
+        let added = project.addShapeLayer(.text, to: main)
         let id = try #require(added).clipID
         state.value = project
         try await harness.settle(800)
@@ -65,6 +65,7 @@ struct DesignMenuTests {
             ("Motion Designer", { $0.openMotion($0.targets.motion) }),
             ("Keyframe Designer", { actions in actions.targets.keyframes.map { actions.openKeyframes($0) } }),
             ("Mask Designer", { actions in actions.targets.mask.map { actions.openMask($0) } }),
+            ("Text Designer", { actions in actions.targets.effects[.text].map { actions.openEffect(.text, $0) } }),
         ]
         for (name, open) in opens {
             open(try #require(menu.actions, "no actions to open \(name)"))

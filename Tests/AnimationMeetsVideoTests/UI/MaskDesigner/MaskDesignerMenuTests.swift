@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// Mask Designer… in a clip's menu, picked from the menu a right click
+/// Mask Designer… and Text Designer… in a clip's menu, picked from the menu a right click
 /// would open, in the whole editor (run with `UI_EVENTS=1`). The project comes
 /// after the window has appeared with an empty one, as at launch: what
 /// the editor set up on appearing knew only that one, and the item did
@@ -55,9 +55,9 @@ struct MaskDesignerMenuTests {
     }
 
     /// Tries down the timeline until a clip's menu opens.
-    private func openFromMenu(_ harness: EventHarness, _ size: CGSize) async throws -> Bool {
+    private func openFromMenu(_ title: String, _ harness: EventHarness, _ size: CGSize) async throws -> Bool {
         for y in stride(from: size.height - 250, to: size.height - 10, by: 14) {
-            for x in [250.0, 330, 420] where pick("Mask Designer…", at: CGPoint(x: x, y: y), harness) {
+            for x in [250.0, 330, 420] where pick(title, at: CGPoint(x: x, y: y), harness) {
                 try await harness.settle(500)
                 return true
             }
@@ -87,7 +87,7 @@ struct MaskDesignerMenuTests {
         state.value = project
         try await harness.settle(800)
 
-        let found = try await openFromMenu(harness, size)
+        let found = try await openFromMenu("Mask Designer…", harness, size)
         #expect(found, "no clip menu with the item opened")
         let card = DraftCard.shown(over: harness.window)
         #expect(card?.title.hasPrefix("Mask Designer") == true)
@@ -97,6 +97,42 @@ struct MaskDesignerMenuTests {
         harness.key(code: 47, characters: ".", flags: .command)
         try await harness.settle(300)
         #expect(DraftCard.shown(over: harness.window) == nil)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
+    }
+
+    /// The Text Designer, on the clip clicked: its card, and nothing
+    /// changed until something is done in it.
+    @Test func theTextDesignerOpensOnTheClipClicked() async throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.text, to: main)
+        let clipID = try #require(added).clipID
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs()
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: Shown(timelineID: main), canvas: ViewerCanvasState()), size: size
+        )
+        try await harness.settle(400)
+        let found = try await openFromMenu("Text Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let design = try #require(graphs.effectDesign)
+        #expect(design.kind == .text && design.clipID == clipID)
+        #expect(DraftCard.shown(over: harness.window)?.title.hasPrefix("Text Designer") == true)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
+        // A motion added is what its settings are of, and Cancel takes it
+        // away.
+        var motion: UUID?
+        graphs.onEdit { motion = $0.addTextMotion(.wave, toText: design.effectID, ofClip: clipID, in: main) }
+        try await harness.settle(300)
+        #expect(motion != nil && state.value.clipAndLayer(clipID, in: main)?.clip.textAnimators(of: design.effectID).map(\.id) == motion.map { [$0] })
+        // As its Cancel does once the person agrees to it.
+        graphs.discardDesignerChanges()
+        try await harness.settle(300)
+        #expect(graphs.effectDesign == nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
     }
 
@@ -120,7 +156,7 @@ struct MaskDesignerMenuTests {
         try await harness.settle(400)
         shown.timelineID = nested
         try await harness.settle(500)
-        let found = try await openFromMenu(harness, size)
+        let found = try await openFromMenu("Mask Designer…", harness, size)
         #expect(found, "no clip menu with the item opened")
         #expect(graphs.maskDesign?.clipID == clipID)
         // The external display's canvas draws into the same mask, until the

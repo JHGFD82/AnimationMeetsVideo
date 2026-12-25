@@ -11,6 +11,8 @@ struct DesignTargets: Equatable {
     var keyframes: Keyframes?
     /// The clip for the Mask Designer.
     var mask: UUID?
+    /// The clip for each designer that works on one effect, and the effect.
+    var effects: [EffectDesignerKind: EffectTarget] = [:]
     /// The song of the Music clip for Beat Match.
     var song: UUID?
     var pattern: Pattern?
@@ -20,6 +22,12 @@ struct DesignTargets: Equatable {
         /// The control selected in the effects panel, or one of its effect's;
         /// nil for the designer to pick.
         var control: KeyframingTarget?
+    }
+
+    struct EffectTarget: Equatable {
+        var clipID: UUID
+        /// The effect selected in the effects panel, if any.
+        var picked: UUID?
     }
 
     /// A pattern, by the clip that shows it.
@@ -44,6 +52,7 @@ struct DesignTargets: Equatable {
         guard clips.count == 1, let clip = clips.first else { return targets }
         if project.hasEffectStack(clip) {
             targets.mask = clip.id
+            for kind in EffectDesignerKind.offered(for: clip) { targets.effects[kind] = EffectTarget(clipID: clip.id, picked: effect) }
             let controls = project.keyframingTargets(in: clip)
             if !controls.isEmpty {
                 targets.keyframes = Keyframes(clipID: clip.id, control: picked(effect: effect, control: control, among: controls, in: clip, of: project))
@@ -79,6 +88,7 @@ struct DesignActions: Equatable {
     var openMotion: (Set<UUID>) -> Void
     var openKeyframes: (DesignTargets.Keyframes) -> Void
     var openMask: (_ clipID: UUID) -> Void
+    var openEffect: (EffectDesignerKind, DesignTargets.EffectTarget) -> Void
     var openBeatMatch: (_ assetID: UUID) -> Void
     var openPattern: (DesignTargets.Pattern) -> Void
 
@@ -137,6 +147,9 @@ struct DesignMenuPublisher: View {
                 graphs?.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: $0.clipID), target: $0.control)
             },
             openMask: { [graphs, timelineID] in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: $0)) },
+            openEffect: { [graphs, timelineID] kind, target in
+                graphs?.openEffectDesigner(kind, KeyframeDesignerKey(timelineID: timelineID, clipID: target.clipID), effect: target.picked)
+            },
             openBeatMatch: { [beatMatch, live] in beatMatch?.open(assetID: $0, in: live()) },
             openPattern: { openTimeline($0.timelineID, $0.clipID) }
         )
@@ -167,6 +180,11 @@ struct DesignCommands: Commands {
             Button("Mask Designer…") { if let mask = targets?.mask { actions?.openMask(mask) } }
                 .disabled(targets?.mask == nil)
                 .help("Draw a mask and combine its parts. Select a clip with a picture.")
+            ForEach(EffectDesignerKind.allCases) { kind in
+                Button("\(kind.name)…") { if let target = targets?.effects[kind] { actions?.openEffect(kind, target) } }
+                    .disabled(targets?.effects[kind] == nil)
+                    .help(kind.help)
+            }
             Button("Beat Match…") { if let song = targets?.song { actions?.openBeatMatch(song) } }
                 .disabled(targets?.song == nil)
                 .help("Find a song's beats and set its tempo. Select a clip on the Music layer.")

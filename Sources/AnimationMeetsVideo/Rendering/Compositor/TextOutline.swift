@@ -229,12 +229,7 @@ struct TextOutline: Equatable, Sendable {
         /// Which of the units it counts in `glyph` is in, and how many
         /// there are.
         private func place(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> (index: Int, count: Int) {
-            switch unit {
-            case .characters: (glyph.character, laid.characterCount)
-            case .charactersExcludingSpaces: (glyph.letter, laid.letterCount)
-            case .words: (glyph.word, laid.wordCount)
-            case .lines: (glyph.line, laid.lineCount)
-            }
+            (glyph.index(countedBy: unit), laid.count(of: unit))
         }
 
         /// How much it selects `glyph`, 0 to 1.
@@ -257,6 +252,14 @@ struct TextOutline: Equatable, Sendable {
                 behavior.rotation(unit: index, of: count, start: start, end: end),
                 CGPoint(x: box.minX + box.width * pivot.x, y: box.minY + box.height * pivot.y)
             )
+        }
+
+        /// For a Text Behavior: what it moves, scales and fades `glyph` to
+        /// where it selects it wholly.
+        func look(of glyph: TextLayout.Laid.Glyph, in laid: TextLayout.Laid) -> TextBehavior.Look {
+            guard let behavior else { return .plain }
+            let (index, count) = place(of: glyph, in: laid)
+            return behavior.look(unit: index, of: count, start: start, end: end)
         }
     }
 
@@ -346,14 +349,22 @@ struct TextOutline: Equatable, Sendable {
             }
             for (animator, amount) in zip(animators, amounts[index]) where amount > 0 {
                 if animator.behavior != nil {
-                    guard let turn = animator.turn(of: glyph, in: laid) else { continue }
-                    // A point of the letter itself, so wherever the
-                    // animators before it put it.
-                    let pivot = turn.pivot.applying(place)
-                    place = place
-                        .concatenating(CGAffineTransform(translationX: -pivot.x, y: -pivot.y))
-                        .concatenating(CGAffineTransform(rotationAngle: turn.degrees * amount * .pi / 180))
-                        .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
+                    let look = animator.look(of: glyph, in: laid)
+                    if let turn = animator.turn(of: glyph, in: laid) {
+                        // A point of the letter itself, so wherever the
+                        // animators before it put it.
+                        let pivot = turn.pivot.applying(place)
+                        let scale = 1 + (look.scale - 1) * amount
+                        place = place
+                            .concatenating(CGAffineTransform(translationX: -pivot.x, y: -pivot.y))
+                            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                            .concatenating(CGAffineTransform(rotationAngle: turn.degrees * amount * .pi / 180))
+                            .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
+                    }
+                    // A space has nothing to turn, but its underline moves
+                    // and fades with the letters beside it.
+                    place = place.concatenating(CGAffineTransform(translationX: look.dx * amount, y: look.dy * amount))
+                    opacity *= 1 + (look.opacity - 1) * amount
                     continue
                 }
                 // About the middle of its baseline, as After Effects does.

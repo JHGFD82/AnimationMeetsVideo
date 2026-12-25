@@ -776,6 +776,69 @@ extension DrawingFixture {
         #expect(isClose(raised[0].midY, plain[0].midY - 50) && isClose(raised[0].midX, plain[0].midX))
     }
 
+    /// Between First and Last a letter is moved, scaled and faded as it is
+    /// turned.
+    @Test func aBehaviorMovesScalesAndFadesItsLetters() {
+        var pulse = behavior(.ramp)
+        pulse.firstRotation = 0
+        pulse.lastRotation = 0
+        pulse.last = TextBehavior.Look(dx: 40, dy: -20, scale: 2, opacity: 0)
+        #expect(pulse.look(unit: 0, of: 3, start: 0, end: 1) == .plain)
+        #expect(pulse.look(unit: 1, of: 3, start: 0, end: 1) == TextBehavior.Look(dx: 20, dy: -10, scale: 1.5, opacity: 0.5))
+        #expect(pulse.look(unit: 2, of: 3, start: 0, end: 1) == pulse.last)
+
+        var animator = TextOutline.Animator()
+        animator.behavior = pulse
+        let still = TextOutline(setting: setting("HHH"), center: .zero).path.boundingBoxOfPath
+        let moved = TextOutline(setting: setting("HHH"), center: .zero, animators: [animator]).pieces(fill: [1, 1, 1, 1], stroke: nil)
+        #expect(moved.map(\.opacity) == [1, 0.5, 0])
+        // The first is where it was; the last is twice the size about its
+        // middle, and moved.
+        let first = moved[0].path.boundingBoxOfPath, last = moved[2].path.boundingBoxOfPath
+        #expect(abs(first.minX - still.minX) < 0.01 && abs(first.height - still.height) < 0.01)
+        #expect(abs(last.height - still.height * 2) < 0.01)
+        #expect(abs(last.midY - (still.midY - 20)) < 0.01)
+    }
+
+    /// The pattern as a curve goes through its letters.
+    @Test func aBehaviorsCurveGoesThroughItsLetters() {
+        for pattern in [TextBehaviorPattern.ramp, .pingPong, .oscillate] {
+            let wave = behavior(pattern, passes: 2, moved: 0.3)
+            for index in 0..<7 {
+                let letter = wave.mix(unit: index, of: 7, start: 0, end: 1)
+                #expect(abs(wave.mix(along: Double(index) / 6) - letter) < 1e-6, "\(pattern) \(index)")
+            }
+        }
+    }
+
+    // MARK: Units
+
+    @Test func unitsAreWhereTheirLettersAre() throws {
+        let laid = TextLayout.layOut(setting("ab cd\nef"))
+        let words = TextUnits(laid, countedBy: .words)
+        #expect(words.count == 3)
+        #expect(words.rows.count == 2)
+        let start = try #require(words.start(at: 0)), end = try #require(words.end(at: 1))
+        #expect(start.row.middle < end.row.middle)
+        // A range of the first word is boxed on its line alone, all of it on
+        // both.
+        #expect(words.boxes(from: 0, to: 1.0 / 3).count == 1)
+        #expect(words.boxes(from: 0, to: 1).count == 2)
+        #expect(words.boxes(from: 1, to: 0) == words.boxes(from: 0, to: 1))
+
+        // Each end, asked for by its place, is the fraction it came from.
+        let letters = TextUnits(TextLayout.layOut(setting("HELLO")), countedBy: .characters)
+        for place in 1..<5 {
+            let fraction = Double(place) / 5
+            let edge = try #require(letters.start(at: fraction))
+            #expect(abs(letters.fraction(at: CGPoint(x: edge.x, y: edge.row.middle)) - fraction) < 1e-6)
+        }
+        #expect(TextUnits.names(of: "a b", countedBy: .characters, count: 3) == ["a", "\u{2423}", "b"])
+        #expect(TextUnits.names(of: "one two", countedBy: .words, count: 2) == ["one", "two"])
+        // Not as many as were typed: by number.
+        #expect(TextUnits.names(of: "ffi", countedBy: .characters, count: 2) == ["1", "2"])
+    }
+
     /// Pivots are keyframed like any number.
     @Test func aBehaviorsPivotIsAnimated() {
         var effect = Effect(kind: .textBehavior)

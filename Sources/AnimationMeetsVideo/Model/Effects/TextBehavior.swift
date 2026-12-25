@@ -43,8 +43,28 @@ enum TextBehaviorChange: String, CaseIterable, Identifiable, Sendable {
 /// A Text Behavior's pattern at one moment: where between First and Last
 /// each letter is.
 struct TextBehavior: Equatable, Sendable {
+    /// What it does to a letter besides turning it, at one end.
+    struct Look: Equatable, Sendable {
+        /// Pixels, right and down.
+        var dx = 0.0
+        var dy = 0.0
+        /// Fractions: 1 leaves a letter as it is.
+        var scale = 1.0
+        var opacity = 1.0
+
+        static let plain = Look()
+
+        /// `amount` of the way from this to `other`.
+        func mixed(toward other: Look, by amount: Double) -> Look {
+            func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * amount }
+            return Look(dx: mix(dx, other.dx), dy: mix(dy, other.dy), scale: mix(scale, other.scale), opacity: mix(opacity, other.opacity))
+        }
+    }
+
     var firstRotation = 0.0
     var lastRotation = 0.0
+    var first = Look.plain
+    var last = Look.plain
     /// The point the range's first and last letters turn about, in
     /// fractions of the letter as drawn from its top left.
     var firstPivot = CGPoint(x: 0.5, y: 0.5)
@@ -74,6 +94,15 @@ struct TextBehavior: Equatable, Sendable {
         }
         firstPivot = pivot(.behaviorFirstPivot)
         lastPivot = pivot(.behaviorLastPivot)
+        func look(_ position: ControlKind, _ scale: ControlKind, _ opacity: ControlKind) -> Look {
+            let moved = effect.control(position).flatMap { $0.enabled ? $0.values(at: time) : nil } ?? position.defaultValues
+            return Look(
+                dx: moved.first ?? 0, dy: moved.count > 1 ? moved[1] : 0, scale: max(0, number(scale) / 100),
+                opacity: (number(opacity) / 100).clamped(between: 0, and: 1)
+            )
+        }
+        first = look(.behaviorFirstPosition, .behaviorFirstScale, .behaviorFirstOpacity)
+        last = look(.behaviorLastPosition, .behaviorLastScale, .behaviorLastOpacity)
         pattern = effect.choice(.behaviorPattern) ?? .ramp
         passes = number(.behaviorPasses)
         seed = Int(number(.seed))
@@ -90,6 +119,12 @@ struct TextBehavior: Equatable, Sendable {
     /// all the units).
     func rotation(unit index: Int, of count: Int, start: Double, end: Double) -> Double {
         firstRotation + (lastRotation - firstRotation) * mix(unit: index, of: count, start: start, end: end)
+    }
+
+    /// What unit `index` of `count` is moved, scaled and faded to, on the
+    /// same terms.
+    func look(unit index: Int, of count: Int, start: Double, end: Double) -> Look {
+        first == last ? first : first.mixed(toward: last, by: mix(unit: index, of: count, start: start, end: end))
     }
 
     /// The point a letter of unit `index` turns about, in fractions of the
@@ -112,10 +147,17 @@ struct TextBehavior: Equatable, Sendable {
         return high - low > 1e-9 ? ((middle - low) / (high - low)).clamped(between: 0, and: 1) : 0
     }
 
-    /// How far from First (0) to Last (1) a unit's rotation is.
+    /// How far from First (0) to Last (1) a unit is.
     func mix(unit index: Int, of count: Int, start: Double, end: Double) -> Double {
         if pattern == .random { return randomMix(unit: index) }
-        let trips = Self.along(unit: index, of: count, start: start, end: end) * passes
+        return mix(along: Self.along(unit: index, of: count, start: start, end: end))
+    }
+
+    /// The same `along` the way (0 to 1) from the middle of the range's
+    /// first unit to that of its last, between units too: the pattern as a
+    /// curve. Random has none, each unit having a number of its own.
+    func mix(along: Double) -> Double {
+        let trips = along * passes
         switch pattern {
         case .ramp:
             // Within its pass, a letter where one ends at Last; then moved,

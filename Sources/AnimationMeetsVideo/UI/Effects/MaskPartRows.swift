@@ -10,7 +10,7 @@ extension EffectsPanel {
         labelled(
             MaskPartsHeader(
                 count: c.clip.effects.everyMaskPart(of: mask.id).count,
-                onDesign: onlyMask == nil ? graphs.map { graphs in
+                onDesign: onlyEffect == nil ? graphs.map { graphs in
                     { graphs.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: c.clip.id), mask: mask.id) }
                 } : nil
             ) { addPartItems(to: mask.id, in: c.clip) },
