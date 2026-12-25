@@ -130,15 +130,49 @@ import Testing
         #expect(abs(level.y - 0.25) < 0.05)
     }
 
-    /// Spoken words from the system's voice, at 48 kHz.
-    private func speech() throws -> [Float] {
+    /// Whole, from a song's file at 44.1 kHz on a Music layer: the switch
+    /// takes the voice out of the mix that is read as playback hears it,
+    /// and out of an export.
+    @Test func theSwitchIsHeardInPlaybackAndExports() async throws {
+        let words = try speech(rate: 44_100)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-vocals-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "song.wav")
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(words.count)))
+        buffer.frameLength = AVAudioFrameCount(words.count)
+        for channel in 0..<2 { buffer.floatChannelData![channel].update(from: words, count: words.count) }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+        let seconds = Double(words.count) / 44_100
+        try #require(seconds > 2)
+
+        var (project, layerID) = try song(playing: url, seconds: seconds)
+        let main = project.rootTimelineID
+        func exported(_ name: String) async throws -> Double {
+            let mix = folder.appending(path: name)
+            try await AudioExport.exportMix(project: project, timelineID: main, loudness: .asMixed, to: mix)
+            let file = try AVAudioFile(forReading: mix)
+            let read = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+            try file.read(into: read)
+            return power(Array(UnsafeBufferPointer(start: read.floatChannelData![0], count: Int(read.frameLength)))[48_000...])
+        }
+        let (heard, saved) = (try await AudioMixSupport.loudest(of: project, after: 1), try await exported("with.wav"))
+        project.setVocalsRemoved(true, ofLayer: layerID, in: main)
+        let (heardAfter, savedAfter) = (try await AudioMixSupport.loudest(of: project, after: 1), try await exported("without.wav"))
+        #expect(heardAfter.x < heard.x * 0.6, "\(heardAfter.x) of \(heard.x)")
+        #expect(10 * log10(savedAfter / saved) < -10)
+    }
+
+    /// Spoken words from the system's voice.
+    private func speech(rate: Int = 48_000) throws -> [Float] {
         let folder = FileManager.default.temporaryDirectory
         let aiff = folder.appending(path: "amv-vocals-\(UUID().uuidString).aiff")
         let wav = aiff.deletingPathExtension().appendingPathExtension("wav")
         defer { for url in [aiff, wav] { try? FileManager.default.removeItem(at: url) } }
         for (path, arguments) in [
             ("/usr/bin/say", ["-o", aiff.path, "The quick brown fox jumps over the lazy dog, again and again and again."]),
-            ("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEF32@48000", "-c", "1", aiff.path, wav.path]),
+            ("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEF32@\(rate)", "-c", "1", aiff.path, wav.path]),
         ] {
             let process = Process()
             process.executableURL = URL(filePath: path)

@@ -26,6 +26,8 @@ timeline's start.
   that view, and a notice says why.
 - **Exporting** a timeline includes its stretch of the music, lined up as
   the editor has it. Browser previews have no music added.
+- **Remove Vocals**, in a Music layer's header, applies in every timeline
+  ([audio.md](audio.md#vocal-removal)).
 - **Duplicate Timeline** copies no music, and putting clips in a new
   timeline leaves songs in Main. A Music layer made, pasted or scripted
   in another timeline goes to Main.

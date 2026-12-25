@@ -279,6 +279,10 @@ enum AudioLevelTap {
             guard let epoch else { return }
             context.process(bufferList, frames: frames, start: start, in: epoch)
         }
+
+        /// An effect it was to play its sound through that couldn't be
+        /// made, once it has mixed a buffer.
+        var missingEffect: EffectKind? { epoch.flatMap { context.missingEffect(in: $0) } }
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
@@ -471,7 +475,16 @@ enum AudioLevelTap {
             let units = effects.compactMap { effect in
                 SoundEffects.processor(effectID: effect.id, kind: effect.kind, format: format, maxFrames: maxFrames).map { (effect.stage, $0) }
             }
-            return Epoch(format: format, units: units, meteredFrames: meter != nil ? max(0, maxFrames) : 0)
+            let epoch = Epoch(format: format, units: units, meteredFrames: meter != nil ? max(0, maxFrames) : 0)
+            if let missing = missingEffect(in: epoch) {
+                exportLog.error("The mix plays without \(missing.rawValue, privacy: .public), which couldn't be made at \(format.mSampleRate) Hz")
+            }
+            return epoch
+        }
+
+        /// The first of the track's effects `epoch` couldn't make.
+        func missingEffect(in epoch: Epoch) -> EffectKind? {
+            effects.first { effect in !epoch.units.contains { $0.unit.effectID == effect.id } }?.kind
         }
 
         /// Each frame's K-weighted squares summed over left and right, for

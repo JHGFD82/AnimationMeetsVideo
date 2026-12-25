@@ -9,8 +9,9 @@ import Foundation
 /// apart, the highs of the vocals would stay.
 ///
 /// Each channel has a unit of its own: the better of the unit's two kinds
-/// of voice can be refused for stereo, and never was for one channel, at
-/// any rate (`VocalRemovalBenchmark`).
+/// of voice, which hears singing where the other mostly doesn't, is
+/// refused for stereo until some unit in the app has played
+/// (`VocalRemovalBenchmark`).
 ///
 /// Only the tap's own thread touches it after it is made.
 final class VocalRemover: SoundEffectProcessor {
@@ -38,8 +39,12 @@ final class VocalRemover: SoundEffectProcessor {
         // Non-interleaved, so a frame's bytes are one channel's already.
         var mono = format
         mono.mChannelsPerFrame = 1
+        // A unit for one channel was refused once and never again since, so
+        // each is asked for up to three times.
         let voices = (0..<Int(format.mChannelsPerFrame)).compactMap { _ in
-            AudioEffectUnit(effectID: effectID, kind: .vocalRemoval, format: mono, maxFrames: maxFrames)
+            (0..<3).lazy.compactMap { _ in
+                AudioEffectUnit(effectID: effectID, kind: .vocalRemoval, format: mono, maxFrames: maxFrames)
+            }.first
         }
         guard let first = voices.first, voices.count == Int(format.mChannelsPerFrame) else { return nil }
         self.effectID = effectID
