@@ -22,6 +22,9 @@ final class LaneViewport: SecondsViewport {
     /// and the widest it has needed since the clip was selected, so it
     /// doesn't resize back as a value shortens.
     var labelWidth = EffectsPanelMetrics.labelWidth
+    /// The panel's own width, which the rows are wider than when it has no
+    /// room for the least their lanes are given; 0 until it is known.
+    var panelWidth: CGFloat = 0
     /// The width of the lanes' window, and of the lanes themselves when
     /// not zoomed in.
     private(set) var viewWidth: CGFloat = 0
@@ -147,8 +150,8 @@ struct LaneWindow<Content: View>: View {
     }
 }
 
-/// A row that goes across the lanes too, as wide as the panel, over a
-/// background of its own.
+/// A row that goes across the lanes too, as wide as the panel (not the
+/// rows, which a narrow one cuts off), over a background of its own.
 struct AcrossLanes: ViewModifier {
     let id: UUID
     @Environment(LaneViewport.self) private var viewport
@@ -160,6 +163,7 @@ struct AcrossLanes: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .frame(maxWidth: viewport.panelWidth > 0 ? viewport.panelWidth : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Design.Surface.sunken.color)
             .onGeometryChange(for: Place.self) { proxy in
@@ -199,15 +203,17 @@ struct BesideWideRows: ViewModifier {
 }
 
 /// `selectedRow` for rows with lanes: the mark ends at the clip's end, so
-/// the frame after it, which the effect doesn't change, is left out. It
+/// the frame after it, which the effect doesn't change, is left out, but
+/// not round a row that goes across the lanes, which it would run over. It
 /// reads the scroll itself, so the rows aren't redrawn by one.
 struct SelectedLaneRow: ViewModifier {
     let isSelected: Bool
     let showsLanes: Bool
+    var goesAcross = false
     @Environment(LaneViewport.self) private var viewport
 
     func body(content: Content) -> some View {
-        content.selectedRow(isSelected, trailingInset: isSelected && showsLanes ? viewport.pastClipWidth : 0)
+        content.selectedRow(isSelected, trailingInset: isSelected && showsLanes && !goesAcross ? viewport.pastClipWidth : 0)
     }
 }
 

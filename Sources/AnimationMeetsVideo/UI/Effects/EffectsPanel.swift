@@ -251,7 +251,7 @@ struct EffectsPanel: View {
             // One frame at its widest is as close as the lanes zoom.
             let fitPixelsPerSecond = clipWidth / CGFloat(geometry.duration)
             let fit = LaneFit(
-                width: laneWidth, clipWidth: clipWidth, frameWidth: fitPixelsPerSecond * CGFloat(timeline.frameDuration.seconds),
+                panelWidth: proxy.size.width, width: laneWidth, clipWidth: clipWidth, frameWidth: fitPixelsPerSecond * CGFloat(timeline.frameDuration.seconds),
                 maxZoom: CGFloat(max(timeline.frameRate, 1)) * TimelineViewport.maximumFrameWidth / fitPixelsPerSecond
             )
             let layer = project.clipAndLayer(clip.id, in: timelineID)?.layer
@@ -322,6 +322,7 @@ struct EffectsPanel: View {
                 lanes.labelWidth = max(lanes.labelWidth, width.rounded(.up))
             }
             .onChange(of: fit, initial: true) { _, fit in
+                lanes.panelWidth = fit.panelWidth
                 lanes.fit(width: fit.width, clipWidth: fit.clipWidth, frameWidth: fit.frameWidth, maxZoom: fit.maxZoom)
             }
             .onChange(of: clip.id) { _, _ in
@@ -336,6 +337,7 @@ struct EffectsPanel: View {
 
     /// What the lanes are fitted to (`LaneViewport.fit`).
     private struct LaneFit: Equatable {
+        var panelWidth: CGFloat
         var width: CGFloat
         var clipWidth: CGFloat
         var frameWidth: CGFloat

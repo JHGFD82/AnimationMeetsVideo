@@ -156,7 +156,9 @@ extension EffectsPanel {
                 }
             }
         }
-        .modifier(SelectedLaneRow(isSelected: state.isPicked(effect.id), showsLanes: showsKeyframeLanes))
+        .modifier(SelectedLaneRow(
+            isSelected: state.isPicked(effect.id), showsLanes: showsKeyframeLanes, goesAcross: !collapsed && effect.kind.toneGraph != nil
+        ))
         .rowPicking(isSelected: state.isPicked(effect.id), onToggle: { state.click(effect: effect.id, in: rowOrder(clip), as: .toggle) })
         // A drawing isn't a place in the stack to drop at or move.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(EffectStackLayout.space)) } action: { frame in
