@@ -2701,7 +2701,7 @@ struct UISnapshots {
             let hud = KeyframeGraphHUDs()
             hud.update(project: project)
             let playhead = PlayheadState(time: .zero)
-            hud.showEffectDesigner(.text, key, effect: text) { session in
+            hud.showEffectDesigner(.text, key, effect: text) { _, session in
                 TextDesigner(hud: hud, key: key, textID: text, effects: state, playhead: playhead, session: session) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
@@ -2754,7 +2754,7 @@ struct UISnapshots {
             let hud = KeyframeGraphHUDs()
             hud.update(project: project)
             let playhead = PlayheadState(time: .zero)
-            hud.showEffectDesigner(.shape, key, effect: first) { session in
+            hud.showEffectDesigner(.shape, key, effect: first) { _, session in
                 ShapeDesigner(hud: hud, key: key, effects: state, canvas: canvas, session: session) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
@@ -2790,7 +2790,7 @@ struct UISnapshots {
             let time = CMTime(seconds: 5.5, preferredTimescale: 600)
             hud.playhead = time
             let playhead = PlayheadState(time: time)
-            hud.showEffectDesigner(.waveform, key, effect: waveID) { session in
+            hud.showEffectDesigner(.waveform, key, effect: waveID) { _, session in
                 WaveformDesigner(hud: hud, key: key, waveID: waveID, effects: state, session: session) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: key.timelineID, selection: selection, playhead: playhead, state: state,
@@ -2818,6 +2818,56 @@ struct UISnapshots {
             fixture.project.editClip(clipID, in: timelineID) { _ = $0.effects.addPathForWaveform(waveID) }
         }
         try await render("waveform-designer-narrow", size: CGSize(width: 1000, height: 300)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+    }
+
+    /// The Color Designer on a warm, dark shot: each scope, with a graded
+    /// balance on the wheels; Curves' settings beside the parade; and as
+    /// narrow as the window gets.
+    @Test func colorDesigner() async throws {
+        var made = try ColorDesignTests.solid([0.6, 0.55, 0.5, 1], [.color, #require(EffectKind(rawValue: "curves"))])
+        let main = made.project.rootTimelineID, clipID = made.clipID, colorID = made.ids[0]
+        for (kind, values) in [(ControlKind.lift, [0.02, -0.03, 0.01, 0.05]), (.gamma, [1.1, 1, 1, 1]), (.gain, [1.2, 1.15, 1, 0.8])] {
+            made.project.setNumbers(values, of: kind, ofEffect: colorID, clip: clipID, in: main, at: .zero)
+        }
+        let project = made.project
+        let found = try #require(project.clipAndLayer(clipID, in: main))
+        let selection = TimelineSelection(timelineID: main, layerID: found.layer.id, timelineClipID: clipID)
+        let key = KeyframeDesignerKey(timelineID: main, clipID: clipID)
+        // A sky over dark ground, with something red in it.
+        let picture = ColorSample(width: 256, height: 144, colors: (0..<(256 * 144)).map { index in
+            let x = Float(index % 256) / 255, y = Float(index / 256) / 143
+            if x > 0.4, x < 0.5, y > 0.5, y < 0.8 { return SIMD4(0.72, 0.2 + x * 0.1, 0.18, 1) }
+            return y < 0.6 ? SIMD4(0.35 + 0.35 * y + 0.1 * x, 0.5 + 0.25 * y, 0.82 - 0.2 * x, 1) : SIMD4(0.32 - 0.2 * x * y, 0.24 - 0.1 * x, 0.12, 1)
+        })
+        let scope = UserDefaults.standard.string(forKey: Preferences.colorScope)
+        defer { UserDefaults.standard.set(scope, forKey: Preferences.colorScope) }
+
+        func render(_ name: String, size: CGSize, _ scope: ColorScope, shows shown: UUID) async throws {
+            UserDefaults.standard.set(scope.rawValue, forKey: Preferences.colorScope)
+            let state = EffectsPanelState()
+            state.select(effect: shown)
+            let hud = KeyframeGraphHUDs()
+            hud.update(project: project)
+            let playhead = PlayheadState(time: .zero)
+            hud.showEffectDesigner(.color, key, effect: colorID) { _, session in
+                ColorDesigner(hud: hud, key: key, colorID: colorID, effects: state, canvas: ViewerCanvasState(), session: session, picture: picture) { shown in
+                    EffectsPanel(
+                        project: .constant(project), timelineID: main, selection: selection, playhead: playhead, state: state,
+                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                    )
+                }
+            }
+            defer { hud.closeAll() }
+            hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
+            // The scope is worked out off the main actor.
+            try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: .seconds(1))
+        }
+        let wide = CGSize(width: 1300, height: 420)
+        try await render("color-designer-waveform", size: wide, .waveform, shows: colorID)
+        try await render("color-designer-parade", size: wide, .parade, shows: made.ids[1])
+        try await render("color-designer-vectorscope", size: wide, .vectorscope, shows: colorID)
+        try await render("color-designer-histogram", size: wide, .histogram, shows: colorID)
+        try await render("color-designer-narrow", size: CGSize(width: 1000, height: 300), .vectorscope, shows: colorID)
     }
 
     /// The Pattern Designer in an editor window: its card where the timeline

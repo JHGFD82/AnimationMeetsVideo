@@ -20,13 +20,23 @@ actor MaskPicture {
 
     init?(before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID, of project: EditingProject, copies: ViewerCopyIndex? = nil) {
         guard let cut = Self.cut(project, before: effectID, ofClip: clipID, in: timelineID) else { return nil }
-        self.project = cut
+        self.init(cut, timelineID, copies)
+    }
+
+    /// The whole picture of a timeline, everything in it as the viewer
+    /// shows it.
+    init(ofTimeline timelineID: UUID, of project: EditingProject, copies: ViewerCopyIndex? = nil) {
+        self.init(project, timelineID, copies)
+    }
+
+    private init(_ project: EditingProject, _ timelineID: UUID, _ copies: ViewerCopyIndex?) {
+        self.project = project
         self.timelineID = timelineID
-        var key = CompositionKey(project: cut)
-        let drawn = cut.timelinesDrawn(from: timelineID)
+        var key = CompositionKey(project: project)
+        let drawn = project.timelinesDrawn(from: timelineID)
         key.timelines = key.timelines.filter { drawn.contains($0.id) }
         self.key = key
-        self.copies = (copies ?? ViewerCopyIndex()).of(cut.filesPlayed(in: timelineID))
+        self.copies = (copies ?? ViewerCopyIndex()).of(project.filesPlayed(in: timelineID))
     }
 
     /// Whether `other` is the same picture, read from the same files.

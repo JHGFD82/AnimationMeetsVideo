@@ -271,32 +271,38 @@ final class KeyframeGraphHUDs {
         return true
     }
 
-    /// Opens the designer `kind` on a clip's effect `effectID`, with
-    /// `content` to show in the card. False when it can't.
+    /// Opens the designer `kind` on a clip's effect `effectID`, or with nil
+    /// on one it adds (`EffectDesignerKind.adds`), with `content` to show in
+    /// the card, given that effect. False when it can't.
     @discardableResult
     func showEffectDesigner<Content: View>(
-        _ kind: EffectDesignerKind, _ key: KeyframeDesignerKey, effect effectID: UUID, @ViewBuilder content: (KeyframeDesignSession) -> Content
+        _ kind: EffectDesignerKind, _ key: KeyframeDesignerKey, effect effectID: UUID?, @ViewBuilder content: (UUID, KeyframeDesignSession) -> Content
     ) -> Bool {
-        let design = EffectDesign(kind: kind, clipID: key.clipID, effectID: effectID)
-        if effectDesign == design {
+        if let effectID, effectDesign == EffectDesign(kind: kind, clipID: key.clipID, effectID: effectID) {
             designerCard?.focus()
             return true
         }
-        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
-              clip.effect(id: effectID) != nil
+        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
+        var edited = project
+        guard let worked = effectID ?? kind.adds.flatMap({ edited.addEffect($0, toClip: key.clipID, in: key.timelineID) }),
+              let started = edited.clipAndLayer(key.clipID, in: key.timelineID)?.clip, started.effect(id: worked) != nil
         else { return false }
         let session = KeyframeDesignSession(
-            key: key, opened: .init(of: clip),
+            key: key, opened: .init(of: clip), started: .init(of: started),
             write: { [weak self] parts in
                 self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
             },
             isInGesture: { [weak history] in history?.isInGesture ?? false }
         )
         history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
-        effectDesign = design
+        if effectID == nil {
+            let parts = session.started
+            onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
+        }
+        effectDesign = EffectDesign(kind: kind, clipID: key.clipID, effectID: worked)
         present(
             session, tone: kind.tone, defaultHeight: kind.defaultHeight, minimumHeight: kind.minimumHeight, heightKey: kind.heightKey,
-            content: content(session)
+            content: content(worked, session)
         )
         watchSpace()
         return true
@@ -314,7 +320,7 @@ final class KeyframeGraphHUDs {
     @discardableResult
     func closeDesigner() -> Bool {
         guard let designerCard else { return true }
-        // A mask made to work on and left as it was isn't kept.
+        // A mask or a Color made to work on and left as it was isn't kept.
         if let designerSession, designerSession.started != designerSession.opened, !isDesignerChanged { designerSession.revert() }
         if let designerSession, !endSession(of: designerSession) { return false }
         designerCard.end()

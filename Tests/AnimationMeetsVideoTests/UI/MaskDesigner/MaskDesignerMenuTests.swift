@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// Mask Designer…, Text, Shape and Waveform Designer… in a clip's menu, picked from the menu a right click
+/// Mask Designer…, Text, Shape, Waveform and Color Designer… in a clip's menu, picked from the menu a right click
 /// would open, in the whole editor (run with `UI_EVENTS=1`). The project comes
 /// after the window has appeared with an empty one, as at launch: what
 /// the editor set up on appearing knew only that one, and the item did
@@ -198,6 +198,45 @@ struct MaskDesignerMenuTests {
         try await harness.settle(300)
         #expect(graphs.effectDesign == nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.count == 2)
+    }
+
+    /// The Color Designer, on the clip clicked, which has no Color: it adds
+    /// one, picked, that goes again when nothing was changed, and stays with
+    /// what was.
+    @Test func theColorDesignerOpensOnTheClipClicked() async throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.solid, to: main)
+        let clipID = try #require(added).clipID
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs(), canvas = ViewerCanvasState()
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: Shown(timelineID: main), canvas: canvas), size: size
+        )
+        try await harness.settle(400)
+        func kinds() -> [EffectKind]? { state.value.clipAndLayer(clipID, in: main)?.clip.effects.map(\.kind) }
+        var found = try await openFromMenu("Color Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        #expect(kinds() == [.solid, .color])
+        #expect(canvas.effects?.selectedEffectID == graphs.effectDesign?.effectID)
+        graphs.closeDesigner()
+        try await harness.settle(300)
+        #expect(kinds() == [.solid])
+
+        found = try await openFromMenu("Color Designer…", harness, size)
+        #expect(found, "it didn't open again")
+        let design = try #require(graphs.effectDesign)
+        #expect(design.kind == .color && design.clipID == clipID)
+        graphs.onEdit { $0.setNumbers([1], of: .exposure, ofEffect: design.effectID, clip: clipID, in: main, at: .zero) }
+        try await harness.settle(300)
+        graphs.closeDesigner()
+        try await harness.settle(300)
+        #expect(graphs.effectDesign == nil)
+        #expect(kinds() == [.solid, .color])
     }
 
     /// In a timeline gone into after the window appeared.

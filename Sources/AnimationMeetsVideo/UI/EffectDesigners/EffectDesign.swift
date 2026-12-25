@@ -6,7 +6,7 @@ import SwiftUI
 /// (`KeyframeGraphHUDs.showEffectDesigner`), and offered wherever a
 /// clip's designers are listed.
 enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case text, shape, waveform
+    case text, shape, waveform, color
 
     var id: Self { self }
 
@@ -15,6 +15,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         case .text: .textDesigner
         case .shape: .shapeDesigner
         case .waveform: .waveformDesigner
+        case .color: .colorDesigner
         }
     }
 
@@ -30,20 +31,21 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         case .text: "Animate the letters of a text: which move, how, and in what pattern. Select a clip with text."
         case .shape: "Draw shapes, combine them and edit their points. Select a clip with a shape or a path."
         case .waveform: "Set up a waveform by its sound: the frequencies and levels it draws, how it follows them, and its graph. Select a clip with a Waveform."
+        case .color: "Correct a clip\u{2019}s color against scopes, balance its whites from the picture and match it to another shot. Select a clip with a picture."
         }
     }
 
     var defaultHeight: CGFloat {
         switch self {
         case .text, .shape: 380
-        case .waveform: 420
+        case .waveform, .color: 420
         }
     }
 
     var minimumHeight: CGFloat {
         switch self {
         case .text, .shape: 260
-        case .waveform: 300
+        case .waveform, .color: 300
         }
     }
 
@@ -53,6 +55,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         case .text: Preferences.textDesignerCardHeight
         case .shape: Preferences.shapeDesignerCardHeight
         case .waveform: Preferences.waveformDesignerCardHeight
+        case .color: Preferences.colorDesignerCardHeight
         }
     }
 
@@ -63,8 +66,14 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         case .text: clip.designedText(picked: picked)?.id
         case .shape: clip.designedShape(picked: picked)?.id
         case .waveform: clip.designedWaveform(picked: picked)?.id
+        case .color: clip.designedColor(picked: picked)?.id
         }
     }
+
+    /// The effect it puts on a clip that has none for it, so that it opens
+    /// on any with a picture; left as it was made, it goes as the designer
+    /// closes.
+    var adds: EffectKind? { self == .color ? .color : nil }
 
     /// Whether `effect` of `clip` is what it works on, or part of it.
     func works(on effect: Effect, in clip: TimelineClip) -> Bool {
@@ -74,12 +83,13 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
                 || effect.kind.animatesText && clip.effects.index(of: effect.id).map(clip.effects.textAnimatorHasText(at:)) == true
         case .shape: EffectKind.combinableShapes.contains(effect.kind)
         case .waveform: effect.kind == .waveform
+        case .color: effect.kind.correctsColor
         }
     }
 
     /// Those that have something to open on in `clip`.
     static func offered(for clip: TimelineClip) -> [EffectDesignerKind] {
-        allCases.filter { $0.effect(in: clip) != nil }
+        allCases.filter { $0.effect(in: clip) != nil || $0.adds != nil }
     }
 }
 
@@ -99,6 +109,7 @@ extension EffectDesignerKind {
             let motions = clip.textAnimators(of: effectID)
             return motions.first { $0.id == picked }?.id ?? motions.last?.id ?? effectID
         case .shape, .waveform: return effectID
+        case .color: return clip.corrections.first { $0.id == picked }?.id ?? effectID
         }
     }
 }

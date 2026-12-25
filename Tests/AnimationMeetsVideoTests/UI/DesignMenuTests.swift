@@ -69,6 +69,7 @@ struct DesignMenuTests {
             ("Text Designer", { actions in actions.targets.effects[.text].map { actions.openEffect(.text, $0) } }),
             ("Shape Designer", { actions in actions.targets.effects[.shape].map { actions.openEffect(.shape, $0) } }),
             ("Waveform Designer", { actions in actions.targets.effects[.waveform].map { actions.openEffect(.waveform, $0) } }),
+            ("Color Designer", { actions in actions.targets.effects[.color].map { actions.openEffect(.color, $0) } }),
         ]
         for (name, open) in opens {
             open(try #require(menu.actions, "no actions to open \(name)"))

@@ -39,26 +39,7 @@ enum ToneResponse {
     // The prelude's `toTones` and `fromTones` for Rec. 709 (LookKernels),
     // in double precision.
 
-    private static let logBlack = 0.0729055341958355, logWhite = 0.5547945
+    static func tone(_ encoded: Double) -> Double { ColorMath.tone(encoded, in: .rec709) }
 
-    private static func linear(_ e: Double) -> Double {
-        let a = abs(e)
-        return (e < 0 ? -1 : 1) * (a < 0.081 ? a / 4.5 : pow((a + 0.099) / 1.099, 1 / 0.45))
-    }
-
-    private static func encoded(linear l: Double) -> Double {
-        let a = abs(l)
-        return (l < 0 ? -1 : 1) * (a < 0.018 ? 4.5 * a : 1.099 * pow(a, 0.45) - 0.099)
-    }
-
-    static func tone(_ encoded: Double) -> Double {
-        let l = linear(encoded)
-        let log = l <= 0.0078125 ? 10.5402377416545 * l + logBlack : (log2(l) + 9.72) / 17.52
-        return (log - logBlack) / (logWhite - logBlack)
-    }
-
-    static func encoded(tone t: Double) -> Double {
-        let c = logBlack + t * (logWhite - logBlack)
-        return encoded(linear: c <= 0.155251141552511 ? (c - logBlack) / 10.5402377416545 : exp2(c * 17.52 - 9.72))
-    }
+    static func encoded(tone t: Double) -> Double { ColorMath.encoded(tone: t, in: .rec709) }
 }

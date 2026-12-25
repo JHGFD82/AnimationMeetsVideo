@@ -52,6 +52,9 @@ final class ViewerCanvasState {
     /// Option is held in the viewer's window, which turns the brush the
     /// other way for as long as it is (`brushPaints`).
     var isBrushFlipped = false
+    /// A color is being picked from the picture, whatever the tool: the
+    /// next click takes it (`ColorPickOverlay`).
+    var colorPick: ColorPick?
     /// Space is held over the picture: the canvas is a hand, which drags
     /// the picture in the well, whatever the tool (`ViewerCanvas`).
     var isHandHeld = false
@@ -168,6 +171,14 @@ final class ViewerCanvasState {
         effects = nil
         designedMask = nil
         select = nil
+    }
+
+    /// What a color is picked from the picture for.
+    struct ColorPick {
+        /// What to click.
+        var prompt: String
+        /// Takes the spot, in fractions of the frame from its top left.
+        var take: @MainActor (CGPoint) -> Void
     }
 
     /// A drag on a handle so far.

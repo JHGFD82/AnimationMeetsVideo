@@ -294,6 +294,13 @@ control with the keyboard keeps Space to press it.
   Release and Peak Hold are adjustable elements with their values; focused,
   each chart takes the arrows and Tab. A graph's tile says whether it is
   the one set, and every tile what it does as its hint.
+- **The Color Designer** opens from "Open in color designer" on a clip. Its
+  scope is an element whose value says how dark and bright the picture is
+  and which color it leans to. Each wheel is an element whose value says
+  which way it leans, with actions More Red, More Green, More Blue and No
+  Lean; focused, it takes the arrows and Delete. The eyedropper takes the
+  focus over the picture: the arrows move it, Return takes the color and
+  Escape gives up.
 - **Marquee** and **Lasso** are elements over the picture named after the
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its

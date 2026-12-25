@@ -141,14 +141,16 @@ overshoot, past its ends, editing across keyframes) and
 `ToneGraphPackageTests` reading curves, curve pictures and graphs, and
 each mistake in them.
 
+The [Color Designer](color-designer.md) opens on any of them, with scopes
+beside their settings, and picks Gray Point's and Hue Range's color from
+the picture.
+
 ## Not yet
 
 - **Color Balance** by shadows, midtones and highlights: the Color
   effect's lift, gamma and gain already are one.
-- **Picking a color from the viewer** for Gray Point and Hue Range, with
-  an eyedropper.
 - **A local Highs & Lows**, adapting to the picture around each
   pixel, which needs a blur and so a general kernel or filters after it.
 - **A histogram behind the tone graph**, of the picture at the playhead,
-  as the EQ's graph has a spectrum.
+  as the EQ's graph has a spectrum. The Color Designer has one beside it.
 - **A larger tone graph** in a sheet, as the EQ has, for fine work.
