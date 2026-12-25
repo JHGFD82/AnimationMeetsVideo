@@ -101,6 +101,24 @@ final class EffectsPanelState {
         select(effect: nil)
     }
 
+    /// The clip a designer selected as it opened on one of its effects.
+    @ObservationIgnored private var openedOn: TimelineSelection?
+
+    /// Picks an effect of a clip selected in the same turn, which the
+    /// panel, hearing of the clip after, would otherwise clear.
+    func open(effect: UUID, on selection: TimelineSelection) {
+        openedOn = selection
+        select(effect: effect)
+    }
+
+    /// The panel shows another clip: nothing in it is picked, but for what
+    /// `open` picked with it.
+    func selectionChanged(to selection: TimelineSelection?) {
+        let isOpened = selection != nil && selection == openedOn
+        openedOn = nil
+        if !isOpened { clear() }
+    }
+
     func isCollapsed(_ id: UUID) -> Bool { collapsed.contains(id) }
 
     func toggleCollapsed(_ id: UUID) {

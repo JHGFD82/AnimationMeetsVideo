@@ -88,9 +88,11 @@ import Testing
         #expect(path.closed && abs(path.length - 1600) < 1)
         let paints = WaveformDrawing.paints(followed, sound: fixture.sound, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
         let box = paints.reduce(CGRect.null) { $0.union($1.area.boundingBoxOfPath) }
-        // The bars stand out of its sides, and none reaches in past them.
-        #expect(box.width > 420 || box.height > 420)
-        #expect(!paints.contains { $0.area.contains(center) })
+        // The tone's bars stand out of the square, and none reaches in.
+        try #require(!box.isNull)
+        let around = box.union(CGRect(x: 760, y: 340, width: 400, height: 400))
+        #expect(around.width > 420 || around.height > 420, "the bars are at \(box)")
+        #expect(!box.intersects(CGRect(x: 770, y: 350, width: 380, height: 380)), "the bars are at \(box)")
         // A path moved is another picture.
         var moved = square
         moved.changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [50, 0])) }
@@ -125,7 +127,8 @@ import Testing
         let loud = WaveformListening(WaveformListening.Moment(sound: sound, time: 6))
         let peak = try #require(loud.bands.indices.max { loud.bands[$0] < loud.bands[$1] })
         #expect(abs(WaveformListening.frequencies[peak] - 1000) < 80)
-        #expect(loud.bands[peak] > -6)
+        // Though no band is at 1000 Hz itself.
+        #expect(loud.bands[peak] > -3)
         #expect(loud.levels.count == WaveformListening.levelCount)
         #expect(abs((loud.levels.last ?? -99)) < 1)
         // Four seconds back, half a second into the quiet part.

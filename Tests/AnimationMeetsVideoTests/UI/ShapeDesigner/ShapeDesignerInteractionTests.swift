@@ -86,8 +86,11 @@ struct ShapeDesignerInteractionTests {
         }
     }
 
-    /// The rows are under the bar (36), 4 down, 32 high, back to front.
-    private func row(_ index: Int) -> CGPoint { CGPoint(x: 90, y: 36 + 1 + 4 + 16 + 32 * Double(index)) }
+    /// The bar over the columns, its footer's buttons 12 clear of it.
+    private static let bar = 49.0
+
+    /// The rows are under the bar, 4 down, 32 high, back to front.
+    private func row(_ index: Int) -> CGPoint { CGPoint(x: 90, y: Self.bar + 4 + 16 + 32 * Double(index)) }
 
     @Test func rowsArePickedTogetherAndGoneThroughWithTheArrows() async throws {
         let rig = try Rig()
@@ -143,8 +146,8 @@ struct ShapeDesignerInteractionTests {
         rig.canvas.shapePicks.selectAll(in: [rig.back, rig.front])
         let harness = EventHarness(Card(rig: rig), size: Self.size, hearsScrolledTaps: true)
         try await harness.settle(300)
-        // Subtract: the second of the four, 248 wide from 237 on, 14 in.
-        let track = CGPoint(x: 237 + 14 + 220 * 3 / 8, y: 36 + 1 + 14 + 14 + 8 + 11)
+        // Subtract: the second of the four, 248 wide from 237 on, 14 in, under the title.
+        let track = CGPoint(x: 237 + 14 + 220 * 3 / 8, y: Self.bar + 14 + 14 + 6 + 11)
         try await harness.click(at: track)
         try await harness.settle(300)
         #expect(rig.stack.map(\.combining) == [.separate, .subtract])

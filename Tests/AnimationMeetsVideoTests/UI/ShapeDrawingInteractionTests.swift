@@ -98,6 +98,8 @@ struct ShapeDrawingInteractionTests {
         }
         rig.selection = TimelineSelection(timelineID: id, layerID: added.layerID, timelineClipID: added.clipID)
         rig.effects.select(effect: effect.id)
+        // Steps of their own, before the one to be undone.
+        rig.history.projectDidChange(rig.state.value)
         let key = Preferences.viewerHandles, remembered = UserDefaults.standard.object(forKey: key)
         UserDefaults.standard.set(true, forKey: key)
         defer { UserDefaults.standard.set(remembered, forKey: key) }
@@ -116,7 +118,10 @@ struct ShapeDrawingInteractionTests {
         try #require(after.count == 4)
         #expect(after[0] == CGPoint(x: -100, y: -60) && after[3] == CGPoint(x: -100, y: 20) && after[1] == CGPoint(x: 0, y: -60))
         #expect(after[2].x == 0 && after[2].y > 40, "the point is at \(after[2])")
-        #expect(rig.undoManager.undoActionName == "Scale Points")
+        // One step.
+        rig.undoManager.undo()
+        try await harness.settle(150)
+        #expect(points() == [CGPoint(x: -100, y: -60), CGPoint(x: 0, y: -60), CGPoint(x: 0, y: 20), CGPoint(x: -100, y: 20)])
     }
 }
 }

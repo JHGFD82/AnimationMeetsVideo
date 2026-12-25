@@ -17,11 +17,20 @@ struct WaveformListening: Sendable {
     static let lowest = -140.0
     /// How many frequencies are measured, evenly spaced by octave.
     static let frequencies = WaveformScale.log.frequencies(110, from: 20, to: 20_000)
+    /// How many places are measured about each of them: one alone would
+    /// miss a tone between two, by 18 decibels at 1 kHz and altogether
+    /// higher up.
+    private static let places = 64
+    private static let finely: [Double] = {
+        let step = pow(20_000.0 / 20, 1 / Double(frequencies.count - 1))
+        return frequencies.flatMap { frequency in (0..<places).map { frequency * pow(step, (Double($0) + 0.5) / Double(places) - 0.5) } }
+    }()
     /// Seconds between the levels looked back at, and how many of them.
     static let levelStep = 2 * WaveformAudio.gridStep
     static let levelCount = 100
 
-    /// How loud each of `frequencies` is, in decibels.
+    /// How loud it is at and about each of `frequencies`, in decibels: the
+    /// loudest between it and those beside it.
     var bands: [Double]
     /// How loud the sound was over the moments before, oldest first, the
     /// last at the moment itself, in decibels.
@@ -29,7 +38,10 @@ struct WaveformListening: Sendable {
 
     init(_ moment: Moment, audio: WaveformAudio = .shared) {
         func decibels(_ share: Double) -> Double { share * -Self.lowest + Self.lowest }
-        bands = audio.spectrum(moment.sound, at: moment.time, bands: Self.frequencies, channel: nil, floor: Self.lowest).map(decibels)
+        let fine = audio.spectrum(moment.sound, at: moment.time, bands: Self.finely, channel: nil, floor: Self.lowest)
+        bands = Self.frequencies.indices.map { band in
+            decibels(fine[(band * Self.places)..<((band + 1) * Self.places)].max() ?? 0)
+        }
         var hasher = Hasher()
         hasher.combine("designer")
         let settings = hasher.finalize()

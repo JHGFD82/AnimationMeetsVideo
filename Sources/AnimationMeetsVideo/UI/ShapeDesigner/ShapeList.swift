@@ -46,7 +46,12 @@ struct ShapeList: View {
         .focusEffectDisabled()
         .focused($isFocused)
         .claimsKeys(Self.keys, while: $isFocused)
-        .onKeyPress(keys: Self.keys) { press in handle(press) ? .handled : .ignored }
+        .onKeyPress(keys: [.upArrow, .downArrow]) { press in handle(press) ? .handled : .ignored }
+        .onDeleteKey(while: isFocused) {
+            guard !canvas.shapePicks.items.isEmpty else { return false }
+            remove(canvas.shapePicks.items)
+            return true
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Shapes, back to front")
     }
@@ -152,10 +157,6 @@ struct ShapeList: View {
             guard let id = canvas.shapePicks.step(up ? -1 : 1, from: cursor, extending: press.modifiers.contains(.shift), in: order) else { return false }
             cursor = id
             onPick(id)
-            return true
-        case .delete, .deleteForward:
-            guard !canvas.shapePicks.items.isEmpty else { return false }
-            remove(canvas.shapePicks.items)
             return true
         default: return false
         }
