@@ -435,4 +435,148 @@ struct SourceFrameProbe {
             }
         }
     }
+
+    /// Hands on a copy of the frame it was handed, tagged as the timeline,
+    /// as the app's compositor tags what it draws.
+    final class Tagger: NSObject, AVVideoCompositing, @unchecked Sendable {
+        static let space = OSAllocatedUnfairLock<ProjectColorSpace>(initialState: .rec709)
+        static let seen = OSAllocatedUnfairLock<[(Int, [Float], [Float], String)]>(initialState: [])
+        var sourcePixelBufferAttributes: [String: any Sendable]? { [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_64RGBAHalf]] }
+        var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] {
+            [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_64RGBAHalf]]
+        }
+        var supportsWideColorSourceFrames: Bool { true }
+        var supportsHDRSourceFrames: Bool { true }
+        func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+        func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+            guard let id = request.sourceTrackIDs.first?.int32Value, let source = request.sourceFrame(byTrackID: id),
+                  let made = request.renderContext.newPixelBuffer(), let found = try? ColorConversionProbe.read(source)
+            else {
+                request.finish(with: CocoaError(.fileReadUnknown))
+                return
+            }
+            Self.seen.withLock { $0.append((Int((request.compositionTime.seconds * 24).rounded()), found.white, found.color, found.tags)) }
+            CVPixelBufferLockBaseAddress(source, .readOnly)
+            CVPixelBufferLockBaseAddress(made, [])
+            if let from = CVPixelBufferGetBaseAddress(source), let to = CVPixelBufferGetBaseAddress(made) {
+                let row = min(CVPixelBufferGetBytesPerRow(source), CVPixelBufferGetBytesPerRow(made))
+                for y in 0..<min(CVPixelBufferGetHeight(source), CVPixelBufferGetHeight(made)) {
+                    memcpy(to + y * CVPixelBufferGetBytesPerRow(made), from + y * CVPixelBufferGetBytesPerRow(source), row)
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(made, [])
+            CVPixelBufferUnlockBaseAddress(source, .readOnly)
+            Self.space.withLock { $0 }.attach(to: made)
+            request.finish(withComposedVideoFrame: made)
+        }
+    }
+
+    /// `format` said to be in `space`'s primaries and transfer, its matrix
+    /// and everything else as it was.
+    static func redescribed(_ format: CMFormatDescription, as space: ProjectColorSpace) -> CMFormatDescription? {
+        var extensions = (CMFormatDescriptionGetExtensions(format) as? [CFString: Any]) ?? [:]
+        extensions[kCMFormatDescriptionExtension_ColorPrimaries] = space.tags.primaries
+        extensions[kCMFormatDescriptionExtension_TransferFunction] = space.tags.transfer
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        var made: CMFormatDescription?
+        CMVideoFormatDescriptionCreate(
+            allocator: nil, codecType: CMFormatDescriptionGetMediaSubType(format), width: size.width, height: size.height,
+            extensions: extensions as CFDictionary, formatDescriptionOut: &made
+        )
+        return made
+    }
+
+    /// Ways for every frame to be handed over as it was decoded and an
+    /// export still be tagged as its timeline: the colors named (as the app
+    /// does), not named, and named with the track said to be in them.
+    @Test(arguments: [
+        (ColorConversionProbe.Tags.rec601, ProjectColorSpace.rec709), (.rec2020PQ, .rec709), (.rec709, .rec2020PQ), (.rec709, .rec709),
+    ])
+    func theWaysAround(_ tags: ColorConversionProbe.Tags, _ space: ProjectColorSpace) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-ways-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hdr = tags == .rec2020PQ, movie = root.appending(path: "movie.mov")
+        let color: [Float] = hdr ? [0.55, 0.45, 0.3] : [0.9, 0.45, 0.1]
+        try await ColorConversionProbe.writeMovie(to: movie, tags: tags, white: hdr ? [0.58, 0.58, 0.58] : [1, 1, 1], color: color)
+        let asset = AVURLAsset(url: movie)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let formats = try await track.load(.formatDescriptions)
+        let length = CMTime(value: 12, timescale: 24), side = ColorConversionProbe.side
+        func show(_ v: [Float]) -> String { v.map { String(format: "%.3f", $0) }.joined(separator: " ") }
+        Tagger.space.withLock { $0 = space }
+
+        for way in ["named", "not named", "redescribed"] {
+            let composition = AVMutableComposition()
+            let laid = try #require(composition.addMutableTrack(withMediaType: .video, preferredTrackID: 1))
+            try laid.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: track, at: .zero)
+            if way == "redescribed" {
+                for format in formats {
+                    guard let said = Self.redescribed(format, as: space) else { continue }
+                    laid.replaceFormatDescription(format, with: said)
+                }
+            }
+            let video = AVMutableVideoComposition()
+            video.customVideoCompositorClass = Tagger.self
+            video.frameDuration = CMTime(value: 1, timescale: 24)
+            video.renderSize = CGSize(width: side, height: side)
+            if way != "not named" {
+                video.colorPrimaries = space.tags.primaries as String
+                video.colorTransferFunction = space.tags.transfer as String
+                video.colorYCbCrMatrix = space.tags.matrix as String
+            }
+            let instruction = AVMutableVideoCompositionInstruction()
+            instruction.timeRange = CMTimeRange(start: .zero, duration: length)
+            instruction.layerInstructions = [AVMutableVideoCompositionLayerInstruction(assetTrack: laid)]
+            video.instructions = [instruction]
+            let name = "SourceFrameProbe: \(tags) in \(space), \(way)"
+            func read(_ what: String, from start: Int, _ frames: Int) async throws {
+                Tagger.seen.withLock { $0 = [] }
+                let reader = try AVAssetReader(asset: composition)
+                let output = AVAssetReaderVideoCompositionOutput(
+                    videoTracks: [laid], videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf]
+                )
+                output.videoComposition = video
+                reader.add(output)
+                reader.timeRange = CMTimeRange(start: CMTime(value: CMTimeValue(start), timescale: 24), duration: CMTime(value: CMTimeValue(frames), timescale: 24))
+                #expect(reader.startReading())
+                let read = try await OffPool.run {
+                    var read: [String] = []
+                    while let sample = output.copyNextSampleBuffer() {
+                        guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                        let values = try ColorConversionProbe.read(buffer)
+                        read.append("\(show(values.color)) \(values.tags)")
+                    }
+                    return read
+                }
+                let handed = Tagger.seen.withLock { $0 }.map { "\($0.0): \(show($0.1)), \(show($0.2)) \($0.3)" }
+                print("\(name), \(what): stored \(show(color)); handed \(handed.joined(separator: " | ")); read \(read.joined(separator: " | "))")
+            }
+            try await read("in order", from: 0, 3)
+            try await read("alone", from: 4, 1)
+
+            let file = root.appending(path: "\(way).mov")
+            let session = try #require(AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleProRes4444LPCM))
+            session.videoComposition = video
+            try await session.export(to: file, as: .mov)
+            let exported = AVURLAsset(url: file)
+            let written = try #require(try await exported.loadTracks(withMediaType: .video).first)
+            let format = try #require(try await written.load(.formatDescriptions).first)
+            let said = [kCMFormatDescriptionExtension_ColorPrimaries, kCMFormatDescriptionExtension_TransferFunction].map {
+                (CMFormatDescriptionGetExtension(format, extensionKey: $0) as? String) ?? "-"
+            }
+            let reader = try AVAssetReader(asset: exported)
+            let output = AVAssetReaderTrackOutput(track: written, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf])
+            reader.add(output)
+            #expect(reader.startReading())
+            let values = try await OffPool.run {
+                var values: [String] = []
+                while let sample = output.copyNextSampleBuffer() {
+                    if let buffer = CMSampleBufferGetImageBuffer(sample) { values.append(show(try ColorConversionProbe.read(buffer).color)) }
+                }
+                return values
+            }
+            print("\(name), export: tagged \(said), \(values.count) frames: \(values.prefix(4).joined(separator: " | "))")
+        }
+    }
 }

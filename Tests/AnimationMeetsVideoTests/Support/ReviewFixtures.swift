@@ -156,14 +156,16 @@ enum ReviewFixtures {
     ) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
+        var settings: [String: Any] = [AVVideoCodecKey: codec, AVVideoWidthKey: width, AVVideoHeightKey: height]
+        // ProRes takes none of these: the writer raises an exception.
+        if codec == .h264 || codec == .hevc {
+            settings[AVVideoCompressionPropertiesKey] = [
                 AVVideoMaxKeyFrameIntervalKey: keyFrameInterval,
                 AVVideoAllowFrameReorderingKey: true,
                 AVVideoAverageBitRateKey: 2_000_000,
-            ],
-        ])
+            ] as [String: Any]
+        }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         if let mediaTimeScale {
             input.mediaTimeScale = mediaTimeScale
         } else if case .constant(let duration) = timing {
