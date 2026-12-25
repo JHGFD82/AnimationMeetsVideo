@@ -391,6 +391,10 @@ sheet surface, so sheets use `textSecondary` for their notes. Colour never
 carries meaning alone: clip kinds also differ by icon and name, and
 render states by position on the ruler strip.
 
+The art behind a designer ([designer-backdrops.md](designer-backdrops.md))
+is dimmed so `textTertiary` keeps 4.5:1 on its brightest part, which
+`DesignerBackdropTests` checks, and goes with "Increase contrast" on.
+
 A bar with a color the person gave it (a clip, a section, the loop
 region) has its name and glyphs in white or black, whichever stands out
 more from its fill as drawn where the label sits (`Design.ink`): the
