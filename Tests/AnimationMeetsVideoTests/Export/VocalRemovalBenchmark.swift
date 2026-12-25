@@ -124,16 +124,36 @@ struct VocalRemovalBenchmark {
         }
     }
 
-    /// The better voice is refused for stereo by a unit with nothing to
-    /// play yet, and only then.
-    @Test func whetherStereoNeedsAnInputFirst() {
-        for hasInput in [false, true, false, true] {
-            let made = Self.make(voice: Float(kAUSoundIsolationSoundType_HighQualityVoice), rate: 48_000, channels: 2, frames: 4096, hasInput: hasInput)
-            print("Measured: better voice in stereo \(hasInput ? "with" : "without") an input: \(made)")
+    /// Whether the better voice is made for stereo, as the app makes it and
+    /// bare, with and without its mix set first.
+    @Test func whatStereoNeeds() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let better = Float(kAUSoundIsolationSoundType_HighQualityVoice)
+        for _ in 0..<2 {
+            let own = AudioEffectUnit(effectID: UUID(), kind: .vocalRemoval, format: format.streamDescription.pointee, maxFrames: 4096)
+            print("Measured: better voice in stereo: the app's \(own.map { "ok(\(Int(($0.latency * 48_000).rounded())))" } ?? "none"), "
+                + "bare \(Self.make(voice: better, rate: 48_000, channels: 2, frames: 4096)), "
+                + "with its mix set \(Self.make(voice: better, rate: 48_000, channels: 2, frames: 4096, wet: 100))")
         }
     }
 
-    private static func make(voice: Float, rate: Double, channels: AVAudioChannelCount, frames: UInt32, hasInput: Bool = true) -> String {
+    /// How many units there can be at once, of each voice and for one
+    /// channel or two, up to 24: every clip and layer with one, and each
+    /// player swapped in beside the last, holds its own.
+    @Test func howManyThereCanBe() throws {
+        for (name, kind) in [("better", EffectKind.vocalRemoval), ("plain", .voiceIsolation)] {
+            for channels in [1, 2] as [AVAudioChannelCount] {
+                let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: channels))
+                var units: [AudioEffectUnit] = []
+                while units.count < 24, let unit = AudioEffectUnit(
+                    effectID: UUID(), kind: kind, format: format.streamDescription.pointee, maxFrames: 4096
+                ) { units.append(unit) }
+                print("Measured: \(name) voice, \(channels)ch: \(units.count) at once")
+            }
+        }
+    }
+
+    private static func make(voice: Float, rate: Double, channels: AVAudioChannelCount, frames: UInt32, wet: Float? = nil) -> String {
         var description = AudioComponentDescription(
             componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_AUSoundIsolation,
             componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0
@@ -151,10 +171,11 @@ struct VocalRemovalBenchmark {
         steps.append(("frames", AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &most, 4)))
         // Something to play, as the app gives it; never called here.
         var input = AURenderCallbackStruct(inputProc: { _, _, _, _, _, _ in noErr }, inputProcRefCon: nil)
-        if hasInput {
-            steps.append(("input", AudioUnitSetProperty(
-                unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &input, UInt32(MemoryLayout<AURenderCallbackStruct>.size)
-            )))
+        steps.append(("input", AudioUnitSetProperty(
+            unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &input, UInt32(MemoryLayout<AURenderCallbackStruct>.size)
+        )))
+        if let wet {
+            steps.append(("wet", AudioUnitSetParameter(unit, kAUSoundIsolationParam_WetDryMixPercent, kAudioUnitScope_Global, 0, wet, 0)))
         }
         steps.append(("voice", AudioUnitSetParameter(unit, kAUSoundIsolationParam_SoundToIsolate, kAudioUnitScope_Global, 0, voice, 0)))
         steps.append(("init", AudioUnitInitialize(unit)))
@@ -200,27 +221,34 @@ struct VocalRemovalBenchmark {
             }
             // What the old karaoke trick leaves: the sides alone.
             add("sides", (0..<2).map { vDSP.multiply(0.5, vDSP.subtract(mix[$0], mix[1 - $0])) })
-            let remover = try #require(VocalRemover(effectID: UUID(), format: format, maxFrames: 512))
-            let removed = try Self.run(remover, over: mix)
-            add("removed", removed.sound.map { Array($0[remover.delay..<remover.delay + count]) }, mean: removed.mean, worst: removed.worst)
-            // The same voice from one unit for both channels.
-            if let both = AudioEffectUnit(effectID: UUID(), kind: .vocalRemoval, format: format, maxFrames: 512) {
-                let delay = Int((both.latency * 44_100).rounded())
-                let voice = try Self.run(both, over: mix)
-                add("one stereo unit (\(delay))", (0..<2).map { vDSP.subtract(mix[$0], voice.sound[$0][delay..<delay + count]) }, mean: voice.mean, worst: voice.worst)
+            // Each let go of before the next is made.
+            if let remover = VocalRemover(effectID: UUID(), format: format, maxFrames: 512) {
+                let removed = try Self.run(remover, over: mix)
+                add("removed", removed.sound.map { Array($0[remover.delay..<remover.delay + count]) }, mean: removed.mean, worst: removed.worst)
+            } else {
+                line += "; no remover"
+            }
+            // The better voice from one unit for both channels, and the
+            // plainer one, as Voice Isolation has it.
+            for (name, kind) in [("one stereo unit", EffectKind.vocalRemoval), ("plain voice", .voiceIsolation)] {
+                guard let unit = AudioEffectUnit(effectID: UUID(), kind: kind, format: format, maxFrames: 512) else {
+                    line += "; no \(name)"
+                    continue
+                }
+                if kind == .voiceIsolation { unit.apply(Effect(kind: kind), at: .zero) }
+                let delay = Int((unit.latency * 44_100).rounded())
+                let voice = try Self.run(unit, over: mix)
+                add(name, (0..<2).map { vDSP.subtract(mix[$0], voice.sound[$0][delay..<delay + count]) }, mean: voice.mean, worst: voice.worst)
             }
             // The middle's voice alone, from one unit rather than two.
-            let middle = vDSP.multiply(0.5, vDSP.add(mix[0], mix[1]))
-            let single = try #require(VocalRemover(effectID: UUID(), format: one, maxFrames: 512))
-            let kept = try Self.run(single, over: [middle])
-            let sung = vDSP.subtract(middle, kept.sound[0][single.delay..<single.delay + count])
-            add("middle", (0..<2).map { vDSP.subtract(mix[$0], sung) }, mean: kept.mean, worst: kept.worst)
-            // The unit's other kind of voice, as Voice Isolation has it.
-            let plain = try #require(AudioEffectUnit(effectID: UUID(), kind: .voiceIsolation, format: format, maxFrames: 512))
-            plain.apply(Effect(kind: .voiceIsolation), at: .zero)
-            let delay = Int((plain.latency * 44_100).rounded())
-            let voice = try Self.run(plain, over: mix)
-            add("plain voice", (0..<2).map { vDSP.subtract(mix[$0], voice.sound[$0][delay..<delay + count]) }, mean: voice.mean, worst: voice.worst)
+            if let single = VocalRemover(effectID: UUID(), format: one, maxFrames: 512) {
+                let middle = vDSP.multiply(0.5, vDSP.add(mix[0], mix[1]))
+                let kept = try Self.run(single, over: [middle])
+                let sung = vDSP.subtract(middle, kept.sound[0][single.delay..<single.delay + count])
+                add("middle", (0..<2).map { vDSP.subtract(mix[$0], sung) }, mean: kept.mean, worst: kept.worst)
+            } else {
+                line += "; no middle"
+            }
             print(line)
         }
         #expect(!sums.isEmpty, "No songs with vocals were found")
