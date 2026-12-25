@@ -383,6 +383,12 @@ enum BeatSignals {
                 track[start + i] = Float.random(in: -1...1, using: &generator) * Float(exp(-Double(i) / (0.006 * fileRate))) * 0.8
             }
         }
+        try write(track, fileRate: fileRate, aac: aac, to: url)
+    }
+
+    /// `track`, mono at `fileRate` (`rate` as the sounds here are made),
+    /// written to `url` as 32-bit float PCM, or as 128 kb/s AAC.
+    static func write(_ track: [Float], fileRate: Double = rate, aac: Bool = false, to url: URL) throws {
         let settings: [String: Any] = aac
             ? [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: fileRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128_000]
             : [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: fileRate, AVNumberOfChannelsKey: 1,
