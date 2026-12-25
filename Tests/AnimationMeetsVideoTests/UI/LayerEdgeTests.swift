@@ -229,7 +229,9 @@ struct LayerEdgeDragTests {
             // Room below the layers, or by default an area one layer tall.
             let defaults = try #require(UserDefaults(suiteName: "amv-layer-edge"))
             defaults.set(timelineHeight, forKey: Preferences.timelineHeight)
-            harness = EventHarness(Surface(state: state).defaultAppStorage(defaults), size: CGSize(width: 1200, height: 1000))
+            harness = EventHarness(
+                Surface(state: state).defaultAppStorage(defaults), size: CGSize(width: 1200, height: 1000), hearsScrolledTaps: true
+            )
             try await waitUntil("the timeline's edges to be laid out") { self.bands.count == 6 }
             try await harness.settle(600)
         }
