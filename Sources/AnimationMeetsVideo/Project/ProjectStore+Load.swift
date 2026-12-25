@@ -187,6 +187,7 @@ extension ProjectStore {
                     .filter { $0.end > $0.start }
                     .sorted { $0.start < $1.start },
                 previewBackground: entry.previewBackground.map { $0.map { $0.clamped(between: 0, and: 1) } },
+                dithers: entry.dithers ?? false,
                 guides: (entry.guides ?? []).compactMap { guide in
                     TimelineGuide.Axis(rawValue: guide.axis).map { TimelineGuide(id: guide.id, axis: $0, position: guide.position) }
                 },

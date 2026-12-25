@@ -18,6 +18,7 @@ extension CompositionExporter {
         frameRate: Double,
         colorSpace: ProjectColorSpace,
         canvasMargin: Double,
+        dithers: Bool = false,
         mattes: MatteMapSet = MatteMapSet()
     ) throws -> [PlannedRange] {
         var breakpoints: [CMTime] = [.zero]
@@ -119,9 +120,10 @@ extension CompositionExporter {
             // tagged as its timeline's colors is the stretch's frames as
             // they are. Any other is converted as it is drawn: passed
             // through, a clip in other colors kept them, and an untagged one
-            // the colors the decoder takes it to be (F153, F157).
+            // the colors the decoder takes it to be (F153, F157). Dithered,
+            // it is drawn too.
             var straight: CMPersistentTrackID?
-            if allowsPassthrough, !needsRender, clips.count == 1, case .media(let media) = clips[0].content,
+            if allowsPassthrough, !dithers, !needsRender, clips.count == 1, case .media(let media) = clips[0].content,
                media.still == nil, media.base == .identity, media.colors == SourceColors(clips[0].stack.colorSpace),
                clips[0].stack.isNoOp(over: whole, frame: frame) {
                 straight = media.trackID
@@ -161,7 +163,7 @@ extension CompositionExporter {
                 let piece = planned[pieces[index]]
                 keys[index] = renderKey(
                     for: piece.range, clips: piece.clips, frame: frame,
-                    frameSize: frameSize, frameRate: frameRate, colorSpace: colorSpace, canvasMargin: canvasMargin,
+                    frameSize: frameSize, frameRate: frameRate, colorSpace: colorSpace, canvasMargin: canvasMargin, dithers: dithers,
                     reusingStillFrames: skipsStillFrames, mattes: mattes
                 )
             }
@@ -185,6 +187,7 @@ extension CompositionExporter {
         frameRate: Double,
         colorSpace: ProjectColorSpace,
         canvasMargin: Double,
+        dithers: Bool = false,
         reusingStillFrames: Bool = true,
         mattes: MatteMapSet = MatteMapSet()
     ) -> String {
@@ -192,6 +195,8 @@ extension CompositionExporter {
         func matrix(_ t: CGAffineTransform) -> String { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(number).joined(separator: " ") }
         let frames = Int((range.duration.seconds / frame.seconds).rounded(.up))
         var text = "v\(RenderSegment.formatVersion) \(number(frameSize.width))x\(number(frameSize.height)) \(number(frameRate)) \(colorSpace.rawValue) \(number(canvasMargin)) \(frames)\n"
+        // Only where it does, so other timelines keep their renders.
+        if dithers { text += "dithers\n" }
 
         func describe(_ clip: DrawClip) {
             if case .masked(let masked) = clip.content {
@@ -470,6 +475,7 @@ extension CompositionExporter {
         options: DrawingOptions?,
         background: [Double]? = nil,
         keepsTransparency: Bool = false,
+        dithers: Bool = false,
         mattes: MatteMapSet = MatteMapSet()
     ) -> AVVideoComposition? {
         guard hasPictures else { return nil }
@@ -481,15 +487,16 @@ extension CompositionExporter {
             colorPrimaries: tags.primaries as String,
             colorTransferFunction: tags.transfer as String,
             colorYCbCrMatrix: tags.matrix as String,
-            // The viewer draws SDR timelines in 8 bits, which decodes cheaper.
-            customVideoCompositorClass: forPreview && colorSpace == .rec709 ? SDRLayeredCompositor.self : LayeredCompositor.self,
+            // The viewer draws SDR timelines in 8 bits, which decodes cheaper,
+            // but leaves nothing between two levels to dither.
+            customVideoCompositorClass: forPreview && colorSpace == .rec709 && !dithers ? SDRLayeredCompositor.self : LayeredCompositor.self,
             frameDuration: frameDuration(for: frameRate),
             instructions: plan.map { planned in
                 LayeredInstruction(
                     timeRange: planned.range, clips: planned.clips, passthrough: planned.passthrough ?? kCMPersistentTrackID_Invalid,
                     renderSize: renderSize, colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options,
                     background: forPreview ? background : nil, keepsTransparency: keepsTransparency && !forPreview,
-                    decodedOnly: planned.decodedOnly, mattes: mattes
+                    decodedOnly: planned.decodedOnly, mattes: mattes, dithers: dithers
                 )
             },
             renderSize: renderSize
