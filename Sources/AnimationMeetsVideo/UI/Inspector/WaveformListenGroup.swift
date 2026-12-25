@@ -12,7 +12,7 @@ struct WaveformListenGroup: View {
 
     var body: some View {
         InspectorGroup("\(effect.displayName) · Sound") {
-            HStack(spacing: 4) {
+            InspectorRowLayout {
                 Text("Listen To")
                     .foregroundStyle(Design.textSecondary)
                     .frame(width: InspectorControlRow.nameWidth, alignment: .leading)

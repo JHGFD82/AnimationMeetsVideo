@@ -150,7 +150,11 @@ private struct PatternStarterGroup: View {
                 ForEach(PatternStarter.allCases) { starter in
                     Button { onPick(starter) } label: {
                         VStack(spacing: Design.Space.tight) {
+                            // Smaller in a panel too narrow for three.
                             Image(nsImage: PatternStarterPicture.image(starter))
+                                .resizable()
+                                .aspectRatio(PatternStarterPicture.size, contentMode: .fit)
+                                .frame(maxWidth: PatternStarterPicture.size.width)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                             Text(starter.name)
                                 .font(Design.Typeface.label)
@@ -177,9 +181,8 @@ private struct PatternDurationGroup: View {
 
     var body: some View {
         InspectorGroup("Duration") {
-            HStack(spacing: Design.Space.step) {
+            InspectorRowLayout(least: 0, spacing: Design.Space.step) {
                 PatternDurationField(project: $project, timeline: timeline, isLarge: true)
-                Spacer(minLength: 0)
                 // Of one frame it says nothing more, and its button needs the
                 // room.
                 if !timeline.isOnePicture {
@@ -189,6 +192,7 @@ private struct PatternDurationGroup: View {
                         .fixedSize()
                         .accessibilityLabel("Duration as timecode")
                         .accessibilityValue(timeline.duration.timecode(frameRate: timeline.frameRate))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             if !timeline.hasClips {
@@ -333,14 +337,14 @@ struct PatternRow<Content: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        InspectorRowLayout {
             Text(name)
                 .font(Design.Typeface.label)
                 .foregroundStyle(Design.textSecondary)
                 .lineLimit(1)
                 .fixedSize()
                 .frame(minWidth: InspectorControlRow.nameWidth, alignment: .leading)
-            content().frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) { content() }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

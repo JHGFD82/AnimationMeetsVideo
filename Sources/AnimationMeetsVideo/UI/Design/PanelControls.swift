@@ -95,25 +95,30 @@ struct PanelSegmentButton: View {
 
     var body: some View {
         Button(action: action) {
-            PanelGlyphView(glyph: glyph, ink: ink)
-                .frame(minWidth: Design.PanelControl.buttonWidth, maxWidth: fills ? .infinity : nil)
-                .frame(height: Design.PanelControl.height - 2)
-                .padding(.horizontal, 2)
-                .background {
-                    if isOn {
-                        RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
-                            .fill(Design.Surface.floating.color)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
-                                    .strokeBorder(Design.bevelEdgeStrong, lineWidth: 1)
-                            }
-                            .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
-                    } else if isHovered, isEnabled {
-                        RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
-                            .fill(Color.white.opacity(0.06))
-                    }
+            // The least width as a view behind the glyph, not a frame's
+            // minimum, which would let a word be given less than it needs.
+            ZStack {
+                Color.clear.frame(width: Design.PanelControl.buttonWidth, height: 1)
+                PanelGlyphView(glyph: glyph, ink: ink)
+            }
+            .frame(maxWidth: fills ? .infinity : nil)
+            .frame(height: Design.PanelControl.height - 2)
+            .padding(.horizontal, 2)
+            .background {
+                if isOn {
+                    RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
+                        .fill(Design.Surface.floating.color)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
+                                .strokeBorder(Design.bevelEdgeStrong, lineWidth: 1)
+                        }
+                        .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                } else if isHovered, isEnabled {
+                    RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
                 }
-                .contentShape(Rectangle())
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }

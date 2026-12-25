@@ -484,6 +484,11 @@ Built (step 3a):
   grid are the design system's (`PanelSegmentButton`, `PanelField`,
   `PanelPointGrid` and the rest, in `PanelControls.swift`). Leading reads
   "Auto" at 0, a size has its link.
+  - **In a narrow panel** a control without room beside its name goes
+    under it, the row's whole width (`InspectorRowLayout`): two numbers,
+    the four paint types, a number with its keyframe buttons. A
+    gradient's stops always have the whole width. The panel is 280 points
+    at its narrowest, where every group fits (`InspectorWidthTests`).
   - **No keyframing.** The inspector sets values outright; keyframes are
     the effects panel's. A control (or variable axis) animated there
     shows its value at the playhead read-only, dimmed, with an amber

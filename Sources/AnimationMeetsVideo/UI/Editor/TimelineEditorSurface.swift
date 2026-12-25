@@ -169,9 +169,10 @@ struct TimelineEditorSurface<Library: View>: View {
     }
 
     /// The narrowest each panel gets: the effects panel needs room for its
-    /// lanes beside its controls.
+    /// lanes beside its controls, and the inspector for two numbers or a
+    /// text's row of alignments (`InspectorWidthTests`).
     private static var effectsMinWidth: CGFloat { 480 }
-    private static var inspectorMinWidth: CGFloat { 240 }
+    private static var inspectorMinWidth: CGFloat { 280 }
     private static var browserMinWidth: CGFloat { 200 }
 
     /// The widest the side panel gets, so the viewer keeps room.

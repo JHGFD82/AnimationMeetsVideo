@@ -128,7 +128,7 @@ struct InspectorControlRow: View {
         let time = playhead.shown(animated: control.isAnimated)
         let values = control.values(at: time)
         return VStack(alignment: .leading, spacing: 6) {
-            labelled {
+            labelled(least: kind.isColor || values.count < 2 ? 64 : 88 * CGFloat(values.count)) {
                 if kind.isColor {
                     colorFields(values)
                 } else {
@@ -148,7 +148,6 @@ struct InspectorControlRow: View {
             }
             if offersGradient, control.paint != nil {
                 GradientEditor(control: control, time: time, isReadOnly: isReadOnly, onEdit: onEdit)
-                    .padding(.leading, layout == .cell ? 0 : Self.nameWidth + 4)
             }
         }
     }
@@ -180,12 +179,14 @@ struct InspectorControlRow: View {
     /// Fill Type or Stroke Type: Color, or a Linear, Radial or Angular
     /// gradient, which takes the color's place.
     private var paintTypeRow: some View {
-        HStack(spacing: 4) {
-            if keyframing { Color.clear.frame(width: 18, height: 1) }
-            Text(kind.paintTypeName)
-                .foregroundStyle(Design.textSecondary)
-                .lineLimit(1)
-                .frame(width: Self.nameWidth, alignment: .leading)
+        InspectorRowLayout {
+            HStack(spacing: 4) {
+                if keyframing { Color.clear.frame(width: 18, height: 1) }
+                Text(kind.paintTypeName)
+                    .foregroundStyle(Design.textSecondary)
+                    .lineLimit(1)
+                    .frame(width: Self.nameWidth, alignment: .leading)
+            }
             PanelSegmentedPicker(
                 name: kind.paintTypeName,
                 segments: PaintType.options.map { PanelSegment(value: $0.id, glyph: .text($0.name), name: $0.name) },
@@ -221,6 +222,7 @@ struct InspectorControlRow: View {
                 // Its stops are under the row.
                 Text("\(style.kind.name), \(control.gradient(at: playhead.shown(animated: control.isAnimated))?.stops.count ?? 0) stops")
                     .font(Design.Typeface.label)
+                    .lineLimit(1)
                     .foregroundStyle(Design.textSecondary)
             } else {
                 HeldColorWell(name: kind.name, selection: Binding(
@@ -248,6 +250,7 @@ struct InspectorControlRow: View {
                     Text("\(Int((values[3] * 100).rounded()))%")
                         .font(Design.Typeface.numericSmall)
                         .foregroundStyle(Design.textTertiary)
+                        .fixedSize()
                         .help("Opacity, set in the color well")
                         .accessibilityLabel("\(kind.name) opacity")
                 }
@@ -260,25 +263,28 @@ struct InspectorControlRow: View {
     // MARK: Layout
 
     /// The control after its name (and the stopwatch while keyframing),
-    /// and the keyframe buttons; in a cell, the control alone.
+    /// and the keyframe buttons; in a cell, the control alone. It goes under
+    /// the name where it has less than `least` beside it.
     @ViewBuilder
-    private func labelled(@ViewBuilder _ content: () -> some View) -> some View {
+    private func labelled(least: CGFloat = 64, @ViewBuilder _ content: () -> some View) -> some View {
         if layout == .cell {
             content()
         } else {
-            HStack(spacing: 4) {
-                if keyframing {
-                    if kind.isChoice {
-                        Color.clear.frame(width: 18, height: 1)
-                    } else {
-                        AnimateToggle(name: lowercaseName, isAnimated: control.isAnimated) {
-                            let at = playhead.current
-                            onEdit { $0.number.setAnimated(!$0.number.isAnimated, at: at) }
+            InspectorRowLayout(least: least) {
+                HStack(spacing: 4) {
+                    if keyframing {
+                        if kind.isChoice {
+                            Color.clear.frame(width: 18, height: 1)
+                        } else {
+                            AnimateToggle(name: lowercaseName, isAnimated: control.isAnimated) {
+                                let at = playhead.current
+                                onEdit { $0.number.setAnimated(!$0.number.isAnimated, at: at) }
+                            }
                         }
                     }
+                    name
                 }
-                name
-                content()
+                HStack(spacing: 4) { content() }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if keyframing, control.isAnimated {
                     KeyframeNavigator(

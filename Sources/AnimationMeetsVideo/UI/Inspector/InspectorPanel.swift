@@ -80,6 +80,7 @@ struct InspectorPanel: View {
                 ScrollView {
                     PatternInspectorGroups(project: $project, timelineID: timelineID, playhead: playhead, onSeek: onSeek)
                         .padding(Design.Space.group)
+                        .keepingLeadingEdge()
                 }
             } else if info == nil {
                 ContentUnavailableView(
@@ -89,7 +90,7 @@ struct InspectorPanel: View {
                 )
                 .frame(maxHeight: .infinity)
             } else {
-                ScrollView { groups.padding(Design.Space.group) }
+                ScrollView { groups.padding(Design.Space.group).keepingLeadingEdge() }
                     .lockedForMotionDesigner(isLocked)
             }
         }
@@ -452,6 +453,14 @@ extension InspectorPanel {
     }
 }
 
+
+private extension View {
+    /// Never wider than the panel: a row that doesn't fit runs out at the
+    /// right, rather than moving every name past the left edge.
+    func keepingLeadingEdge() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 /// A block of related controls in the inspector. Each is a raised card on
 /// the panel, which is what separates one group of options from the next —
