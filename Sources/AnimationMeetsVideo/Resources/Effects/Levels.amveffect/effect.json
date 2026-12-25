@@ -1,27 +1,48 @@
 {
   "formatVersion": 1,
   "id": "levels",
-  "version": 1,
+  "version": 2,
   "name": "Levels",
   "category": "correction",
   "symbol": "chart.bar.xaxis",
   "kernel": {"file": "kernel.metal", "function": "amvLevels", "type": "color"},
   "controls": [
-    {"id": "levelsChannel", "name": "Channel", "type": "choice", "default": "rgb", "options": [{"id": "rgb", "name": "RGB"}, {"id": "red", "name": "Red"}, {"id": "green", "name": "Green"}, {"id": "blue", "name": "Blue"}]},
     {"id": "inputBlack", "name": "Input Black", "type": "number", "default": 0, "range": [0, 99], "unit": "%"},
-    {"id": "inputWhite", "name": "Input White", "type": "number", "default": 100, "range": [1, 400], "unit": "%"},
     {"id": "levelsGamma", "name": "Gamma", "type": "number", "default": 1, "range": [0.1, 10], "unit": "×"},
+    {"id": "inputWhite", "name": "Input White", "type": "number", "default": 100, "range": [1, 400], "unit": "%"},
     {"id": "outputBlack", "name": "Output Black", "type": "number", "default": 0, "range": [0, 100], "unit": "%"},
-    {"id": "outputWhite", "name": "Output White", "type": "number", "default": 100, "range": [0, 400], "unit": "%"}
+    {"id": "outputWhite", "name": "Output White", "type": "number", "default": 100, "range": [0, 400], "unit": "%"},
+    {"id": "redInputBlack", "name": "Red Input Black", "type": "number", "default": 0, "range": [0, 99], "unit": "%"},
+    {"id": "redGamma", "name": "Red Gamma", "type": "number", "default": 1, "range": [0.1, 10], "unit": "×"},
+    {"id": "redInputWhite", "name": "Red Input White", "type": "number", "default": 100, "range": [1, 400], "unit": "%"},
+    {"id": "redOutputBlack", "name": "Red Output Black", "type": "number", "default": 0, "range": [0, 100], "unit": "%"},
+    {"id": "redOutputWhite", "name": "Red Output White", "type": "number", "default": 100, "range": [0, 400], "unit": "%"},
+    {"id": "greenInputBlack", "name": "Green Input Black", "type": "number", "default": 0, "range": [0, 99], "unit": "%"},
+    {"id": "greenGamma", "name": "Green Gamma", "type": "number", "default": 1, "range": [0.1, 10], "unit": "×"},
+    {"id": "greenInputWhite", "name": "Green Input White", "type": "number", "default": 100, "range": [1, 400], "unit": "%"},
+    {"id": "greenOutputBlack", "name": "Green Output Black", "type": "number", "default": 0, "range": [0, 100], "unit": "%"},
+    {"id": "greenOutputWhite", "name": "Green Output White", "type": "number", "default": 100, "range": [0, 400], "unit": "%"},
+    {"id": "blueInputBlack", "name": "Blue Input Black", "type": "number", "default": 0, "range": [0, 99], "unit": "%"},
+    {"id": "blueGamma", "name": "Blue Gamma", "type": "number", "default": 1, "range": [0.1, 10], "unit": "×"},
+    {"id": "blueInputWhite", "name": "Blue Input White", "type": "number", "default": 100, "range": [1, 400], "unit": "%"},
+    {"id": "blueOutputBlack", "name": "Blue Output Black", "type": "number", "default": 0, "range": [0, 100], "unit": "%"},
+    {"id": "blueOutputWhite", "name": "Blue Output White", "type": "number", "default": 100, "range": [0, 400], "unit": "%"}
   ],
   "amount": true,
-  "graph": {"handles": [
-    {"name": "Black", "x": "inputBlack / 100", "y": "outputBlack / 100",
-     "set": {"inputBlack": "x * 100", "outputBlack": "y * 100"}},
-    {"name": "Gamma", "x": "(inputBlack + (inputWhite - inputBlack) * pow(0.5, levelsGamma)) / 100", "y": "(outputBlack + outputWhite) / 200",
-     "set": {"levelsGamma": "log(max(min((x * 100 - inputBlack) / (inputWhite - inputBlack), 0.999), 0.001)) / log(0.5)"}},
-    {"name": "White", "x": "inputWhite / 100", "y": "outputWhite / 100",
-     "set": {"inputWhite": "x * 100", "outputWhite": "y * 100"}}
+  "graph": {"levels": [
+    {"name": "RGB", "inputBlack": "inputBlack", "gamma": "levelsGamma", "inputWhite": "inputWhite",
+     "outputBlack": "outputBlack", "outputWhite": "outputWhite"},
+    {"name": "Red", "tint": "red", "inputBlack": "redInputBlack", "gamma": "redGamma", "inputWhite": "redInputWhite",
+     "outputBlack": "redOutputBlack", "outputWhite": "redOutputWhite"},
+    {"name": "Green", "tint": "green", "inputBlack": "greenInputBlack", "gamma": "greenGamma", "inputWhite": "greenInputWhite",
+     "outputBlack": "greenOutputBlack", "outputWhite": "greenOutputWhite"},
+    {"name": "Blue", "tint": "blue", "inputBlack": "blueInputBlack", "gamma": "blueGamma", "inputWhite": "blueInputWhite",
+     "outputBlack": "blueOutputBlack", "outputWhite": "blueOutputWhite"}
   ]},
-  "arguments": ["index(levelsChannel)", "inputBlack / 100", "inputWhite / 100", "levelsGamma", "outputBlack / 100", "outputWhite / 100"]
+  "arguments": [
+    "inputBlack / 100", "levelsGamma", "inputWhite / 100", "outputBlack / 100", "outputWhite / 100",
+    "redInputBlack / 100", "redGamma", "redInputWhite / 100", "redOutputBlack / 100", "redOutputWhite / 100",
+    "greenInputBlack / 100", "greenGamma", "greenInputWhite / 100", "greenOutputBlack / 100", "greenOutputWhite / 100",
+    "blueInputBlack / 100", "blueGamma", "blueInputWhite / 100", "blueOutputBlack / 100", "blueOutputWhite / 100"
+  ]
 }

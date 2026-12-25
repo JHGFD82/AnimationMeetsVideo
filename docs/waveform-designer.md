@@ -27,7 +27,13 @@ them, then:
 
 ## The sound
 
-The upper chart (`WaveformSoundChart`) is the sound as it is heard at the
+The sound is shown both ways it can be looked at, each under its name:
+**Over Time**, its loudness over the last four seconds up to the playhead,
+and **Bass to Treble**, how loud each frequency is at the playhead. The one
+the graph's settings belong to is large, to drag them on; the other is a
+strip above it (`WaveformOverviewChart`), left out when the card is short.
+
+The large chart (`WaveformSoundChart`) is the sound as it is heard at the
 playhead, measured as the Waveform measures it (`WaveformListening`) and
 following along while it plays. What the Waveform draws of it is in the
 tool's color, the rest grey.
@@ -64,7 +70,10 @@ Where a setting is keyframed, an edit sets a keyframe at the playhead.
 Tiles of the eleven graphs (`WaveformGraph`), and of the sixteen preset
 styles (`LookRecipes.waveformStyles`), each **drawn from the sound listened
 to** at the playhead, by the Waveform's own drawing
-(`WaveformPreview.picture`), twice a second while it plays.
+(`WaveformPreview.picture`), twice a second while it plays. A wave is drawn
+with the Gain that fills its tile, so that a loud sound doesn't run off it
+and a quiet one shows, and a spectrogram over a second at most. Only the
+tab that shows is drawn.
 
 A **graph** sets the few choices that make it one, as in the inspector. A
 **style** sets everything but where the waveform is and how big
@@ -103,10 +112,11 @@ reads all of it.
 ## Testing
 
 - `WaveformDesignTests`: styles leave a waveform's place, name and sound;
-  every style that draws lines has one; graphs and styles stay on a path;
+  every style that draws lines has one; every tile drawn within itself,
+  from music and from a tone at full scale and quiet; graphs and styles stay on a path;
   which shape is followed, and one put above it; bars standing out of a
   square followed; the loudest and quietest stretches; the levels heard;
-  and the response's handles on its curve.
+  the overview's heights; and the response's handles on its curve.
 - `WaveformDesignerInteractionTests` (`UI_EVENTS=1`): the posts, the Floor
   and the Release dragged and moved with keys.
 - `MaskDesignerMenuTests`, `DesignMenuTests` and `DesignTargetsTests`: it

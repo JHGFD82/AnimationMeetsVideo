@@ -136,17 +136,7 @@ extension EffectsPanel {
                         )
                     }
                 }
-                if effect.kind.toneGraph != nil {
-                    PlayheadReader(playhead: playhead) { _ in
-                        besideLane(
-                            ToneGraph(effect: effect, time: c.sourceNow(animated: true), isDimmed: dimmed) { kind, change in
-                                editEffect(effect.id, in: clip) { $0.changeControl(kind, change) }
-                            }
-                            .frame(height: ToneGraph.panelHeight)
-                            .padding(.horizontal, 8)
-                        )
-                    }
-                }
+                if let graph = effect.kind.toneGraph { toneGraphRow(effect, graph, c, effectDimmed: dimmed) }
                 if effect.kind == .waveform {
                     waveformGraphRow(effect, c, effectDimmed: dimmed)
                 }
@@ -166,7 +156,9 @@ extension EffectsPanel {
                 }
             }
         }
-        .modifier(SelectedLaneRow(isSelected: state.isPicked(effect.id), showsLanes: showsKeyframeLanes))
+        .modifier(SelectedLaneRow(
+            isSelected: state.isPicked(effect.id), showsLanes: showsKeyframeLanes, goesAcross: !collapsed && effect.kind.toneGraph != nil
+        ))
         .rowPicking(isSelected: state.isPicked(effect.id), onToggle: { state.click(effect: effect.id, in: rowOrder(clip), as: .toggle) })
         // A drawing isn't a place in the stack to drop at or move.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(EffectStackLayout.space)) } action: { frame in
@@ -189,7 +181,7 @@ extension EffectsPanel {
             if let section = group.section, !group.controls.isEmpty || !groupAxes.isEmpty {
                 labelled(ControlSectionHeader(name: section.name), lane: emptyLane(c))
             }
-            ForEach(group.controls) { control in
+            ForEach(group.controls.filter { !effect.isOfAnotherChannel($0, than: state.shownChannel(of: effect.id)) }) { control in
                 controlRow(control, of: effect, c, effectDimmed: effectDimmed, movable: movable)
             }
             ForEach(groupAxes) { axis in

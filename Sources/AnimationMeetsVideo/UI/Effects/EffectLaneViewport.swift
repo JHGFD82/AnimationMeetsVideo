@@ -22,6 +22,9 @@ final class LaneViewport: SecondsViewport {
     /// and the widest it has needed since the clip was selected, so it
     /// doesn't resize back as a value shortens.
     var labelWidth = EffectsPanelMetrics.labelWidth
+    /// The panel's own width, which the rows are wider than when it has no
+    /// room for the least their lanes are given; 0 until it is known.
+    var panelWidth: CGFloat = 0
     /// The width of the lanes' window, and of the lanes themselves when
     /// not zoomed in.
     private(set) var viewWidth: CGFloat = 0
@@ -39,6 +42,23 @@ final class LaneViewport: SecondsViewport {
     /// end slides.
     var zoomBand = RubberBandZoom()
     var scrollBand = RubberBandScroll()
+    /// The rows that go across the lanes, a tone graph among them: where
+    /// each is down the stack, for the playhead's line to stop at.
+    private(set) var wideRows: [UUID: ClosedRange<CGFloat>] = [:]
+    /// The same in the window, for a press on one not to begin a lasso.
+    @ObservationIgnored private var wideFrames: [UUID: CGRect] = [:]
+
+    func place(wideRow id: UUID, down stack: ClosedRange<CGFloat>, in window: CGRect) {
+        if wideRows[id] != stack { wideRows[id] = stack }
+        wideFrames[id] = window
+    }
+
+    func remove(wideRow id: UUID) {
+        if wideRows[id] != nil { wideRows[id] = nil }
+        wideFrames[id] = nil
+    }
+
+    func isOnWideRow(_ point: CGPoint) -> Bool { wideFrames.values.contains { $0.contains(point) } }
 
     /// The frame after the clip stays as wide on screen until a true frame
     /// is wider (`ClipLaneGeometry.nextFrameWidth`), so in unzoomed points
@@ -130,16 +150,70 @@ struct LaneWindow<Content: View>: View {
     }
 }
 
+/// A row that goes across the lanes too, as wide as the panel (not the
+/// rows, which a narrow one cuts off), over a background of its own.
+struct AcrossLanes: ViewModifier {
+    let id: UUID
+    @Environment(LaneViewport.self) private var viewport
+
+    private struct Place: Equatable {
+        var stack: CGRect
+        var window: CGRect
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: viewport.panelWidth > 0 ? viewport.panelWidth : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Design.Surface.sunken.color)
+            .onGeometryChange(for: Place.self) { proxy in
+                Place(stack: proxy.frame(in: .named(EffectStackLayout.space)), window: proxy.frame(in: .global))
+            } action: { place in
+                viewport.place(wideRow: id, down: place.stack.minY...max(place.stack.minY, place.stack.maxY), in: place.window)
+            }
+            .onDisappear { viewport.remove(wideRow: id) }
+    }
+}
+
+/// Leaves out the parts of what is over the lanes that wide rows are in.
+struct BesideWideRows: ViewModifier {
+    @Environment(LaneViewport.self) private var viewport
+
+    func body(content: Content) -> some View {
+        content.clipShape(Gaps(rows: viewport.wideRows.values.sorted { $0.lowerBound < $1.lowerBound }))
+    }
+
+    /// Everything but `rows`, down the stack.
+    struct Gaps: Shape {
+        let rows: [ClosedRange<CGFloat>]
+
+        func path(in rect: CGRect) -> Path {
+            // Whatever is drawn past the sides stays.
+            let all = rect.insetBy(dx: -40, dy: 0)
+            return Path { path in
+                var top = all.minY
+                for row in rows where row.upperBound > top {
+                    if row.lowerBound > top { path.addRect(CGRect(x: all.minX, y: top, width: all.width, height: min(row.lowerBound, all.maxY) - top)) }
+                    top = row.upperBound
+                }
+                if top < all.maxY { path.addRect(CGRect(x: all.minX, y: top, width: all.width, height: all.maxY - top)) }
+            }
+        }
+    }
+}
+
 /// `selectedRow` for rows with lanes: the mark ends at the clip's end, so
-/// the frame after it, which the effect doesn't change, is left out. It
+/// the frame after it, which the effect doesn't change, is left out, but
+/// not round a row that goes across the lanes, which it would run over. It
 /// reads the scroll itself, so the rows aren't redrawn by one.
 struct SelectedLaneRow: ViewModifier {
     let isSelected: Bool
     let showsLanes: Bool
+    var goesAcross = false
     @Environment(LaneViewport.self) private var viewport
 
     func body(content: Content) -> some View {
-        content.selectedRow(isSelected, trailingInset: isSelected && showsLanes ? viewport.pastClipWidth : 0)
+        content.selectedRow(isSelected, trailingInset: isSelected && showsLanes && !goesAcross ? viewport.pastClipWidth : 0)
     }
 }
 

@@ -60,7 +60,7 @@ installed at launch does it for every window (`TextEditEnding`); no
 field needs its own.
 
 A drawn view that takes keys itself while focused (a tone graph's
-arrows, Tab, Delete and +; an EQ graph's arrows and Tab) claims them
+arrows, Tab, Delete and +; Levels' sliders; an EQ graph's arrows and Tab) claims them
 with `claimsKeys`, and every panel's key monitor (`KeyPressMonitor`)
 leaves those keys to it while it has the keyboard, so Delete removes the
 picked curve point rather than the effect or the clip, and the arrows
