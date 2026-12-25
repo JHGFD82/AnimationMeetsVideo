@@ -14,7 +14,7 @@ extension EventSuites {
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime, .timeLimit(.minutes(1)))
 struct FieldFirstClickTests {
     /// A window with two fields, whose pointer is where the test says.
-    private final class Fields: NSWindow {
+    @MainActor private final class Fields: NSWindow {
         let value = NSTextField(string: "-12.5"), other = NSTextField(string: "Name")
         var pointer = CGPoint.zero
 
@@ -47,6 +47,11 @@ struct FieldFirstClickTests {
         func select(_ location: Int, _ length: Int = 0) {
             (firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: location, length: length))
         }
+    }
+
+    /// When a field started being edited, and when its value was selected.
+    @MainActor private final class Times {
+        var started: Double?, selected: Double?
     }
 
     private static let whole = NSRange(location: 0, length: 5)
@@ -95,23 +100,23 @@ struct FieldFirstClickTests {
             for _ in 0..<5 {
                 window.makeFirstResponder(nil)
                 turn()
-                var started: Double?, selected: Double?
+                let times = Times()
                 let token = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: nil, queue: nil) { _ in
                     MainActor.assumeIsolated {
-                        if started != nil, selected == nil, window.selection == Self.whole { selected = ProcessInfo.processInfo.systemUptime }
+                        if times.started != nil, times.selected == nil, window.selection == Self.whole { times.selected = ProcessInfo.processInfo.systemUptime }
                     }
                 }
                 let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 0) { _, _ in
                     MainActor.assumeIsolated {
                         window.makeFirstResponder(window.value)
                         window.select(2)
-                        started = ProcessInfo.processInfo.systemUptime
+                        times.started = ProcessInfo.processInfo.systemUptime
                     }
                 }
                 CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .defaultMode)
                 turn(0.6)
                 NotificationCenter.default.removeObserver(token)
-                slowest = max(slowest, (selected ?? .infinity) - (started ?? 0))
+                slowest = max(slowest, (times.selected ?? .infinity) - (times.started ?? 0))
             }
             withKnownIssue { #expect(slowest < 0.1) }
         }
