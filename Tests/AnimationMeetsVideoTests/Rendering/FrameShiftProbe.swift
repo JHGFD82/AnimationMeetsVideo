@@ -27,13 +27,22 @@ struct FrameShiftProbe {
     /// The number of the source frame each timeline frame should show.
     static func expected(_ frame: Int) -> Int { frame < 24 ? 24 + frame : frame }
 
-    static func number(_ buffer: CVPixelBuffer) throws -> Int {
-        let rgb = try ViewerAgainstExportProbe.rgb(buffer)
+    /// The number in `buffer`'s barcode, -1 for a frame of another size.
+    /// Only the bars are read, so more builds are in the same time.
+    static func number(_ buffer: CVPixelBuffer) -> Int {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard CVPixelBufferGetWidth(buffer) == ReviewFixtures.width, CVPixelBufferGetHeight(buffer) == ReviewFixtures.height,
+              let base = CVPixelBufferGetBaseAddress(buffer)
+        else { return -1 }
+        let row = base + ReviewFixtures.barHeight / 2 * CVPixelBufferGetBytesPerRow(buffer)
+        let half = CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_64RGBAHalf
         var number = 0
         for bar in 0..<ReviewFixtures.bars {
             let x = Int((Double(bar) + 0.5) * Double(ReviewFixtures.width / ReviewFixtures.bars))
-            let offset = (ReviewFixtures.barHeight / 2 * ReviewFixtures.width + x) * 3
-            number = number << 1 | ((Int(rgb[offset]) + Int(rgb[offset + 1]) + Int(rgb[offset + 2])) / 3 > 128 ? 1 : 0)
+            let isOn = half ? Float(row.assumingMemoryBound(to: Float16.self)[x * 4 + 1]) > 0.5
+                : row.assumingMemoryBound(to: UInt8.self)[x * 4 + 1] > 128
+            number = number << 1 | (isOn ? 1 : 0)
         }
         return number
     }
@@ -46,7 +55,7 @@ struct FrameShiftProbe {
         try await OffPool.run {
             while let sample = output.copyNextSampleBuffer() {
                 guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-                out.append(try number(buffer))
+                out.append(number(buffer))
             }
         }
         return out
@@ -111,8 +120,13 @@ struct FrameShiftProbe {
         var builds = 0, wrong = 0, index = 0
         while Date.now < end {
             let one = try await round(worker, index)
-            one.wrong.forEach { print($0) }
+            // "Measured:" is what the runner's log shows of a passing run.
+            for line in one.wrong.joined(separator: "\n").split(separator: "\n") { print("Measured: \(line)") }
             builds += one.builds; wrong += one.wrong.count; index += 1
+            // Said as it goes, and past the pipe's buffer: a run that ends
+            // early still tells how far it came, and isn't taken to hang.
+            print("FrameShift worker \(worker): \(wrong) of \(builds) builds so far")
+            fflush(stdout)
         }
         return (builds, wrong)
     }
@@ -127,7 +141,7 @@ struct FrameShiftProbe {
             let found = try await worker.value
             builds += found.builds; wrong += found.wrong
         }
-        print("FrameShift: \(wrong) of \(builds) builds showed a wrong frame")
+        print("Measured: FrameShift: \(wrong) of \(builds) builds showed a wrong frame")
         #expect(builds > 0)
         #expect(wrong == 0)
     }
