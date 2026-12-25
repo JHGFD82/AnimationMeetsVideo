@@ -180,7 +180,8 @@ final class BeatMatchSession: SecondsViewport {
         original = asset.beatMap
         isDrawing = asset.beatMap.usesSections && !asset.beatMap.sections.contains { !$0.pinnedBeats.isEmpty || $0.isConfirmed }
         // Given the song's audio once its tracks are read (`audioOnly`).
-        player = AVPlayer()
+        let player = AVPlayer()
+        self.player = player
         turner = LoopTurner(player: player)
         undoManager.levelsOfUndo = Self.undoLevels
         clicks = BeatClickPlayer(player: player)
@@ -198,9 +199,10 @@ final class BeatMatchSession: SecondsViewport {
         // Taps are timed against the song running on.
         turner.turned = { [weak self] next in
             guard let self else { return }
-            if let loopObserver { player.removeTimeObserver(loopObserver) }
+            // The session's: `player` here is the one it began with.
+            if let loopObserver { self.player.removeTimeObserver(loopObserver) }
             loopObserver = nil
-            player = next
+            self.player = next
             follow(next)
             watchLoopEnd()
             clicks.turned(to: next)

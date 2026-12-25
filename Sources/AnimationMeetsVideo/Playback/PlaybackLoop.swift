@@ -54,7 +54,7 @@ final class PlaybackLoop {
     /// `refresh`, read by tests.
     @ObservationIgnored private(set) var watchedRange: CMTimeRange?
     @ObservationIgnored private var observer: Any?
-    private var player: AVPlayer
+    @ObservationIgnored private var player: AVPlayer
     /// The timeline shown, as `show` was last told; nil before, or in a
     /// test that gives none.
     @ObservationIgnored private(set) var timelineID: UUID?
