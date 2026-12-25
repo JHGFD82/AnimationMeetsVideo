@@ -106,24 +106,29 @@ struct FrameShiftProbe {
         return (cases.count, wrong)
     }
 
+    @MainActor
+    private static func work(_ worker: Int, until end: Date) async throws -> (builds: Int, wrong: Int) {
+        var builds = 0, wrong = 0, index = 0
+        while Date.now < end {
+            let one = try await round(worker, index)
+            one.wrong.forEach { print($0) }
+            builds += one.builds; wrong += one.wrong.count; index += 1
+        }
+        return (builds, wrong)
+    }
+
     @Test @MainActor func everyBuildShowsItsOwnFrames() async throws {
         let end = Date.now.addingTimeInterval(Self.seconds)
-        let found = try await withThrowingTaskGroup(of: (Int, [String]).self) { group in
-            for worker in 0..<Self.workers {
-                group.addTask { @MainActor in
-                    var builds = 0, wrong: [String] = [], index = 0
-                    while Date.now < end {
-                        let one = try await Self.round(worker, index)
-                        one.wrong.forEach { print($0) }
-                        builds += one.builds; wrong += one.wrong; index += 1
-                    }
-                    return (builds, wrong)
-                }
-            }
-            return try await group.reduce(into: (0, [String]())) { $0.0 += $1.0; $0.1 += $1.1 }
+        let workers = (0..<Self.workers).map { worker in
+            Task { @MainActor in try await Self.work(worker, until: end) }
         }
-        print("FrameShift: \(found.1.count) of \(found.0) builds showed a wrong frame")
-        #expect(found.0 > 0)
-        #expect(found.1.isEmpty)
+        var builds = 0, wrong = 0
+        for worker in workers {
+            let found = try await worker.value
+            builds += found.builds; wrong += found.wrong
+        }
+        print("FrameShift: \(wrong) of \(builds) builds showed a wrong frame")
+        #expect(builds > 0)
+        #expect(wrong == 0)
     }
 }
