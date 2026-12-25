@@ -1,6 +1,6 @@
 import CoreMedia
 import Foundation
-import Synchronization
+import os
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -70,7 +70,7 @@ struct SungRangesTests {
     /// A song in a folder of its own, and what was asked to listen to it.
     private final class Listener: Sendable {
         let folder = FileManager.default.temporaryDirectory.appending(path: "sung-\(UUID().uuidString)", directoryHint: .isDirectory)
-        let heard = Mutex<[URL]>([])
+        let heard = OSAllocatedUnfairLock<[URL]>(initialState: [])
 
         func song(_ name: String = "song.wav") throws -> URL {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -130,7 +130,7 @@ struct SungRangesTests {
     /// dropped, and the new one listened to.
     @MainActor @Test func whatIsFoundOfASwappedFileIsDropped() async throws {
         let listener = Listener(), song = try listener.song()
-        let gate = Mutex<CheckedContinuation<Void, Never>?>(nil)
+        let gate = OSAllocatedUnfairLock<CheckedContinuation<Void, Never>?>(initialState: nil)
         let cache = listener.cache { _ in
             guard listener.heard.withLock({ $0.count }) == 1 else { return SungRanges([5...6]) }
             await withCheckedContinuation { continuation in gate.withLock { $0 = continuation } }
