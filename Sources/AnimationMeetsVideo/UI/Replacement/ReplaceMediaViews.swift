@@ -339,7 +339,10 @@ private struct ReplaceMediaDetails: View {
     // MARK: Wording
 
     static func format(_ seconds: Double, signed: Bool) -> String {
-        String(format: signed ? "%+.3f s" : "%.2f s", seconds)
+        // Rounded first, so a hair under zero isn't "-0.000 s".
+        let scale = signed ? 1000.0 : 100
+        let rounded = (seconds * scale).rounded() / scale
+        return String(format: signed ? "%+.3f s" : "%.2f s", rounded == 0 ? 0 : rounded)
     }
 
     static func describe(_ confirmation: MediaComparison.Confirmation) -> String {

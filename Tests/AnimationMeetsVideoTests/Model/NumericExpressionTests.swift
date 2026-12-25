@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -40,5 +41,14 @@ import Testing
         #expect(NumericExpression.format(23.976) == "23.976")
         #expect(NumericExpression.format(1920.5) == "1920.5")
         #expect(NumericExpression.format(1.23456, maxFractionDigits: 1) == "1.2")
+    }
+
+    /// A drag, or a curve crossing zero, leaves values a hair under it.
+    @Test func whatRoundsToZeroHasNoSign() {
+        #expect(NumericExpression.format(-0.0) == "0")
+        #expect(NumericExpression.format(-0.04, maxFractionDigits: 1) == "0")
+        #expect(NumericExpression.format(-0.4, maxFractionDigits: 0) == "0")
+        #expect(NumericExpression.format(-0.06, maxFractionDigits: 1) == "-0.1")
+        #expect(AnimatedParameter.anchorPoint(clipID: UUID()).label(-0.01) == "0 px")
     }
 }

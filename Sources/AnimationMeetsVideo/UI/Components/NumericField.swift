@@ -3,14 +3,16 @@ import SwiftUI
 
 extension NumericExpression {
     /// A number as it is written back into a field: no grouping, "." for
-    /// the decimal point (what `evaluate` reads), and no trailing zeros.
+    /// the decimal point (what `evaluate` reads), and no trailing zeros. A
+    /// value just under zero that rounds to it is "0", never "-0".
     static func format(_ value: Double, maxFractionDigits: Int = 3) -> String {
-        value.formatted(
+        let text = value.formatted(
             .number
                 .locale(Locale(identifier: "en_US_POSIX"))
                 .grouping(.never)
                 .precision(.fractionLength(0...maxFractionDigits))
         )
+        return text == "-0" ? "0" : text
     }
 }
 
