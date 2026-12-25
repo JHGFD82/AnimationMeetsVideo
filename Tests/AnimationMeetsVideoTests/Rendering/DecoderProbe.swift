@@ -3,6 +3,7 @@ import CoreImage
 import CoreMedia
 import CoreVideo
 import Foundation
+import os
 import Testing
 import VideoToolbox
 @testable import AnimationMeetsVideo
@@ -305,5 +306,133 @@ struct DecoderProbe {
         say("source", try #require(try await TransitionsProbe.decoded(source).first), width: 240)
         say("compositor", try #require(try await MomentsProbe.drawn(composed, from: 0, count: 1).first), width: 320)
         for _ in 0..<2 { say("export", try #require(try await TransitionsProbe.decoded(exported).first), width: 320) }
+    }
+}
+
+/// What AVFoundation hands a custom compositor for one frame, before
+/// anything of the app's: the same frame read in order and read alone.
+///
+///     DECODER_PROBE=1 swift test --filter SourceFrameProbe
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["DECODER_PROBE"] != nil))
+struct SourceFrameProbe {
+    struct Seen: Sendable {
+        var frame: Int
+        var mean: SIMD3<Double>
+        var tags: String
+        var format: OSType
+    }
+
+    /// The frame a compositor was handed, handed on as it is.
+    class Recorder: NSObject, AVVideoCompositing, @unchecked Sendable {
+        static let seen = OSAllocatedUnfairLock<[Seen]>(initialState: [])
+        class var format: OSType { kCVPixelFormatType_64RGBAHalf }
+        var sourcePixelBufferAttributes: [String: any Sendable]? { [kCVPixelBufferPixelFormatTypeKey as String: [Self.format]] }
+        var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] { [kCVPixelBufferPixelFormatTypeKey as String: [Self.format]] }
+        var supportsWideColorSourceFrames: Bool { Self.format == kCVPixelFormatType_64RGBAHalf }
+        var supportsHDRSourceFrames: Bool { Self.format == kCVPixelFormatType_64RGBAHalf }
+        func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+        func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+            guard let id = request.sourceTrackIDs.first?.int32Value, let buffer = request.sourceFrame(byTrackID: id) else {
+                request.finish(with: CocoaError(.fileReadUnknown))
+                return
+            }
+            let seen = Seen(
+                frame: Int((request.compositionTime.seconds * 24).rounded()), mean: SourceFrameProbe.mean(buffer),
+                tags: SourceFrameProbe.tags(buffer), format: CVPixelBufferGetPixelFormatType(buffer)
+            )
+            Self.seen.withLock { $0.append(seen) }
+            request.finish(withComposedVideoFrame: buffer)
+        }
+    }
+
+    final class Recorder8Bit: Recorder, @unchecked Sendable {
+        override class var format: OSType { kCVPixelFormatType_32BGRA }
+    }
+
+    static func tags(_ buffer: CVPixelBuffer) -> String {
+        [kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey, kCVImageBufferYCbCrMatrixKey]
+            .map { (CVBufferCopyAttachment(buffer, $0, nil) as? String) ?? "-" }.joined(separator: "/")
+    }
+
+    /// Red, green and blue averaged over the frame, in 8-bit levels.
+    static func mean(_ buffer: CVPixelBuffer) -> SIMD3<Double> {
+        guard let rgb = try? ViewerAgainstExportProbe.rgb(buffer), !rgb.isEmpty else { return .zero }
+        var sum = SIMD3<Double>.zero
+        for index in stride(from: 0, to: rgb.count, by: 3) { sum += SIMD3(Double(rgb[index]), Double(rgb[index + 1]), Double(rgb[index + 2])) }
+        return sum / Double(rgb.count / 3)
+    }
+
+    static func text(_ mean: SIMD3<Double>) -> String { String(format: "%.2f %.2f %.2f", mean.x, mean.y, mean.z) }
+
+    @Test(arguments: ["H.264, untagged", "ProRes, untagged", "ProRes, Rec. 709"])
+    @MainActor func theFrameHandedOver(_ kind: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-handed-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let count = 10
+        var movie = root.appending(path: "movie.mov")
+        try await ReviewFixtures.writeMovie(
+            to: movie, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: count,
+            codec: kind.hasPrefix("H.264") ? .h264 : .proRes4444
+        )
+        if kind.hasSuffix("709") {
+            let tagged = root.appending(path: "tagged.mov")
+            _ = try await TransitionsProbe.throughProRes(try await TransitionsProbe.decoded(movie), at: tagged, tagged709: true)
+            movie = tagged
+        }
+        let asset = AVURLAsset(url: movie)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let length = CMTime(value: CMTimeValue(count), timescale: 24)
+        let composition = AVMutableComposition()
+        let laid = try #require(composition.addMutableTrack(withMediaType: .video, preferredTrackID: 1))
+        try laid.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: track, at: .zero)
+        let straight = try await TransitionsProbe.decoded(movie)
+        func average(_ rgb: [UInt8]) -> SIMD3<Double> {
+            var sum = SIMD3<Double>.zero
+            for index in stride(from: 0, to: rgb.count, by: 3) { sum += SIMD3(Double(rgb[index]), Double(rgb[index + 1]), Double(rgb[index + 2])) }
+            return sum / Double(max(rgb.count / 3, 1))
+        }
+        print("SourceFrameProbe: \(kind): the file read: \(straight.prefix(5).map { Self.text(average($0)) }.joined(separator: " | "))")
+
+        for (name, recorder, format) in [
+            ("half floats", Recorder.self as Recorder.Type, kCVPixelFormatType_64RGBAHalf), ("8 bits", Recorder8Bit.self, kCVPixelFormatType_32BGRA),
+        ] {
+            for named in [true, false] {
+                let tags = ProjectColorSpace.rec709.tags
+                let video = AVMutableVideoComposition()
+                video.customVideoCompositorClass = recorder
+                video.frameDuration = CMTime(value: 1, timescale: 24)
+                video.renderSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
+                if named {
+                    video.colorPrimaries = tags.primaries as String
+                    video.colorTransferFunction = tags.transfer as String
+                    video.colorYCbCrMatrix = tags.matrix as String
+                }
+                let instruction = AVMutableVideoCompositionInstruction()
+                instruction.timeRange = CMTimeRange(start: .zero, duration: length)
+                instruction.layerInstructions = [AVMutableVideoCompositionLayerInstruction(assetTrack: laid)]
+                video.instructions = [instruction]
+                func read(from start: Int, _ frames: Int) async throws -> [Seen] {
+                    Recorder.seen.withLock { $0 = [] }
+                    let reader = try AVAssetReader(asset: composition)
+                    let output = AVAssetReaderVideoCompositionOutput(
+                        videoTracks: [laid], videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: format]
+                    )
+                    output.videoComposition = video
+                    reader.add(output)
+                    reader.timeRange = CMTimeRange(start: CMTime(value: CMTimeValue(start), timescale: 24), duration: CMTime(value: CMTimeValue(frames), timescale: 24))
+                    #expect(reader.startReading())
+                    try await OffPool.run { while output.copyNextSampleBuffer() != nil {} }
+                    return Recorder.seen.withLock { $0 }.sorted { $0.frame < $1.frame }
+                }
+                func say(_ what: String, _ seen: [Seen]) {
+                    print("SourceFrameProbe: \(kind), \(name), colors \(named ? "named" : "not named"), \(what): "
+                          + seen.map { "\($0.frame): \(Self.text($0.mean))" }.joined(separator: " | ") + " tagged \(Set(seen.map(\.tags)))")
+                }
+                say("in order", try await read(from: 0, 5))
+                say("from 3", try await read(from: 3, 2))
+                say("alone", try await read(from: 4, 1))
+            }
+        }
     }
 }
