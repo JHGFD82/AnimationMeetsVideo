@@ -211,4 +211,16 @@ extension View {
     func claimsKeys(_ keys: Set<KeyEquivalent>, while isFocused: FocusState<Bool>.Binding) -> some View {
         background(KeyClaim(keys: keys, isActive: isFocused.wrappedValue) { isFocused.wrappedValue = false })
     }
+
+    /// Delete, either one, alone, while this view has the keyboard. Heard
+    /// from the window, since Delete doesn't always reach `onKeyPress`;
+    /// the view claims the keys too (`claimsKeys`), so no panel takes them.
+    /// `action` returns true when it used the key.
+    func onDeleteKey(while isFocused: Bool, _ action: @escaping () -> Bool) -> some View {
+        background(KeyPressMonitor(handler: { event in
+            guard isFocused, [51, 117].contains(event.keyCode), event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
+            else { return false }
+            return action()
+        }, takesClaimedKeys: true))
+    }
 }
