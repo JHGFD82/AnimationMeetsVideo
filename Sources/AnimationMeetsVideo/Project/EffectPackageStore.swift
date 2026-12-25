@@ -260,16 +260,8 @@ enum EffectPackageStore {
     /// so Finder shows one as a single item and opens it in the app.
     static let packageTypeIdentifier = "com.jhgfd.animationmeetsvideo.effect"
 
-    /// The packages that ship with the app, in its resource bundle. In the
-    /// app that is in Contents/Resources (scripts/build-app.sh puts it
-    /// there); built by SwiftPM, beside the executable.
-    static var builtInFolder: URL? {
-        let name = "AnimationMeetsVideo_AnimationMeetsVideo.bundle"
-        if let resources = Bundle.main.resourceURL, let bundle = Bundle(url: resources.appending(path: name)) {
-            return bundle.url(forResource: "Effects", withExtension: nil)
-        }
-        return Bundle.module.url(forResource: "Effects", withExtension: nil)
-    }
+    /// The packages that ship with the app, in its resource bundle.
+    static var builtInFolder: URL? { ResourceFolder.url("Effects") }
 
     /// The packages that ship with the app. One that can't be read is a
     /// mistake in the app, logged and left out.
