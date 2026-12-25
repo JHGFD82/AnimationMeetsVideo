@@ -151,7 +151,7 @@ struct TransitionDesignerInteractionTests {
     }
 
     @MainActor @Observable
-    private final class Spot {
+    final class Spot {
         var at = CGPoint(x: 0.5, y: 0.5)
         var ends = 0
 
