@@ -792,6 +792,10 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   the keyboard or typed into the inspector. A clip placed across several
   scenes keeps reaching all of them. Sound taken off on its own trims
   freely, having no picture edge to keep to.
+- **The inspector's order** is what can be changed first, then the facts
+  of the clip's source (its length, frame rate, codec and color) under
+  Source, last. What a clip sets of its source comes at the top: a
+  document's Page (Document) and an adjustment's Reach (Adjustment).
 - **The inspector's Trim** shows a clip's in and out points as moments of
   its source, in timecode at the timeline's rate (`TrimPointRow`). Each
   can be typed, as a timecode ("1:12") or a number of frames ("36"), and

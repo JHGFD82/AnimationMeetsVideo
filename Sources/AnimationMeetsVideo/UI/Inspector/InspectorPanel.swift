@@ -95,34 +95,7 @@ struct InspectorPanel: View {
     @ViewBuilder
     private var groups: some View {
         VStack(alignment: .leading, spacing: Design.Space.group) {
-            InspectorGroup("Source") {
-                switch info {
-                case .media(let clip):
-                    InspectorRow("Duration", value: clip.duration.formatted, numeric: true)
-                    if clip.frameRate > 0 {
-                        InspectorRow("Frame rate", value: String(format: "%.2f fps", clip.frameRate), numeric: true)
-                    }
-                    InspectorRow("Codec", value: clip.codecName)
-                    InspectorRow("Colour", value: clip.colorSpace.rawValue)
-                    if let timelineClip, let count = clip.url.flatMap(DocumentPages.pageCount), count > 1 {
-                        PageStepper(count: count, page: timelineClip.page) { page in
-                            project.editClip(timelineClip.id, in: timelineID) { $0.page = page }
-                        }
-                    }
-                case .timeline(let timeline):
-                    InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
-                    InspectorRow("Frame size", value: "\(Int(timeline.frameSize.width))×\(Int(timeline.frameSize.height))", numeric: true)
-                    InspectorRow("Frame rate", value: String(format: "%.2f fps", timeline.frameRate), numeric: true)
-                    InspectorRow("Colour", value: timeline.colorSpace.rawValue)
-                case .adjustment:
-                    InspectorRow("Kind", value: "Adjustment")
-                    reachPicker
-                case .graphic(let title):
-                    InspectorRow("Kind", value: title == nil ? "Shapes" : "Text")
-                case nil:
-                    EmptyView()
-                }
-            }
+            sourceSettings
 
             if let asset = beatMatchAsset, let beatMatch {
                 InspectorGroup("Beats") {
@@ -237,6 +210,57 @@ struct InspectorPanel: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+            }
+
+            sourceFacts
+        }
+    }
+
+    /// What a clip sets of its source: which page of a document it shows,
+    /// or how far down an adjustment reaches.
+    @ViewBuilder
+    private var sourceSettings: some View {
+        switch info {
+        case .media(let clip):
+            if let timelineClip, let count = clip.url.flatMap(DocumentPages.pageCount), count > 1 {
+                InspectorGroup("Document") {
+                    PageStepper(count: count, page: timelineClip.page) { page in
+                        project.editClip(timelineClip.id, in: timelineID) { $0.page = page }
+                    }
+                }
+            }
+        case .adjustment:
+            if selection != nil, timelineClip != nil {
+                InspectorGroup("Adjustment") { reachPicker }
+            }
+        case .timeline, .graphic, nil:
+            EmptyView()
+        }
+    }
+
+    /// What the source is, last: it can only be read, and what can be
+    /// changed comes first.
+    private var sourceFacts: some View {
+        InspectorGroup("Source") {
+            switch info {
+            case .media(let clip):
+                InspectorRow("Duration", value: clip.duration.formatted, numeric: true)
+                if clip.frameRate > 0 {
+                    InspectorRow("Frame rate", value: String(format: "%.2f fps", clip.frameRate), numeric: true)
+                }
+                InspectorRow("Codec", value: clip.codecName)
+                InspectorRow("Colour", value: clip.colorSpace.rawValue)
+            case .timeline(let timeline):
+                InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
+                InspectorRow("Frame size", value: "\(Int(timeline.frameSize.width))×\(Int(timeline.frameSize.height))", numeric: true)
+                InspectorRow("Frame rate", value: String(format: "%.2f fps", timeline.frameRate), numeric: true)
+                InspectorRow("Colour", value: timeline.colorSpace.rawValue)
+            case .adjustment:
+                InspectorRow("Kind", value: "Adjustment")
+            case .graphic(let title):
+                InspectorRow("Kind", value: title == nil ? "Shapes" : "Text")
+            case nil:
+                EmptyView()
             }
         }
     }
