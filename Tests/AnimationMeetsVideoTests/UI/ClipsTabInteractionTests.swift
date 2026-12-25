@@ -117,11 +117,11 @@ import Testing
         var interaction = ClipsTabInteraction()
         interaction.click(entry(0).id, flags: [], snapshot: snapshot)
         let down = interaction.handleKey(.downArrow, modifiers: [], snapshot: snapshot, skim: .none)
-        #expect(down == .handled([.endSkim]))
+        #expect(down == .handled([.endSkim, .show(.item(entry(1).id), goingDown: true)]))
         #expect(interaction.cursor == entry(1).id)
         #expect(interaction.picked.items == [entry(1).id])
         let shiftDown = interaction.handleKey(.downArrow, modifiers: .shift, snapshot: snapshot, skim: .none)
-        #expect(shiftDown == .handled([.endSkim]))
+        #expect(shiftDown == .handled([.endSkim, .show(.item(entry(2).id), goingDown: true)]))
         #expect(interaction.picked.items == [entry(1).id, entry(2).id])
     }
 

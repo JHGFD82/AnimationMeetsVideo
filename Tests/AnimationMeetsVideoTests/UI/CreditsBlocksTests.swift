@@ -27,7 +27,7 @@ import Testing
     }
 
     /// The list as text: headings by title, scenes by episode and start.
-    private func listing(_ snapshot: ClipsTabModel.Snapshot, collapsed: Set<UUID> = []) -> [String] {
+    private func listing(_ snapshot: ClipsTabModel.Snapshot, collapsed: CollapsedHeadings = []) -> [String] {
         ClipsTabModel.lines(snapshot: snapshot, used: [:], collapsed: collapsed) {
             FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 400)
         }.map { line in

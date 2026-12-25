@@ -126,9 +126,9 @@ struct ClipsTab: View {
     @State private var infoAsset: UUID?
     /// The files the info editor for several is open on.
     @State private var bulkInfo: BulkInfoTarget?
-    /// Videos whose scenes are hidden under their heading's triangle,
-    /// remembered with the window's view state.
-    @State private var collapsed: Set<UUID> = []
+    /// The headings closed over what is under them (videos', series' and
+    /// seasons'), remembered with the window's view state.
+    @State private var collapsed = CollapsedHeadings()
     /// Files showing their openings and endings among their scenes, for as
     /// long as the tab is up.
     @State private var showingCredits: Set<UUID> = []
@@ -136,6 +136,9 @@ struct ClipsTab: View {
     /// what it picked; nil once there. The line is found then, since its
     /// title is a line of its own or in a row of clips side by side.
     @State private var pendingScroll: BrowserItemID?
+    /// The line the arrow keys went to, scrolled into sight once the list
+    /// has drawn it; nil once there.
+    @State private var pendingKeyScroll: LineID?
     @FocusState private var focused: Bool
     /// Shows the clip under the pointer in the viewer; absent where there
     /// is no viewer to show it (previews, tests).
@@ -305,6 +308,13 @@ struct ClipsTab: View {
                     }
                     pendingScroll = nil
                 }
+                // No further than it takes, and at once: a key held down
+                // would leave an animation behind.
+                .task(id: pendingKeyScroll) {
+                    guard let line = pendingKeyScroll else { return }
+                    scroller.scrollTo(line)
+                    pendingKeyScroll = nil
+                }
                 .padding(.horizontal, Self.padding)
                 .padding(.bottom, Design.Space.group)
                 // Clicking off the clips, below them included, picks nothing;
@@ -393,7 +403,9 @@ struct ClipsTab: View {
         // The ranges picked before, of this project: as the tab opens, and
         // as the window's project opens, which reads them from its package.
         .onChange(of: project.id, initial: true) { _, _ in
-            collapsed = viewMemory?.browser.collapsedClips ?? []
+            collapsed = CollapsedHeadings(
+                ids: viewMemory?.browser.collapsedClips ?? [], groups: viewMemory?.browser.collapsedGroups ?? []
+            )
             interaction.picked.remember(viewMemory?.browser.clipRanges ?? [:])
             ClipsTabModel.keepRanges(&interaction.picked, snapshot: snapshot)
         }
@@ -401,7 +413,10 @@ struct ClipsTab: View {
         // unless the whole video is, which its name shows.
         .onChange(of: collapsed) { _, collapsed in
             interaction.picked.keep(only: ClipsTabModel.keptWhenCollapsing(drawnSnapshot, collapsed: collapsed, picked: interaction.picked))
-            viewMemory?.updateBrowser { $0.collapsedClips = collapsed }
+            viewMemory?.updateBrowser {
+                $0.collapsedClips = collapsed.ids
+                $0.collapsedGroups = collapsed.groups
+            }
         }
         // Only what the person picks: a scene renamed by an edit dropping
         // out of the selection leaves the splitter where it is.
@@ -446,8 +461,13 @@ struct ClipsTab: View {
     /// Picks the footage a timeline clip plays (see
     /// `ClipsTabInteraction.revealSelection`) and scrolls to it.
     private func reveal(_ piece: MediaPiece) {
-        // Scenes hidden under their heading are shown to be picked.
-        collapsed.remove(piece.assetID)
+        // Scenes hidden under their heading are shown to be picked, as is
+        // a file under its season's and series'.
+        collapsed.ids.remove(piece.assetID)
+        if let clip = project.mediaClip(id: piece.assetID) {
+            let keys = ClipsTabModel.groupKeys(of: clip)
+            collapsed.groups.subtract([keys.series, keys.season].compactMap { $0 })
+        }
         // So are clips the filter hides: the filter goes.
         if filter.wrappedValue.isActive, makeSnapshot().listed[piece.assetID] == nil {
             filter.wrappedValue.clear()
@@ -459,7 +479,7 @@ struct ClipsTab: View {
             $0.credits != nil && TimeRanges.overlap($0.timeRange, range) > .zero
         } ?? []
         for entry in credits {
-            if let sequence = makeSnapshot().creditsOf[entry.id] { collapsed.remove(sequence) } else { showingCredits.insert(piece.assetID) }
+            if let sequence = makeSnapshot().creditsOf[entry.id] { collapsed.ids.remove(sequence) } else { showingCredits.insert(piece.assetID) }
         }
         guard let first = interaction.revealSelection(for: piece, snapshot: makeSnapshot()) else { return }
         pendingScroll = first
@@ -653,7 +673,7 @@ struct ClipsTab: View {
             // sits close under its series' name (where it has no rule)
             // and close over its first file, and further from the file
             // of the season before.
-            groupHeading(group, snapshot: snapshot)
+            groupHeading(group, picked: picked, snapshot: snapshot)
                 .padding(.top, group.level == .series ? Design.Space.rail : rule == nil ? Design.Space.close : Design.Space.group)
         case .heading(let clip, let count):
             heading(
@@ -701,7 +721,7 @@ struct ClipsTab: View {
     /// picked, with Shift the run to it. Its name is in the selection's
     /// color while the whole file is picked.
     private func heading(_ clip: MediaClip, sceneCount: Int, shown: Int, isSelected: Bool) -> some View {
-        let isOpen = !collapsed.contains(clip.id)
+        let isOpen = !collapsed.ids.contains(clip.id)
         let count: String = shown < sceneCount ? "\(shown) of \(sceneCount) scenes" : sceneCount == 1 ? "1 scene" : "\(sceneCount) scenes"
         let hiddenCredits = ClipsTabModel.hiddenCredits(of: clip, snapshot: drawnSnapshot)
         let scenesValue = ([count + (isOpen ? ", shown" : ", hidden")]
@@ -712,7 +732,8 @@ struct ClipsTab: View {
         return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
             DisclosureChevron(
                 isExpanded: isOpen, label: "Scenes of \(clip.name)",
-                help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)"
+                help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)",
+                toggleAll: { toggleAll(like: .heading(clip.id)) }
             ) { toggleScenes(of: clip.id) }
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             .onHover { rowActions.isOverRowButton = $0 }
@@ -781,20 +802,20 @@ struct ClipsTab: View {
     /// its footage is from. A click picks every scene of it.
     private func creditsHeading(_ block: CreditsBlock, picked: BrowserSelection<BrowserItemID>) -> some View {
         let sequence = block.sequence
-        let isOpen = !collapsed.contains(sequence.id)
+        let line = LineID.credits(sequence.id, source: block.source.id)
+        let isOpen = !collapsed.contains(line)
         let isSelected = picked.range == nil && block.entries.allSatisfy { picked.contains($0.id) }
         let source = block.source.info.label ?? block.source.name
         let addWhole = { addToTimeline(block.pieces) }
         let kind = sequence.kind.name
         let pick = { (flags: NSEvent.ModifierFlags) in
-            interaction.picked.clickAll(
-                block.entries.map(\.id), adding: flags.contains(.command), extending: flags.contains(.shift), in: drawnSnapshot.order
-            )
+            interaction.pick(line, flags: flags, snapshot: drawnSnapshot)
         }
         return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
             DisclosureChevron(
                 isExpanded: isOpen, label: "Scenes of \(sequence.title)",
-                help: isOpen ? "Hide the scenes of \(sequence.title)" : "Show the scenes of \(sequence.title)"
+                help: isOpen ? "Hide the scenes of \(sequence.title)" : "Show the scenes of \(sequence.title)",
+                toggleAll: { toggleAll(like: line) }
             ) { toggleScenes(of: sequence.id) }
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             .onHover { rowActions.isOverRowButton = $0 }
@@ -949,67 +970,90 @@ struct ClipsTab: View {
         creditsFinder = CreditsFinderTarget(search: search)
     }
 
-    /// A series' name, or a season of it, over its files. A click picks every file under it, ready for the info
-    /// editor, keywords or a timeline.
-    private func groupHeading(_ group: ClipsTabModel.GroupHeading, snapshot: Snapshot) -> some View {
+    /// A series' name, or a season of it, over its files, with a triangle
+    /// that hides them. A click picks every file under it, ready for the
+    /// info editor, keywords or a timeline; its name is in the selection's
+    /// color while they all are.
+    private func groupHeading(
+        _ group: ClipsTabModel.GroupHeading, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
+    ) -> some View {
         let count = group.assetIDs.count
         let countText = count == 1 ? "1 file" : "\(count) files"
         let isSeries = group.level == .series
         let named = isSeries ? group.title : "\(group.title) of \(snapshot.clips.first { $0.id == group.assetIDs.first }?.info.series ?? "")"
-        return Button {
-            focused = true
-            interaction.picked.selectAll(in: ClipsTabModel.items(under: group, snapshot: drawnSnapshot, collapsed: collapsed))
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Design.Space.step) {
-                // Series, season, then file, each a size down.
-                Text(group.title)
-                    .font(isSeries ? Design.Typeface.seriesTitle : Design.Typeface.seasonTitle)
-                    .foregroundStyle(Design.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Text(countText)
-                    .font(Design.Typeface.micro)
-                    .foregroundStyle(Design.textTertiary)
-                    .fixedSize()
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
+        let line = LineID.group(group.key)
+        let isOpen = !collapsed.contains(line)
+        let isSelected = ClipsTabModel.isWhollyPicked(under: line, snapshot: snapshot, picked: picked)
+        let pick = { (flags: NSEvent.ModifierFlags) in interaction.pick(line, flags: flags, snapshot: drawnSnapshot) }
+        let toggle = { collapsed.set(line, open: collapsed.contains(line)) }
+        let editFiles = {
+            if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
         }
-        .buttonStyle(.plain)
+        return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
+            DisclosureChevron(
+                isExpanded: isOpen, label: "Files of \(named)",
+                help: (isOpen ? "Hide the files of \(named)" : "Show the files of \(named)")
+                    + (isSeries ? "; with Option, of every series" : "; with Option, of every season"),
+                toggleAll: { toggleAll(like: line) }, action: toggle
+            )
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            .onHover { rowActions.isOverRowButton = $0 }
+            // Series, season, then file, each a size down.
+            Text(group.title)
+                .font(isSeries ? Design.Typeface.seriesTitle : Design.Typeface.seasonTitle)
+                .foregroundStyle(Design.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .fileNameBox(isSelected: isSelected)
+            Text(countText)
+                .font(Design.Typeface.micro)
+                .foregroundStyle(Design.textTertiary)
+                .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // On the press, with the keys held, as a video's name takes it.
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in
+            clipPress.claim()
+            focused = true
+            guard !rowActions.isOverRowButton else { return }
+            pick(ClickKeys.current)
+        }
         .help("Select the \(countText) in \(named)")
         .contextMenu {
-            Button("Select \(countText.capitalized)") {
-                interaction.picked.selectAll(in: ClipsTabModel.items(under: group, snapshot: drawnSnapshot, collapsed: collapsed))
-            }
+            Button("Select \(countText.capitalized)") { pick([]) }
+            Button(isOpen ? "Hide Files" : "Show Files", action: toggle)
             Divider()
-            Button(count > 1 ? "Edit Info of \(countText.capitalized)…" : "Edit Info…") {
-                if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
-            }
+            Button(count > 1 ? "Edit Info of \(countText.capitalized)…" : "Edit Info…", action: editFiles)
             Button("Read Episodes from Names") { readEpisodes(fromNamesOf: group.assetIDs) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(named), \(countText)")
-        .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityValue(isOpen ? "shown" : "hidden")
+        .accessibilityAddTraits(isSelected ? [.isHeader, .isButton, .isSelected] : [.isHeader, .isButton])
         .accessibilityHint("Selects its files")
-        .accessibilityAction(named: "Edit Info") {
-            if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
-        }
+        .accessibilityAction { pick([]) }
+        .accessibilityAction(named: isOpen ? "Hide Files" : "Show Files", toggle)
+        .accessibilityAction(named: "Edit Info", editFiles)
     }
 
     /// A click on a video's name: picks every scene of it listed, as
     /// `BrowserSelection.clickAll` takes the keys held.
     private func pickWhole(_ assetID: UUID, flags: NSEvent.ModifierFlags) {
-        let snapshot = drawnSnapshot
-        interaction.picked.clickAll(
-            snapshot.listed[assetID]?.map(\.id) ?? [],
-            adding: flags.contains(.command), extending: flags.contains(.shift), in: snapshot.order
-        )
+        interaction.pick(.heading(assetID), flags: flags, snapshot: drawnSnapshot)
     }
 
     /// Shows or hides the scenes under a video's heading, or an opening's
     /// or ending's (`id` its sequence).
     private func toggleScenes(of id: UUID) {
-        if collapsed.contains(id) { collapsed.remove(id) } else { collapsed.insert(id) }
+        if collapsed.ids.contains(id) { collapsed.ids.remove(id) } else { collapsed.ids.insert(id) }
+    }
+
+    /// Opens or closes every heading of the level of `heading`, whichever
+    /// it is about to become itself.
+    private func toggleAll(like heading: LineID) {
+        let opens = collapsed.contains(heading)
+        for other in ClipsTabModel.headings(like: heading, snapshot: drawnSnapshot) { collapsed.set(other, open: opens) }
     }
 
     // MARK: - Strips
@@ -1151,10 +1195,12 @@ struct ClipsTab: View {
             editKeywords(ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot))
             return true
         }
-        // The arrows move through what is shown, past hidden scenes.
-        var shown = snapshot
-        shown.order = ClipsTabModel.shownOrder(snapshot, collapsed: collapsed)
-        let outcome = interaction.handleKey(press.key, modifiers: press.modifiers, snapshot: shown, skim: skimState)
+        // The arrows move through the rows on screen.
+        let lines = memos.lines.latest ?? self.lines(snapshot)
+        let isArrow = [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(press.key)
+        let outcome = interaction.handleKey(
+            press.key, modifiers: press.modifiers, snapshot: snapshot, rows: isArrow ? ClipsTabModel.stopRows(of: lines) : [], skim: skimState
+        )
         guard case .handled(let effects) = outcome else { return false }
         for effect in effects {
             switch effect {
@@ -1164,6 +1210,8 @@ struct ClipsTab: View {
             case .addToTimeline(let pieces): addToTimeline(pieces)
             case .rename(let assetID): renamingAsset = assetID
             case .removeSelection: if !removeSelection(snapshot) { refuseRemovingScenes() }
+            case .show(let stop, let down): pendingKeyScroll = ClipsTabModel.lineID(of: stop, goingDown: down, room: height, in: lines)
+            case .setOpen(let heading, let open): collapsed.set(heading, open: open)
             }
         }
         return true

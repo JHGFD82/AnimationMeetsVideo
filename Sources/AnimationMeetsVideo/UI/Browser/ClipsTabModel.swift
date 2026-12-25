@@ -39,6 +39,11 @@ enum ClipsTabModel {
         /// beside its seasons rather than in with their episodes.
         var seriesCredits: Set<UUID> = []
 
+        /// The headings each clip is listed under, the nearest first, and
+        /// all that is listed under each (`ClipsTabModel.index`).
+        var headingsOver: [BrowserItemID: [LineID]] = [:]
+        var itemsUnder: [LineID: [BrowserItemID]] = [:]
+
         func scenes(of assetID: UUID) -> [SceneRange] { coverage[assetID]?.scenes ?? [] }
     }
 
@@ -71,8 +76,8 @@ enum ClipsTabModel {
         var width: CGFloat
         var interval: ThumbnailInterval
         var thumbnailSize: ThumbnailSize
-        /// Videos whose scenes are hidden under their heading.
-        var collapsed: Set<UUID>
+        /// The headings closed over what is under them.
+        var collapsed: CollapsedHeadings
         /// Which footage shapes were known (`FootageAspects.revision`).
         var aspectsRevision = 0
     }
@@ -330,6 +335,7 @@ enum ClipsTabModel {
         snapshot.entriesByAsset = Dictionary(grouping: snapshot.entries, by: \.clip.id)
         snapshot.listed = snapshot.entriesByAsset
         placeCredits(in: &snapshot, project: clips, showing: showingCredits)
+        index(&snapshot)
         return snapshot
     }
 
@@ -340,14 +346,15 @@ enum ClipsTabModel {
 
     /// The lines for `snapshot`. A video in `collapsed` that is listed by
     /// its scenes shows only its heading; one listed whole has no heading
-    /// to hide it under, so it shows as ever.
+    /// to hide it under, so it shows as ever. A closed series shows only
+    /// its name, and a closed season only its.
     ///
     /// Given `gridWidth`, the room across, clips of one thumbnail each sit
     /// side by side, `gridSpacing` apart, as many to a row as fit: a
     /// video's scenes under its heading, and each run of clips listed
     /// whole between headings.
     static func lines(
-        snapshot: Snapshot, used: [UUID: [CMTimeRange]], collapsed: Set<UUID> = [], gridWidth: CGFloat? = nil,
+        snapshot: Snapshot, used: [UUID: [CMTimeRange]], collapsed: CollapsedHeadings = [], gridWidth: CGFloat? = nil,
         layoutProvider layout: (BrowserEntry) -> FilmstripLayout
     ) -> [Line] {
         var lines: [Line] = []
@@ -396,29 +403,42 @@ enum ClipsTabModel {
             for block in blocks {
                 endRun()
                 lines.append(.credits(block))
-                if collapsed.contains(block.sequence.id) { continue }
+                if collapsed.ids.contains(block.sequence.id) { continue }
                 add(block.entries, of: block.source)
                 endRun()
             }
         }
         for clip in snapshot.clips {
             var before = snapshot.creditsBefore[clip.id] ?? []
+            var after = snapshot.creditsAfter[clip.id] ?? []
+            let keys = snapshot.groupsBySeries ? groupKeys(of: clip) : nil
+            let isSeriesClosed = keys.map { collapsed.groups.contains($0.series) } ?? false
+            let isSeasonClosed = keys?.season.map(collapsed.groups.contains) ?? false
             if let headings = groups[clip.id] {
                 endRun()
                 // An opening of several seasons goes over the season's.
                 lines += headings.filter { $0.level == .series }.map(Line.group)
-                add(before.filter(\.sequence.spansSeasons))
-                before.removeAll(where: \.sequence.spansSeasons)
-                lines += headings.filter { $0.level == .season }.map(Line.group)
+                if !isSeriesClosed {
+                    add(before.filter(\.sequence.spansSeasons))
+                    before.removeAll(where: \.sequence.spansSeasons)
+                    lines += headings.filter { $0.level == .season }.map(Line.group)
+                }
+            }
+            if isSeriesClosed { continue }
+            if isSeasonClosed {
+                // Listed at the series' level, it isn't under the season.
+                before = before.filter { snapshot.seriesCredits.contains($0.sequence.id) }
+                after = after.filter { snapshot.seriesCredits.contains($0.sequence.id) }
             }
             add(before)
-            defer { add(snapshot.creditsAfter[clip.id] ?? []) }
+            defer { add(after) }
+            if isSeasonClosed { continue }
             // Here only for the credits by it, the filter hiding the rest.
             guard let entries = snapshot.listed[clip.id] else { continue }
             if let coverage = snapshot.coverage[clip.id] {
                 endRun()
                 lines.append(.heading(clip, sceneCount: coverage.scenes.count))
-                if collapsed.contains(clip.id) { continue }
+                if collapsed.ids.contains(clip.id) { continue }
             }
             add(entries, of: clip)
             if snapshot.coverage[clip.id] != nil { endRun() }
@@ -488,14 +508,14 @@ enum ClipsTabModel {
                 season = nil
                 openSeason = nil
                 let title = clip.info.series ?? "Not in a Series"
-                placed.append((clip.id, GroupHeading(key: "series:\(key ?? "")", title: title, level: .series, assetIDs: [])))
+                placed.append((clip.id, GroupHeading(key: seriesGroupKey(key), title: title, level: .series, assetIDs: [])))
                 openSeries = placed.count - 1
             }
-            if key != nil, season != .some(clip.info.season) {
+            if let key, season != .some(clip.info.season) {
                 season = .some(clip.info.season)
                 if let number = clip.info.season {
                     placed.append((clip.id, GroupHeading(
-                        key: "season:\(key ?? "")\u{1F}\(number)", title: MediaInfo.seasonLabel(number), level: .season, assetIDs: []
+                        key: seasonKey(series: key, number: number), title: MediaInfo.seasonLabel(number), level: .season, assetIDs: []
                     )))
                     openSeason = placed.count - 1
                 } else {
@@ -506,13 +526,6 @@ enum ClipsTabModel {
             if let openSeason { placed[openSeason].heading.assetIDs.append(clip.id) }
         }
         return Dictionary(grouping: placed, by: \.before).mapValues { $0.map(\.heading) }
-    }
-
-    /// The clips under `group` that are shown, in browser order: what
-    /// clicking its heading picks.
-    static func items(under group: GroupHeading, snapshot: Snapshot, collapsed: Set<UUID>) -> [BrowserItemID] {
-        let assets = Set(group.assetIDs)
-        return shownOrder(snapshot, collapsed: collapsed).filter { assets.contains($0.assetID) }
     }
 
     /// The files the info editor works on from `id`: every file with a clip
@@ -529,33 +542,43 @@ enum ClipsTabModel {
         return assetsForInfo(from: item, picked: picked, snapshot: snapshot)
     }
 
-    /// `snapshot.order` without the scenes hidden under a collapsed
-    /// heading: what the arrow keys move through and Select All picks.
-    static func shownOrder(_ snapshot: Snapshot, collapsed: Set<UUID>) -> [BrowserItemID] {
+    /// `snapshot.order` without what is hidden under a closed heading.
+    static func shownOrder(_ snapshot: Snapshot, collapsed: CollapsedHeadings) -> [BrowserItemID] {
         guard !collapsed.isEmpty else { return snapshot.order }
         return snapshot.order.filter { !isHidden($0, snapshot: snapshot, collapsed: collapsed) }
     }
 
-    /// Whether `item` is a scene hidden under its video's collapsed heading.
-    static func isHidden(_ item: BrowserItemID, snapshot: Snapshot, collapsed: Set<UUID>) -> Bool {
-        if let sequence = snapshot.creditsOf[item] { return collapsed.contains(sequence) }
-        return collapsed.contains(item.assetID) && snapshot.coverage[item.assetID] != nil
+    /// Whether `item` is hidden under a closed heading: its video's (or its
+    /// opening's or ending's), its season's or its series'.
+    static func isHidden(_ item: BrowserItemID, snapshot: Snapshot, collapsed: CollapsedHeadings) -> Bool {
+        !collapsed.isEmpty && snapshot.headingsOver[item]?.contains(where: collapsed.contains) == true
     }
 
-    /// What stays picked as `collapsed` changes: what is shown, and the
-    /// scenes hidden under a heading only when every one of that video's
-    /// listed scenes is picked, so a whole file stays picked under its
-    /// name while a part of one, which nothing would show, is let go.
+    /// What stays picked as `collapsed` changes: what is shown, and what is
+    /// hidden under a closed heading only when all that is under the
+    /// heading is picked, so a whole file (or series) stays picked under
+    /// its name while a part of one, which nothing would show, is let go.
     static func keptWhenCollapsing(
-        _ snapshot: Snapshot, collapsed: Set<UUID>, picked: BrowserSelection<BrowserItemID>
+        _ snapshot: Snapshot, collapsed: CollapsedHeadings, picked: BrowserSelection<BrowserItemID>
     ) -> [BrowserItemID] {
-        snapshot.order.filter { item in
-            guard isHidden(item, snapshot: snapshot, collapsed: collapsed) else { return true }
-            if let sequence = snapshot.creditsOf[item] {
-                return picked.range == nil && snapshot.creditsOf.allSatisfy { $0.value != sequence || picked.contains($0.key) }
-            }
-            return isWhollyPicked(item.assetID, snapshot: snapshot, picked: picked)
+        // Each closed heading asked about once, however much is under it.
+        var whole: [LineID: Bool] = [:]
+        return snapshot.order.filter { item in
+            // The outermost one closed is the one on screen.
+            guard let heading = snapshot.headingsOver[item]?.last(where: collapsed.contains) else { return true }
+            if let known = whole[heading] { return known }
+            let isWhole = isWhollyPicked(under: heading, snapshot: snapshot, picked: picked)
+            whole[heading] = isWhole
+            return isWhole
         }
+    }
+
+    /// Whether all that is listed under `heading` is picked whole: what
+    /// shows it as selected.
+    static func isWhollyPicked(under heading: LineID, snapshot: Snapshot, picked: BrowserSelection<BrowserItemID>) -> Bool {
+        guard picked.range == nil, !picked.items.isEmpty else { return false }
+        guard let items = snapshot.itemsUnder[heading], !items.isEmpty else { return false }
+        return items.allSatisfy(picked.contains)
     }
 
     /// Whether every clip listed of `assetID` is picked whole: what shows

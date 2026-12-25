@@ -48,6 +48,10 @@ struct ClipsTabInteraction {
         case rename(UUID)
         /// Take the media wholly selected out of the project, or beep.
         case removeSelection
+        /// Scroll the list so this shows, going down it or up.
+        case show(ClipsTabModel.Stop, goingDown: Bool)
+        /// Open or close a heading over what is under it.
+        case setOpen(ClipsTabModel.LineID, Bool)
     }
 
     enum KeyOutcome: Equatable {
@@ -59,7 +63,14 @@ struct ClipsTabInteraction {
 
     var picked = BrowserSelection<BrowserItemID>()
     /// Where the arrow keys move from: the last clip clicked or stepped to.
-    var cursor: BrowserItemID?
+    var cursor: BrowserItemID? { didSet { heading = nil } }
+    /// The heading last clicked or stepped to, which the arrow keys then
+    /// move from instead of `cursor`; nil once a clip is.
+    var heading: ClipsTabModel.LineID? { didSet { column = nil } }
+    /// How far across Up and Down go, through rows of clips side by side:
+    /// kept from the clip they left, so rows of other widths, and headings,
+    /// on the way don't move it.
+    private var column: CGFloat?
     var rangeDrag: RangeDrag?
 
     // MARK: - Clicks and presses
@@ -224,7 +235,9 @@ struct ClipsTabInteraction {
         return true
     }
 
-    /// Up and down move the selection (Shift extends it); Return renames
+    /// Up and Down move the selection by the rows on screen, headings
+    /// included (Shift extends it); Left and Right go along clips side by
+    /// side, and open, close and go to headings (`moveAcross`); Return renames
     /// the one clip selected, as in the Finder and the Timelines tab; E
     /// adds the selection to the end of the timeline, as Final Cut's
     /// Append, and Delete (or Command-Delete) takes the media wholly
@@ -232,9 +245,18 @@ struct ClipsTabInteraction {
     /// Option-Right skim the selected clip a frame at a time (ten with
     /// Shift), I and O set the range's ends where it is skimmed, X selects
     /// the whole of it, dropping the range, and Escape stops skimming.
-    mutating func handleKey(_ key: KeyEquivalent, modifiers: EventModifiers, snapshot: Snapshot, skim: Skim) -> KeyOutcome {
+    ///
+    /// `rows` are the rows on screen; without them, each clip of `snapshot`
+    /// is one.
+    mutating func handleKey(
+        _ key: KeyEquivalent, modifiers: EventModifiers, snapshot: Snapshot, rows: [ClipsTabModel.StopRow]? = nil, skim: Skim
+    ) -> KeyOutcome {
+        let rows = rows ?? snapshot.order.map { ClipsTabModel.StopRow(stops: [.item($0)]) }
         switch key {
         case .leftArrow, .rightArrow:
+            if modifiers.isDisjoint(with: [.option, .command, .control]) {
+                return moveAcross(key == .leftArrow ? -1 : 1, extending: modifiers.contains(.shift), rows: rows, snapshot: snapshot)
+            }
             guard modifiers.contains(.option), let entry = keyboardEntry(snapshot) else { return .unhandled }
             let frames = (modifiers.contains(.shift) ? 10 : 1) * (key == .leftArrow ? -1 : 1)
             var effects: [KeyEffect] = []
@@ -274,13 +296,142 @@ struct ClipsTabInteraction {
             guard modifiers.isDisjoint(with: [.control, .option, .shift]), !picked.items.isEmpty else { return .unhandled }
             return .handled([.removeSelection])
         case .upArrow, .downArrow:
-            guard let next = picked.step(
-                key == .upArrow ? -1 : 1, from: cursor, extending: modifiers.contains(.shift), in: snapshot.order
-            ) else { return .unhandled }
-            cursor = next
-            return .handled([.endSkim])
+            return moveDown(key == .upArrow ? -1 : 1, extending: modifiers.contains(.shift), rows: rows, snapshot: snapshot)
         default:
             return .unhandled
+        }
+    }
+
+    // MARK: - Moving through the rows
+
+    /// Picks all that is under `heading`, as a click on it does: with
+    /// Command beside what is picked, with Shift the run to it. The arrow
+    /// keys go on from it.
+    mutating func pick(_ heading: ClipsTabModel.LineID, flags: NSEvent.ModifierFlags, snapshot: Snapshot) {
+        picked.clickAll(
+            snapshot.itemsUnder[heading] ?? [],
+            adding: flags.contains(.command), extending: flags.contains(.shift), in: snapshot.order
+        )
+        self.heading = heading
+    }
+
+    /// Where the arrow keys move from: the row, and the place along it. A
+    /// clip hidden since under a closed heading is left from there. Nil
+    /// when nothing clicked or stepped to is listed.
+    private func place(in rows: [ClipsTabModel.StopRow], snapshot: Snapshot) -> (row: Int, along: Int)? {
+        func find(_ stop: ClipsTabModel.Stop) -> (row: Int, along: Int)? {
+            for (row, stops) in rows.enumerated() {
+                if let along = stops.stops.firstIndex(of: stop) { return (row, along) }
+            }
+            return nil
+        }
+        let over: [ClipsTabModel.LineID]
+        if let heading {
+            if let place = find(.heading(heading)) { return place }
+            over = snapshot.itemsUnder[heading]?.first.flatMap { snapshot.headingsOver[$0] } ?? []
+        } else if let cursor {
+            if let place = find(.item(cursor)) { return place }
+            over = snapshot.headingsOver[cursor] ?? []
+        } else {
+            return nil
+        }
+        return over.lazy.compactMap { find(.heading($0)) }.first
+    }
+
+    /// The rows past the heading in `row` that are under it, clips and
+    /// headings both, which follow it without a break; none of a closed one.
+    private func rowsUnder(_ row: Int, in rows: [ClipsTabModel.StopRow], snapshot: Snapshot) -> Range<Int> {
+        guard let heading = rows[row].heading else { return row + 1..<row + 1 }
+        let items = Set(snapshot.itemsUnder[heading] ?? [])
+        let end = rows[(row + 1)...].firstIndex { next in
+            let item: BrowserItemID? = switch next.stops.first {
+            case .item(let item): item
+            case .heading(let heading): snapshot.itemsUnder[heading]?.first
+            case nil: nil
+            }
+            return !(item.map(items.contains) ?? false)
+        }
+        return row + 1..<(end ?? rows.count)
+    }
+
+    /// Up or Down: to the clip nearest across in the next row, or to the
+    /// heading there. Extending goes past open headings, whose clips it
+    /// takes one by one, and takes all that is under a closed one.
+    private mutating func moveDown(_ by: Int, extending: Bool, rows: [ClipsTabModel.StopRow], snapshot: Snapshot) -> KeyOutcome {
+        guard !rows.isEmpty else { return .unhandled }
+        let from = place(in: rows, snapshot: snapshot)
+        var target = from.map { $0.row + by } ?? (by > 0 ? 0 : rows.count - 1)
+        if extending, by > 0, let from, rows[from.row].heading != nil {
+            // The whole of what is under it is picked already.
+            target = rowsUnder(from.row, in: rows, snapshot: snapshot).upperBound
+        }
+        let across = column ?? from.flatMap { rows[$0.row].isGrid ? rows[$0.row].centers[$0.along] : nil }
+        if extending {
+            while rows.indices.contains(target), rows[target].heading != nil,
+                  !rowsUnder(target, in: rows, snapshot: snapshot).isEmpty {
+                target += by
+            }
+            // Only open headings that way: as far as it goes.
+            guard rows.indices.contains(target) else { return .handled([.endSkim]) }
+        }
+        target = target.clamped(between: 0, and: rows.count - 1)
+        guard let stop = rows[target].stop(nearest: across) else { return .unhandled }
+        go(to: stop, extending: extending, snapshot: snapshot)
+        column = across
+        return .handled([.endSkim, .show(stop, goingDown: by > 0)])
+    }
+
+    /// Left or Right. Among clips side by side, the one before or after,
+    /// row after row (Shift extends to it). On a heading, Right opens it,
+    /// then goes to the first under it; Left closes it, then goes to the
+    /// heading over it. On a clip with a filmstrip of its own Left goes to
+    /// its heading, and Right is left alone.
+    private mutating func moveAcross(_ by: Int, extending: Bool, rows: [ClipsTabModel.StopRow], snapshot: Snapshot) -> KeyOutcome {
+        guard let from = place(in: rows, snapshot: snapshot) else { return .unhandled }
+        let row = rows[from.row]
+        let stop: ClipsTabModel.Stop?
+        if let heading = row.heading {
+            guard !extending else { return .unhandled }
+            let isClosed = rowsUnder(from.row, in: rows, snapshot: snapshot).isEmpty
+            if by > 0 {
+                if isClosed { return .handled([.setOpen(heading, true)]) }
+                stop = rows.indices.contains(from.row + 1) ? rows[from.row + 1].stops.first : nil
+            } else {
+                if !isClosed { return .handled([.setOpen(heading, false)]) }
+                stop = Self.heading(over: heading, snapshot: snapshot).map { .heading($0) }
+            }
+        } else if row.isGrid {
+            if row.stops.indices.contains(from.along + by) {
+                stop = row.stops[from.along + by]
+            } else {
+                var next = from.row + by
+                // Extending takes clips, so it goes past the headings.
+                while extending, rows.indices.contains(next), rows[next].heading != nil { next += by }
+                stop = rows.indices.contains(next) ? (by > 0 ? rows[next].stops.first : rows[next].stops.last) : nil
+            }
+        } else if by < 0, !extending, case .item(let item)? = row.stops.first {
+            stop = snapshot.headingsOver[item]?.first.map { .heading($0) }
+        } else {
+            stop = nil
+        }
+        guard let stop else { return .unhandled }
+        go(to: stop, extending: extending, snapshot: snapshot)
+        return .handled([.endSkim, .show(stop, goingDown: by > 0)])
+    }
+
+    /// The heading over `heading`: a season's series, a video's season.
+    private static func heading(over heading: ClipsTabModel.LineID, snapshot: Snapshot) -> ClipsTabModel.LineID? {
+        guard let first = snapshot.itemsUnder[heading]?.first, let chain = snapshot.headingsOver[first] else { return nil }
+        return chain.firstIndex(of: heading).flatMap { chain.indices.contains($0 + 1) ? chain[$0 + 1] : nil }
+    }
+
+    private mutating func go(to stop: ClipsTabModel.Stop, extending: Bool, snapshot: Snapshot) {
+        switch stop {
+        case .item(let item):
+            if extending { picked.shiftClick(item, in: snapshot.order) } else { picked.click(item) }
+            cursor = item
+        case .heading(let heading):
+            pick(heading, flags: extending ? .shift : [], snapshot: snapshot)
         }
     }
 

@@ -126,6 +126,7 @@ extension ClipsTabModel {
         }
         filtered.entries = drawnEntries(filtered)
         filtered.order = filtered.entries.map(\.id)
+        index(&filtered)
         return filtered
     }
 

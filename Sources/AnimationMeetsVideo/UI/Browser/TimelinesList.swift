@@ -133,6 +133,11 @@ struct TimelinesList: View {
     /// nesting is what the tab is for, until the person hides some: those
     /// are kept in the window's view memory, so they stay hidden.
     @State private var collapsed: Set<UUID> = []
+    /// The timeline the arrow keys move from in the tree: the last clicked
+    /// or stepped to, which with Shift isn't the one the run starts at.
+    @State private var cursor: UUID?
+    /// The one the arrow keys went to, to scroll to; nil once there.
+    @State private var pendingScroll: UUID?
     /// Where the window keeps the hidden rows and the range last picked of
     /// each timeline, so they outlast the tab; absent where nothing is kept
     /// (previews, tests).
@@ -240,7 +245,19 @@ struct TimelinesList: View {
 
     private func tree(_ rows: [Row]) -> some View {
         let order = rows.map(\.timelineID)
-        return List {
+        return ScrollViewReader { scroller in
+            treeList(rows, order: order)
+                // No further than it takes to show the timeline stepped to.
+                .onChange(of: pendingScroll) { _, id in
+                    guard let id else { return }
+                    scroller.scrollTo(id)
+                    pendingScroll = nil
+                }
+        }
+    }
+
+    private func treeList(_ rows: [Row], order: [UUID]) -> some View {
+        List {
             ForEach(rows) { listed in
                 if let timeline = project.timeline(id: listed.timelineID) {
                     row(timeline, listed, order: order)
@@ -268,26 +285,74 @@ struct TimelinesList: View {
         }
         // Up and Down move the selection, Shift extends it, as in the
         // Clips tab; Right and Left show and hide what the selected
-        // timeline embeds, as in the Finder's list view.
+        // timeline embeds, and go in to the first of them and out to the
+        // one it is under, as in the Finder's list view.
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
             guard renamingID == nil else { return .ignored }
             return step(press.key == .upArrow ? -1 : 1, extending: press.modifiers.contains(.shift), in: order)
         }
-        .onKeyPress(.rightArrow) { showNested(true) }
-        .onKeyPress(.leftArrow) { showNested(false) }
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
+            return goAcross(press.key == .rightArrow ? .in : .out, rows)
+        }
         .onChange(of: order) { _, order in picked.keep(only: order) }
     }
 
-    /// Moves the selection a row up or down from the timeline last clicked,
-    /// or extends it there with Shift.
+    /// Moves the selection a row up or down from the timeline last clicked
+    /// or stepped to, or extends it there with Shift.
     private func step(_ by: Int, extending: Bool, in order: [UUID]) -> KeyPress.Result {
-        picked.step(by, from: picked.anchor, extending: extending, in: order, restoring: false) == nil ? .ignored : .handled
+        let from = cursor.flatMap { picked.contains($0) ? $0 : nil } ?? picked.anchor
+        guard let next = picked.step(by, from: from, extending: extending, in: order, restoring: false) else { return .ignored }
+        cursor = next
+        pendingScroll = next
+        return .handled
     }
 
-    private func showNested(_ shown: Bool) -> KeyPress.Result {
-        guard renamingID == nil, picked.items.count == 1, let id = picked.items.first else { return .ignored }
-        if shown { collapsed.remove(id) } else { collapsed.insert(id) }
+    enum Direction { case `in`, out }
+
+    /// What Right (`in`) and Left (`out`) do on a row of the tree.
+    enum AcrossMove: Equatable {
+        case open(UUID), close(UUID), go(UUID)
+    }
+
+    nonisolated static func across(_ direction: Direction, from id: UUID, rows: [Row], collapsed: Set<UUID>) -> AcrossMove? {
+        guard let index = rows.firstIndex(where: { $0.timelineID == id }) else { return nil }
+        let row = rows[index]
+        let isOpen = row.hasChildren && !collapsed.contains(id)
+        switch direction {
+        case .in:
+            guard row.hasChildren else { return nil }
+            return isOpen ? .go(rows[index + 1].timelineID) : .open(id)
+        case .out:
+            if isOpen { return .close(id) }
+            return rows[..<index].last { $0.depth < row.depth }.map { .go($0.timelineID) }
+        }
+    }
+
+    private func goAcross(_ direction: Direction, _ rows: [Row]) -> KeyPress.Result {
+        guard renamingID == nil, picked.items.count == 1, let id = picked.items.first,
+              let move = Self.across(direction, from: id, rows: rows, collapsed: collapsed)
+        else { return .ignored }
+        switch move {
+        case .open(let id): collapsed.remove(id)
+        case .close(let id): collapsed.insert(id)
+        case .go(let id):
+            picked.click(id, restoring: false)
+            cursor = id
+            pendingScroll = id
+        }
         return .handled
+    }
+
+    /// Opens or closes every timeline that embeds others, for a click on
+    /// one's triangle with Option.
+    private func toggleAllNested(like id: UUID) {
+        if collapsed.contains(id) {
+            collapsed = []
+        } else {
+            let rows = Self.rows(of: Self.nodes(of: project, sort: sort), collapsed: [])
+            collapsed = Set(rows.filter(\.hasChildren).map(\.timelineID))
+        }
     }
 
     private func toggleNested(_ id: UUID) {
@@ -327,7 +392,8 @@ struct TimelinesList: View {
             let isOpen = !collapsed.contains(timeline.id)
             DisclosureChevron(
                 isExpanded: isOpen, label: "Timelines in \(timeline.name)",
-                help: isOpen ? "Hide the timelines in \(timeline.name)" : "Show the timelines in \(timeline.name)"
+                help: isOpen ? "Hide the timelines in \(timeline.name)" : "Show the timelines in \(timeline.name)",
+                toggleAll: { toggleAllNested(like: timeline.id) }
             ) { toggleNested(timeline.id) }
         } else {
             Color.clear.frame(width: 12, height: 12)
@@ -430,6 +496,7 @@ struct TimelinesList: View {
         .onMouseDown { clicks in
             rowPress.claim()
             focused = true
+            cursor = timeline.id
             let keys = NSApp.currentEvent?.modifierFlags ?? []
             if keys.contains(.command) {
                 picked.commandClick(timeline.id)

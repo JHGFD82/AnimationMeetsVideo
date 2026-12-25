@@ -138,8 +138,9 @@ each season close under its series' name and over its first file.
 Sorting by Series differs only in putting
 the files in no series by name. With no file in a series there are no
 headings and nothing is set in. A rule runs over each series'
-heading, not between it and its first season. A click on a heading
-selects every file under it that is shown, ready for the info sheet,
+heading, not between it and its first season. A triangle beside each
+heading hides and shows what is under it. A click on a heading
+selects every file under it, shown or hidden, ready for the info sheet,
 keywords or a timeline; its menu has Select, Edit Info of N Files… and
 Read Episodes from Names.
 

@@ -106,6 +106,45 @@ struct ClipsTabEventTests {
         #expect(picks.value.items == both, "picked counts \(picks.counts); \(harness.delivered)")
     }
 
+    /// From a clip, Left goes out to its series' heading, then closes it,
+    /// and Right opens it again; Down goes on through the clips under it.
+    @Test func theArrowsCloseAndOpenASeries() async throws {
+        var (project, first) = project()
+        var second = first
+        second.id = UUID()
+        second.name = "Second.mov"
+        project.addMedia(second)
+        project.editInfo(ofAssets: [first.id, second.id], MediaInfoBulkEdit(series: .set("Show"), episodesFrom: 1))
+        let picks = Picks()
+        let harness = try await harness(project, picks: picks)
+        let strip = try stripFrame(in: harness)
+        let both: Set<BrowserItemID> = [.asset(first.id), .asset(second.id)]
+        func strips() -> Int {
+            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+            return harness.window.contentView.map { all($0).filter { $0 is FilmstripMouseView.MouseView }.count } ?? 0
+        }
+        func press(_ code: UInt16, _ character: String) {
+            harness.key(code: code, characters: character)
+            harness.key(code: code, characters: character, type: .keyUp)
+        }
+        let left = (UInt16(123), "\u{F702}"), right = (UInt16(124), "\u{F703}"), down = (UInt16(125), "\u{F701}")
+
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await waitUntil("the clip to be picked") { picks.value.items.count == 1 }
+        // Side by side, Left goes along the row to the first, then out.
+        press(left.0, left.1)
+        if picks.value.items.count == 1 { press(left.0, left.1) }
+        try await waitUntil("the series to be picked") { picks.value.items == both }
+        #expect(strips() == 2)
+        press(left.0, left.1)
+        try await waitUntil("the series to close") { strips() == 0 }
+        #expect(picks.value.items == both)
+        press(right.0, right.1)
+        try await waitUntil("the series to open") { strips() == 2 }
+        press(down.0, down.1)
+        try await waitUntil("the first clip to be picked") { picks.value.items == [.asset(first.id)] }
+    }
+
     /// Command-K, with a clip picked, opens the keyword editor over the
     /// filter bar: the keyboard path to keywords.
     @Test func commandKOpensTheKeywordEditor() async throws {

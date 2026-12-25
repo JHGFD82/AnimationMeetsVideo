@@ -676,6 +676,37 @@ struct UISnapshots {
         )
     }
 
+    /// Files under their series and seasons, the first season closed.
+    @Test func clipsTabSeries() async throws {
+        var project = EditingProject.empty
+        for (season, episode) in [(1, 1), (1, 2), (2, 1)] {
+            var song = try SnapshotSupport.clickSong(named: "clips-tab-series-\(season)\(episode)", seconds: 4)
+            song.info = MediaInfo(series: "Harbor Lights", season: season, episode: episode)
+            project.addMedia(song)
+        }
+        project.addMedia(try SnapshotSupport.clickSong(named: "clips-tab-series-loose", seconds: 4))
+        let access = ProjectAccess()
+        access.value = project
+        let memory = TimelineViewMemory()
+        memory.updateBrowser { $0.collapsedGroups = [ClipsTabModel.seasonKey(series: MediaInfo.seriesKey("Harbor Lights"), number: 1)] }
+        let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-series"))
+        defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
+        defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
+        let size = CGSize(width: 300, height: 420)
+        try await SnapshotSupport.render(
+            ClipsTab(
+                access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: AssetAnalysis(),
+                replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
+            )
+            .environment(\.timelineViewMemory, memory)
+            .defaultAppStorage(defaults)
+            .frame(width: size.width, height: size.height)
+            .background(Design.Surface.base.color)
+            .preferredColorScheme(.dark),
+            "clips-tab-series", size: size, settle: .seconds(2)
+        )
+    }
+
     /// The Clips tab with keywords: a video's scenes, the second with
     /// "jump" on part of it, "park" on the whole video, and a song with
     /// "music", as filmstrips a second a thumbnail, under the filter bar.
