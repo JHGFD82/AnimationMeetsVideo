@@ -39,7 +39,7 @@ struct ViewerCanvas: View {
     /// A pinch or a scroll during a drag is ignored: the drag works in the
     /// frame's pixels as they were mapped when it began. So is one during
     /// a press of the pen.
-    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed || $0.state.isTracePressed || $0.state.isMaskPressed } ?? false }
+    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed || $0.state.isTracePressed || $0.state.isMaskPressed || $0.state.isShapePressed } ?? false }
 
     var body: some View {
         GeometryReader { proxy in
@@ -73,6 +73,11 @@ struct ViewerCanvas: View {
                         // in place of the handles.
                         if handles.state.tool == .pen {
                             PenOverlay(
+                                source: handles, mapping: mapping, time: time, playback: playback,
+                                showsOtherPicture: showsOtherPicture
+                            )
+                        } else if handles.state.tool == .shape {
+                            ShapeDrawingOverlay(
                                 source: handles, mapping: mapping, time: time, playback: playback,
                                 showsOtherPicture: showsOtherPicture
                             )
@@ -195,7 +200,7 @@ struct ViewerCanvas: View {
         return true
     }
 
-    /// P picks the pen, ⇧P Trace, ⇧M Marquee and ⇧O Lasso, and again puts
+    /// P picks the pen, ⇧S Shape, ⇧P Trace, ⇧M Marquee and ⇧O Lasso, and again puts
     /// the arrow back, while the viewer or the timeline has the keys (`KeyPressMonitor` leaves it alone
     /// while text is typed).
     private func toolKey(_ event: NSEvent) -> Bool {
@@ -212,6 +217,7 @@ struct ViewerCanvas: View {
         switch (key, shift) {
         case ("p", false): .pen
         case ("p", true): .trace
+        case ("s", true): .shape
         case ("m", true): .marquee
         case ("o", true): .lasso
         default: nil

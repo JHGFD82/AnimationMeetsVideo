@@ -11,8 +11,9 @@ the running app, as are drawings imported from SVG files ([SVG
 drawings](#svg-drawings)); so are handles in the viewer for shapes, a text block's
 wrap width and a path's points (step 4), and gradients for the fills and
 strokes of shapes, text and the Stroke effect (step 2c, see
-[gradients.md](gradients.md)). Path operations, text on a path of its
-own, typing text in place and ink turned into a shape
+[gradients.md](gradients.md)), and shapes combined into one outline
+([shape-designer.md](shape-designer.md#combining)). Trim paths, text on a
+path of its own, typing text in place and ink turned into a shape
 ([editing in the viewer](#editing-in-the-viewer)), and stills as effect
 inputs are **planned** (see [Building it](#building-it)).
 Pictures that don't come from footage:
@@ -330,11 +331,13 @@ Still to come:
 
 - **Gradient fills** for fills and strokes alike: built for shapes, the
   rest planned; see [gradients.md](gradients.md).
-- **Path operations.** Union, intersection, subtraction and exclusion of
-  shapes (Core Graphics' `CGPath` boolean operations, macOS 13 and later),
-  offset paths as shapes of their own (a stroke's Offset is built), and
-  **trim paths** (start, end and offset in percent, for
-  drawing a line on).
+- **Combining shapes**: built. A shape's **Combine** (Separate, Unite,
+  Subtract, Intersect or Exclude) joins it to the shapes right above it
+  in one outline, live; see
+  [shape-designer.md](shape-designer.md#combining).
+- **Path operations** still planned: offset paths as shapes of their own
+  (a stroke's Offset is built), and **trim paths** (start, end and offset
+  in percent, for drawing a line on).
 
 ## SVG drawings
 
@@ -819,8 +822,8 @@ display's markup once was, is in [pen-tool.md](pen-tool.md).
    which also fixes Matte's Take listing blend modes. (c, shapes done)
    Gradients, in [gradients.md](gradients.md).
    (d, done) Free paths and their keyframes ([pen-tool.md](pen-tool.md)).
-   (e) Path operations and trim
-   paths.
+   (e, combining done) Path operations
+   ([shape-designer.md](shape-designer.md#combining)) and trim paths.
 3. **Text.** (a, done) The Text effect, `TextContent`, Core Text layout
    and glyph paths (`TextLayout`) with the Character, Paragraph and
    OpenType settings, the inspector's groups for text and for every

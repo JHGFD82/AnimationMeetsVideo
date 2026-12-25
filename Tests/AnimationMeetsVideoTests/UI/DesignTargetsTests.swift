@@ -41,6 +41,15 @@ struct DesignTargetsTests {
         #expect(DesignTargets.make(clips: [id], in: main, of: project, locked: [id]).effects.isEmpty)
     }
 
+    @Test func aShapeOpensInTheShapeDesignerAndATextDoesNot() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.star, to: main), words = project.addShapeLayer(.text, to: main)
+        let id = try #require(added).clipID, wordsID = try #require(words).clipID
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.shape: .init(clipID: id, picked: nil)])
+        #expect(DesignTargets.make(clips: [wordsID], in: main, of: project).effects[.shape] == nil)
+    }
+
     /// The Keyframe Designer opens on the control selected in the effects
     /// panel; with only the effect, on the one of its controls that a
     /// method drives.

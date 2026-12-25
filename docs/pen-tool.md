@@ -614,15 +614,15 @@ settled while building:
   ([graphic-layers.md](graphic-layers.md#strokes)).
 - **A `path` control in effect packages**, handed to a kernel as a
   drawn picture.
-- **A marquee** to pick points, and moving a whole path by dragging
-  inside it (a shape has Position; a mask moves with a
-  Transform below it).
+- **Moving a whole path** by dragging inside it (a shape has Position; a
+  mask moves with a Transform below it).
 - **A color per path** and Illustrator's rubber band preference.
 - **Per-point feather** and **tracking** a mask to footage.
 - **Turning text or the other masks into paths.** Turning a Rectangle,
   Ellipse, Polygon or Star into a Path is the last build step, and can
   be left out.
-- **Rectangle, ellipse and text tools** in the viewer.
+- **A text tool** in the viewer. A marquee for points and the shapes'
+  tools came later ([shape-designer.md](shape-designer.md)).
 
 ## Building it
 

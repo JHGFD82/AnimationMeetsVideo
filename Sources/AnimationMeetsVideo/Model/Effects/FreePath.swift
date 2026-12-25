@@ -363,6 +363,45 @@ extension FreePath {
     }
 }
 
+extension FreePath {
+    /// Every closed outline of `path`, moved by `offset`, its points to a
+    /// hundredth of a pixel and its tangents to a tenth, so the numbers
+    /// read as numbers in the panels and the file.
+    static func outlines(of path: CGPath, movedBy offset: CGVector = .zero) -> [FreePath] {
+        var pieces: [CGMutablePath] = []
+        path.applyWithBlock { element in
+            let e = element.pointee
+            if e.type == .moveToPoint || pieces.isEmpty { pieces.append(CGMutablePath()) }
+            guard let piece = pieces.last else { return }
+            switch e.type {
+            case .moveToPoint: piece.move(to: e.points[0])
+            case .addLineToPoint: piece.addLine(to: e.points[0])
+            case .addQuadCurveToPoint: piece.addQuadCurve(to: e.points[1], control: e.points[0])
+            case .addCurveToPoint: piece.addCurve(to: e.points[2], control1: e.points[0], control2: e.points[1])
+            case .closeSubpath: piece.closeSubpath()
+            @unknown default: break
+            }
+        }
+        return pieces.compactMap { piece in
+            guard var outline = FreePath(cgPath: piece), outline.encloses else { return nil }
+            for index in outline.vertices.indices { outline.vertices[index].point = outline.vertices[index].point + offset }
+            return outline.rounded()
+        }
+    }
+
+    /// With its points to a hundredth of a pixel and tangents to a tenth.
+    func rounded() -> FreePath {
+        var path = self
+        for index in path.vertices.indices {
+            let point = path.vertices[index].point
+            path.vertices[index].point = CGPoint(x: (point.x * 100).rounded() / 100, y: (point.y * 100).rounded() / 100)
+            path.vertices[index].inTangent = PenTool.tenths(path.vertices[index].inTangent)
+            path.vertices[index].outTangent = PenTool.tenths(path.vertices[index].outTangent)
+        }
+        return path
+    }
+}
+
 extension Effect {
     /// The kinds Convert to Path turns into a Path.
     static let convertibleToPath: Set<EffectKind> = [.rectangle, .ellipse, .polygon, .star]
@@ -377,15 +416,13 @@ extension Effect {
         guard Self.convertibleToPath.contains(kind), let step = ShapeStep(self, at: time, center: .zero) else { return nil }
         let offset = control(.shapePosition).flatMap { $0.enabled ? $0.values(at: time) : nil } ?? [0, 0]
         let back = CGAffineTransform(translationX: -(offset.first ?? 0), y: -(offset.count > 1 ? offset[1] : 0))
-        guard var outline = FreePath(cgPath: step.path.copy(using: [back]) ?? step.path) else { return nil }
-        // Points to a hundredth, tangents to a tenth, so the numbers read
-        // as numbers in the file.
-        for index in outline.vertices.indices {
-            let point = outline.vertices[index].point
-            outline.vertices[index].point = CGPoint(x: (point.x * 100).rounded() / 100, y: (point.y * 100).rounded() / 100)
-            outline.vertices[index].inTangent = PenTool.tenths(outline.vertices[index].inTangent)
-            outline.vertices[index].outTangent = PenTool.tenths(outline.vertices[index].outTangent)
-        }
+        guard let outline = FreePath(cgPath: step.path.copy(using: [back]) ?? step.path) else { return nil }
+        return path(outline.rounded(), at: time)
+    }
+
+    /// A Path of `outline` named, placed, filled, stroked and combined as
+    /// this shape is.
+    func path(_ outline: FreePath, at time: CMTime) -> Effect {
         var path = Effect(kind: .path, name: name)
         path.enabled = enabled
         path.changeControl(.path) { $0.setPath(outline, at: time) }

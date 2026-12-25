@@ -1,5 +1,17 @@
 import Foundation
 
+extension [Effect] {
+    /// Where a new shape goes to draw over those there are: below the last,
+    /// and below the Text Animators and Behaviors of one that is text; at
+    /// the top with none.
+    var indexInFrontOfShapes: Int {
+        guard let last = lastIndex(where: { $0.kind.drawsShape }) else { return 0 }
+        var at = last + 1
+        while at < count, self[at].kind.animatesText { at += 1 }
+        return at
+    }
+}
+
 extension TimelineClip {
     /// The effects that are this clip's drawing: on a shape or text clip
     /// (`ClipSource.graphic`), the shapes and text in its stack, in stack

@@ -218,8 +218,13 @@ struct TransformHandles: ViewerHandleSet {
     /// The rectangle round what the shapes in `effects` draw at `time`.
     static func shapesRect(_ effects: [Effect], at time: CMTime, center: CGPoint) -> CGRect? {
         var union: CGRect?
-        for effect in effects where effect.enabled && effect.kind.drawsShape {
-            guard let shape = ShapeStep(effect, at: time, center: center) else { continue }
+        for (index, effect) in effects.enumerated() where effect.enabled && effect.kind.drawsShape {
+            let group = effects.drawnGroup(ofShapeAt: index)
+            // Joined to one above it, which has it in its outline.
+            if let group, group.base != index { continue }
+            let made = group.map { ShapeStep.combined($0.members.map { effects[$0] }, at: time, center: center) }
+                ?? ShapeStep(effect, at: time, center: center)
+            guard let shape = made else { continue }
             let box = shape.path.boundingBoxOfPath
             guard !box.isNull, box.width > 0 || box.height > 0 else { continue }
             union = union.map { $0.union(box) } ?? box

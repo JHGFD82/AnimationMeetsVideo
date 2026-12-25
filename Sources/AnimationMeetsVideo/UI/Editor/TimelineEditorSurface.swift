@@ -381,10 +381,18 @@ struct TimelineEditorSurface<Library: View>: View {
             projectState?.onRefused(.lockedClip)
             return
         }
+        // The Shape Designer has all of its clip's shapes: open already, it
+        // only goes to the one named.
+        if kind == .shape, let open = graphs.effectDesign, open.kind == .shape, open.clipID == clipID {
+            effectsState.select(effect: effectID)
+            graphs.designerCard?.focus()
+            return
+        }
         graphs.update(project: project)
         effectsState.showUpTo = nil
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
-        if selection != selected { selection = selected }
+        let selects = selection != selected
+        if selects { selection = selected }
         let stored = liveShown, key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
         func settings(of shown: UUID) -> EffectsPanel {
             EffectsPanel(
@@ -399,6 +407,8 @@ struct TimelineEditorSurface<Library: View>: View {
                 switch kind {
                 case .text:
                     TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, session: session, settings: settings)
+                case .shape:
+                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, session: session, settings: settings)
                 }
             }
             .environment(graphs)
@@ -407,9 +417,9 @@ struct TimelineEditorSurface<Library: View>: View {
         guard shows else { return }
         graphs.designerCard?.liveFrame = viewerFrame
         activePanel.current = .viewer
-        // The selection's change clears what is picked, in its own turn.
         let first = kind.firstPick(in: found.clip, designing: effectID, picked: picked)
-        Task { @MainActor in effectsState.select(effect: first) }
+        if selects { effectsState.open(effect: first, on: selected) } else { effectsState.select(effect: first) }
+        if kind == .shape { canvas.shapePicks.click(first) } else { canvas.shapePicks.clear() }
         let frame = timeline?.frameDuration ?? .zero
         if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
             scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))
@@ -464,7 +474,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: designedMask, needsHandles: graphs.effectDesign != nil,
+                            designedMask: designedMask, needsHandles: graphs.effectDesign != nil, picksShapes: graphs.effectDesign?.kind == .shape,
                             design: patternSession == nil ? nil : patternDesign
                         )
                     )

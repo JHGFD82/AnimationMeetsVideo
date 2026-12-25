@@ -6,13 +6,14 @@ import SwiftUI
 /// (`KeyframeGraphHUDs.showEffectDesigner`), and offered wherever a
 /// clip's designers are listed.
 enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case text
+    case text, shape
 
     var id: Self { self }
 
     var tone: Design.ToolTone {
         switch self {
         case .text: .textDesigner
+        case .shape: .shapeDesigner
         }
     }
 
@@ -26,18 +27,19 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
     var help: String {
         switch self {
         case .text: "Animate the letters of a text: which move, how, and in what pattern. Select a clip with text."
+        case .shape: "Draw shapes, combine them and edit their points. Select a clip with a shape or a path."
         }
     }
 
     var defaultHeight: CGFloat {
         switch self {
-        case .text: 380
+        case .text, .shape: 380
         }
     }
 
     var minimumHeight: CGFloat {
         switch self {
-        case .text: 260
+        case .text, .shape: 260
         }
     }
 
@@ -45,6 +47,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
     var heightKey: String {
         switch self {
         case .text: Preferences.textDesignerCardHeight
+        case .shape: Preferences.shapeDesignerCardHeight
         }
     }
 
@@ -53,6 +56,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
     func effect(in clip: TimelineClip, picked: UUID? = nil) -> UUID? {
         switch self {
         case .text: clip.designedText(picked: picked)?.id
+        case .shape: clip.designedShape(picked: picked)?.id
         }
     }
 
@@ -62,6 +66,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         case .text:
             effect.kind == .text
                 || effect.kind.animatesText && clip.effects.index(of: effect.id).map(clip.effects.textAnimatorHasText(at:)) == true
+        case .shape: EffectKind.combinableShapes.contains(effect.kind)
         }
     }
 
@@ -86,6 +91,7 @@ extension EffectDesignerKind {
         case .text:
             let motions = clip.textAnimators(of: effectID)
             return motions.first { $0.id == picked }?.id ?? motions.last?.id ?? effectID
+        case .shape: return effectID
         }
     }
 }

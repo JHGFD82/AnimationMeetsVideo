@@ -92,6 +92,12 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "Return", does: "Marquee: add one in the middle of the frame, to move with the arrows"),
             Shortcut(keys: "Esc", does: "Drop the drag; with none, back to the arrow"),
         ]),
+        Group(title: "Shape Tool", shortcuts: [
+            Shortcut(keys: "⇧S", does: "Pick the Shape tool in the viewer; again for the arrow"),
+            Shortcut(keys: "⇧ ⌥ drag", does: "Keep the shape as wide as it is high; draw it from its middle"),
+            Shortcut(keys: "Return", does: "Add one in the middle of the frame, to move with the arrows"),
+            Shortcut(keys: "Esc", does: "Drop the drag; with none, back to the arrow"),
+        ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),
             Shortcut(keys: "Return", does: "End the path being drawn (a mask is closed)"),
@@ -101,6 +107,7 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "⇧Return", does: "In a pattern: place a point drawn on the cell's edge again on the other edge"),
             Shortcut(keys: "⌫", does: "Remove the picked points, or the last while drawing"),
             Shortcut(keys: "⌘A", does: "Pick every point of the path, to move them together"),
+            Shortcut(keys: "Drag round points", does: "With the arrow: pick the points gone round; ⌘ adds to those picked"),
             Shortcut(keys: "Tab ← → ↑ ↓", does: "Pick a point, and nudge the picked points; ten with ⇧, a tenth with ⌥"),
         ]),
         Group(title: "Keyframes", shortcuts: [

@@ -1,0 +1,152 @@
+# The Shape Designer
+
+Status: **built**, not yet tried by hand. The Shape tool and the guides
+work in the viewer without the designer, and Combine can be set in the
+inspector.
+
+## The designer
+
+A card along the bottom of the editor, under the viewer, which goes on
+working (`UI/ShapeDesigner`). It opens on a clip with a Rectangle, Ellipse,
+Polygon, Star or Path: from the Design menu, the clip's menu ("Shape
+Designer…"), VoiceOver's actions, or the effect's ⋯ menu, on the shape
+picked there and otherwise the one in front. Everything done in it is one
+undo step once Done, and Cancel puts it all back.
+
+From left to right:
+
+- **Along the top**, Play and a loop of the clip, and the tools: the
+  arrow, the pen, and each shape the Shape tool draws. They are the
+  viewer's own tools, in one strip.
+- **The clip's shapes** (`ShapeList`), in the order the effects panel has
+  them: the last is in front. Each has its Combine choice and an eye. A
+  click picks one, Command-click adds one, Shift-click picks up to one.
+  Up and Down go through them, with Option they move the shape, and
+  Delete removes those picked.
+- **What acts on those picked** (`ShapeOperations`): Unite, Subtract,
+  Intersect and Exclude, Separate, Merge and Divide, and what
+  [Points](#points) has, for one path; for another shape, Convert to Path;
+  for two open paths, Join Paths. A button that can't act is dimmed, and
+  its help says what it needs.
+- **The settings** of the shape picked last, as the effects panel has
+  them, with their keyframes.
+
+**On the picture**, a click on a shape picks it, the one in front first,
+and a Shift-click adds it to those picked or takes it out
+(`[Effect].shape(at:)`). The others picked have a thin outline, and the
+one with the settings has the handles.
+
+Text and drawings from SVG files are not in the list: they can't be
+combined.
+
+## Drawing shapes
+
+The **Shape** tool (Shift-S, in the viewer's rail) draws a Rectangle,
+Ellipse, Polygon or Star by dragging from corner to corner. Which one is
+picked beside the tools while it is.
+
+| | |
+| --- | --- |
+| Shift | Keeps it as wide as it is high, as a Polygon or Star always is |
+| Option | Draws it from its middle out |
+| Command | Lifts snapping, as in every drag |
+| Return | Adds one in the middle of the frame and picks the arrow, to move and size it with the arrow keys: the way without a drag |
+| Escape | Drops the drag; with none, back to the arrow |
+
+It goes where the pen's path would (`ShapeDrawing.aim`): in the shape clip
+picked, in front of the shapes it has, or on a new shape layer at the top.
+Drawing one is one undo step and leaves it picked. Its numbers are whole
+pixels, and allow for a Transform below it that moves the picture.
+
+## Guides
+
+With Snapping on, a drag in the viewer catches on the other shapes, of its
+own clip and of other shape clips, as well as on the frame, the guides and
+the other layers' pictures ([viewer-handles.md](viewer-handles.md#snapping)):
+
+- each shape's **center**, its corners, its **edges** and the lines
+  through its middle;
+- the **points** of a Path, Polygon or Star;
+- for a point of a path, and for the pen, that path's other points, and
+  the level and upright lines through them.
+
+The line it caught on is drawn, with the name of what it belongs to
+(`ShapeSnapTargets`).
+
+## Points
+
+With a Path picked, by the arrow in the viewer
+([pen-tool.md](pen-tool.md) has what a single point does):
+
+- **Picking.** A drag from beside the path goes round its points and picks
+  those inside; with Command they join the ones picked already. Command-A
+  picks them all.
+- **Their box.** Two or more picked get a dashed box
+  (`PathPointBoxHandles`). A corner scales them from the corner across,
+  with Shift alike both ways; the round handle over it turns them about
+  their middle, with Shift by 15°. Tangents go along. Tab reaches the
+  box's two values, which the arrows change by a percent and a degree.
+
+The edits below work on those points too (`PathEditing.swift`):
+
+| Edit | What it does |
+| --- | --- |
+| Align | Left, centers, right, top, middles or bottom, to the picked points' own box |
+| Space | Evenly between the two farthest apart, across or down |
+| Round Corners | Makes two points and an arc of a corner straight on both sides, by a radius, up to half of its shorter side |
+| Cut | Opens a closed path at a point, or makes two paths of an open one |
+| Join | Two open paths into one, at their nearest ends; closed if both pairs meet |
+
+On an animated path, aligning, spacing, scaling and turning change the
+keyframe at the playhead, or make one. Rounding and cutting change how many
+points there are, so they act on every keyframe. A path with keyframes
+can't be joined, since the other's would have to come at the same times.
+
+## Combining
+
+A Rectangle, Ellipse, Polygon, Star or closed Path has a **Combine**
+setting that joins it to the shapes listed right above it in its clip:
+
+| Combine | What is drawn |
+| --- | --- |
+| Separate (a new shape's) | Each shape on its own |
+| Unite | One outline round both |
+| Subtract | What is above, with this shape cut out |
+| Intersect | Only where they overlap |
+| Exclude | Both, with a hole where they overlap |
+
+- **It stays live.** Every shape is still its own effect, so it can be
+  moved, resized and keyframed, and the outline is worked out for each
+  frame (`ShapeStep.combined`, with Core Graphics' operations on paths).
+  An open path has no inside, so it draws on its own until it is closed.
+- **In order.** Each shape joins what those above it made: unite two, then
+  cut a third out of both.
+- **The first one paints.** One outline has one fill and one stroke, the
+  top one's in the list; the inspector says so in place of the others'
+  Fill & Stroke. A gradient lies over the whole outline.
+- **What keeps shapes apart.** An effect between two shapes, a Transform
+  say, has already worked on the first, so the second starts afresh.
+  Effects turned off don't count. A shape turned off keeps its place: the
+  shapes joined to it draw without it, rather than joining the one above.
+- **A shape alone** with Combine set, nothing above it to join, draws as
+  it would, and the inspector says so.
+- **A shape of no size** adds, cuts and covers nothing, so one can grow in
+  from nothing by keyframes.
+
+`[Effect].shapeGroups` says which shapes go together. Text and SVG
+drawings, which paint their parts in colors of their own, can't be
+combined.
+
+### Merging and dividing
+
+Both make paths of what is drawn at one moment, which the pen can edit,
+and leave behind the settings and keyframes that made it:
+
+- **Merge** (`mergeShapes`) turns a combined shape into its outline.
+- **Divide** (`divideShapes`) cuts shapes along each other's outlines and
+  makes each part a shape, painted as the one in front there was.
+
+A path holds one outline ([pen-tool.md](pen-tool.md)), so a result with a
+hole or several pieces is several paths, joined by Exclude. They keep the
+first shape's Position, which the clip's anchor is measured from, so the
+clip goes on turning about the same place.

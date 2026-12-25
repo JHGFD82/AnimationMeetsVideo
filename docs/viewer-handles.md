@@ -390,7 +390,10 @@ draws the line it caught on with what that is ("Left Edge of Leaf").
   alone) and the handles of an effect's points don't snap.
 - **What it catches on**: the same places on the frame and on every other
   visible layer's picture, with the lines through their middles, and the
-  guides, when they show. The moved clip's own places aren't among them. A
+  guides, when they show. The moved clip's own places aren't among them,
+  but for a shape's or a point's drag the other shapes in it are, with
+  their centers, edges and points, and those of other shape clips
+  ([shape-designer.md](shape-designer.md#guides)). A
   level or upright line catches all the way across, one at an angle only
   along itself. They are gathered once as the drag begins, only what is in
   view, up to a thousand, the nearest first. A file whose size isn't read
@@ -666,12 +669,14 @@ enum ViewerTool: String, CaseIterable, Identifiable {
     case arrow
     /// Draws paths (see pen-tool.md); P.
     case pen
+    /// Draws shapes (see shape-designer.md, "Drawing shapes"); Shift-S.
+    case shape
     /// Paints a Subject Mask's fixes (see subject-mask.md, "The brush");
     /// [ and ] its size while the viewer is the active panel.
     case brush
     /// The Tape Scrubber's dial (see audio.md).
     case tape
-    // Later: rectangle, ellipse, text, each with its own key.
+    // Later: text, with a key of its own.
 }
 ```
 

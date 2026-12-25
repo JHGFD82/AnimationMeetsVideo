@@ -296,6 +296,14 @@ struct PathHandles: ViewerHandleSet {
             .map { .point(located.frame(located.path.vertices[$0].point), name: "Point \($0 + 1)") }
     }
 
+    /// The path's points that stay, and the other shapes of its clip.
+    func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        guard case .vertex(let index)? = Part(handle), let located = Self.locate(effectID, context) else { return [] }
+        let selected = Self.selected(context, in: located.path)
+        return ShapeSnapTargets.points(of: located, moving: selected.contains(index) ? selected : [index])
+            + ShapeSnapTargets.shapes(context, excluding: effectID)
+    }
+
     /// `path` with point `index`'s tangent on `side` at `tangent`; with
     /// `keepsPair`, the opposite one turned to stay in line with it, at its
     /// own length.
@@ -435,7 +443,7 @@ struct PathHandles: ViewerHandleSet {
     /// is another's image takes that one along. A drag with snapping lifted
     /// releases them, and one that caught on the layout makes them. Without
     /// a `readout`, where the first point moved got to.
-    private func write(
+    func write(
         _ path: FreePath, _ located: Located, _ context: HandleContext, moving: Set<Int>, drag: HandleDrag? = nil, readout: String?, actionName: String
     ) -> HandleEdit? {
         var control = located.control, path = path, made = 0

@@ -55,6 +55,10 @@ enum InspectorGlyphs {
             StrokeCap.allCases.map { cap in
                 PanelSegment(value: cap.rawValue, glyph: .drawn { StrokeGlyphs.cap(cap, &$0, $1, $2) }, name: "\(cap.name) Cap")
             }
+        case .shapeCombine:
+            ShapeCombining.allCases.map { combining in
+                PanelSegment(value: combining.rawValue, glyph: .drawn { StrokeGlyphs.combining(combining, &$0, $1, $2) }, name: combining.name)
+            }
         // A Waveform's Mode, Shape and Draw.
         case .waveMode:
             [
@@ -131,6 +135,24 @@ enum StrokeGlyphs {
         }
         context.stroke(Path(stroked), with: .color(ink.opacity(0.55)), lineWidth: band)
         context.stroke(Path(outline), with: .color(ink), style: StrokeStyle(lineWidth: 1, dash: [1.5, 1]))
+    }
+
+    /// Two squares, one in front of the other, filled where the shapes
+    /// combined so are.
+    static func combining(_ combining: ShapeCombining, _ context: inout GraphicsContext, _ size: CGSize, _ ink: Color) {
+        let side = min(size.width, size.height) * 0.62
+        let left = (size.width - side * 1.5) / 2, top = (size.height - side * 1.5) / 2
+        let back = Path(CGRect(x: left, y: top, width: side, height: side))
+        let front = Path(CGRect(x: left + side / 2, y: top + side / 2, width: side, height: side))
+        let outline = ink.opacity(0.7)
+        if combining == .separate {
+            context.fill(back, with: .color(ink.opacity(0.45)))
+            context.fill(front, with: .color(ink))
+        } else {
+            context.fill(Path(combining.applied(to: back.cgPath, front.cgPath)), with: .color(ink))
+            context.stroke(back, with: .color(outline), lineWidth: 0.75)
+            context.stroke(front, with: .color(outline), lineWidth: 0.75)
+        }
     }
 
     /// A thick corner turned with the join.

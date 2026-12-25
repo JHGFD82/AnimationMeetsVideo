@@ -354,7 +354,10 @@ extension InspectorPanel {
                         effect: effect, prefix: named ? effect.displayName : nil, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek
                     )
                 } else {
-                    ShapeInspectorGroup(effect: effect, frameSize: timeline.frameSize, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek)
+                    ShapeInspectorGroup(
+                        effect: effect, frameSize: timeline.frameSize, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek,
+                        combiningNote: timelineClip.effects.combiningNote(for: effect)
+                    )
                 }
                 if effect.kind == .waveform {
                     WaveformListenGroup(
@@ -362,8 +365,9 @@ extension InspectorPanel {
                     )
                 }
                 // An SVG paints in its file's own colors.
-                // A Solid's color is among its own settings.
-                if effect.kind.drawsShape, effect.kind != .svg, effect.kind != .solid {
+                // A Solid's color is among its own settings. A shape joined
+                // to another is painted as that one is.
+                if effect.kind.drawsShape, effect.kind != .svg, effect.kind != .solid, !timelineClip.effects.isPainted(byAnother: effect) {
                     PaintInspectorGroup(
                         effect: effect, title: named ? "\(effect.displayName) · Fill & Stroke" : "Fill & Stroke",
                         playhead: sourceNow, onEdit: onEdit, onSeek: onSeek

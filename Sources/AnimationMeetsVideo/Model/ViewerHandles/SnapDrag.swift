@@ -94,7 +94,8 @@ struct SnapDrag {
 /// What a drag in a timeline's viewer can catch on.
 enum ViewerSnapTargets {
     /// The frame's own places, the guides when they show, and those of
-    /// every visible layer's picture at `time` but `clipID`'s: only what is
+    /// every visible layer's picture at `time` and the shapes in it but
+    /// `clipID`'s: only what is
     /// in `visible` (frame pixels), the nearest to `point` first, no more
     /// than `SpatialSnapping.limit`. `pictureSize` gives a media file's or
     /// a page's size where it is known; what isn't measured yet is left
@@ -121,6 +122,7 @@ enum ViewerSnapTargets {
             let rect = TransformHandles.pictureRect(of: clip, in: project, frameSize: size, pictureSize: measured, at: sourceTime)
             let box = TransformHandles.corners(TransformHandles.fold(clip, context), rect)
             targets += SnapFeature.box(box, name: project.clipName(clip.id, in: timelineID), middleLines: true)
+            if clip.source == .graphic { targets += ShapeSnapTargets.shapes(context) }
         }
         func distance(_ feature: SnapFeature) -> Double {
             if let normal = feature.normal {

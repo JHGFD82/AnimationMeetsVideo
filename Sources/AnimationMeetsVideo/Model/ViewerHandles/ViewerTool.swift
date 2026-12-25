@@ -9,6 +9,9 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
     case arrow
     /// Draws paths: a press adds a point (see docs/pen-tool.md).
     case pen
+    /// Draws a Rectangle, Ellipse, Polygon or Star by dragging
+    /// (docs/shape-designer.md, "Drawing shapes").
+    case shape
     /// Follows a drawing's outline from a rough drag along it, and masks
     /// what is within it (see docs/mask-designer.md, "Tracing an outline").
     case trace
@@ -25,7 +28,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
     /// takes the arrow's drags meanwhile (see docs/audio.md, "Tape
     /// scrubbing").
     case tape
-    // Later: rectangle, ellipse, text, each with its own key.
+    // Later: text, with a key of its own.
 
     var id: Self { self }
 
@@ -33,6 +36,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "Arrow"
         case .pen: "Pen"
+        case .shape: "Shape"
         case .trace: "Trace"
         case .marquee: "Marquee"
         case .lasso: "Lasso"
@@ -45,6 +49,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "cursorarrow"
         case .pen: "pencil.tip"
+        case .shape: "square.on.circle"
         case .trace: "lasso.badge.sparkles"
         case .marquee: "rectangle.dashed"
         case .lasso: "lasso"
@@ -57,6 +62,7 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .arrow: "Arrow: drag the handles of the clip selected in the timeline"
         case .pen: "Pen (P): click to add points, drag to curve them"
+        case .shape: "Shape (⇧S): drag to draw a rectangle, ellipse, polygon or star; Shift keeps it square, Option draws from the middle"
         case .trace: "Trace (⇧P): drag roughly along a drawn outline to mask everything within it"
         case .marquee: "Marquee (⇧M): drag out a rectangle or an ellipse to mask; Shift adds to the mask, Option takes away, both intersect"
         case .lasso: "Lasso (⇧O): drag round something freehand to mask it; Shift adds to the mask, Option takes away, both intersect"
@@ -90,6 +96,7 @@ enum ViewerHandleSets {
                 // A path's Position stays in the panel: its points are what
                 // the viewer shows.
                 own.append(PathHandles(effectID: effect.id))
+                own.append(PathPointBoxHandles(effectID: effect.id))
             } else if ShapeHandles.applies(to: effect) {
                 own.append(ShapeHandles(effectID: effect.id))
             }

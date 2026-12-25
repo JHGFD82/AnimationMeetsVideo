@@ -2078,6 +2078,9 @@ struct UISnapshots {
         marquee.maskJoin = .subtract
         let lasso = ViewerCanvasState()
         lasso.pick(.lasso)
+        let shape = ViewerCanvasState()
+        shape.pick(.shape)
+        shape.drawnShape = .star
         func rail(_ state: ViewerCanvasState) -> some View {
             ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
                 .padding(.horizontal, Design.Space.rail)
@@ -2086,10 +2089,10 @@ struct UISnapshots {
                 .rail(.raised)
         }
         try SnapshotSupport.render(
-            VStack(spacing: 4) { rail(ready); rail(found); rail(marquee); rail(lasso) }
+            VStack(spacing: 4) { rail(ready); rail(found); rail(marquee); rail(lasso); rail(shape) }
                 .background(Design.Surface.base.color)
                 .preferredColorScheme(.dark),
-            "trace-rail", size: CGSize(width: 520, height: 168)
+            "trace-rail", size: CGSize(width: 580, height: 210)
         )
     }
 
@@ -2721,6 +2724,53 @@ struct UISnapshots {
         let motion = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first(id: riseID))
         project.slideTextMotion(riseID, by: 0.4, from: motion, at: .zero, ofClip: placed.clipID, in: id)
         try render(project, picked: try #require(rise), "text-designer-animator", size: CGSize(width: 1300, height: 380))
+    }
+
+    /// The Shape Designer over the editor: three shapes, two of them
+    /// joined and picked; a path with three of its points picked; and as
+    /// narrow as the window gets.
+    @Test func shapeDesigner() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id)
+        let placed = try #require(added)
+        var path = Effect(kind: .path)
+        path.changeControl(.path) {
+            $0.setPath(FreePath(vertices: [(-300, 200), (-200, -200), (100, -260), (320, 40), (120, 240)].map {
+                FreePath.Vertex(CGPoint(x: $0.0, y: $0.1))
+            }, closed: true), at: .zero)
+        }
+        var ellipse = Effect(kind: .ellipse), star = Effect(kind: .star)
+        ellipse.combining = .subtract
+        star.enabled = false
+        let first = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.designedShapes.first).id
+        project.editClip(placed.clipID, in: id) { $0.effects += [ellipse, star, path] }
+        let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
+        let key = KeyframeDesignerKey(timelineID: id, clipID: placed.clipID)
+
+        func render(picked: [UUID], points: Set<Int> = [], _ name: String, size: CGSize) throws {
+            let state = EffectsPanelState(), canvas = ViewerCanvasState()
+            state.select(effect: picked.last)
+            canvas.shapePicks.selectAll(in: picked)
+            canvas.pickPoints(points, of: path.id, count: 5)
+            let hud = KeyframeGraphHUDs()
+            hud.update(project: project)
+            let playhead = PlayheadState(time: .zero)
+            hud.showEffectDesigner(.shape, key, effect: first) { session in
+                ShapeDesigner(hud: hud, key: key, effects: state, canvas: canvas, session: session) { shown in
+                    EffectsPanel(
+                        project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
+                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                    )
+                }
+            }
+            defer { hud.closeAll() }
+            hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
+            try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size)
+        }
+        try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 380))
+        try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 380))
+        try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 260))
     }
 
     /// The Pattern Designer in an editor window: its card where the timeline

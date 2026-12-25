@@ -88,6 +88,8 @@ struct PanelSegmentButton: View {
     /// Left", "Underline".
     let name: String
     let isOn: Bool
+    /// More than its name, for its help.
+    var help: String?
     /// Stretches to share the track's width with the others.
     var fills = false
     /// Sets words closer together, for a panel's tabs.
@@ -126,7 +128,7 @@ struct PanelSegmentButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help(name)
+        .help(help ?? name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }

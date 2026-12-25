@@ -86,10 +86,12 @@ extension KeyframeGraphHUDs {
     }
 
     /// The source time of `key`'s clip shown now: the player's while it
-    /// plays, the playhead's while it doesn't, held in the clip.
-    func sourceTime(of key: KeyframeDesignerKey) -> CMTime {
+    /// plays, the playhead's while it doesn't, held in the clip. Not
+    /// `followingPlay`, always the playhead's, for a view that needn't be
+    /// drawn again with every frame.
+    func sourceTime(of key: KeyframeDesignerKey, followingPlay: Bool = true) -> CMTime {
         guard let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip, let timeline = project.timeline(id: key.timelineID) else { return .zero }
-        let playing = playback?.isPlaying == true
+        let playing = followingPlay && playback?.isPlaying == true
         let time = CMTimeMaximum(clip.startOffset, CMTimeMinimum(
             timeline.snappedToFrame(playing ? playback?.currentTime ?? playhead : playhead), CMTimeSubtract(clip.endOffset, timeline.frameDuration)
         ))

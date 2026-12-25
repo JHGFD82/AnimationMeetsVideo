@@ -53,6 +53,8 @@ struct ViewerHandlesOverlay: View {
     /// Where the pointer rests on a handle with hover text (the anchor, a
     /// point), for showing it.
     @State private var hoverPoint: CGPoint?
+    /// The rectangle being dragged round a path's points, in the frame.
+    @State private var marquee: CGRect?
     @FocusState private var isFocused: Bool
 
     /// The keys the canvas takes while it has the keyboard and handles
@@ -94,10 +96,12 @@ struct ViewerHandlesOverlay: View {
         ZStack(alignment: .topLeading) {
             if let shown {
                 Canvas { context, _ in
+                    drawPickedShapes(shown, in: &context)
                     draw(shown, list, through: mapping, in: &context)
                     if let drag = source.state.drag, drag.clipID == shown.original.id {
                         SnapMarkDrawing.draw(drag.marks, through: mapping, in: &context)
                     }
+                    if let marquee { drawMarquee(marquee, in: &context) }
                 }
                     .decorative()
                 readouts(shown, list)
@@ -140,7 +144,10 @@ struct ViewerHandlesOverlay: View {
             }
         }
         .onChange(of: playback.isPlaying) { _, playing in if playing { finishDrag() } }
-        .onDisappear { finishDrag() }
+        .onDisappear {
+            finishDrag()
+            marquee = nil
+        }
     }
 
     // MARK: What shows
@@ -319,6 +326,14 @@ struct ViewerHandlesOverlay: View {
     }
 
     // MARK: Drawing
+
+    private func drawMarquee(_ rect: CGRect, in context: inout GraphicsContext) {
+        let from = mapping.toView(rect.origin), to = mapping.toView(CGPoint(x: rect.maxX, y: rect.maxY))
+        let path = Path(CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y))
+        context.fill(path, with: .color(Design.accent.opacity(0.12)))
+        context.stroke(path, with: .color(.black.opacity(0.35)), lineWidth: 3)
+        context.stroke(path, with: .color(Design.accent), lineWidth: 1)
+    }
 
     /// The outlines and handles through `map` (the canvas's, or the
     /// loupe's), the handles hidden during a drag but in the loupe.
@@ -688,8 +703,17 @@ struct ViewerHandlesOverlay: View {
                 if !book.isDead, book.set is PathHandles { pickPoint(id, shown) }
             } else {
                 // The arrow tool: a press on nothing does nothing, but for
-                // ⌘ on a path's, which lets its picked points go.
+                // ⌘ on a path's, which lets its picked points go, and a
+                // drag from there, which goes round points to pick them.
                 book.isDead = true
+                if shown.sets.contains(where: { $0 is PathHandles }), !shown.context.isLocked,
+                   let effectID = source.effectsState.selectedEffectID, let located = PathHandles.locate(effectID, shown.context) {
+                    book.marquee = PointMarquee(
+                        effectID: effectID, places: located.path.vertices.map { located.frame($0.point) }, start: mapping.toFrame(value.startLocation),
+                        before: PathHandles.selected(shown.context, in: located.path), adds: NSEvent.modifierFlags.contains(.command),
+                        picked: source.state.picked
+                    )
+                }
                 if NSEvent.modifierFlags.contains(.command), shown.sets.contains(where: { $0 is PathHandles }),
                    let effectID = source.effectsState.selectedEffectID {
                     source.state.pickPoints([], of: effectID, count: 0)
@@ -707,6 +731,7 @@ struct ViewerHandlesOverlay: View {
                 }
             }
         }
+        if book.marquee != nil { return marqueeDragged(to: value.location) }
         guard !book.isDead, let id = book.handle else { return }
         if !book.began {
             let moved = hypot(value.location.x - book.startView.x, value.location.y - book.startView.y)
@@ -724,7 +749,37 @@ struct ViewerHandlesOverlay: View {
     }
 
     private static func isTurn(_ id: HandleID?) -> Bool {
-        if case .rotate = id { true } else { false }
+        if case .rotate = id { true } else { PathPointBoxHandles.Part(id) == .turn }
+    }
+
+    /// A drag from nothing beside a selected path goes round its points:
+    /// those inside are picked as it goes, with ⌘ beside those that were.
+    private func marqueeDragged(to location: CGPoint) {
+        guard let drag = book.marquee else { return }
+        if !book.didDrag {
+            guard Double(hypot(location.x - book.startView.x, location.y - book.startView.y)) >= Self.slop else { return }
+            book.didDrag = true
+            book.escape = DragEscape(onEscape: { cancelMarquee() })
+        }
+        guard book.escape != nil else { return }
+        let rect = drag.rect(to: mapping.toFrame(location))
+        marquee = rect
+        pick(drag.points(in: rect), of: drag)
+    }
+
+    private func pick(_ points: Set<Int>, of drag: PointMarquee) {
+        source.state.pickPoints(points, of: drag.effectID, count: drag.places.count)
+        source.state.picked = points.min().map { PathHandles.Part.vertex($0).handle } ?? .move
+    }
+
+    /// Escape: the points picked before are again.
+    private func cancelMarquee() {
+        guard let drag = book.marquee else { return }
+        marquee = nil
+        source.state.pickPoints(drag.before, of: drag.effectID, count: drag.places.count)
+        source.state.picked = drag.picked
+        book.escape?.end()
+        book.escape = nil
     }
 
     /// A turn or a scale: what works about the anchor, which a pointer
@@ -865,6 +920,8 @@ struct ViewerHandlesOverlay: View {
                 source.project.wrappedValue.editHandledClip(context.clip.id, in: source.timelineID) { $0 = edited }
             }
         }
+        if source.picksShapes, !book.didDrag { pickShape() }
+        marquee = nil
         // A click, never dragged, picks as a click does (`PathPointPicking`).
         if let click = book.pointsOnClick, !book.didDrag {
             source.state.pickPoints(click.points, of: click.effectID, count: click.count)
@@ -874,6 +931,36 @@ struct ViewerHandlesOverlay: View {
         }
         finishDrag()
         book.release()
+    }
+
+    /// The Shape Designer: a click that lands on no handle picks the shape
+    /// there; with Shift it joins those picked, or leaves them.
+    private func pickShape() {
+        guard let context = book.shown else { return }
+        if let id = book.handle, let set = book.set, set.handles(context).contains(where: { $0.id == id && $0.zone == nil }) { return }
+        let stack = context.clip.effects
+        guard let id = stack.shape(at: mapping.toFrame(book.startView), reach: 6 * mapping.pixelsPerPoint, context) else { return }
+        if ClickKeys.current.contains(.shift) {
+            source.state.shapePicks.commandClick(id)
+        } else {
+            source.state.shapePicks.click(id)
+        }
+        let next = source.state.shapePicks.contains(id) ? id : source.state.shapePicks.ordered(in: stack.map(\.id)).last
+        if let next, next != source.effectsState.selectedEffectID { source.effectsState.select(effect: next) }
+    }
+
+    /// The outlines of the shapes picked beside the one with the handles.
+    private func drawPickedShapes(_ shown: Shown, in context: inout GraphicsContext) {
+        let picks = source.state.shapePicks, stack = shown.context.clip.effects
+        guard source.picksShapes, picks.items.count > 1 else { return }
+        let origin = mapping.toView(.zero), scale = mapping.pointsPerPixel
+        let toView = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: origin.x, ty: origin.y)
+        for index in stack.indices where picks.contains(stack[index].id) && stack[index].id != source.effectsState.selectedEffectID {
+            guard let outline = stack.shapeOutline(at: index, shown.context) else { continue }
+            let path = Path(outline).applying(toView)
+            context.stroke(path, with: .color(.black.opacity(0.35)), lineWidth: 3)
+            context.stroke(path, with: .color(Design.accent), lineWidth: 1)
+        }
     }
 
     // MARK: Picking a path's points
@@ -1148,6 +1235,9 @@ private final class HandleDragBook {
     /// The points of a path a click, if it isn't dragged, leaves picked
     /// (`PathPointPicking`).
     var pointsOnClick: (effectID: UUID, count: Int, points: Set<Int>)?
+    /// The press landed on nothing beside a path: a drag from it goes
+    /// round the path's points.
+    var marquee: PointMarquee?
 
     func press(at point: CGPoint) {
         isPressed = true
@@ -1157,6 +1247,7 @@ private final class HandleDragBook {
         began = false
         didDrag = false
         pointsOnClick = nil
+        marquee = nil
     }
 
     /// Calls `onChange` as Shift or Option is pressed or let go, with the
@@ -1246,6 +1337,7 @@ private final class HandleDragBook {
         handle = nil
         shown = nil
         set = nil
+        marquee = nil
     }
 
     isolated deinit {
