@@ -80,5 +80,43 @@ struct ShapeDrawingInteractionTests {
         #expect(picked(rig)?.control(.shapePosition)?.values(at: .zero) == [0, 0])
         #expect(rig.canvas.tool == .arrow)
     }
+
+    /// The arrow, from beside a path: a drag round two of its points picks
+    /// them, and one of the corners of their box makes them larger.
+    @Test func aDragRoundPointsPicksThemAndTheirBoxScalesThem() async throws {
+        let rig = try await Rig(.arrow)
+        defer { rig.fixture.cleanUp() }
+        let id = rig.fixture.timelineID
+        let made = rig.state.value.addShapeLayer(.path, to: id, at: 0, from: .zero)
+        let added = try #require(made)
+        let effect = try #require(rig.state.value.clipAndLayer(added.clipID, in: id)?.clip.effects.first)
+        // From the frame's middle, which is 320 across and 180 down.
+        rig.state.value.editEffect(effect.id, ofClip: added.clipID, in: id) {
+            $0.changeControl(.path) {
+                $0.setPath(FreePath(vertices: [(-100, -60), (0, -60), (0, 20), (-100, 20)].map { .init(CGPoint(x: $0.0, y: $0.1)) }, closed: true), at: .zero)
+            }
+        }
+        rig.selection = TimelineSelection(timelineID: id, layerID: added.layerID, timelineClipID: added.clipID)
+        rig.effects.select(effect: effect.id)
+        let key = Preferences.viewerHandles, remembered = UserDefaults.standard.object(forKey: key)
+        UserDefaults.standard.set(true, forKey: key)
+        defer { UserDefaults.standard.set(remembered, forKey: key) }
+        let harness = rig.harness()
+        try await harness.settle(300)
+
+        func points() -> [CGPoint] { picked(rig)?.control(.path)?.freePath(at: .zero).vertices.map(\.point) ?? [] }
+        try await drag(from: CGPoint(x: 280, y: 90), to: CGPoint(x: 370, y: 230), rig, harness)
+        #expect(rig.canvas.pointSelection?.points == [1, 2])
+        // The corner below and right of them, a little out from the points.
+        let corner = rig.view(CGPoint(x: 320, y: 200))
+        try await harness.press(at: CGPoint(x: corner.x + 12, y: corner.y + 12), dragTo: CGPoint(x: corner.x + 12, y: corner.y + 60))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: corner.x + 12, y: corner.y + 60))
+        try await harness.settle(200)
+        let after = points()
+        try #require(after.count == 4)
+        #expect(after[0] == CGPoint(x: -100, y: -60) && after[3] == CGPoint(x: -100, y: 20) && after[1] == CGPoint(x: 0, y: -60))
+        #expect(after[2].x == 0 && after[2].y > 40, "the point is at \(after[2])")
+        #expect(rig.undoManager.undoActionName == "Scale Points")
+    }
 }
 }

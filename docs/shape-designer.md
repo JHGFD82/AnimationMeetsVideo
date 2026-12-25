@@ -38,6 +38,35 @@ the other layers' pictures ([viewer-handles.md](viewer-handles.md#snapping)):
 The line it caught on is drawn, with the name of what it belongs to
 (`ShapeSnapTargets`).
 
+## Points
+
+With a Path picked, by the arrow in the viewer
+([pen-tool.md](pen-tool.md) has what a single point does):
+
+- **Picking.** A drag from beside the path goes round its points and picks
+  those inside; with Command they join the ones picked already. Command-A
+  picks them all.
+- **Their box.** Two or more picked get a dashed box
+  (`PathPointBoxHandles`). A corner scales them from the corner across,
+  with Shift alike both ways; the round handle over it turns them about
+  their middle, with Shift by 15°. Tangents go along. Tab reaches the
+  box's two values, which the arrows change by a percent and a degree.
+
+The edits below work on those points too (`PathEditing.swift`):
+
+| Edit | What it does |
+| --- | --- |
+| Align | Left, centers, right, top, middles or bottom, to the picked points' own box |
+| Space | Evenly between the two farthest apart, across or down |
+| Round Corners | Makes two points and an arc of a corner straight on both sides, by a radius, up to half of its shorter side |
+| Cut | Opens a closed path at a point, or makes two paths of an open one |
+| Join | Two open paths into one, at their nearest ends; closed if both pairs meet |
+
+On an animated path, aligning, spacing, scaling and turning change the
+keyframe at the playhead, or make one. Rounding and cutting change how many
+points there are, so they act on every keyframe. A path with keyframes
+can't be joined, since the other's would have to come at the same times.
+
 ## Combining
 
 A Rectangle, Ellipse, Polygon, Star or closed Path has a **Combine**

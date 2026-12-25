@@ -107,6 +107,7 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "⇧Return", does: "In a pattern: place a point drawn on the cell's edge again on the other edge"),
             Shortcut(keys: "⌫", does: "Remove the picked points, or the last while drawing"),
             Shortcut(keys: "⌘A", does: "Pick every point of the path, to move them together"),
+            Shortcut(keys: "Drag round points", does: "With the arrow: pick the points gone round; ⌘ adds to those picked"),
             Shortcut(keys: "Tab ← → ↑ ↓", does: "Pick a point, and nudge the picked points; ten with ⇧, a tenth with ⌥"),
         ]),
         Group(title: "Keyframes", shortcuts: [

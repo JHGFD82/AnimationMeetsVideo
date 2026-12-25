@@ -96,6 +96,7 @@ enum ViewerHandleSets {
                 // A path's Position stays in the panel: its points are what
                 // the viewer shows.
                 own.append(PathHandles(effectID: effect.id))
+                own.append(PathPointBoxHandles(effectID: effect.id))
             } else if ShapeHandles.applies(to: effect) {
                 own.append(ShapeHandles(effectID: effect.id))
             }
