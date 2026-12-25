@@ -132,8 +132,13 @@ struct VocalRemovalPlan: Sendable {
     private let curve: ScalarCurve
     private let clamp = ControlClamp(.vocalRemovalAmount)
 
-    /// A control that is off or deleted counts as at its default.
+    /// A control that is off or deleted counts as at its default. An
+    /// effect switched off, which the viewer still runs, takes nothing out.
     init(_ effect: Effect) {
+        guard effect.enabled else {
+            curve = ScalarCurve(constant: 0)
+            return
+        }
         let fallback = ControlKind.vocalRemovalAmount.defaultValues[0]
         curve = effect.control(.vocalRemovalAmount).flatMap { $0.enabled ? $0 : nil }
             .map { ScalarCurve($0.number, component: 0, fallback: fallback) } ?? ScalarCurve(constant: fallback)

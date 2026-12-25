@@ -31,6 +31,9 @@ final class VocalRemover: SoundEffectProcessor {
     /// How much of the voice is taken out, 0...1, at the buffer's start and
     /// its end.
     private var amount: (first: Float, last: Float) = (1, 1)
+    /// Whether it has played a buffer since it was made or reset, which the
+    /// next one's amount carries on from.
+    private var carriesOn = false
 
     /// A remover taking `format`, which must be non-interleaved 32-bit
     /// float, in buffers of up to `maxFrames`. Nil when the unit can't be
@@ -69,6 +72,7 @@ final class VocalRemover: SoundEffectProcessor {
 
     /// Forgets the sound it has heard, after a jump in time.
     func reset() {
+        carriesOn = false
         var channel = 0
         while channel < channelCount {
             voices[channel].reset()
@@ -79,7 +83,9 @@ final class VocalRemover: SoundEffectProcessor {
 
     func apply(_ plan: SoundEffectPlan, from start: CMTime, to end: CMTime) {
         guard case .vocalRemoval(let removal) = plan else { return }
-        amount = (removal.value(at: start), removal.value(at: end))
+        // From where the last buffer left it: switched on or off as it
+        // plays, the voice fades over a buffer rather than clicks.
+        amount = (carriesOn ? amount.last : removal.value(at: start), removal.value(at: end))
     }
 
     /// Takes the voice out of `frames` frames of `buffers`, in place,
@@ -89,6 +95,7 @@ final class VocalRemover: SoundEffectProcessor {
     func process(_ buffers: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         let list = UnsafeMutableAudioBufferListPointer(buffers)
         guard frames > 0, frames <= maxFrames, list.count == channelCount else { return }
+        carriesOn = true
         let step = frames > 1 ? (amount.last - amount.first) / Float(frames - 1) : 0
         var channel = 0
         while channel < channelCount {

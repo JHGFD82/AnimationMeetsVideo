@@ -183,6 +183,16 @@ hears the song before an EQ or compressor shapes it. Switched off, the
 effect stays in the inspector's **Layer sound** with its settings. The
 music is the project's, so it applies in every timeline.
 
+The first press adds the effect, which builds the player's item again.
+From then on the viewer runs it on the layer whether it is on or off
+(`TimelineLayer.viewerAudioEffects`), taking nothing out when off, so
+the switch is only a value: heard with the next buffer, which fades from
+one to the other, with nothing rebuilt and the playhead playing on. It
+costs the unit's work, and its delay is made up for, while it is off;
+deleting the effect ends that. Exports leave it out when off. In a
+project with a Waveform effect the switch still builds the item again,
+as every change to the sound does there.
+
 To take the vocals out for only part of a song, put the effect on the
 song's clip instead, from the library's **Sound** category, and keyframe
 its Removal in the effects panel, or cut the song and put it on one piece.

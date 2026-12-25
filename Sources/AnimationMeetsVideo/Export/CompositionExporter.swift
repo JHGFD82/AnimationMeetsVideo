@@ -173,7 +173,7 @@ enum CompositionExporter {
         var retimedSound: [RetimedSoundFlush.Sound] = []
         /// A stretch of some source's picture, to fill time after the last clip.
         var filler: (track: AVAssetTrack, range: CMTimeRange)?
-        let mix = MixCurves.of(project)
+        let mix = MixCurves.of(project, forPreview: forPreview)
         /// Where the last sound ends, as placed, before any is moved earlier.
         var soundEnd = CMTime.zero
         /// Clips and layers with a pan; mono sound played through any of

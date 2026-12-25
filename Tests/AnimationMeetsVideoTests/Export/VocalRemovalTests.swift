@@ -59,6 +59,41 @@ import Testing
         #expect(project.timeline(id: project.rootTimelineID)?.layer(id: layerID)?.removesVocals == true)
     }
 
+    /// Once a layer has its Vocal Removal, the switch is a value the taps
+    /// read, not a reason to build the viewer's item again; an export
+    /// leaves out one switched off.
+    @Test func theSwitchDoesntBuildTheItemAgain() throws {
+        var (project, layerID) = try song()
+        let main = project.rootTimelineID
+        project.setVocalsRemoved(true, ofLayer: layerID, in: main)
+        let on = project
+        project.setVocalsRemoved(false, ofLayer: layerID, in: main)
+        #expect(StructureKey(project: project) == StructureKey(project: on))
+        #expect(MixCurves.of(project, forPreview: true).effects[layerID]?.map(\.kind) == [.vocalRemoval])
+        #expect(MixCurves.of(project).effects[layerID] == nil)
+        // Any other effect switched off is still out of the viewer's.
+        let added = project.addEffect(.compressor, toLayer: layerID, in: main)
+        let compressor = try #require(added)
+        let with = StructureKey(project: project)
+        project.editEffect(compressor, ofLayer: layerID, in: main) { $0.enabled = false }
+        #expect(StructureKey(project: project) != with)
+    }
+
+    /// Switched off in the viewer, the song is itself, where it was placed;
+    /// the viewer's build and its curves count the same delay.
+    @Test func switchedOffTheViewersBuildKeepsItsDelay() async throws {
+        let url = try AudioMixSupport.tone(frequency: 440, seconds: 1)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var (project, layerID) = try song(playing: url)
+        let main = project.rootTimelineID
+        project.setVocalsRemoved(true, ofLayer: layerID, in: main)
+        project.setVocalsRemoved(false, ofLayer: layerID, in: main)
+        let viewed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: main, forPreview: true)
+        #expect(viewed.audioTracks.first.map { $0.latency > 0.03 } ?? false)
+        let exported = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: main)
+        #expect(exported.audioTracks.first?.latency == 0)
+    }
+
     // MARK: The sound
 
     private static let rate = 48_000.0
@@ -114,6 +149,36 @@ import Testing
         #expect(delay > 1000)
         #expect(out[..<delay].allSatisfy { $0 == 0 })
         #expect(Array(out[delay...]) == Array(noise[..<(noise.count - delay)]))
+    }
+
+    /// Switched off as it plays, the voice comes back over one buffer, with
+    /// no step, and from then on the sound is itself.
+    @Test func switchedOffAsItPlaysTheVoiceFadesBackIn() throws {
+        let words = try speech()
+        let size = 1024, turn = 60
+        try #require(words.count > (turn + 20) * size)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Self.rate, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(size)))
+        buffer.frameLength = AVAudioFrameCount(size)
+        func run(switchedOffAt turn: Int?) throws -> (sound: [Float], delay: Int) {
+            let remover = try #require(VocalRemover(effectID: UUID(), format: format.streamDescription.pointee, maxFrames: size))
+            var effect = Effect(kind: .vocalRemoval)
+            var out: [Float] = []
+            for index in 0..<80 {
+                if index == turn { effect.enabled = false }
+                words.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress! + index * size, count: size) }
+                remover.apply(effect, from: .zero, to: .zero)
+                remover.process(buffer.mutableAudioBufferList, frames: size)
+                out += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: size)
+            }
+            return (out, remover.delay)
+        }
+        let (switched, delay) = try run(switchedOffAt: turn)
+        let kept = try run(switchedOffAt: nil).sound
+        let at = turn * size
+        // The buffer it is switched in starts as if it hadn't been.
+        #expect(abs(switched[at] - kept[at]) < 1e-4)
+        #expect(Array(switched[(at + size)...]) == Array(words[(at + size - delay)..<(80 * size - delay)]))
     }
 
     /// Its place in the mix makes up for the delay: a tone through it is

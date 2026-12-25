@@ -74,4 +74,11 @@ extension TimelineLayer {
 
     /// Whether a Vocal Removal is on for everything on the layer.
     var removesVocals: Bool { audioEffects.contains { $0.kind == .vocalRemoval && $0.enabled } }
+
+    /// The sound effects the viewer's mix runs: those switched on, and a
+    /// Vocal Removal switched off too, which takes nothing out. With it
+    /// there either way, the header's switch is heard at once instead of
+    /// building the player's item again (docs/audio.md, "Vocal Removal").
+    /// Exports leave it out, as any effect switched off.
+    var viewerAudioEffects: [Effect] { audioEffects.filter { $0.enabled || $0.kind == .vocalRemoval } }
 }

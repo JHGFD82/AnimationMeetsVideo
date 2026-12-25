@@ -600,7 +600,7 @@ struct TimelineEditorSurface<Library: View>: View {
             // taps read them as they play, so an edit is heard without a
             // rebuild. Worked out here, once per edit, rather than in
             // `body`, which also runs for selection and playhead changes.
-            playback.mixCurves.replace(with: MixCurves.of(viewed(project)))
+            playback.mixCurves.replace(with: MixCurves.of(viewed(project), forPreview: true))
             playback.scrubAudio.forget()
             playback.tapeScrub.forget()
             // The loop stays where it is; what it may loop follows the
@@ -1104,7 +1104,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// as edits other than drags do.
     private func drawHeld(_ stored: EditingProject, after storedBefore: EditingProject?) -> Bool {
         let held = stored[musicIn: musicView], previous = storedBefore?[musicIn: musicView]
-        playback.mixCurves.replace(with: MixCurves.of(viewed(held)))
+        playback.mixCurves.replace(with: MixCurves.of(viewed(held), forPreview: true))
         graphs.update(project: held)
         let key = CompositionKey(project: viewed(held, isHeld: true))
         let before = CompositionKey(project: viewed(previous ?? project, isHeld: previous != nil))
@@ -1120,7 +1120,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// none. The sound, the graphs and the picture go back to the project,
     /// whose values the item draws as it is.
     private func heldDragEnded(drew: Bool) {
-        playback.mixCurves.replace(with: MixCurves.of(project))
+        playback.mixCurves.replace(with: MixCurves.of(project, forPreview: true))
         graphs.update(project: project)
         if drew { pipeline?.endHeld(source(of: project)) }
     }

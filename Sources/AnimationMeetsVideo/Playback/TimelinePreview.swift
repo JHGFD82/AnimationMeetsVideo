@@ -40,7 +40,7 @@ final class TimelinePreview {
         let timeline = shown.project.timeline(id: shown.timelineID)
         frameSize = timeline?.frameSize ?? CGSize(width: 16, height: 9)
         duration = timeline?.duration ?? .zero
-        curves = MixCurves(MixCurves.of(project))
+        curves = MixCurves(MixCurves.of(project, forPreview: true))
         let copies = copies.of(shown.project.filesPlayed(in: shown.timelineID))
         self.copies = copies
         build = Task {
@@ -210,7 +210,7 @@ final class TimelinePreviews {
         self.copies = copies ?? ViewerCopyIndex()
         guard !previews.isEmpty else { return }
         let whole = CompositionKey(project: project)
-        let curves = MixCurves.of(project)
+        let curves = MixCurves.of(project, forPreview: true)
         for (id, preview) in previews {
             guard project.timeline(id: id) != nil else {
                 release(id)
