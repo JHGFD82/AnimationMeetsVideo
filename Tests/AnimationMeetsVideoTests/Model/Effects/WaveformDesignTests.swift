@@ -1,0 +1,148 @@
+import CoreGraphics
+import CoreMedia
+import Testing
+@testable import AnimationMeetsVideo
+
+/// What the Waveform Designer does to a clip (docs/waveform-designer.md).
+@Suite struct WaveformDesignTests {
+    private func values(_ effect: Effect, _ kind: ControlKind) -> [Double]? { effect.control(kind)?.values(at: .zero) }
+
+    @Test func aStyleLeavesTheWaveformWhereItIs() throws {
+        var wave = Effect(kind: .waveform)
+        wave.name = "Drums"
+        wave.listensTo = .layer(UUID())
+        wave.changeControl(.waveStart) { $0.number = AnimatedValue(ComponentValue(values: [-300, 200])) }
+        wave.changeControl(.waveHeight) { $0.number = AnimatedValue(ComponentValue(values: [77])) }
+        let before = wave
+        let style = try #require(LookRecipes.waveformStyles.first { $0.0 == "Peak Bars" }?.1.first)
+        wave.takeWaveformStyle(style)
+        #expect(wave.id == before.id && wave.name == "Drums" && wave.listensTo == before.listensTo)
+        #expect(wave.controls.map(\.id) == before.controls.map(\.id))
+        #expect(values(wave, .waveStart) == [-300, 200] && values(wave, .waveHeight) == [77])
+        #expect(values(wave, .wavePeakHold) == [700])
+        #expect(WaveformGraph.current(of: wave) == .bars)
+    }
+
+    // MARK: Along a path
+
+    @Test func graphsAndStylesStayOnThePath() throws {
+        var wave = Effect(kind: .waveform)
+        wave.changeControl(.waveShape) { $0.choice = WaveformShape.path.rawValue }
+        WaveformGraph.rays.apply(to: &wave)
+        #expect(wave.choice(.waveShape, as: WaveformShape.self) == .path)
+        #expect(WaveformGraph.current(of: wave) == .rays)
+        let ring = try #require(LookRecipes.waveformStyles.first { $0.0 == "Ring" }?.1.first)
+        wave.takeWaveformStyle(ring)
+        #expect(wave.choice(.waveShape, as: WaveformShape.self) == .path)
+        #expect(!wave.waveformShows(.waveStart) && !wave.waveformShows(.waveRadius))
+    }
+
+    @Test func theShapeFollowedIsTheLastOneAboveIt() {
+        let square = Effect(kind: .rectangle), star = Effect(kind: .star), words = Effect(kind: .text), wave = Effect(kind: .waveform)
+        let below = Effect(kind: .ellipse)
+        var hidden = Effect(kind: .polygon)
+        hidden.enabled = false
+        var stack = [square, star, hidden, words, wave, below]
+        #expect(stack.shapeFollowed(by: wave.id)?.id == star.id)
+        #expect(stack.followingNote(for: stack[4]) == nil)
+        // Another goes right above it, and it follows that one.
+        stack.drawWaveform(wave.id, along: below.id)
+        #expect(stack.map(\.id) == [square.id, star.id, hidden.id, words.id, below.id, wave.id])
+        #expect(stack.shapeFollowed(by: wave.id)?.id == below.id)
+        #expect(stack.last?.choice(.waveShape, as: WaveformShape.self) == .path)
+        // Alone, there is nothing to follow, which is said.
+        #expect([stack[5]].followingNote(for: stack[5]) != nil)
+    }
+
+    @Test func aPathToDrawGoesAboveItUnpainted() throws {
+        let wave = Effect(kind: .waveform)
+        var stack = [Effect(kind: .rectangle), wave]
+        let added = stack.addPathForWaveform(wave.id)
+        let path = try #require(added)
+        #expect(stack.map(\.kind) == [.rectangle, .path, .waveform])
+        #expect(stack[1].id == path)
+        #expect(stack[1].control(.fill)?.enabled == false && stack[1].control(.stroke)?.enabled == false)
+    }
+
+    /// The square above it, painted or not, is what the folding hands it.
+    @Test func itIsDrawnOutOfTheShapeAboveIt() throws {
+        let fixture = try WaveformFixture()
+        let center = CGPoint(x: 960, y: 540)
+        var square = Effect(kind: .rectangle)
+        square.changeControl(.shapeSize) { $0.number = AnimatedValue(ComponentValue(values: [400, 400])) }
+        for paint in [ControlKind.fill, .stroke] { square.changeControl(paint) { $0.enabled = false } }
+        var wave = Effect(kind: .waveform)
+        wave.sizeShape(to: CGSize(width: 1920, height: 1080))
+        WaveformGraph.bars.apply(to: &wave)
+        wave.changeControl(.waveShape) { $0.choice = WaveformShape.path.rawValue }
+        wave.changeControl(.waveSamples) { $0.number = AnimatedValue(ComponentValue(values: [80])) }
+        func step(_ effects: [Effect]) -> WaveformStep? {
+            StackFolding.steps(effects: effects, anchorPoint: AnimatedValue(.zero), at: .zero, center: center, timelineTime: CMTime(value: 6, timescale: 1))
+                .compactMap { made -> WaveformStep? in
+                    guard case .waveform(let step) = made else { return nil }
+                    return step
+                }.first
+        }
+        let followed = try #require(step([square, wave]))
+        let path = try #require(followed.setup.path)
+        #expect(path.closed && abs(path.length - 1600) < 1)
+        let paints = WaveformDrawing.paints(followed, sound: fixture.sound, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        let box = paints.reduce(CGRect.null) { $0.union($1.area.boundingBoxOfPath) }
+        // The bars stand out of its sides, and none reaches in past them.
+        #expect(box.width > 420 || box.height > 420)
+        #expect(!paints.contains { $0.area.contains(center) })
+        // A path moved is another picture.
+        var moved = square
+        moved.changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [50, 0])) }
+        #expect(step([moved, wave])?.keyText != followed.keyText)
+        // With none above, nothing is drawn.
+        let alone = try #require(step([wave]))
+        #expect(WaveformDrawing.paints(alone, sound: fixture.sound, frame: .zero).isEmpty)
+    }
+
+    // MARK: The sound
+
+    @Test func theLoudestAndQuietestRunsAreFound() {
+        let levels = [-20.0, -20, -90, -90, -40, -40, -10, -5, -20]
+        #expect(WaveformStretch.loudest.start(in: levels, count: 2) == 6)
+        // Not the silence.
+        #expect(WaveformStretch.quietest.start(in: levels, count: 2) == 4)
+        #expect(WaveformStretch.quietest.start(in: [-90, -90, -90], count: 2) == 0)
+        #expect(WaveformStretch.loudest.start(in: [-90], count: 2) == nil)
+    }
+
+    @Test func aStretchIsFoundInTheSoundItself() throws {
+        let sound = try #require(try WaveformFixture().sound)
+        let loud = try #require(WaveformListening.find(.loudest, of: sound, from: 0, to: 8, length: 2))
+        #expect(abs(loud - 5) < 0.2)
+        let quiet = try #require(WaveformListening.find(.quietest, of: sound, from: 0, to: 8, length: 2))
+        #expect(quiet <= 1.1)
+        #expect(WaveformListening.find(.loudest, of: WaveformSound(sources: [], fingerprint: 1), from: 0, to: 8, length: 2) == nil)
+    }
+
+    @Test func whatIsHeardIsInDecibels() throws {
+        let sound = try #require(try WaveformFixture().sound)
+        let loud = WaveformListening(WaveformListening.Moment(sound: sound, time: 6))
+        let peak = try #require(loud.bands.indices.max { loud.bands[$0] < loud.bands[$1] })
+        #expect(abs(WaveformListening.frequencies[peak] - 1000) < 80)
+        #expect(loud.bands[peak] > -6)
+        #expect(loud.levels.count == WaveformListening.levelCount)
+        #expect(abs((loud.levels.last ?? -99)) < 1)
+        // Four seconds back, half a second into the quiet part.
+        #expect(abs((loud.levels.first ?? 0) + 26) < 2)
+    }
+
+    /// The curve shown is the drawing's own, so its handles are on it.
+    @Test func theResponsesHandlesAreOnItsCurve() {
+        let response = WaveformResponse(attack: 0.1, release: 0.3, hold: 0.2)
+        let curve = response.curve
+        func value(at time: Double) -> WaveformResponse.Point? { curve.min { abs($0.time - time) < abs($1.time - time) } }
+        #expect(abs((value(at: response.time(of: .attack))?.value ?? 0) - response.level(of: .attack)) < 0.12)
+        #expect(abs((value(at: response.time(of: .release))?.value ?? 0) - response.level(of: .release)) < 0.12)
+        let held = value(at: response.time(of: .hold) - 0.05)
+        #expect(abs((held?.peak ?? 0) - response.level(of: .hold)) < 0.05)
+        // Slower ones have more time across; a drag keeps what it had.
+        #expect(WaveformResponse(attack: 0, release: 2, hold: 0).length > response.length)
+        #expect(WaveformResponse(attack: 0, release: 2, hold: 0, length: response.length).length == response.length)
+    }
+}

@@ -263,14 +263,7 @@ enum StackFolding {
                 // Text takes the Text Animators and Behaviors directly below it.
                 let animators = effects.textAnimators(ofTextAt: position)
                 // And the outline of the last shape above it, to follow.
-                var followed: TextPath?
-                if effect.kind == .text {
-                    for case .shape(let above) in steps.reversed() {
-                        if case .text = above.outline { continue }
-                        followed = TextPath(flattening: above.path)
-                        break
-                    }
-                }
+                let followed = effect.kind == .text ? pathAbove(steps) : nil
                 let group = combined.first { $0.contains(position) } ?? [position]
                 guard group.first == position else { continue }
                 let made = group.count > 1
@@ -297,7 +290,8 @@ enum StackFolding {
                 flush()
                 steps.append(.outlineStroke(style))
             case .waveform:
-                guard let setup = WaveformSetup(effect, at: time, center: center) else { continue }
+                let follows = effect.choice(.waveShape, as: WaveformShape.self) == .path
+                guard let setup = WaveformSetup(effect, at: time, center: center, followed: follows ? pathAbove(steps) : nil) else { continue }
                 flush()
                 steps.append(.waveform(WaveformStep(effectID: effect.id, setup: setup, time: (timelineTime ?? time).seconds)))
             case .blending:
@@ -322,6 +316,16 @@ enum StackFolding {
         }
         flush()
         return steps
+    }
+
+    /// The outline of the last shape drawn in `steps`, for text or a
+    /// Waveform after it to follow.
+    private static func pathAbove(_ steps: [ResolvedStep]) -> TextPath? {
+        for case .shape(let above) in steps.reversed() {
+            if case .text = above.outline { continue }
+            return TextPath(flattening: above.path)
+        }
+        return nil
     }
 }
 

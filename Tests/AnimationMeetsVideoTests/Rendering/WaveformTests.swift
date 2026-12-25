@@ -140,7 +140,9 @@ import Testing
     @Test func theInspectorShowsTheSettingsOfHowItIsSet() throws {
         var f = try Fixture(frame: frame)
         #expect(f.effect.waveformShows(.waveStart) && !f.effect.waveformShows(.waveRadius))
-        #expect(f.effect.waveformShows(.waveWindow) && !f.effect.waveformShows(.waveFrequencies))
+        #expect(f.effect.waveformShows(.waveWindow) && !f.effect.waveformShows(.waveFloor))
+        // Wave is filtered to the range.
+        #expect(f.effect.waveformShows(.waveFrequencies))
         #expect(!f.effect.waveformShows(.rightColor))
         f.choose(.waveShape, WaveformShape.radial.rawValue)
         f.choose(.waveMode, WaveformMode.spectrum.rawValue)

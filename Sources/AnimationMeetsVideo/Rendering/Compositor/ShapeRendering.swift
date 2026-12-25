@@ -79,13 +79,25 @@ enum ShapeRendering {
     /// frame's pixels as a shape added now is drawn from: `current` is the
     /// transform such a shape gets. Otherwise as it is.
     static func following(_ shape: ShapeStep, outline: Edge?, current: CGAffineTransform) -> ShapeStep {
-        guard case .text(var text) = shape.outline, text.followed != nil, let outline else { return shape }
-        var toCurrent = outline.transform.concatenating(current.inverted())
-        guard let moved = outline.area.copy(using: &toCurrent), let path = TextPath(flattening: moved) else { return shape }
+        guard case .text(var text) = shape.outline, text.followed != nil, let path = path(of: outline, current: current) else { return shape }
         text.followed = path
         var followed = shape
         followed.outline = .text(text)
         return followed
+    }
+
+    /// The same for a Waveform drawn along a path.
+    static func following(_ wave: WaveformStep, outline: Edge?, current: CGAffineTransform) -> WaveformStep {
+        guard wave.setup.path != nil, let path = path(of: outline, current: current) else { return wave }
+        var followed = wave
+        followed.setup.path = path
+        return followed
+    }
+
+    private static func path(of outline: Edge?, current: CGAffineTransform) -> TextPath? {
+        guard let outline else { return nil }
+        var toCurrent = outline.transform.concatenating(current.inverted())
+        return outline.area.copy(using: &toCurrent).flatMap { TextPath(flattening: $0) }
     }
 
     /// The edges as one area, in the frame's pixels as a shape added now

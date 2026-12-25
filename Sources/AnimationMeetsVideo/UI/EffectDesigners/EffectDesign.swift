@@ -6,7 +6,7 @@ import SwiftUI
 /// (`KeyframeGraphHUDs.showEffectDesigner`), and offered wherever a
 /// clip's designers are listed.
 enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case text, shape
+    case text, shape, waveform
 
     var id: Self { self }
 
@@ -14,6 +14,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         switch self {
         case .text: .textDesigner
         case .shape: .shapeDesigner
+        case .waveform: .waveformDesigner
         }
     }
 
@@ -28,18 +29,21 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         switch self {
         case .text: "Animate the letters of a text: which move, how, and in what pattern. Select a clip with text."
         case .shape: "Draw shapes, combine them and edit their points. Select a clip with a shape or a path."
+        case .waveform: "Set up a waveform by its sound: the frequencies and levels it draws, how it follows them, and its graph. Select a clip with a Waveform."
         }
     }
 
     var defaultHeight: CGFloat {
         switch self {
         case .text, .shape: 380
+        case .waveform: 420
         }
     }
 
     var minimumHeight: CGFloat {
         switch self {
         case .text, .shape: 260
+        case .waveform: 300
         }
     }
 
@@ -48,6 +52,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         switch self {
         case .text: Preferences.textDesignerCardHeight
         case .shape: Preferences.shapeDesignerCardHeight
+        case .waveform: Preferences.waveformDesignerCardHeight
         }
     }
 
@@ -57,6 +62,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         switch self {
         case .text: clip.designedText(picked: picked)?.id
         case .shape: clip.designedShape(picked: picked)?.id
+        case .waveform: clip.designedWaveform(picked: picked)?.id
         }
     }
 
@@ -67,6 +73,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
             effect.kind == .text
                 || effect.kind.animatesText && clip.effects.index(of: effect.id).map(clip.effects.textAnimatorHasText(at:)) == true
         case .shape: EffectKind.combinableShapes.contains(effect.kind)
+        case .waveform: effect.kind == .waveform
         }
     }
 
@@ -91,7 +98,7 @@ extension EffectDesignerKind {
         case .text:
             let motions = clip.textAnimators(of: effectID)
             return motions.first { $0.id == picked }?.id ?? motions.last?.id ?? effectID
-        case .shape: return effectID
+        case .shape, .waveform: return effectID
         }
     }
 }

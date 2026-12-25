@@ -23,7 +23,7 @@ struct TextMotionChart: View {
     @State private var picked = Grip.start
     @FocusState private var isFocused: Bool
 
-    private static let keys: Set<KeyEquivalent> = [.leftArrow, .rightArrow, .tab]
+    private static let keys: Set<KeyEquivalent> = [.leftArrow, .rightArrow, .tab, .backTab]
     private static let inset = EdgeInsets(top: 22, leading: 44, bottom: 30, trailing: 18)
 
     var body: some View {
@@ -192,7 +192,7 @@ struct TextMotionChart: View {
     /// Tab picks the other flag and then goes on; the arrows move the one
     /// picked by a letter, ten with Shift.
     private func handle(_ press: KeyPress, _ time: CMTime) -> KeyPress.Result {
-        if press.key == .tab {
+        if [.tab, .backTab].contains(press.key) {
             let next: Grip = press.modifiers.contains(.shift) ? .start : .end
             guard picked != next else { return .ignored }
             picked = next

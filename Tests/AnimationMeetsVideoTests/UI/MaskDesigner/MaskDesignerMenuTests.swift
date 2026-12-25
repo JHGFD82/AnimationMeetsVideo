@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// Mask Designer…, Text Designer… and Shape Designer… in a clip's menu, picked from the menu a right click
+/// Mask Designer…, Text, Shape and Waveform Designer… in a clip's menu, picked from the menu a right click
 /// would open, in the whole editor (run with `UI_EVENTS=1`). The project comes
 /// after the window has appeared with an empty one, as at launch: what
 /// the editor set up on appearing knew only that one, and the item did
@@ -166,6 +166,38 @@ struct MaskDesignerMenuTests {
         try await harness.settle(300)
         #expect(graphs.effectDesign == nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.designedShapes.count == 2)
+    }
+
+    /// The Waveform Designer, on the clip clicked: a path drawn in it is
+    /// what the waveform follows, and Done keeps it as one step.
+    @Test func theWaveformDesignerOpensOnTheClipClicked() async throws {
+        var fixture = try WaveformFixture()
+        let main = fixture.timelineID, clipID = fixture.clipID, waveID = fixture.waveID
+        fixture.edit { WaveformGraph.bars.apply(to: &$0) }
+        let state = ProjectState(fixture.project)
+        let history = ProjectHistory(project: fixture.project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs(), canvas = ViewerCanvasState()
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: Shown(timelineID: main), canvas: canvas), size: size
+        )
+        try await harness.settle(400)
+        let found = try await openFromMenu("Waveform Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let design = try #require(graphs.effectDesign)
+        #expect(design.kind == .waveform && design.clipID == clipID && design.effectID == waveID)
+        graphs.onEdit { _ = $0.editShapes(ofClip: clipID, in: main) { $0.addPathForWaveform(waveID) } }
+        try await harness.settle(400)
+        let stack = try #require(state.value.clipAndLayer(clipID, in: main)?.clip.effects)
+        #expect(stack.map(\.kind) == [.path, .waveform])
+        // The pen is picked to draw it.
+        #expect(canvas.pen.target?.effectID == stack.first?.id)
+        graphs.closeDesigner()
+        try await harness.settle(300)
+        #expect(graphs.effectDesign == nil)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.count == 2)
     }
 
     /// In a timeline gone into after the window appeared.

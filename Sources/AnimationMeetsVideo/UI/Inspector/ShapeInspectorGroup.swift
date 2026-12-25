@@ -18,7 +18,8 @@ struct ShapeInspectorGroup: View {
     let playhead: PlayheadTime
     let onEdit: ((inout Effect) -> Void) -> Void
     let onSeek: (CMTime) -> Void
-    /// How it joins the shapes above it (`combiningNote(for:)`).
+    /// How it joins the shapes above it (`combiningNote(for:)`), or that a
+    /// Waveform has none to follow (`followingNote(for:)`).
     var combiningNote: String?
 
     /// Where an SVG's drawing came from, and what of its file isn't drawn.

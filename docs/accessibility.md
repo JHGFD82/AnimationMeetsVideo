@@ -289,6 +289,11 @@ control with the keyboard keeps Space to press it.
   Option to reorder, and Delete. Its Combine choice and eye are controls of
   their own. The buttons for points act on those picked in the viewer, and
   Round All Corners on every one with none picked.
+- **The Waveform Designer** opens from "Open in waveform designer" on a
+  clip. On its charts Lowest Frequency, Highest Frequency, Floor, Attack,
+  Release and Peak Hold are adjustable elements with their values; focused,
+  each chart takes the arrows and Tab. A graph's tile says whether it is
+  the one set, and every tile what it does as its hint.
 - **Marquee** and **Lasso** are elements over the picture named after the
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its

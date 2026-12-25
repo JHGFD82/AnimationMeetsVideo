@@ -482,6 +482,7 @@ layer, the **Keyframe Designer** on the control selected in the effects
 panel or the clip's first, the **Mask Designer** on a clip with a
 picture, the **[Text Designer](text-designer.md)** on a clip with text,
 the **[Shape Designer](shape-designer.md)** on one with shapes or paths,
+the **[Waveform Designer](waveform-designer.md)** on one with a Waveform,
 **Beat Match** on a Music clip's song, and **Edit in Pattern
 Designer** on a pattern's clip. **New Pattern** is there as in the File
 menu. An item with nothing to open on is dimmed, its help saying what to

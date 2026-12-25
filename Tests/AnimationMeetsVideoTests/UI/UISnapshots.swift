@@ -2771,6 +2771,55 @@ struct UISnapshots {
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 260))
     }
 
+    /// The Waveform Designer over the editor, hearing a tone at full scale:
+    /// spectrum bars, a meter with its level over the last seconds and its
+    /// response, a wave along a path, and as narrow as the window gets.
+    @Test func waveformDesigner() async throws {
+        let fixture = try WaveformFixture()
+        let selection = TimelineSelection(timelineID: fixture.timelineID, layerID: fixture.layerID, timelineClipID: fixture.clipID)
+        let key = fixture.key, waveID = fixture.waveID
+
+        func render(_ name: String, size: CGSize, _ change: (inout WaveformFixture) -> Void) async throws {
+            var fixture = fixture
+            change(&fixture)
+            let project = fixture.project
+            let state = EffectsPanelState()
+            state.select(effect: waveID)
+            let hud = KeyframeGraphHUDs()
+            hud.update(project: project)
+            let time = CMTime(seconds: 5.5, preferredTimescale: 600)
+            hud.playhead = time
+            let playhead = PlayheadState(time: time)
+            hud.showEffectDesigner(.waveform, key, effect: waveID) { session in
+                WaveformDesigner(hud: hud, key: key, waveID: waveID, effects: state, session: session) { shown in
+                    EffectsPanel(
+                        project: .constant(project), timelineID: key.timelineID, selection: selection, playhead: playhead, state: state,
+                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                    )
+                }
+            }
+            defer { hud.closeAll() }
+            hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
+            // The sound is heard off the main actor.
+            try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: .seconds(3))
+        }
+        let wide = CGSize(width: 1300, height: 420)
+        try await render("waveform-designer-bars", size: wide) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+        try await render("waveform-designer-meter", size: wide) { fixture in
+            fixture.edit { wave in
+                WaveformGraph.meter.apply(to: &wave)
+                for (kind, value) in [(ControlKind.waveAttack, 60.0), (.waveRelease, 300), (.wavePeakHold, 500)] {
+                    wave.changeControl(kind) { $0.number = AnimatedValue(ComponentValue(values: [value])) }
+                }
+            }
+        }
+        try await render("waveform-designer-path", size: wide) { fixture in
+            let clipID = fixture.clipID, timelineID = fixture.timelineID
+            fixture.project.editClip(clipID, in: timelineID) { _ = $0.effects.addPathForWaveform(waveID) }
+        }
+        try await render("waveform-designer-narrow", size: CGSize(width: 1000, height: 300)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+    }
+
     /// The Pattern Designer in an editor window: its card where the timeline
     /// is, with the pattern's settings beside it, the header resting, and the
     /// art with its neighbors dimmed in the viewer.

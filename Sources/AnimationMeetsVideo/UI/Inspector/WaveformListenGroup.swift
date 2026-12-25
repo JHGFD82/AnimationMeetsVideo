@@ -18,8 +18,9 @@ struct WaveformListenGroup: View {
                     .frame(width: InspectorControlRow.nameWidth, alignment: .leading)
                     .accessibilityHidden(true)
                 PanelMenuField(
-                    glyph: nil, name: "Listen To", options: options.map { ($0.id, $0.name) },
-                    selection: effect.listensTo.optionID
+                    glyph: nil, name: "Listen To", options: options.filter { $0.id != "none" }.map { ($0.id, $0.name) },
+                    // One set to nothing hears the mix.
+                    selection: (effect.listensTo ?? .mix).optionID
                 ) { picked in
                     onEdit { $0.listensTo = AudioKeysSource(optionID: picked) }
                 }

@@ -200,6 +200,11 @@ enum TabStep {
     }
 }
 
+extension KeyEquivalent {
+    /// What Shift-Tab sends, which isn't `tab`.
+    static let backTab = KeyEquivalent("\u{19}")
+}
+
 extension View {
     /// Claims `keys` from the panels' key monitors while `isFocused` (see
     /// `KeyClaim`), and lets the focus go on a press outside the view.
