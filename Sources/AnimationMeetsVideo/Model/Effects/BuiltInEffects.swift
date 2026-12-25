@@ -127,10 +127,10 @@ extension EffectKind {
         .ligatures, .contextualAlternates, .figures, .fractions, .ordinals, .swash, .stylisticAlternates, .stylisticSet,
     ]
 
-    /// A drawn shape's sections in the effects panel: what shapes it, then
-    /// how it is painted.
+    /// A drawn shape's sections in the effects panel: what shapes it and
+    /// how it joins the shapes above it, then how it is painted.
     static func shapeSections(_ shape: [ControlKind]) -> [ControlSection] {
-        [ControlSection("Shape", shape), ControlSection("Fill & Stroke", paintControls)]
+        [ControlSection("Shape", shape + [.shapeCombine]), ControlSection("Fill & Stroke", paintControls)]
     }
 
     /// A Text effect's sections in the effects panel, as the inspector
@@ -217,6 +217,7 @@ extension ControlKind {
     static let solidColor = ControlKind(builtIn: "solidColor")
     static let cornerRadius = ControlKind(builtIn: "cornerRadius")
     static let shapePosition = ControlKind(builtIn: "shapePosition")
+    static let shapeCombine = ControlKind(builtIn: "shapeCombine")
     static let fill = ControlKind(builtIn: "fill")
     static let stroke = ControlKind(builtIn: "stroke")
     static let strokeWidth = ControlKind(builtIn: "strokeWidth")
@@ -766,6 +767,7 @@ enum BuiltInEffects {
         ),
         ControlDefinition(.cornerRadius, "Corners", .rectangle, defaults: [0], unit: " px", range: 0...50_000),
         ControlDefinition(.shapePosition, "Position", .rectangle, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.shapeCombine, "Combine", .rectangle, choice: ShapeCombining.separate),
         ControlDefinition(.fill, "Fill", .rectangle, defaults: [1, 1, 1, 1], dragStep: 0.01, range: 0...1, isColor: true),
         ControlDefinition(.stroke, "Stroke", .rectangle, defaults: [0, 0, 0, 1], dragStep: 0.01, range: 0...1, isColor: true),
         ControlDefinition(.strokeWidth, "Stroke Width", .rectangle, defaults: [0], unit: " px", range: 0...10_000),

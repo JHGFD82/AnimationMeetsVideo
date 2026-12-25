@@ -440,6 +440,7 @@ extension ColoringCount: ControlChoice {}
 extension RippleSource: ControlChoice {}
 extension BlendMode: ControlChoice {}
 extension MatteMode: ControlChoice {}
+extension ShapeCombining: ControlChoice {}
 extension StrokeEdge: ControlChoice {}
 extension StrokeJoin: ControlChoice {}
 extension StrokeCap: ControlChoice {}

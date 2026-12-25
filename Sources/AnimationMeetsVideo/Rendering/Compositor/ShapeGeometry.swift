@@ -20,6 +20,14 @@ struct ShapeStep: Equatable, Sendable {
         case path(FreePath, origin: CGPoint)
         /// A drawing from an SVG file, stretched to fill `rect`.
         case vector(VectorArt, rect: CGRect)
+        /// Several joined into one, each to what those before it made (see
+        /// `ShapeCombining`); how the first joins says nothing.
+        case combined([Part])
+
+        struct Part: Equatable, Sendable {
+            var combining: ShapeCombining
+            var outline: Outline
+        }
     }
 
     var outline: Outline
@@ -102,6 +110,27 @@ struct ShapeStep: Equatable, Sendable {
         default:
             return nil
         }
+        paint(as: effect, at: time)
+    }
+
+    /// The combinable shapes `members`, the first of which paints them,
+    /// joined into one outline; nil when none has a size. One with no size
+    /// now has nothing to add, cut out or overlap.
+    static func combined(_ members: [Effect], at time: CMTime, center: CGPoint) -> ShapeStep? {
+        guard let first = members.first else { return nil }
+        let steps = members.map { ShapeStep($0, at: time, center: center) }
+        guard members.count > 1, var step = steps.lazy.compactMap({ $0 }).first else { return steps[0] }
+        step.outline = .combined(zip(members, steps).map { effect, own in
+            Outline.Part(combining: effect.combining, outline: own?.outline ?? .path(FreePath(), origin: center))
+        })
+        step.paint(as: first, at: time)
+        return step
+    }
+
+    /// Fills and strokes it as `effect` says at `time`.
+    private mutating func paint(as effect: Effect, at time: CMTime) {
+        fill = nil
+        fillGradient = nil
         if let control = effect.control(effect.kind == .solid ? .solidColor : .fill), control.enabled {
             if let gradient = control.gradient(at: time), let style = control.paint {
                 fillGradient = GradientFill(gradient: gradient, style: style)
@@ -117,7 +146,9 @@ struct ShapeStep: Equatable, Sendable {
     }
 
     /// The outline as a path in the frame's pixels.
-    var path: CGPath {
+    var path: CGPath { Self.path(of: outline) }
+
+    static func path(of outline: Outline) -> CGPath {
         switch outline {
         case .rectangle(let rect, let radius, let squircle):
             if squircle, radius > 0 { return Self.squirclePath(in: rect, cornerRadius: radius) }
@@ -143,6 +174,9 @@ struct ShapeStep: Equatable, Sendable {
             return path.cgPath(origin: origin)
         case .vector(let art, let rect):
             return art.outline(into: rect)
+        case .combined(let parts):
+            guard let first = parts.first else { return CGMutablePath() }
+            return parts.dropFirst().reduce(path(of: first.outline)) { $1.combining.applied(to: $0, path(of: $1.outline)) }
         }
     }
 
@@ -196,6 +230,8 @@ struct ShapeStep: Equatable, Sendable {
             return result
         }
         let outline = path
+        // Shapes combined can leave nothing: one cut away whole.
+        guard !outline.isEmpty else { return [] }
         let bounds = outline.boundingBoxOfPath
         var result: [(area: CGPath, color: [Double], gradient: GradientPaint?)] = []
         if isFillable {
@@ -229,23 +265,29 @@ struct ShapeStep: Equatable, Sendable {
     /// What it draws, in words, for a render's key.
     var keyText: String {
         func n(_ value: Double) -> String { String(format: "%.5f", value) }
-        func rect(_ r: CGRect) -> String { [r.minX, r.minY, r.width, r.height].map { n(Double($0)) }.joined(separator: ",") }
-        var text: String
-        switch outline {
-        case .rectangle(let r, let radius, let squircle): text = "h r\(n(radius))\(squircle ? "q" : "") \(rect(r))"
-        case .ellipse(let r): text = "h e \(rect(r))"
-        case .polygon(let c, let points, let radius, let inner, let corner, let rotation):
-            text = "h p\(points) \(n(c.x)),\(n(c.y)) \(n(radius)) \(inner.map(n) ?? "-") \(n(corner)) \(n(rotation))"
-        case .text(let outline):
-            text = outline.keyText
-        case .path(let path, let origin):
-            text = "h v\(path.closed ? "c" : "o") \(n(origin.x)),\(n(origin.y)) " + path.values.map(n).joined(separator: ",")
-        case .vector(let art, let box):
-            text = "h g\(art.fingerprint) \(rect(box))"
-        }
+        var text = Self.keyText(of: outline)
         text += " f" + (fillGradient?.keyText ?? (fill ?? []).map(n).joined(separator: ","))
         text += " s" + (stroke?.keyText ?? "-")
         return text
+    }
+
+    private static func keyText(of outline: Outline) -> String {
+        func n(_ value: Double) -> String { String(format: "%.5f", value) }
+        func rect(_ r: CGRect) -> String { [r.minX, r.minY, r.width, r.height].map { n(Double($0)) }.joined(separator: ",") }
+        switch outline {
+        case .rectangle(let r, let radius, let squircle): return "h r\(n(radius))\(squircle ? "q" : "") \(rect(r))"
+        case .ellipse(let r): return "h e \(rect(r))"
+        case .polygon(let c, let points, let radius, let inner, let corner, let rotation):
+            return "h p\(points) \(n(c.x)),\(n(c.y)) \(n(radius)) \(inner.map(n) ?? "-") \(n(corner)) \(n(rotation))"
+        case .text(let outline):
+            return outline.keyText
+        case .path(let path, let origin):
+            return "h v\(path.closed ? "c" : "o") \(n(origin.x)),\(n(origin.y)) " + path.values.map(n).joined(separator: ",")
+        case .vector(let art, let box):
+            return "h g\(art.fingerprint) \(rect(box))"
+        case .combined(let parts):
+            return "h c(" + parts.map { "\($0.combining.rawValue) \(keyText(of: $0.outline))" }.joined(separator: "; ") + ")"
+        }
     }
 
     /// How much further along each edge a squircle's corner reaches than a

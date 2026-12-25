@@ -84,12 +84,21 @@ struct GradientHandles: ViewerHandleSet {
         // compositor lays it.
         let outline = found.effect.kind == .stroke
             ? Self.strokedOutline(of: effectID, context)
-            : ShapeStep(found.effect, at: context.sourceTime, center: center)?.path
+            : Self.drawnOutline(of: found.effect, center: center, context)
         let item = outline.map(\.boundingBoxOfPath).flatMap { $0.isNull || $0.isEmpty ? nil : $0 } ?? frame
         return Placed(
             effect: found.effect, control: control, gradient: gradient, style: style,
             bounds: style.space == .frame ? frame : item, matrix: found.matrix
         )
+    }
+
+    /// The outline the shape `effect` paints: with those joined to it.
+    private static func drawnOutline(of effect: Effect, center: CGPoint, _ context: HandleContext) -> CGPath? {
+        let effects = TransformHandles.shownEffects(context.clip, upTo: context.shownUpTo)
+        if let index = effects.index(of: effect.id), let group = effects.drawnGroup(ofShapeAt: index), group.base == index {
+            return ShapeStep.combined(group.members.map { effects[$0] }, at: context.sourceTime, center: center)?.path
+        }
+        return ShapeStep(effect, at: context.sourceTime, center: center)?.path
     }
 
     /// What the Stroke effect `effectID` outlines, in its own frame's

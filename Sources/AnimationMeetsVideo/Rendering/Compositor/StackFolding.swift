@@ -226,6 +226,8 @@ enum StackFolding {
                 colors = []
             }
         }
+        // Shapes joined to one above them, which draws them all.
+        let combined = effects.contains { $0.combining != .separate } ? effects.shapeGroups.map { $0.filter { effects[$0].enabled } } : []
         let targets = Set(effects.compactMap { $0.kind.readsAgainst && $0.enabled ? $0.against : nil })
 
         for (position, effect) in effects.enumerated() {
@@ -269,7 +271,12 @@ enum StackFolding {
                         break
                     }
                 }
-                guard let shape = ShapeStep(effect, at: time, center: center, animators: animators, followed: followed) else { continue }
+                let group = combined.first { $0.contains(position) } ?? [position]
+                guard group.first == position else { continue }
+                let made = group.count > 1
+                    ? ShapeStep.combined(group.map { effects[$0] }, at: time, center: center)
+                    : ShapeStep(effect, at: time, center: center, animators: animators, followed: followed)
+                guard let shape = made else { continue }
                 flush()
                 steps.append(.shape(shape))
             case .pathMask:

@@ -18,6 +18,8 @@ struct ShapeInspectorGroup: View {
     let playhead: PlayheadTime
     let onEdit: ((inout Effect) -> Void) -> Void
     let onSeek: (CMTime) -> Void
+    /// How it joins the shapes above it (`combiningNote(for:)`).
+    var combiningNote: String?
 
     /// Where an SVG's drawing came from, and what of its file isn't drawn.
     static func svgNote(_ art: VectorArt?) -> String {
@@ -49,6 +51,12 @@ struct ShapeInspectorGroup: View {
                     effect: effect, kinds: kinds, playhead: playhead, keyframing: effect.kind.animatesText,
                     onEdit: onEdit, onSeek: onSeek
                 )
+                if let combiningNote {
+                    Text(combiningNote)
+                        .font(Design.Typeface.label)
+                        .foregroundStyle(Design.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if effect.fitsToFrame {
                     Button("Fit to Frame") {
                         let at = playhead.current
