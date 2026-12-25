@@ -109,7 +109,7 @@ final class FrameRedrawer {
                 let image = LayeredCompositor.compose(
                     instruction, at: recorded.time, outputSize: request.size, pictures: instruction.options?.pictures
                 ) { recorded.frames[$0] }
-                return try? context.draw(image, into: buffer)
+                return try? context.draw(instruction.finished(image), into: buffer)
             }
             guard drawn != nil else { return nil }
             instruction.colorSpace.attach(to: buffer)

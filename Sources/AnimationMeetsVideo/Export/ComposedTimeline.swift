@@ -72,8 +72,8 @@ struct ComposedTimeline: @unchecked Sendable {
     }
 
     /// The pixel format the viewer's compositor draws this timeline in:
-    /// 8-bit for SDR timelines (`SDRLayeredCompositor`), half floats
-    /// otherwise. The viewer's video output asks for the same, so the
+    /// 8-bit for SDR timelines that don't dither (`SDRLayeredCompositor`),
+    /// half floats otherwise. The viewer's video output asks for the same, so the
     /// frames it hands over are the compositor's own, unconverted, and the
     /// same as a frame drawn again from them (`FrameRedrawer`).
     var viewerPixelFormat: OSType {

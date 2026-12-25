@@ -154,9 +154,10 @@ change what was painted with it.
   32-bit floats as fills are drawn (`ShapeRendering`), from 256 colors
   a length, sampled with the midpoints and the blending space, so every
   macOS the app runs on draws all three alike. A repeat or reflection is
-  drawn as whole lengths covering the area, at most 64. A **Dither**
-  setting, a little noise so a slow gradient doesn't band once exported
-  at 8 bits, is not built yet.
+  drawn as whole lengths covering the area, at most 64. A slow one is
+  kept from banding by its timeline's dithering, with everything else in
+  the frame ([timeline.md](timeline.md#dithering)), so a gradient has no
+  setting of its own for it.
 - **Sharpness**: a gradient follows its item through the moves that
   keep shapes sharp, as its outline does.
 - **Render key**: the paint is part of the shape's step, so changing a
@@ -222,8 +223,8 @@ with a paint, or a gradient's without) load as a new control's.
    effects panel's summary, and the keys and VoiceOver of the stop bar.
 2. **Text** (the block done): the block's Fill and Stroke over the
    whole block. Runs' own gradients and Each Letter are not built yet.
-3. **The Stroke effect in the inspector** (done). Dither is not built
-   yet.
+3. **The Stroke effect in the inspector** (done). Dither is the
+   timeline's ([timeline.md](timeline.md#dithering)).
 4. **Viewer handles** (done) for a selected item's gradient.
 5. **Packages' `gradient` control** (not yet), with Gradient Map moved
    to it. The Waveform effect's colors are done, through its Fill and

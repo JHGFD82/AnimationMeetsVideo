@@ -236,6 +236,7 @@ extension ProjectStore {
                     )
                 },
                 previewBackground: timeline.previewBackground,
+                dithers: timeline.dithers ? true : nil,
                 guides: timeline.guides.isEmpty ? nil : timeline.guides.map {
                     ProjectFile.GuideEntry(id: $0.id, axis: $0.axis.rawValue, position: $0.position)
                 },

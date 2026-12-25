@@ -196,6 +196,24 @@ private struct Sandbox {
         #expect(loaded.project.timeline(id: timelineID)?.previewBackground == nil)
     }
 
+    @Test func roundTripKeepsWhetherATimelineDithers() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, _) = sandbox.makeProject()
+        let timelineID = project.rootTimelineID
+        project.updateTimeline(timelineID) { $0.dithers = true }
+        #expect(project.timeline(id: timelineID)?.duplicated().dithers == true)
+
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        var loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.timeline(id: timelineID)?.dithers == true)
+
+        project.updateTimeline(timelineID) { $0.dithers = false }
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.timeline(id: timelineID)?.dithers == false)
+    }
+
     /// docs/bar-colors.md, "Saving".
     @Test func roundTripKeepsClipAndSectionColors() async throws {
         let sandbox = try Sandbox()

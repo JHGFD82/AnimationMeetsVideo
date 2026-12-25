@@ -19,6 +19,11 @@ struct Timeline: Identifiable, Equatable {
     /// viewer draws it: exports, renders and the timeline nested in another
     /// draw over black and transparency as before.
     var previewBackground: [Double]?
+    /// Whether its finished frames are dithered to the depth they are
+    /// watched at, so slow gradients don't band (`OutputDither`): the
+    /// viewer's, renders' and exports' alike. A timeline nested in another
+    /// is drawn as that one says.
+    var dithers = false
     /// Lines drags in the viewer catch on, drawn only there.
     var guides: [TimelineGuide] = []
     /// Moments marked on the timeline itself; its sections and clips have

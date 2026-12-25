@@ -41,7 +41,8 @@ skipped).
 One exception to drawing: a stretch of a single picture with nothing done
 to it and no fitting needed (the media is the frame's size, upright) is a
 passthrough instruction in export, so its frames go through as they are.
-The viewer always draws, since it may draw smaller.
+The viewer always draws, since it may draw smaller, and so does the export
+of a timeline that dithers ([timeline.md](timeline.md#dithering)).
 
 The setting is in the viewer's transport bar and remembered per Mac, not
 per project:
@@ -144,7 +145,8 @@ Limits:
 - A smaller size makes compositing cheaper, not decoding: every source is
   still decoded at full size. To keep that cheap, the viewer decodes SDR
   (Rec. 709) timelines into 8-bit BGRA (`SDRLayeredCompositor`), half the
-  memory traffic of the half floats HDR timelines and export use. A stack
+  memory traffic of the half floats HDR timelines, ones that dither and
+  export use. A stack
   of 4K sources can still stutter at quarter size; renders fix that.
 - The external display shows the same player, so it drops size too.
 - Changing size during playback swaps the composition, which can cause a
@@ -219,7 +221,7 @@ emptied timeline or a slow frame never shows black in between.
   and the source time effects are evaluated at, are not moved.
 - **Where frames come from.** Every player item gets an
   `AVPlayerItemVideoOutput` asking for the compositor's own pixel format
-  (8-bit BGRA for SDR timelines, half floats otherwise,
+  (8-bit BGRA for SDR timelines that don't dither, half floats otherwise,
   `ComposedTimeline.viewerPixelFormat`), so the frames it hands over are the
   compositor's, unconverted, tagged with the timeline's colors. A display
   link pulls the frame for each refresh while playing; paused, it looks for
