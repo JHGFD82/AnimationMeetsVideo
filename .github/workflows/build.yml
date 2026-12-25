@@ -12,6 +12,9 @@ on:
       filter:
         description: Only the tests matching this (as swift test --filter), alone
         default: ""
+      variables:
+        description: Environment for the filtered tests, as NAME=value pairs, to run a probe
+        default: ""
       commit:
         description: The commit to test, to compare with; the branch's own if empty
         default: ""
@@ -67,7 +70,9 @@ jobs:
         if: inputs.filter != ''
         env:
           FILTER: ${{ inputs.filter }}
-        run: LOG_DIR=build/test-logs scripts/run-tests.sh --experimental-maximum-parallelization-width 8 --filter "$FILTER"
+          VARIABLES: ${{ inputs.variables }}
+        # Unquoted: a pair a word.
+        run: env $VARIABLES LOG_DIR=build/test-logs scripts/run-tests.sh --experimental-maximum-parallelization-width 8 --filter "$FILTER"
       # Which source frame each timeline frame shows (docs/timeline.md),
       # alone: beside the rest of the suite its composition reads have
       # stalled (code-review-notes.md, F138). Required to have run, so

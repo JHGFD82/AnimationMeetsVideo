@@ -89,6 +89,9 @@ Follow Google's change-description conventions for every commit.
   F160), or mark one meant to be there `// on the pool: <why>`.
   `POOL_HOLD=1 swift test --filter OffPoolTests`, run alone, checks
   the helper with all but one of the pool's threads held.
+- How long a loop's turn stands still, by each way of turning, is measured
+  by `LOOP_GAP_PROBE=1` for `LoopGapProbe`, run alone; run it after a
+  change to `LoopTurner`.
 - Which source frame each timeline frame shows is checked by
   `FRAME_IDENTITY=1 swift test --filter FrameIdentityTests`, run alone
   (over 5 minutes; through `scripts/run-tests.sh`, with
@@ -196,7 +199,8 @@ Follow Google's change-description conventions for every commit.
 - CI (`.github/workflows/build.yml`) builds and tests on a macOS runner,
   but only when started by hand (`workflow_dispatch`); pushes and pull
   requests don't trigger it. Its `filter` input runs only the tests
-  matching it. When a change couldn't be built locally, say
+  matching it. Its `variables` input sets the environment for them,
+  as a probe needs, and `commit` tests another commit. When a change couldn't be built locally, say
   so rather than assuming CI will check it.
 - `scripts/build-app.sh` wraps the executable into `AnimationMeetsVideo.app`
   with `Packaging/Info.plist`, which declares the `.amv` project type,
