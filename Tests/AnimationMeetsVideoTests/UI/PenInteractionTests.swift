@@ -229,9 +229,11 @@ struct PenInteractionTests {
         // Moved as a scroll moves it, then zoomed in with ⌘=, an event the
         // canvas takes itself and is drawn again after.
         rig.framing.apply(rig.mapping.scrolled(by: CGVector(dx: 40, dy: -20)))
+        // A step up from what fits, whatever the screen's scale makes that.
+        let fitted = rig.mapping.effectiveZoom
         harness.key(code: 24, characters: "=", flags: .command)
         try await harness.settle(200)
-        #expect(rig.mapping.effectiveZoom > 1.1)
+        #expect(rig.mapping.effectiveZoom > fitted * 1.1)
         try await harness.settle(200)
         try await harness.click(at: rig.view(100, 0))
         let points = try #require(rig.path?.vertices.map(\.point))
