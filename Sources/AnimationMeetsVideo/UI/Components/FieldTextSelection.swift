@@ -148,10 +148,6 @@ enum FieldTextSelection {
         RunLoop.main.perform(inModes: [.default]) {
             MainActor.assumeIsolated { selectAll(of: field, in: window, overWord: overWord) }
         }
-        // SwiftUI starts a field's edit as the run loop is about to sleep,
-        // which adding a block may not stop: the value would be selected
-        // only at the next event.
-        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
     /// The field whose text is being edited in `window`, if any: the one

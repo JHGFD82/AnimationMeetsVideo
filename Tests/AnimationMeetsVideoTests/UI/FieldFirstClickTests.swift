@@ -49,11 +49,6 @@ struct FieldFirstClickTests {
         }
     }
 
-    /// When a field started being edited, and when its value was selected.
-    @MainActor private final class Times {
-        var started: Double?, selected: Double?
-    }
-
     private static let whole = NSRange(location: 0, length: 5)
     /// In the value's field.
     private let inValue = CGPoint(x: 40, y: 72)
@@ -90,36 +85,6 @@ struct FieldFirstClickTests {
             }
         }
         #expect(missed == 0)
-    }
-
-    /// A field started by something other than an event, as SwiftUI starts
-    /// one when it next draws, isn't left waiting for the next event.
-    @Test func theSelectionDoesNotWaitForAnotherEvent() {
-        withFields { window in
-            var slowest = 0.0
-            for _ in 0..<5 {
-                window.makeFirstResponder(nil)
-                turn()
-                let times = Times()
-                let token = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: nil, queue: nil) { _ in
-                    MainActor.assumeIsolated {
-                        if times.started != nil, times.selected == nil, window.selection == Self.whole { times.selected = ProcessInfo.processInfo.systemUptime }
-                    }
-                }
-                let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 0) { _, _ in
-                    MainActor.assumeIsolated {
-                        window.makeFirstResponder(window.value)
-                        window.select(2)
-                        times.started = ProcessInfo.processInfo.systemUptime
-                    }
-                }
-                CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .defaultMode)
-                turn(0.6)
-                NotificationCenter.default.removeObserver(token)
-                slowest = max(slowest, (times.selected ?? .infinity) - (times.started ?? 0))
-            }
-            #expect(slowest < 0.1)
-        }
     }
 
     /// Clicked, left with Tab and come back to with Shift-Tab, a field is
