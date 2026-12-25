@@ -25,24 +25,35 @@ import Testing
 
     // MARK: The tiles
 
-    /// Every graph's and style's tile has something drawn where it shows,
-    /// from the sound the designer hears.
+    /// Every graph's and style's tile has something drawn, none of it off
+    /// the tile, from the sound the designer hears.
     @Test func everyTileIsDrawnFromTheSound() throws {
-        let fixture = try WaveformFixture()
-        let moment = WaveformListening.Moment(sound: try #require(fixture.sound), time: 5.5)
+        let sound = try #require(try WaveformFixture(music: true).sound)
+        let moment = WaveformListening.Moment(sound: sound, time: 5.5)
         let clock = ContinuousClock(), all = CGRect(origin: .zero, size: WaveformPreview.frame)
         var took: [(name: String, time: Duration)] = []
         func check(_ name: String, _ make: () -> WaveformPreview.Picture) {
             let start = clock.now, picture = make()
             took.append((name, clock.now - start))
-            let shows = picture.paints.contains { paint in
-                paint.area.boundingBoxOfPath.intersects(all) && (paint.gradient != nil || (paint.color.last ?? 0) > 0)
-            }
-            #expect(shows, "\(name) has \(picture.paints.count) paints, none that shows")
+            let shown = picture.paints.filter { $0.gradient != nil || ($0.color.last ?? 0) > 0 }.map { $0.area.boundingBoxOfPath }
+                .filter { $0.width > 0 && $0.height > 0 }
+            let bounds = shown.reduce(CGRect.null) { $0.union($1) }
+            #expect(!bounds.isNull && bounds.height > 20 && all.insetBy(dx: -4, dy: -4).contains(bounds), "\(name) is drawn in \(bounds)")
         }
         for graph in WaveformGraph.allCases { check(graph.name) { WaveformPreview.picture(of: graph, at: moment) } }
         for style in WaveformTiles.styles { check(style.name) { WaveformPreview.picture(ofStyle: style.effect, at: moment) } }
         print("Waveform tiles: " + took.sorted { $0.time > $1.time }.map { "\($0.name) \($0.time / .milliseconds(1)) ms" }.joined(separator: ", "))
+    }
+
+    /// A wave fills its tile whether the sound is at full scale or quiet.
+    @Test(arguments: [5.5, 2])
+    func aWaveFillsItsTile(at time: Double) throws {
+        let sound = try #require(try WaveformFixture().sound)
+        for graph in [WaveformGraph.wave, .filled, .area, .dots] {
+            let picture = WaveformPreview.picture(of: graph, at: .init(sound: sound, time: time))
+            let bounds = picture.paints.reduce(CGRect.null) { $0.union($1.area.boundingBoxOfPath) }
+            #expect(bounds.minY > -2 && bounds.maxY < WaveformPreview.frame.height + 2 && bounds.height > 30, "\(graph.name) at \(time) is drawn in \(bounds)")
+        }
     }
 
     // MARK: Along a path

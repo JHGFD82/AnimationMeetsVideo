@@ -28,6 +28,12 @@ enum WaveformPreview {
 
     private static let audio: WaveformAudio = {
         let audio = WaveformAudio()
+        audio.store(samples, for: url)
+        return audio
+    }()
+
+    /// The made-up sound, four seconds of it.
+    static let samples: WaveformAudio.Samples = {
         let rate = WaveformAudio.Samples.rate
         let count = Int(rate * seconds)
         var left = [Int16](repeating: 0, count: count), right = left
@@ -43,8 +49,7 @@ enum WaveformPreview {
             let other = sin(2 * .pi * 110 * t + 1.2) * 0.35 + partials.reduce(0) { $0 + cos(2 * .pi * $1.frequency * t + $1.phase) * $1.level }
             right[i] = Int16((other * swell * 26_000).clamped(between: -32_000, and: 32_000))
         }
-        audio.store(WaveformAudio.Samples(channels: [left, right]), for: url)
-        return audio
+        return WaveformAudio.Samples(channels: [left, right])
     }()
 
     private static let seconds = 4.0
@@ -84,7 +89,33 @@ enum WaveformPreview {
     }
 
     private static func picture(_ effect: Effect, at moment: WaveformListening.Moment, audio: WaveformAudio) -> Picture {
-        Picture(paints: paints(effect, hearing: moment.sound, at: moment.time, audio: audio))
+        var effect = effect
+        let mode = effect.choice(.waveMode, as: WaveformMode.self) ?? .wave
+        if mode == .spectrogram, let window = effect.control(.waveWindow)?.values(at: .zero).first {
+            // More columns than a tile has points take seconds to measure.
+            effect.changeControl(.waveWindow) { $0.number = AnimatedValue(ComponentValue(values: [min(window, 1000)])) }
+        }
+        let drawn = paints(effect, hearing: moment.sound, at: moment.time, audio: audio)
+        guard mode == .wave, let gain = filling(effect, drawn) else { return Picture(paints: drawn) }
+        effect.changeControl(.waveGain) { $0.number = AnimatedValue(ComponentValue(values: [gain])) }
+        return Picture(paints: paints(effect, hearing: moment.sound, at: moment.time, audio: audio))
+    }
+
+    /// The Gain with which a wave drawn as `paints` fills the frame, loud or
+    /// quiet as the sound is: a tile is to tell the graphs apart by. Nil
+    /// where it does already.
+    private static func filling(_ effect: Effect, _ paints: [WaveformDrawing.Paint]) -> Double? {
+        func number(_ kind: ControlKind) -> Double { effect.control(kind)?.values(at: .zero).first ?? 0 }
+        let bounds = paints.reduce(CGRect.null) { $0.union($1.area.boundingBoxOfPath) }
+        guard !bounds.isNull else { return nil }
+        let middle = Double(frame.height) / 2, reach = max(middle - Double(bounds.minY), Double(bounds.maxY) - middle)
+        let isRadial = effect.choice(.waveShape, as: WaveformShape.self) == .radial
+        // What isn't the sound: the ring's radius, and half a line or dot.
+        let mark = effect.choice(.waveDraw, as: WaveformDraw.self) == .dots ? number(.dotSize) : number(.strokeWidth)
+        let still = (isRadial ? number(.waveRadius) : 0) + mark / 2
+        let share = (reach - still) / (middle - 4 - still)
+        guard share > 0, !(0.7...1).contains(share) else { return nil }
+        return (number(.waveGain) - 20 * log10(share)).clamped(between: -48, and: 30)
     }
 
     private static func paints(_ effect: Effect, hearing sound: WaveformSound, at time: Double, audio: WaveformAudio) -> [WaveformDrawing.Paint] {

@@ -2805,7 +2805,7 @@ struct UISnapshots {
         }
         let wide = CGSize(width: 1300, height: 420)
         // The tiles take longer than the charts.
-        try await render("waveform-designer-bars", size: wide, settle: .seconds(20)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+        try await render("waveform-designer-bars", size: wide, settle: .seconds(8)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
         try await render("waveform-designer-meter", size: wide) { fixture in
             fixture.edit { wave in
                 WaveformGraph.meter.apply(to: &wave)
@@ -2820,16 +2820,20 @@ struct UISnapshots {
         }
         try await render("waveform-designer-narrow", size: CGSize(width: 1000, height: 300)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
 
-        // The tiles alone, drawn before they are shown.
+        // The tiles alone, of music, drawn before they are shown.
+        let music = try WaveformFixture(music: true), sound = try #require(music.sound)
         let hud = KeyframeGraphHUDs()
-        hud.update(project: fixture.project)
-        let clip = try #require(fixture.project.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip)
-        let tiles = WaveformTiles(WaveformListening.Moment(sound: try #require(fixture.sound), time: 5.5))
-        try SnapshotSupport.render(
-            WaveformGallery(hud: hud, key: key, wave: try #require(clip.effect(id: waveID)), clip: clip, effects: EffectsPanelState(), tiles: tiles)
-                .background(Design.Surface.base.color),
-            "waveform-tiles", size: CGSize(width: 340, height: 460)
-        )
+        hud.update(project: music.project)
+        let clip = try #require(music.project.clipAndLayer(music.clipID, in: music.timelineID)?.clip)
+        let wave = try #require(clip.effect(id: music.waveID))
+        for (name, tab) in [("waveform-graphs", WaveformTiles.Tab.graphs), ("waveform-styles", .styles)] {
+            let tiles = WaveformTiles(.init(tab: tab, moment: .init(sound: sound, time: 5.5)))
+            try SnapshotSupport.render(
+                WaveformGallery(hud: hud, key: music.key, wave: wave, clip: clip, effects: EffectsPanelState(), tiles: tiles, tab: .constant(tab))
+                    .background(Design.Surface.base.color),
+                name, size: CGSize(width: 340, height: 520)
+            )
+        }
     }
 
     /// The Pattern Designer in an editor window: its card where the timeline
