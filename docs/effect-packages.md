@@ -555,10 +555,9 @@ for how it is used).
 "graph": {
   "curves": ["masterCurve", "redCurve", "greenCurve", "blueCurve"],
   "handles": [
-    { "name": "Gamma",
-      "x": "(inputBlack + (inputWhite - inputBlack) * pow(0.5, levelsGamma)) / 100",
-      "y": "(outputBlack + outputWhite) / 200",
-      "set": { "levelsGamma": "log((x * 100 - inputBlack) / (inputWhite - inputBlack)) / log(0.5)" } }
+    { "name": "Threshold",
+      "x": "level / 100", "y": "level / 100",
+      "set": { "level": "x * 100" } }
   ]
 }
 ```
@@ -567,6 +566,7 @@ for how it is used).
 | --- | --- |
 | `curves` | The curve controls it edits, in the order its picker lists them. With curves the graph draws them; without, it draws what the kernel does to each tone, measured by drawing a row of grays through it (`ToneResponse`), red, green and blue apart when they differ. |
 | `handles` | Points on the graph that move number controls. `x` and `y` say where one is, in tones, as expressions of the controls. `set` names each number control a drag sets and its new value: an expression of the controls as they were when the drag began, and of `x` and `y`, the tones the handle is dragged to. A handle whose sets never read `y` moves only across, and the other way round. |
+| `levels` | Channels to show as Levels does, a histogram with sliders under it, in place of a line: for each its `name`, `tint` (as a curve's), and the number controls that are its `inputBlack`, `gamma`, `inputWhite`, `outputBlack` and `outputWhite`, all but the gamma in percent. The panel lists the controls of the channel picked. Not with `curves` or `handles`. |
 
 Handles are checked when the package loads, as other expressions are:
 `x` and `y` read only the controls, `set` names only number controls,

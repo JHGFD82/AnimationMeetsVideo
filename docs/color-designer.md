@@ -67,8 +67,8 @@ an edit sets a keyframe at the playhead.
 ## The corrections
 
 On the right, the settings of one of the clip's corrections, as the effects
-panel has them: Color, Curves, Levels and the rest. The menu goes between
-those on the clip, and + adds another after the last. The wheels work on
+panel has them: Color, Curves, Levels and the rest, with a graph across
+the whole of it for those that have one. The menu goes between those on the clip, and + adds another after the last. The wheels work on
 the Color picked, or else on the one the designer opened on.
 
 ## The eyedropper
