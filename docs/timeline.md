@@ -87,6 +87,10 @@ new layer there at the time it was dragged to (`NewLayerPlace`: a kind, and
 the top or bottom). Its own area does this and any other that takes it:
 that is also how detached sound goes from the Sound area to Music.
 
+An area as tall as its layers, as the Video area is to begin with, has no
+room below them: there the title bar under it takes the clip instead, and
+the layers move up to show the row that opens.
+
 The edge of the layers (`LayerEdge.swift`) holds first. For about half a
 row it stretches a little against the pull, the clip staying on the
 outermost layer; then it gives way to a dashed row saying **New Video

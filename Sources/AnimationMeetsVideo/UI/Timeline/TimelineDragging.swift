@@ -96,8 +96,7 @@ extension TimelineView {
         // their edge holds the clip for half a row, then gives way to a new
         // layer there, where it was dragged to. This is also how detached
         // sound goes from the Sound area to Music.
-        if target == nil, let timeline = live.timeline(id: timelineID), let past = edgePassed(at: pointer),
-           project.layerKind(past.edges.kind, accepts: clip) {
+        if target == nil, let timeline = live.timeline(id: timelineID), let past = edgePassed(at: pointer, by: { project.layerKind($0, accepts: clip) }) {
             return resolveMove(clip, from: fromLayer, row: fromRow, past: past, in: timeline, of: live, to: start)
         }
         return live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, to: start).map {
@@ -115,7 +114,7 @@ extension TimelineView {
         let edges = past.edges
         let place = NewLayerPlace(kind: edges.kind, end: past.end)
         let pull = LayerEdgePull(
-            place: place, distance: past.distance, give: past.give,
+            place: place, distance: past.distance, give: past.give, room: edges.room,
             givesWay: timeline.gainsLayer(at: place, movingClips: [clip.id], copying: NSEvent.modifierFlags.contains(.option))
         )
         if pull.isOpen {
@@ -162,18 +161,26 @@ extension TimelineView {
         }
     }
 
-    /// The area whose layers `pointer` is past the first or last of, and
-    /// how far; nil over layers, or off the areas.
-    func edgePassed(at pointer: CGPoint) -> (edges: LayerEdges, end: LayerEnd, distance: CGFloat, give: CGFloat)? {
-        for (index, kind) in shownAreaLayout.shown.enumerated() {
-            guard let area = geometryStore.areas[kind], let layers = geometryStore.layers[kind] else { continue }
-            let edges = LayerEdges(
-                kind: kind, area: area, layers: layers,
+    /// The area whose layers `pointer` is past the first or last of, of
+    /// those that take what is dragged, and how far; nil over layers, or off
+    /// the areas. The title bar under an area is past its last layer too,
+    /// unless it is past the first of its own.
+    func edgePassed(
+        at pointer: CGPoint, by takes: (LayerKind) -> Bool
+    ) -> (edges: LayerEdges, end: LayerEnd, distance: CGFloat, give: CGFloat)? {
+        let areas = shownAreaLayout.shown.enumerated().compactMap { index, kind -> LayerEdges? in
+            guard takes(kind), let area = geometryStore.areas[kind], let layers = geometryStore.layers[kind] else { return nil }
+            return LayerEdges(
+                kind: kind, area: area, layers: layers, lifted: layerEdge.lift(of: kind, rowHeight: newLayerHeight(kind)),
                 // Over the first area is the ruler, which takes no clips.
                 roomAbove: AreaTitleBar.height + (index == 0 ? rulerHeight * 2 : 0),
                 rowHeight: newLayerHeight(kind)
             )
-            if let past = edges.passed(by: pointer) { return (edges, past.end, past.distance, past.give) }
+        }
+        for roomBelow in [0, AreaTitleBar.height] {
+            for edges in areas {
+                if let past = edges.passed(by: pointer, roomBelow: roomBelow) { return (edges, past.end, past.distance, past.give) }
+            }
         }
         return nil
     }

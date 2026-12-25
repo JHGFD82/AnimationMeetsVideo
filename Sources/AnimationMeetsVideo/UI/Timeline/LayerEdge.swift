@@ -9,14 +9,18 @@ struct LayerEdgePull: Equatable {
     var stretch: CGFloat
     /// Whether it gave way: a drop now makes the layer.
     var isOpen: Bool
+    /// The room there is in the area below its layers, for the bottom edge:
+    /// where that is less than the edge needs, the layers move up.
+    var room: CGFloat = .infinity
 
     /// The most an edge that holds is drawn out.
     static let reach: CGFloat = 12
 
     /// The pull of a pointer `distance` past the edge, which gives way
     /// after `give`, or never where a new layer would gain nothing.
-    init(place: NewLayerPlace, distance: CGFloat, give: CGFloat, givesWay: Bool) {
+    init(place: NewLayerPlace, distance: CGFloat, give: CGFloat, room: CGFloat = .infinity, givesWay: Bool) {
         self.place = place
+        self.room = room
         isOpen = givesWay && distance >= give
         // Open, it is the same wherever the pointer goes on to.
         stretch = isOpen ? Self.reach : Self.reach * (1 - exp(-max(0, distance) / Self.reach))
@@ -27,6 +31,12 @@ struct LayerEdgePull: Equatable {
         self.place = place
         stretch = Self.reach
         isOpen = true
+    }
+
+    /// How far up the layers move for the edge, or the row it opens to
+    /// (`rowHeight` tall), to show below them.
+    func lift(rowHeight: CGFloat) -> CGFloat {
+        place.end == .bottom ? max(0, (isOpen ? rowHeight : stretch) - max(0, room)) : 0
     }
 
     /// The stretch as a move down the screen.
@@ -41,16 +51,26 @@ struct LayerEdges: Equatable {
     var area: CGRect
     /// Its layers together, scrolled as they are: of no height with none.
     var layers: CGRect
+    /// How far up they have moved from there for an edge being pulled
+    /// (`LayerEdgePull.lift`).
+    var lifted: CGFloat = 0
     /// How far above the area still counts as above its layers: its title
     /// bar, and for the first area the ruler over it.
     var roomAbove: CGFloat
     /// The height a layer made here gets.
     var rowHeight: CGFloat
 
+    /// Where the layers end when nothing pulls them.
+    private var restingEnd: CGFloat { layers.maxY + lifted }
+    /// The room below them then.
+    var room: CGFloat { area.maxY - restingEnd }
+
     /// Which edge a pointer is past and how far, and how far it goes before
     /// that gives way; nil for one that isn't past any. An area with no
-    /// layers is past its edge anywhere.
-    func passed(by pointer: CGPoint) -> (end: LayerEnd, distance: CGFloat, give: CGFloat)? {
+    /// layers is past its edge anywhere. `roomBelow` is how far below the
+    /// area still counts as below its layers: with an area as tall as its
+    /// layers there is nowhere else to be.
+    func passed(by pointer: CGPoint, roomBelow: CGFloat = 0) -> (end: LayerEnd, distance: CGFloat, give: CGFloat)? {
         guard pointer.x >= area.minX, pointer.x <= area.maxX else { return nil }
         if pointer.y < area.minY {
             // Scrolled down, the first layer's edge isn't there to pull. As
@@ -58,18 +78,20 @@ struct LayerEdges: Equatable {
             guard layers.height > 0, pointer.y >= area.minY - roomAbove, layers.minY >= area.minY - LayerEdgePull.reach / 2 else { return nil }
             return (.top, area.minY - pointer.y, AreaTitleBar.height / 2)
         }
-        guard pointer.y < area.maxY, pointer.y >= layers.maxY else { return nil }
-        guard layers.height > 0 else { return (.bottom, pointer.y - layers.maxY, 0) }
+        guard pointer.y < area.maxY + roomBelow, pointer.y >= restingEnd else { return nil }
+        guard layers.height > 0 else { return (.bottom, pointer.y - restingEnd, 0) }
         // Half a row, or half of what room there is below the layers.
-        let give = min(24, rowHeight / 2, (area.maxY - layers.maxY) / 2)
-        return (.bottom, pointer.y - layers.maxY, max(8, give))
+        let give = min(24, rowHeight / 2, room / 2)
+        return (.bottom, pointer.y - restingEnd, max(8, give))
     }
 
     /// How far down from `row`, on a layer of `rowKind`, the row of a layer
     /// made at `end` is.
     func newRowOffset(at end: LayerEnd, from row: CGRect, in rowKind: LayerKind) -> CGFloat {
         switch end {
-        case .bottom: layers.maxY - row.minY
+        // The layers of the area it is in move up with it, if they do.
+        case .bottom where rowKind == kind: layers.maxY - row.minY
+        case .bottom: restingEnd - max(0, rowHeight - max(0, room)) - row.minY
         // The layers part to make room, and those of the area it is in
         // move down with it.
         case .top where rowKind == kind: layers.minY - row.minY - rowHeight
@@ -119,11 +141,18 @@ final class LayerEdgeModel {
         guard let pull, pull.place == NewLayerPlace(kind: kind) else { return 0 }
         return pull.isOpen ? rowHeight : pull.stretch
     }
+
+    /// How far the layers of an area have moved up from its bottom.
+    func lift(of kind: LayerKind, rowHeight: CGFloat) -> CGFloat {
+        guard let pull, pull.place.kind == kind else { return 0 }
+        return pull.lift(rowHeight: rowHeight)
+    }
 }
 
 extension View {
     /// Moves an area's layers down from its top as the edge there is
-    /// pulled, to make room for a new one, whose place shows behind them.
+    /// pulled, to make room for a new one, whose place shows behind them,
+    /// or up from its bottom where there is no room below them.
     func partedByLayerEdge(_ model: LayerEdgeModel, kind: LayerKind, height: CGFloat, labelColumnWidth: CGFloat) -> some View {
         modifier(LayersParting(model: model, kind: kind, height: height, labelColumnWidth: labelColumnWidth))
     }
@@ -136,7 +165,7 @@ private struct LayersParting: ViewModifier {
     let labelColumnWidth: CGFloat
 
     func body(content: Content) -> some View {
-        let parting = model.parting(of: kind, rowHeight: height)
+        let parting = model.parting(of: kind, rowHeight: height) - model.lift(of: kind, rowHeight: height)
         content
             .offset(y: parting)
             .animation(model.motion.animation, value: parting)

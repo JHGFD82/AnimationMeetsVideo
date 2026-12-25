@@ -250,7 +250,7 @@ extension TimelineView {
                 .background(alignment: .topLeading) {
                     LayerEdgeRow(
                         model: layerEdge, place: NewLayerPlace(kind: kind, end: .bottom),
-                        height: min(newLayerHeight(kind), max(newLayerRowHeight, height - layersHeight)), labelColumnWidth: labelColumnWidth
+                        height: newLayerHeight(kind), labelColumnWidth: labelColumnWidth
                     )
                     .offset(y: layersHeight)
                 }

@@ -45,6 +45,33 @@ import Testing
         #expect(empty.give == 0)
     }
 
+    /// With an area as tall as its layers, the title bar under it is below
+    /// them too, and the layers move up for what opens there. Moved up,
+    /// they are measured from where they lay.
+    @Test func aFullAreaGoesOnUnderItselfAndItsLayersMoveUp() throws {
+        var full = edges(layersHeight: 300)
+        #expect(passed(full, y: 410) == nil)
+        let past = try #require(full.passed(by: CGPoint(x: 400, y: 410), roomBelow: 18))
+        #expect(past.end == .bottom && past.distance == 10 && past.give == 8)
+        #expect(full.passed(by: CGPoint(x: 400, y: 419), roomBelow: 18) == nil)
+        // Not while more layers are scrolled out of sight below.
+        #expect(edges(layersHeight: 400).passed(by: CGPoint(x: 400, y: 410), roomBelow: 18) == nil)
+
+        let place = NewLayerPlace(kind: .video, end: .bottom)
+        let open = LayerEdgePull(place: place, distance: past.distance, give: past.give, room: full.room, givesWay: true)
+        #expect(open.lift(rowHeight: 60) == 60)
+        #expect(LayerEdgePull(place: place, distance: 30, give: 24, room: 45, givesWay: true).lift(rowHeight: 60) == 15)
+        #expect(LayerEdgePull(place: place, distance: 30, give: 24, room: 200, givesWay: true).lift(rowHeight: 60) == 0)
+
+        full.layers.origin.y -= 60
+        full.lifted = 60
+        let still = try #require(full.passed(by: CGPoint(x: 400, y: 410), roomBelow: 18))
+        #expect(still.distance == 10 && full.room == 0)
+        // The clip is drawn on the new row, in from the area's end.
+        #expect(full.newRowOffset(at: .bottom, from: CGRect(x: 0, y: 280, width: 800, height: 60), in: .video) == 60)
+        #expect(full.newRowOffset(at: .bottom, from: CGRect(x: 0, y: 500, width: 800, height: 60), in: .sound) == -160)
+    }
+
     @Test func anEdgeStretchesLessAndLessUntilItGives() {
         let place = NewLayerPlace(kind: .video, end: .bottom)
         let near = LayerEdgePull(place: place, distance: 6, give: 24, givesWay: true)
@@ -197,9 +224,12 @@ struct LayerEdgeDragTests {
         let state: ProjectState
         let harness: EventHarness
 
-        init(_ project: EditingProject = .twoLayers) async throws {
+        init(_ project: EditingProject = .twoLayers, timelineHeight: Double = 620) async throws {
             state = ProjectState(project)
-            harness = EventHarness(Surface(state: state), size: CGSize(width: 1200, height: 900))
+            // Room below the layers, or by default an area one layer tall.
+            let defaults = try #require(UserDefaults(suiteName: "amv-layer-edge"))
+            defaults.set(timelineHeight, forKey: Preferences.timelineHeight)
+            harness = EventHarness(Surface(state: state).defaultAppStorage(defaults), size: CGSize(width: 1200, height: 1000))
             try await waitUntil("the timeline's edges to be laid out") { self.bands.count == 6 }
             try await harness.settle(600)
         }
@@ -249,6 +279,25 @@ struct LayerEdgeDragTests {
         #expect(stage.layers[2].clips.map(\.id) == [before[0].clips[0].id])
         #expect(stage.layers[2].clips.first?.startOffset == .zero)
         try await waitUntil("the edge to be gone") { stage.bottom.extent == 0 }
+    }
+
+    /// The timeline at the height it starts with, where the Video area is
+    /// one layer tall: the title bar under it takes the clip, and the layer
+    /// moves up to show the new one.
+    @Test func aClipDroppedUnderAFullAreaGetsALayerToo() async throws {
+        var project = EditingProject.twoLayers
+        project.timelines[0].layers.removeLast()
+        let stage = try await Stage(project, timelineHeight: 280)
+        let before = stage.layers
+        let to = CGPoint(x: 230, y: stage.bottomY + 13)
+        try await stage.harness.press(at: CGPoint(x: 230, y: stage.topY + 28), dragTo: to)
+        try await waitUntil("the edge to give way") { stage.bottom.extent == stage.bottom.bounds.height }
+        try await stage.harness.settle(400)
+        try stage.picture("timeline-new-layer-full")
+        stage.harness.mouse(.leftMouseUp, at: to)
+        try await waitUntil("the new layer") { stage.layers.count == 2 }
+        #expect(stage.layers[0].id == before[0].id)
+        #expect(stage.layers[1].clips.map(\.id) == [before[0].clips[0].id])
     }
 
     @Test func aClipDroppedAboveTheLayersGetsOneAtTheTop() async throws {

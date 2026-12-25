@@ -361,7 +361,8 @@ extension TimelineView {
         var move = GroupMovePreview(delta: live.groupMoveDelta(groupSelection, in: timelineID, toward: delta))
         guard let pointer, let timeline = live.timeline(id: timelineID) else { return move }
         guard let under = otherLayer(at: pointer, than: layerID) else {
-            return resolveGroupMove(move, from: layerID, past: edgePassed(at: pointer), in: timeline)
+            let kind = timeline.layer(id: layerID)?.kind
+            return resolveGroupMove(move, from: layerID, past: edgePassed(at: pointer, by: { $0 == kind }), in: timeline)
         }
         guard let shift = timeline.layerShift(of: groupSelection, from: layerID, onto: under.id) else { return move }
         return shifted(move, by: shift, from: layerID, in: timeline)
@@ -378,7 +379,8 @@ extension TimelineView {
         let copying = NSEvent.modifierFlags.contains(.option)
         let onto = timeline.layerShift(of: groupSelection, with: layerID, past: past.end, copying: copying)
         let pull = LayerEdgePull(
-            place: NewLayerPlace(kind: kind, end: past.end), distance: past.distance, give: past.give, givesWay: onto != nil
+            place: NewLayerPlace(kind: kind, end: past.end), distance: past.distance, give: past.give, room: past.edges.room,
+            givesWay: onto != nil
         )
         var move = move
         move.edge = pull
