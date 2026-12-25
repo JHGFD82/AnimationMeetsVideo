@@ -27,6 +27,8 @@ struct ColorWheel: View {
                 Text(wheel.kind.name)
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textPrimary)
+                    .lineLimit(1)
+                    .fixedSize()
                 Spacer(minLength: 0)
                 NumericField(
                     value: balance.values[0], fractionDigits: 2, dragStep: 0.01, dragRange: wheel.kind.range, accessibilityName: "\(wheel.kind.name), All"
