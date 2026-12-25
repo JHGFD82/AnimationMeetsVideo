@@ -65,7 +65,7 @@ import Testing
         var (project, clipID, ids) = try Self.solid([0.6, 0.55, 0.5, 1], [kind("grayPoint"), kind("hueRange")])
         let main = project.rootTimelineID
         func value(_ index: Int, _ name: String) -> [Double]? {
-            project.clipAndLayer(clipID, in: main)?.clip.effect(id: ids[index])?.controls.first { $0.kind.rawValue == name }?.values(at: .zero)
+            project.clipAndLayer(clipID, in: main)?.clip.effect(id: ids[index])?.controls.first { $0.kind.savedName == name }?.values(at: .zero)
         }
         let green = SIMD3(0.2, 0.8, 0.2)
         var note = project.setPicked(green, for: .grayPoint, ofEffect: ids[0], clip: clipID, in: main, at: .zero)
@@ -110,6 +110,12 @@ import Testing
         let far = none.leaning(to: SIMD2(3, -4))
         #expect(abs(far.place.x - 0.6) < 0.01 && abs(far.place.y + 0.8) < 0.01)
         #expect(leant.leaning(to: .zero).isNeutral)
+        // Nor does going round it leave anything behind.
+        var round = none
+        for degrees in stride(from: 0.0, to: 720, by: 7) {
+            round = round.leaning(to: SIMD2(cos(degrees * .pi / 180), sin(degrees * .pi / 180)) * 0.7)
+        }
+        #expect(round.leaning(to: .zero).isNeutral, "\(round.values)")
     }
 
     /// What the channels share is kept when the lean changes, as is All.
