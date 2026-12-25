@@ -192,6 +192,9 @@ struct LayerClipRow: View {
     let onMaskDesign: (UUID) -> Void
     /// Opens the Text Designer, or another that works on one effect.
     var onDesignEffect: (EffectDesignerKind, UUID) -> Void = { _, _ in }
+    /// Opens the Transition Designer on a clip's transition: the one at an
+    /// end of it, or for nil the one there is.
+    var onDesignTransition: (UUID, TransitionEdge?) -> Void = { _, _ in }
     /// Gives the timeline a clip's frame size, frame rate and colour space.
     let onConformTimeline: (TimelineClip) -> Void
     /// Other… in a clip's Color menu: the color picker on it and the
@@ -635,6 +638,7 @@ struct LayerClipRow: View {
             onMaskDesign: project.hasEffectStack(clip) ? { onMaskDesign(clip.id) } : nil,
             effectDesigners: project.hasEffectStack(clip) ? EffectDesignerKind.offered(for: clip) : [],
             onDesignEffect: { onDesignEffect($0, clip.id) },
+            onDesignTransition: { onDesignTransition(clip.id, $0) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             onSetAfterItsEnd: { onSetAfterItsEnd(clip.id, $0) },
@@ -724,6 +728,7 @@ struct LayerClipRow: View {
                         },
                         onSetCurve: { curve in onSetTransitionCurve(clip.id, .leading, curve) },
                         onRemove: { onRemoveTransition(clip.id, .leading) },
+                        onDesign: { onDesignTransition(clip.id, .leading) },
                         previewWiden: { widen in
                             var copy = project
                             copy.applyJointEdit(.widen(widen), at: clip.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())

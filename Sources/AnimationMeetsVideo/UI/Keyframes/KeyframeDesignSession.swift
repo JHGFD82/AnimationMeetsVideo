@@ -23,17 +23,30 @@ final class KeyframeDesignSession {
         var effects: [Effect]
         var audioEffects: [Effect]
         var volume: AnimatedValue<Double>
+        /// Its transitions, only in the Transition Designer's run: with any
+        /// other open, a transition is the editor's to change and undo.
+        var transitions: Transitions?
 
-        init(of clip: TimelineClip) {
+        struct Transitions: Equatable {
+            var wayIn: ClipTransition?
+            var wayOut: ClipTransition?
+        }
+
+        init(of clip: TimelineClip, withTransitions: Bool = false) {
             effects = clip.effects
             audioEffects = clip.audioEffects
             volume = clip.volume
+            if withTransitions { transitions = Transitions(wayIn: clip.transitionIn, wayOut: clip.transitionOut) }
         }
 
         func write(into clip: inout TimelineClip) {
             clip.effects = effects
             clip.audioEffects = audioEffects
             clip.volume = volume
+            if let transitions {
+                clip.transitionIn = transitions.wayIn
+                clip.transitionOut = transitions.wayOut
+            }
         }
     }
 
@@ -72,7 +85,7 @@ final class KeyframeDesignSession {
 
     /// The clip's parts in `project`, or nil when the clip is gone.
     func parts(in project: EditingProject) -> Parts? {
-        project.clipAndLayer(key.clipID, in: key.timelineID).map { Parts(of: $0.clip) }
+        project.clipAndLayer(key.clipID, in: key.timelineID).map { Parts(of: $0.clip, withTransitions: opened.transitions != nil) }
     }
 
     /// Whether the clip differs from how the person found it.

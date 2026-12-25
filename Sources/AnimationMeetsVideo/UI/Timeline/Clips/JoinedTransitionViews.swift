@@ -19,6 +19,8 @@ struct JoinedTransitionBridge: View {
     var onHoverTransition: (Bool) -> Bool = { _ in true }
     let onSetCurve: (TransitionCurve) -> Void
     let onRemove: () -> Void
+    /// Opens the Transition Designer on it.
+    var onDesign: () -> Void = {}
     /// The joint after widening by a distance on each side, for the drag.
     let previewWiden: (CMTime) -> TransitionJoint?
     /// Widens it by a distance on each side (narrows when negative).
@@ -83,6 +85,7 @@ struct JoinedTransitionBridge: View {
             }
             Divider()
             Button("Expand Transition", action: onEdit)
+            if !transition.kind.isAudio { Button("Transition Designer…", action: onDesign) }
             Button("Remove \(transition.kind.name)", action: onRemove)
         }
         .dropDestination(for: TransitionDragPayload.self) { payloads, _ in
@@ -101,6 +104,7 @@ struct JoinedTransitionBridge: View {
         .accessibilityAction { onSelect() }
         .accessibilityActions {
             Button("Expand transition", action: onEdit)
+            if !transition.kind.isAudio { Button("Open in transition designer", action: onDesign) }
             ForEach(TransitionCurve.Preset.allCases) { preset in
                 Button("Use \(preset.name) curve") { onSetCurve(TransitionCurve(preset: preset)) }
             }

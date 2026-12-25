@@ -108,6 +108,9 @@ struct ViewerCanvas: View {
                    let pattern = handles.project.wrappedValue.timeline(id: handles.timelineID), design.showsAtRest(pattern) {
                     PatternRestBadge(design: design).frame(maxWidth: .infinity, alignment: .top)
                 }
+                if let handles, let playback, let point = handles.state.pointHandle {
+                    PointHandleOverlay(handle: point, mapping: mapping, playback: playback, showsOtherPicture: showsOtherPicture)
+                }
                 if let handles, let playback, let pick = handles.state.colorPick {
                     ColorPickOverlay(state: handles.state, pick: pick, mapping: mapping, playback: playback, showsOtherPicture: showsOtherPicture)
                 }

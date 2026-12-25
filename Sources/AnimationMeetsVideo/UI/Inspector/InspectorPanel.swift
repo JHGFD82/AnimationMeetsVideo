@@ -281,6 +281,16 @@ struct InspectorPanel: View {
                         .foregroundStyle(Design.textPrimary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    if let graphs, !transition.kind.isAudio {
+                        Button {
+                            graphs.openTransitionDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clip.id), edge: edge)
+                        } label: {
+                            Image(systemName: Design.ToolTone.transitionDesigner.systemImage)
+                        }
+                        .buttonStyle(.icon)
+                        .help("Open in the Transition Designer")
+                        .accessibilityLabel("Open \(transition.kind.name) at the \(edge == .leading ? "start" : "end") in the Transition Designer")
+                    }
                     Button {
                         project.removeTransition(at: edge, of: clip.id, in: timelineID, layer: selection.layerID)
                     } label: {
@@ -321,7 +331,7 @@ struct InspectorPanel: View {
                             }
                         }
                     }
-                    .help("Select the transition on the timeline and zoom in to edit its curve's points")
+                    .help("The Transition Designer has its points, as does the transition itself, selected on the timeline and zoomed in on")
                 }
             }
         }

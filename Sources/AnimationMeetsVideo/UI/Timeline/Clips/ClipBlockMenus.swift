@@ -191,6 +191,10 @@ extension ClipBlockView {
             Button("\(kind.name)…") { handlers.onDesignEffect(kind) }
                 .disabled(group)
         }
+        if model.clip.designedTransition() != nil {
+            Button("Transition Designer…") { handlers.onDesignTransition(nil) }
+                .disabled(group)
+        }
         if model.acceptsEffects || model.acceptsSoundEffects {
             Divider()
             Button("Paste Effects", action: handlers.onPasteEffects)
@@ -340,6 +344,9 @@ extension ClipBlockView {
             .help(preset.detail)
         }
         Divider()
+        if !transition.kind.isAudio {
+            Button("Transition Designer…") { handlers.onDesignTransition(edge) }
+        }
         Button("Remove \(transition.kind.name)") { handlers.onRemoveTransition(edge) }
     }
 }

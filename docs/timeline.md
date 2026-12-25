@@ -484,6 +484,8 @@ picture, the **[Text Designer](text-designer.md)** on a clip with text,
 the **[Shape Designer](shape-designer.md)** on one with shapes or paths,
 the **[Waveform Designer](waveform-designer.md)** on one with a Waveform,
 the **[Color Designer](color-designer.md)** on one with a picture,
+the **[Transition Designer](transition-designer.md)** on the transition
+selected or one the clip has,
 **Beat Match** on a Music clip's song, and **Edit in Pattern
 Designer** on a pattern's clip. **New Pattern** is there as in the File
 menu. An item with nothing to open on is dimmed, its help saying what to

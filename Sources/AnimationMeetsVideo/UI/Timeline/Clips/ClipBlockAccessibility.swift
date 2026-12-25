@@ -138,6 +138,9 @@ extension ClipBlockView {
             ForEach(handlers.effectDesigners) { kind in
                 Button(kind.openAction) { handlers.onDesignEffect(kind) }
             }
+            if model.clip.designedTransition() != nil {
+                Button("Open in transition designer") { handlers.onDesignTransition(nil) }
+            }
         }
         if let onMotionDesign = handlers.onMotionDesign {
             Button(model.isInGroup ? "Open selection in motion designer" : "Open in motion designer", action: onMotionDesign)

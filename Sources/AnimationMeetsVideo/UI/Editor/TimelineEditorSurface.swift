@@ -431,6 +431,35 @@ struct TimelineEditorSurface<Library: View>: View {
         }
     }
 
+    /// The Transition Designer on the transition at an end of a clip: the
+    /// one named, or picked on the timeline, or the one there is. Open on
+    /// the clip already, it only turns to that one.
+    private func openTransitionDesigner(onClip clipID: UUID, edge named: TransitionEdge?) {
+        let picked = named ?? (selection?.timelineClipID == clipID ? selection?.transitionEdge : nil)
+        guard let found = project.clipAndLayer(clipID, in: timelineID), let edge = found.clip.designedTransition(picked: picked) else { return }
+        guard projectState?.lockedClipIDs.contains(clipID) != true else {
+            projectState?.onRefused(.lockedClip)
+            return
+        }
+        graphs.update(project: project)
+        effectsState.showUpTo = nil
+        let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID, transitionEdge: edge)
+        if selection != selected { selection = selected }
+        let key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
+        let shows = graphs.showTransitionDesigner(key, edge: edge) { session in
+            TransitionDesigner(hud: graphs, key: key, canvas: canvas, session: session, sceneTracks: { [analysis] in analysis.tracks })
+                .environment(graphs)
+                .environment(activePanel)
+        }
+        guard shows else { return }
+        graphs.designerCard?.liveFrame = viewerFrame
+        activePanel.current = .viewer
+        // Where there is something of it to see.
+        if let span = project.transitionSpan(at: edge, of: clipID, in: timelineID), playhead.time < span.start || playhead.time >= span.end {
+            scrub(to: timeline?.snappedToFrame(span.middle) ?? span.middle)
+        }
+    }
+
     private var editor: some View {
         GeometryReader { geometry in
             let maxTimelineHeight = max(minTimelineHeight, geometry.size.height - minTopAreaHeight)
@@ -751,6 +780,9 @@ struct TimelineEditorSurface<Library: View>: View {
             if let request, request.key.timelineID == timelineID {
                 openEffectDesigner(request.kind, onClip: request.key.clipID, effect: request.effect)
             }
+        }
+        .onChange(of: graphs.transitionDesignRequest) { _, request in
+            if let request, request.key.timelineID == timelineID { openTransitionDesigner(onClip: request.key.clipID, edge: request.edge) }
         }
         .onChange(of: timelineID) { oldValue, newValue in
             if patternDesign?.mode.timelineID == newValue {

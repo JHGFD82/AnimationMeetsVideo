@@ -150,9 +150,31 @@ final class KeyframeGraphHUDs {
         var effect: UUID?
     }
 
+    /// The transition the Transition Designer is open on.
+    private(set) var transitionDesign: TransitionDesign?
+    /// Asks for the Transition Designer on a clip, on the transition at
+    /// `edge` when one is named, answered as the Mask Designer's is.
+    func openTransitionDesigner(_ key: KeyframeDesignerKey, edge: TransitionEdge? = nil) {
+        transitionDesignRequest = TransitionDesignRequest(key: key, edge: edge)
+    }
+
+    private(set) var transitionDesignRequest: TransitionDesignRequest?
+
+    struct TransitionDesign: Equatable {
+        var clipID: UUID
+        var edge: TransitionEdge
+    }
+
+    struct TransitionDesignRequest: Equatable {
+        /// Tells asking again from asking once.
+        let id = UUID()
+        var key: KeyframeDesignerKey
+        var edge: TransitionEdge?
+    }
+
     /// Whether a designer is open that works on the picture, which leaves
     /// the viewer and the timeline working.
-    var designsOnPicture: Bool { maskDesign != nil || effectDesign != nil }
+    var designsOnPicture: Bool { maskDesign != nil || effectDesign != nil || transitionDesign != nil }
     /// The designer's run, with its own undo, while it is open.
     private(set) var designerSession: KeyframeDesignSession?
 
@@ -192,14 +214,7 @@ final class KeyframeGraphHUDs {
         }
         guard closeDesigner(), history?.refusesDesigner != true else { return }
         guard let opened = project.clipAndLayer(key.clipID, in: key.timelineID).map({ KeyframeDesignSession.Parts(of: $0.clip) }) else { return }
-        let session = KeyframeDesignSession(
-            key: key, opened: opened,
-            write: { [weak self] parts in
-                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
-            },
-            isInGesture: { [weak history] in history?.isInGesture ?? false }
-        )
-        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        let session = beginSession(key, opened: opened)
         let focus = KeyframeDesignerFocus(target: target)
         designerFocus[key] = focus
         present(
@@ -211,6 +226,22 @@ final class KeyframeGraphHUDs {
             )
         )
         watchSpace()
+    }
+
+    /// Starts a designer's run on `key`'s clip, the editor's history
+    /// holding its changes back until it ends.
+    private func beginSession(
+        _ key: KeyframeDesignerKey, opened: KeyframeDesignSession.Parts, started: KeyframeDesignSession.Parts? = nil
+    ) -> KeyframeDesignSession {
+        let session = KeyframeDesignSession(
+            key: key, opened: opened, started: started,
+            write: { [weak self] parts in
+                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
+            },
+            isInGesture: { [weak history] in history?.isInGesture ?? false }
+        )
+        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        return session
     }
 
     /// Puts a designer's card up over the editor, undoing with `session`.
@@ -250,14 +281,7 @@ final class KeyframeGraphHUDs {
         guard let mask = found ?? edited.addEffect(.combinedMask, toClip: key.clipID, in: key.timelineID),
               let started = edited.clipAndLayer(key.clipID, in: key.timelineID)?.clip
         else { return false }
-        let session = KeyframeDesignSession(
-            key: key, opened: .init(of: clip), started: .init(of: started),
-            write: { [weak self] parts in
-                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
-            },
-            isInGesture: { [weak history] in history?.isInGesture ?? false }
-        )
-        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        let session = beginSession(key, opened: .init(of: clip), started: .init(of: started))
         if found == nil {
             let parts = session.started
             onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
@@ -287,14 +311,7 @@ final class KeyframeGraphHUDs {
         guard let worked = effectID ?? kind.adds.flatMap({ edited.addEffect($0, toClip: key.clipID, in: key.timelineID) }),
               let started = edited.clipAndLayer(key.clipID, in: key.timelineID)?.clip, started.effect(id: worked) != nil
         else { return false }
-        let session = KeyframeDesignSession(
-            key: key, opened: .init(of: clip), started: .init(of: started),
-            write: { [weak self] parts in
-                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
-            },
-            isInGesture: { [weak history] in history?.isInGesture ?? false }
-        )
-        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        let session = beginSession(key, opened: .init(of: clip), started: .init(of: started))
         if effectID == nil {
             let parts = session.started
             onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
@@ -303,6 +320,32 @@ final class KeyframeGraphHUDs {
         present(
             session, tone: kind.tone, defaultHeight: kind.defaultHeight, minimumHeight: kind.minimumHeight, heightKey: kind.heightKey,
             content: content(worked, session)
+        )
+        watchSpace()
+        return true
+    }
+
+    /// Opens the Transition Designer (docs/transition-designer.md) on the
+    /// transition at `edge` of a clip, with `content` to show in the card,
+    /// or turns it there when it is open on the clip already. False when it
+    /// can't.
+    @discardableResult
+    func showTransitionDesigner<Content: View>(
+        _ key: KeyframeDesignerKey, edge: TransitionEdge, @ViewBuilder content: (KeyframeDesignSession) -> Content
+    ) -> Bool {
+        if let transitionDesign, transitionDesign.clipID == key.clipID, designerKey == key {
+            self.transitionDesign?.edge = edge
+            designerCard?.focus()
+            return true
+        }
+        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
+              clip.transition(at: edge) != nil
+        else { return false }
+        let session = beginSession(key, opened: .init(of: clip, withTransitions: true))
+        transitionDesign = TransitionDesign(clipID: key.clipID, edge: edge)
+        present(
+            session, tone: .transitionDesigner, defaultHeight: 400, minimumHeight: 280, heightKey: Preferences.transitionDesignerCardHeight,
+            content: content(session)
         )
         watchSpace()
         return true
@@ -330,6 +373,7 @@ final class KeyframeGraphHUDs {
         designerSession = nil
         maskDesign = nil
         effectDesign = nil
+        transitionDesign = nil
         return true
     }
 
@@ -366,8 +410,8 @@ final class KeyframeGraphHUDs {
         designerCard.askToDiscard { [weak self] in self?.discardDesignerChanges() }
     }
 
-    /// Puts the clip's effects, sound effects and volume back as they were
-    /// when the designer opened, and closes, leaving no step.
+    /// Puts what the designer changes of its clip back as it was when the
+    /// designer opened, and closes, leaving no step.
     @discardableResult
     func discardDesignerChanges() -> Bool {
         designerSession?.revert()

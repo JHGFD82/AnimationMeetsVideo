@@ -557,7 +557,8 @@ struct TimelineView: View {
         }
         .background {
             DesignMenuPublisher(
-                project: project, timelineID: timelineID, clips: menuSelection.clips, effects: effectsState,
+                project: project, timelineID: timelineID, clips: menuSelection.clips,
+                edge: selection?.timelineID == timelineID ? selection?.transitionEdge : nil, effects: effectsState,
                 openTimeline: { host.dispatch(.openTimeline($0, clip: $1)) }
             )
         }

@@ -35,7 +35,7 @@ struct TextDesigner<Settings: View>: View {
     var body: some View {
         let motions = motions, shown = shown
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, kind: .text, key: key, session: session) { controls(motions, shown) }
+            EffectDesignerBar(hud: hud, tone: .textDesigner, key: key, session: session) { controls(motions, shown) }
             if let text {
                 if let shown {
                     HStack(spacing: 0) {
