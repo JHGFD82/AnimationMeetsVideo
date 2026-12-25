@@ -193,6 +193,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F231 | Filmstrips were decoded from the footage again each time a project was opened, thumbnails being kept in memory only | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `ThumbnailStoreTests` | nonblocking |
 | F232 | With an output device chosen in Settings, every device was listed, on the main thread, at each frame skimmed in the browser and up to three times at each change of any preference | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `AudioDevicesTests` | nonblocking |
 | F233 | Skimming the browser fast sought every frame exactly, in long-GOP originals, where the timeline's scrubbing seeks roughly until it rests | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `BrowserSkimTests` | nonblocking |
+| F234 | A clip narrower than its timeline, in colors converted to the timeline's, filled its left black bar with its own color and ended a pixel short, in the viewer and exports | 7 | rendering | 2 | reproduced on CI | fixed | this entry's commit · fails without (`aNarrowerMovieIsPillarboxedInTheMiddle`), `KernelPlaceTests` | nonblocking |
+| F235 | Footage in other colors than its timeline's was converted twice from the second frame of each read on: slightly off for SD, badly for HDR in SDR and SDR in HDR, in the viewer, renders and exports | 7 | color | 2 | reproduced on CI | fixed | this entry's commit · fails without (the seek tests of `RenderingChecksTests`), `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -4158,7 +4160,7 @@ decoder puts on its first frame, read once per file on a queue of its own
 used: with the video composition naming the timeline's colors, which it
 now does so the export is tagged as the timeline, AVFoundation retags the
 frames it hands a custom compositor as those without converting them
-(measured; this is also why `COLOR_CONFORM=1` once seemed to do nothing).
+(measured on first frames only: it converts the rest, F235; this is also why `COLOR_CONFORM=1` once seemed to do nothing).
 A clip passes through only when its colors are its timeline's; on a 10 s
 1080p clip, drawing and converting it cost no measurable export time over
 passing it through (0.28 to 0.35 s either way, within run-to-run noise).
@@ -5259,6 +5261,40 @@ its keyframe, four at a time, and a cache outside the project is what the
 README's principle allows. `ThumbnailStore` keeps a video's in the Caches
 folder, at most 200 MB. *Left:* time a large project's browser opened a
 second time, and compare a stored thumbnail's color with a fresh one's.
+
+**F234 — *(fixed)* A black bar filled with the picture's color.**
+*Observed (measured on CI, macOS 27.0.1):* the pillarbox test, once it was
+run there: an untagged 240×180 movie in 320×180, drawn and exported with
+its picture's grey from the left edge of the frame and ending a pixel
+short on the right. *Cause:* the movie is SD, so its colors are converted,
+and the kernel doing it (`ColorConform`) read its input at the output's
+own position. Core Image may ask for more than the picture, or a tile of
+it, and gives the input only what it has. The Color and Blending kernels
+read the same way; Optical Flow's allowed for it. *Fixed:* all three read
+by where the two regions are, transparent outside the input
+(`KernelPlace`). *Left:* F195's pieces of small clips look like the same
+fault; its way round is kept, not tried without.
+
+**F235 — *(fixed)* Footage in other colors than its timeline's was
+converted twice.** *Observed (measured on CI, macOS 27.0.1,
+`SourceFrameProbe`):* a frame read alone differed from the same one read
+in order, with nothing done to the clip, by 1.1 to 1.5 levels on average
+in untagged SD footage; a PQ clip's orange in a Rec. 709 timeline was
+handed over as stored (0.55, 0.45, 0.30) in the first frame of a read and
+as (1.00, 0.53, 0.17) in the rest. *Cause:* F153 relied on AVFoundation
+tagging source frames as the colors the video composition names without
+converting them. Here it converts them, all but a read's first, and the
+compositor then did again, so the seek tests were right to fail. From the
+file or its ProRes copy alike; Rec. 709 in Rec. 709 has nothing to
+convert. F153's test read first frames only. *Fixed:* each composition
+track says its footage is in its timeline's colors (`declareFootage`), so
+there is nothing to convert and every frame comes as decoded. Leaving the
+colors unnamed did that too, but exports were then tagged as the source.
+Renders made before are made again (`RenderSegment.formatVersion` 8).
+*Tested:* F153's test over a later frame too, and
+`f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe`. *Left:* whether macOS
+versions before converted too isn't known; F153 measured first frames.
+HDR footage with Dolby Vision isn't covered.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run

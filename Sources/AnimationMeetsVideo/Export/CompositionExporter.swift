@@ -252,15 +252,18 @@ enum CompositionExporter {
                         var offset: CMTime
                         var nudge: CMTime
                         var readable: CMTimeRange
+                        var info: MediaTrackInfo
                     }
-                    let original = Source(track: sourceVideo, offset: .zero, nudge: info.videoReadNudge, readable: info.videoRange)
+                    let original = Source(track: sourceVideo, offset: .zero, nudge: info.videoReadNudge, readable: info.videoRange, info: info)
                     var copied: [URL: Source] = [:]
                     func source(for copy: ViewerCopyIndex.Copy?) async -> Source {
                         guard let copy else { return original }
                         if let known = copied[copy.url] { return known }
                         guard let copiedInfo = try? await MediaTrackCache.shared.info(for: copy.url), let track = copiedInfo.video
                         else { return original }
-                        let found = Source(track: track, offset: copy.offset, nudge: copiedInfo.videoReadNudge, readable: copiedInfo.videoRange)
+                        let found = Source(
+                            track: track, offset: copy.offset, nudge: copiedInfo.videoReadNudge, readable: copiedInfo.videoRange, info: copiedInfo
+                        )
                         copied[copy.url] = found
                         return found
                     }
@@ -310,6 +313,7 @@ enum CompositionExporter {
                             } else {
                                 try track?.insertTimeRange(read, of: from.track, at: partAt)
                             }
+                            track?.declareFootage(of: from.info, in: timeline.colorSpace)
                         }
                         // Retimed footage plays faster or slower than it was
                         // shot.

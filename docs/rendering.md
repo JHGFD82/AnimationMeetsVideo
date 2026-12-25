@@ -167,8 +167,16 @@ with its values read as the timeline's.
   (`MediaTrackInfo.colors`): an untagged SD file is read as SMPTE C with
   the 601 matrix. The frames' own tags can't be used: the video
   composition names the timeline's colors, so an export is tagged as
-  them, and AVFoundation then retags the source frames it hands a custom
-  compositor as those, without converting them.
+  them, and the source frames a custom compositor is handed are tagged
+  as those too.
+- **Only the compositor converts.** Naming the timeline's colors also has
+  AVFoundation convert a source in others, measured on macOS 27.0.1: all
+  frames of a read but the first, so they were converted twice (F235 in
+  [code-review-notes.md](code-review-notes.md)). Each composition track
+  therefore says its footage is in the timeline's colors already
+  (`declareFootage`), its matrix kept, and every frame is handed over as
+  it was decoded. `SourceFrameProbe` (`DECODER_PROBE=1`) shows what is
+  handed over each way.
 - **How.** Each frame is decoded to linear light with its own curve,
   scaled as the Color kernel scales it (1.0 at reference white: 100% in
   Rec. 709, 203 nits in PQ, 75% in HLG, after BT.2408), taken to the

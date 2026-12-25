@@ -134,8 +134,8 @@ struct ColorConversionProbe {
     }
 
     /// `url` exported as ProRes 4444 from a timeline of `timelineSpace`:
-    /// the file's tags and its first frame decoded, without conversion.
-    static func exported(_ project: EditingProject, in directory: URL) async throws -> (white: [Float], color: [Float], tags: String) {
+    /// the file's tags and its frame `frame` decoded, without conversion.
+    static func exported(_ project: EditingProject, in directory: URL, frame: Int = 0) async throws -> (white: [Float], color: [Float], tags: String) {
         let out = directory.appending(path: "export-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: out) }
         _ = try await CompositionExporter.export(project: project, timelineID: project.rootTimelineID, preset: .proRes4444, to: out)
@@ -149,16 +149,24 @@ struct ColorConversionProbe {
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf])
         reader.add(output)
         #expect(reader.startReading())
-        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
-        let buffer = try #require(CMSampleBufferGetImageBuffer(sample))
+        let buffer = try #require(try await Self.frame(frame, of: output))
         reader.cancelReading()
         let values = try read(buffer)
         return (values.white, values.color, "file " + fileTags)
     }
 
-    /// The compositor's first frame of `project`: the white and color
-    /// halves' middle pixels, and the frame's tags.
-    static func composited(_ project: EditingProject) async throws -> (white: [Float], color: [Float], tags: String) {
+    /// Frame `index` that `output` gives, reading all before it.
+    static func frame(_ index: Int, of output: AVAssetReaderOutput) async throws -> CVPixelBuffer? {
+        try await OffPool.run {
+            var found: CVPixelBuffer?
+            for _ in 0...index { found = output.copyNextSampleBuffer().flatMap(CMSampleBufferGetImageBuffer) }
+            return found
+        }
+    }
+
+    /// The compositor's frame `frame` of `project`, read in order from the
+    /// first: the white and color halves' middle pixels, and its tags.
+    static func composited(_ project: EditingProject, frame: Int = 0) async throws -> (white: [Float], color: [Float], tags: String) {
         let t = project.rootTimelineID
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
         let reader = try AVAssetReader(asset: composed.composition)
@@ -192,10 +200,9 @@ struct ColorConversionProbe {
         }
         output.videoComposition = videoComposition
         reader.add(output)
-        reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 24))
+        reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(value: CMTimeValue(frame) + 1, timescale: 24))
         #expect(reader.startReading())
-        let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
-        let buffer = try #require(CMSampleBufferGetImageBuffer(sample))
+        let buffer = try #require(try await Self.frame(frame, of: output))
         reader.cancelReading()
         return try read(buffer)
     }

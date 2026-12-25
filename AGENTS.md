@@ -126,6 +126,10 @@ Follow Google's change-description conventions for every commit.
   `TapFreeMixProbe` compares that with the taps' mix that playback
   hears, and writes `build/test-logs/tap-free-mix.tsv`; time it with
   `-c release -Xswiftc -enable-testing`.
+- What AVFoundation decodes, and hands a compositor, for a frame read in
+  order and alone, is printed by `DECODER_PROBE=1` for `SourceFrameProbe`
+  and `DecoderProbe`, run alone; run the first after a macOS update that
+  changes footage's colors (F235).
 - Work stopped partway (renders by edits, the viewer's reads and seeks by
   scrubbing, exports by Stop) is tried at random moments, with nothing
   stood in for, by `CANCEL_STRESS=<rounds>` for `CancellationStress`

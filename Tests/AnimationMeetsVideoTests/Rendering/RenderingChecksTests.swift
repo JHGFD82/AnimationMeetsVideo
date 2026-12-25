@@ -270,14 +270,50 @@ import Testing
             let project = try ColorConversionProbe.project(url, clipSpace: tags.clipColorSpace, timelineSpace: timeline, opacity: opacity)
             // Drawn at 99%, over black, its encoded values are 99% as large.
             let scale: Float = opacity == nil ? 1 : 0.99
-            let out = try await ColorConversionProbe.composited(project)
-            #expect(near(out.white, white, scale: scale) && near(out.color, color, scale: scale),
-                    "opacity \(opacity ?? 100): white \(out.white), color \(out.color)")
-            let exported = try await ColorConversionProbe.exported(project, in: root)
-            let wanted = "file " + [timeline.tags.primaries, timeline.tags.transfer].map { $0 as String }.joined(separator: ", ")
-            #expect(exported.tags == wanted, "opacity \(opacity ?? 100): the file is tagged \(exported.tags)")
-            #expect(near(exported.white, white, scale: scale) && near(exported.color, color, scale: scale),
-                    "opacity \(opacity ?? 100): exported white \(exported.white), color \(exported.color)")
+            // The first frame of a read, and one after it: AVFoundation
+            // converted those itself, and they were converted twice (F235).
+            for frame in [0, 3] {
+                let out = try await ColorConversionProbe.composited(project, frame: frame)
+                #expect(near(out.white, white, scale: scale) && near(out.color, color, scale: scale),
+                        "opacity \(opacity ?? 100), frame \(frame): white \(out.white), color \(out.color)")
+                let exported = try await ColorConversionProbe.exported(project, in: root, frame: frame)
+                let wanted = "file " + [timeline.tags.primaries, timeline.tags.transfer].map { $0 as String }.joined(separator: ", ")
+                #expect(exported.tags == wanted, "opacity \(opacity ?? 100): the file is tagged \(exported.tags)")
+                #expect(near(exported.white, white, scale: scale) && near(exported.color, color, scale: scale),
+                        "opacity \(opacity ?? 100), frame \(frame): exported white \(exported.white), color \(exported.color)")
+            }
+        }
+    }
+
+    /// F235: SD footage that names no colors is taken to be in SMPTE C with
+    /// the 601 matrix, and drawn, in every frame, as the same footage that
+    /// says so; from a copy of the composition too, as renders read it.
+    @Test @MainActor func f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let frames = Array(try await TransitionsProbe.decoded(try await MomentsProbe.movie(in: root)).prefix(12))
+        let untagged = root.appending(path: "untagged.mov"), tagged = root.appending(path: "tagged.mov")
+        _ = try await TransitionsProbe.throughProRes(frames, at: untagged)
+        _ = try await TransitionsProbe.throughProRes(frames, at: tagged, colors: ColorConversionProbe.Tags.rec601.properties)
+        func built(_ movie: URL) async throws -> ComposedTimeline {
+            let media = MediaClip(name: "outlines", kind: .video, url: movie, duration: CMTime(value: 12, timescale: 24),
+                                  frameRate: 24, colorSpace: .rec709, codecName: "ProRes 4444")
+            var project = EditingProject.empty
+            let t = project.rootTimelineID
+            project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
+            #expect(project.importClip(media, intoTimeline: t) != nil)
+            return try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        }
+        let named = try await MomentsProbe.drawn(try await built(tagged), from: 0, count: 6)
+        var composed = try await built(untagged)
+        let drawn = try await MomentsProbe.drawn(composed, from: 0, count: 6)
+        composed.composition = try #require(composed.composition.mutableCopy() as? AVMutableComposition)
+        let copied = try await MomentsProbe.drawn(composed, from: 0, count: 6)
+        try #require(named.count == 6 && drawn.count == 6 && copied.count == 6)
+        for frame in 0..<6 {
+            let found = MomentsProbe.difference(drawn[frame], named[frame])
+            #expect(found.mean < 0.5, "frame \(frame): mean \(found.mean) levels")
+            #expect(copied[frame] == drawn[frame], "frame \(frame) of a copy of the composition")
         }
     }
 
