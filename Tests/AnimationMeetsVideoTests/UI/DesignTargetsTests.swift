@@ -1,0 +1,96 @@
+import CoreMedia
+import Foundation
+import Testing
+@testable import AnimationMeetsVideo
+
+/// The Design menu opens each designer on what is selected, and offers it
+/// only when there is something it works on.
+@MainActor
+struct DesignTargetsTests {
+    private func media(_ kind: MediaKind, url: URL? = nil) -> MediaClip {
+        MediaClip(
+            name: "Clip", kind: kind, url: url, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+        )
+    }
+
+    @Test func nothingSelectedOffersNothing() {
+        let project = EditingProject.empty
+        #expect(DesignTargets.make(clips: [], in: project.rootTimelineID, of: project) == DesignTargets(timelineID: project.rootTimelineID))
+    }
+
+    @Test func aShapeOpensInMotionKeyframeAndMask() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: main)
+        let id = try #require(added).clipID
+        let targets = DesignTargets.make(clips: [id], in: main, of: project)
+        #expect(targets.motion == [id] && targets.mask == id)
+        #expect(targets.keyframes == .init(clipID: id, control: nil))
+        #expect(targets.song == nil && targets.pattern == nil)
+        // Not while the Motion Designer has it open.
+        #expect(DesignTargets.make(clips: [id], in: main, of: project, locked: [id]) == DesignTargets(timelineID: main))
+    }
+
+    /// The Keyframe Designer opens on the control selected in the effects
+    /// panel; with only the effect, on the one of its controls that a
+    /// method drives.
+    @Test func theControlSelectedIsTheOneDesigned() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: main)
+        let id = try #require(added).clipID
+        func effect() throws -> Effect { try #require(project.clipAndLayer(id, in: main)?.clip.effects.first { $0.kind == .rectangle }) }
+        let shape = try effect()
+        let controls = EditingProject.designableControls(of: shape)
+        let last = try #require(controls.last)
+        try #require(controls.count > 1)
+        func control(_ picked: UUID?) -> KeyframingTarget? {
+            DesignTargets.make(clips: [id], effect: shape.id, control: picked, in: main, of: project).keyframes?.control
+        }
+        #expect(control(last.id) == .control(effectID: shape.id, controlID: last.id))
+        #expect(control(nil) == .control(effectID: shape.id, controlID: controls[0].id))
+        project.setKeyframing(.wiggler, driving: .control(effectID: shape.id, controlID: last.id), onClip: id, in: main)
+        #expect(control(nil) == .control(effectID: shape.id, controlID: last.id))
+    }
+
+    /// Several clips open only in the Motion Designer, and only from one
+    /// layer.
+    @Test func severalClipsOpenInMotionOnly() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let video = media(.video)
+        project.addMedia(video)
+        let piece = MediaPiece(assetID: video.id, start: .zero, end: CMTime(value: 2, timescale: 1))
+        let placed = project.addPieces([piece, piece], intoTimeline: main)
+        let clips = try #require(placed).clipIDs
+        let shape = project.addShapeLayer(.star, to: main)
+        let other = try #require(shape).clipID
+        let both = DesignTargets.make(clips: Set(clips), in: main, of: project)
+        #expect(both.motion == Set(clips) && both.mask == nil && both.keyframes == nil)
+        #expect(DesignTargets.make(clips: Set(clips + [other]), in: main, of: project) == DesignTargets(timelineID: main))
+    }
+
+    @Test func aSongOpensInBeatMatchOnly() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let song = media(.audio, url: URL(filePath: "/Song.wav"))
+        project.addMedia(song)
+        let piece = MediaPiece(assetID: song.id, start: .zero, end: CMTime(value: 10, timescale: 1))
+        let placed = project.addPieces([piece], intoTimeline: main, kind: .music)
+        let id = try #require(placed?.clipIDs.first)
+        #expect(project.clipAndLayer(id, in: main)?.layer.kind == .music)
+        let targets = DesignTargets.make(clips: [id], in: main, of: project)
+        #expect(targets.song == song.id)
+        #expect(targets.motion.isEmpty && targets.keyframes == nil && targets.mask == nil)
+    }
+
+    @Test func aPatternsClipOpensThePattern() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let made = project.addNewPattern(like: main)
+        let pattern = try #require(made)
+        let placed = project.addPieces([.timeline(pattern, from: .zero, to: CMTime(value: 5, timescale: 1))], intoTimeline: main)
+        let id = try #require(placed?.clipIDs.first)
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).pattern == .init(timelineID: pattern, clipID: id))
+    }
+}

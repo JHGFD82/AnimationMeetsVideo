@@ -434,6 +434,16 @@ time, checked once a frame, so a split or jump is offered only where it
 would act then too; the menu bar is rebuilt only when an item turns on
 or off.
 
+The **Design** menu after it (`DesignCommands`) opens each designer on
+what is selected, by the rules of the items in a clip's own menu
+(`DesignTargets`): the **Motion Designer** on a clip or several on one
+layer, the **Keyframe Designer** on the control selected in the effects
+panel or the clip's first, the **Mask Designer** on a clip with a
+picture, **Beat Match** on a Music clip's song, and **Edit in Pattern
+Designer** on a pattern's clip. **New Pattern** is there as in the File
+menu. An item with nothing to open on is dimmed, its help saying what to
+select, and the menu rests while a designer is open.
+
 ## VoiceOver
 
 Clips, layers, the playhead, sections, keyframes and joined transitions

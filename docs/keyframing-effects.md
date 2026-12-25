@@ -368,8 +368,8 @@ has an accented step.
 A Keyframing effect is about one control, so it is made from that
 control rather than dragged from the Effects Library, which doesn't list
 the category (`EffectsListPanel.kinds`). Every effect's ⋯ menu with a
-numeric control has **Keyframe Designer…**, as does a numeric control's
-own ⋯ menu, and the badge on a driven control (see [The badge](#the-badge))
+numeric control has **Keyframe Designer…**, as do a numeric control's own
+⋯ menu and the Design menu, and the badge on a driven control (see [The badge](#the-badge))
 opens it too. The menus never list the methods
 themselves: they open the designer (`KeyframeDesigner`,
 `KeyframeGraphHUDs.showDesigner`), turned to the control it was opened

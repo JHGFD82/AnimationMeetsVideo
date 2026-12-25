@@ -36,9 +36,9 @@ parts look at the picture that reaches it there.
 Its parts are listed under it in the effects panel, each with a switch, its mode, its settings behind an arrow, and a
 menu to move it, put it in a region or add to it; **Add Part** adds one.
 
-**Mask Designer…** in a clip's menu opens the clip's Combined Mask, or
-adds one at the end of its stack and opens that. One added this way and
-left as it was goes again when the designer closes.
+**Mask Designer…** in a clip's menu, or the Design menu, opens the clip's
+Combined Mask, or adds one at the end of its stack and opens that. One
+added this way and left as it was goes again when the designer closes.
 
 ### Parts
 

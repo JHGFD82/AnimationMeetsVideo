@@ -96,9 +96,9 @@ else around it, by dragging frames along a time graph.
   graph** between them: across is timeline time (the music), up is
   source time (the footage). The line's slope is the speed; a straight
   line is a steady speed.
-- It opens on one clip or several selected clips (the clip's menu,
-  **Motion Designer…**, or **Motion Designer for Selection…** on a clip
-  lassoed with others). Songs, and clips that play backwards or are
+- It opens on one clip or several selected clips (**Motion Designer…**
+  in the clip's menu or the Design menu, or **Motion Designer for
+  Selection…** on clips picked together). Songs, and clips that play backwards or are
   looped, are refused with the reason.
 
 ## The panel

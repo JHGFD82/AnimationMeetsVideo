@@ -552,6 +552,12 @@ struct TimelineView: View {
                 locked: projectState?.lockedClipIDs ?? [], freezable: freezableClipIDs
             )
         }
+        .background {
+            DesignMenuPublisher(
+                project: project, timelineID: timelineID, clips: menuSelection.clips, effects: effectsState,
+                openTimeline: { host.dispatch(.openTimeline($0, clip: $1)) }
+            )
+        }
         .focusedSceneValueUnlessDrafting(\.timelineEditActions, editActions)
         .messageAlert("The Freeze Frame Wasn’t Added", message: $freezeFrameError)
         .alert("Rename Marker", isPresented: $renamingMarker.isPresent) {
