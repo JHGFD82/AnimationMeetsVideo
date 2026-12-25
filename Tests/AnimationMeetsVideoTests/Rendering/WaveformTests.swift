@@ -213,6 +213,16 @@ import Testing
         }
     }
 
+    /// A shape's own stroke starts at no width, which drew nothing.
+    @Test func everyStyleThatDrawsLinesHasOneToDraw() {
+        for (name, effects) in LookRecipes.waveformStyles {
+            guard let style = effects.first, style.choice(.waveDraw, as: WaveformDraw.self) == .lines,
+                  style.choice(.waveFillsToBaseline, as: OnOff.self) != .on, style.choice(.waveMode, as: WaveformMode.self) == .wave
+            else { continue }
+            #expect((style.control(.strokeWidth)?.values(at: .zero).first ?? 0) > 0, "\(name) draws no line")
+        }
+    }
+
     @Test func aNewWaveformIsAWaveAndLeavingScopeTakesStereoOffXY() {
         var effect = Effect(kind: .waveform)
         #expect(WaveformGraph.current(of: effect) == .wave)
