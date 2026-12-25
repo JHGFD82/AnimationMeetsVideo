@@ -27,7 +27,13 @@ them, then:
 
 ## The sound
 
-The upper chart (`WaveformSoundChart`) is the sound as it is heard at the
+The sound is shown both ways it can be looked at, each under its name:
+**Over Time**, its loudness over the last four seconds up to the playhead,
+and **Bass to Treble**, how loud each frequency is at the playhead. The one
+the graph's settings belong to is large, to drag them on; the other is a
+strip above it (`WaveformOverviewChart`), left out when the card is short.
+
+The large chart (`WaveformSoundChart`) is the sound as it is heard at the
 playhead, measured as the Waveform measures it (`WaveformListening`) and
 following along while it plays. What the Waveform draws of it is in the
 tool's color, the rest grey.
@@ -110,7 +116,7 @@ reads all of it.
   from music and from a tone at full scale and quiet; graphs and styles stay on a path;
   which shape is followed, and one put above it; bars standing out of a
   square followed; the loudest and quietest stretches; the levels heard;
-  and the response's handles on its curve.
+  the overview's heights; and the response's handles on its curve.
 - `WaveformDesignerInteractionTests` (`UI_EVENTS=1`): the posts, the Floor
   and the Release dragged and moved with keys.
 - `MaskDesignerMenuTests`, `DesignMenuTests` and `DesignTargetsTests`: it

@@ -56,6 +56,27 @@ import Testing
         }
     }
 
+    // MARK: The sound, both ways
+
+    /// Beside the frequencies is the loudness, and beside the loudness the
+    /// frequencies, each as tall as what was heard.
+    @Test func bothWaysOfLookingAtTheSoundAreShown() throws {
+        typealias Chart = WaveformOverviewChart
+        #expect([WaveformMode.wave, .spectrum, .spectrogram].allSatisfy { Chart.Kind(beside: $0) == .overTime })
+        #expect(Chart.Kind(beside: .level) == .bassToTreble)
+        let sound = try #require(try WaveformFixture().sound)
+        // A tone at 1 kHz, at full scale.
+        let heard = WaveformListening(.init(sound: sound, time: 5.5))
+        let overTime = Chart.shares(.overTime, heard), bands = Chart.shares(.bassToTreble, heard)
+        #expect(overTime.count == WaveformListening.levelCount && (overTime.last ?? 0) > 0.5)
+        let loudest = try #require(bands.indices.max { bands[$0] < bands[$1] })
+        #expect(abs(log2(WaveformListening.frequencies[loudest] / 1000)) < 0.2)
+        #expect(Chart.shares(.overTime, nil).isEmpty)
+        let plot = CGRect(x: 0, y: 0, width: 100, height: 40)
+        #expect(Chart.shape([0, 1, 0.5], isMirrored: true, in: plot).boundingRect == plot)
+        #expect(Chart.shape([0, 0.5, 0], isMirrored: false, in: plot).boundingRect == CGRect(x: 0, y: 20, width: 100, height: 20))
+    }
+
     // MARK: Along a path
 
     @Test func graphsAndStylesStayOnThePath() throws {

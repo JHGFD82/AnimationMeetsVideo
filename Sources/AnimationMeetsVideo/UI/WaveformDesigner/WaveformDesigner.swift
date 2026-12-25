@@ -6,7 +6,8 @@ import SwiftUI
 /// Waveform. Along the top, Play and a loop, what it listens to, and the
 /// sound's loudest and quietest stretches to loop over; below, the sound
 /// as it is heard now with the settings that depend on it dragged there
-/// (`WaveformSoundChart`, `WaveformResponseChart`), the graphs and styles
+/// (`WaveformSoundChart`, `WaveformResponseChart`) and the other way of
+/// looking at it (`WaveformOverviewChart`), the graphs and styles
 /// drawn from it (`WaveformGallery`), and all the settings with their
 /// keyframes, as the effects panel lists them (`settings`).
 struct WaveformDesigner<Settings: View>: View {
@@ -113,15 +114,28 @@ struct WaveformDesigner<Settings: View>: View {
 
     @ViewBuilder private func charts(_ wave: Effect, hasSound: Bool) -> some View {
         if hasSound {
-            VStack(spacing: 0) {
-                WaveformSoundChart(hud: hud, key: key, waveID: waveID, heard: listening.output)
-                    .frame(maxHeight: .infinity)
-                if wave.waveformShows(.waveRelease) {
-                    Groove(axis: .horizontal)
-                    WaveformResponseChart(hud: hud, key: key, waveID: waveID)
+            let other = WaveformOverviewChart.Kind(beside: wave.choice(.waveMode, as: WaveformMode.self) ?? .wave)
+            let hasResponse = wave.waveformShows(.waveRelease)
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
+                    // Both ways of looking at the sound, the one with
+                    // nothing to set given up when the card is short.
+                    if geometry.size.height >= (hasResponse ? 220 : 140) {
+                        chartTitle(other.name, ends: other.ends)
+                        WaveformOverviewChart(kind: other, heard: listening.output)
+                        Groove(axis: .horizontal)
+                        chartTitle(other.other.name)
+                    }
+                    WaveformSoundChart(hud: hud, key: key, waveID: waveID, heard: listening.output)
                         .frame(maxHeight: .infinity)
+                    if hasResponse {
+                        Groove(axis: .horizontal)
+                        WaveformResponseChart(hud: hud, key: key, waveID: waveID)
+                            .frame(maxHeight: .infinity)
+                    }
                 }
             }
+            .background(Design.Surface.sunken.color)
         } else {
             Text("Nothing it listens to makes a sound. Pick another sound in Listen To, or add one to the timeline.")
                 .font(Design.Typeface.label)
@@ -130,6 +144,21 @@ struct WaveformDesigner<Settings: View>: View {
                 .padding(Design.Space.group)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// A chart's name, between what its two ends are.
+    private func chartTitle(_ name: String, ends: (String, String)? = nil) -> some View {
+        HStack {
+            Text(ends?.0 ?? "").frame(maxWidth: .infinity, alignment: .leading)
+            Text(name).foregroundStyle(Design.textSecondary)
+            Text(ends?.1 ?? "").frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(Design.Typeface.micro)
+        .foregroundStyle(Design.textTertiary)
+        .lineLimit(1)
+        .padding(.horizontal, Design.Space.group)
+        .padding(.top, Design.Space.tight)
+        .decorative()
     }
 
     /// Asks for what is heard now, as the time and the sound change. A view
