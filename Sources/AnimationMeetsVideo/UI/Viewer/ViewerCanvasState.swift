@@ -71,6 +71,9 @@ final class ViewerCanvasState {
     /// the pen), which a drag of one of them and the arrows move as one.
     /// `picked` names the one whose tangents show.
     var pointSelection: PathPointSelection?
+    /// The shapes picked together in the Shape Designer, in its list or on
+    /// the picture; the effects panel's pick is one of them.
+    var shapePicks = BrowserSelection<UUID>()
     var drag: Drag?
     /// What a drag that isn't a handle's has caught on: the pen's point, a
     /// guide. A handle's are in `drag`.
@@ -210,6 +213,9 @@ struct ViewerHandlesSource {
     /// Whether a designer that works by the handles is open, which shows
     /// them whatever Show Handles says.
     var needsHandles = false
+    /// Whether the Shape Designer is open: a click on a shape picks it, a
+    /// Shift-click adds it to those picked or takes it out.
+    var picksShapes = false
     /// The Pattern Designer, while the timeline is the pattern open in it:
     /// its cell's handles show with no clip selected, and its Offset's over
     /// the finished pattern.

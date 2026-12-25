@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// Mask Designer… and Text Designer… in a clip's menu, picked from the menu a right click
+/// Mask Designer…, Text Designer… and Shape Designer… in a clip's menu, picked from the menu a right click
 /// would open, in the whole editor (run with `UI_EVENTS=1`). The project comes
 /// after the window has appeared with an empty one, as at launch: what
 /// the editor set up on appearing knew only that one, and the item did
@@ -133,6 +133,39 @@ struct MaskDesignerMenuTests {
         try await harness.settle(300)
         #expect(graphs.effectDesign == nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
+    }
+
+    /// The Shape Designer, on the clip clicked: a shape made in it is one
+    /// more in the clip, and Done keeps it as one step.
+    @Test func theShapeDesignerOpensOnTheClipClicked() async throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: main)
+        let clipID = try #require(added).clipID
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs(), canvas = ViewerCanvasState()
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: Shown(timelineID: main), canvas: canvas), size: size
+        )
+        try await harness.settle(400)
+        let found = try await openFromMenu("Shape Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let design = try #require(graphs.effectDesign)
+        #expect(design.kind == .shape && design.clipID == clipID)
+        #expect(canvas.shapePicks.items == [design.effectID])
+        let cut = Effect(kind: .ellipse)
+        graphs.onEdit { _ = $0.editShapes(ofClip: clipID, in: main) { $0.append(cut) } }
+        graphs.onEdit { _ = $0.editShapes(ofClip: clipID, in: main) { $0.combineShapes([design.effectID, cut.id], by: .subtract) } }
+        try await harness.settle(300)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.last?.combining == .subtract)
+        graphs.closeDesigner()
+        try await harness.settle(300)
+        #expect(graphs.effectDesign == nil)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.designedShapes.count == 2)
     }
 
     /// In a timeline gone into after the window appeared.

@@ -282,6 +282,13 @@ control with the keyboard keeps Space to press it.
   time, whose values say the letter they are at; focused, it takes the
   arrows and Tab. The handles on the letters are the viewer's, with its
   arrow keys, and a motion's tile says what it does as its hint.
+- **The Shape Designer** opens from "Open in shape designer" on a clip.
+  Each shape in its list is an element whose value says how it is joined
+  and whether it is hidden, with actions Add to Selection, Bring Forward,
+  Send Backward and Remove; focused, the list takes the arrows, with
+  Option to reorder, and Delete. Its Combine choice and eye are controls of
+  their own. The buttons for points act on those picked in the viewer, and
+  Round All Corners on every one with none picked.
 - **Marquee** and **Lasso** are elements over the picture named after the
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its

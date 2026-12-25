@@ -96,6 +96,7 @@ struct ViewerHandlesOverlay: View {
         ZStack(alignment: .topLeading) {
             if let shown {
                 Canvas { context, _ in
+                    drawPickedShapes(shown, in: &context)
                     draw(shown, list, through: mapping, in: &context)
                     if let drag = source.state.drag, drag.clipID == shown.original.id {
                         SnapMarkDrawing.draw(drag.marks, through: mapping, in: &context)
@@ -919,6 +920,7 @@ struct ViewerHandlesOverlay: View {
                 source.project.wrappedValue.editHandledClip(context.clip.id, in: source.timelineID) { $0 = edited }
             }
         }
+        if source.picksShapes, !book.didDrag { pickShape() }
         marquee = nil
         // A click, never dragged, picks as a click does (`PathPointPicking`).
         if let click = book.pointsOnClick, !book.didDrag {
@@ -929,6 +931,36 @@ struct ViewerHandlesOverlay: View {
         }
         finishDrag()
         book.release()
+    }
+
+    /// The Shape Designer: a click that lands on no handle picks the shape
+    /// there; with Shift it joins those picked, or leaves them.
+    private func pickShape() {
+        guard let context = book.shown else { return }
+        if let id = book.handle, let set = book.set, set.handles(context).contains(where: { $0.id == id && $0.zone == nil }) { return }
+        let stack = context.clip.effects
+        guard let id = stack.shape(at: mapping.toFrame(book.startView), reach: 6 * mapping.pixelsPerPoint, context) else { return }
+        if ClickKeys.current.contains(.shift) {
+            source.state.shapePicks.commandClick(id)
+        } else {
+            source.state.shapePicks.click(id)
+        }
+        let next = source.state.shapePicks.contains(id) ? id : source.state.shapePicks.ordered(in: stack.map(\.id)).last
+        if let next, next != source.effectsState.selectedEffectID { source.effectsState.select(effect: next) }
+    }
+
+    /// The outlines of the shapes picked beside the one with the handles.
+    private func drawPickedShapes(_ shown: Shown, in context: inout GraphicsContext) {
+        let picks = source.state.shapePicks, stack = shown.context.clip.effects
+        guard source.picksShapes, picks.items.count > 1 else { return }
+        let origin = mapping.toView(.zero), scale = mapping.pointsPerPixel
+        let toView = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: origin.x, ty: origin.y)
+        for index in stack.indices where picks.contains(stack[index].id) && stack[index].id != source.effectsState.selectedEffectID {
+            guard let outline = stack.shapeOutline(at: index, shown.context) else { continue }
+            let path = Path(outline).applying(toView)
+            context.stroke(path, with: .color(.black.opacity(0.35)), lineWidth: 3)
+            context.stroke(path, with: .color(Design.accent), lineWidth: 1)
+        }
     }
 
     // MARK: Picking a path's points

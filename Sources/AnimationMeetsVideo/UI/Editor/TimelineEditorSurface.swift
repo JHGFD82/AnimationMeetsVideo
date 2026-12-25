@@ -381,6 +381,13 @@ struct TimelineEditorSurface<Library: View>: View {
             projectState?.onRefused(.lockedClip)
             return
         }
+        // The Shape Designer has all of its clip's shapes: open already, it
+        // only goes to the one named.
+        if kind == .shape, let open = graphs.effectDesign, open.kind == .shape, open.clipID == clipID {
+            effectsState.select(effect: effectID)
+            graphs.designerCard?.focus()
+            return
+        }
         graphs.update(project: project)
         effectsState.showUpTo = nil
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
@@ -399,12 +406,15 @@ struct TimelineEditorSurface<Library: View>: View {
                 switch kind {
                 case .text:
                     TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, session: session, settings: settings)
+                case .shape:
+                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, session: session, settings: settings)
                 }
             }
             .environment(graphs)
             .environment(activePanel)
         }
         guard shows else { return }
+        canvas.shapePicks.clear()
         graphs.designerCard?.liveFrame = viewerFrame
         activePanel.current = .viewer
         // The selection's change clears what is picked, in its own turn.
@@ -464,7 +474,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: designedMask, needsHandles: graphs.effectDesign != nil,
+                            designedMask: designedMask, needsHandles: graphs.effectDesign != nil, picksShapes: graphs.effectDesign?.kind == .shape,
                             design: patternSession == nil ? nil : patternDesign
                         )
                     )

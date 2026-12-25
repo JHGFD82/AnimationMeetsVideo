@@ -1,8 +1,43 @@
 # The Shape Designer
 
-Status: **being built.** Combining shapes, below, is built, and can be set
-in the inspector; so are the Shape tool in the viewer and its guides. The
-designer itself and its tools for a path's points come next.
+Status: **built**, not yet tried by hand. The Shape tool and the guides
+work in the viewer without the designer, and Combine can be set in the
+inspector.
+
+## The designer
+
+A card along the bottom of the editor, under the viewer, which goes on
+working (`UI/ShapeDesigner`). It opens on a clip with a Rectangle, Ellipse,
+Polygon, Star or Path: from the Design menu, the clip's menu ("Shape
+Designer…"), VoiceOver's actions, or the effect's ⋯ menu, on the shape
+picked there and otherwise the one in front. Everything done in it is one
+undo step once Done, and Cancel puts it all back.
+
+From left to right:
+
+- **Along the top**, Play and a loop of the clip, and the tools: the
+  arrow, the pen, and each shape the Shape tool draws. They are the
+  viewer's own tools, in one strip.
+- **The clip's shapes** (`ShapeList`), in the order the effects panel has
+  them: the last is in front. Each has its Combine choice and an eye. A
+  click picks one, Command-click adds one, Shift-click picks up to one.
+  Up and Down go through them, with Option they move the shape, and
+  Delete removes those picked.
+- **What acts on those picked** (`ShapeOperations`): Unite, Subtract,
+  Intersect and Exclude, Separate, Merge and Divide, and what
+  [Points](#points) has, for one path; for another shape, Convert to Path;
+  for two open paths, Join Paths. A button that can't act is dimmed, and
+  its help says what it needs.
+- **The settings** of the shape picked last, as the effects panel has
+  them, with their keyframes.
+
+**On the picture**, a click on a shape picks it, the one in front first,
+and a Shift-click adds it to those picked or takes it out
+(`[Effect].shape(at:)`). The others picked have a thin outline, and the
+one with the settings has the handles.
+
+Text and drawings from SVG files are not in the list: they can't be
+combined.
 
 ## Drawing shapes
 
