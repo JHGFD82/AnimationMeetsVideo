@@ -8,7 +8,11 @@ struct CollapsedHeadings: Hashable, ExpressibleByArrayLiteral {
     var ids: Set<UUID> = []
     var groups: Set<String> = []
 
-    init(ids: Set<UUID> = [], groups: Set<String> = []) {
+    /// None closed. Its own, since both of the others could be called with
+    /// nothing.
+    init() {}
+
+    init(ids: Set<UUID> = [], groups: Set<String>) {
         self.ids = ids
         self.groups = groups
     }
