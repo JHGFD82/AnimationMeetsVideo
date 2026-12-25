@@ -128,6 +128,28 @@ import Testing
         }, kernel: kernel.replacingOccurrences(of: "coreimage::sampler table,", with: "coreimage::sampler table, coreimage::sampler more,")) == nil)
     }
 
+    /// A graph of levels names five numbers for each channel, and no more.
+    @Test func aGraphOfLevelsIsRead() throws {
+        func manifest(_ graph: [String: Any]) -> [String: Any] {
+            var manifest = tone
+            var controls = manifest["controls"] as! [[String: Any]]
+            for id in ["b", "g", "w", "ob", "ow"] { controls.append(["id": id, "name": id, "type": "number", "default": 1, "range": [0, 100]]) }
+            manifest["controls"] = controls
+            manifest["graph"] = graph
+            return manifest
+        }
+        let channel: [String: Any] = [
+            "name": "Red", "tint": "red", "inputBlack": "b", "gamma": "g", "inputWhite": "w", "outputBlack": "ob", "outputWhite": "ow",
+        ]
+        let graph = try #require(try read(manifest(["levels": [channel]])).graph)
+        let levels = try #require(graph.levels.first)
+        #expect(levels.name == "Red" && levels.tint == .red && !graph.showsResponse)
+        #expect(levels.controls.map(\.savedName) == ["b", "g", "w", "ob", "ow"])
+        #expect(problem(manifest(["levels": [channel.merging(["gamma": "mode"]) { $1 }]]))
+            == "The package can't be used. \"mode\" isn't one of its number controls at graph.levels[0].gamma.")
+        #expect(problem(manifest(["levels": [channel], "curves": ["shape"]]))?.contains("A graph with levels draws no line") == true)
+    }
+
     @Test func expressionsCanRaiseToAPowerAndTakeALogarithm() throws {
         struct None: EffectExpression.Values {
             func value(_ name: String) -> [Double] { [0] }

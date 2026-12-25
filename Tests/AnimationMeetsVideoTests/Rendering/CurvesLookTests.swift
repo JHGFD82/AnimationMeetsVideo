@@ -112,37 +112,22 @@ import Testing
         return samples[low].y + (samples[low + 1].y - samples[low].y) * fraction
     }
 
-    @Test func levelsHandlesSitOnWhatItDrawsAndSetItsControls() throws {
-        let levels = try kind("levels")
-        let package = try #require(levels.definition.package)
-        var effect = Effect(kind: levels)
-        let black = try handle("Black", of: levels), white = try handle("White", of: levels), gamma = try handle("Gamma", of: levels)
-        #expect(black.place(in: effect, of: package, at: .zero) == (0, 0))
-        #expect(white.place(in: effect, of: package, at: .zero) == (1, 1))
-        #expect(gamma.place(in: effect, of: package, at: .zero) == (0.5, 0.5))
-        #expect(black.movesAcross && black.movesUp && gamma.movesAcross && !gamma.movesUp)
-
-        // Each handle is where the kernel puts its tone: black and white
-        // while the line between them is straight, gamma once it bends
-        // (it rises steeply from black then, too steeply to read between
-        // the grays measured).
-        func onTheLine(_ handles: [EffectPackage.Graph.Handle]) throws {
-            let measured = try #require(ToneResponse.measure(effect, at: .zero))
-            for handle in handles {
-                let place = handle.place(in: effect, of: package, at: .zero)
-                #expect(abs(response(measured, at: place.x) - place.y) < 0.01, "\(handle.name) at \(place)")
-            }
+    /// What the graph says a tone becomes is what the kernel makes of it,
+    /// all channels' levels first and then each one's own.
+    @Test(arguments: spaces) func levelsSettingsAreWhatTheKernelDraws(space: ProjectColorSpace) throws {
+        let effect = look(try kind("levels"), [
+            "inputBlack": [10], "inputWhite": [90], "levelsGamma": [1.5], "outputWhite": [95],
+            "redInputBlack": [20], "redGamma": [0.7], "blueOutputBlack": [25],
+        ])
+        let levels = try #require(effect.kind.toneGraph?.levels)
+        #expect(levels.map(\.name) == ["RGB", "Red", "Green", "Blue"] && levels.map(\.tint) == [.white, .red, .green, .blue])
+        let settings = levels.map { $0.setting(of: effect, at: .zero) }
+        #expect(settings[2] == .neutral && settings[1].gamma == 0.7)
+        for tone in [0.3, 0.5, 0.8] {
+            let all = settings[0].apply(tone)
+            let drawn = try draw(effect, tones: [SIMD3(repeating: tone)], in: space)[0]
+            #expect(near(drawn, SIMD3(settings[1].apply(all), settings[2].apply(all), settings[3].apply(all))), "\(drawn) for \(tone)")
         }
-        effect = black.dragging(effect, of: package, to: 0.2, 0.1, at: .zero)
-        effect = white.dragging(effect, of: package, to: 0.8, 0.9, at: .zero)
-        try onTheLine([black, white, gamma])
-        // A quarter of the way between black and white is gamma 2.
-        effect = gamma.dragging(effect, of: package, to: 0.35, 0.7, at: .zero)
-        try onTheLine([gamma, white])
-        let values = { (name: String) in effect.controls.first { $0.kind.savedName == name }?.values(at: .zero).first ?? .nan }
-        #expect(abs(values("inputBlack") - 20) < 1e-9 && abs(values("outputBlack") - 10) < 1e-9)
-        #expect(abs(values("inputWhite") - 80) < 1e-9 && abs(values("outputWhite") - 90) < 1e-9)
-        #expect(abs(values("levelsGamma") - 2) < 1e-9)
     }
 
     @Test func highsAndLowsHandlesFollowTheirBumps() throws {

@@ -73,15 +73,33 @@ struct EffectPackage: Sendable {
             var movesUp: Bool { sets.contains { $0.value.reads("y") } }
         }
 
+        /// One channel's levels, as number controls: the tones from black
+        /// to white that go in, in percent, bent by gamma, and those they
+        /// come out between (`LevelsSetting`).
+        struct Levels: Equatable, Sendable {
+            var name: String
+            /// The channel it works on, after the first's; white for all.
+            var tint = CurveTint.white
+            var inputBlack: ControlKind
+            var gamma: ControlKind
+            var inputWhite: ControlKind
+            var outputBlack: ControlKind
+            var outputWhite: ControlKind
+        }
+
         /// The curve controls it edits, one at a time, in the order its
         /// picker lists them; none for a graph that shows what the kernel
         /// does to each tone instead (`ToneResponse`).
         var curves: [ControlKind] = []
         var handles: [Handle] = []
+        /// The channels it levels, one at a time, in the order its picker
+        /// lists them: sliders under a histogram (`LevelsGraph`) in place
+        /// of a line, so with these it has no curves and no handles.
+        var levels: [Levels] = []
 
         /// Whether it draws the effect's measured response: when it has no
         /// curves of its own to draw.
-        var showsResponse: Bool { curves.isEmpty }
+        var showsResponse: Bool { curves.isEmpty && levels.isEmpty }
     }
 
     /// What the viewer draws over the picture while the effect is selected

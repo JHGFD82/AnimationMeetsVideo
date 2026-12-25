@@ -105,7 +105,7 @@ private enum Scale {
         #expect(near(gamma[0], SIMD3(0.5, 0, 1)))
         // One channel alone.
         let red = try draw(
-            look(try kind("levels"), ["inputWhite": [50]], choices: ["levelsChannel": "red"]), tones: [SIMD3(0.4, 0.4, 0.4)], in: space
+            look(try kind("levels"), ["redInputWhite": [50]]), tones: [SIMD3(0.4, 0.4, 0.4)], in: space
         )
         #expect(near(red[0], SIMD3(0.8, 0.4, 0.4)))
     }

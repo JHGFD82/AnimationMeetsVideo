@@ -525,6 +525,7 @@ struct EffectsPanel: View {
                 }
                 .padding(.horizontal, EffectsPanelMetrics.laneInset)
             }
+            .modifier(BesideWideRows())
             .allowsHitTesting(false)
         }
     }
@@ -734,7 +735,10 @@ struct EffectsPanel: View {
     /// The panel's effects and their listed controls, top to bottom, which
     /// Shift-click picks a run of.
     func rowOrder(_ clip: TimelineClip) -> [UUID] {
-        func rows(_ effect: Effect) -> [UUID] { [effect.id] + effect.panelSections().flatMap(\.controls).map(\.id) }
+        func rows(_ effect: Effect) -> [UUID] {
+            let channel = state.shownChannel(of: effect.id)
+            return [effect.id] + effect.panelSections().flatMap(\.controls).filter { !effect.isOfAnotherChannel($0, than: channel) }.map(\.id)
+        }
         return (clip.effects + clip.audioEffects).filter { !$0.kind.isKeyframing && $0.part == nil }.flatMap { effect in
             rows(effect) + clip.effects.everyMaskPart(of: effect.id).flatMap(rows)
         }

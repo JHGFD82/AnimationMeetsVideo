@@ -1449,7 +1449,7 @@ struct ProjectFile: Codable {
                 }
             }
             guard let kind = EffectKind(rawValue: kind) else { return nil }
-            var made = controls.compactMap { $0.control(in: kind) }
+            var made = LevelsByChannel.migrating(controls, of: kind).compactMap { $0.control(in: kind) }
             let legacy = controls.filter { Equalizer.legacyNames.contains($0.kind) }
             if kind == .equalizer, !legacy.isEmpty {
                 // Saved before the EQ had bands: played as it was heard,

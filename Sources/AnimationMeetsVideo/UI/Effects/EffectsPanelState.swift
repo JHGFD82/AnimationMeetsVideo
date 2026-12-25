@@ -28,6 +28,21 @@ final class EffectsPanelState {
     /// The clip's own sections folded up, the same for every clip.
     var collapsedSections: Set<ClipSection> = []
 
+    /// Which channel of each effect with levels its graph and rows show, by
+    /// the effect's ID; the first unless another was picked.
+    private var channels: [UUID: Int] = [:]
+
+    func shownChannel(of effect: UUID) -> Int { channels[effect] ?? 0 }
+
+    /// Shows another channel, whose rows take the place of the last one's:
+    /// a control picked among those is let go for its effect, or Delete
+    /// would take what is out of sight.
+    func show(channel: Int, of effect: UUID) {
+        guard channel != shownChannel(of: effect) else { return }
+        channels[effect] = channel
+        if selectedEffectID == effect, selectedControlID != nil || picksSeveralRows { select(effect: effect) }
+    }
+
     /// A section of rows of the clip's own, outside its stack (see
     /// docs/effects.md, "Time and Shutter").
     enum ClipSection: Hashable {

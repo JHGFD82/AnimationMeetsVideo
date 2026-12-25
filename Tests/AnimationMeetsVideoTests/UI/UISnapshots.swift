@@ -2824,7 +2824,7 @@ struct UISnapshots {
     /// balance on the wheels; Curves' settings beside the parade; and as
     /// narrow as the window gets.
     @Test func colorDesigner() async throws {
-        var made = try ColorDesignTests.solid([0.6, 0.55, 0.5, 1], [.color, #require(EffectKind(rawValue: "curves"))])
+        var made = try ColorDesignTests.solid([0.6, 0.55, 0.5, 1], [.color, #require(EffectKind(rawValue: "curves")), #require(EffectKind(rawValue: "levels"))])
         let main = made.project.rootTimelineID, clipID = made.clipID, colorID = made.ids[0]
         for (kind, values) in [(ControlKind.lift, [0.02, -0.03, 0.01, 0.05]), (.gamma, [1.1, 1, 1, 1]), (.gain, [1.2, 1.15, 1, 0.8])] {
             made.project.setNumbers(values, of: kind, ofEffect: colorID, clip: clipID, in: main, at: .zero)
@@ -2867,6 +2867,7 @@ struct UISnapshots {
         try await render("color-designer-parade", size: wide, .parade, shows: made.ids[1])
         try await render("color-designer-vectorscope", size: wide, .vectorscope, shows: colorID)
         try await render("color-designer-histogram", size: wide, .histogram, shows: colorID)
+        try await render("color-designer-levels", size: wide, .histogram, shows: made.ids[2])
         try await render("color-designer-narrow", size: CGSize(width: 1000, height: 300), .vectorscope, shows: colorID)
     }
 
@@ -3284,9 +3285,10 @@ struct UISnapshots {
         )
     }
 
-    /// The tone graphs: Curves with an S curve on RGB and red lifted, the
-    /// RGB curve picked; Levels with its black, gamma and white handles on
-    /// its measured line; Highs & Lows with shadows lifted.
+    /// The tone graphs over a histogram: Curves with an S curve on RGB and
+    /// red lifted, the RGB curve picked; Levels with its sliders, on RGB,
+    /// on red, narrow, and with nothing set; Highs & Lows with shadows
+    /// lifted.
     @Test func toneGraphs() async throws {
         func setting(_ id: String, _ settings: [String: [Double]]) throws -> Effect {
             var effect = Effect(kind: try #require(EffectKind(rawValue: id)))
@@ -3297,22 +3299,64 @@ struct UISnapshots {
             }
             return effect
         }
-        let size = CGSize(width: 440, height: ToneGraph.panelHeight)
+        // Dark ground, a bright sky and a little of everything between.
+        let picture = ColorSample(width: 256, height: 144, colors: (0..<(256 * 144)).map { index in
+            let x = Float(index % 256) / 255, y = Float(index / 256) / 143
+            return y < 0.4 ? SIMD4(0.5 + 0.2 * y, 0.6 + 0.2 * x * y, 0.85 - 0.1 * x, 1) : SIMD4(0.15 + 0.4 * x * y, 0.12 + 0.3 * x * y, 0.1 + 0.2 * x * y, 1)
+        })
+        let histogram = ToneHistogram(picture, in: .rec709)
         let cases: [(String, Effect)] = [
             ("tone-graph-curves", try setting("curves", [
                 "masterCurve": [0.06, 0, 0.25, 0.18, 0.75, 0.84, 0.92, 1], "redCurve": [0, 0.08, 1, 1],
-            ])),
-            ("tone-graph-levels", try setting("levels", [
-                "inputBlack": [12], "inputWhite": [88], "levelsGamma": [1.6], "outputBlack": [4],
             ])),
             ("tone-graph-highs-lows", try setting("shadowsHighlights", ["shadows": [70], "highlights": [-40]])),
         ]
         for (name, effect) in cases {
             try await SnapshotSupport.render(
-                ToneGraph(effect: effect, time: .zero, onEdit: { _, _ in })
-                    .frame(width: size.width, height: size.height)
-                    .background(Design.Surface.overlay.color),
-                name, size: size, settle: .seconds(1)
+                ToneGraph(effect: effect, time: .zero, histogram: histogram, onEdit: { _, _ in })
+                    .padding(8)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(Design.Surface.sunken.color),
+                name, size: CGSize(width: 440, height: 430), settle: .seconds(1)
+            )
+        }
+        let set = try setting("levels", [
+            "inputBlack": [12], "inputWhite": [88], "levelsGamma": [1.6], "outputBlack": [4], "redInputBlack": [20], "redGamma": [0.8],
+        ])
+        for (name, effect, channel, width) in [
+            ("levels-rgb", set, 0, 440.0), ("levels-red", set, 1, 440), ("levels-narrow", set, 0, 270), ("levels-new", try setting("levels", [:]), 0, 440),
+        ] {
+            try await SnapshotSupport.render(
+                LevelsGraph(
+                    effect: effect, levels: try #require(effect.kind.toneGraph?.levels), time: .zero, histogram: histogram,
+                    channel: .constant(channel), onEdit: { _, _ in }
+                )
+                .padding(8)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(Design.Surface.sunken.color),
+                name, size: CGSize(width: width, height: 330), settle: .milliseconds(300)
+            )
+        }
+    }
+
+    /// Levels in the effects panel, with keyframe lanes beside its rows:
+    /// the graph goes across them, as wide as the panel, and the playhead's
+    /// line leaves it out.
+    @Test func levelsInTheEffectsPanel() async throws {
+        let made = try ColorDesignTests.solid([0.6, 0.55, 0.5, 1], [#require(EffectKind(rawValue: "levels")), #require(EffectKind(rawValue: "curves"))])
+        let main = made.project.rootTimelineID
+        let layer = try #require(made.project.clipAndLayer(made.clipID, in: main)?.layer)
+        for (name, shown, width) in [("effects-panel-levels", made.ids[0], 760.0), ("effects-panel-curves", made.ids[1], 760), ("effects-panel-levels-narrow", made.ids[0], 330)] {
+            let state = EffectsPanelState()
+            state.select(effect: shown)
+            try await SnapshotSupport.render(
+                EffectsPanel(
+                    project: .constant(made.project), timelineID: main,
+                    selection: TimelineSelection(timelineID: main, layerID: layer.id, timelineClipID: made.clipID),
+                    playhead: PlayheadState(time: CMTime(seconds: 1, preferredTimescale: 600)), state: state,
+                    onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                ),
+                name, size: CGSize(width: width, height: 620), settle: .seconds(3)
             )
         }
     }

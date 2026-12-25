@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The strip under a tone graph's curve with a thumb under each of its
-/// edges, its first and last points, which can't be deleted or dragged on
-/// the plot: dragging a thumb moves that edge across, keeping its tone.
+/// edges, its first and last points, black and white as under Photoshop's
+/// Curves: dragging a thumb moves that edge across, keeping its tone.
 /// The thumbs line up with the graph's plot, as `layout` places it, in the
 /// strip's own space.
 ///
