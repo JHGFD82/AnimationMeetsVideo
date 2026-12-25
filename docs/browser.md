@@ -32,7 +32,10 @@ anywhere else picks a range.
 The tabs sit at the top of the browser in the same tab bar as the side
 panel's Inspector and Effects tabs (`PanelTabBar`). The chosen tab is
 remembered; one no longer offered (a remembered Presets tab, from
-before it moved) opens on Clips.
+before it moved) opens on Clips. In a browser too narrow for them the
+tabs step down, so they stay clear of the buttons after them: smaller,
+then their names closer together, then a symbol each, with the name as
+its help (`TabSegments`).
 
 - **Clips**: the project's media, in import order. With none yet, the
   tab says how to begin (import, or drag files from the Finder) and has

@@ -1912,6 +1912,47 @@ struct UISnapshots {
         )
     }
 
+    /// The inspector at its narrowest: controls too wide to be beside their
+    /// names under them, for a Waveform and text with gradients and a
+    /// pattern's settings with some animated.
+    @Test func narrowInspectors() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        func render(_ kind: EffectKind, _ name: String) throws {
+            let added = project.addShapeLayer(kind, to: t)
+            let shape = try #require(added)
+            project.editClip(shape.clipID, in: t) { clip in
+                clip.effects[0].changeControl(.fill) { $0.setPaint(.linear) }
+                clip.effects[0].changeControl(.stroke) { $0.enabled = true }
+            }
+            let clip = try #require(project.clipAndLayer(shape.clipID, in: t)?.clip)
+            try SnapshotSupport.render(
+                InspectorPanel(
+                    project: .constant(project), timelineID: t,
+                    selection: TimelineSelection(timelineID: t, layerID: shape.layerID, timelineClipID: shape.clipID),
+                    info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                ),
+                name, size: CGSize(width: 280, height: 1500)
+            )
+        }
+        try render(.waveform, "narrow-waveform-inspector")
+        try render(.text, "narrow-text-inspector")
+        let made = project.addNewPattern(like: t)
+        let id = try #require(made)
+        _ = project.addShapeLayer(.ellipse, to: id)
+        project.setLength(ofPattern: id, to: CMTime(value: 5, timescale: 1))
+        project.editPattern(id) { pattern in
+            pattern.arrange(.brick)
+            for kind in [ControlKind.cellSize, .offsetRotation] { pattern.cell.changeControl(kind) { $0.number.setAnimated(true, at: .zero) } }
+        }
+        try SnapshotSupport.render(
+            InspectorPanel(
+                project: .constant(project), timelineID: id, info: nil, timelineClip: nil, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+            ),
+            "narrow-pattern-settings", size: CGSize(width: 280, height: 1000)
+        )
+    }
+
     /// The audio meter mid-song: left in the red with a held peak, right
     /// in the yellow, and the left clip lamp lit. Side by side at the
     /// editor's width with readings of other lengths, which move nothing.
@@ -4496,11 +4537,12 @@ struct UISnapshots {
         )
     }
 
-    /// A panel's tab bar at widths that fit its tabs at each size: they
-    /// step down to small, then mini, keeping the panel's buttons in view.
+    /// The browser's tab bar at widths that fit its tabs in each style: they
+    /// step down to small, their names closer together, then symbols, clear
+    /// of the panel's buttons.
     @Test func panelTabBarWidths() throws {
-        for width in [400, 310, 280] {
-            let bar = PanelTabBar(tabs: BrowserTab.allCases, selection: .constant(.clips), title: \.title, onClose: {}, closeHelp: "Close") {
+        for width in [400, 310, 280, 260, 200] {
+            let bar = PanelTabBar(tabs: BrowserTab.allCases, selection: .constant(.clips), title: \.title, symbol: \.symbol, onClose: {}, closeHelp: "Close") {
                 Button {} label: { Image(systemName: "plus") }
                     .buttonStyle(.icon)
             }

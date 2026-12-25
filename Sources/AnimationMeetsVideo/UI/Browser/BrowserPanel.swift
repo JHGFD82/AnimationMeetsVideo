@@ -16,6 +16,15 @@ enum BrowserTab: String, CaseIterable, Identifiable {
         case .generators: "Generators"
         }
     }
+
+    /// Shown for it in a browser too narrow for the names.
+    var symbol: String {
+        switch self {
+        case .clips: "film.stack"
+        case .timelines: "rectangle.stack"
+        case .generators: "square.on.circle"
+        }
+    }
 }
 
 /// The browser left of the viewer: what can go into a timeline, in tabs.
@@ -76,7 +85,7 @@ struct BrowserPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelTabBar(tabs: BrowserTab.allCases, selection: $tab, title: \.title) {
+            PanelTabBar(tabs: BrowserTab.allCases, selection: $tab, title: \.title, symbol: \.symbol) {
                 Button {
                     showingSettings.toggle()
                 } label: {
