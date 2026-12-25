@@ -23,6 +23,28 @@ import Testing
         #expect(WaveformGraph.current(of: wave) == .bars)
     }
 
+    // MARK: The tiles
+
+    /// Every graph's and style's tile has something drawn where it shows,
+    /// from the sound the designer hears.
+    @Test func everyTileIsDrawnFromTheSound() throws {
+        let fixture = try WaveformFixture()
+        let moment = WaveformListening.Moment(sound: try #require(fixture.sound), time: 5.5)
+        let clock = ContinuousClock(), all = CGRect(origin: .zero, size: WaveformPreview.frame)
+        var took: [(name: String, time: Duration)] = []
+        func check(_ name: String, _ make: () -> WaveformPreview.Picture) {
+            let start = clock.now, picture = make()
+            took.append((name, clock.now - start))
+            let shows = picture.paints.contains { paint in
+                paint.area.boundingBoxOfPath.intersects(all) && (paint.gradient != nil || (paint.color.last ?? 0) > 0)
+            }
+            #expect(shows, "\(name) has \(picture.paints.count) paints, none that shows")
+        }
+        for graph in WaveformGraph.allCases { check(graph.name) { WaveformPreview.picture(of: graph, at: moment) } }
+        for style in WaveformTiles.styles { check(style.name) { WaveformPreview.picture(ofStyle: style.effect, at: moment) } }
+        print("Waveform tiles: " + took.sorted { $0.time > $1.time }.map { "\($0.name) \($0.time / .milliseconds(1)) ms" }.joined(separator: ", "))
+    }
+
     // MARK: Along a path
 
     @Test func graphsAndStylesStayOnThePath() throws {
