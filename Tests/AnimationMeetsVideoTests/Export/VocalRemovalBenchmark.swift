@@ -70,7 +70,7 @@ struct VocalRemovalBenchmark {
     /// `sound` through `unit`, 512 frames at a time, with a quarter second
     /// more to flush what it holds back; the mean and the longest time a
     /// buffer took, as shares of its own length.
-    private static func run(_ unit: SoundEffectProcessor, over sound: Stereo) throws -> (sound: Stereo, mean: Double, worst: Double) {
+    private static func run(_ unit: SoundEffectProcessor, over sound: Stereo) throws -> (sound: Stereo, mean: Double, worst: Double, slow: String) {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: AVAudioChannelCount(sound.count)))
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512))
         let padded = sound.map { $0 + [Float](repeating: 0, count: 11_025) }
@@ -86,7 +86,10 @@ struct VocalRemovalBenchmark {
             for channel in sound.indices { out[channel] += UnsafeBufferPointer(start: buffer.floatChannelData![channel], count: 512) }
         }
         // The first makes what the unit needs.
-        return (out, times.dropFirst().reduce(0, +) / Double(times.count - 1), times.dropFirst().max() ?? 0)
+        let rest = times.dropFirst(), sorted = rest.sorted()
+        let over = times.indices.dropFirst().filter { times[$0] > 0.5 }
+        let slow = String(format: "99th %.0f%%, over half: ", 100 * sorted[sorted.count * 99 / 100]) + "\(over.prefix(6)) of \(times.count)"
+        return (out, rest.reduce(0, +) / Double(rest.count), sorted.last ?? 0, slow)
     }
 
     private static func dot(_ a: ArraySlice<Float>, _ b: ArraySlice<Float>) -> Double { Double(vDSP.dot(a, b)) }
@@ -135,6 +138,27 @@ struct VocalRemovalBenchmark {
                 + "bare \(Self.make(voice: better, rate: 48_000, channels: 2, frames: 4096)), "
                 + "with its mix set \(Self.make(voice: better, rate: 48_000, channels: 2, frames: 4096, wet: 100))")
         }
+    }
+
+    /// Whether units are made while others play, as when songs cross over
+    /// or a new player is swapped in: each plays a second of noise, and is
+    /// kept, before the next is made. Then stereo again, which played
+    /// units might change.
+    @Test func howManyThereCanBeWhilePlaying() throws {
+        let mono = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let stereo = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let noise = (0..<44_100).map { _ in Float.random(in: -0.1...0.1) }
+        var units: [AudioEffectUnit] = [], tried: [String] = []
+        for (kind, format) in Array(repeating: (EffectKind.vocalRemoval, mono), count: 8)
+            + [(.vocalRemoval, stereo), (.voiceIsolation, stereo), (.vocalRemoval, stereo), (.vocalRemoval, mono)] {
+            let unit = AudioEffectUnit(effectID: UUID(), kind: kind, format: format.streamDescription.pointee, maxFrames: 512)
+            tried.append("\(kind == .vocalRemoval ? "better" : "plain") \(format.channelCount)ch \(unit == nil ? "refused" : "made")")
+            guard let unit else { continue }
+            _ = try Self.run(unit, over: Stereo(repeating: noise, count: Int(format.channelCount)))
+            units.append(unit)
+        }
+        print("Measured: with those before it playing: " + tried.joined(separator: ", "))
+        withExtendedLifetime(units) {}
     }
 
     /// How many units there can be at once, of each voice and for one
@@ -224,7 +248,17 @@ struct VocalRemovalBenchmark {
             // Each let go of before the next is made.
             if let remover = VocalRemover(effectID: UUID(), format: format, maxFrames: 512) {
                 let removed = try Self.run(remover, over: mix)
+                line += " [\(removed.slow)]"
                 add("removed", removed.sound.map { Array($0[remover.delay..<remover.delay + count]) }, mean: removed.mean, worst: removed.worst)
+                // What is left through another: a second pass may know a
+                // voice the first left some of.
+                if let again = VocalRemover(effectID: UUID(), format: format, maxFrames: 512) {
+                    let twice = try Self.run(again, over: removed.sound)
+                    let late = remover.delay + again.delay
+                    add("twice", twice.sound.map { Array($0[late..<late + count]) }, mean: removed.mean + twice.mean, worst: twice.worst)
+                } else {
+                    line += "; no second remover"
+                }
             } else {
                 line += "; no remover"
             }
