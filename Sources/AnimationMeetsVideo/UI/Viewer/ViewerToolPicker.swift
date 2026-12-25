@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
-/// Pen (P), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject Mask's Brush
+/// Pen (P), Shape (⇧S), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject Mask's Brush
 /// and, with a player to scrub, the Tape Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
 /// what a new path becomes, and the well of the path color (see
 /// docs/pen-tool.md, "Picking the pen"); while the brush is, ⊕ and ⊖,
@@ -50,6 +50,7 @@ struct ViewerToolPicker: View {
                 .accessibilityValue(state.pen.mode.name)
                 PenColorWell(hex: $penColor)
             }
+            if state.tool == .shape { ShapeKindPicker(state: state) }
             if state.tool == .marquee {
                 Picker("Marquee", selection: Binding(get: { state.marquee }, set: { state.marquee = $0 })) {
                     ForEach(TraceTool.Marquee.Shape.allCases) { shape in
@@ -73,6 +74,25 @@ struct ViewerToolPicker: View {
                 TapeScrubberView(playback: tape.playback, isAvailable: tape.isAvailable)
             }
         }
+    }
+}
+
+/// Which shape the Shape tool draws.
+struct ShapeKindPicker: View {
+    let state: ViewerCanvasState
+
+    var body: some View {
+        Picker("Shape", selection: Binding(get: { state.drawnShape }, set: { state.drawnShape = $0 })) {
+            ForEach(ShapeDrawing.kinds, id: \.self) { kind in
+                Image(systemName: kind.systemImage).help(kind.name).accessibilityLabel(kind.name).tag(kind)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .controlSize(.small)
+        .accessibilityLabel("Shape")
+        .accessibilityValue(state.drawnShape.name)
     }
 }
 

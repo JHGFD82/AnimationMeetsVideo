@@ -442,10 +442,19 @@ struct PenOverlay: View {
         } else {
             source.patternTargets(placingOn: clipID, current()?.target.effectID, at: time)
         }
+        // The rest of the path, and the clip's other shapes.
+        var own: [SnapFeature] = []
+        if let arrow {
+            if let effectID = arrow.context.selectedEffectID {
+                own = PathHandles(effectID: effectID).snapTargets(arrow.handle, arrow.context)
+            }
+        } else if let shown = current(), shown.target.clipID == clipID, let context = handleContext(shown.target) {
+            own = ShapeSnapTargets.points(of: shown.located) + ShapeSnapTargets.shapes(context, excluding: shown.target.effectID)
+        }
         return SnapDrag(
             targets: ViewerSnapTargets.gather(
                 in: project, timelineID: source.timelineID, at: time, excluding: clipID, guides: showsGuides,
-                visible: mapping.visibleRect, near: mapping.toFrame(location), pattern: extra.0,
+                visible: mapping.visibleRect, near: mapping.toFrame(location), pattern: extra.0 + own,
                 pictureSize: { source.state.pictureSizes[$0] }
             ),
             images: extra.1,

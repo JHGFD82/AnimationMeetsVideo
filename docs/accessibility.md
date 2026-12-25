@@ -286,6 +286,10 @@ control with the keyboard keeps Space to press it.
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its
   handles; a lasso is the pen's keys (`MaskDrawingOverlay`).
+- **The Shape tool** is an element named after the shape it draws, with a
+  hint. Without a drag, Return or "Add Rectangle in the Middle" adds one,
+  moved and sized by the arrows through its handles, and what was drawn is
+  announced with its size (`ShapeDrawingOverlay`).
 - **Trace** is an element named "Trace" over the picture that says
   whether an outline is waiting, with actions Use Outline, Let Outline
   Go, Snap Mask to Lines and Find on Next Drawing. Snap Mask to Lines is

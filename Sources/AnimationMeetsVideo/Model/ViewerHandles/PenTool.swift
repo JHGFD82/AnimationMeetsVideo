@@ -445,7 +445,7 @@ enum PenTool {
         switch mode {
         case .shape:
             if let selected, selected.clip.source == .graphic, !setting.locked.contains(selected.clip.id) {
-                let at = (selected.clip.effects.lastIndex { $0.kind.drawsShape }).map { $0 + 1 } ?? 0
+                let at = selected.clip.effects.indexInFrontOfShapes
                 guard let effectID = project.addEffect(.path, toClip: selected.clip.id, in: setting.timelineID, at: at) else { break }
                 return .success(Started(
                     target: PenTarget(clipID: selected.clip.id, effectID: effectID),

@@ -233,6 +233,11 @@ struct ShapeHandles: ViewerHandleSet {
         }
     }
 
+    /// The other shapes of its clip.
+    func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
+        Part(handle) == nil ? [] : ShapeSnapTargets.shapes(context, excluding: effectID)
+    }
+
     func area(at point: CGPoint, _ context: HandleContext) -> HandleID? { nil }
 
     func pivot(of handle: HandleID, _ context: HandleContext) -> CGPoint? { nil }

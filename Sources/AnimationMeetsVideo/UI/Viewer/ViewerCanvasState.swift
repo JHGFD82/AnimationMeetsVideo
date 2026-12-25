@@ -42,6 +42,10 @@ final class ViewerCanvasState {
     /// A drag of Marquee or Lasso is under way, which a pinch or a scroll
     /// leaves alone too.
     var isMaskPressed = false
+    /// What the Shape tool draws, one of `ShapeDrawing.kinds`.
+    var drawnShape = EffectKind.rectangle
+    /// The same for a drag of the Shape tool.
+    var isShapePressed = false
     /// What the brush's strokes do, picked with the ⊕ and ⊖ under the
     /// viewer: add to the subject unless told otherwise.
     var brushMode = SubjectBrush.Mode.add

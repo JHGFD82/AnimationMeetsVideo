@@ -1,8 +1,42 @@
 # The Shape Designer
 
 Status: **being built.** Combining shapes, below, is built, and can be set
-in the inspector. The designer itself, its tools for drawing shapes and
-for a path's points, and its guides come next.
+in the inspector; so are the Shape tool in the viewer and its guides. The
+designer itself and its tools for a path's points come next.
+
+## Drawing shapes
+
+The **Shape** tool (Shift-S, in the viewer's rail) draws a Rectangle,
+Ellipse, Polygon or Star by dragging from corner to corner. Which one is
+picked beside the tools while it is.
+
+| | |
+| --- | --- |
+| Shift | Keeps it as wide as it is high, as a Polygon or Star always is |
+| Option | Draws it from its middle out |
+| Command | Lifts snapping, as in every drag |
+| Return | Adds one in the middle of the frame and picks the arrow, to move and size it with the arrow keys: the way without a drag |
+| Escape | Drops the drag; with none, back to the arrow |
+
+It goes where the pen's path would (`ShapeDrawing.aim`): in the shape clip
+picked, in front of the shapes it has, or on a new shape layer at the top.
+Drawing one is one undo step and leaves it picked. Its numbers are whole
+pixels, and allow for a Transform below it that moves the picture.
+
+## Guides
+
+With Snapping on, a drag in the viewer catches on the other shapes, of its
+own clip and of other shape clips, as well as on the frame, the guides and
+the other layers' pictures ([viewer-handles.md](viewer-handles.md#snapping)):
+
+- each shape's **center**, its corners, its **edges** and the lines
+  through its middle;
+- the **points** of a Path, Polygon or Star;
+- for a point of a path, and for the pen, that path's other points, and
+  the level and upright lines through them.
+
+The line it caught on is drawn, with the name of what it belongs to
+(`ShapeSnapTargets`).
 
 ## Combining
 

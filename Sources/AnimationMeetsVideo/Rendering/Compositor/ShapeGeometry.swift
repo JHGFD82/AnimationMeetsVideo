@@ -160,13 +160,7 @@ struct ShapeStep: Equatable, Sendable {
         case .ellipse(let rect):
             return CGPath(ellipseIn: rect, transform: nil)
         case .polygon(let center, let points, let radius, let inner, let corner, let rotation):
-            let count = inner == nil ? points : points * 2
-            let first = rotation * .pi / 180 - .pi / 2
-            let vertices = (0..<count).map { k in
-                let reach = inner != nil && k % 2 == 1 ? inner! : radius
-                let angle = first + 2 * .pi * Double(k) / Double(count)
-                return CGPoint(x: center.x + reach * cos(angle), y: center.y + reach * sin(angle))
-            }
+            let vertices = polygonPoints(center: center, points: points, radius: radius, innerRadius: inner, rotation: rotation)
             return Self.closedPath(through: vertices, cornerRadius: corner)
         case .text(let text):
             return text.path
@@ -177,6 +171,18 @@ struct ShapeStep: Equatable, Sendable {
         case .combined(let parts):
             guard let first = parts.first else { return CGMutablePath() }
             return parts.dropFirst().reduce(path(of: first.outline)) { $1.combining.applied(to: $0, path(of: $1.outline)) }
+        }
+    }
+
+    /// A polygon's corners, or with an inner radius a star's points and
+    /// notches in turn, clockwise from its first point.
+    static func polygonPoints(center: CGPoint, points: Int, radius: Double, innerRadius: Double?, rotation: Double) -> [CGPoint] {
+        let count = innerRadius == nil ? points : points * 2
+        let first = rotation * .pi / 180 - .pi / 2
+        return (0..<count).map { k in
+            let reach = k % 2 == 1 ? innerRadius ?? radius : radius
+            let angle = first + 2 * .pi * Double(k) / Double(count)
+            return CGPoint(x: center.x + reach * cos(angle), y: center.y + reach * sin(angle))
         }
     }
 

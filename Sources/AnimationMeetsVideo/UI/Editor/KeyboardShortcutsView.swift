@@ -92,6 +92,12 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "Return", does: "Marquee: add one in the middle of the frame, to move with the arrows"),
             Shortcut(keys: "Esc", does: "Drop the drag; with none, back to the arrow"),
         ]),
+        Group(title: "Shape Tool", shortcuts: [
+            Shortcut(keys: "⇧S", does: "Pick the Shape tool in the viewer; again for the arrow"),
+            Shortcut(keys: "⇧ ⌥ drag", does: "Keep the shape as wide as it is high; draw it from its middle"),
+            Shortcut(keys: "Return", does: "Add one in the middle of the frame, to move with the arrows"),
+            Shortcut(keys: "Esc", does: "Drop the drag; with none, back to the arrow"),
+        ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),
             Shortcut(keys: "Return", does: "End the path being drawn (a mask is closed)"),
