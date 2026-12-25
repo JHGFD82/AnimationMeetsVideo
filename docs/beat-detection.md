@@ -334,8 +334,13 @@ are hardly affected.
 
 `MUSIC_UNDERSTANDING=1 swift test --filter BeatCorpus` tries the
 framework on a made-up kit and prints the row, to see that it answers
-before a corpus run. It hasn't been run yet, nor has the comparison on
-real songs.
+before a corpus run. Run on CI's macOS 27 (2026-12-25), it did: at 120
+BPM both found every beat (F and CMLt 1), a median 0.3 ms before the hit
+for the framework and 2.3 ms after for detection. Its bars all fell on
+beats but none on the kit's downbeats, which that kit hardly marks: beats
+1 and 3 have the same hits, and only a kick after beat 2 tells them apart.
+One easy kit says nothing about real songs, which the comparison hasn't
+been run on yet.
 
 ## Beats are stored per asset, in the asset's time
 
