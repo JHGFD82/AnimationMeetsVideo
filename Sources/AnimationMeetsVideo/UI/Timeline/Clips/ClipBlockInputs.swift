@@ -19,6 +19,8 @@ struct ClipBlockModel: Equatable {
     var showsWaveform: Bool
     /// Draws the waveform's channels apart, at any height.
     var splitsChannels: Bool
+    /// Marks where the clip's song is sung; for clips on a Music layer.
+    var marksSinging = false
     /// Which transitions dropped from the panel it takes: of pictures, or
     /// of sound on a clip that only makes sound.
     var transitionsTaken: TransitionsTaken

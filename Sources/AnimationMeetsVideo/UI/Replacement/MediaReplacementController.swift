@@ -199,6 +199,7 @@ final class MediaReplacementController {
                 FrameThumbnails.invalidate()
                 FootageAspects.shared.invalidate()
                 WaveformCache.shared.invalidateAll()
+                SungRangesCache.shared.invalidateAll()
                 SpectrogramStore.shared.invalidateAll()
                 WaveformAudio.shared.forget(urls)
             }
@@ -491,6 +492,7 @@ final class MediaReplacementController {
         FrameThumbnails.invalidate()
         FootageAspects.shared.invalidate()
         WaveformCache.shared.invalidateAll()
+        SungRangesCache.shared.invalidateAll()
         SpectrogramStore.shared.invalidateAll()
         WaveformAudio.shared.forget([oldURL, analysis.replacement.url].compactMap { $0 })
         var project = context.project.wrappedValue

@@ -485,6 +485,7 @@ struct LayerClipRow: View {
             hasLinkedAudio: project.canDetachAudio(clip),
             showsWaveform: project.isAudioOnly(clip),
             splitsChannels: showsChannels,
+            marksSinging: layer.kind == .music,
             transitionsTaken: project.transitionsTaken(by: clip),
             joinedLead: project.joinedLead(of: clip, among: layer.clips),
             isSelected: isSelected || isInGroup,

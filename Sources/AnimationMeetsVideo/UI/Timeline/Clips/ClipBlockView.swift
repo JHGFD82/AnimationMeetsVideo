@@ -285,6 +285,9 @@ struct ClipBlockView: View {
                     .overlay(alignment: .leading) {
                         if showsDetail { volumeLine(of: shown, drawnX: drawnX, liveX: liveX, width: drawnWidth) }
                     }
+                    .overlay(alignment: .bottomLeading) {
+                        if showsDetail { sungMarks(of: shown, drawnX: drawnX, liveX: liveX, width: drawnWidth) }
+                    }
             }
             .overlay(alignment: .topLeading) {
                 if showsDetail { transitionMarks(of: shown, liveX: liveX, drawnX: drawnX, drawnWidth: drawnWidth) }
@@ -594,6 +597,19 @@ struct ClipBlockView: View {
                 height: model.height,
                 splitsChannels: model.splitsChannels,
                 // Not read under a drag; it is read once let go.
+                loads: !isLifted && !isTrimming
+            )
+        }
+    }
+
+    /// Where the drawn part of the clip is sung, along its foot.
+    @ViewBuilder
+    private func sungMarks(of shown: TimelineClip, drawnX: CGFloat, liveX: CGFloat, width: CGFloat) -> some View {
+        if model.marksSinging, case .media(let media) = model.info, let url = media.url {
+            ClipSungMarks(
+                url: url,
+                fileTimes: Self.waveformFileTimes(of: shown, media: media, pixelsPerSecond: model.pixelsPerSecond, inset: drawnX - liveX, width: width),
+                width: width,
                 loads: !isLifted && !isTrimming
             )
         }
