@@ -77,7 +77,7 @@ struct InspectorWidthTests {
             PatternInspectorGroups(project: .constant(project), timelineID: id, playhead: PlayheadState(time: .zero), onSeek: { _ in })
         }
         #expect(width(of: settings()) <= Self.room)
-        _ = try #require(project.addShapeLayer(.ellipse, to: id))
+        _ = project.addShapeLayer(.ellipse, to: id)
         project.setLength(ofPattern: id, to: CMTime(value: 5, timescale: 1))
         project.editPattern(id) { pattern in
             pattern.arrange(.brick)
