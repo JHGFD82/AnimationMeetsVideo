@@ -56,7 +56,10 @@ enum SnapshotSupport {
         return (window, host)
     }
 
-    private static func capture(_ host: NSView, _ name: String) throws {
+    /// Draws a view already in a window, as it is now: for a test that
+    /// drives one there, partway through a drag. Does nothing outside a
+    /// snapshot run.
+    static func capture(_ host: NSView, _ name: String) throws {
         guard let directory else { return }
         host.layoutSubtreeIfNeeded()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }

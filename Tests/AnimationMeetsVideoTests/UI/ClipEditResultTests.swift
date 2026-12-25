@@ -20,8 +20,8 @@ struct ClipEditResultTests {
                 project.moveClip(clipID, in: project.rootTimelineID, layer: layerID, onto: target, to: start)
             }
         }
-        func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, kind: LayerKind?) -> Bool { false }
-        func dropFiles(_ urls: [URL], onLayer: UUID?, at: CMTime, kind: LayerKind?) {}
+        func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, newLayer: NewLayerPlace?) -> Bool { false }
+        func dropFiles(_ urls: [URL], onLayer: UUID?, at: CMTime, newLayer: NewLayerPlace?) {}
         func sceneTracks() -> [UUID: ChangeScoreTrack] { [:] }
         func readProject() -> EditingProject { project }
     }

@@ -146,8 +146,8 @@ its help (`TabSegments`).
   - **Dragged** onto the timeline's video area, one makes a five-second
     clip where it lands: on the layer under the pointer, landing as a
     clip moved there would (inside a clip it goes to the nearer edge and
-    what follows moves right), or on a new layer at the top below the
-    layers. A layer that can't take it (an adjustment layer) gets a new
+    what follows moves right), or below the layers on a new one at the
+    bottom. A layer that can't take it (an adjustment layer) gets a new
     layer above it (`EditingProject.addGenerator`).
   - Dropped on **footage** (or a nested timeline), it goes on a new layer
     just above that clip's, at the drop, since only a text or shape clip
@@ -511,8 +511,8 @@ before copying files that would use real disk space. Dropped on the
 browser they go into the Clips list. Dropped on the timeline they go into
 the Clips list and onto the timeline whole: on a clip, onto that clip's
 layer at the drop time, landing as media from the browser would; in an
-area, onto a new layer of the area's kind, or of each file's own kind
-when the area's doesn't suit them all. Files of other kinds are refused. SVG
+area, onto a new layer of the area's kind (below its layers, at the
+bottom), or of each file's own kind when the area's doesn't suit them all. Files of other kinds are refused. SVG
 files aren't media: each becomes a shape layer drawing it (see
 [graphic-layers.md](graphic-layers.md#svg-drawings)), at the playhead
 from Import… or a drop on the browser, and on the layer under the

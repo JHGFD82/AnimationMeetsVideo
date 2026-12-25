@@ -9,13 +9,13 @@ import Foundation
 protocol TimelineHost: AnyObject {
     func dispatch(_ action: TimelineAction)
     /// Scenes dropped on a layer at a time, or with no layer, onto a new
-    /// layer of the given kind (the asset's default kind when nil).
-    /// Returns whether they were placed.
-    func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, kind: LayerKind?) -> Bool
+    /// layer at the given place (of the asset's default kind, at the top,
+    /// when nil). Returns whether they were placed.
+    func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, newLayer: NewLayerPlace?) -> Bool
     /// Files dragged in from the Finder: imported, then placed as media
     /// dropped there would be, onto the layer if given, else onto a new
-    /// layer of the kind.
-    func dropFiles(_ urls: [URL], onLayer: UUID?, at: CMTime, kind: LayerKind?)
+    /// layer at the place.
+    func dropFiles(_ urls: [URL], onLayer: UUID?, at: CMTime, newLayer: NewLayerPlace?)
     /// The assets' scene scores (`AssetAnalysis.tracks`), read as a trim is
     /// dragged so its edge stops at a cut.
     func sceneTracks() -> [UUID: ChangeScoreTrack]

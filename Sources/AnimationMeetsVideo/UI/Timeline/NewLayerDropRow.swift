@@ -1,31 +1,40 @@
 import SwiftUI
 
-/// The slim row under an area's layers: scenes dropped here go on a new
-/// layer of the area's kind at the drop time. It says so while something
-/// is dragged over it, and is otherwise empty space.
+/// The rest of an area under its layers: media dropped here goes on a new
+/// layer of the area's kind below the others, at the drop time. While some
+/// is held over it, the layers' edge opens to show the place
+/// (`LayerEdgeRow`); it is otherwise empty space.
 struct NewLayerDropRow: View {
     let height: CGFloat
     let kind: LayerKind
+    let edge: LayerEdgeModel
     let onDrop: ([MediaDragPayload], CGFloat) -> Bool
 
-    @State private var isTargeted = false
-
     var body: some View {
-        Text(isTargeted ? "Drop here for a new \(kind.name.lowercased()) layer" : "")
-            .font(Design.Typeface.micro)
-            .foregroundStyle(Design.accent)
+        Color.clear
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .background(isTargeted ? Design.accent.opacity(0.14) : .clear)
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
-                        .strokeBorder(Design.accent, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                }
-            }
             .contentShape(Rectangle())
-            .editorAnimation(Design.Motion.select, value: isTargeted)
-            .dropDestination(for: MediaDragPayload.self) { payloads, location in
-                onDrop(payloads, location.x)
-            } isTargeted: { isTargeted = $0 }
+            .newLayerDrop(at: NewLayerPlace(kind: kind, end: .bottom), edge: edge, onDrop: onDrop)
+    }
+}
+
+extension View {
+    /// Takes media from the browser onto a new layer at `place`, the edge
+    /// there opening while it is held over this. `onDrop` is given how far
+    /// across it was dropped; where it says no, the edge springs shut.
+    func newLayerDrop(
+        at place: NewLayerPlace, edge: LayerEdgeModel, onDrop: @escaping ([MediaDragPayload], CGFloat) -> Bool
+    ) -> some View {
+        dropDestination(for: MediaDragPayload.self) { payloads, location in
+            guard onDrop(payloads, location.x) else { return false }
+            edge.layerWasMade()
+            return true
+        } isTargeted: { isTargeted in
+            if isTargeted {
+                edge.show(LayerEdgePull(open: place))
+            } else if edge.pull?.place == place {
+                edge.show(nil)
+            }
+        }
     }
 }

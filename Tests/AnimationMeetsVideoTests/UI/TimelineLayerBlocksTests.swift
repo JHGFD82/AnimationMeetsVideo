@@ -15,8 +15,8 @@ struct TimelineLayerBlocksTests {
         }
 
         func dispatch(_ action: TimelineAction) {}
-        func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, kind: LayerKind?) -> Bool { false }
-        func dropFiles(_ urls: [URL], onLayer: UUID?, at: CMTime, kind: LayerKind?) {}
+        func dropScenes(_ payloads: [MediaDragPayload], onLayer: UUID?, at: CMTime, newLayer: NewLayerPlace?) -> Bool { false }
+        func dropFiles(_ urls: [URL], onLayer: UUID?, at: CMTime, newLayer: NewLayerPlace?) {}
         func sceneTracks() -> [UUID: ChangeScoreTrack] { [:] }
         func readProject() -> EditingProject { project }
     }

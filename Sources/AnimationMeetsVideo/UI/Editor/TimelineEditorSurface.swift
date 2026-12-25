@@ -777,21 +777,21 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Media dragged from the browser becomes ordinary clips, back to back
     /// in the order it was dragged. Dropped on a layer it goes onto it at the
     /// drop time, if it all fits and the layer is the right kind; otherwise,
-    /// or dropped elsewhere, onto new layers at the top, of `kind` or each
-    /// asset's default kind.
-    fileprivate func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, kind: LayerKind? = nil) -> Bool {
-        place(payloads.flatMap(\.pieces), onLayer: layerID, at: time, kind: kind)
+    /// or dropped elsewhere, onto new layers at `newLayer`, or at the top
+    /// and of each asset's default kind.
+    fileprivate func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace? = nil) -> Bool {
+        place(payloads.flatMap(\.pieces), onLayer: layerID, at: time, newLayer: newLayer)
     }
 
     /// Files dragged in from the Finder are imported into the library, then
     /// placed whole as media dropped there would be. A kind they don't all
     /// suit gives way to each file's own.
-    fileprivate func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, kind: LayerKind?) {
+    fileprivate func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) {
         let timelineID = timelineID
         // SVG files are drawn where they land, as shape layers, and don't
         // go into the library (docs/graphic-layers.md, "SVG").
         let vectors = MediaImportFlow.vectorFiles(urls)
-        if !vectors.isEmpty { dropVectors(vectors, onLayer: layerID, at: time) }
+        if !vectors.isEmpty { dropVectors(vectors, onLayer: layerID, end: newLayer?.end ?? .top, at: time) }
         let urls = urls.filter { !vectors.contains($0) }
         guard !urls.isEmpty else { return }
         Task {
@@ -803,8 +803,8 @@ struct TimelineEditorSurface<Library: View>: View {
             // library rather than landing on one no longer shown (and
             // taking the selection from the one that is).
             guard (shownTimelineID ?? timelineID) == timelineID else { return }
-            if !place(pieces, onLayer: layerID, at: time, kind: kind), kind != nil {
-                place(pieces, onLayer: nil, at: time, kind: nil)
+            if !place(pieces, onLayer: layerID, at: time, newLayer: newLayer), newLayer != nil {
+                place(pieces, onLayer: nil, at: time, newLayer: nil)
             }
         }
     }
@@ -819,8 +819,8 @@ struct TimelineEditorSurface<Library: View>: View {
 
     /// Each SVG file read, as a clip drawing it at `time`: the first on
     /// `layerID` where it can go there, the rest each on a new layer at the
-    /// top. The last made is selected.
-    private func dropVectors(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime) {
+    /// top, or the bottom. The last made is selected.
+    private func dropVectors(_ urls: [URL], onLayer layerID: UUID?, end: LayerEnd, at time: CMTime) {
         let timelineID = timelineID
         Task {
             let (arts, message) = await MediaImportFlow.readVectors(urls)
@@ -831,7 +831,9 @@ struct TimelineEditorSurface<Library: View>: View {
                 let made = if index == 0, let layerID {
                     project.addVectorArt(art, to: timelineID, onLayer: layerID, at: time)
                 } else {
-                    project.addVectorLayer(art, to: timelineID, from: time)
+                    project.addVectorLayer(
+                        art, to: timelineID, at: end == .bottom ? project.timeline(id: timelineID)?.layers.count ?? 0 : 0, from: time
+                    )
                 }
                 last = made ?? last
             }
@@ -840,12 +842,12 @@ struct TimelineEditorSurface<Library: View>: View {
     }
 
     @discardableResult
-    private func place(_ pieces: [MediaPiece], onLayer layerID: UUID?, at time: CMTime, kind: LayerKind?) -> Bool {
+    private func place(_ pieces: [MediaPiece], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) -> Bool {
         var firstClip: (layerID: UUID, clipID: UUID)?
         if let layerID, let added = project.addPieces(pieces, intoLayer: layerID, in: timelineID, at: time, mutingSound: mutesAddedSound),
            let clipID = added.first {
             firstClip = (layerID, clipID)
-        } else if let result = project.addPieces(pieces, intoTimeline: timelineID, at: time, kind: kind, mutingSound: mutesAddedSound),
+        } else if let result = project.addPieces(pieces, intoTimeline: timelineID, at: time, kind: newLayer?.kind, end: newLayer?.end ?? .top, mutingSound: mutesAddedSound),
                   let clipID = result.clipIDs.first {
             firstClip = (result.layerID, clipID)
         }
@@ -876,8 +878,8 @@ struct TimelineEditorSurface<Library: View>: View {
                project.timeline(id: timelineID)?.layer(id: targetLayerID)?.clips.contains(where: { $0.id == clipID }) == true {
                 selection?.layerID = targetLayerID
             }
-        case .moveClipToNewLayer(let layerID, let clipID, let kind, let start):
-            if let newLayer = placeClips({ $0.moveClipToNewLayer(clipID, in: timelineID, layer: layerID, kind: kind, at: start) }),
+        case .moveClipToNewLayer(let layerID, let clipID, let place, let start):
+            if let newLayer = placeClips({ $0.moveClipToNewLayer(clipID, in: timelineID, layer: layerID, kind: place.kind, end: place.end, at: start) }),
                selection?.timelineClipID == clipID {
                 selection?.layerID = newLayer
             }
@@ -1151,12 +1153,12 @@ private final class SurfaceTimelineHost<Library: View>: TimelineHost {
         current?.handle(action)
     }
 
-    func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, kind: LayerKind?) -> Bool {
-        current?.dropScenes(payloads, onLayer: layerID, at: time, kind: kind) ?? false
+    func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) -> Bool {
+        current?.dropScenes(payloads, onLayer: layerID, at: time, newLayer: newLayer) ?? false
     }
 
-    func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, kind: LayerKind?) {
-        current?.dropFiles(urls, onLayer: layerID, at: time, kind: kind)
+    func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) {
+        current?.dropFiles(urls, onLayer: layerID, at: time, newLayer: newLayer)
     }
 
     func sceneTracks() -> [UUID: ChangeScoreTrack] {

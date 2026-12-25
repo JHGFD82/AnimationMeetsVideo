@@ -206,6 +206,7 @@ extension TimelineView {
         _ kind: LayerKind, height: CGFloat, viewport: TimelineViewport, structure: EditingProject, labelColumnWidth: CGFloat
     ) -> some View {
         let blocks = blocks(for: kind)
+        let layersHeight = blocks.last?.bottom ?? 0
         return ScrollViewReader { scroller in
             ScrollView(.vertical) {
                 HStack(alignment: .top, spacing: 0) {
@@ -224,7 +225,7 @@ extension TimelineView {
                             isAudio: { project.mediaClip(id: $0)?.kind == .audio },
                             takesAudio: !timeline.isPattern,
                             onHover: { hover in if hover != newLayerHover { newLayerHover = hover } },
-                            onDrop: { payloads, kind in _ = host.dropScenes(payloads, onLayer: nil, at: playheadTime, kind: kind) }
+                            onDrop: { payloads, kind in _ = host.dropScenes(payloads, onLayer: nil, at: playheadTime, newLayer: NewLayerPlace(kind: kind)) }
                         ))
                     layerTracks(kind, blocks: blocks, areaHeight: height, viewport: viewport, structure: structure)
                         .overlay(alignment: .topLeading) { focusHighlight(blocks, pixelsPerSecond: viewport.pixelsPerSecond) }
@@ -240,6 +241,20 @@ extension TimelineView {
                         .contentShape(Rectangle())
                 }
                 .overlay(alignment: .topLeading) { layerDropIndicator(blocks) }
+                .background(alignment: .topLeading) {
+                    LayersGround(height: layersHeight)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            geometryStore.layers[kind] = frame
+                        }
+                }
+                .background(alignment: .topLeading) {
+                    LayerEdgeRow(
+                        model: layerEdge, place: NewLayerPlace(kind: kind, end: .bottom),
+                        height: min(newLayerHeight(kind), max(newLayerRowHeight, height - layersHeight)), labelColumnWidth: labelColumnWidth
+                    )
+                    .offset(y: layersHeight)
+                }
+                .partedByLayerEdge(layerEdge, kind: kind, height: newLayerHeight(kind), labelColumnWidth: labelColumnWidth)
                 .edgeAutoScroll(areaScroller(kind))
                 // Beside a scroll bar that always shows, the room is narrower
                 // than the rows, which go on under it. Asking for their whole
@@ -261,7 +276,9 @@ extension TimelineView {
             viewportModel.layerHeightBandKind == kind ? viewportModel.layerHeightBand : RubberBandZoom(), axis: .vertical
         )
         .clipped()
-        .sunken(.sunken)
+        // Deeper than the layers' own ground (`LayersGround`), so where
+        // they end is plain to see.
+        .sunken(.well)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
             geometryStore.areas[kind] = frame
         }
@@ -602,7 +619,10 @@ extension TimelineView {
                         groupMove: groupSelected[layer.id] == nil ? nil : groupMove?.delta,
                         groupOffsetY: groupMove?.targets[layer.id]?.offsetY ?? 0,
                         resolveGroupMove: { resolveGroupMove($0, from: layer.id, pointer: $1) },
-                        onGroupMovePreview: { groupMove = $0 },
+                        onGroupMovePreview: { move in
+                            groupMove = move
+                            layerEdge.show(move?.edge)
+                        },
                         onMoveGroup: { moveGroup(by: $0, across: $1) },
                         onCopyGroup: { copyGroup(by: $0, across: $1) },
                         onMoveLayers: { moveAcrossLayers(clipsActedOn($0), by: $1) },
@@ -619,16 +639,21 @@ extension TimelineView {
                         onMoveClip: { clipID, target, newStart in
                             clipEdit(clipID) { host.dispatch(TimelineAction.moveClip(layer: layer.id, clip: clipID, toLayer: target, start: newStart)) }
                         },
-                        onMoveClipToNewLayer: { clipID, kind, start in
+                        onMoveClipToNewLayer: { clipID, place, start in
                             newLayerHover = nil
-                            return clipEdit(clipID) {
-                                host.dispatch(TimelineAction.moveClipToNewLayer(layer: layer.id, clip: clipID, kind: kind, start: start))
+                            let made = clipEdit(clipID) {
+                                host.dispatch(TimelineAction.moveClipToNewLayer(layer: layer.id, clip: clipID, at: place, start: start))
                             }
+                            if made { layerEdge.layerWasMade() }
+                            return made
                         },
-                        onDraggingClip: { dragging in draggingClipLayerID = dragging ? layer.id : nil },
+                        onDraggingClip: { dragging in
+                            draggingClipLayerID = dragging ? layer.id : nil
+                            if !dragging { layerEdge.show(nil) }
+                        },
                         pushed: pushed?.layerID == layer.id ? pushed?.clips ?? [:] : [:],
                         onMovePreview: { preview in showMovePreview(preview, from: layer.id) },
-                        onDropScenes: { payloads, time in host.dropScenes(payloads, onLayer: layer.id, at: time, kind: nil) },
+                        onDropScenes: { payloads, time in host.dropScenes(payloads, onLayer: layer.id, at: time, newLayer: nil) },
                         onEditJoint: { clipID in
                             expandedJoint = clipID
                             if let clip = layer.clips.first(id: clipID) {
@@ -683,8 +708,8 @@ extension TimelineView {
                         },
                         onPasteEffects: { clipID in pasteEffects(onto: clipsActedOn(clipID)) },
                         onClipboard: { clipID, command in clipboard(command, layerID: layer.id, clipID: clipID) },
-                        onCopyClip: { clipID, start, target, kind in copyClip(clipID, from: layer.id, to: start, onto: target, newLayer: kind) },
-                        onDropFiles: { urls, time in host.dropFiles(urls, onLayer: layer.id, at: time, kind: layer.kind) },
+                        onCopyClip: { clipID, start, target, place in copyClip(clipID, from: layer.id, to: start, onto: target, newLayer: place) },
+                        onDropFiles: { urls, time in host.dropFiles(urls, onLayer: layer.id, at: time, newLayer: NewLayerPlace(kind: layer.kind)) },
                         onDropGenerator: { kind, time in addGenerator(kind, above: layer.id, at: time) },
                         onSetPassThrough: { clipID, value in
                             let ids = clipsActedOn(clipID)
@@ -840,28 +865,32 @@ extension TimelineView {
                 .zIndex(draggingClipLayerID == layer.id ? 2 : groupMove?.targets[layer.id] != nil ? 1 : 0)
             }
             // Fills the rest of the area, so media dropped anywhere below the
-            // layers (or in an empty area) gets a new layer of its kind.
-            NewLayerDropRow(height: max(newLayerRowHeight, areaHeight - layersHeight), kind: kind) { payloads, x in
-                host.dropScenes(payloads, onLayer: nil, at: CMTime(seconds: max(0, Double(x / pixelsPerSecond)), preferredTimescale: 600), kind: kind)
+            // layers (or in an empty area) gets a new layer of its kind there.
+            NewLayerDropRow(height: max(newLayerRowHeight, areaHeight - layersHeight), kind: kind, edge: layerEdge) { payloads, x in
+                host.dropScenes(
+                    payloads, onLayer: nil, at: CMTime(seconds: max(0, Double(x / pixelsPerSecond)), preferredTimescale: 600),
+                    newLayer: NewLayerPlace(kind: kind, end: .bottom)
+                )
             }
         }
         .frame(width: contentWidth, alignment: .topLeading)
         .overlay(alignment: .topLeading) { reachBoxes(of: blocks, pixelsPerSecond: pixelsPerSecond, visibleX: visibleX) }
         // A generator (text or a shape) from the browser dropped on the
         // video area, but not on a clip (which handles it itself), makes a
-        // clip where it lands: on the layer under it, or on a new layer at
-        // the top below the layers. Browser generators travel as URLs,
+        // clip where it lands: on the layer under it, or on a new layer
+        // below the others. Browser generators travel as URLs,
         // media as text, so this doesn't catch media.
         .dropDestination(for: ClipDropPayload.self) { payloads, location in
             let time = CMTime(seconds: max(0, Double(location.x / pixelsPerSecond)), preferredTimescale: 600)
             let files = payloads.compactMap(\.file)
+            let end: LayerEnd = location.y >= layersHeight ? .bottom : .top
             if !files.isEmpty {
-                host.dropFiles(files, onLayer: nil, at: time, kind: kind)
+                host.dropFiles(files, onLayer: nil, at: time, newLayer: NewLayerPlace(kind: kind, end: end))
                 return true
             }
             guard kind == .video, let generator = payloads.first?.generator?.kind else { return false }
             let under = blocks.first { location.y >= $0.top && location.y < $0.bottom }
-            addGenerator(generator, onLayer: under?.id, at: time)
+            addGenerator(generator, onLayer: under?.id, end: end, at: time)
             return true
         }
     }

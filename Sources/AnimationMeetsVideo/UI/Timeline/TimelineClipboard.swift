@@ -121,21 +121,23 @@ extension TimelineView {
     }
 
     /// An Option-drag of a clip: a copy lands where the drag would have
-    /// moved it, onto `target` or its own layer, or onto a new layer of
-    /// `kind`, and is selected. The clip itself stays.
-    func copyClip(_ clipID: UUID, from layerID: UUID, to start: CMTime, onto target: UUID?, newLayer kind: LayerKind?) {
+    /// moved it, onto `target` or its own layer, or onto a new layer at
+    /// `place`, and is selected. The clip itself stays.
+    func copyClip(_ clipID: UUID, from layerID: UUID, to start: CMTime, onto target: UUID?, newLayer place: NewLayerPlace?) {
         var placed: (layerID: UUID, clip: TimelineClip)?
         host.dispatch(.editProject { project in
             guard let bundle = project.clipBundle(clipID, in: timelineID) else { return }
-            let pasted = if let kind {
-                project.paste(bundle, in: timelineID, newLayer: kind, at: start)
+            let pasted = if let place {
+                project.paste(bundle, in: timelineID, newLayer: place.kind, end: place.end, at: start)
             } else {
                 project.paste(bundle, in: timelineID, onto: target ?? layerID, at: start)
             }
             guard let pasted, let clip = project.clipAndLayer(pasted.clipID, in: timelineID)?.clip else { return }
             placed = (pasted.layerID, clip)
         })
-        if let placed { host.dispatch(.selectClip(layer: placed.layerID, clip: placed.clip)) }
+        guard let placed else { return }
+        if place != nil { layerEdge.layerWasMade() }
+        host.dispatch(.selectClip(layer: placed.layerID, clip: placed.clip))
     }
 
     /// Cuts, copies or duplicates a clip, or pastes the copied clip at the

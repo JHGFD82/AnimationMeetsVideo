@@ -120,6 +120,9 @@ extension TimelineView {
                             commitLiveAreaLayout()
                         }
                     )
+                    .newLayerDrop(at: NewLayerPlace(kind: kind), edge: layerEdge) { payloads, x in
+                        dropAboveLayers(payloads, kind: kind, x: x, viewport: viewport)
+                    }
                     area(kind, height: areaHeights[kind] ?? 0, viewport: viewport, structure: structure, labelColumnWidth: labelColumnWidth)
                 }
             }

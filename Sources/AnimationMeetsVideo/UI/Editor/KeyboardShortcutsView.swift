@@ -40,7 +40,7 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "M", does: "Mark the selected clips or section at the playhead, or the timeline with nothing selected; again to take the marker away"),
             Shortcut(keys: "⇧M ⇧⌘M", does: "Go to the next marker, or the one before"),
             Shortcut(keys: "⌥, ⌥.", does: "Move the marker at the playhead a frame; ten with ⇧"),
-            Shortcut(keys: "⌥↑ ⌥↓", does: "Move the selected clips up or down a layer"),
+            Shortcut(keys: "⌥↑ ⌥↓", does: "Move the selected clips up or down a layer, past the last onto a new one"),
             Shortcut(keys: ", . ⌥, ⌥.", does: "With the retime tool: retime the selected clip's end a frame, or with ⌥ its start; ten with ⇧"),
             Shortcut(keys: ", . ⌥, ⌥.", does: "With the loop tool: repeat the selected clip a frame further at its end, or with ⌥ at its start; ten with ⇧"),
             Shortcut(keys: "V", does: "Turn the selected clips off or on"),

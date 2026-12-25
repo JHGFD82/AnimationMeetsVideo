@@ -14,8 +14,8 @@ enum TimelineAction {
     case moveLayerTo(UUID, Int)
     /// A clip's new start, and the layer it moves to if another.
     case moveClip(layer: UUID, clip: UUID, toLayer: UUID?, start: CMTime)
-    /// A clip onto a new layer of a kind, at the top.
-    case moveClipToNewLayer(layer: UUID, clip: UUID, kind: LayerKind, start: CMTime)
+    /// A clip onto a new layer, above or below those of its kind.
+    case moveClipToNewLayer(layer: UUID, clip: UUID, at: NewLayerPlace, start: CMTime)
     case applyJointEdit(layer: UUID, clip: UUID, JointEdit)
     case trimClipStart(layer: UUID, clip: UUID, CMTime)
     case trimClipEnd(layer: UUID, clip: UUID, CMTime)

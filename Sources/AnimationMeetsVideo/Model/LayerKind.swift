@@ -24,6 +24,40 @@ enum LayerKind: String, CaseIterable, Identifiable {
     var isAudio: Bool { self != .video }
 }
 
+/// An end of an area's stack of layers.
+enum LayerEnd: Sendable {
+    case top, bottom
+}
+
+/// Where a new layer goes: above every layer of its kind, or below.
+struct NewLayerPlace: Equatable, Sendable {
+    var kind: LayerKind
+    var end = LayerEnd.top
+}
+
+extension Timeline {
+    /// Puts a layer above every other, or below.
+    mutating func addLayer(_ layer: TimelineLayer, at end: LayerEnd) {
+        switch end {
+        case .top: layers.insert(layer, at: 0)
+        case .bottom: layers.append(layer)
+        }
+    }
+
+    /// Whether moving the clips onto a new layer there changes anything.
+    /// Not when they are all there is on the layer now at that end, which
+    /// would be left empty beside one just like it, unless `copying`, which
+    /// leaves them; and not under every layer for an adjustment clip, which
+    /// would have nothing to adjust.
+    func gainsLayer(at place: NewLayerPlace, movingClips ids: Set<UUID>, copying: Bool = false) -> Bool {
+        if place.end == .bottom, layers.contains(where: { $0.isAdjustment && $0.clips.contains { ids.contains($0.id) } }) { return false }
+        if copying { return true }
+        let lanes = layers.filter { $0.kind == place.kind }
+        guard let outer = place.end == .top ? lanes.first : lanes.last, !outer.clips.isEmpty else { return true }
+        return !outer.clips.allSatisfy { ids.contains($0.id) }
+    }
+}
+
 extension EditingProject {
     /// Whether a clip can go on a layer of `kind`: pictures on video layers,
     /// sound alone on sound or music layers.
@@ -69,12 +103,14 @@ extension EditingProject {
     }
 
     /// Moves a clip onto a new layer of `kind` at the top of the stack, as
-    /// when it is dropped on the "new layer" zone or on the empty part of an
-    /// area. It keeps its time, or starts at `start` when given (moved onto
-    /// the timeline's frames). Returns the new layer, or nil if the clip
-    /// can't go on that kind.
+    /// when it is dropped on the "new layer" zone, or at the bottom, as when
+    /// it is dropped below an area's layers. It keeps its time, or starts at
+    /// `start` when given (moved onto the timeline's frames). Returns the
+    /// new layer, or nil if the clip can't go on that kind.
     @discardableResult
-    mutating func moveClipToNewLayer(_ id: UUID, in timelineID: UUID, layer layerID: UUID, kind: LayerKind, at start: CMTime? = nil) -> UUID? {
+    mutating func moveClipToNewLayer(
+        _ id: UUID, in timelineID: UUID, layer layerID: UUID, kind: LayerKind, end: LayerEnd = .top, at start: CMTime? = nil
+    ) -> UUID? {
         guard let tIndex = timelines.firstIndex(id: timelineID),
               let lIndex = timelines[tIndex].layers.firstIndex(id: layerID),
               let cIndex = timelines[tIndex].layers[lIndex].clips.firstIndex(id: id),
@@ -91,7 +127,7 @@ extension EditingProject {
         }
         var layer = TimelineLayer(customName: nil, kind: kind, clips: [clip])
         layer.isAdjustment = clip.source == .adjustment
-        timelines[tIndex].layers.insert(layer, at: 0)
+        timelines[tIndex].addLayer(layer, at: end)
         return layer.id
     }
 

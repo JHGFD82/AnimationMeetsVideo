@@ -276,6 +276,9 @@ final class TimelineGeometryStore {
     var namesColumnWidth: CGFloat = 0
     /// Each shown area's visible part, in window coordinates.
     var areas: [LayerKind: CGRect] = [:]
+    /// Each shown area's layers together, scrolled as they are, in window
+    /// coordinates: of no height with none.
+    var layers: [LayerKind: CGRect] = [:]
     /// Each area's names column, as laid out inside its scrolling, in
     /// window coordinates.
     var headerColumns: [LayerKind: CGRect] = [:]
