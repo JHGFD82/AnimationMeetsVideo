@@ -32,8 +32,16 @@ import Testing
         // Rows come from the top.
         for row in stride(from: 0, to: 300, by: 20) {
             let start = (1200 + row) * 3000 + 2200
-            #expect(Array(whole[start..<start + 800]) == Array(corner[row * 800..<(row + 1) * 800]), "row \(row)")
+            let apart = zip(whole[start..<start + 800], corner[row * 800..<(row + 1) * 800]).map(difference).max()
+            // The smoothing of edges can round differently between the
+            // two; art a point out of place is over 20 apart.
+            #expect(try #require(apart) <= 4, "row \(row)")
         }
+    }
+
+    /// How far apart two pixels are in the channel they differ most in.
+    private func difference(_ a: UInt32, _ b: UInt32) -> Int {
+        [0, 8, 16].map { abs(Int((a >> $0) & 0xFF) - Int((b >> $0) & 0xFF)) }.max() ?? 0
     }
 
     /// The art as the backdrop shows it, dimmed over its surface, in sRGB:
