@@ -1579,6 +1579,8 @@ struct ProjectFile: Codable {
         var sections: [SectionEntry]?
         /// Red, green and blue; absent for black.
         var previewBackground: [Double]?
+        /// Absent while it doesn't dither.
+        var dithers: Bool?
         /// Absent while the timeline has none.
         var guides: [GuideEntry]?
         /// The timeline's own; absent while it has none.
@@ -2184,7 +2186,7 @@ extension ProjectFile {
                 .required("id", .uuid), .required("name", .string), .required("start", .time), .required("end", .time),
                 .optional("color", .color), .optional("markers", MarkerEntry.shape),
             ])))),
-            .optional("previewBackground", .numbers(count: 3)),
+            .optional("previewBackground", .numbers(count: 3)), .optional("dithers", .bool),
             .optional("guides", .array(.object(object([
                 .required("id", .uuid), .required("axis", .choice(TimelineGuide.Axis.allCases.map(\.rawValue), noun: "guide direction")),
                 .required("position", .number),

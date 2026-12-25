@@ -419,15 +419,17 @@ struct UISnapshots {
         )
     }
 
-    /// Timeline Settings for a timeline with a teal preview background.
+    /// Timeline Settings for a timeline that dithers, with a teal preview
+    /// background.
     @Test func timelineSettings() async throws {
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
         project.updateTimeline(timelineID) { $0.previewBackground = [0.1, 0.5, 0.55] }
+        project.updateTimeline(timelineID) { $0.dithers = true }
         try await SnapshotSupport.render(
             TimelineSettingsSheet(mode: .edit(timelineID), project: .constant(project), isPresented: .constant(true))
                 .preferredColorScheme(.dark),
-            "timeline-settings", size: CGSize(width: 520, height: 520), settle: .milliseconds(200)
+            "timeline-settings", size: CGSize(width: 520, height: 640), settle: .milliseconds(200)
         )
     }
 

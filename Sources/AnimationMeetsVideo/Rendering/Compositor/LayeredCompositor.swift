@@ -52,13 +52,15 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// The matte wipe maps of the build it is part of
     /// (`MatteMaps.load`).
     let mattes: MatteMapSet
+    /// Whether the finished frame is dithered (`OutputDither`).
+    let dithers: Bool
 
     init(
         timeRange: CMTimeRange, clips: [DrawClip], passthrough: CMPersistentTrackID = kCMPersistentTrackID_Invalid,
         renderSize: CGSize, colorSpace: ProjectColorSpace, canvasMargin: Double = EditingProject.defaultCanvasMargin,
         meter: RenderMeter? = nil, options: DrawingOptions? = nil, capture: SourceCapture? = nil,
         keeping: ClipPictureCache.Keeping = .trails, background: [Double]? = nil, keepsTransparency: Bool = false,
-        decodedOnly: [CMPersistentTrackID] = [], mattes: MatteMapSet = MatteMapSet()
+        decodedOnly: [CMPersistentTrackID] = [], mattes: MatteMapSet = MatteMapSet(), dithers: Bool = false
     ) {
         self.timeRange = timeRange
         self.clips = clips
@@ -76,6 +78,7 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         self.keeping = keeping
         self.decodedOnly = decodedOnly
         self.mattes = mattes
+        self.dithers = dithers
         requiredSourceTrackIDs = Set(clips.flatMap(\.allTrackIDs) + decodedOnly).sorted().map { NSNumber(value: $0) }
     }
 
@@ -86,7 +89,7 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
             timeRange: timeRange, clips: clips, passthrough: passthroughTrackID, renderSize: renderSize,
             colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options, capture: capture,
             keeping: keeping ?? self.keeping, background: background, keepsTransparency: keepsTransparency, decodedOnly: decodedOnly,
-            mattes: mattes
+            mattes: mattes, dithers: dithers
         )
     }
 }
@@ -319,12 +322,8 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             ) {
                 request.sourceFrame(byTrackID: $0)
             }
-            // Core Image's color is premultiplied, and the encoder stores
-            // what it is given; ProRes 4444's alpha is straight, as other
-            // apps read it, so a frame keeping transparency is written so.
-            let written = instruction.keepsTransparency ? image.unpremultiplyingAlpha() : image
             do {
-                try context.draw(written, into: output)
+                try context.draw(instruction.finished(image), into: output)
             } catch {
                 NSLog("A frame at %.3f s couldn't be drawn: %@", request.compositionTime.seconds, "\(error)")
                 // The viewer goes on to the next; a file isn't written

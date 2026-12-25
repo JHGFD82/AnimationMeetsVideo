@@ -424,7 +424,7 @@ enum CompositionExporter {
         var plan = try planRanges(
             tree: tree, overallDuration: composition.duration, allowsPassthrough: !forPreview,
             frameSize: timeline.frameSize, frameRate: timeline.frameRate, colorSpace: timeline.colorSpace,
-            canvasMargin: project.canvasMargin, mattes: mattes
+            canvasMargin: project.canvasMargin, dithers: timeline.dithers, mattes: mattes
         )
         let canvasMargin = project.canvasMargin
         var cachedKeys: Set<String> = []
@@ -449,6 +449,7 @@ enum CompositionExporter {
             options: options,
             background: timeline.previewBackground,
             keepsTransparency: keepsTransparency,
+            dithers: timeline.dithers,
             mattes: mattes
         )
         // The same timeline drawing every stretch from its clips, which the
@@ -466,6 +467,7 @@ enum CompositionExporter {
             options: options,
             background: timeline.previewBackground,
             keepsTransparency: keepsTransparency,
+            dithers: timeline.dithers,
             mattes: mattes
         )
         return ComposedTimeline(

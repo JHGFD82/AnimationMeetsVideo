@@ -170,7 +170,7 @@ extension Timeline {
         pattern?.changeEffects { $0 = $0.duplicated() }
         var copy = Timeline(
             id: id, name: name, layers: layers, frameSize: frameSize, frameRate: frameRate, colorSpace: colorSpace,
-            sections: sections.map { var section = $0; section.id = UUID(); return section }, previewBackground: previewBackground,
+            sections: sections.map { var section = $0; section.id = UUID(); return section }, previewBackground: previewBackground, dithers: dithers,
             guides: guides.map { var guide = $0; guide.id = UUID(); return guide }, markers: markers, pattern: pattern
         )
         copy.renewJoins(from: self)

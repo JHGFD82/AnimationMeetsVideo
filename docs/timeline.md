@@ -1548,6 +1548,37 @@ clips, never its renders (`ViewerSource.playsRenders`); they are still
 planned and made for export, and a stretch heavy enough to need one plays
 as it would before it was rendered.
 
+## Dithering
+
+A slow gradient, a glow or a fade has more tones than the 8 bits most
+video is watched at, and rounded to them it shows bands. Timeline
+Settings has **Dithering: Smooth gradients** (`Timeline.dithers`, off for
+a new timeline, saved as `dithers` only while it is on). On, the last
+step of each frame sets every value to one of the two levels beside it,
+the nearer one more often, so the eye reads the tones between
+(`OutputDither`).
+
+- **To 8 bits in SDR, 10 in HDR**, whatever the export's own depth: a
+  ProRes export holds the levels exactly, so an upload made from it at 8
+  bits rounds nothing off. It costs the finer steps a ProRes file could
+  have held, so leave it off for a master that will be graded further.
+- **What is on a level stays there**: black, white, flat colors and
+  letterbox bars take no noise. The pattern is the same on every frame,
+  so a held drawing stays still, and a frame drawn after a seek is the
+  one drawn in order.
+- **The viewer, renders and exports alike.** The viewer draws such a
+  timeline in half floats, as it does HDR ones, since 8-bit frames leave
+  nothing between two levels; that is a little heavier to play. It is
+  part of a render's key, and an export draws every frame rather than
+  passing a clip's own through.
+- **It doesn't take away bands the footage has already**; Surface Blur
+  smooths those ([effects-blur.md](effects-blur.md)), and dithering then
+  keeps them from coming back.
+- A timeline nested in another is drawn as the outer one says. The Dither
+  effect is something else: a look of a few visible tones.
+
+Tested in `OutputDitherTests`.
+
 ## Not implemented yet
 
 - A larger graph editor for curves on short transitions.

@@ -162,6 +162,7 @@ struct TimelineSettingsSheet: View {
     @State private var heightText: String = "1080"
     @State private var frameRateText: String = "24"
     @State private var colorSpace: ProjectColorSpace = .rec709
+    @State private var dithers = false
     @State private var hasBackground = false
     @State private var background = CGColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1)
 
@@ -228,6 +229,12 @@ struct TimelineSettingsSheet: View {
                     .labelsHidden()
                     .frame(width: 180)
                 }
+                SheetRow("Dithering") {
+                    Toggle("Smooth gradients", isOn: $dithers)
+                        .toggleStyle(.checkbox)
+                        .help("Add fine noise where a gradient falls between two tones, so it doesn\u{2019}t show bands")
+                }
+                SheetNote("Smooths gradients, glows and fades that would show bands at \(colorSpace == .rec709 ? "8" : "10") bits, in the viewer and in exports. Leave it off for a master that will be graded further. Bands already in the footage stay.")
                 SheetRow("Background") {
                     HStack(spacing: Design.Space.step) {
                         Toggle("Preview background", isOn: $hasBackground)
@@ -281,6 +288,7 @@ struct TimelineSettingsSheet: View {
         heightText = String(Int(timeline.frameSize.height))
         frameRateText = String(format: "%g", timeline.frameRate)
         colorSpace = timeline.colorSpace
+        dithers = timeline.dithers
         if let rgb = timeline.previewBackground, rgb.count == 3 {
             hasBackground = true
             background = CGColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
@@ -316,6 +324,9 @@ struct TimelineSettingsSheet: View {
             if let background = pickedBackground {
                 project.updateTimeline(newID) { $0.previewBackground = background }
             }
+            if dithers {
+                project.updateTimeline(newID) { $0.dithers = true }
+            }
             onCreate?(newID)
         case .edit(let id):
             project.updateTimelineSettings(
@@ -328,6 +339,9 @@ struct TimelineSettingsSheet: View {
             let background = pickedBackground
             if project.timeline(id: id)?.previewBackground != background {
                 project.updateTimeline(id) { $0.previewBackground = background }
+            }
+            if project.timeline(id: id)?.dithers != dithers {
+                project.updateTimeline(id) { $0.dithers = dithers }
             }
         }
         isPresented = false
