@@ -72,7 +72,20 @@ final class BeatClickPlayer {
     /// downbeat's 4000.
     nonisolated static let frequencyRange: ClosedRange<Double> = 200...2000
 
-    private let player: AVPlayer
+    /// The loop whose next turn the player takes without a seek
+    /// (`LoopTurner`): beats past its end are its start's, scheduled over
+    /// the turn, so one on the loop's first frame is heard.
+    var turn: CMTimeRange? {
+        didSet {
+            guard turn != oldValue, let end = (turn ?? oldValue)?.end, let through = scheduledThrough, through > end else { return }
+            restart()
+        }
+    }
+    /// The item the last turn went on to, and when.
+    private weak var turnedTo: AVPlayerItem?
+    private var turnedAt: ContinuousClock.Instant?
+
+    private var player: AVPlayer
     private let engine = AVAudioEngine()
     private let clickNode = AVAudioPlayerNode()
     private let previewNode = AVAudioPlayerNode()
@@ -83,6 +96,7 @@ final class BeatClickPlayer {
     private var timer: Timer?
     private var observations: [NSKeyValueObservation] = []
     private var notificationTokens: [NSObjectProtocol] = []
+    private var rateToken: NSObjectProtocol?
 
     /// How far ahead beats are scheduled, and how often more are added.
     private let lookahead = 1.0
@@ -96,21 +110,15 @@ final class BeatClickPlayer {
         previewNode.volume = volume
         connectNodes()
 
-        let restartOnMain: @Sendable () -> Void = { [weak self] in
-            Task { @MainActor in self?.restart() }
-        }
-        observations = [
-            player.observe(\.timeControlStatus) { _, _ in restartOnMain() },
-            player.observe(\.currentItem) { _, _ in restartOnMain() },
-        ]
+        followPlayer()
         let center = NotificationCenter.default
         notificationTokens = [
-            center.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { _ in
-                restartOnMain()
-            },
-            center.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak player] note in
-                guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
-                restartOnMain()
+            center.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self] note in
+                guard let item = (note.object as? AVPlayerItem).map(ObjectIdentifier.init) else { return }
+                Task { @MainActor in
+                    guard let self, item == self.player.currentItem.map(ObjectIdentifier.init) else { return }
+                    self.playerMoved()
+                }
             },
             center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 // A changed output device stops the engine and may change
@@ -120,10 +128,30 @@ final class BeatClickPlayer {
         ]
     }
 
+    /// Hears of the player playing, stopping and changing speed or item.
+    private func followPlayer() {
+        let moved: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.playerMoved() }
+        }
+        observations = [
+            player.observe(\.timeControlStatus) { _, _ in moved() },
+            player.observe(\.currentItem) { _, _ in moved() },
+        ]
+        if let rateToken { NotificationCenter.default.removeObserver(rateToken) }
+        rateToken = NotificationCenter.default.addObserver(
+            forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main
+        ) { _ in moved() }
+    }
+
+    private func playerMoved() {
+        if !isTurning { restart() }
+    }
+
     /// Block observers stay with the notification center until removed:
     /// each player made left three, one of them called for every player
     /// item's jumps in the app (code-review-notes.md, F130).
     isolated deinit {
+        if let rateToken { NotificationCenter.default.removeObserver(rateToken) }
         for token in notificationTokens { NotificationCenter.default.removeObserver(token) }
         timer?.invalidate()
     }
@@ -139,6 +167,47 @@ final class BeatClickPlayer {
     }
 
     // MARK: - Scheduling
+
+    /// The loop turned back without a seek, by going on to player `next`:
+    /// what was scheduled past its end is under way, at the start.
+    func turned(to next: AVPlayer) {
+        player = next
+        followPlayer()
+        if let turn, let through = scheduledThrough {
+            scheduledThrough = through > turn.end ? CMTimeSubtract(through, turn.duration) : turn.start
+        }
+        turnedTo = player.currentItem
+        turnedAt = .now
+        // Without `restart`, which would drop the beats just under way.
+        let through = scheduledThrough
+        scheduledThrough = nil
+        turn = nil
+        scheduledThrough = through
+    }
+
+    /// Whether what the player just reported is a turn it carried straight
+    /// on through, which leaves what is scheduled as it is. Not once it
+    /// has stopped.
+    private var isTurning: Bool {
+        guard let item = player.currentItem, let timebase = item.timebase, CMTimebaseGetRate(timebase) > 0 else { return false }
+        return item === turnedTo && turnedAt.map { .now - $0 < .milliseconds(200) } ?? false
+    }
+
+    /// The beats from `start` up to `end`, in time that runs on past the
+    /// end of `turn` rather than back to its start.
+    nonisolated static func ticks(_ beats: [Tick], from start: CMTime, to end: CMTime, over turn: CMTimeRange?) -> [Tick] {
+        func between(_ start: CMTime, _ end: CMTime) -> [Tick] {
+            guard start < end else { return [] }
+            return Array(beats[beats.lowerBound(of: start.seconds) { $0.time.seconds }...].prefix { $0.time < end })
+        }
+        guard let turn, turn.duration > .zero, end > turn.end else { return between(start, end) }
+        // One turn ahead at most: the next is scheduled after it.
+        let back = CMTimeMinimum(CMTimeSubtract(end, turn.duration), turn.end)
+        let from = CMTimeMaximum(CMTimeSubtract(start, turn.duration), turn.start)
+        return between(start, turn.end) + between(from, back).map {
+            Tick(time: CMTimeAdd($0.time, turn.duration), isDownbeat: $0.isDownbeat)
+        }
+    }
 
     private func restart() {
         clickNode.stop()
@@ -169,14 +238,13 @@ final class BeatClickPlayer {
         // the blips are scheduled for when they are heard, the same way.
         let latency = engine.outputNode.presentationLatency
         let hostClock = CMClockGetHostTimeClock()
-        let start = beats.lowerBound(of: from.seconds) { $0.time.seconds }
-        for beat in beats[start...] {
-            guard CMTimeCompare(beat.time, to) < 0 else { break }
+        for beat in Self.ticks(beats, from: from, to: to, over: turn) {
             let hostTime = CMSyncConvertTime(beat.time, from: timebase, to: hostClock)
             let ticks = AVAudioTime.hostTime(forSeconds: max(0, hostTime.seconds - latency))
             clickNode.scheduleBuffer(beat.isDownbeat ? downbeat : blip, at: AVAudioTime(hostTime: ticks))
         }
-        scheduledThrough = to
+        // `ticks` goes one turn ahead at most.
+        scheduledThrough = turn.map { CMTimeMinimum(to, CMTimeAdd($0.end, $0.duration)) } ?? to
     }
 
     // MARK: - Engine

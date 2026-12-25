@@ -239,7 +239,17 @@ if [ -n "$required" ]; then
         fi
     done
 fi
-grep -E 'recorded an issue' "$clean" | head -20
+# Each with the line after it, which says what the test had to say of it.
+grep -E -A1 'recorded an issue' "$clean" | grep -v '^--$' | cut -c1-900 | head -40
+# What tests measured, passed or not.
+grep -E '^Measured: ' "$clean"
+# With no summary the tests didn't build, or their process died: what the
+# compiler or the process said last, since the log may not be at hand.
+if [ -z "$summary" ]; then
+    [ "$hung" -eq 1 ] && { echo "Unfinished:"; cat "$log_dir/hang-$stamp-unfinished.txt"; }
+    grep -E '(error|Fatal error): ' "$clean" | sort -u | head -20
+    tail -15 "$clean"
+fi
 
 if [ "${#failures[@]}" -gt 0 ]; then
     printf 'run-tests: FAILED\n' >&2

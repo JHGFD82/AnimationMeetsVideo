@@ -87,6 +87,45 @@ private func seconds(_ value: Double) -> CMTime {
         #expect(watched?.end == CMTimeSubtract(seconds(10), PlaybackLoop.endMargin))
     }
 
+    /// The turner takes the turn when it says so, and the loop jumps when
+    /// it doesn't, or gives up.
+    @Test func theEndJumpsOnlyWhenTheTurnIsntTaken() {
+        let rig = Rig()
+        var stretches: [CMTimeRange?] = []
+        var takes = true
+        rig.loop.stretchChanged = { stretches.append($0) }
+        rig.loop.turnsItself = { takes }
+        let range = CMTimeRange(start: seconds(4), end: seconds(8))
+        rig.loop.draw(LoopRegion(start: range.start, end: range.end))
+        rig.loop.playingChanged(true)
+        #expect(stretches == [range])
+        rig.now = seconds(8)
+        rig.loop.reachedEnd()
+        #expect(rig.jumps.isEmpty)
+        rig.loop.turnBack()
+        #expect(rig.jumps == [seconds(4)])
+        takes = false
+        rig.loop.reachedEnd()
+        #expect(rig.jumps == [seconds(4), seconds(4)])
+        // Heard only once it had turned by itself.
+        rig.now = seconds(4.1)
+        rig.loop.reachedEnd()
+        #expect(rig.jumps.count == 2)
+        rig.loop.playingChanged(false)
+        #expect(stretches == [range, nil])
+    }
+
+    /// A region to the timeline's end repeats whole, though its end is
+    /// watched just short of it.
+    @Test func theStretchHandedOnRunsToTheEnd() {
+        let rig = Rig(duration: seconds(10))
+        var stretch: CMTimeRange?
+        rig.loop.stretchChanged = { stretch = $0 }
+        rig.loop.draw(LoopRegion(start: seconds(6), end: seconds(10)))
+        rig.loop.playingChanged(true)
+        #expect(stretch == CMTimeRange(start: seconds(6), end: seconds(10)))
+    }
+
     @Test func turningOnOrDrawingWhilePlayingJumpsToTheStart() {
         let rig = Rig()
         rig.now = seconds(30)

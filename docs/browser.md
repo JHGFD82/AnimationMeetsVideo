@@ -265,9 +265,18 @@ Pro, so a long clip takes more rows rather than a wider panel.
   (`FilmstripMarks`), and the rules between a row's clips as one shape
   (code-review-notes.md, F207).
 - Thumbnails are made as they scroll into view, at the size drawn, and
-  kept in memory only. Nothing is written to disk: small frames are cheap
-  to make again, and storing them would go against keeping per-asset data
-  small ([README](README.md), "Shared principles").
+  kept in memory. A video's are also written as small JPEGs to the user's
+  Caches folder (`ThumbnailStore`), so opening the project again doesn't
+  decode them all again. They were kept in memory only at first, small
+  frames being thought cheap to make: they are small, but one from
+  long-GOP footage takes decoding every frame since its keyframe. Nothing
+  goes in the project, so the data kept per asset is as small as before,
+  and it can all be made again ([README](README.md), "Shared principles").
+  A file's are named for its path, size and date, so a changed file's
+  aren't shown; the files least recently used go past 200 MB in all, and
+  none are written while the disk is almost full. Stills (read quickly as
+  they are), pictures that are see-through or have more than 8 bits a
+  channel, and files in the temporary folder aren't written.
 - The settings popover (a button in the browser's tab bar) holds time per
   thumbnail and thumbnail size. Both are app-wide preferences, not part of
   the project.
@@ -292,10 +301,15 @@ loses the keyboard, another panel than the browser or viewer is clicked
 the browser shows another tab (`BrowserSkimEnding`).
 
 - Skimming plays from the clip's file with its own player (`BrowserSkim`)
-  shown over the viewer's picture, seeking with zero tolerance, so frames
-  follow the pointer without rebuilding the timeline's composition. Seeks
-  go one at a time and only the newest waiting move is sought next, so a
-  fast pointer skips frames rather than falling behind.
+  shown over the viewer's picture, so frames follow the pointer without
+  rebuilding the timeline's composition. Seeks go one at a time and only
+  the newest waiting move is sought next, so a fast pointer skips frames
+  rather than falling behind. They are exact while the pointer moves
+  slowly; while it moves fast they may land a little off, on a frame
+  quicker to get to but never outside the clip or scene skimmed, and the
+  exact frame follows once it rests for a tenth of a second or play
+  starts. This is how the timeline is scrubbed too (`ScrubPacing`;
+  [rendering.md](rendering.md), "Rough, then exact").
 - Starting to skim stops the timeline if it is playing; its playhead
   stays where it was.
 - Space while skimming plays the clip from the skimmed frame, in the

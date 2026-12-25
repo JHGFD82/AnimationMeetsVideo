@@ -13,11 +13,13 @@ import Observation
 /// loop joins the project's `LoopRegions`, and a change made through one
 /// is applied to the others (`apply(_:publishing:)`).
 ///
-/// The end is watched with a boundary observer on the player, only while
-/// it plays and a region is active, so no time observer runs the rest of
-/// the time (as `BeatMatchSession.refreshLoop` does). The observer
-/// belongs to the player, not its item, so an item swapped in while
-/// playing keeps looping.
+/// The turn at its end is a `LoopTurner`'s wherever it is ready for one,
+/// with no pause. The end is watched all the same, with a boundary
+/// observer on the player, for the turns it isn't ready for, which are
+/// seeks (`jump`). Only while it plays and a region is active, so no time
+/// observer runs the rest of the time (as `BeatMatchSession.refreshLoop`
+/// does). The observer belongs to the player, not its item, so an item
+/// swapped in while playing keeps looping.
 @MainActor
 @Observable
 final class PlaybackLoop {
@@ -39,13 +41,20 @@ final class PlaybackLoop {
     /// Where the player is now. Tests stand in for the player with it.
     @ObservationIgnored var playerTime: () -> CMTime
 
+    /// Told of the stretch that repeats while playing, whole, as it
+    /// changes; nil when none does. `PlaybackModel` hands it to its
+    /// `LoopTurner`.
+    @ObservationIgnored var stretchChanged: (CMTimeRange?) -> Void = { _ in }
+    /// Asked at the end whether the turn is taken without a jump.
+    @ObservationIgnored var turnsItself: () -> Bool = { false }
+
     /// Whether the player plays, as `playingChanged` was last told.
     @ObservationIgnored private(set) var isPlaying = false
     /// The stretch whose end is watched, while one is; set only by
     /// `refresh`, read by tests.
     @ObservationIgnored private(set) var watchedRange: CMTimeRange?
     @ObservationIgnored private var observer: Any?
-    private let player: AVPlayer
+    @ObservationIgnored private var player: AVPlayer
     /// The timeline shown, as `show` was last told; nil before, or in a
     /// test that gives none.
     @ObservationIgnored private(set) var timelineID: UUID?
@@ -66,7 +75,18 @@ final class PlaybackLoop {
 
     init(player: AVPlayer) {
         self.player = player
-        playerTime = { [weak player] in player?.currentTime() ?? .invalid }
+        playerTime = { .invalid }
+        playerTime = { [weak self] in self?.player.currentTime() ?? .invalid }
+    }
+
+    /// Another player plays from now on, after a turn (`LoopTurner`): the
+    /// end is watched on that one.
+    func follow(_ next: AVPlayer) {
+        guard next !== player else { return }
+        if let observer { player.removeTimeObserver(observer) }
+        observer = nil
+        player = next
+        watchEnd()
     }
 
     isolated deinit {
@@ -230,7 +250,10 @@ final class PlaybackLoop {
     /// rather than as the timeline plays.
     private func refresh() {
         var watched = isPlaying ? activeRange : nil
+        var stretch: CMTimeRange?
         if let range = watched {
+            let itemEnd = itemEnd
+            stretch = CMTimeRange(start: range.start, end: CMTimeMinimum(range.end, itemEnd))
             let end = CMTimeMinimum(range.end, CMTimeSubtract(itemEnd, Self.endMargin))
             watched = end > range.start ? CMTimeRange(start: range.start, end: end) : nil
         }
@@ -238,13 +261,33 @@ final class PlaybackLoop {
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
         watchedRange = watched
-        guard let watched else { return }
-        observer = player.addBoundaryTimeObserver(forTimes: [NSValue(time: watched.end)], queue: .main) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, let range = self.watchedRange else { return }
-                self.jump(range.start)
-            }
+        stretchChanged(watched == nil ? nil : stretch)
+        watchEnd()
+    }
+
+    private func watchEnd() {
+        guard let watchedRange else { return }
+        observer = player.addBoundaryTimeObserver(forTimes: [NSValue(time: watchedRange.end)], queue: .main) { [weak self] in
+            MainActor.assumeIsolated { self?.reachedEnd() }
         }
+    }
+
+    /// The player reached the end of the watched stretch: it jumps back,
+    /// unless it turns back by itself. Not private, so tests can say it
+    /// did.
+    func reachedEnd() {
+        guard let range = watchedRange, !turnsItself() else { return }
+        // Heard late, after it turned by itself, it is near the start
+        // again, and a jump would play that twice.
+        let now = playerTime()
+        if now.isNumeric, now >= range.start, now < CMTimeAdd(range.start, CMTimeMultiplyByRatio(range.duration, multiplier: 1, divisor: 2)) { return }
+        jump(range.start)
+    }
+
+    /// Jumps back now, for a turn the player didn't take by itself.
+    func turnBack() {
+        guard let range = watchedRange else { return }
+        jump(range.start)
     }
 
     /// Where the player's item ends: the timeline's end, or the item's if

@@ -33,19 +33,36 @@ enum AudioDevices {
         guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return [] }
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids.compactMap { id in
-            // Hidden devices are the system's own, such as the aggregate it
-            // makes for the default device.
-            guard hasStreams(id, scope: scope), !isHidden(id), let uid = string(kAudioDevicePropertyDeviceUID, of: id),
-                  let name = string(kAudioObjectPropertyName, of: id)
-            else { return nil }
-            return AudioDevice(id: id, uid: uid, name: name)
-        }
+        return ids.compactMap { device($0, scope: scope) }
     }
 
-    /// The output device with `uid`, if it is plugged in now.
+    private static func device(_ id: AudioObjectID, scope: AudioObjectPropertyScope) -> AudioDevice? {
+        // Hidden devices are the system's own, such as the aggregate it
+        // makes for the default device.
+        guard hasStreams(id, scope: scope), !isHidden(id), let uid = string(kAudioDevicePropertyDeviceUID, of: id),
+              let name = string(kAudioObjectPropertyName, of: id)
+        else { return nil }
+        return AudioDevice(id: id, uid: uid, name: name)
+    }
+
+    /// The output device with `uid`, if it is plugged in now. Looked up by
+    /// the UID rather than among them all: with a device chosen in
+    /// Settings this is asked at each frame skimmed in the browser, and at
+    /// each change of any preference.
     static func device(uid: String) -> AudioDevice? {
-        outputs().first { $0.uid == uid }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+        var name = uid as CFString
+        var id = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = withUnsafeMutablePointer(to: &name) { name in
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), name, &size, &id
+            )
+        }
+        guard status == noErr, id != AudioObjectID(kAudioObjectUnknown) else { return nil }
+        return device(id, scope: kAudioObjectPropertyScopeOutput)
     }
 
     /// The UID of the system's default output or input device.

@@ -239,8 +239,8 @@ struct FilmstripThumbnail: View {
     let time: CMTime
     let height: CGFloat
     var keepsPictureWhileLoading = false
-    /// Off, no picture is read: the one shown stays, or one already kept
-    /// for this time is shown, until it is on again. For a clip being
+    /// Off, no picture is read: one already kept for this time is shown, or
+    /// the one shown stays, until it is on again. For a clip being
     /// dragged, whose pictures would otherwise be read and decoded under
     /// the drag.
     var loads = true
@@ -250,15 +250,20 @@ struct FilmstripThumbnail: View {
     /// a file as it was is read again.
     private var key: String { "\(url?.path ?? "")|\(time.value)/\(time.timescale)|\(height)|\(FrameThumbnails.generation)" }
 
+    /// A picture already kept is shown in the very pass that asks for it: a
+    /// row scrolled back into view waited for its task to fetch it, and
+    /// was black for a frame or more.
+    private var shown: NSImage? {
+        if let loaded, loaded.key == key { return loaded.image }
+        if let url, let kept = FrameThumbnails.cached(url: url, time: time, height: height) { return kept }
+        return keepsPictureWhileLoading ? loaded?.image : nil
+    }
+
     var body: some View {
         ZStack {
             Rectangle().fill(.black)
-            if let loaded, keepsPictureWhileLoading || loaded.key == key {
-                Image(nsImage: loaded.image)
-                    .resizable()
-                    .scaledToFit()
-            } else if !loads, let url, let kept = FrameThumbnails.cached(url: url, time: time, height: height) {
-                Image(nsImage: kept)
+            if let shown {
+                Image(nsImage: shown)
                     .resizable()
                     .scaledToFit()
             }
