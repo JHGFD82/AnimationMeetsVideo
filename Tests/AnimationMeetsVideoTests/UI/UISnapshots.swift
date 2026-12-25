@@ -2779,7 +2779,7 @@ struct UISnapshots {
         let selection = TimelineSelection(timelineID: fixture.timelineID, layerID: fixture.layerID, timelineClipID: fixture.clipID)
         let key = fixture.key, waveID = fixture.waveID
 
-        func render(_ name: String, size: CGSize, _ change: (inout WaveformFixture) -> Void) async throws {
+        func render(_ name: String, size: CGSize, settle: Duration = .seconds(3), _ change: (inout WaveformFixture) -> Void) async throws {
             var fixture = fixture
             change(&fixture)
             let project = fixture.project
@@ -2801,10 +2801,11 @@ struct UISnapshots {
             defer { hud.closeAll() }
             hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
             // The sound is heard off the main actor.
-            try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: .seconds(3))
+            try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: settle)
         }
         let wide = CGSize(width: 1300, height: 420)
-        try await render("waveform-designer-bars", size: wide) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+        // The tiles take longer than the charts.
+        try await render("waveform-designer-bars", size: wide, settle: .seconds(8)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
         try await render("waveform-designer-meter", size: wide) { fixture in
             fixture.edit { wave in
                 WaveformGraph.meter.apply(to: &wave)
@@ -2818,6 +2819,21 @@ struct UISnapshots {
             fixture.project.editClip(clipID, in: timelineID) { _ = $0.effects.addPathForWaveform(waveID) }
         }
         try await render("waveform-designer-narrow", size: CGSize(width: 1000, height: 300)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+
+        // The tiles alone, of music, drawn before they are shown.
+        let music = try WaveformFixture(music: true), sound = try #require(music.sound)
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: music.project)
+        let clip = try #require(music.project.clipAndLayer(music.clipID, in: music.timelineID)?.clip)
+        let wave = try #require(clip.effect(id: music.waveID))
+        for (name, tab) in [("waveform-graphs", WaveformTiles.Tab.graphs), ("waveform-styles", .styles)] {
+            let tiles = WaveformTiles(.init(tab: tab, moment: .init(sound: sound, time: 5.5)))
+            try SnapshotSupport.render(
+                WaveformGallery(hud: hud, key: music.key, wave: wave, clip: clip, effects: EffectsPanelState(), tiles: tiles, tab: .constant(tab))
+                    .background(Design.Surface.base.color),
+                name, size: CGSize(width: 340, height: 520)
+            )
+        }
     }
 
     /// The Color Designer on a warm, dark shot: each scope, with a graded

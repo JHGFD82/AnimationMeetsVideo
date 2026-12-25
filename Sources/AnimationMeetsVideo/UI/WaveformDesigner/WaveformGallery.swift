@@ -10,16 +10,14 @@ struct WaveformGallery: View {
     let effects: EffectsPanelState
     /// Nil until the sound has been heard.
     let tiles: WaveformTiles?
-
-    private enum Tab: String, CaseIterable { case graphs, styles }
-
-    @State private var tab = Tab.graphs
+    /// Which of them show, which are those drawn.
+    @Binding var tab: WaveformTiles.Tab
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.step) {
             Picker("Show", selection: $tab) {
-                Text("Graphs").tag(Tab.graphs)
-                Text("Styles").tag(Tab.styles)
+                Text("Graphs").tag(WaveformTiles.Tab.graphs)
+                Text("Styles").tag(WaveformTiles.Tab.styles)
             }
             .pickerStyle(.segmented)
             .labelsHidden()

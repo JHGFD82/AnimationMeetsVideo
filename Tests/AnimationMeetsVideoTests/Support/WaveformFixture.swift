@@ -6,14 +6,15 @@ import Testing
 /// A shape clip with a Waveform, over a song whose samples are handed to
 /// `WaveformAudio` rather than read from a file: eight seconds of a 1 kHz
 /// sine, quiet at first, silent from 3 to 4 seconds and at full scale from
-/// 5 to 7.
+/// 5 to 7. Or, as `music`, partials all over the spectrum, which a graph
+/// of frequencies has something to show of.
 struct WaveformFixture {
     var project = EditingProject.empty
     let clipID: UUID
     let layerID: UUID
     let waveID: UUID
 
-    init(frame: CGSize = CGSize(width: 1920, height: 1080)) throws {
+    init(frame: CGSize = CGSize(width: 1920, height: 1080), music: Bool = false) throws {
         let length = CMTime(seconds: 8, preferredTimescale: 600)
         project.timelines[0].frameSize = frame
         let url = URL(fileURLWithPath: "/dev/null/amv-waveform-\(UUID().uuidString).wav")
@@ -28,7 +29,8 @@ struct WaveformFixture {
         clipID = placed.clipID
         layerID = placed.layerID
         waveID = try #require(project.clipAndLayer(placed.clipID, in: project.rootTimelineID)?.clip.effects.first?.id)
-        WaveformAudio.shared.store(WaveformAudio.Samples(channels: [Self.tone, Self.tone]), for: url)
+        let channels = music ? WaveformPreview.samples.channels.map { $0 + $0 } : [Self.tone, Self.tone]
+        WaveformAudio.shared.store(WaveformAudio.Samples(channels: channels), for: url)
     }
 
     private static let tone: [Int16] = {

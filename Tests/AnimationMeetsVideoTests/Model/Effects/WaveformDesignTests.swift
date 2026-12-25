@@ -23,6 +23,60 @@ import Testing
         #expect(WaveformGraph.current(of: wave) == .bars)
     }
 
+    // MARK: The tiles
+
+    /// Every graph's and style's tile has something drawn, none of it off
+    /// the tile, from the sound the designer hears.
+    @Test func everyTileIsDrawnFromTheSound() throws {
+        let sound = try #require(try WaveformFixture(music: true).sound)
+        let moment = WaveformListening.Moment(sound: sound, time: 5.5)
+        let clock = ContinuousClock(), all = CGRect(origin: .zero, size: WaveformPreview.frame)
+        var took: [(name: String, time: Duration)] = []
+        func check(_ name: String, _ make: () -> WaveformPreview.Picture) {
+            let start = clock.now, picture = make()
+            took.append((name, clock.now - start))
+            let shown = picture.paints.filter { $0.gradient != nil || ($0.color.last ?? 0) > 0 }.map { $0.area.boundingBoxOfPath }
+                .filter { $0.width > 0 && $0.height > 0 }
+            let bounds = shown.reduce(CGRect.null) { $0.union($1) }
+            #expect(!bounds.isNull && bounds.height > 20 && all.insetBy(dx: -4, dy: -4).contains(bounds), "\(name) is drawn in \(bounds)")
+        }
+        for graph in WaveformGraph.allCases { check(graph.name) { WaveformPreview.picture(of: graph, at: moment) } }
+        for style in WaveformTiles.styles { check(style.name) { WaveformPreview.picture(ofStyle: style.effect, at: moment) } }
+        print("Waveform tiles: " + took.sorted { $0.time > $1.time }.map { "\($0.name) \($0.time / .milliseconds(1)) ms" }.joined(separator: ", "))
+    }
+
+    /// A wave fills its tile whether the sound is at full scale or quiet.
+    @Test(arguments: [5.5, 2])
+    func aWaveFillsItsTile(at time: Double) throws {
+        let sound = try #require(try WaveformFixture().sound)
+        for graph in [WaveformGraph.wave, .filled, .area, .dots] {
+            let picture = WaveformPreview.picture(of: graph, at: .init(sound: sound, time: time))
+            let bounds = picture.paints.reduce(CGRect.null) { $0.union($1.area.boundingBoxOfPath) }
+            #expect(bounds.minY > -2 && bounds.maxY < WaveformPreview.frame.height + 2 && bounds.height > 30, "\(graph.name) at \(time) is drawn in \(bounds)")
+        }
+    }
+
+    // MARK: The sound, both ways
+
+    /// Beside the frequencies is the loudness, and beside the loudness the
+    /// frequencies, each as tall as what was heard.
+    @Test func bothWaysOfLookingAtTheSoundAreShown() throws {
+        typealias Chart = WaveformOverviewChart
+        #expect([WaveformMode.wave, .spectrum, .spectrogram].allSatisfy { Chart.Kind(beside: $0) == .overTime })
+        #expect(Chart.Kind(beside: .level) == .bassToTreble)
+        let sound = try #require(try WaveformFixture().sound)
+        // A tone at 1 kHz, at full scale.
+        let heard = WaveformListening(.init(sound: sound, time: 5.5))
+        let overTime = Chart.shares(.overTime, heard), bands = Chart.shares(.bassToTreble, heard)
+        #expect(overTime.count == WaveformListening.levelCount && (overTime.last ?? 0) > 0.5)
+        let loudest = try #require(bands.indices.max { bands[$0] < bands[$1] })
+        #expect(abs(log2(WaveformListening.frequencies[loudest] / 1000)) < 0.2)
+        #expect(Chart.shares(.overTime, nil).isEmpty)
+        let plot = CGRect(x: 0, y: 0, width: 100, height: 40)
+        #expect(Chart.shape([0, 1, 0.5], isMirrored: true, in: plot).boundingRect == plot)
+        #expect(Chart.shape([0, 0.5, 0], isMirrored: false, in: plot).boundingRect == CGRect(x: 0, y: 20, width: 100, height: 20))
+    }
+
     // MARK: Along a path
 
     @Test func graphsAndStylesStayOnThePath() throws {
