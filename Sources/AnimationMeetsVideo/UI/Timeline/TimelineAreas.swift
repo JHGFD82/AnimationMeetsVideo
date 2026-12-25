@@ -311,6 +311,9 @@ extension TimelineView {
                         onToggleHidden: {
                             host.dispatch(TimelineAction.editProject { $0.setLayerHidden(!layer.isHidden, layer.id, in: timelineID) })
                         },
+                        onToggleVocals: {
+                            host.dispatch(TimelineAction.editProject { $0.setVocalsRemoved(!layer.removesVocals, ofLayer: layer.id, in: timelineID) })
+                        },
                         inPattern: timeline.isPattern,
                         onSetCellReach: { reach in
                             host.dispatch(TimelineAction.editProject { $0.updateLayer(layer.id, in: timelineID) { $0.cellReach = reach } })

@@ -524,6 +524,30 @@ struct UISnapshots {
         try SnapshotSupport.render(rows.background(Design.Surface.base.color), "layer-mask-headers", size: CGSize(width: 200, height: 170))
     }
 
+    /// Music layers' headers with the vocals' switch: heard, and taken out.
+    @Test func musicLayerHeaders() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.updateTimeline(t) { $0.layers = [TimelineLayer(customName: "Opening song", kind: .music, clips: []), TimelineLayer(customName: "Finale", kind: .music, clips: [])] }
+        project.setVocalsRemoved(true, ofLayer: project.timelines[0].layers[1].id, in: t)
+        let timeline = project.timelines[0]
+        let rows = VStack(spacing: 0) {
+            ForEach(Array(timeline.layers.enumerated()), id: \.element.id) { index, layer in
+                LayerHeaderRow(
+                    number: index + 1, layer: layer, displayName: project.displayName(of: layer, in: timeline),
+                    height: 40, canMoveUp: true, canMoveDown: true,
+                    isExpanded: false, onToggleExpanded: {},
+                    isAudioExpanded: nil, onToggleAudio: {}, onDetachAudio: {},
+                    isChannelsExpanded: false, onToggleChannels: {},
+                    onRename: { _ in }, onMove: { _ in },
+                    onDragChanged: { _ in }, onDragEnded: { _ in }, onDragCancelled: {},
+                    isSelected: false, onSelect: {}, onDelete: {}
+                )
+            }
+        }
+        try SnapshotSupport.render(rows.background(Design.Surface.base.color), "music-layer-headers", size: CGSize(width: 200, height: 90))
+    }
+
     /// The Export window: ready, with pasted changes still blocking it,
     /// after a WAV Mix export with what mastering did, after two timelines'
     /// exports ended, each row naming its timeline, with a short queue,
