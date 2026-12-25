@@ -76,6 +76,9 @@ enum WaveformShape: String, CaseIterable, Identifiable, Sendable {
     case line
     /// Round a center, from an angle through a sweep.
     case radial
+    /// Along the outline of the last shape drawn above it, a Path say, as
+    /// text on a path is.
+    case path
 
     var id: Self { self }
 
@@ -83,6 +86,7 @@ enum WaveformShape: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .line: "Line"
         case .radial: "Radial"
+        case .path: "Path"
         }
     }
 }
@@ -182,13 +186,16 @@ enum WaveformGraph: String, CaseIterable, Identifiable, Sendable {
         func picked(_ kind: ControlKind) -> String? { effect.control(kind)?.choice ?? kind.defaultChoice }
         // Only Scope draws left against right.
         guard (picked(.waveStereo) == WaveformStereo.xy.rawValue) == (self == .scope) else { return false }
-        return settings.allSatisfy { picked($0.0) == $0.1 }
+        // One along a path is whichever graph it would be off it.
+        let isOnPath = picked(.waveShape) == WaveformShape.path.rawValue
+        return settings.allSatisfy { picked($0.0) == $0.1 || isOnPath && $0.0 == .waveShape }
     }
 
     /// Sets `effect` up as this graph: its choices, and Stereo off X–Y for
-    /// any other.
+    /// any other. One along a path stays on it.
     func apply(to effect: inout Effect) {
-        for (kind, choice) in settings {
+        let isOnPath = effect.choice(.waveShape, as: WaveformShape.self) == .path
+        for (kind, choice) in settings where !(isOnPath && kind == .waveShape) {
             effect.changeControl(kind) { $0.choice = choice; $0.enabled = true }
         }
         if self != .scope, effect.choice(.waveStereo, as: WaveformStereo.self) == .xy {
@@ -323,6 +330,9 @@ struct WaveformSetup: Equatable, Sendable {
     var start = CGPoint.zero
     var end = CGPoint.zero
     var center = CGPoint.zero
+    /// The outline followed, in the frame's pixels; nil with no shape above
+    /// to follow, which draws nothing.
+    var path: TextPath?
     var radius = 200.0
     /// Degrees, clockwise from straight up.
     var angle = 0.0
@@ -366,10 +376,15 @@ struct WaveformSetup: Equatable, Sendable {
     var lineWidth = 3.0
     var rightColor = [0.4, 0.8, 1, 1]
 
+    /// Every setting at its default, for working with a few of them alone.
+    static let plain = WaveformSetup()
+
+    private init() {}
+
     /// A Waveform effect's settings at source time `time`, with points
-    /// measured from `center` (the middle of the frame). Nil for another
-    /// kind, or one that is off.
-    init?(_ effect: Effect, at time: CMTime, center frame: CGPoint) {
+    /// measured from `center` (the middle of the frame) and `followed` the
+    /// outline above it. Nil for another kind, or one that is off.
+    init?(_ effect: Effect, at time: CMTime, center frame: CGPoint, followed: TextPath? = nil) {
         guard effect.kind == .waveform, effect.enabled else { return nil }
         func control(_ kind: ControlKind) -> EffectControl? { effect.control(kind).flatMap { $0.enabled ? $0 : nil } }
         func values(_ kind: ControlKind) -> [Double] { control(kind)?.values(at: time) ?? kind.defaultValues }
@@ -387,6 +402,7 @@ struct WaveformSetup: Equatable, Sendable {
         let frequencies = values(.waveFrequencies)
         if frequencies.count == 2 { (lowFrequency, highFrequency) = (min(frequencies[0], frequencies[1]), max(frequencies[0], frequencies[1])) }
         shape = choice(.waveShape, .line)
+        if shape == .path { path = followed }
         start = point(.waveStart)
         end = point(.waveEnd)
         center = point(.waveCenter)
@@ -441,6 +457,7 @@ struct WaveformSetup: Equatable, Sendable {
         text += " f" + (fillGradient?.keyText ?? (fill ?? []).map(n).joined(separator: ","))
         text += " s" + (strokeGradient?.keyText ?? (stroke ?? []).map(n).joined(separator: ","))
         text += " r" + rightColor.map(n).joined(separator: ",")
+        if let path { text += " p\(path.closed) " + path.points.map(p).joined(separator: " ") }
         return text
     }
 }
@@ -600,7 +617,9 @@ extension Effect {
         case .waveCenter, .waveRadius, .waveAngle, .waveSweep: return shape == .radial
         case .waveWindow: return mode == .wave || mode == .spectrogram
         case .waveAlign, .waveTimeSmoothing: return mode == .wave
-        case .waveFrequencies, .waveScale: return mode.hasFrequencies
+        // In Wave, the range the sound is filtered to.
+        case .waveFrequencies: return mode.hasFrequencies || mode == .wave
+        case .waveScale: return mode.hasFrequencies
         case .waveFloor: return mode.isMeasured
         case .waveRelease, .waveAttack, .wavePeakHold: return mode == .spectrum || mode == .level
         case .waveSamples: return mode != .level

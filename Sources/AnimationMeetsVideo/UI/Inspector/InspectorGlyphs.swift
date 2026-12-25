@@ -71,6 +71,7 @@ enum InspectorGlyphs {
             [
                 PanelSegment(value: WaveformShape.line.rawValue, glyph: .symbol("line.diagonal"), name: "Along a Line"),
                 PanelSegment(value: WaveformShape.radial.rawValue, glyph: .symbol("circle.dashed"), name: "Round a Circle"),
+                PanelSegment(value: WaveformShape.path.rawValue, glyph: .symbol("scribble"), name: "Along the Shape Above"),
             ]
         case .waveDraw:
             [

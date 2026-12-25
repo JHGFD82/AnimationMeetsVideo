@@ -104,6 +104,7 @@ enum WaveformDrawing {
         switch setup.shape {
         case .line: length = hypot(Double(setup.end.x - setup.start.x), Double(setup.end.y - setup.start.y))
         case .radial: length = setup.radius * abs(setup.sweep) * .pi / 180
+        case .path: length = setup.path?.length ?? 0
         }
         return Int((length / setup.spacing).rounded()).clamped(between: 2, and: 4096)
     }
@@ -335,7 +336,7 @@ enum WaveformDrawing {
     // MARK: Geometry
 
     /// Where each point's baseline is and which way is up from it: along
-    /// a line from its start to its end, or round a ring.
+    /// a line from its start to its end, round a ring, or along a path.
     private struct Baseline {
         var bases: [CGPoint]
         var normals: [CGVector]
@@ -374,6 +375,18 @@ enum WaveformDrawing {
                 normals = angles.map { CGVector(dx: sin($0), dy: -cos($0)) }
                 bases = normals.map { CGPoint(x: Double(setup.center.x) + setup.radius * $0.dx, y: Double(setup.center.y) + setup.radius * $0.dy) }
                 spacing = setup.radius * abs(setup.sweep) / Double(centered ? n : max(n - 1, 1)) * .pi / 180
+            case .path:
+                guard let path = setup.path, path.length > 0 else { return nil }
+                closed = path.closed && !open && !centered
+                let parts = Double(closed ? n : n - 1)
+                // An end is kept just inside, so a closed path's doesn't
+                // take its start's direction.
+                let places = (0..<n).map { path.place(at: min(along($0, of: parts), 1 - 1e-9) * path.length) }
+                bases = places.map(\.point)
+                // Up from a path heading right, as text on it stands: out
+                // of a closed one that goes round clockwise.
+                normals = places.map { CGVector(dx: sin($0.angle), dy: -cos($0.angle)) }
+                spacing = path.length / Double(n)
             }
         }
 
@@ -602,9 +615,15 @@ enum WaveformDrawing {
     /// X–Y: left against right as a figure about the line's middle or the
     /// ring's center, as big as the Height, drawn as lines or dots.
     private static func figure(_ setup: WaveformSetup, left: [Double], right: [Double], frame: CGRect) -> [Paint] {
-        let middle = setup.shape == .line
-            ? CGPoint(x: (setup.start.x + setup.end.x) / 2, y: (setup.start.y + setup.end.y) / 2)
-            : setup.center
+        let middle: CGPoint
+        switch setup.shape {
+        case .line: middle = CGPoint(x: (setup.start.x + setup.end.x) / 2, y: (setup.start.y + setup.end.y) / 2)
+        case .radial: middle = setup.center
+        case .path:
+            guard let points = setup.path?.points, !points.isEmpty else { return [] }
+            let box = points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+            middle = CGPoint(x: box.midX, y: box.midY)
+        }
         let points = left.indices.map { i in
             CGPoint(x: Double(middle.x) + left[i] * setup.height, y: Double(middle.y) - right[i] * setup.height)
         }

@@ -51,7 +51,7 @@ struct DesignMenuTests {
         let main = project.rootTimelineID
         let added = project.addShapeLayer(.text, to: main)
         let id = try #require(added).clipID
-        project.editClip(id, in: main) { $0.effects.append(Effect(kind: .rectangle)) }
+        project.editClip(id, in: main) { $0.effects += [Effect(kind: .rectangle), Effect(kind: .waveform)] }
         state.value = project
         try await harness.settle(800)
         #expect(menu.actions?.targets == DesignTargets(timelineID: main))
@@ -68,6 +68,7 @@ struct DesignMenuTests {
             ("Mask Designer", { actions in actions.targets.mask.map { actions.openMask($0) } }),
             ("Text Designer", { actions in actions.targets.effects[.text].map { actions.openEffect(.text, $0) } }),
             ("Shape Designer", { actions in actions.targets.effects[.shape].map { actions.openEffect(.shape, $0) } }),
+            ("Waveform Designer", { actions in actions.targets.effects[.waveform].map { actions.openEffect(.waveform, $0) } }),
         ]
         for (name, open) in opens {
             open(try #require(menu.actions, "no actions to open \(name)"))

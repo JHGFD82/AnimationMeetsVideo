@@ -111,6 +111,10 @@ Waveform.
   - **Radial**: around a center with a radius, both dragged in the
     viewer, starting at an angle and going round a sweep (360° for a
     full ring, less for an arc), the waveform outward, inward or both.
+  - **Path**: along the outline of the last shape above it in the stack
+    ([waveform-designer.md](waveform-designer.md#along-a-path)), its own
+    ends or closed all the way round. With no shape above, nothing is
+    drawn and the inspector says so.
 - **Samples**: how many points across the line or round the circle (64
   to 2048, 256 by default).
 - **Spacing** (Wave, Spectrum): pixels between points along the shape,
@@ -198,7 +202,8 @@ the viewer shows a handle for each (`PointControlHandles`).
 
 Built-in **preset styles** to start from, installed into the Presets
 folder with the look recipes (`LookRecipes.waveformStyles`, version 3),
-so they are shown in the Effects Library with their previews and saved
+so they are shown in the Effects Library with their previews, listed in
+the [Waveform Designer](waveform-designer.md#graphs-and-styles), and saved
 and shared as any effect preset is
 ([Copying and presets](effects.md#copying-and-presets)):
 
@@ -283,6 +288,8 @@ Music layers are kept only in Main and shared by every timeline; see
   preview; it hears the song's EQ and a nested timeline's sound; and a
   volume edit builds the timeline again. `WaveformGraphTests` checks the Graph presets.
 - `UISnapshots.waveformInspector`.
+- `WaveformDesignTests` and the designer's others:
+  [waveform-designer.md](waveform-designer.md#testing).
 - `WaveformCompositorTests`: a Waveform drawn through the compositor
   from a WAV file on a Music layer, as the app draws one.
 

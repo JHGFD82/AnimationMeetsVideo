@@ -140,7 +140,9 @@ import Testing
     @Test func theInspectorShowsTheSettingsOfHowItIsSet() throws {
         var f = try Fixture(frame: frame)
         #expect(f.effect.waveformShows(.waveStart) && !f.effect.waveformShows(.waveRadius))
-        #expect(f.effect.waveformShows(.waveWindow) && !f.effect.waveformShows(.waveFrequencies))
+        #expect(f.effect.waveformShows(.waveWindow) && !f.effect.waveformShows(.waveFloor))
+        // Wave is filtered to the range.
+        #expect(f.effect.waveformShows(.waveFrequencies))
         #expect(!f.effect.waveformShows(.rightColor))
         f.choose(.waveShape, WaveformShape.radial.rawValue)
         f.choose(.waveMode, WaveformMode.spectrum.rawValue)
@@ -210,6 +212,16 @@ import Testing
             var effect = Effect(kind: .waveform)
             graph.apply(to: &effect)
             #expect(WaveformGraph.current(of: effect) == graph)
+        }
+    }
+
+    /// A shape's own stroke starts at no width, which drew nothing.
+    @Test func everyStyleThatDrawsLinesHasOneToDraw() {
+        for (name, effects) in LookRecipes.waveformStyles {
+            guard let style = effects.first, style.choice(.waveDraw, as: WaveformDraw.self) == .lines,
+                  style.choice(.waveFillsToBaseline, as: OnOff.self) != .on, style.choice(.waveMode, as: WaveformMode.self) == .wave
+            else { continue }
+            #expect((style.control(.strokeWidth)?.values(at: .zero).first ?? 0) > 0, "\(name) draws no line")
         }
     }
 

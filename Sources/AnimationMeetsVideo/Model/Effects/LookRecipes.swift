@@ -70,7 +70,9 @@ enum LookRecipes {
     /// each one Waveform to start from.
     static var waveformStyles: [(String, [Effect])] {
         func wave(_ numbers: [ControlKind: [Double]] = [:], _ choices: [ControlKind: String] = [:], fill: [[Double]]? = nil, along: GradientKind = .linear) -> [Effect] {
-            var made = effect(.waveform, numbers, choices: choices)
+            // White lines 3 wide unless it says otherwise, as a new Waveform
+            // has them: a shape's own stroke starts black and at no width.
+            var made = effect(.waveform, [.stroke: [1, 1, 1, 1], .strokeWidth: [3]].merging(numbers) { $1 }, choices: choices)
             // A gradient from the first stop to the last, which By Level
             // reads from quiet to loud.
             if let stops = fill, stops.count >= 2 {

@@ -356,7 +356,7 @@ extension InspectorPanel {
                 } else {
                     ShapeInspectorGroup(
                         effect: effect, frameSize: timeline.frameSize, playhead: sourceNow, onEdit: onEdit, onSeek: onSeek,
-                        combiningNote: timelineClip.effects.combiningNote(for: effect)
+                        combiningNote: timelineClip.effects.combiningNote(for: effect) ?? timelineClip.effects.followingNote(for: effect)
                     )
                 }
                 if effect.kind == .waveform {

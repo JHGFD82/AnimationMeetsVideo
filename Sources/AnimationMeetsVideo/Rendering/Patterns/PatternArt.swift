@@ -56,7 +56,8 @@ struct PatternArt {
                     add(ShapeRendering.Paint(area: paint.area, color: paint.color, gradient: paint.gradient, transform: .identity))
                 }
                 edges.append(ShapeRendering.Edge(area: shape.edge, transform: .identity))
-            case .waveform(let wave):
+            case .waveform(let folded):
+                let wave = ShapeRendering.following(folded, outline: outline, current: .identity)
                 for paint in WaveformDrawing.paints(wave, sound: sounds[wave.effectID], frame: CGRect(origin: .zero, size: frame)) {
                     add(ShapeRendering.Paint(area: paint.area, color: paint.color, gradient: paint.gradient, transform: .identity))
                     edges.append(ShapeRendering.Edge(area: paint.area, transform: .identity))

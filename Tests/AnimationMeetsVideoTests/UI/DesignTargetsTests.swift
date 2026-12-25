@@ -50,6 +50,14 @@ struct DesignTargetsTests {
         #expect(DesignTargets.make(clips: [wordsID], in: main, of: project).effects[.shape] == nil)
     }
 
+    @Test func aWaveformOpensInTheWaveformDesigner() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.waveform, to: main)
+        let id = try #require(added).clipID
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.waveform: .init(clipID: id, picked: nil)])
+    }
+
     /// The Keyframe Designer opens on the control selected in the effects
     /// panel; with only the effect, on the one of its controls that a
     /// method drives.

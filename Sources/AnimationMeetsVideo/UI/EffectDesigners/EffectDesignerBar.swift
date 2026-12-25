@@ -85,16 +85,39 @@ extension KeyframeGraphHUDs {
         if loop.isOn { TimelineAreaLayout.showLoopRow() }
     }
 
+    /// Loops from `start` to `end`, within `key`'s clip, and goes there.
+    func loop(from start: CMTime, to end: CMTime, over key: KeyframeDesignerKey) {
+        guard let loop = playback?.loop, let timeline = project.timeline(id: key.timelineID),
+              let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
+              let made = timeline.resolvedLoop(from: start, to: end, within: GraphLoopBar.limits(clip: clip, timeline: timeline))
+        else { return }
+        loop.draw(LoopRegion(start: made.start, end: made.end))
+        TimelineAreaLayout.showLoopRow()
+        onSeek(made.start)
+    }
+
     /// The source time of `key`'s clip shown now: the player's while it
     /// plays, the playhead's while it doesn't, held in the clip. Not
     /// `followingPlay`, always the playhead's, for a view that needn't be
     /// drawn again with every frame.
     func sourceTime(of key: KeyframeDesignerKey, followingPlay: Bool = true) -> CMTime {
         guard let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip, let timeline = project.timeline(id: key.timelineID) else { return .zero }
+        return clip.shownSourceTime(atTimelineTime: timelineTime(over: key, followingPlay: followingPlay), frame: timeline.frameDuration)
+    }
+
+    /// The same moment in the timeline's time.
+    func timelineTime(over key: KeyframeDesignerKey, followingPlay: Bool = true) -> CMTime {
+        guard let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip, let timeline = project.timeline(id: key.timelineID) else { return .zero }
         let playing = followingPlay && playback?.isPlaying == true
-        let time = CMTimeMaximum(clip.startOffset, CMTimeMinimum(
+        return CMTimeMaximum(clip.startOffset, CMTimeMinimum(
             timeline.snappedToFrame(playing ? playback?.currentTime ?? playhead : playhead), CMTimeSubtract(clip.endOffset, timeline.frameDuration)
         ))
-        return clip.shownSourceTime(atTimelineTime: time, frame: timeline.frameDuration)
+    }
+
+    /// Whether a Keyframing effect writes the setting `kind` of an effect of
+    /// `key`'s clip.
+    func isDriven(_ kind: ControlKind, of effectID: UUID, _ key: KeyframeDesignerKey) -> Bool {
+        guard let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip, let control = clip.effect(id: effectID)?.control(kind) else { return false }
+        return clip.effects.contains { $0.keyframing?.target == .control(effectID: effectID, controlID: control.id) }
     }
 }

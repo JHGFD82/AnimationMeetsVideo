@@ -1230,10 +1230,11 @@ struct Drawing {
                     shapes.append(ShapeRendering.Paint(area: paint.area, color: paint.color, gradient: paint.gradient, transform: frameToOutput))
                 }
                 if keepsEdges { edges.append(ShapeRendering.Edge(area: shape.edge, transform: frameToOutput)) }
-            case .waveform(let wave):
+            case .waveform(let folded):
                 // Drawn as a shape is, over the picture as the steps above
                 // left it; its marks are edges for a Stroke below.
                 settleOpacity()
+                let wave = ShapeRendering.following(folded, outline: pathOutline, current: frameToOutput)
                 let paints = WaveformDrawing.paints(wave, sound: clip.stack.sounds[wave.effectID], frame: CGRect(origin: .zero, size: frameSize))
                 for paint in paints {
                     shapes.append(ShapeRendering.Paint(area: paint.area, color: paint.color, gradient: paint.gradient, transform: frameToOutput))

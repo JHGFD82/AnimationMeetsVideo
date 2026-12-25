@@ -34,6 +34,8 @@ enum Preferences {
     static let textDesignerCardHeight = "textDesignerCardHeight"
     /// The same for the Shape Designer's.
     static let shapeDesignerCardHeight = "shapeDesignerCardHeight"
+    /// The same for the Waveform Designer's.
+    static let waveformDesignerCardHeight = "waveformDesignerCardHeight"
     /// Which side of the line a trace ends on: an `InkTrace.Edge`.
     static let traceEdge = "traceEdge"
     /// The widest line traced, in pixels of a frame 1080 high.
