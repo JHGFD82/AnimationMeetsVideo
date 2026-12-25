@@ -203,6 +203,9 @@ struct ViewerHandlesSource {
     /// The Mask Designer's mask, while it is open: what a shape drawn on
     /// its clip goes into.
     var designedMask: PenTool.DesignedMask?
+    /// Whether a designer that works by the handles is open, which shows
+    /// them whatever Show Handles says.
+    var needsHandles = false
     /// The Pattern Designer, while the timeline is the pattern open in it:
     /// its cell's handles show with no clip selected, and its Offset's over
     /// the finished pattern.

@@ -277,6 +277,11 @@ control with the keyboard keeps Space to press it.
   the button in the Combined Mask's rows. Its stepping buttons say what
   they go to, and Redraw, Only Here and a step with no drawing left are
   announced. Command-Return and Command-Period close it.
+- **The Text Designer** opens from "Open in text designer" on a clip. In
+  its chart Start, End and Pattern are adjustable elements, a letter at a
+  time, whose values say the letter they are at; focused, it takes the
+  arrows and Tab. The handles on the letters are the viewer's, with its
+  arrow keys, and a motion's tile says what it does as its hint.
 - **Marquee** and **Lasso** are elements over the picture named after the
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its

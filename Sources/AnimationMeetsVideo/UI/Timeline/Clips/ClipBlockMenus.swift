@@ -187,6 +187,10 @@ extension ClipBlockView {
             Button("Mask Designer…", action: onMaskDesign)
                 .disabled(group)
         }
+        ForEach(handlers.effectDesigners) { kind in
+            Button("\(kind.name)…") { handlers.onDesignEffect(kind) }
+                .disabled(group)
+        }
         if model.acceptsEffects || model.acceptsSoundEffects {
             Divider()
             Button("Paste Effects", action: handlers.onPasteEffects)

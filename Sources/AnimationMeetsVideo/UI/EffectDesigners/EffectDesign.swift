@@ -1,0 +1,91 @@
+import SwiftUI
+
+/// The designers that work on one effect of a clip on the viewer's
+/// picture, in a card along the bottom of the editor with that effect's
+/// settings in it: each is opened, closed and undone by the same means
+/// (`KeyframeGraphHUDs.showEffectDesigner`), and offered wherever a
+/// clip's designers are listed.
+enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case text
+
+    var id: Self { self }
+
+    var tone: Design.ToolTone {
+        switch self {
+        case .text: .textDesigner
+        }
+    }
+
+    /// "Text Designer".
+    var name: String { tone.name }
+
+    /// VoiceOver's action on a clip.
+    var openAction: String { "Open in \(name.lowercased())" }
+
+    /// What it is for and what to select, for the Design menu.
+    var help: String {
+        switch self {
+        case .text: "Animate the letters of a text: which move, how, and in what pattern. Select a clip with text."
+        }
+    }
+
+    var defaultHeight: CGFloat {
+        switch self {
+        case .text: 380
+        }
+    }
+
+    var minimumHeight: CGFloat {
+        switch self {
+        case .text: 260
+        }
+    }
+
+    /// Where the card's height is kept.
+    var heightKey: String {
+        switch self {
+        case .text: Preferences.textDesignerCardHeight
+        }
+    }
+
+    /// The effect it opens on in `clip`, with `picked` selected in the
+    /// effects panel; nil when the clip has none for it.
+    func effect(in clip: TimelineClip, picked: UUID? = nil) -> UUID? {
+        switch self {
+        case .text: clip.designedText(picked: picked)?.id
+        }
+    }
+
+    /// Whether `effect` of `clip` is what it works on, or part of it.
+    func works(on effect: Effect, in clip: TimelineClip) -> Bool {
+        switch self {
+        case .text:
+            effect.kind == .text
+                || effect.kind.animatesText && clip.effects.index(of: effect.id).map(clip.effects.textAnimatorHasText(at:)) == true
+        }
+    }
+
+    /// Those that have something to open on in `clip`.
+    static func offered(for clip: TimelineClip) -> [EffectDesignerKind] {
+        allCases.filter { $0.effect(in: clip) != nil }
+    }
+}
+
+/// The effect a designer of these is open on.
+struct EffectDesign: Equatable {
+    var kind: EffectDesignerKind
+    var clipID: UUID
+    var effectID: UUID
+}
+
+extension EffectDesignerKind {
+    /// What is picked as it opens on `effectID`, for the settings and the
+    /// handles it starts with: `picked` where it has to do with it.
+    func firstPick(in clip: TimelineClip, designing effectID: UUID, picked: UUID?) -> UUID {
+        switch self {
+        case .text:
+            let motions = clip.textAnimators(of: effectID)
+            return motions.first { $0.id == picked }?.id ?? motions.last?.id ?? effectID
+        }
+    }
+}

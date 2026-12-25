@@ -193,6 +193,10 @@ struct ClipBlockHandlers {
     /// it; nil for songs and clips that play backwards.
     var onMotionDesign: (() -> Void)?
     var onMaskDesign: (() -> Void)?
+    /// The designers that have an effect of the clip's to open on, and
+    /// opening one.
+    var effectDesigners: [EffectDesignerKind] = []
+    var onDesignEffect: (EffectDesignerKind) -> Void = { _ in }
     /// Gives the timeline the clip's frame size, frame rate and colour
     /// space; nil for clips without pictures of their own.
     var onConformTimeline: (() -> Void)?

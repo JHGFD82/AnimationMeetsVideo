@@ -2663,7 +2663,7 @@ struct UISnapshots {
             MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead, session: session) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
-                    onSeek: { _ in }, onSelectTransition: { _ in }, onlyMask: design.maskID
+                    onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
                 )
             }
         }
@@ -2677,6 +2677,49 @@ struct UISnapshots {
         try SnapshotSupport.render(editor, "mask-designer-card", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
         try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
+    }
+
+    /// The Text Designer over the editor: its bar, the letters' chart and
+    /// the motion's settings; as narrow as the window gets; and what it
+    /// starts with on a text that has no motions yet.
+    @Test func textDesigner() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.text, to: id)
+        let placed = try #require(added)
+        let text = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first { $0.kind == .text }).id
+        project.editEffect(text, ofClip: placed.clipID, in: id) { $0.text?.string = "Animation meets video" }
+        let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
+        let key = KeyframeDesignerKey(timelineID: id, clipID: placed.clipID)
+
+        func render(_ project: EditingProject, picked: UUID, _ name: String, size: CGSize) throws {
+            let state = EffectsPanelState()
+            state.select(effect: picked)
+            let hud = KeyframeGraphHUDs()
+            hud.update(project: project)
+            let playhead = PlayheadState(time: .zero)
+            hud.showEffectDesigner(.text, key, effect: text) { session in
+                TextDesigner(hud: hud, key: key, textID: text, effects: state, playhead: playhead, session: session) { shown in
+                    EffectsPanel(
+                        project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
+                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                    )
+                }
+            }
+            defer { hud.closeAll() }
+            hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
+            try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size)
+        }
+        try render(project, picked: text, "text-designer-empty", size: CGSize(width: 1300, height: 380))
+        let wave = project.addTextMotion(.wave, toText: text, ofClip: placed.clipID, in: id)
+        try render(project, picked: try #require(wave), "text-designer-behavior", size: CGSize(width: 1300, height: 380))
+        try render(project, picked: try #require(wave), "text-designer-narrow", size: CGSize(width: 1000, height: 260))
+        let rise = project.addTextMotion(.riseIn, toText: text, ofClip: placed.clipID, in: id)
+        project.slideTextMotion(
+            try #require(rise), by: 0.4, from: try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first(id: try #require(rise))),
+            at: .zero, ofClip: placed.clipID, in: id
+        )
+        try render(project, picked: try #require(rise), "text-designer-animator", size: CGSize(width: 1300, height: 380))
     }
 
     /// The Pattern Designer in an editor window: its card where the timeline

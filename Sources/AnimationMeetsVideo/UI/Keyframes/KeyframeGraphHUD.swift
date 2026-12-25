@@ -131,6 +131,28 @@ final class KeyframeGraphHUDs {
         var key: KeyframeDesignerKey
         var mask: UUID?
     }
+    /// The effect the Text Designer, or another that works on one
+    /// (`EffectDesignerKind`), is open on.
+    private(set) var effectDesign: EffectDesign?
+    /// Asks for one of those designers on a clip, on `effect` when one is
+    /// named, answered as the Mask Designer's is.
+    func openEffectDesigner(_ kind: EffectDesignerKind, _ key: KeyframeDesignerKey, effect: UUID? = nil) {
+        effectDesignRequest = EffectDesignRequest(kind: kind, key: key, effect: effect)
+    }
+
+    private(set) var effectDesignRequest: EffectDesignRequest?
+
+    struct EffectDesignRequest: Equatable {
+        /// Tells asking again from asking once.
+        let id = UUID()
+        var kind: EffectDesignerKind
+        var key: KeyframeDesignerKey
+        var effect: UUID?
+    }
+
+    /// Whether a designer is open that works on the picture, which leaves
+    /// the viewer and the timeline working.
+    var designsOnPicture: Bool { maskDesign != nil || effectDesign != nil }
     /// The designer's run, with its own undo, while it is open.
     private(set) var designerSession: KeyframeDesignSession?
 
@@ -249,6 +271,37 @@ final class KeyframeGraphHUDs {
         return true
     }
 
+    /// Opens the designer `kind` on a clip's effect `effectID`, with
+    /// `content` to show in the card. False when it can't.
+    @discardableResult
+    func showEffectDesigner<Content: View>(
+        _ kind: EffectDesignerKind, _ key: KeyframeDesignerKey, effect effectID: UUID, @ViewBuilder content: (KeyframeDesignSession) -> Content
+    ) -> Bool {
+        let design = EffectDesign(kind: kind, clipID: key.clipID, effectID: effectID)
+        if effectDesign == design {
+            designerCard?.focus()
+            return true
+        }
+        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
+              clip.effect(id: effectID) != nil
+        else { return false }
+        let session = KeyframeDesignSession(
+            key: key, opened: .init(of: clip),
+            write: { [weak self] parts in
+                self?.onEdit { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } }
+            },
+            isInGesture: { [weak history] in history?.isInGesture ?? false }
+        )
+        history?.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        effectDesign = design
+        present(
+            session, tone: kind.tone, defaultHeight: kind.defaultHeight, minimumHeight: kind.minimumHeight, heightKey: kind.heightKey,
+            content: content(session)
+        )
+        watchSpace()
+        return true
+    }
+
     /// Whether the designer's clip differs from how it was when it opened.
     var isDesignerChanged: Bool {
         designerSession?.isChanged(in: projectState?.value ?? project) ?? false
@@ -270,6 +323,7 @@ final class KeyframeGraphHUDs {
         designerKey = nil
         designerSession = nil
         maskDesign = nil
+        effectDesign = nil
         return true
     }
 

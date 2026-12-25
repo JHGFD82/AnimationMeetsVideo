@@ -1,9 +1,9 @@
 # Designer ideas
 
 Status: **ideas**, none designed or built. The designers that could come
-after the Motion, Keyframe, Mask, Beat Match and Pattern Designers, what
-each would add to what the app has, and what is open. One that is taken up
-gets a document of its own, and leaves this list.
+after the Motion, Keyframe, Mask, Beat Match, Pattern and Text Designers,
+what each would add to what the app has, and what is open. One that is
+taken up gets a document of its own, and leaves this list.
 
 A designer earns its place when the thing it makes is awkward to make in
 the inspector: when it wants the picture, a curve or a sound beside its
@@ -11,18 +11,10 @@ controls, or tools of its own.
 
 | Designer | Why | Size |
 | --- | --- | --- |
-| [Text](#text) | Animating letters means typing into about ten number fields a behavior | Medium |
 | [Shape](#shape) | Drawing works, but combining shapes, picking many points and guides by the points of a path don't exist | Large |
 | [Waveform](#waveform) | Many settings that only make sense seen moving with the sound | Medium |
 | [Color](#color) | No scopes, histogram or eyedropper, and no way to match shots | Large |
 | [Transition](#transition) | Centers are set with sliders, and the picture transitions have no previews | Small |
-
-## Text
-
-The letters on the picture, with the range a behavior acts on and its
-pivots dragged on them, its pattern as a curve, and the stretch looping
-while it is adjusted. Behaviors only turn letters today; moving, scaling
-and fading them could come with it.
 
 ## Shape
 
@@ -86,6 +78,6 @@ dragged on the picture, and the progress as a curve
 
 ## Order
 
-Text first: it is the most used of these and needs nothing underneath it
-changed. Shape next, starting with paths of several outlines, which the
-pathfinder needs and Waveform's drawn paths can share the pen of.
+The [Text Designer](text-designer.md) came first. Shape next, starting
+with paths of several outlines, which the pathfinder needs and Waveform's
+drawn paths can share the pen of.

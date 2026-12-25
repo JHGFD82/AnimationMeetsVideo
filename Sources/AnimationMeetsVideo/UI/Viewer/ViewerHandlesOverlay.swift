@@ -149,7 +149,7 @@ struct ViewerHandlesOverlay: View {
 
     /// The clip handles show for, or nil when none do.
     private func resolve() -> Shown? {
-        guard showsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture else { return nil }
+        guard showsHandles || source.needsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture else { return nil }
         if let design = source.design, design.view == .pattern || source.selection == nil { return resolvePattern(design) }
         guard let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
               let timeline = project.timeline(id: source.timelineID),

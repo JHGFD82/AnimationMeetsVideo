@@ -190,6 +190,8 @@ struct LayerClipRow: View {
     /// Opens the motion designer on a clip, with the clips picked with it.
     let onMotionDesign: (UUID) -> Void
     let onMaskDesign: (UUID) -> Void
+    /// Opens the Text Designer, or another that works on one effect.
+    var onDesignEffect: (EffectDesignerKind, UUID) -> Void = { _, _ in }
     /// Gives the timeline a clip's frame size, frame rate and colour space.
     let onConformTimeline: (TimelineClip) -> Void
     /// Other… in a clip's Color menu: the color picker on it and the
@@ -631,6 +633,8 @@ struct LayerClipRow: View {
             onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
             onMotionDesign: !offersMotionDesign(for: clip) ? nil : { onMotionDesign(clip.id) },
             onMaskDesign: project.hasEffectStack(clip) ? { onMaskDesign(clip.id) } : nil,
+            effectDesigners: project.hasEffectStack(clip) ? EffectDesignerKind.offered(for: clip) : [],
+            onDesignEffect: { onDesignEffect($0, clip.id) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             onSetAfterItsEnd: { onSetAfterItsEnd(clip.id, $0) },

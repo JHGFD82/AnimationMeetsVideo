@@ -32,7 +32,7 @@ Follow Google's change-description conventions for every commit.
   file; keep non-UI logic out of `UI/`.
 - Tests in `Tests/AnimationMeetsVideoTests` mirror the source folders, with
   shared fixtures and harnesses in `Support/`.
-- A designer (Motion, Keyframe, Mask, Beat Match) is a `DraftCard` over
+- A designer (Motion, Keyframe, Mask, Text, Beat Match) is a `DraftCard` over
   the editor with a session of its own (`DraftUndo`, Done as one step,
   Cancel putting it back). It opens on the clip and timeline named at the
   click. Never look those up in a closure set in `onAppear`: a window

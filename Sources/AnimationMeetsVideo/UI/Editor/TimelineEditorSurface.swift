@@ -322,7 +322,7 @@ struct TimelineEditorSurface<Library: View>: View {
         return LiveProject(read: { shown.wrappedValue }, write: { shown.wrappedValue = $0 })
     }
 
-    private var designsMask: Bool { graphs.maskDesign != nil }
+    private var designsOnPicture: Bool { graphs.designsOnPicture }
     /// Its mask, for the viewer's drawing tools.
     private var designedMask: PenTool.DesignedMask? {
         graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) }
@@ -348,7 +348,7 @@ struct TimelineEditorSurface<Library: View>: View {
                     // changed: the card's content isn't this view's.
                     project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
                     timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
-                    onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyMask: design.maskID,
+                    onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyEffect: design.maskID,
                     sceneTracks: { [analysis] in analysis.tracks }
                 )
             }
@@ -363,6 +363,53 @@ struct TimelineEditorSurface<Library: View>: View {
         // The selection's change clears what is picked, in its own turn.
         Task { @MainActor in if !isPart || effectsState.selectedEffectID == nil { effectsState.select(effect: isPart ? picked : mask) } }
         // Inside the clip, or there is nothing to draw on.
+        let frame = timeline?.frameDuration ?? .zero
+        if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
+            scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))
+        }
+    }
+
+    /// The Text Designer, or another that works on one effect of a clip, on
+    /// the one named or that it finds, the clip selected for the handles.
+    private func openEffectDesigner(_ kind: EffectDesignerKind, onClip clipID: UUID, effect named: UUID?) {
+        // What is picked as it opens, which selecting the clip clears.
+        let picked = named ?? effectsState.selectedEffectID
+        guard let found = project.clipAndLayer(clipID, in: timelineID), project.hasEffectStack(found.clip),
+              let effectID = kind.effect(in: found.clip, picked: picked)
+        else { return }
+        guard projectState?.lockedClipIDs.contains(clipID) != true else {
+            projectState?.onRefused(.lockedClip)
+            return
+        }
+        graphs.update(project: project)
+        effectsState.showUpTo = nil
+        let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
+        if selection != selected { selection = selected }
+        let stored = liveShown, key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
+        func settings(of shown: UUID) -> EffectsPanel {
+            EffectsPanel(
+                project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
+                timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
+                onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyEffect: shown,
+                sceneTracks: { [analysis] in analysis.tracks }
+            )
+        }
+        let shows = graphs.showEffectDesigner(kind, key, effect: effectID) { session in
+            Group {
+                switch kind {
+                case .text:
+                    TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, session: session, settings: settings)
+                }
+            }
+            .environment(graphs)
+            .environment(activePanel)
+        }
+        guard shows else { return }
+        graphs.designerCard?.liveFrame = viewerFrame
+        activePanel.current = .viewer
+        // The selection's change clears what is picked, in its own turn.
+        let first = kind.firstPick(in: found.clip, designing: effectID, picked: picked)
+        Task { @MainActor in effectsState.select(effect: first) }
         let frame = timeline?.frameDuration ?? .zero
         if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
             scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))
@@ -385,7 +432,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 ) {
                     headerActions
                 }
-                .disabled(designsMask || patternSession != nil)
+                .disabled(designsOnPicture || patternSession != nil)
 
                 HStack(spacing: 0) {
                     library()
@@ -403,7 +450,7 @@ struct TimelineEditorSurface<Library: View>: View {
                                 help: "Drag to resize the browser"
                             )
                         }
-                        .disabled(designsMask)
+                        .disabled(designsOnPicture)
                     ViewerPanel(
                         playback: playback,
                         hasContent: timeline?.layers.contains { !$0.clips.isEmpty } ?? false,
@@ -417,7 +464,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: designedMask,
+                            designedMask: designedMask, needsHandles: graphs.effectDesign != nil,
                             design: patternSession == nil ? nil : patternDesign
                         )
                     )
@@ -425,9 +472,9 @@ struct TimelineEditorSurface<Library: View>: View {
                     // The Mask Designer works on the picture, which it
                     // leaves lit and live.
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewerFrame = $0 }
-                    .onChange(of: graphs.maskDesign == nil ? .null : viewerFrame, initial: true) { _, frame in graphs.designerCard?.liveFrame = frame }
+                    .onChange(of: !designsOnPicture ? .null : viewerFrame, initial: true) { _, frame in graphs.designerCard?.liveFrame = frame }
                     // Its card has the mask's rows, so they aren't here too.
-                    if showsSidePanel, !designsMask {
+                    if showsSidePanel, !designsOnPicture {
                         VStack(spacing: 0) {
                             // The tabs name the panel, so neither panel
                             // has a title row of its own; the effects
@@ -547,7 +594,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         }
                     }
                     .frame(height: resolvedTimelineHeight)
-                    .disabled(designsMask)
+                    .disabled(designsOnPicture)
                     .editorAnimation(Design.Motion.panel, value: showsEffectsLibrary)
                     .editorAnimation(Design.Motion.panel, value: showsMeter)
                 }
@@ -558,7 +605,7 @@ struct TimelineEditorSurface<Library: View>: View {
         // bottom and the rest of the editor is dimmed and takes no input,
         // as for the motion designer (see `EditorView`). The Mask Designer
         // leaves the viewer, so the other panels are disabled one by one.
-        .disabled(graphs.designerCard != nil && !designsMask)
+        .disabled(graphs.designerCard != nil && !designsOnPicture)
         .overlay { DraftCardStage(card: graphs.designerCard) }
         .environment(graphs)
         .environment(activePanel)
@@ -684,6 +731,11 @@ struct TimelineEditorSurface<Library: View>: View {
         }
         .onChange(of: graphs.maskDesignRequest) { _, request in
             if let request, request.key.timelineID == timelineID { openMaskDesigner(onClip: request.key.clipID, mask: request.mask) }
+        }
+        .onChange(of: graphs.effectDesignRequest) { _, request in
+            if let request, request.key.timelineID == timelineID {
+                openEffectDesigner(request.kind, onClip: request.key.clipID, effect: request.effect)
+            }
         }
         .onChange(of: timelineID) { oldValue, newValue in
             if patternDesign?.mode.timelineID == newValue {

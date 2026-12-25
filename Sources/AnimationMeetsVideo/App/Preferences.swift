@@ -30,6 +30,8 @@ enum Preferences {
     static let traceReach = "traceReach"
     /// How tall the Mask Designer's card was last made.
     static let maskDesignerCardHeight = "maskDesignerCardHeight"
+    /// The same for the Text Designer's.
+    static let textDesignerCardHeight = "textDesignerCardHeight"
     /// Which side of the line a trace ends on: an `InkTrace.Edge`.
     static let traceEdge = "traceEdge"
     /// The widest line traced, in pixels of a frame 1080 high.
