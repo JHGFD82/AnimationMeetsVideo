@@ -3263,6 +3263,21 @@ struct UISnapshots {
         }
     }
 
+    /// The effects library at its first width with something typed: what a
+    /// category's name finds, and where something that isn't an effect is.
+    @Test func effectsLibrarySearch() throws {
+        let project = EditingProject.empty
+        for (typed, name) in [("blur", "found"), ("wiggler", "elsewhere")] {
+            try SnapshotSupport.render(
+                EffectsListPanel(
+                    project: .constant(project), timelineID: project.rootTimelineID, selection: nil,
+                    state: EffectsPanelState(), packageStatus: EffectPackageStatus(), typed: typed
+                ),
+                "effects-library-search-\(name)", size: CGSize(width: 280, height: 320)
+            )
+        }
+    }
+
     /// The effects library with a package from outside the app that isn't
     /// approved to run: its chip is marked, and it is listed with the
     /// button that asks (decision D8).

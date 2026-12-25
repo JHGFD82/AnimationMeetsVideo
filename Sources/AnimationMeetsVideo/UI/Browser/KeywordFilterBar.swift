@@ -24,7 +24,7 @@ struct KeywordFilterBar<Editor: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.close) {
             HStack(spacing: Design.Space.close) {
-                searchField
+                PanelSearchField(label: "Filter clips by name or keyword", prompt: "Name or keyword", text: $filter.text)
                     .popover(isPresented: $isEditing, arrowEdge: .bottom, content: editor)
                 Toggle(isOn: $showsKeywords) {
                     Image(systemName: showsKeywords ? "tag.fill" : "tag")
@@ -84,37 +84,5 @@ struct KeywordFilterBar<Editor: View>: View {
         .padding(.horizontal, Design.Space.group - 2)
         .padding(.vertical, Design.Space.step)
         .background(Design.Surface.base.color)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: Design.Space.tight) {
-            Image(systemName: "magnifyingglass")
-                .font(Design.Typeface.glyphSmall)
-                .foregroundStyle(Design.textTertiary)
-                .accessibilityHidden(true)
-            TextField("Filter clips", text: $filter.text, prompt: Text("Name or keyword"))
-                .textFieldStyle(.plain)
-                .font(Design.Typeface.label)
-                .labelsHidden()
-                .accessibilityLabel("Filter clips by name or keyword")
-            if !filter.text.isEmpty {
-                Button {
-                    filter.text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                }
-                .buttonStyle(.icon)
-                .help("Clear the search")
-                .accessibilityLabel("Clear the search")
-            }
-        }
-        .padding(.horizontal, Design.Space.close)
-        .padding(.vertical, 3)
-        .background(Design.Surface.well.color, in: RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
-                .stroke(Design.hairline)
-                .decorative()
-        }
     }
 }

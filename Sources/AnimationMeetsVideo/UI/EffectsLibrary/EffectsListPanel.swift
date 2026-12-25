@@ -5,7 +5,8 @@ import SwiftUI
 /// Effects Library at the right end of the timeline. Effects are dragged
 /// onto a clip or into the stack in the effects panel, or double-clicked
 /// to add them to the selected clip. Text and the shapes aren't here:
-/// they make clips of their own, from the browser's Generators tab.
+/// they make clips of their own, from the browser's Generators tab. A
+/// field over them finds one by its name or its category's (`EffectSearch`).
 struct EffectsListPanel: View {
     @Binding var project: EditingProject
     let timelineID: UUID
@@ -13,15 +14,26 @@ struct EffectsListPanel: View {
     let state: EffectsPanelState
     /// Which packages' kernels don't compile, as found after launch.
     var packageStatus = EffectPackageStatus.shared
+    /// What is typed in the search field.
+    @State var typed = ""
+
+    private var search: EffectSearch { EffectSearch(typed) }
 
     var body: some View {
         // Read so a package installed while the app runs is listed.
         let _ = packageStatus.revision
+        let search = search
+        let found = Self.kinds.filter(search.matches)
         VStack(alignment: .leading, spacing: 0) {
+            PanelSearchField(label: "Search effects by name or category", prompt: "Name or category", text: $typed)
+                .padding(.horizontal, Design.Space.group - 2)
+                .padding(.vertical, Design.Space.step)
+                .background(Design.Surface.base.color)
             ScrollView {
                 VStack(alignment: .leading, spacing: Design.Space.close) {
+                    if found.isEmpty { nothingFound }
                     ForEach(EffectCategory.allCases) { category in
-                        let kinds = Self.kinds.filter { $0.category == category }
+                        let kinds = found.filter { $0.category == category }
                         if !kinds.isEmpty {
                             Text(category.name)
                                 .font(Design.Typeface.groupTitle)
@@ -88,6 +100,21 @@ struct EffectsListPanel: View {
         .panelSurface(.base)
     }
 
+    /// Says that nothing matches, and where what was looked for is, if
+    /// another place has it.
+    private var nothingFound: some View {
+        VStack(alignment: .leading, spacing: Design.Space.tight) {
+            Text("No effects match \u{201C}\(typed.trimmingCharacters(in: .whitespaces))\u{201D}.")
+                .foregroundStyle(Design.textSecondary)
+            if let elsewhere = search.elsewhere {
+                Text(elsewhere).foregroundStyle(Design.textTertiary)
+            }
+        }
+        .font(Design.Typeface.label)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
     /// The package of `kind`, if it is one from outside the app not yet
     /// approved to run: listed, but its kernel not compiled.
     static func waitingForApproval(_ kind: EffectKind) -> EffectPackage? {
@@ -98,7 +125,8 @@ struct EffectsListPanel: View {
     /// the button that asks; and a note when this launch left them out.
     @ViewBuilder
     private var waitingPackages: some View {
-        let waiting = EffectKind.all.compactMap(Self.waitingForApproval)
+        let search = search
+        let waiting = EffectKind.all.compactMap(Self.waitingForApproval).filter { search.matches($0.name) }
         if packageStatus.externalEffectsOff {
             Text("Effects from outside the app are off for this launch. Quit and open the app again, without holding Shift, to use them.")
                 .font(Design.Typeface.micro)
@@ -120,10 +148,11 @@ struct EffectsListPanel: View {
     /// look can't draw, each with why.
     @ViewBuilder
     private var problems: some View {
-        let unread = EffectRegistry.current.problems
+        let search = search
+        let unread = EffectRegistry.current.problems.filter { search.matches($0.url.deletingPathExtension().lastPathComponent) }
         let broken = EffectKind.all.compactMap { kind in
             kind.definition.package.flatMap { package in packageStatus.kernelProblems[kind.rawValue].map { (package, $0) } }
-        }
+        }.filter { search.matches($0.0.name) }
         if !unread.isEmpty || !broken.isEmpty {
             Text("Can't Be Used")
                 .font(Design.Typeface.groupTitle)
