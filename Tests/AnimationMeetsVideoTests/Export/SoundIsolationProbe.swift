@@ -1,3 +1,4 @@
+import Accelerate
 import AudioToolbox
 import AVFoundation
 import Foundation
@@ -9,7 +10,7 @@ import Testing
 /// be subtracted from a song to leave the rest of it (docs/audio.md,
 /// "Vocal Removal"). The songs can't be kept in the repository:
 ///
-///     ISOLATION_PROBE=<folder, or the address of a zip of one> \
+///     ISOLATION_PROBE=<folder, or the address of a zip of one> [ISOLATION_SONGS=12] \
 ///         swift test --filter SoundIsolationProbe
 ///
 /// with songs as Native Instruments stem files (`*.stem.mp4`: the mix,
@@ -46,7 +47,8 @@ struct SoundIsolationProbe {
         let input = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)))
         input.frameLength = AVAudioFrameCount(count)
         for (channel, samples) in sound.enumerated() {
-            for index in 0..<count { input.floatChannelData![channel][index] = index < samples.count ? samples[index] : 0 }
+            input.floatChannelData![channel].update(repeating: 0, count: count)
+            input.floatChannelData![channel].update(from: samples, count: samples.count)
         }
         try engine.start()
         player.scheduleBuffer(input, completionHandler: nil)
@@ -156,16 +158,21 @@ struct SoundIsolationProbe {
     // MARK: Measuring
 
     private static func dot(_ a: ArraySlice<Float>, _ b: ArraySlice<Float>) -> Double {
-        zip(a, b).reduce(0) { $0 + Double($1.0) * Double($1.1) }
+        Double(vDSP.dot(a, b))
     }
 
     /// How many frames `late` is behind `sound`, up to `most`, by the
     /// loudest correlation over two seconds from `start`.
     private static func lag(of late: [Float], behind sound: [Float], start: Int, count: Int, most: Int) -> Int {
         var best = (lag: 0, value: -Double.infinity)
-        for lag in 0...most where start + lag + count <= late.count {
-            let value = dot(sound[start..<start + count], late[start + lag..<start + lag + count])
-            if value > best.value { best = (lag, value) }
+        sound.withUnsafeBufferPointer { sound in
+            late.withUnsafeBufferPointer { late in
+                for lag in 0...most where start + lag + count <= late.count {
+                    var value: Float = 0
+                    vDSP_dotpr(sound.baseAddress! + start, 1, late.baseAddress! + start + lag, 1, &value, vDSP_Length(count))
+                    if Double(value) > best.value { best = (lag, Double(value)) }
+                }
+            }
         }
         return best.lag
     }
@@ -179,7 +186,7 @@ struct SoundIsolationProbe {
             let end = min(left[channel].count, vocals[channel].count, rest[channel].count)
             let v = vocals[channel][from..<end], r = rest[channel][from..<end], l = left[channel][from..<end]
             vv += dot(v, v); rr += dot(r, r); vr += dot(v, r); vl += dot(v, l); rl += dot(r, l)
-            off += zip(r, l).reduce(0) { $0 + pow(Double($1.0 - $1.1), 2) }
+            off += Double(vDSP.distanceSquared(r, l))
         }
         let determinant = vv * rr - vr * vr
         let ofVocals = (vl * rr - rl * vr) / determinant, ofRest = (rl * vv - vl * vr) / determinant
@@ -196,14 +203,14 @@ struct SoundIsolationProbe {
         let songs = try await Self.songs()
         print("ISO \(songs.count) songs")
         var sums: [String: (vocals: Double, rest: Double, gain: Double, count: Double)] = [:]
-        for song in songs.prefix(40) {
+        for song in songs.prefix(Int(ProcessInfo.processInfo.environment["ISOLATION_SONGS"] ?? "") ?? 12) {
             let tracks = try await Self.tracks(of: song, rate: rate)
             guard tracks.count == 5 else { print("ISO \(song.lastPathComponent): \(tracks.count) tracks"); continue }
             let vocals = tracks[4], drums = tracks[1], bass = tracks[2], other = tracks[3]
             let count = tracks.map { $0[0].count }.min()!
-            let rest = (0..<2).map { c in (0..<count).map { drums[c][$0] + bass[c][$0] + other[c][$0] } }
+            let rest = (0..<2).map { c in vDSP.add(vDSP.add(drums[c][0..<count], bass[c][0..<count]), other[c][0..<count]) }
             // The stems' own sum: the mix's track is encoded on its own.
-            let mix = (0..<2).map { c in (0..<count).map { rest[c][$0] + vocals[c][$0] } }
+            let mix = (0..<2).map { c in vDSP.add(rest[c], vocals[c][0..<count]) }
             let power = Self.dot(vocals[0][0..<count], vocals[0][0..<count]) / Double(count)
             guard power > 1e-5 else { continue }
             let from = Int(rate)
@@ -216,7 +223,7 @@ struct SoundIsolationProbe {
                 sums[name] = (sum.vocals + after.vocals, sum.rest + after.rest, sum.gain + after.sdr - before.sdr, sum.count + 1)
             }
             // What the old karaoke trick leaves: the sides alone.
-            add("sides", (0..<2).map { c in (0..<count).map { (mix[c][$0] - mix[1 - c][$0]) / 2 } })
+            add("sides", (0..<2).map { c in vDSP.multiply(0.5, vDSP.subtract(mix[c], mix[1 - c])) })
             for (name, voice) in [("high", Float(kAUSoundIsolationSoundType_HighQualityVoice)), ("voice", Float(kAUSoundIsolationSoundType_Voice))] {
                 let dry = try Self.isolate(mix, rate: rate, voice: voice, wet: 0)
                 let lag = Self.lag(of: dry.sound[0], behind: mix[0], start: from, count: Int(rate), most: 9600)
@@ -224,11 +231,12 @@ struct SoundIsolationProbe {
                 let wet = try Self.isolate(mix, rate: rate, voice: voice, wet: 100)
                 let took = clock.now - began
                 let wetLag = Self.lag(of: wet.sound[0], behind: mix[0], start: from, count: Int(rate), most: 9600)
-                let error = (from..<count).reduce(0.0) { max($0, Double(abs(dry.sound[0][$1 + lag] - mix[0][$1]))) }
+                let error = vDSP.maximumMagnitude(vDSP.subtract(dry.sound[0][from + lag..<count + lag], mix[0][from..<count]))
                 line += " [\(name) says \(wet.latency * rate), dry \(lag) (off \(String(format: "%.1e", error))), wet \(wetLag), took \(took)]"
-                add(name, (0..<2).map { c in (0..<count).map { mix[c][$0] - wet.sound[c][$0 + lag] } })
+                add(name, (0..<2).map { c in vDSP.subtract(mix[c], wet.sound[c][lag..<lag + count]) })
             }
             print(line)
+            fflush(stdout)
         }
         for (name, sum) in sums {
             print(String(format: "ISO MEAN %@: vocals %.1f dB, rest %.1f dB, sdr %+.1f dB over %.0f songs", name, sum.vocals / sum.count, sum.rest / sum.count, sum.gain / sum.count, sum.count))
