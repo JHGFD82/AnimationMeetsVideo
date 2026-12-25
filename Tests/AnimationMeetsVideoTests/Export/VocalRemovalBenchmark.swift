@@ -1,4 +1,5 @@
 import Accelerate
+import AudioToolbox
 import AVFoundation
 import Foundation
 import Testing
@@ -105,6 +106,48 @@ struct VocalRemovalBenchmark {
         let determinant = vv * rr - vr * vr
         func decibels(_ share: Double) -> Double { 20 * log10(max(abs(share), 1e-4)) }
         return (decibels((vl * rr - rl * vr) / determinant), decibels((rl * vv - vl * vr) / determinant), 10 * log10(rr / off))
+    }
+
+    /// Which formats the unit can be made for, by rate, buffer and kind of
+    /// voice: the status of each step that fails, or its delay.
+    @Test func whatTheUnitTakes() throws {
+        for voice in [kAUSoundIsolationSoundType_HighQualityVoice, kAUSoundIsolationSoundType_Voice] {
+            for rate in [22_050.0, 32_000, 44_100, 48_000, 96_000] {
+                var line = "Measured: voice \(voice) at \(Int(rate)) Hz:"
+                for channels in [1, 2] as [AVAudioChannelCount] {
+                    for frames in [512, 1024, 4096, 8192] as [UInt32] {
+                        line += " \(channels)ch/\(frames) \(Self.make(voice: Float(voice), rate: rate, channels: channels, frames: frames))"
+                    }
+                }
+                print(line)
+            }
+        }
+    }
+
+    private static func make(voice: Float, rate: Double, channels: AVAudioChannelCount, frames: UInt32) -> String {
+        var description = AudioComponentDescription(
+            componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_AUSoundIsolation,
+            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0
+        )
+        var made: AudioUnit?
+        guard let component = AudioComponentFindNext(nil, &description), AudioComponentInstanceNew(component, &made) == noErr, let unit = made
+        else { return "none" }
+        defer { AudioComponentInstanceDispose(unit) }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels) else { return "no format" }
+        var stream = format.streamDescription.pointee, most = frames
+        let size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var steps: [(String, OSStatus)] = []
+        steps.append(("in", AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &stream, size)))
+        steps.append(("out", AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &stream, size)))
+        steps.append(("frames", AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &most, 4)))
+        steps.append(("voice", AudioUnitSetParameter(unit, kAUSoundIsolationParam_SoundToIsolate, kAudioUnitScope_Global, 0, voice, 0)))
+        steps.append(("init", AudioUnitInitialize(unit)))
+        let failed = steps.filter { $0.1 != noErr }.map { "\($0.0) \($0.1)" }
+        guard failed.isEmpty else { return failed.joined(separator: "+") }
+        defer { AudioUnitUninitialize(unit) }
+        var latency: Float64 = 0, latencySize = UInt32(8)
+        AudioUnitGetProperty(unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &latency, &latencySize)
+        return "ok(\(Int((latency * rate).rounded())))"
     }
 
     @Test func takesTheVocalsOutOfSongs() async throws {
