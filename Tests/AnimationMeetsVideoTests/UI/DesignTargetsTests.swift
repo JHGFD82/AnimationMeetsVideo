@@ -85,10 +85,9 @@ struct DesignTargetsTests {
     }
 
     @Test func aPatternsClipOpensThePattern() throws {
-        var project = EditingProject.empty
+        // With art in it: an empty timeline can't be placed.
+        var (project, pattern) = PatternSetupTests.project()
         let main = project.rootTimelineID
-        let made = project.addNewPattern(like: main)
-        let pattern = try #require(made)
         let placed = project.addPieces([.timeline(pattern, from: .zero, to: CMTime(value: 5, timescale: 1))], intoTimeline: main)
         let id = try #require(placed?.clipIDs.first)
         #expect(DesignTargets.make(clips: [id], in: main, of: project).pattern == .init(timelineID: pattern, clipID: id))

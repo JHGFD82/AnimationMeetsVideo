@@ -13,9 +13,11 @@ struct InspectorWidthTests {
     /// scroll bars that always show.
     private static let room: CGFloat = 280 - 16 - 2 * Design.Space.group
 
-    /// How wide `view` comes out given `width`: wider when it needs more.
-    private func width(of view: some View, in width: CGFloat = room) -> CGFloat {
-        NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 10_000)).width
+    /// How much wider than `width` `view` comes out given it. Under half a
+    /// point is none: a row shared by three adds up to a hair over.
+    private func excess(of view: some View, in width: CGFloat = room) -> CGFloat {
+        let excess = NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 10_000)).width - width
+        return excess < 0.5 ? 0 : excess
     }
 
     /// The groups for a clip with the shape or text `kind`, set up by `change`.
@@ -41,7 +43,7 @@ struct InspectorWidthTests {
             effect.changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [-1920, -1080])) }
             effect.changeControl(.stroke) { $0.enabled = true }
         }
-        #expect(width(of: shape) <= Self.room)
+        #expect(excess(of: shape) == 0)
     }
 
     @Test func aGradientFits() {
@@ -49,9 +51,9 @@ struct InspectorWidthTests {
             effect.changeControl(.fill) { $0.setPaint(.linear) }
             effect.changeControl(.stroke) { $0.enabled = true; $0.setPaint(.angular) }
         }
-        #expect(width(of: shape) <= Self.room)
+        #expect(excess(of: shape) == 0)
         // And in the panel as wide as it was cut off at.
-        #expect(width(of: shape, in: 300) <= 300)
+        #expect(excess(of: shape, in: 300) == 0)
     }
 
     @Test func aWaveformFits() {
@@ -60,11 +62,11 @@ struct InspectorWidthTests {
             effect.changeControl(.waveShape) { $0.choice = WaveformShape.radial.rawValue }
             effect.changeControl(.waveDraw) { $0.choice = WaveformDraw.bars.rawValue }
         }
-        #expect(width(of: waveform) <= Self.room)
+        #expect(excess(of: waveform) == 0)
     }
 
     @Test func textFits() {
-        #expect(width(of: groups(.text)) <= Self.room)
+        #expect(excess(of: groups(.text)) == 0)
     }
 
     /// A pattern's own settings, whose rows have a stopwatch, and keyframe
@@ -76,7 +78,7 @@ struct InspectorWidthTests {
         func settings() -> some View {
             PatternInspectorGroups(project: .constant(project), timelineID: id, playhead: PlayheadState(time: .zero), onSeek: { _ in })
         }
-        #expect(width(of: settings()) <= Self.room)
+        #expect(excess(of: settings()) == 0)
         _ = project.addShapeLayer(.ellipse, to: id)
         project.setLength(ofPattern: id, to: CMTime(value: 5, timescale: 1))
         project.editPattern(id) { pattern in
@@ -85,7 +87,7 @@ struct InspectorWidthTests {
                 pattern.cell.changeControl(kind) { $0.number.setAnimated(true, at: .zero) }
             }
         }
-        #expect(width(of: settings()) <= Self.room)
+        #expect(excess(of: settings()) == 0)
     }
 
     /// Beside its name in a wide row, under it in a narrow one, which is
