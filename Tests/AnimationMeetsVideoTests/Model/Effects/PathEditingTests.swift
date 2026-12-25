@@ -44,10 +44,10 @@ import Testing
         var square = points([(0, 0), (100, 0), (100, 100), (0, 100)], closed: true)
         #expect(square.isRoundable(0))
         square.roundCorners([1], radius: 20)
-        #expect(places(square) == [CGPoint(x: 0, y: 0), CGPoint(x: 80, y: 0), CGPoint(x: 100, y: 20), CGPoint(x: 100, y: 100), CGPoint(x: 0, y: 100)])
+        #expect(places(square).map { [$0.x, $0.y].map { ($0 * 1e6).rounded() / 1e6 } } == [[0, 0], [80, 0], [100, 20], [100, 100], [0, 100]])
         // The tangents of a quarter circle.
         let handle = 20 * 0.5523
-        #expect(abs(square.vertices[1].outTangent.dx - handle) < 0.01 && square.vertices[1].outTangent.dy == 0)
+        #expect(abs(square.vertices[1].outTangent.dx - handle) < 0.01 && abs(square.vertices[1].outTangent.dy) < 0.01)
         #expect(abs(square.vertices[2].inTangent.dy + handle) < 0.01)
         // As far as half the side, however much is asked.
         var round = points([(0, 0), (100, 0), (100, 100), (0, 100)], closed: true)

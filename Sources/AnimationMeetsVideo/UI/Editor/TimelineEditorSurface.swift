@@ -391,7 +391,8 @@ struct TimelineEditorSurface<Library: View>: View {
         graphs.update(project: project)
         effectsState.showUpTo = nil
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
-        if selection != selected { selection = selected }
+        let selects = selection != selected
+        if selects { selection = selected }
         let stored = liveShown, key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
         func settings(of shown: UUID) -> EffectsPanel {
             EffectsPanel(
@@ -414,12 +415,11 @@ struct TimelineEditorSurface<Library: View>: View {
             .environment(activePanel)
         }
         guard shows else { return }
-        canvas.shapePicks.clear()
         graphs.designerCard?.liveFrame = viewerFrame
         activePanel.current = .viewer
-        // The selection's change clears what is picked, in its own turn.
         let first = kind.firstPick(in: found.clip, designing: effectID, picked: picked)
-        Task { @MainActor in effectsState.select(effect: first) }
+        if selects { effectsState.open(effect: first, on: selected) } else { effectsState.select(effect: first) }
+        if kind == .shape { canvas.shapePicks.click(first) } else { canvas.shapePicks.clear() }
         let frame = timeline?.frameDuration ?? .zero
         if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
             scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))

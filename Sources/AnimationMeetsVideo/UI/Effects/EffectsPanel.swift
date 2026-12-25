@@ -184,8 +184,8 @@ struct EffectsPanel: View {
         .sheet(item: $expandedEqualizer) { item in
             expandedEqualizerSheet(item)
         }
-        .onChange(of: selection) { _, _ in
-            state.clear()
+        .onChange(of: selection) { _, selection in
+            state.selectionChanged(to: selection)
             renamingEffectID = nil
         }
         .onChange(of: shownClipID) { _, _ in

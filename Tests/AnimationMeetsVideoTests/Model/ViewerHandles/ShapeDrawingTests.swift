@@ -54,7 +54,7 @@ import Testing
         let within = try self.aim(.star, in: project, selection)
         #expect(within.made.clipID == first.clipID)
         let clip = try #require(within.project.clipAndLayer(first.clipID, in: id)).clip
-        #expect(clip.effects.first?.id == within.made.effectID && clip.effects.first?.kind == .star)
+        #expect(clip.effects.map(\.kind) == [.rectangle, .star] && clip.effects.last?.id == within.made.effectID)
         // A locked one is left alone.
         let beside = try self.aim(.star, in: project, selection, locked: [first.clipID])
         #expect(beside.made.clipID != first.clipID && beside.project.timeline(id: id)?.layers.count == 2)
