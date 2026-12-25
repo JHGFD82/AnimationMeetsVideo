@@ -293,6 +293,50 @@ Read first, before changing anything:
 
 Grid agreement and bar divisibility are logged, not acted on.
 
+### Beside Music Understanding
+
+Apple's [Music Understanding](https://developer.apple.com/documentation/MusicUnderstanding)
+framework (macOS 27) finds a song's beats, the start of each bar and one
+tempo for the whole song. The app doesn't use it. The corpus run asks it
+for each song's rhythm too (`MusicUnderstandingRhythm`, in the tests), to
+say whether it should: on macOS 26 those columns are empty and `mu_error`
+says so.
+
+Its columns come last in the table, scored as detection's are:
+
+- `mu_bpm` and `mu_level`, from the median gap of its beats, as
+  detection's tempo is; `mu_song_bpm` is the one it reports.
+- `mu_f70`, `mu_cmlt`, `mu_median_offset_ms` and `mu_ear_offset_ms`,
+  beside `f70`, `cmlt`, `median_offset_ms` and `ear_offset_ms`.
+- `mu_seconds`, how long it took, beside detection's `seconds`. The first
+  song's may include the framework's getting ready.
+- `mu_downbeat_f70`, its bars against the annotated downbeats, at 70 ms;
+  empty for an annotation that doesn't number its beats. Detection has no
+  downbeats to compare. `mu_bars_on_beats` is the share of its bars that
+  fall on any annotated beat: high with a low `mu_downbeat_f70`, it hears
+  the beat but counts the measure from the wrong one, or in the wrong
+  number. `measure_set` is whether the person set the beats per measure
+  in every section matched; where it says `no`, the 4 is the default and
+  the downbeats may never have been checked.
+- `mu_error`, why it gave nothing for a song. Detection's columns are
+  still filled in.
+
+After the table, and not in `BEAT_CORPUS_OUT`, a line for each of the two
+sums up the songs both were run on: mean F and CMLt, songs at the
+annotated tempo, songs marked No Beat left without beats, the median
+offsets, and the time taken.
+
+The beat library favours detection's kind of answer: beats the panel
+filled or snapped were placed by the app's own onset curve. So a few
+milliseconds' difference in `median_offset_ms` says little, and
+`ear_offset_ms` is the one to compare; F and the tempo level, at 70 ms,
+are hardly affected.
+
+`MUSIC_UNDERSTANDING=1 swift test --filter BeatCorpus` tries the
+framework on a made-up kit and prints the row, to see that it answers
+before a corpus run. It hasn't been run yet, nor has the comparison on
+real songs.
+
 ## Beats are stored per asset, in the asset's time
 
 A `BeatTrack` holds beat times (in samples at 22,050 Hz, from the
