@@ -811,6 +811,34 @@ extension DrawingFixture {
         }
     }
 
+    // MARK: Units
+
+    @Test func unitsAreWhereTheirLettersAre() throws {
+        let laid = TextLayout.layOut(setting("ab cd\nef"))
+        let words = TextUnits(laid, countedBy: .words)
+        #expect(words.count == 3)
+        #expect(words.rows.count == 2)
+        let start = try #require(words.start(at: 0)), end = try #require(words.end(at: 1))
+        #expect(start.row.middle < end.row.middle)
+        // A range of the first word is boxed on its line alone, all of it on
+        // both.
+        #expect(words.boxes(from: 0, to: 1.0 / 3).count == 1)
+        #expect(words.boxes(from: 0, to: 1).count == 2)
+        #expect(words.boxes(from: 1, to: 0) == words.boxes(from: 0, to: 1))
+
+        // Each end, asked for by its place, is the fraction it came from.
+        let letters = TextUnits(TextLayout.layOut(setting("HELLO")), countedBy: .characters)
+        for place in 1..<5 {
+            let fraction = Double(place) / 5
+            let edge = try #require(letters.start(at: fraction))
+            #expect(abs(letters.fraction(at: CGPoint(x: edge.x, y: edge.row.middle)) - fraction) < 1e-6)
+        }
+        #expect(TextUnits.names(of: "a b", countedBy: .characters, count: 3) == ["a", "\u{2423}", "b"])
+        #expect(TextUnits.names(of: "one two", countedBy: .words, count: 2) == ["one", "two"])
+        // Not as many as were typed: by number.
+        #expect(TextUnits.names(of: "ffi", countedBy: .characters, count: 2) == ["1", "2"])
+    }
+
     /// Pivots are keyframed like any number.
     @Test func aBehaviorsPivotIsAnimated() {
         var effect = Effect(kind: .textBehavior)

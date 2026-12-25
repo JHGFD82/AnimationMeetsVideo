@@ -644,6 +644,9 @@ More than one set can be shown at once; the canvas draws them in order
 and asks them for a hit in reverse. Which sets show is decided in one
 place (`ViewerHandleSets.active(for:)`):
 
+- `TextRangeHandles` for a Text Animator or Text Behavior: its range and
+  pivots on the letters
+  ([text-designer.md](text-designer.md#on-the-picture)).
 - `TransformHandles` for a visual clip that isn't an adjustment clip,
   unless the effect selected in the panel has handles of its own;
 - that effect's handles (later stages) when it has;
