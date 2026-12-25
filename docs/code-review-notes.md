@@ -188,7 +188,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F226 | An export showed the frame after a backwards clip's first, where other footage came before it on its layer and the file was read, not its ProRes copy | 2 | export | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
 | F227 | Freeze frames, the trim preview and thumbnails showed the frame before the one asked for, in files with rounded frame times (from Matroska or MPEG-TS) | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`DirectReadTimeTests`) | nonblocking |
 | F228 | A slowed clip across two scenes showed the first scene's last frame for one frame too many, where one ProRes copy meets the next, in the viewer | 4 | correctness | 3 | reproduced | fixed | this entry's commits · fails without (`CopiesAgainstFilesTests`) | nonblocking |
-| F229 | A playing loop stood still at each turn, in the editor and in Beat Match | 9 | performance | 2 | reported (the owner); cause code-verified | fixed, not yet measured or tried on a Mac | this entry's commit · `LoopTurnerTests` | nonblocking |
+| F229 | A playing loop stood still at each turn, in the editor and in Beat Match | 9 | performance | 2 | reported (the owner); cause code-verified | fixed, measured on CI; not yet tried by ear and eye | this entry's commit · `LoopTurnerTests`, `LoopGapProbe` | nonblocking |
 | F230 | Kept thumbnails flashed black as a strip scrolled back into view, and finding the nearest kept one sorted every time ever asked for, on the main thread, on each move of a fast scrub | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `PictureTimesTests` | nonblocking |
 | F231 | Filmstrips were decoded from the footage again each time a project was opened, thumbnails being kept in memory only | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `ThumbnailStoreTests` | nonblocking |
 | F232 | With an output device chosen in Settings, every device was listed, on the main thread, at each frame skimmed in the browser and up to three times at each change of any preference | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `AudioDevicesTests` | nonblocking |
@@ -5223,16 +5223,18 @@ the copies, the usual path, but takes a retimed clip across a scene cut.
 exactly on the frame, and rounding put it a hair past. *Fixed:* the join
 is a tick early.
 
-**F229 — *(fixed, not measured)* A loop paused at each turn.**
+**F229 — *(fixed, measured on CI)* A loop paused at each turn.**
 *Observed:* by the owner, before every replay of a loop region. *Cause:*
 the turn was an exact seek, which empties the player: files are decoded
 from their keyframe, frames drawn and sound mixed again before anything
-moves. Beat Match had the same turn in a copy of its own. *Fixed:* the
-player goes on to a second item of the same composition, waiting at the
-start (`LoopTurner`; [loop-region.md](loop-region.md), "The turn"), in
-both. The seek stays for what the turner isn't ready for. *Left:* written
-on Linux: measure the gap in the running app, light and heavy, and the
-memory of the second item; try the beat tick over a turn by ear.
+moves: 60 to 424 ms a turn on the CI runner. Beat Match had the same turn
+in a copy of its own. *Fixed:* a second player, prerolled at the start, is
+set going for the moment the first reaches the end, and they trade places
+(`LoopTurner`; [loop-region.md](loop-region.md), "The turn", has the
+measurements), in both. A queue player was tried first and was no better
+with sound: its next item waits on the audio taps. The seek stays for what
+the turner isn't ready for. *Left:* hear and see it in the running app,
+with the beat tick; the memory of the second item.
 
 **F230 — *(fixed, not measured)* Kept thumbnails came late.**
 *Observed:* in the code. `FilmstripThumbnail` and `TimelineFrame` drew

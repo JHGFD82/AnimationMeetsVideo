@@ -353,32 +353,34 @@ twice. It doesn't: the same composition can be played by two items. The
 jump now serves only a region turned on, drawn or moved under a playing
 player, and the turns the turner below isn't ready for.
 
-**The turn.** `Playback/LoopTurner.swift`, one per player, makes it
-without a seek. `PlaybackModel.player` is an `AVQueuePlayer`:
+**The turn.** `Playback/LoopTurner.swift`, one per playback model, makes
+it without a seek, by a second player:
 
-- While a region repeats, a second item of the same composition, with its
-  own video output and audio taps, waits behind the player's, sent to the
-  region's start. It is made 0.4 s after playing starts and at most 4 s
-  before the end, so starting to play isn't slowed and a long region
-  holds a second item only near its turn. A region under a second of
-  playing has two waiting.
-- With an item waiting and half a second left (half the region, for a
-  shorter one), the turn is *armed*: the item playing gets
-  `forwardPlaybackEndTime` at the region's end, and the player's
-  `actionAtItemEnd` is `.advance`. This isn't held back until the next
-  item is ready: a queue prepares it only once the one playing nears its
-  end, so waiting for that never ended. `actionAtItemEnd` is `.pause`
-  while nothing waits, as a plain player's.
-- After the turn, the item that ended is sent back to the start and waits
-  for the next. `playingJumps` counts the turn, as it does a jump, so the
-  playhead line binds to the new item.
+- While a region repeats, a second `AVPlayer` holds an item of the same
+  composition, with its own video output and audio taps, seeked to the
+  region's start and prerolled. It is made 0.4 s after playing starts and
+  at most 4 s before the end, so starting to play isn't slowed and a long
+  region holds a second item only near its turn. A region under a second
+  of playing has two waiting.
+- Half a second before the end the turn is *armed*: the host time at which
+  the player reaches the region's end is worked out from its item's
+  timebase, and the waiting player is set to start then
+  (`setRate(_:time:atHostTime:)`). The one playing gets
+  `forwardPlaybackEndTime` there, so it falls silent by itself, and
+  `actionAtItemEnd` `.none`, so it isn't paused: one found paused was
+  paused by the person, and no turn is taken.
+- At that time the players trade places. `PlaybackModel.player` is the
+  other one from then on: the model's time, status and item observers, the
+  loop's boundary observer, the beat tick, the viewer's display and the
+  Motion Designer's stop at its window's end (`playerChanged`) move over,
+  and `playingJumps` has the playhead line bind to it. So nothing may keep
+  the player in a constant. The one that ended goes back to the start.
 - Pausing, turning the region off or changing it, playing backward, a
-  recording, and an item swapped in all let the waiting items go.
+  recording, and an item swapped in all let the waiting players go. A
+  change of speed or a jump calls the armed turn off and arms it again.
 - The boundary observer stays. At the end it asks `takesTurn()`: armed, it
-  does nothing, and if the player hasn't gone on half a second later, the
-  loop jumps back and turns by jumps from then on. Not armed, it jumps,
-  unless the player is already in the region's first half, having turned
-  before the observer was heard.
+  does nothing; not armed, it jumps. A player that doesn't start for its
+  turn is given up on, and the loop turns by jumps from then on.
 - No second item is made where the frames only just fit in memory
   (`memoryScale` below 1) or for more than 128 sound tracks, each of which
   costs an item about two threads (F223). Those loops turn by jumps.
@@ -388,9 +390,21 @@ without a seek. `PlaybackModel.player` is an `AVQueuePlayer`:
   region (`BeatClickPlayer.turn`) and schedules the start's beats over
   the turn: one on the region's first frame is heard.
 
-Written without a Mac at hand (F229 in
-[code-review-notes.md](code-review-notes.md)): how close to seamless the
-turn is hasn't been measured.
+*Why two players.* `LoopGapProbe` (`LOOP_GAP_PROBE=1`) times how long the
+player stands still at a turn, by its own clock. On the CI runner, a 2 s
+loop, light being one small layer and heavy eight at 1080p:
+
+| | Light | Light, sound | Heavy | Heavy, sound |
+| --- | --- | --- | --- | --- |
+| Seek | 60 ms | 279 ms | 176 ms | 424 ms |
+| `AVQueuePlayer`, items ending at the region's end | 10 ms | 267 ms | 24 ms | 387 ms |
+| The same, without audio taps | 7 ms | 0 ms | 31 ms | 0 ms |
+| Two players | 0 ms | 0 ms | 0 ms | 0 ms |
+
+A queue goes from item to item without a gap only where the sound has no
+taps, which the live volumes and the meter need. The probe reads clocks:
+that the speakers and the screen are as seamless hasn't been checked on a
+Mac by ear and eye.
 
 **The watch.** As `BeatMatchSession.refreshLoop` does it:
 

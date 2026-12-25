@@ -6,13 +6,16 @@ import os
 import SwiftUI
 
 /// Shared player so the main viewer and a synced external window stay
-/// perfectly in sync — both observe the same `AVPlayer` instance.
+/// perfectly in sync — both observe the same model.
 @MainActor
 @Observable
 final class PlaybackModel {
-    /// A queue, for a loop's turns (`LoopTurner`); it holds one item
-    /// otherwise, and stops at its end as a plain player does.
-    let player: AVQueuePlayer
+    /// The player that plays now. Another takes its place at a playing
+    /// loop's turn (`LoopTurner`), so what watches it follows it over
+    /// (`follow`, `playerChanged`), and nothing keeps hold of it.
+    private(set) var player: AVPlayer
+    /// Told when `player` is another one, with the one before.
+    @ObservationIgnored var playerChanged: (_ from: AVPlayer) -> Void = { _ in }
     /// Blips on the timeline's beat markers during playback.
     let beatClicks: BeatClickPlayer
     /// The loop region of the timeline shown, and the turn back at its end.
@@ -135,7 +138,7 @@ final class PlaybackModel {
     private static let motionBlurKey = Preferences.motionBlurInPreview
 
     init() {
-        let player = AVQueuePlayer()
+        let player = AVPlayer()
         // Media is local, so there's no network to wait on: play starts at
         // once from what `prerollIfPaused` has already decoded, instead of
         // waiting for the player to judge its buffer full enough.
@@ -153,11 +156,26 @@ final class PlaybackModel {
         loop.turnsItself = { [turner] in turner.takesTurn() }
         turner.makeItem = { [weak self] in self?.makeTurnItem() }
         turner.failed = { [weak loop] in loop?.turnBack() }
-        turner.turned = { [weak self] in self?.loopTurned() }
+        turner.turned = { [weak self] player in self?.loopTurned(to: player) }
         turner.armedChanged = { [beatClicks] range in beatClicks.turn = range }
-        beatClicks.isMidTurn = { [weak turner] in turner?.isMidTurn ?? false }
         redrawer.onFrame = { [weak self] buffer, token in self?.receiveRedrawn(buffer, token: token) }
         display.onOutputFrame = { [weak self] buffer, time in self?.receiveOutputFrame(buffer, at: time) }
+        follow(player)
+        // The Settings window writes the same defaults; follow it.
+        preferencesTask = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
+                guard let self else { return }
+                self.readPreferences()
+            }
+        }
+        // A chosen device plugged in or out moves the sound to it or back
+        // to the system's default.
+        routeSound()
+        deviceObservation = AudioDevices.observe { [weak self] in self?.routeSound() }
+    }
+
+    /// Watches `player`'s time, status and item.
+    private func follow(_ player: AVPlayer) {
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(value: 1, timescale: 30),
             queue: .main
@@ -191,17 +209,6 @@ final class PlaybackModel {
                 self?.watchStatus(of: item)
             }
         }
-        // The Settings window writes the same defaults; follow it.
-        preferencesTask = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
-                guard let self else { return }
-                self.readPreferences()
-            }
-        }
-        // A chosen device plugged in or out moves the sound to it or back
-        // to the system's default.
-        routeSound()
-        deviceObservation = AudioDevices.observe { [weak self] in self?.routeSound() }
     }
 
     /// Sends the sound and the beat tick to the devices chosen in Settings.
@@ -211,6 +218,7 @@ final class PlaybackModel {
         let playback = AudioDevices.playbackUID
         outputUID = playback
         if player.audioOutputDeviceUniqueID != playback { player.audioOutputDeviceUniqueID = playback }
+        turner.matchSound()
         beatClicks.outputDeviceUID = AudioDevices.clicksUID
         tapeScrub.route(deviceUID: playback)
     }
@@ -381,13 +389,23 @@ final class PlaybackModel {
     /// The most sound tracks a timeline looped without a pause has.
     static let mostTurnTracks = 128
 
-    /// The loop turned back by going on to another item: the playhead that
-    /// follows the player binds to that one, as after a jump.
-    private func loopTurned() {
-        let time = player.currentTime()
+    /// The loop turned back by going on to another player: everything that
+    /// watched the last one watches it from now on, and the playhead that
+    /// follows the player binds to its item, as after a jump.
+    private func loopTurned(to next: AVPlayer) {
+        let last = player
+        if let timeObserver { last.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        player = next
+        // First, so the turn misses no refresh of the screen.
+        display.follow(next.currentItem)
+        follow(next)
+        loop.follow(next)
+        beatClicks.turned(to: next)
+        let time = next.currentTime()
         if time.isNumeric { currentTime = time }
-        beatClicks.turned()
         playingJumps += 1
+        playerChanged(last)
     }
 
     // MARK: The paused frame
@@ -1052,8 +1070,8 @@ final class PlaybackModel {
     @ObservationIgnored private var seekPatience = PlaybackModel.shortestPatience
     /// Sends the player to a time, with a tolerance, saying when it is
     /// done. A test's never is.
-    @ObservationIgnored lazy var startSeek: (CMTime, CMTime, @escaping @Sendable () -> Void) -> Void = { [player] time, tolerance, done in
-        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in done() }
+    @ObservationIgnored lazy var startSeek: (CMTime, CMTime, @escaping @Sendable () -> Void) -> Void = { [weak self] time, tolerance, done in
+        self?.player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in done() }
     }
 
     /// The moves have rested after a rough seek: the player goes exactly
@@ -1157,6 +1175,7 @@ final class PlaybackModel {
         let rate = speed * sign
         shuttleRate = rate
         player.rate = rate
+        turner.speedChanged()
         // Already playing, the player doesn't report starting again
         // (`playStateChanged`), so the loop hears of a turn around here.
         if isPlaying { loop.playingChanged(rate > 0) }
@@ -1183,11 +1202,12 @@ final class PlaybackModel {
     /// (`playingJumps`).
     func jump(to time: CMTime) {
         currentTime = time
+        turner.jumping()
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             guard finished else { return }
             Task { @MainActor in
                 self?.playingJumps += 1
-                self?.turner.arm()
+                self?.turner.jumped()
             }
         }
     }

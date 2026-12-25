@@ -50,7 +50,8 @@ final class BeatMatchSession: SecondsViewport {
 
     // MARK: Transport
 
-    let player: AVQueuePlayer
+    /// Another takes its place at a loop's turn (`LoopTurner`).
+    private(set) var player: AVPlayer
     let clicks: BeatClickPlayer
     /// Where the song is, in seconds of original time: where it was put,
     /// or where it stopped. While playing this stays put, so the panel
@@ -179,7 +180,7 @@ final class BeatMatchSession: SecondsViewport {
         original = asset.beatMap
         isDrawing = asset.beatMap.usesSections && !asset.beatMap.sections.contains { !$0.pinnedBeats.isEmpty || $0.isConfirmed }
         // Given the song's audio once its tracks are read (`audioOnly`).
-        player = AVQueuePlayer()
+        player = AVPlayer()
         turner = LoopTurner(player: player)
         undoManager.levelsOfUndo = Self.undoLevels
         clicks = BeatClickPlayer(player: player)
@@ -192,6 +193,31 @@ final class BeatMatchSession: SecondsViewport {
         selectedSectionID = asset.beatMap.sections.first { $0.kind == .consistent && !$0.isConfirmed }?.id
             ?? asset.beatMap.sections.first?.id
 
+        follow(player)
+        turner.makeItem = { [weak self] in self?.player.currentItem.map { AVPlayerItem(asset: $0.asset) } }
+        // Taps are timed against the song running on.
+        turner.turned = { [weak self] next in
+            guard let self else { return }
+            if let loopObserver { player.removeTimeObserver(loopObserver) }
+            loopObserver = nil
+            player = next
+            follow(next)
+            watchLoopEnd()
+            clicks.turned(to: next)
+            tapRun = nil
+        }
+        turner.failed = { [weak self] in
+            guard let self, let loop = watchedLoop else { return }
+            seek(to: loop.lowerBound)
+        }
+        turner.armedChanged = { [clicks] range in clicks.turn = range }
+        refreshTicks()
+        load()
+        if let library { lookUp(in: library) }
+    }
+
+    /// Watches `player` play and stop, and its item.
+    private func follow(_ player: AVPlayer) {
         statusObservation = player.observe(\.timeControlStatus) { [weak self] player, _ in
             let playing = player.timeControlStatus != .paused
             Task { @MainActor in self?.playingChanged(playing) }
@@ -199,21 +225,6 @@ final class BeatMatchSession: SecondsViewport {
         itemObservation = player.observe(\.currentItem) { [weak self] _, _ in
             Task { @MainActor in self?.turner.itemChanged() }
         }
-        turner.makeItem = { [weak self] in self?.player.currentItem.map { AVPlayerItem(asset: $0.asset) } }
-        // Taps are timed against the song running on.
-        turner.turned = { [weak self] in
-            self?.clicks.turned()
-            self?.tapRun = nil
-        }
-        turner.failed = { [weak self] in
-            guard let self, let loop = watchedLoop else { return }
-            seek(to: loop.lowerBound)
-        }
-        turner.armedChanged = { [clicks] range in clicks.turn = range }
-        clicks.isMidTurn = { [weak turner] in turner?.isMidTurn ?? false }
-        refreshTicks()
-        load()
-        if let library { lookUp(in: library) }
     }
 
     /// Looks for the song in the library, off the main thread: its file is
@@ -380,6 +391,7 @@ final class BeatMatchSession: SecondsViewport {
     var songVolume = UserDefaults.standard.object(forKey: BeatMatchSession.songVolumeKey) as? Double ?? 1 {
         didSet {
             player.volume = Float(songVolume)
+            turner.matchSound()
             UserDefaults.standard.set(songVolume, forKey: Self.songVolumeKey)
         }
     }
@@ -1040,9 +1052,10 @@ final class BeatMatchSession: SecondsViewport {
         playhead = clamped
         tapRun = nil
         let fileTime = CMTimeAdd(CMTime(seconds: clamped, preferredTimescale: 48_000), alignment)
+        turner.jumping()
         player.seek(to: fileTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             guard finished else { return }
-            Task { @MainActor in self?.turner.arm() }
+            Task { @MainActor in self?.turner.jumped() }
         }
     }
 
@@ -1075,6 +1088,14 @@ final class BeatMatchSession: SecondsViewport {
         let start = CMTimeAdd(CMTime(seconds: loop.lowerBound, preferredTimescale: 48_000), alignment)
         let end = CMTimeAdd(CMTime(seconds: loop.upperBound, preferredTimescale: 48_000), alignment)
         turner.loop(over: CMTimeRange(start: start, end: end))
+        watchLoopEnd()
+        // Already past its end, which the boundary would never see.
+        if playerSeconds() >= loop.upperBound { seek(to: loop.lowerBound) }
+    }
+
+    private func watchLoopEnd() {
+        guard let watchedLoop else { return }
+        let end = CMTimeAdd(CMTime(seconds: watchedLoop.upperBound, preferredTimescale: 48_000), alignment)
         loopObserver = player.addBoundaryTimeObserver(forTimes: [NSValue(time: end)], queue: .main) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, let loop = self.watchedLoop, !self.turner.takesTurn() else { return }
@@ -1084,8 +1105,6 @@ final class BeatMatchSession: SecondsViewport {
                 self.seek(to: loop.lowerBound)
             }
         }
-        // Already past its end, which the boundary would never see.
-        if playerSeconds() >= loop.upperBound { seek(to: loop.lowerBound) }
     }
 
     /// How far short of the song's end a loop past it jumps back.

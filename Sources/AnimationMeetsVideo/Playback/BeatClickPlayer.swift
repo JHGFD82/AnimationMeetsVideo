@@ -81,14 +81,11 @@ final class BeatClickPlayer {
             restart()
         }
     }
-    /// Whether the player is on the loop's next item, before `turned` says
-    /// so: what is scheduled is for that one.
-    var isMidTurn: () -> Bool = { false }
     /// The item the last turn went on to, and when.
     private weak var turnedTo: AVPlayerItem?
     private var turnedAt: ContinuousClock.Instant?
 
-    private let player: AVPlayer
+    private var player: AVPlayer
     private let engine = AVAudioEngine()
     private let clickNode = AVAudioPlayerNode()
     private let previewNode = AVAudioPlayerNode()
@@ -99,6 +96,7 @@ final class BeatClickPlayer {
     private var timer: Timer?
     private var observations: [NSKeyValueObservation] = []
     private var notificationTokens: [NSObjectProtocol] = []
+    private var rateToken: NSObjectProtocol?
 
     /// How far ahead beats are scheduled, and how often more are added.
     private let lookahead = 1.0
@@ -112,24 +110,15 @@ final class BeatClickPlayer {
         previewNode.volume = volume
         connectNodes()
 
-        let restartOnMain: @Sendable () -> Void = { [weak self] in
-            Task { @MainActor in
-                guard let self, !self.isTurning else { return }
-                self.restart()
-            }
-        }
-        observations = [
-            player.observe(\.timeControlStatus) { _, _ in restartOnMain() },
-            player.observe(\.currentItem) { _, _ in restartOnMain() },
-        ]
+        followPlayer()
         let center = NotificationCenter.default
         notificationTokens = [
-            center.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { _ in
-                restartOnMain()
-            },
-            center.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak player] note in
-                guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
-                restartOnMain()
+            center.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self] note in
+                guard let item = (note.object as? AVPlayerItem).map(ObjectIdentifier.init) else { return }
+                Task { @MainActor in
+                    guard let self, item == self.player.currentItem.map(ObjectIdentifier.init) else { return }
+                    self.playerMoved()
+                }
             },
             center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
                 // A changed output device stops the engine and may change
@@ -139,10 +128,30 @@ final class BeatClickPlayer {
         ]
     }
 
+    /// Hears of the player playing, stopping and changing speed or item.
+    private func followPlayer() {
+        let moved: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.playerMoved() }
+        }
+        observations = [
+            player.observe(\.timeControlStatus) { _, _ in moved() },
+            player.observe(\.currentItem) { _, _ in moved() },
+        ]
+        if let rateToken { NotificationCenter.default.removeObserver(rateToken) }
+        rateToken = NotificationCenter.default.addObserver(
+            forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main
+        ) { _ in moved() }
+    }
+
+    private func playerMoved() {
+        if !isTurning { restart() }
+    }
+
     /// Block observers stay with the notification center until removed:
     /// each player made left three, one of them called for every player
     /// item's jumps in the app (code-review-notes.md, F130).
     isolated deinit {
+        if let rateToken { NotificationCenter.default.removeObserver(rateToken) }
         for token in notificationTokens { NotificationCenter.default.removeObserver(token) }
         timer?.invalidate()
     }
@@ -159,9 +168,11 @@ final class BeatClickPlayer {
 
     // MARK: - Scheduling
 
-    /// The loop turned back without a seek: what was scheduled past its
-    /// end is under way, at the start.
-    func turned() {
+    /// The loop turned back without a seek, by going on to player `next`:
+    /// what was scheduled past its end is under way, at the start.
+    func turned(to next: AVPlayer) {
+        player = next
+        followPlayer()
         if let turn, let through = scheduledThrough {
             scheduledThrough = through > turn.end ? CMTimeSubtract(through, turn.duration) : turn.start
         }
@@ -179,7 +190,7 @@ final class BeatClickPlayer {
     /// has stopped.
     private var isTurning: Bool {
         guard let item = player.currentItem, let timebase = item.timebase, CMTimebaseGetRate(timebase) > 0 else { return false }
-        return isMidTurn() || item === turnedTo && turnedAt.map { .now - $0 < .milliseconds(200) } ?? false
+        return item === turnedTo && turnedAt.map { .now - $0 < .milliseconds(200) } ?? false
     }
 
     /// The beats from `start` up to `end`, in time that runs on past the

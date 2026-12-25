@@ -54,7 +54,7 @@ final class PlaybackLoop {
     /// `refresh`, read by tests.
     @ObservationIgnored private(set) var watchedRange: CMTimeRange?
     @ObservationIgnored private var observer: Any?
-    private let player: AVPlayer
+    private var player: AVPlayer
     /// The timeline shown, as `show` was last told; nil before, or in a
     /// test that gives none.
     @ObservationIgnored private(set) var timelineID: UUID?
@@ -75,7 +75,18 @@ final class PlaybackLoop {
 
     init(player: AVPlayer) {
         self.player = player
-        playerTime = { [weak player] in player?.currentTime() ?? .invalid }
+        playerTime = { .invalid }
+        playerTime = { [weak self] in self?.player.currentTime() ?? .invalid }
+    }
+
+    /// Another player plays from now on, after a turn (`LoopTurner`): the
+    /// end is watched on that one.
+    func follow(_ next: AVPlayer) {
+        guard next !== player else { return }
+        if let observer { player.removeTimeObserver(observer) }
+        observer = nil
+        player = next
+        watchEnd()
     }
 
     isolated deinit {
@@ -251,8 +262,12 @@ final class PlaybackLoop {
         observer = nil
         watchedRange = watched
         stretchChanged(watched == nil ? nil : stretch)
-        guard let watched else { return }
-        observer = player.addBoundaryTimeObserver(forTimes: [NSValue(time: watched.end)], queue: .main) { [weak self] in
+        watchEnd()
+    }
+
+    private func watchEnd() {
+        guard let watchedRange else { return }
+        observer = player.addBoundaryTimeObserver(forTimes: [NSValue(time: watchedRange.end)], queue: .main) { [weak self] in
             MainActor.assumeIsolated { self?.reachedEnd() }
         }
     }

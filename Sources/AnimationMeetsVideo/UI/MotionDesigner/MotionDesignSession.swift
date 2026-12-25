@@ -160,6 +160,7 @@ final class MotionDesignSession: SecondsViewport {
         if playback.isPlaying { playback.player.pause() }
         if let windowEndObserver { playback.player.removeTimeObserver(windowEndObserver) }
         windowEndObserver = nil
+        playback.playerChanged = { _ in }
         // The timeline plays whole again, and loops over all its region.
         playback.loop.narrow(to: nil)
     }
@@ -621,6 +622,13 @@ final class MotionDesignSession: SecondsViewport {
     private func stopsAtWindowEnd(_ end: Double) {
         let player = playback.player
         if let windowEndObserver { player.removeTimeObserver(windowEndObserver) }
+        // A loop's turn goes on in another player, watched in its place.
+        playback.playerChanged = { [weak self] last in
+            guard let self, let observer = windowEndObserver else { return }
+            last.removeTimeObserver(observer)
+            windowEndObserver = nil
+            stopsAtWindowEnd(end)
+        }
         windowEndObserver = player.addBoundaryTimeObserver(
             forTimes: [NSValue(time: CMTime(seconds: end, preferredTimescale: 48_000))], queue: .main
         ) { [weak self] in

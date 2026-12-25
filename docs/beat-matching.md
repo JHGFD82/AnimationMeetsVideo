@@ -111,7 +111,7 @@ step.
    1 ms, ⌥ by one sample of the file, and ⇧ by 10 ms; there are no nudge
    buttons. A loop toggle repeats the
    two bars around the selected anchor. It turns back without a gap, by a
-   second player item waiting at the loop's start
+   second player waiting at the loop's start
    ([loop-region.md](loop-region.md), "The turn"); until that is ready a
    boundary observer at the loop's end, installed only while a loop
    plays, jumps back. Such a loop whose end
