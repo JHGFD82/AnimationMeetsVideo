@@ -33,18 +33,22 @@ struct FontPickerRows: View {
 }
 
 /// A row with `name` where the control rows have theirs, and a control
-/// filling the rest.
+/// filling the rest, or under it where there is no room
+/// (`InspectorRowLayout`).
 struct InspectorLabelledRow<Control: View>: View {
     let name: String
+    /// Puts the name by the control's first line rather than its middle.
+    let namesFirstLine: Bool
     @ViewBuilder let control: () -> Control
 
-    init(_ name: String, @ViewBuilder control: @escaping () -> Control) {
+    init(_ name: String, namesFirstLine: Bool = false, @ViewBuilder control: @escaping () -> Control) {
         self.name = name
+        self.namesFirstLine = namesFirstLine
         self.control = control
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        InspectorRowLayout(namesFirstLine: namesFirstLine) {
             Text(name)
                 .foregroundStyle(Design.textSecondary)
                 .lineLimit(1)

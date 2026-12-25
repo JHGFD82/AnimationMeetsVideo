@@ -590,7 +590,10 @@ The **Effects Library** at the right end of the timeline has tabs too:
 shapes aren't in it: they aren't effects but clips of their own, made from
 the browser's **Generators** tab (see [browser.md](browser.md#tabs)). What
 works on them in their clip's stack, Stroke, Text Animator and Text
-Behavior, is listed under **For Shapes & Text**. One button in the timeline's header shows or
+Behavior, is listed under **For Shapes & Text**. The field over the
+effects finds them by name or by category, every word typed in any order
+(`EffectSearch`); when none matches it says where a generator, a
+transition or a keyframing method of that name is. One button in the timeline's header shows or
 hides it, and opening it changes nothing else. Drag an effect onto a clip or into the stack, or
 double-click it to add it to the end of the selected clip's stack.
 Dropped on an effect row, it goes in at that place; dropped anywhere else

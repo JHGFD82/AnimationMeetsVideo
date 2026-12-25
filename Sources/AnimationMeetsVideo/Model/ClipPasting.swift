@@ -154,16 +154,17 @@ extension EditingProject {
     }
 
     /// Pastes a copy of `bundle`'s clip onto a new layer of `kind` (or of
-    /// its own kind, if `kind` can't take it) at the top, from `start`: an
-    /// Option-drag of a clip over the layer names.
+    /// its own kind, if `kind` can't take it) at the top, or the bottom,
+    /// from `start`: an Option-drag of a clip over the layer names, or past
+    /// an area's layers.
     @discardableResult
-    mutating func paste(_ bundle: ClipBundle, in timelineID: UUID, newLayer kind: LayerKind, at start: CMTime) -> (layerID: UUID, clipID: UUID)? {
+    mutating func paste(_ bundle: ClipBundle, in timelineID: UUID, newLayer kind: LayerKind, end: LayerEnd = .top, at start: CMTime) -> (layerID: UUID, clipID: UUID)? {
         guard canPaste(bundle, into: timelineID) else { return nil }
         adopt(bundle.sources)
         guard let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
         var clip = coveringWholeFrames(withoutCyclicInputs(bundle.clip.duplicated(), in: timelineID), in: timelines[tIndex])
         if let reach = clip.reach, timelines[tIndex].layer(id: reach) == nil { clip.reach = nil }
-        return insertOnNewLayer(clip, kind: kind, in: tIndex, at: start)
+        return insertOnNewLayer(clip, kind: kind, end: end, in: tIndex, at: start)
     }
 
     /// The clip with any effect input taken off that would put
@@ -180,13 +181,15 @@ extension EditingProject {
         return clip
     }
 
-    private mutating func insertOnNewLayer(_ clip: TimelineClip, kind wanted: LayerKind, in tIndex: Int, at start: CMTime) -> (layerID: UUID, clipID: UUID) {
+    private mutating func insertOnNewLayer(
+        _ clip: TimelineClip, kind wanted: LayerKind, end: LayerEnd = .top, in tIndex: Int, at start: CMTime
+    ) -> (layerID: UUID, clipID: UUID) {
         var clip = clip
         clip.startOffset = timelines[tIndex].placementTime(CMTimeMaximum(.zero, start), .nearest, frameLocked: isFrameLocked(clip))
         let kind = layerKind(wanted, accepts: clip) ? wanted : (isAudioOnly(clip) ? .sound : .video)
         var layer = TimelineLayer(customName: nil, kind: kind, clips: [clip])
         layer.isAdjustment = clip.source == .adjustment
-        timelines[tIndex].layers.insert(layer, at: 0)
+        timelines[tIndex].addLayer(layer, at: end)
         return (layer.id, clip.id)
     }
 

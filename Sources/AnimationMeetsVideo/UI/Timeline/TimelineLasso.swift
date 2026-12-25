@@ -354,19 +354,60 @@ extension TimelineView {
     /// Where the clips picked together would land dragged `delta` by one
     /// on `layerID`: whole frames, none before zero, and as many layers up
     /// or down as from that layer to the one under `pointer` (window
-    /// coordinates), if it is of the same sort. Nil keeps their layers.
+    /// coordinates), if it is of the same sort, or past the last of those
+    /// onto a new one. Nil keeps their layers.
     func resolveGroupMove(_ delta: CMTime, from layerID: UUID, pointer: CGPoint?) -> GroupMovePreview {
         let live = host.readProject()
         var move = GroupMovePreview(delta: live.groupMoveDelta(groupSelection, in: timelineID, toward: delta))
-        guard let pointer, let timeline = live.timeline(id: timelineID),
-              let under = otherLayer(at: pointer, than: layerID),
-              let shift = timeline.layerShift(of: groupSelection, from: layerID, onto: under.id)
-        else { return move }
+        guard let pointer, let timeline = live.timeline(id: timelineID) else { return move }
+        guard let under = otherLayer(at: pointer, than: layerID) else {
+            let kind = timeline.layer(id: layerID)?.kind
+            return resolveGroupMove(move, from: layerID, past: edgePassed(at: pointer, by: { $0 == kind }), in: timeline)
+        }
+        guard let shift = timeline.layerShift(of: groupSelection, from: layerID, onto: under.id) else { return move }
+        return shifted(move, by: shift, from: layerID, in: timeline)
+    }
+
+    /// The same with the pointer past an edge of the layers: they go as far
+    /// that way as there are layers while it holds, and one more once it
+    /// gives. Past another area's, they stay on their layers.
+    private func resolveGroupMove(
+        _ move: GroupMovePreview, from layerID: UUID, past: (edges: LayerEdges, end: LayerEnd, distance: CGFloat, give: CGFloat)?,
+        in timeline: Timeline
+    ) -> GroupMovePreview {
+        guard let past, let kind = timeline.layer(id: layerID)?.kind, past.edges.kind == kind else { return move }
+        let copying = NSEvent.modifierFlags.contains(.option)
+        let onto = timeline.layerShift(of: groupSelection, with: layerID, past: past.end, copying: copying)
+        let pull = LayerEdgePull(
+            place: NewLayerPlace(kind: kind, end: past.end), distance: past.distance, give: past.give, room: past.edges.room,
+            givesWay: onto != nil
+        )
+        var move = move
+        move.edge = pull
+        let furthest = past.end == .top ? -timeline.layers.count : timeline.layers.count
+        guard let shift = pull.isOpen ? onto : timeline.layerShift(of: groupSelection, with: layerID, by: furthest) else { return move }
+        return shifted(move, by: shift, from: layerID, in: timeline, edges: past.edges)
+    }
+
+    /// `move` with the clips `shift` takes to other layers drawn on their
+    /// rows, or where the row of a new one will be.
+    private func shifted(
+        _ move: GroupMovePreview, by shift: LayerShift, from layerID: UUID, in timeline: Timeline, edges: LayerEdges? = nil
+    ) -> GroupMovePreview {
+        var move = move
+        let newLayerID = UUID()
+        let grown = timeline.withNewLayer(for: shift, id: newLayerID)
         move.shift = shift
         let rows = geometryStore.layerRows
-        for (from, to) in timeline.layerTargets(of: groupSelection, shiftedBy: shift) {
-            guard let fromRow = rows[from], let toRow = rows[to] else { continue }
-            move.targets[from] = .init(layerID: to, offsetY: toRow.minY - fromRow.minY)
+        for (from, to) in grown.layerTargets(of: groupSelection, shiftedBy: shift) {
+            guard let fromRow = rows[from] else { continue }
+            if to == newLayerID, let end = shift.newLayerAt, let edges {
+                // The same at each step of the drag, unlike the ID, which
+                // the layer made won't have.
+                move.targets[from] = .init(layerID: from, offsetY: edges.newRowOffset(at: end, from: fromRow, in: shift.kind))
+            } else if let toRow = rows[to] {
+                move.targets[from] = .init(layerID: to, offsetY: toRow.minY - fromRow.minY)
+            }
         }
         move.target = move.targets[layerID]
         return move
@@ -378,6 +419,7 @@ extension TimelineView {
         let ids = groupSelection
         var moved = false
         host.dispatch(.editProject { moved = $0.moveClips(ids, in: timelineID, by: delta, across: shift) })
+        if moved, shift?.newLayerAt != nil { layerEdge.layerWasMade() }
         return moved
     }
 
@@ -389,6 +431,7 @@ extension TimelineView {
         var copies: [(layerID: UUID, clipID: UUID)] = []
         host.dispatch(.editProject { copies = $0.copyClips(ids, in: timelineID, by: delta, across: shift) })
         guard !copies.isEmpty else { return RefusalNotice.shared.tellUnlessJustTold(RefusalReason.paste) }
+        if shift?.newLayerAt != nil { layerEdge.layerWasMade() }
         pick(Set(copies.map(\.clipID)))
     }
 
@@ -405,16 +448,27 @@ extension TimelineView {
     /// Moves clips `layers` layers down together (up when negative),
     /// keeping their times, the keyboard's and VoiceOver's way to drag them
     /// there. The topmost sort of layer holding any of them moves, as the
-    /// one being dragged would; says so when there is no layer that way.
+    /// one being dragged would. Past the last layer that way they get a new
+    /// one; says so when that would change nothing.
     func moveAcrossLayers(_ ids: Set<UUID>, by layers: Int) {
         guard let timeline = host.readProject().timeline(id: timelineID),
               let top = timeline.layers.first(where: { $0.clips.contains { ids.contains($0.id) } })
         else { return }
-        guard let shift = timeline.layerShift(of: ids, with: top.id, by: layers) else {
-            return RefusalNotice.shared.tell("There is no layer \(layers < 0 ? "above" : "below") to move to.")
+        let end: LayerEnd = layers < 0 ? .top : .bottom
+        guard let shift = timeline.layerShift(of: ids, with: top.id, by: layers) ?? timeline.layerShift(of: ids, with: top.id, past: end) else {
+            return RefusalNotice.shared.tell(
+                top.isAdjustment && end == .bottom
+                    ? "An adjustment clip gets no new layer at the bottom, where it would have nothing to adjust."
+                    : "Nothing else is on the \(end == .top ? "top" : "bottom") layer, so a new one would change nothing."
+            )
         }
         // One alone goes as a drag of it does, which keeps it selected.
         if ids.count == 1, let id = ids.first, let clip = top.clips.first(id: id) {
+            guard shift.newLayerAt == nil else {
+                return host.dispatch(.moveClipToNewLayer(
+                    layer: top.id, clip: id, at: NewLayerPlace(kind: top.kind, end: end), start: clip.startOffset
+                ))
+            }
             guard let target = timeline.layerTargets(of: ids, shiftedBy: shift)[top.id] else { return }
             host.dispatch(.moveClip(layer: top.id, clip: id, toLayer: target, start: clip.startOffset))
         } else {

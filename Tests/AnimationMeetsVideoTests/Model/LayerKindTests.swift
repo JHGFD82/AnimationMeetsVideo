@@ -80,6 +80,27 @@ private func layers(_ project: EditingProject) -> [TimelineLayer] {
         #expect(top.clips.first?.id == music.clipID && top.clips.first?.startOffset == seconds(3))
     }
 
+    @Test func newLayersCanGoToTheBottom() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let shot = video()
+        let firstResult = project.importClip(shot, intoTimeline: t)
+        let first = try #require(firstResult)
+        let piece = MediaPiece(assetID: shot.id, start: .zero, end: seconds(1))
+        let addedResult = project.addPieces([piece], intoTimeline: t, kind: .video, end: .bottom)
+        let added = try #require(addedResult)
+        #expect(layers(project).map(\.id) == [first.layerID, added.layerID])
+
+        let movedResult = project.moveClipToNewLayer(first.clipID, in: t, layer: first.layerID, kind: .video, end: .bottom)
+        let moved = try #require(movedResult)
+        #expect(layers(project).map(\.id) == [first.layerID, added.layerID, moved])
+
+        let bundle = try #require(project.clipBundle(first.clipID, in: t))
+        let pastedResult = project.paste(bundle, in: t, newLayer: .video, end: .bottom, at: seconds(1))
+        let pasted = try #require(pastedResult)
+        #expect(layers(project).last?.id == pasted.layerID)
+    }
+
     @Test func aClipDroppedInAnEmptyAreaStartsWhereItWasDropped() throws {
         var project = EditingProject.empty
         let t = project.rootTimelineID

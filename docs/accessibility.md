@@ -44,9 +44,12 @@ however editing starts (a click on the field, a click on a value or
 name that opens one, Tab, Rename), so typing replaces the value as
 renaming a file in the Finder does. The first click on a field still
 being edited (focused when its sheet or panel opened, or by Tab)
-selects its whole value too; later clicks in it place the caret. One
-observer installed at launch does this for every field
-(`FieldTextSelection`); text views of several lines are left alone.
+selects its whole value too; later clicks in it place the caret, until
+the field is left and come back to. A click that slips a few points
+counts as a click, not a drag, and a double-click on a value that opens
+a field selects all of it, its sign included. One observer installed at
+launch does this for every field (`FieldTextSelection`); text views of
+several lines are left alone.
 
 A press anywhere outside the text being edited ends the edit before the
 press is handled, so the field commits and the keys go back to the app,
@@ -87,7 +90,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | M | Put a marker at the playhead on the selected clips or section, or on the timeline with nothing selected; again to take it away |
 | ⇧M / ⇧⌘M | Go to the next marker, or the one before |
 | ⌥, / ⌥. | Move the marker at the playhead a frame, the playhead with it; ten with Shift (with the Retime and Loop tools these are the tool's) |
-| ⌥↑ / ⌥↓ | Move the selected clips up or down a layer together, keeping their times: the keyboard path for dragging clips across layers. VoiceOver's actions on a clip do it too |
+| ⌥↑ / ⌥↓ | Move the selected clips up or down a layer together, keeping their times, and past the last onto a new layer: the keyboard path for dragging clips across layers and past them. VoiceOver's actions on a clip do it too |
 | , / . and ⌥, / ⌥. | With the retime tool, retime the selected clip instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the retime tool's drags |
 | , / . and ⌥, / ⌥. | With the loop tool, repeat the selected clip further or less far instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the loop tool's drags |
 | Delete | Delete the selected loop region, section, layer, transition, clip, or the clips picked together |

@@ -81,6 +81,7 @@ struct AnimationMeetsVideoApp: App {
             FileCommands()
             EditCommands()
             TimelineCommands()
+            DesignCommands()
             ViewerCommands()
             ScriptCommands()
             WindowCommands()

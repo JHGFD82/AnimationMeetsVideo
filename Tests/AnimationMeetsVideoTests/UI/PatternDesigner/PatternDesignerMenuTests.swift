@@ -135,7 +135,10 @@ struct PatternDesignerMenuTests {
 
         let found = try await editor.pick(["New Pattern from Clip", "Hide Originals"])
         #expect(found, "no clip menu with the item")
-        #expect(editor.card != nil)
+        // Its art is measured first, off the main thread and behind other
+        // work, which can take longer than the menu is given.
+        try await waitUntil("the new pattern to open in its designer") { editor.card != nil }
+        try await editor.harness.settle(400)
         #expect(editor.state.value.timelines.count == 2)
         #expect(editor.state.value.clipAndLayer(star, in: main)?.clip.enabled == false)
         try await editor.key(".", code: 47)

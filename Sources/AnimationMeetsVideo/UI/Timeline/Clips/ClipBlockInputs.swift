@@ -123,8 +123,8 @@ struct ClipBlockHandlers {
     // The edits a drag lets go of say whether they were made: one that
     // wasn't (it was refused) springs back at once, and says so.
     var onMove: (CMTime, UUID?) -> Bool
-    /// Onto a new layer of a kind, starting at a time.
-    var onMoveToNewLayer: (LayerKind, CMTime) -> Bool
+    /// Onto a new layer, starting at a time.
+    var onMoveToNewLayer: (NewLayerPlace, CMTime) -> Bool
     var onDragging: (Bool) -> Void
     /// Hears where a move drag will land, and nil when it ends.
     var onMovePreview: (ClipMovePreview?) -> Void
@@ -163,8 +163,8 @@ struct ClipBlockHandlers {
     var onPasteEffects: () -> Void
     var onClipboard: (ClipboardCommand) -> Void
     /// An Option-drag: a copy goes where the drag would have moved the
-    /// clip (its start, and the layer if another, or a new layer's kind).
-    var onCopy: (CMTime, UUID?, LayerKind?) -> Void
+    /// clip (its start, and the layer if another, or a new layer's place).
+    var onCopy: (CMTime, UUID?, NewLayerPlace?) -> Void
     /// Files from the Finder dropped on the clip go onto its layer there.
     var onDropFiles: ([URL], CMTime) -> Void
     /// A generator (text or a shape) from the browser dropped on a clip

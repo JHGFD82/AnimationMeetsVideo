@@ -48,8 +48,10 @@ VoiceOver the line is adjustable in steps of 8 points.
 **View Options** has a checkbox per area that hides or shows it, and a
 layer height slider for each. The layout (`TimelineAreaLayout`) is kept in
 the app's defaults. Under each area's layers, the rest of the area (at
-least a slim row) takes drops onto a new layer of that kind, then under the
-areas the scrollbar (shown only while zoomed in).
+least a slim row) is empty space, a step darker than the ground the layers
+lie on, which ends in a shadow on it (`LayersGround`). It takes drops onto
+a new layer of that kind (see "Past the last layer"). Under the areas is
+the scrollbar (shown only while zoomed in).
 
 Importing a file only adds it to the browser. It reaches a timeline when
 dragged there (whole assets, scenes, or a range; several go back to back
@@ -60,11 +62,12 @@ inside a clip it goes to that clip's nearer edge, and the clips from there
 on move right just far enough to make room, shown moving while the drag is
 over the layer;
 dropped anywhere in an area below its layers, an empty area included, it
-gets a new layer of that area's kind; anywhere else, where it doesn't fit,
+gets a new layer of that area's kind below the others, and dropped on an
+area's title bar one above them; anywhere else, where it doesn't fit,
 or on a layer of the wrong kind, it gets new layers of its own default
 kinds, one per kind, so sound and pictures dragged together land as one
-run across two layers (`addPieces(_:intoTimeline:at:kind:)`). New layers
-always go at the top of the stack, which is the top of their area. **Add
+run across two layers (`addPieces(_:intoTimeline:at:kind:end:)`). Other
+than below the layers, new ones go at the top of their area. **Add
 to Timeline** always makes a new layer.
 
 Dragged over the layer names, media from the browser or a clip already on
@@ -72,13 +75,50 @@ the timeline lights up a translucent zone in the area's hue saying what a
 drop there makes: **New Video Layer** for pictures, or for sound the column
 split into **New Sound Layer** above **New Music Layer**, the half under
 the pointer lit brighter. Media dropped there goes on the new layer at the
-playhead. A clip dropped there keeps its time (`moveClipToNewLayer`). A
-clip dragged over the empty part of another area that takes it, below
-that area's layers, goes onto a new layer there at the time it was dragged
-to: that is how detached sound goes from the Sound area to Music. The
+playhead. A clip dropped there keeps its time (`moveClipToNewLayer`). The
 browser notes the first asset a drag carries as it begins
 (`MediaDragPayload.draggedAssetID`), since the drop target can't read the
 payload until the drop.
+
+### Past the last layer
+
+A clip dragged below an area's last layer, or above its first, goes onto a
+new layer there at the time it was dragged to (`NewLayerPlace`: a kind, and
+the top or bottom). Its own area does this and any other that takes it:
+that is also how detached sound goes from the Sound area to Music.
+
+An area as tall as its layers, as the Video area is to begin with, has no
+room below them: there the title bar under it takes the clip instead, and
+the layers move up to show the row that opens.
+
+The edge of the layers (`LayerEdge.swift`) holds first. For about half a
+row it stretches a little against the pull, the clip staying on the
+outermost layer; then it gives way to a dashed row saying **New Video
+Layer** (or Sound, or Music), with the clip drawn on it. Let go there, the
+layer is made. Let go sooner, or brought back, the clip makes none and the
+edge springs shut with a bounce. Above the first layer the pull is on the
+area's title bar (for the first area, the ruler over it too), and the
+layers part from the top to make the room; only with the area scrolled to
+its top, since otherwise the first layer isn't there to pull.
+
+The edge holds however far it is pulled when a new layer would change
+nothing: the clip is all there is on the last layer that way
+(`Timeline.gainsLayer`). An adjustment clip gets none at the bottom, where
+it would have nothing to adjust. Copying with Option makes one either way,
+since the clip stays. Shift keeps a clip on its own layer.
+
+Clips picked together go past the edge together, those furthest that way
+onto the new layer (`LayerShift.newLayerAt`). From the keyboard, ⌥↑ on the
+first layer and ⌥↓ on the last make one. Media from the browser has no
+layer to stay on, so held below the layers or over the title bar it opens
+the edge at once. Text, shapes and files from the Finder dropped below the
+layers get their layer at the bottom too, without the edge showing it.
+
+The bounce is a `CASpringAnimation` on the edge's own layers
+(`LayerEdgeBand`), and what follows the pointer is kept in
+`LayerEdgeModel`, apart from the timeline's state, so a drag doesn't build
+the timeline again at every move. With Reduce Motion the row is there and
+gone at once. `LayerEdgeDragTests` drives it with real events.
 
 ## Layers
 
@@ -412,7 +452,8 @@ the app left) takes the viewer back to the playhead.
   ten. A nudge follows the same rules as dragging. Clips picked together
   are nudged together, each on its own layer.
 - **⌥↑ / ⌥↓** move the selected clips up or down a layer, as in Premiere,
-  keeping their times (see "Selecting several clips").
+  keeping their times (see "Selecting several clips"), and past the last
+  one onto a new layer (see "Past the last layer").
 
 These keys are left to a list or other control that has the keyboard (the
 browser's Clips list uses the arrows), and to text being typed. All of them, and
@@ -433,6 +474,16 @@ every clip picked is off. While playing, the menu follows the playing
 time, checked once a frame, so a split or jump is offered only where it
 would act then too; the menu bar is rebuilt only when an item turns on
 or off.
+
+The **Design** menu after it (`DesignCommands`) opens each designer on
+what is selected, by the rules of the items in a clip's own menu
+(`DesignTargets`): the **Motion Designer** on a clip or several on one
+layer, the **Keyframe Designer** on the control selected in the effects
+panel or the clip's first, the **Mask Designer** on a clip with a
+picture, **Beat Match** on a Music clip's song, and **Edit in Pattern
+Designer** on a pattern's clip. **New Pattern** is there as in the File
+menu. An item with nothing to open on is dimmed, its help saying what to
+select, and the menu rests while a designer is open.
 
 ## VoiceOver
 
@@ -715,8 +766,10 @@ down the same way (`EdgeAutoScroll`, one per area, reached through
 the frame its start snaps to and on the row of the layer it will go onto,
 stepping from frame to frame rather than floating with the pointer, so
 what is seen is exactly what the drop will do. The line at its start and
-the clips that slide aside show the rest. Only over the place a new layer
-would go, which has no row yet, does it follow the pointer up or down;
+the clips that slide aside show the rest. Past the last layer it is held
+back a little by the edge, then drawn on the row that opens there. Only
+over the layer names, where the layer a drop makes has no row, does it
+follow the pointer up or down;
 let go there, the new layer's block takes up the motion from where it
 was let go (`ClipFlights`). Clips
 glide wherever an edit moves them, in whichever layer (`Motion.glide`),
@@ -782,6 +835,16 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   the keyboard or typed into the inspector. A clip placed across several
   scenes keeps reaching all of them. Sound taken off on its own trims
   freely, having no picture edge to keep to.
+- **The inspector's order** is what can be changed first, then the facts
+  of the clip's source (its length, frame rate, codec and color) under
+  Source, last. What a clip sets of its source comes at the top: a
+  document's Page (Document) and an adjustment's Reach (Adjustment).
+- **The inspector's Trim** shows a clip's in and out points as moments of
+  its source, in timecode at the timeline's rate (`TrimPointRow`). Each
+  can be typed, as a timecode ("1:12") or a number of frames ("36"), and
+  its arrows move it one frame of the timeline. A clip playing backwards
+  starts at its out point, so there In moves its end and Out its start
+  (`EditingProject.setTrimPoint`, `stepTrimPoint`).
 - **An edge out of footage turns red.** While an arrow trim drag holds
   an edge at the end of its footage (the start or end of its file, or of
   its scene), a red bar (`Design.footageLimit`) stands on that edge, as
@@ -820,10 +883,9 @@ dashed outline stays where the clip is, and on release a copy lands where
 the clip would have gone (`paste(_:in:onto:at:)`, or `paste(_:in:newLayer:
 at:)` over the layer names), the clip itself not moving. The place is the
 one a move would take, worked out as if the clip had left its own; a copy
-dropped over the clip pushes it right to make room. Over the layer names or an area's empty
-space, where it would make a new layer, there is no place for it yet, so
-it follows the pointer, and on release settles from there; with Reduce
-Motion it goes there at once. A trim is still drawn where it will land. The functions that work this out
+dropped over the clip pushes it right to make room. Over the layer names,
+where the layer it would make has no row, it follows the pointer, and on
+release settles from there; with Reduce Motion it goes there at once. A trim is still drawn where it will land. The functions that work this out
 (`resolvedMove(ofMoving:…)`, `resolvedTrimStart(of:…)`,
 `resolvedTrimEnd(of:…)`) do not change the project, and the editing
 functions commit what they return.
@@ -1496,8 +1558,8 @@ The lasso's rectangle fades out when the button comes up.
   rest still act only on what is picked. **Option-dragging** one of them
   copies them all there instead and leaves them where they were
   (`EditingProject.copyClips`): each copy lands as a pasted clip does,
-  making room on its layer, and the copies are picked together. A group
-  dragged past the last layer makes no new one.
+  making room on its layer, and the copies are picked together. Dragged
+  past the last layer they get a new one (see "Past the last layer").
 - Trimming and slipping still act on the one clip dragged.
 
 ## Going into a nested timeline

@@ -27,6 +27,8 @@ enum PanelGlyph {
 struct PanelGlyphView: View {
     let glyph: PanelGlyph
     var ink: Color = Design.textSecondary
+    /// Leaves out the room at the ends of a word.
+    var isTight = false
 
     var body: some View {
         switch glyph {
@@ -40,7 +42,7 @@ struct PanelGlyphView: View {
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, letters.count > 3 ? 4 : 0)
+                .padding(.horizontal, letters.count > 3 && !isTight ? 4 : 0)
         case .drawn(let draw):
             Canvas { context, size in draw(&context, size, ink) }
                 .frame(width: 16, height: 14)
@@ -88,6 +90,8 @@ struct PanelSegmentButton: View {
     let isOn: Bool
     /// Stretches to share the track's width with the others.
     var fills = false
+    /// Sets words closer together, for a panel's tabs.
+    var isTight = false
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
@@ -95,25 +99,30 @@ struct PanelSegmentButton: View {
 
     var body: some View {
         Button(action: action) {
-            PanelGlyphView(glyph: glyph, ink: ink)
-                .frame(minWidth: Design.PanelControl.buttonWidth, maxWidth: fills ? .infinity : nil)
-                .frame(height: Design.PanelControl.height - 2)
-                .padding(.horizontal, 2)
-                .background {
-                    if isOn {
-                        RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
-                            .fill(Design.Surface.floating.color)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
-                                    .strokeBorder(Design.bevelEdgeStrong, lineWidth: 1)
-                            }
-                            .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
-                    } else if isHovered, isEnabled {
-                        RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
-                            .fill(Color.white.opacity(0.06))
-                    }
+            // The least width as a view behind the glyph, not a frame's
+            // minimum, which would let a word be given less than it needs.
+            ZStack {
+                Color.clear.frame(width: Design.PanelControl.buttonWidth, height: 1)
+                PanelGlyphView(glyph: glyph, ink: ink, isTight: isTight)
+            }
+            .frame(maxWidth: fills ? .infinity : nil)
+            .frame(height: Design.PanelControl.height - 2)
+            .padding(.horizontal, isTight ? 3 : 2)
+            .background {
+                if isOn {
+                    RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
+                        .fill(Design.Surface.floating.color)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
+                                .strokeBorder(Design.bevelEdgeStrong, lineWidth: 1)
+                        }
+                        .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                } else if isHovered, isEnabled {
+                    RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
                 }
-                .contentShape(Rectangle())
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -144,13 +153,15 @@ struct PanelSegmentedPicker<Value: Hashable>: View {
     let selection: Value
     /// Stretches the buttons to the width offered.
     var fills = false
+    /// Sets words closer together, for a panel's tabs.
+    var isTight = false
     let onPick: (Value) -> Void
 
     var body: some View {
         PanelTrack {
             ForEach(segments.indices, id: \.self) { index in
                 let segment = segments[index]
-                PanelSegmentButton(glyph: segment.glyph, name: segment.name, isOn: segment.value == selection, fills: fills) {
+                PanelSegmentButton(glyph: segment.glyph, name: segment.name, isOn: segment.value == selection, fills: fills, isTight: isTight) {
                     onPick(segment.value)
                 }
             }

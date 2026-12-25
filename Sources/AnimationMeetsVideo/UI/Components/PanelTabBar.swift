@@ -6,18 +6,21 @@ struct PanelTabBar<Tab: Hashable & Identifiable, Accessory: View>: View {
     let tabs: [Tab]
     @Binding var selection: Tab
     let title: KeyPath<Tab, String>
+    /// What a tab shows where the panel is too narrow for the names.
+    let symbol: KeyPath<Tab, String>?
     let onClose: (() -> Void)?
     let closeHelp: String
     @ViewBuilder let accessory: () -> Accessory
 
     init(
-        tabs: [Tab], selection: Binding<Tab>, title: KeyPath<Tab, String>,
+        tabs: [Tab], selection: Binding<Tab>, title: KeyPath<Tab, String>, symbol: KeyPath<Tab, String>? = nil,
         onClose: (() -> Void)? = nil, closeHelp: String = "",
         @ViewBuilder accessory: @escaping () -> Accessory
     ) {
         self.tabs = tabs
         _selection = selection
         self.title = title
+        self.symbol = symbol
         self.onClose = onClose
         self.closeHelp = closeHelp
         self.accessory = accessory
@@ -25,7 +28,10 @@ struct PanelTabBar<Tab: Hashable & Identifiable, Accessory: View>: View {
 
     var body: some View {
         HStack(spacing: Design.Space.close) {
-            TabSegments(tabs: tabs, titles: tabs.map { $0[keyPath: title] }, current: selection, selection: $selection)
+            TabSegments(
+                tabs: tabs, titles: tabs.map { $0[keyPath: title] }, symbols: symbol.map { symbol in tabs.map { $0[keyPath: symbol] } },
+                current: selection, selection: $selection
+            )
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
             accessory()

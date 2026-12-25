@@ -200,6 +200,36 @@ import Testing
         #expect(timeline.layerShift(of: [soundClip], with: sound, by: -1) == nil)
     }
 
+    /// Past the last layer the group gets one more, those furthest that way
+    /// going onto it; not when they are all there is on the last layer.
+    @Test func aGroupGoesPastTheLastLayerOntoANewOne() throws {
+        var f = try fixture()
+        let both: Set<UUID> = [f.topClips[0], f.bottomClip]
+        let timeline = f.project.timelines[0]
+        #expect(timeline.layerShift(of: both, with: f.bottomLayer, past: .bottom) == nil)
+        let shift = try #require(timeline.layerShift(of: both, with: f.bottomLayer, past: .top))
+        #expect(shift == LayerShift(kind: .video, by: -1, newLayerAt: .top))
+        let moved = f.project.moveClips(both, in: f.timeline, by: .zero, across: shift)
+        #expect(moved)
+        let layers = f.project.timelines[0].layers
+        #expect(layers.count == 3 && layers[1].id == f.topLayer && layers[2].id == f.bottomLayer)
+        #expect(layers[0].clips.map(\.id) == [f.topClips[0]])
+        #expect(layers[1].clips.map(\.id) == [f.bottomClip, f.topClips[1]])
+        #expect(layers[2].clips.isEmpty)
+    }
+
+    /// Copies leave theirs where they are, so even clips alone on the last
+    /// layer can be copied past it.
+    @Test func aGroupIsCopiedPastTheLastLayer() throws {
+        var f = try fixture()
+        let shift = try #require(f.project.timelines[0].layerShift(of: [f.bottomClip], with: f.bottomLayer, past: .bottom, copying: true))
+        let copies = f.project.copyClips([f.bottomClip], in: f.timeline, by: .zero, across: shift)
+        #expect(copies.count == 1)
+        let layers = f.project.timelines[0].layers
+        #expect(layers.count == 3 && layers[2].id == copies.first?.layerID)
+        #expect(layers[1].clips.map(\.id) == [f.bottomClip])
+    }
+
     @Test func clipsInAMovedGroupsWayArePushedLater() throws {
         var f = try fixture()
         // The first top clip moves onto the second, which isn't picked.

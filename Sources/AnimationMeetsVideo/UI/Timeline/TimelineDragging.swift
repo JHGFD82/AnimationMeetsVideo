@@ -82,7 +82,7 @@ extension TimelineView {
         let column = geometryStore.namesColumn
         if column.contains(pointer) {
             let hover = NewLayerHover(audio: project.isAudioOnly(clip), pointerY: pointer.y, in: column)
-            return ClipMovePreview(start: clip.startOffset, layerID: nil, offsetY: 0, newLayer: hover.hovered)
+            return ClipMovePreview(start: clip.startOffset, layerID: nil, offsetY: 0, newLayer: hover.hovered.map { NewLayerPlace(kind: $0) })
         }
         let target = otherLayer(at: pointer, than: layerID)
         if let target, let landed = live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, onto: target.id, to: start),
@@ -92,15 +92,58 @@ extension TimelineView {
                 pushed: pushed(on: liveLayer(target), by: landed, excluding: clip.id)
             )
         }
-        // Over the empty part of another area that takes it, below its
-        // layers: onto a new layer there, where it was dragged to. This is
-        // how detached sound goes from the Sound area to Music.
-        if target == nil, let kind = emptyAreaKind(at: pointer), kind != fromLayer.kind,
-           project.layerKind(kind, accepts: clip) {
-            return ClipMovePreview(start: CMTimeMaximum(.zero, start), layerID: nil, offsetY: 0, newLayer: kind)
+        // Past the layers of an area that takes it, its own or another:
+        // their edge holds the clip for half a row, then gives way to a new
+        // layer there, where it was dragged to. This is also how detached
+        // sound goes from the Sound area to Music.
+        if target == nil, let timeline = live.timeline(id: timelineID), let past = edgePassed(at: pointer, by: { project.layerKind($0, accepts: clip) }) {
+            return resolveMove(clip, from: fromLayer, row: fromRow, past: past, in: timeline, of: live, to: start)
         }
         return live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, to: start).map {
             ClipMovePreview(start: $0.start, layerID: nil, offsetY: 0, pushed: pushed(on: liveLayer(fromLayer), by: $0, excluding: clip.id))
+        }
+    }
+
+    /// Where a clip held past the edge of an area's layers lands: on the
+    /// layer at that edge while it holds, and on a new one once it gives.
+    private func resolveMove(
+        _ clip: TimelineClip, from fromLayer: TimelineLayer, row fromRow: CGRect,
+        past: (edges: LayerEdges, end: LayerEnd, distance: CGFloat, give: CGFloat),
+        in timeline: Timeline, of live: EditingProject, to start: CMTime
+    ) -> ClipMovePreview? {
+        let edges = past.edges
+        let place = NewLayerPlace(kind: edges.kind, end: past.end)
+        let pull = LayerEdgePull(
+            place: place, distance: past.distance, give: past.give, room: edges.room,
+            givesWay: timeline.gainsLayer(at: place, movingClips: [clip.id], copying: NSEvent.modifierFlags.contains(.option))
+        )
+        if pull.isOpen {
+            let landed = live.insertion(
+                lasting: clip.placedDuration, frameLocked: live.isFrameLocked(clip), among: [], in: timeline, at: start,
+                earliest: place.kind == .music ? CMTimeMinimum(.zero, clip.startOffset) : .zero
+            )
+            return ClipMovePreview(
+                start: landed.start, layerID: nil, offsetY: edges.newRowOffset(at: past.end, from: fromRow, in: fromLayer.kind),
+                newLayer: place, newLayerHasRow: true, edge: pull
+            )
+        }
+        let lanes = timeline.layers.filter { $0.kind == place.kind }
+        if let outer = past.end == .top ? lanes.first : lanes.last, let outerRow = geometryStore.layerRows[outer.id],
+           let landed = live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: fromLayer.id, onto: outer.id, to: start) {
+            // The layers part from the top edge as it stretches, and take
+            // their clips along: going the other way, this one stays put.
+            let pulled = past.end == .bottom || fromLayer.kind == place.kind ? pull.offset : 0
+            return ClipMovePreview(
+                start: landed.start, layerID: outer.id == fromLayer.id ? nil : outer.id, offsetY: outerRow.minY - fromRow.minY,
+                pushed: pushed(on: outer, by: landed, excluding: clip.id), edge: pull, pulled: pulled
+            )
+        }
+        // That layer doesn't take it (an adjustment layer): its own.
+        return live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: fromLayer.id, to: start).map {
+            ClipMovePreview(
+                start: $0.start, layerID: nil, offsetY: 0,
+                pushed: pushed(on: timeline.layer(id: fromLayer.id) ?? fromLayer, by: $0, excluding: clip.id), edge: pull
+            )
         }
     }
 
@@ -118,16 +161,49 @@ extension TimelineView {
         }
     }
 
-    /// The area whose empty space, below its layers, is under the pointer.
-    func emptyAreaKind(at pointer: CGPoint) -> LayerKind? {
-        guard let kind = shownAreaLayout.shown.first(where: { geometryStore.areas[$0]?.contains(pointer) == true }) else { return nil }
-        let onLayer = areaLayers(kind).contains { geometryStore.layerRows[$0.id]?.contains(pointer) == true }
-        return onLayer ? nil : kind
+    /// The area whose layers `pointer` is past the first or last of, of
+    /// those that take what is dragged, and how far; nil over layers, or off
+    /// the areas. The title bar under an area is past its last layer too,
+    /// unless it is past the first of its own.
+    func edgePassed(
+        at pointer: CGPoint, by takes: (LayerKind) -> Bool
+    ) -> (edges: LayerEdges, end: LayerEnd, distance: CGFloat, give: CGFloat)? {
+        let areas = shownAreaLayout.shown.enumerated().compactMap { index, kind -> LayerEdges? in
+            guard takes(kind), let area = geometryStore.areas[kind], let layers = geometryStore.layers[kind] else { return nil }
+            return LayerEdges(
+                kind: kind, area: area, layers: layers, lifted: layerEdge.lift(of: kind, rowHeight: newLayerHeight(kind)),
+                // Over the first area is the ruler, which takes no clips.
+                roomAbove: AreaTitleBar.height + (index == 0 ? rulerHeight * 2 : 0),
+                rowHeight: newLayerHeight(kind)
+            )
+        }
+        for roomBelow in [0, AreaTitleBar.height] {
+            for edges in areas {
+                if let past = edges.passed(by: pointer, roomBelow: roomBelow) { return (edges, past.end, past.distance, past.give) }
+            }
+        }
+        return nil
+    }
+
+    /// How tall a layer made in the area of `kind` will be.
+    func newLayerHeight(_ kind: LayerKind) -> CGFloat {
+        shownAreaLayout.layerHeight(kind) + separatorHeight
+    }
+
+    /// Places media dropped on an area's title bar on a new layer above its
+    /// others: at the time it is over, or on the names at the playhead.
+    func dropAboveLayers(_ payloads: [MediaDragPayload], kind: LayerKind, x: CGFloat, viewport: TimelineViewport) -> Bool {
+        let overTracks = x - labelColumnWidth
+        let time = overTracks < 0
+            ? playheadTime
+            : CMTime(seconds: max(0, viewport.seconds(atX: overTracks)), preferredTimescale: 600)
+        return host.dropScenes(payloads, onLayer: nil, at: time, newLayer: NewLayerPlace(kind: kind))
     }
 
     /// Shows what a clip drag from `layerID` will do, or stops with nil.
     func showMovePreview(_ preview: ClipMovePreview?, from layerID: UUID) {
-        let hover = preview?.newLayer.map(NewLayerHover.init(hovering:))
+        layerEdge.show(preview?.edge)
+        let hover = preview.flatMap { $0.newLayerHasRow ? nil : $0.newLayer.map { NewLayerHover(hovering: $0.kind) } }
         if hover != newLayerHover { newLayerHover = hover }
         let next = preview.flatMap { preview in
             preview.pushed.isEmpty ? nil : (layerID: preview.layerID ?? layerID, clips: preview.pushed)

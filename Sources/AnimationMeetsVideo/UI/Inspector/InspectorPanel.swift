@@ -58,17 +58,6 @@ struct InspectorPanel: View {
         return clip
     }
 
-    private var maxDurationSeconds: Double? {
-        if let timelineClip, project.sourceFold(of: timelineClip) != nil { return EditingProject.unboundedLength.seconds }
-        return switch info {
-        case .media(let clip) where clip.kind == .image: EditingProject.unboundedLength.seconds
-        case .media(let clip): clip.sourceEnd.seconds
-        case .timeline(let timeline): timeline.duration.seconds
-        case .adjustment, .graphic: EditingProject.unboundedLength.seconds
-        case nil: nil
-        }
-    }
-
     var body: some View {
         // Tab goes from value to value within this panel.
         panelContent.numericFieldTabOrder()
@@ -80,6 +69,7 @@ struct InspectorPanel: View {
                 ScrollView {
                     PatternInspectorGroups(project: $project, timelineID: timelineID, playhead: playhead, onSeek: onSeek)
                         .padding(Design.Space.group)
+                        .keepingLeadingEdge()
                 }
             } else if info == nil {
                 ContentUnavailableView(
@@ -89,7 +79,7 @@ struct InspectorPanel: View {
                 )
                 .frame(maxHeight: .infinity)
             } else {
-                ScrollView { groups.padding(Design.Space.group) }
+                ScrollView { groups.padding(Design.Space.group).keepingLeadingEdge() }
                     .lockedForMotionDesigner(isLocked)
             }
         }
@@ -105,34 +95,7 @@ struct InspectorPanel: View {
     @ViewBuilder
     private var groups: some View {
         VStack(alignment: .leading, spacing: Design.Space.group) {
-            InspectorGroup("Source") {
-                switch info {
-                case .media(let clip):
-                    InspectorRow("Duration", value: clip.duration.formatted, numeric: true)
-                    if clip.frameRate > 0 {
-                        InspectorRow("Frame rate", value: String(format: "%.2f fps", clip.frameRate), numeric: true)
-                    }
-                    InspectorRow("Codec", value: clip.codecName)
-                    InspectorRow("Colour", value: clip.colorSpace.rawValue)
-                    if let timelineClip, let count = clip.url.flatMap(DocumentPages.pageCount), count > 1 {
-                        PageStepper(count: count, page: timelineClip.page) { page in
-                            project.editClip(timelineClip.id, in: timelineID) { $0.page = page }
-                        }
-                    }
-                case .timeline(let timeline):
-                    InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
-                    InspectorRow("Frame size", value: "\(Int(timeline.frameSize.width))×\(Int(timeline.frameSize.height))", numeric: true)
-                    InspectorRow("Frame rate", value: String(format: "%.2f fps", timeline.frameRate), numeric: true)
-                    InspectorRow("Colour", value: timeline.colorSpace.rawValue)
-                case .adjustment:
-                    InspectorRow("Kind", value: "Adjustment")
-                    reachPicker
-                case .graphic(let title):
-                    InspectorRow("Kind", value: title == nil ? "Shapes" : "Text")
-                case nil:
-                    EmptyView()
-                }
-            }
+            sourceSettings
 
             if let asset = beatMatchAsset, let beatMatch {
                 InspectorGroup("Beats") {
@@ -157,34 +120,15 @@ struct InspectorPanel: View {
                 CellReachGroup(project: $project, timelineID: timelineID, layerID: selection.layerID)
             }
 
-            if let selection, let timelineClip, let maxDurationSeconds {
+            if let selection, let timelineClip, info != nil {
                 InspectorGroup("Trim") {
-                    Stepper(
-                        value: Binding(
-                            get: { timelineClip.trimStart.seconds },
-                            set: { setTrimStart($0, selection: selection) }
-                        ),
-                        // Shapes, text and the like have no start to stop
-                        // at, so their in point can go before zero.
-                        in: earliestTrimStart(timelineClip)...max(earliestTrimStart(timelineClip), timelineClip.trimEnd.seconds - 0.1),
-                        step: 0.5
-                    ) {
-                        trimLabel("In", time: timelineClip.trimStart)
-                    }
-                    Stepper(
-                        value: Binding(
-                            get: { timelineClip.trimEnd.seconds },
-                            set: { setTrimEnd($0, selection: selection) }
-                        ),
-                        // Clamp below maxDurationSeconds: a very short (or
-                        // zero-duration, e.g. an embedded empty timeline)
-                        // clip would otherwise make trimStart + 0.1 exceed
-                        // maxDurationSeconds, producing an invalid range and
-                        // crashing ("lowerBound <= upperBound").
-                        in: min(maxDurationSeconds, timelineClip.trimStart.seconds + 0.1)...maxDurationSeconds,
-                        step: 0.5
-                    ) {
-                        trimLabel("Out", time: timelineClip.trimEnd)
+                    if let timeline = project.timeline(id: timelineID) {
+                        ForEach(TrimPoint.allCases, id: \.self) { point in
+                            TrimPointRow(
+                                project: $project, point: point, clip: timelineClip, timeline: timeline,
+                                layerID: selection.layerID, sceneTracks: sceneTracks
+                            )
+                        }
                     }
                 }
                 // Its trims run on past its footage; the Loop tool moves
@@ -267,17 +211,57 @@ struct InspectorPanel: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+
+            sourceFacts
         }
     }
 
-    private func trimLabel(_ name: String, time: CMTime) -> some View {
-        HStack(spacing: Design.Space.close) {
-            Text(name)
-                .font(Design.Typeface.label)
-                .foregroundStyle(Design.textTertiary)
-            Text(time.formatted)
-                .font(Design.Typeface.numericSmall)
-                .foregroundStyle(Design.textPrimary)
+    /// What a clip sets of its source: which page of a document it shows,
+    /// or how far down an adjustment reaches.
+    @ViewBuilder
+    private var sourceSettings: some View {
+        switch info {
+        case .media(let clip):
+            if let timelineClip, let count = clip.url.flatMap(DocumentPages.pageCount), count > 1 {
+                InspectorGroup("Document") {
+                    PageStepper(count: count, page: timelineClip.page) { page in
+                        project.editClip(timelineClip.id, in: timelineID) { $0.page = page }
+                    }
+                }
+            }
+        case .adjustment:
+            if selection != nil, timelineClip != nil {
+                InspectorGroup("Adjustment") { reachPicker }
+            }
+        case .timeline, .graphic, nil:
+            EmptyView()
+        }
+    }
+
+    /// What the source is, last: it can only be read, and what can be
+    /// changed comes first.
+    private var sourceFacts: some View {
+        InspectorGroup("Source") {
+            switch info {
+            case .media(let clip):
+                InspectorRow("Duration", value: clip.duration.formatted, numeric: true)
+                if clip.frameRate > 0 {
+                    InspectorRow("Frame rate", value: String(format: "%.2f fps", clip.frameRate), numeric: true)
+                }
+                InspectorRow("Codec", value: clip.codecName)
+                InspectorRow("Colour", value: clip.colorSpace.rawValue)
+            case .timeline(let timeline):
+                InspectorRow("Duration", value: timeline.duration.formatted, numeric: true)
+                InspectorRow("Frame size", value: "\(Int(timeline.frameSize.width))×\(Int(timeline.frameSize.height))", numeric: true)
+                InspectorRow("Frame rate", value: String(format: "%.2f fps", timeline.frameRate), numeric: true)
+                InspectorRow("Colour", value: timeline.colorSpace.rawValue)
+            case .adjustment:
+                InspectorRow("Kind", value: "Adjustment")
+            case .graphic(let title):
+                InspectorRow("Kind", value: title == nil ? "Shapes" : "Text")
+            case nil:
+                EmptyView()
+            }
         }
     }
 
@@ -341,30 +325,6 @@ struct InspectorPanel: View {
                 }
             }
         }
-    }
-
-    private func earliestTrimStart(_ clip: TimelineClip) -> Double {
-        project.hasEndlessSource(clip) ? -EditingProject.unboundedLength.seconds : 0
-    }
-
-    private func setTrimStart(_ seconds: Double, selection: TimelineSelection) {
-        project.trimClipStart(
-            selection.timelineClipID,
-            in: timelineID,
-            layer: selection.layerID,
-            to: CMTime(seconds: seconds, preferredTimescale: 600),
-            sceneTracks: sceneTracks()
-        )
-    }
-
-    private func setTrimEnd(_ seconds: Double, selection: TimelineSelection) {
-        project.trimClipEnd(
-            selection.timelineClipID,
-            in: timelineID,
-            layer: selection.layerID,
-            to: CMTime(seconds: seconds, preferredTimescale: 600),
-            sceneTracks: sceneTracks()
-        )
     }
 }
 
@@ -452,6 +412,14 @@ extension InspectorPanel {
     }
 }
 
+
+private extension View {
+    /// Never wider than the panel: a row that doesn't fit runs out at the
+    /// right, rather than moving every name past the left edge.
+    func keepingLeadingEdge() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 /// A block of related controls in the inspector. Each is a raised card on
 /// the panel, which is what separates one group of options from the next —

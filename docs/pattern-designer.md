@@ -345,7 +345,7 @@ which mean nothing to a project without the item.
 
 It opens from a pattern in the browser or on the timeline, or from:
 
-- **New Pattern** (Generators, the New Shape menu, the File menu): an
+- **New Pattern** (Generators, the New Shape menu, the File and Design menus): an
   empty one, its defaults those of the open timeline, with one Cut to
   Cell background layer and one layer for art. It lasts **one frame**
   (`PatternSetup.length`) until it has art, and shapes, text and stills

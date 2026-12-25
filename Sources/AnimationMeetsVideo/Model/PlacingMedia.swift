@@ -59,7 +59,8 @@ extension EditingProject {
     /// gaps in the order given, from `start`. The media is not touched; each
     /// clip is its asset trimmed to the piece.
     ///
-    /// They go on one new layer at the top of its area. With `kind` (a drop
+    /// They go on one new layer at the top of its area, or with `end` at the
+    /// bottom (a drop below the area's layers). With `kind` (a drop
     /// on an area) every piece must suit that kind, or nothing is added.
     /// Without, each piece goes on a new layer of its asset's default kind,
     /// one layer per kind, keeping its time in the run, so video and sound
@@ -74,6 +75,7 @@ extension EditingProject {
         intoTimeline timelineID: UUID,
         at start: CMTime = .zero,
         kind: LayerKind? = nil,
+        end: LayerEnd = .top,
         mutingSound: Bool = false
     ) -> (layerID: UUID, clipIDs: [UUID])? {
         guard !pieces.isEmpty, pieces.allSatisfy({ canPlace($0, in: timelineID) }),
@@ -102,13 +104,16 @@ extension EditingProject {
             offset = clip.endOffset
         }
         if timeline.isPattern { layers = layers.map { fittedToCell($0, in: timeline) } }
-        // Each new layer goes at the top; the first piece's ends up first.
-        for l in layers.indices.reversed() {
-            if let empty = emptyLayer(for: layers[l], in: timelines[index]) {
+        // At the top, the first piece's ends up first. An empty layer of a
+        // pattern stands in for one at the top, or anywhere while nothing
+        // is on the pattern yet.
+        let standsIn = end == .top || !timeline.hasContent
+        for l in end == .top ? Array(layers.indices.reversed()) : Array(layers.indices) {
+            if standsIn, let empty = emptyLayer(for: layers[l], in: timelines[index]) {
                 layers[l].id = timelines[index].layers[empty].id
                 timelines[index].layers[empty].clips = layers[l].clips
             } else {
-                timelines[index].layers.insert(layers[l], at: 0)
+                timelines[index].addLayer(layers[l], at: end)
             }
         }
         settlePatternClips()

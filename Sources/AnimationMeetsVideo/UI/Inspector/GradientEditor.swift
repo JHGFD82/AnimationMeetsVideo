@@ -268,58 +268,64 @@ struct GradientEditor: View {
         if gradient.stops.indices.contains(picked) {
             let stop = gradient.stops[picked]
             let index = picked
-            HStack(spacing: 6) {
-                HeldColorWell(name: "\(name) stop color", selection: Binding(
-                    get: {
-                        let c = stop.color.map { CGFloat($0) }
-                        return CGColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: c[3])
-                    },
-                    set: { picked in
-                        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                              let srgb = picked.converted(to: space, intent: .defaultIntent, options: nil),
-                              let parts = srgb.components, parts.count >= 4
-                        else { return }
-                        let color = parts.prefix(4).map { Double($0).clamped(between: 0, and: 1) }
-                        edit { $0.stops[index].color = color }
+            // The buttons go under the fields where there is no room beside.
+            InspectorRowLayout(least: 0, spacing: 6) {
+                HStack(spacing: 6) {
+                    HeldColorWell(name: "\(name) stop color", selection: Binding(
+                        get: {
+                            let c = stop.color.map { CGFloat($0) }
+                            return CGColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: c[3])
+                        },
+                        set: { picked in
+                            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                                  let srgb = picked.converted(to: space, intent: .defaultIntent, options: nil),
+                                  let parts = srgb.components, parts.count >= 4
+                            else { return }
+                            let color = parts.prefix(4).map { Double($0).clamped(between: 0, and: 1) }
+                            edit { $0.stops[index].color = color }
+                        }
+                    ))
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .accessibilityLabel("Stop \(index + 1) color")
+                    .disabled(isReadOnly)
+                    Text("\(Int((stop.color[3] * 100).rounded()))%")
+                        .font(Design.Typeface.numericSmall)
+                        .foregroundStyle(Design.textTertiary)
+                        .fixedSize()
+                        .help("Opacity, set in the color well")
+                        .accessibilityLabel("Stop \(index + 1) opacity")
+                    NumericField(
+                        value: stop.location * 100, unit: "%", fractionDigits: 1, dragStep: 1, dragRange: 0...100,
+                        accessibilityName: "Stop \(index + 1) location"
+                    ) { value in
+                        edit { $0.stops[index].location = (value / 100).clamped(between: 0, and: 1) }
                     }
-                ))
-                .labelsHidden()
-                .controlSize(.small)
-                .accessibilityLabel("Stop \(index + 1) color")
-                .disabled(isReadOnly)
-                Text("\(Int((stop.color[3] * 100).rounded()))%")
-                    .font(Design.Typeface.numericSmall)
-                    .foregroundStyle(Design.textTertiary)
-                    .help("Opacity, set in the color well")
-                    .accessibilityLabel("Stop \(index + 1) opacity")
-                NumericField(
-                    value: stop.location * 100, unit: "%", fractionDigits: 1, dragStep: 1, dragRange: 0...100,
-                    accessibilityName: "Stop \(index + 1) location"
-                ) { value in
-                    edit { $0.stops[index].location = (value / 100).clamped(between: 0, and: 1) }
+                    .frame(width: 64)
+                    .disabled(isReadOnly)
                 }
-                .frame(width: 64)
-                .disabled(isReadOnly)
-                Spacer(minLength: 0)
-                Button { onEdit { $0.editGradientEverywhere { $0.reversed } } } label: {
-                    Image(systemName: "arrow.left.arrow.right")
+                HStack(spacing: 6) {
+                    Button { onEdit { $0.editGradientEverywhere { $0.reversed } } } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(.icon)
+                    .help("Reverse the stops")
+                    .accessibilityLabel("Reverse Stops")
+                    Button { onEdit { $0.editGradientEverywhere { $0.distributed } } } label: {
+                        Image(systemName: "distribute.horizontal.center")
+                    }
+                    .buttonStyle(.icon)
+                    .help("Space the stops evenly")
+                    .accessibilityLabel("Distribute Stops")
+                    Button { removeStop(index) } label: {
+                        Image(systemName: "minus")
+                    }
+                    .buttonStyle(.icon)
+                    .disabled(gradient.stops.count <= 2)
+                    .help("Take out the picked stop")
+                    .accessibilityLabel("Remove Stop")
                 }
-                .buttonStyle(.icon)
-                .help("Reverse the stops")
-                .accessibilityLabel("Reverse Stops")
-                Button { onEdit { $0.editGradientEverywhere { $0.distributed } } } label: {
-                    Image(systemName: "distribute.horizontal.center")
-                }
-                .buttonStyle(.icon)
-                .help("Space the stops evenly")
-                .accessibilityLabel("Distribute Stops")
-                Button { removeStop(index) } label: {
-                    Image(systemName: "minus")
-                }
-                .buttonStyle(.icon)
-                .disabled(gradient.stops.count <= 2)
-                .help("Take out the picked stop")
-                .accessibilityLabel("Remove Stop")
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .disabled(!control.enabled)
         }

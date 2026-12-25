@@ -11,9 +11,16 @@ struct ClipMovePreview: Equatable {
     /// The clips on the target layer moving right to make room, by id.
     var pushed: [UUID: PushedClip] = [:]
     /// Set while the pointer is over the layer names (the clip keeps its
-    /// time) or over the empty part of an area (it starts at `start`): the
-    /// clip goes onto a new layer of this kind.
-    var newLayer: LayerKind?
+    /// time) or past the layers of an area (it starts at `start`): the
+    /// clip goes onto a new layer there.
+    var newLayer: NewLayerPlace?
+    /// Whether the new layer's row is drawn, past the layers, and the clip
+    /// on it, `offsetY` down; over the names it follows the pointer.
+    var newLayerHasRow = false
+    /// The edge of the layers the pointer is past, if it is.
+    var edge: LayerEdgePull?
+    /// How far the clip is drawn off its row while that edge holds it.
+    var pulled: CGFloat = 0
 }
 
 /// Where clips picked together will land as one of them is dragged.
@@ -31,6 +38,8 @@ struct GroupMovePreview: Equatable {
     var target: Target?
     /// Where each layer's picked clips go, by layer, when to another.
     var targets: [UUID: Target] = [:]
+    /// The edge of the layers the pointer is past, if it is.
+    var edge: LayerEdgePull?
 }
 
 struct LayerClipRow: View {
@@ -96,8 +105,8 @@ struct LayerClipRow: View {
     // The clip edits a drag ends in say whether they were made.
     /// Moves a clip to a start time, and to another layer when given.
     let onMoveClip: (UUID, UUID?, CMTime) -> Bool
-    /// Moves a clip onto a new layer of a kind, at the top.
-    let onMoveClipToNewLayer: (UUID, LayerKind, CMTime) -> Bool
+    /// Moves a clip onto a new layer, above or below those of its kind.
+    let onMoveClipToNewLayer: (UUID, NewLayerPlace, CMTime) -> Bool
     let onDraggingClip: (Bool) -> Void
     /// Clips on this layer moving aside for a clip being dragged, drawn
     /// where they will go until the move lands.
@@ -150,8 +159,8 @@ struct LayerClipRow: View {
     /// Cut, Copy, Paste or Duplicate from a clip's context menu.
     let onClipboard: (UUID, ClipboardCommand) -> Void
     /// A clip Option-dragged: its copy's start, and the layer it goes onto
-    /// if another, or the kind of new layer.
-    let onCopyClip: (UUID, CMTime, UUID?, LayerKind?) -> Void
+    /// if another, or the new layer.
+    let onCopyClip: (UUID, CMTime, UUID?, NewLayerPlace?) -> Void
     /// Files from the Finder dropped on a clip, and the time they land at.
     let onDropFiles: ([URL], CMTime) -> Void
     /// A generator dropped on a clip that can't take it, and where.
@@ -572,7 +581,7 @@ struct LayerClipRow: View {
             },
             onSelect: { onSelectClip(clip) },
             onMove: { newStart, targetLayerID in onMoveClip(clip.id, targetLayerID, newStart) },
-            onMoveToNewLayer: { kind, start in onMoveClipToNewLayer(clip.id, kind, start) },
+            onMoveToNewLayer: { place, start in onMoveClipToNewLayer(clip.id, place, start) },
             onDragging: { dragging in
                 liftedClipID = dragging ? clip.id : nil
                 onDraggingClip(dragging)
@@ -609,7 +618,7 @@ struct LayerClipRow: View {
             onApplyPreset: { onApplyPreset(clip.id, $0) },
             onPasteEffects: { onPasteEffects(clip.id) },
             onClipboard: { onClipboard(clip.id, $0) },
-            onCopy: { start, target, kind in onCopyClip(clip.id, start, target, kind) },
+            onCopy: { start, target, place in onCopyClip(clip.id, start, target, place) },
             onDropFiles: onDropFiles,
             onDropGenerator: onDropGenerator,
             onSetPassThrough: { onSetPassThrough(clip.id, $0) },

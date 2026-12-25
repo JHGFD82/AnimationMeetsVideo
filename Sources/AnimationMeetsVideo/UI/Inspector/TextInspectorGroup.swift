@@ -83,9 +83,13 @@ struct TextInspectorGroup: View {
             InspectorGroup(title("Paragraph"), rowsOf: effect.id, controls: ids([.leftIndent, .rightIndent, .firstLineIndent, .wrapWidth, .spaceBefore, .spaceAfter])) {
                 cell(.textAlign)
                 grid([[.leftIndent, .rightIndent], [.firstLineIndent, .wrapWidth], [.spaceBefore, .spaceAfter]])
-                HStack(alignment: .center, spacing: Design.Space.step) {
-                    controls([.textAnchor])
-                    controls([.hyphenate])
+                InspectorRowLayout(least: 0, spacing: Design.Space.step) {
+                    // Each a stack, so that one deleted leaves the other in place.
+                    HStack { controls([.textAnchor]) }
+                    // Whole, so that it goes under rather than breaking its name.
+                    HStack { controls([.hyphenate]) }
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             InspectorGroup(title("Path"), rowsOf: effect.id, controls: ids([.pathOffset])) {
@@ -241,36 +245,36 @@ struct TextInspectorGroup: View {
             let tabular = picked == .tabularLining || picked == .tabularOldstyle
             let oldstyle = picked == .tabularOldstyle || picked == .proportionalOldstyle
             let set: (TextFigures) -> Void = { figures in onEdit { $0.changeControl(.figures) { $0.choice = figures.rawValue } } }
-            InspectorLabelledRow("Figures") {
-                PanelSegmentedPicker(
-                    name: "Figure spacing",
-                    segments: [
-                        PanelSegment(value: 0, glyph: .text("Auto"), name: "Default Figures"),
-                        PanelSegment(value: 1, glyph: .text("Tabular"), name: "Tabular Figures"),
-                        PanelSegment(value: 2, glyph: .text("Proportional"), name: "Proportional Figures"),
-                    ],
-                    selection: picked == .default ? 0 : tabular ? 1 : 2
-                ) { spacing in
-                    switch spacing {
-                    case 1: set(oldstyle ? .tabularOldstyle : .tabularLining)
-                    case 2: set(oldstyle ? .proportionalOldstyle : .proportionalLining)
-                    default: set(.default)
+            InspectorLabelledRow("Figures", namesFirstLine: true) {
+                VStack(alignment: .leading, spacing: Design.Space.close) {
+                    PanelSegmentedPicker(
+                        name: "Figure spacing",
+                        segments: [
+                            PanelSegment(value: 0, glyph: .text("Auto"), name: "Default Figures"),
+                            PanelSegment(value: 1, glyph: .text("Tabular"), name: "Tabular Figures"),
+                            PanelSegment(value: 2, glyph: .text("Proportional"), name: "Proportional Figures"),
+                        ],
+                        selection: picked == .default ? 0 : tabular ? 1 : 2
+                    ) { spacing in
+                        switch spacing {
+                        case 1: set(oldstyle ? .tabularOldstyle : .tabularLining)
+                        case 2: set(oldstyle ? .proportionalOldstyle : .proportionalLining)
+                        default: set(.default)
+                        }
                     }
+                    PanelSegmentedPicker(
+                        name: "Figure style",
+                        segments: [
+                            PanelSegment(value: false, glyph: .text("Lining"), name: "Lining Figures"),
+                            PanelSegment(value: true, glyph: .text("Oldstyle"), name: "Oldstyle Figures"),
+                        ],
+                        selection: oldstyle
+                    ) { old in
+                        set(tabular ? (old ? .tabularOldstyle : .tabularLining) : (old ? .proportionalOldstyle : .proportionalLining))
+                    }
+                    .disabled(picked == .default)
+                    .help(picked == .default ? "Pick Tabular or Proportional to choose lining or oldstyle figures" : "Lining or oldstyle figures")
                 }
-            }
-            InspectorLabelledRow("") {
-                PanelSegmentedPicker(
-                    name: "Figure style",
-                    segments: [
-                        PanelSegment(value: false, glyph: .text("Lining"), name: "Lining Figures"),
-                        PanelSegment(value: true, glyph: .text("Oldstyle"), name: "Oldstyle Figures"),
-                    ],
-                    selection: oldstyle
-                ) { old in
-                    set(tabular ? (old ? .tabularOldstyle : .tabularLining) : (old ? .proportionalOldstyle : .proportionalLining))
-                }
-                .disabled(picked == .default)
-                .help(picked == .default ? "Pick Tabular or Proportional to choose lining or oldstyle figures" : "Lining or oldstyle figures")
             }
         }
     }

@@ -3,13 +3,36 @@ import SwiftUI
 
 extension NumericExpression {
     /// A number as it is written back into a field: no grouping, "." for
-    /// the decimal point (what `evaluate` reads), and no trailing zeros.
+    /// the decimal point (what `evaluate` reads), and no trailing zeros. A
+    /// value just under zero that rounds to it is "0", never "-0".
     static func format(_ value: Double, maxFractionDigits: Int = 3) -> String {
-        value.formatted(
+        let text = value.formatted(
             .number
                 .locale(Locale(identifier: "en_US_POSIX"))
                 .grouping(.never)
                 .precision(.fractionLength(0...maxFractionDigits))
+        )
+        return text == "-0" ? "0" : text
+    }
+}
+
+/// How a `NumericField`'s value is written and read when it isn't a plain
+/// number.
+struct NumericFieldNotation {
+    let text: (Double) -> String
+    let value: (String) -> Double?
+    /// The field's help while it can be clicked.
+    let help: String
+    /// What was typed isn't, finishing "“abc” isn't …".
+    let expected: String
+
+    /// A number of frames as a timecode (`FrameTimecode`).
+    static func timecode(frameRate: Double) -> NumericFieldNotation {
+        NumericFieldNotation(
+            text: { FrameTimecode.text(Int($0), frameRate: frameRate) },
+            value: { FrameTimecode.frames($0, frameRate: frameRate).map(Double.init) },
+            help: "Click to type a timecode, such as 1:12, or a number of frames.",
+            expected: "a timecode or a number of frames"
         )
     }
 }
@@ -41,6 +64,9 @@ struct NumericField: View {
     var unit = ""
     var fractionDigits = 1
     var typeface = Design.Typeface.numericSmall
+    /// How the value is written, shown and typed alike, when it isn't as a
+    /// number and unit.
+    var notation: NumericFieldNotation?
     /// How the value reads while not being edited, in place of the number
     /// and unit.
     var label: ((Double) -> String)?
@@ -128,7 +154,7 @@ struct NumericField: View {
                 }
         } else {
             let value = dragged ?? value
-            let shown = label?(value) ?? NumericExpression.format(value, maxFractionDigits: fractionDigits) + unit
+            let shown = label?(value) ?? notation?.text(value) ?? NumericExpression.format(value, maxFractionDigits: fractionDigits) + unit
             Text(shown)
                 .font(typeface)
                 .foregroundStyle(Design.accent)
@@ -157,9 +183,9 @@ struct NumericField: View {
                             }
                         }
                 })
-                .help(dragStep == nil
+                .help(notation?.help ?? (dragStep == nil
                     ? "Click to type a value. Arithmetic such as 100+25 works."
-                    : "Click to type a value (arithmetic such as 100+25 works), or drag to change it. Shift for ten times as fast, Option for a tenth.")
+                    : "Click to type a value (arithmetic such as 100+25 works), or drag to change it. Shift for ten times as fast, Option for a tenth."))
                 // A tap gesture alone isn't something VoiceOver can press.
                 .accessibilityLabel(accessibilityName ?? shown)
                 .accessibilityValue(accessibilityName == nil ? "" : shown)
@@ -180,7 +206,7 @@ struct NumericField: View {
 
     private func beginEditing() {
         guard !endsDrag else { return }
-        draft = NumericExpression.format(value, maxFractionDigits: 3)
+        draft = notation?.text(value) ?? NumericExpression.format(value, maxFractionDigits: 3)
         isEditing = true
     }
 
@@ -227,9 +253,11 @@ struct NumericField: View {
         // The unit may be typed after the number, as it is shown.
         var typed = draft.trimmingCharacters(in: .whitespaces)
         if !unit.isEmpty, typed.hasSuffix(unit) { typed.removeLast(unit.count) }
-        guard let result = NumericExpression.evaluate(typed) else {
+        let read = notation?.value ?? { NumericExpression.evaluate($0) }
+        guard let result = read(typed) else {
             if !typed.isEmpty {
-                RefusalNotice.shared.tell("\u{201C}\(typed)\u{201D} isn't a number or a sum the field can work out, so the value stays as it was.")
+                let expected = notation?.expected ?? "a number or a sum the field can work out"
+                RefusalNotice.shared.tell("\u{201C}\(typed)\u{201D} isn't \(expected), so the value stays as it was.")
             }
             return
         }

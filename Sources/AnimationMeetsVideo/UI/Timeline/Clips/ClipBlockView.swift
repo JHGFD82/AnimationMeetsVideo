@@ -239,7 +239,7 @@ struct ClipBlockView: View {
                     .offset(x: baseX, y: -(previewTarget?.offsetY ?? 0))
                     .allowsHitTesting(false)
             }
-            if isLifted, previewTarget?.newLayer == nil {
+            if isLifted, previewTarget?.newLayer == nil || previewTarget?.newLayerHasRow == true {
                 // Where the clip will start: the drop line, a little taller
                 // than the row so it reads past the clips around it.
                 InsertionLine(axis: .vertical)
@@ -843,7 +843,10 @@ struct ClipBlockView: View {
             ClipFlights.shared.depart(model.clip.id, from: drawnStart(liveX: liveX))
         }
         if carry != .zero {
-            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { carry = .zero }
+            // Let go while the layers' edge held it, it springs back with
+            // the edge.
+            let motion = previewTarget?.newLayer == nil ? Design.Motion.springBack : Design.Motion.glide
+            withAnimation(Design.Motion.respecting(motion)) { carry = .zero }
         }
         isLifted = false
         handlers.onDragging(false)
@@ -856,14 +859,14 @@ struct ClipBlockView: View {
         if copying {
             // The clip itself doesn't change, so there is no edit of it to
             // wait for.
-            if let kind = previewTarget?.newLayer, let start = previewTarget?.start {
-                handlers.onCopy(start, nil, kind)
+            if let place = previewTarget?.newLayer, let start = previewTarget?.start {
+                handlers.onCopy(start, nil, place)
             } else if let preview, preview.startOffset != model.clip.startOffset || targetLayer != nil {
                 handlers.onCopy(preview.startOffset, targetLayer, nil)
             }
             endDrop()
-        } else if let kind = previewTarget?.newLayer, let start = previewTarget?.start {
-            commitDrop { handlers.onMoveToNewLayer(kind, start) }
+        } else if let place = previewTarget?.newLayer, let start = previewTarget?.start {
+            commitDrop { handlers.onMoveToNewLayer(place, start) }
         } else if let preview, preview.startOffset != model.clip.startOffset || targetLayer != nil {
             commitDrop { handlers.onMove(preview.startOffset, targetLayer) }
         } else {
@@ -992,9 +995,11 @@ struct ClipBlockView: View {
         sendMovePreview(target)
         // The block is drawn where it will land, on a frame and on the
         // layer's row, stepping from frame to frame rather than floating
-        // with the pointer. Only over the place a new layer would go,
-        // which has no row yet, does it follow the pointer up or down.
-        let follow = CGSize(width: 0, height: target?.newLayer == nil ? 0 : translation.height - (elsewhere?.offsetY ?? 0))
+        // with the pointer. Only over the layer names, where the new layer
+        // it would make has no row, does it follow the pointer up or down;
+        // and past the outermost layer it gives a little, with the edge.
+        let follows = target?.newLayer != nil && target?.newLayerHasRow != true
+        let follow = CGSize(width: 0, height: follows ? translation.height : target?.pulled ?? 0)
         if carry != follow { carry = follow }
     }
 

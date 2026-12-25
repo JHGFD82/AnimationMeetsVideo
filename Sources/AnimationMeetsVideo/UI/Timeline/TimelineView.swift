@@ -225,6 +225,9 @@ struct TimelineView: View {
     /// under it, which needs a row of pixels each. The header column and
     /// the track area both lay this out, so layer positions stay aligned.
     let separatorHeight: CGFloat = 2
+    /// The edge of an area's layers a drag is past, which draws itself out
+    /// and opens as a new layer's place.
+    @State var layerEdge = LayerEdgeModel()
     /// A slim row under the layers that takes drops as a new layer.
     let newLayerRowHeight: CGFloat = 22
     /// None: the resize grip above sits directly on the timeline's own
@@ -552,6 +555,12 @@ struct TimelineView: View {
                 locked: projectState?.lockedClipIDs ?? [], freezable: freezableClipIDs
             )
         }
+        .background {
+            DesignMenuPublisher(
+                project: project, timelineID: timelineID, clips: menuSelection.clips, effects: effectsState,
+                openTimeline: { host.dispatch(.openTimeline($0, clip: $1)) }
+            )
+        }
         .focusedSceneValueUnlessDrafting(\.timelineEditActions, editActions)
         .messageAlert("The Freeze Frame Wasn’t Added", message: $freezeFrameError)
         .alert("Rename Marker", isPresented: $renamingMarker.isPresent) {
@@ -759,13 +768,16 @@ struct TimelineView: View {
     /// Makes a clip of a generator (text or a shape) at `start` and
     /// selects it: on `layerID` as a clip moved there would land, or on a
     /// new layer at the top for nil.
-    func addGenerator(_ kind: EffectKind, onLayer layerID: UUID?, at start: CMTime) {
+    func addGenerator(_ kind: EffectKind, onLayer layerID: UUID?, end: LayerEnd = .top, at start: CMTime) {
         var created: (layerID: UUID, clipID: UUID)?
         host.dispatch(.editProject { project in
             created = if let layerID {
                 project.addGenerator(kind, to: timelineID, onLayer: layerID, at: start)
             } else {
-                project.addShapeLayer(kind, to: timelineID, from: start)
+                // On nothing yet, a pattern's empty layer takes it.
+                project.addShapeLayer(
+                    kind, to: timelineID, at: end == .bottom && timeline.hasContent ? timeline.layers.count : 0, from: start
+                )
             }
         })
         select(created, at: start)

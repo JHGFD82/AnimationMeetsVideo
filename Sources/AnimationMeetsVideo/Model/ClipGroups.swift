@@ -77,10 +77,12 @@ extension EditingProject {
     /// the drag went nowhere.
     @discardableResult
     mutating func copyClips(_ ids: Set<UUID>, in timelineID: UUID, by delta: CMTime, across shift: LayerShift? = nil) -> [(layerID: UUID, clipID: UUID)] {
-        guard let group = clipGroup(ids, in: timelineID), let timeline = timeline(id: timelineID) else { return [] }
+        guard let group = clipGroup(ids, in: timelineID), let tIndex = timelines.firstIndex(id: timelineID) else { return [] }
         let delta = groupMoveDelta(ids, in: timelineID, toward: delta)
-        let targets = shift.map { timeline.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
+        let grown = timelines[tIndex].withNewLayer(for: shift)
+        let targets = shift.map { grown.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
         guard delta != .zero || !targets.isEmpty else { return [] }
+        if !targets.isEmpty { timelines[tIndex].layers = grown.layers }
         var placed: [(layerID: UUID, clipID: UUID)] = []
         for bundle in group.bundles {
             let onto = targets[bundle.layerID] ?? bundle.layerID
@@ -214,9 +216,11 @@ extension EditingProject {
     mutating func moveClips(_ ids: Set<UUID>, in timelineID: UUID, by delta: CMTime, across shift: LayerShift? = nil) -> Bool {
         let delta = groupMoveDelta(ids, in: timelineID, toward: delta)
         guard let tIndex = timelines.firstIndex(id: timelineID) else { return false }
-        let timeline = timelines[tIndex]
-        let targets = shift.map { timeline.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
+        let grown = timelines[tIndex].withNewLayer(for: shift)
+        let targets = shift.map { grown.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
         guard delta != .zero || !targets.isEmpty else { return false }
+        if !targets.isEmpty { timelines[tIndex].layers = grown.layers }
+        let timeline = timelines[tIndex]
         // All lifted off their layers first, so one clip never lands on
         // another that is on its way off.
         var landing: [UUID: [TimelineClip]] = [:]
@@ -251,6 +255,9 @@ struct LayerShift: Equatable {
     var kind: LayerKind
     var isAdjustment = false
     var by: Int
+    /// The end a layer of that sort is made at first, for the clips that
+    /// go past the last one there; nil while there are layers enough.
+    var newLayerAt: LayerEnd?
 
     func moves(_ layer: TimelineLayer) -> Bool {
         layer.kind == kind && layer.isAdjustment == isAdjustment
@@ -270,6 +277,34 @@ extension Timeline {
         guard let first = held.first, let last = held.last else { return nil }
         shift.by = by.clamped(between: -first, and: lanes.count - 1 - last)
         return shift.by == 0 ? nil : shift
+    }
+
+    /// The shift that takes the clips with these IDs past the layers at
+    /// `end`, those furthest that way onto a layer made for them, with
+    /// those on `layerID`. Nil where that gains nothing (`gainsLayer`).
+    func layerShift(of ids: Set<UUID>, with layerID: UUID, past end: LayerEnd, copying: Bool = false) -> LayerShift? {
+        guard let layer = layer(id: layerID),
+              gainsLayer(at: NewLayerPlace(kind: layer.kind, end: end), movingClips: ids, copying: copying)
+        else { return nil }
+        var shift = LayerShift(kind: layer.kind, isAdjustment: layer.isAdjustment, by: 0, newLayerAt: end)
+        let grown = withNewLayer(for: shift)
+        let lanes = grown.layers.filter(shift.moves)
+        guard let from = lanes.firstIndex(id: layerID),
+              let past = grown.layerShift(of: ids, with: layerID, by: end == .top ? -from : lanes.count - 1 - from)
+        else { return nil }
+        shift.by = past.by
+        return shift
+    }
+
+    /// The timeline with the layer `shift` makes, if it makes one, empty.
+    func withNewLayer(for shift: LayerShift?, id: UUID = UUID()) -> Timeline {
+        guard let shift, let end = shift.newLayerAt else { return self }
+        var grown = self
+        var layer = TimelineLayer(customName: nil, kind: shift.kind, clips: [])
+        layer.id = id
+        layer.isAdjustment = shift.isAdjustment
+        grown.addLayer(layer, at: end)
+        return grown
     }
 
     /// The shift for a clip on `layerID` dragged onto `targetID`; nil onto

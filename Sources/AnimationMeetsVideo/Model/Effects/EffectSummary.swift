@@ -47,6 +47,6 @@ extension Effect {
     }
 
     private static func format(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+        NumericExpression.format(value, maxFractionDigits: 2)
     }
 }

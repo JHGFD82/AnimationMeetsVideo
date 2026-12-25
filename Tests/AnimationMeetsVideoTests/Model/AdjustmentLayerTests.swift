@@ -142,6 +142,10 @@ import Testing
         let newLayerAdded = p.moveClipToNewLayer(added.clipID, in: t, layer: added.layerID, kind: .video)
         let newLayer = try #require(newLayerAdded)
         #expect(p.timeline(id: t)!.layer(id: newLayer)!.isAdjustment)
+        // Under every layer it would have nothing to adjust.
+        let below = NewLayerPlace(kind: .video, end: .bottom)
+        #expect(p.timeline(id: t)?.gainsLayer(at: below, movingClips: [added.clipID]) == false)
+        #expect(p.timeline(id: t)?.gainsLayer(at: below, movingClips: [added.clipID], copying: true) == false)
     }
 }
 
