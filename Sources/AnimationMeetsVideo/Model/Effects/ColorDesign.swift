@@ -53,8 +53,8 @@ enum PickedColorUse: Equatable {
     func controls(of effect: Effect) -> [ControlKind] {
         switch self {
         case .whiteBalance: [.temperature, .tint]
-        case .grayPoint: effect.controls.map(\.kind).filter { $0.rawValue == "neutralColor" }
-        case .hue: effect.controls.map(\.kind).filter { $0.rawValue == "rangeCenter" }
+        case .grayPoint: effect.controls.map(\.kind).filter { $0.savedName == "neutralColor" }
+        case .hue: effect.controls.map(\.kind).filter { $0.savedName == "rangeCenter" }
         }
     }
 

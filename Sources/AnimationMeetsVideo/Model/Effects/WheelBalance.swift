@@ -53,22 +53,30 @@ struct WheelBalance: Equatable {
     /// Which way each channel is, up and to the right.
     private static let ways: [SIMD2<Double>] = [104.0, 224, 344].map { SIMD2(cos($0 * .pi / 180), sin($0 * .pi / 180)) }
 
+    /// What the three channels have in common.
+    private var shared: Double { values.dropFirst().reduce(0, +) / 3 }
+
     /// Where the lean is, from the middle, 1 at the edge: x to the right, y
     /// up.
     var place: SIMD2<Double> {
         var sum = SIMD2<Double>.zero
-        for (value, way) in zip(values.dropFirst(), Self.ways) { sum += way * value }
+        for (value, way) in zip(values.dropFirst(), Self.ways) { sum += way * (value - shared) }
         return sum * (2 / (3 * wheel.reach))
     }
 
-    /// These with the lean at `place`, brought in to the edge.
+    /// These with the lean at `place`, brought in to the edge. The channels
+    /// go in thousandths that add up to what they did, so that leaning one
+    /// way and another and back leaves nothing behind.
     func leaning(to place: SIMD2<Double>) -> WheelBalance {
         let far = (place * place).sum().squareRoot(), held = far > 1 ? place / far : place
-        let shared = values.dropFirst().reduce(0, +) / 3
-        var made = self
-        for (index, way) in Self.ways.enumerated() {
-            made.values[index + 1] = wheel.kind.clamped(((shared + (way * held).sum() * wheel.reach) * 1000).rounded() / 1000)
+        let wanted = Self.ways.map { (shared + ($0 * held).sum() * wheel.reach) * 1000 }
+        var whole = wanted.map { $0.rounded() }
+        let missing = (shared * 3000).rounded() - whole.reduce(0, +)
+        if missing != 0, let at = whole.indices.max(by: { (wanted[$0] - whole[$0]) * missing < (wanted[$1] - whole[$1]) * missing }) {
+            whole[at] += missing
         }
+        var made = self
+        for index in whole.indices { made.values[index + 1] = wheel.kind.clamped(whole[index] / 1000) }
         return made
     }
 

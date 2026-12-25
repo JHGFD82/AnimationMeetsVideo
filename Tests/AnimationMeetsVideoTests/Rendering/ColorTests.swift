@@ -164,10 +164,12 @@ private enum ColorReference {
         for color in samples {
             let drawn = try draw(ops, on: color, space: space)
             let expected = ColorReference.grade(color, ops, in: space)
-            // And the app's own math for a few colors (the eyedropper, a match).
+            // And the app's own math for a few colors (the eyedropper, a match),
+            // which has the kernel's reference white for HLG: rounded, 0.02%
+            // over the one worked out here.
             let worked = ColorMath.light(of: color, after: ops, in: space)
             for channel in 0..<3 {
-                #expect(abs(ColorMath.encoded(linear: worked[channel], in: space) - expected[channel]) < 1e-5, "\(ops.map(\.kind)) in \(space)", sourceLocation: sourceLocation)
+                #expect(abs(ColorMath.encoded(linear: worked[channel], in: space) - expected[channel]) < (space == .rec2020HLG ? 1e-4 : 1e-5), "\(ops.map(\.kind)) in \(space)", sourceLocation: sourceLocation)
                 #expect(
                     abs(Double(drawn[channel]) - expected[channel]) <= tolerance,
                     "\(ops.map(\.kind)) in \(space) on \(color): \(drawn) vs \(expected)", sourceLocation: sourceLocation
