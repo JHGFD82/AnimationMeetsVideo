@@ -186,6 +186,8 @@ Follow Google's change-description conventions for every commit.
   release -Xswiftc -enable-testing --filter VocalRemovalBenchmark` (the
   suite's comment says where free ones are; on CI, give the zip's address
   in `variables`).
+  `--filter SungRangesBenchmark`, with the same folder, scores where songs
+  are found sung (`Analysis/SungRanges.swift`).
 - After a change to `Analysis/InkTrace`, score it on real frames:
   `INK_TRACE_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter InkTraceBenchmark` (the folder's layout is in

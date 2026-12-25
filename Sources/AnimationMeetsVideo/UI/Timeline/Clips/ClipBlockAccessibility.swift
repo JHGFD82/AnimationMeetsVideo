@@ -53,16 +53,15 @@ extension ClipBlockView {
     /// Where the clip is sung, by the timeline's timecode: what
     /// `ClipSungMarks` draws. Nil when it isn't marked.
     private var sungDescription: String? {
-        guard model.marksSinging, UserDefaults.standard.object(forKey: Preferences.marksSinging) as? Bool ?? true,
-              case .media(let media) = model.info, let url = media.url,
-              let sung = SungRangesCache.shared.ranges(for: url, starts: false)
+        guard model.marksSinging, case .media(let media) = model.info,
+              let sung = SungRangesCache.shared.singing(in: media, starts: false)
         else { return nil }
         // At a scale of its own, so zooming doesn't change what is read.
         let scale: CGFloat = 50, clip = model.clip
         let width = CGFloat(clip.placedDuration.seconds) * scale
         let places = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: scale, inset: 0, width: width)
             .places(of: sung.ranges, width: width)
-        guard !places.isEmpty else { return "no singing heard" }
+        guard !places.isEmpty else { return media.sungEdits == nil ? "no singing heard" : "not sung" }
         func timecode(_ x: CGFloat) -> String {
             CMTimeAdd(clip.startOffset, CMTime(seconds: Double(x / scale), preferredTimescale: 48_000)).timecode(frameRate: model.frameRate)
         }
@@ -141,6 +140,13 @@ extension ClipBlockView {
         }
         if let onRemoveBeats = handlers.onRemoveBeats {
             Button("Remove beats", action: onRemoveBeats)
+        }
+        if let corrected = correctedSinging, !model.isInGroup {
+            Button("Start singing at playhead") { handlers.onSingingCommand(.start) }
+            Button("End singing at playhead") { handlers.onSingingCommand(.end) }
+            Button("Break in singing at playhead") { handlers.onSingingCommand(.pause) }
+            Button("Not sung at playhead") { handlers.onSingingCommand(.remove) }
+            if corrected { Button("Use detected singing") { handlers.onCorrectSinging(nil) } }
         }
         if let onAttachToMusic = handlers.onAttachToMusic {
             Button(model.clip.followsMusic ? "Stop following music" : "Follow music") { handlers.onEditClip { [follows = !model.clip.followsMusic] in $0.followsMusic = follows } }

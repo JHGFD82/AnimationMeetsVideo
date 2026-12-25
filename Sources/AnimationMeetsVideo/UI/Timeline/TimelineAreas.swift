@@ -739,6 +739,8 @@ extension TimelineView {
                         onSetReach: { clipID, bottom in
                             host.dispatch(TimelineAction.editProject { $0.setReach(ofClip: clipID, in: timelineID, toLayer: bottom) })
                         },
+                        onCorrectSinging: { clip, sung in correctSinging(of: clip, to: sung) },
+                        onSingingCommand: { clip, command in correctSinging(of: clip, by: command) },
                         onAttachToMusic: { clipID, at in
                             let time = at ?? livePlayheadTime
                             host.dispatch(TimelineAction.editProject { $0.attachToMusic(clipID, in: timelineID, at: time) })

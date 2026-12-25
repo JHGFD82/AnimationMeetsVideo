@@ -549,7 +549,7 @@ struct UISnapshots {
     }
 
     /// Songs marked where they are sung, at three layer heights: one
-    /// trimmed into, one selected, and one with nothing sung.
+    /// trimmed into, one selected, to be corrected, and one with nothing sung.
     @Test func sungMarks() async throws {
         let sung = URL(filePath: "/nonexistent/sung.wav"), unsung = URL(filePath: "/nonexistent/unsung.wav")
         let envelope = (0..<Int(60 * Waveform.peaksPerSecond)).map { Float(abs(sin(Double($0) / Waveform.peaksPerSecond / 2.3))) }
@@ -4616,7 +4616,7 @@ struct UISnapshots {
         )
         try SnapshotSupport.render(
             popover.background(Design.Surface.floating.color).preferredColorScheme(.dark),
-            "timeline-view-options", size: CGSize(width: 320, height: 430)
+            "timeline-view-options", size: CGSize(width: 320, height: 640)
         )
     }
 

@@ -636,6 +636,10 @@ private struct Describer {
                 return Found(name: name, what: "scene-detection", ids: [new.id])
             }
             if old.beatMap != new.beatMap { return Found(name: "Edit Beats of \(label)", what: "beats", ids: [new.id]) }
+            if old.sungEdits != new.sungEdits {
+                let name = new.sungEdits == nil ? "Use Detected Singing of \(label)" : "Edit Singing of \(label)"
+                return Found(name: name, what: "singing", ids: [new.id])
+            }
             if old.url != new.url { return Found(name: "Replace \(label)", what: "replace-media", ids: [new.id]) }
             return Found(name: "Change \(label)", what: "media", ids: [new.id])
         }

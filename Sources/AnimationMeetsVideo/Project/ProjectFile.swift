@@ -1852,6 +1852,9 @@ struct ProjectFile: Codable {
         var sceneEdits: SceneEditsEntry?
         /// Absent until the person beat matches the asset.
         var beatMap: BeatMapEntry?
+        /// Where the song is sung; absent until the person corrects what
+        /// was found, and empty for one they say isn't sung.
+        var sung: [KeywordEntry.Span]?
         /// Absent when the file is aligned with the original.
         var alignmentOffset: TimeEntry?
         /// How long the original file was; absent until the asset is replaced.
@@ -2211,7 +2214,9 @@ extension ProjectFile {
         ]))
         let asset = JSONShape.object(object([
             .required("id", .uuid), .required("name", .string), .required("path", .string),
-            .optional("sceneEdits", sceneEdits), .optional("beatMap", ShapeKit.beatMap), .optional("alignmentOffset", .time), .optional("originalDuration", .time),
+            .optional("sceneEdits", sceneEdits), .optional("beatMap", ShapeKit.beatMap),
+            .optional("sung", .array(.object(object([.required("start", .time), .required("end", .time)])))),
+            .optional("alignmentOffset", .time), .optional("originalDuration", .time),
             .optional("previousPaths", .array(.string)),
             .optional("fileStamp", .object(object([.required("byteCount", .integer), .optional("modified", .number)]))),
             .optional("referenceForgotten", .bool),

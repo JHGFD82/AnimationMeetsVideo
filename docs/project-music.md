@@ -36,6 +36,60 @@ timeline's start.
   never depends on how its timeline was opened. The whole mix of a nested
   timeline is still only its own sound.
 
+## Where the singing is
+
+A clip on a Music layer has a dark strip along its foot with a light bar
+wherever the song is sung, so dialogue can be put in the gaps and Vocal
+Removal keyframed only where it is needed. The bars follow the clip's
+trims, loops and speed. A strip with no bars is a song with no singing;
+no strip is a song not listened to yet. **View Options > Music > Mark
+where songs are sung** turns them off, and says how far the listening is.
+
+**What is heard** comes from macOS 27's Music Understanding
+(`SungRanges.find`): on an earlier macOS nothing is found. It takes the
+song alone and gives the stretches with vocals in them. `SungRangesCache`
+keeps them by file in the caches folder, one song listened to at a time;
+they aren't in the project. Measured by `SungRangesBenchmark` on
+2026-12-25 (macOS 27, 272 seconds of MUSDB18 excerpts whose vocals are
+known): 92% of moments right, 88% of what is marked is sung, and 96% of
+what is sung is marked. Breaks of up to about a second are mostly bridged,
+an end can be some 0.7 s off, and one instrumental of 20 was marked
+sung. No full songs were scored.
+
+**Correcting it.** With one Music clip selected and the arrow tool, its
+strip is taller and takes drags (`ClipSungEditor`, `SungStroke`):
+
+| Drag | Does |
+| --- | --- |
+| An end of a bar | Moves it. Past the bar's other end takes the bar away; into another bar joins them. |
+| Across a gap | Marks what it covers as sung |
+| Across a bar | Clears what it covers |
+
+Escape cancels a drag. At the very ends of the clip its trim handles win.
+Without dragging, **Singing** in the clip's right-click menu, and the same
+VoiceOver actions, work at the playhead (`SingingCommand`):
+
+| Item | Over singing | In a gap |
+| --- | --- | --- |
+| **Start Singing at Playhead** | It starts here | A new second of it starts here |
+| **End Singing at Playhead** | It ends here | The singing before goes on to here |
+| **Break in Singing at Playhead** | A second's break starts here | |
+| **Not Sung at Playhead** | The whole stretch is cleared | |
+
+They beep when there is nothing for them to do. **Use Detected Singing**
+goes back to what is heard.
+
+The first correction copies all that was heard, and the song then has the
+person's version (`MediaClip.sungEdits`): in every clip of the song and
+every timeline, undone like any edit, and saved in `project.json` as the
+asset's `sung`, each stretch with a `start` and `end` in the asset's
+original time, so that an aligned replacement keeps them. An empty list
+is a song they say isn't sung; none is one never corrected. Corrections
+show on any macOS, but a song nothing was found out about can't be
+corrected, having no strip.
+
+The marks are only marks: they change nothing that is heard.
+
 ## How it works
 
 `EditingProject.subscript(musicIn:)` (`Model/ProjectMusic.swift`) is the

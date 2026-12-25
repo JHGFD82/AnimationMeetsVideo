@@ -80,6 +80,8 @@ struct ClipBlockView: View {
     @State var timecodes = ClipTimecodeCache()
     /// Where the music point is being dragged to, until the edit lands.
     @State var musicPointDraft: CMTime?
+    /// The song's singing while a drag corrects it.
+    @State var sungDraft: SungRanges?
     /// A transition's length while its inner side is dragged.
     @State var transitionDraft: (edge: TransitionEdge, duration: CMTime)?
     /// Escape during a drag of a transition's side or the music point,
@@ -440,6 +442,9 @@ struct ClipBlockView: View {
                 }
             })
 
+            // Under the edges' handles, which win at the clip's ends.
+            if showsDetail { sungEditor(of: shown, drawnX: drawnX, liveX: liveX, width: drawnWidth) }
+
             // Under the edges' handles, which win over a flag at an end.
             markerFlags(of: shown)
 
@@ -602,16 +607,40 @@ struct ClipBlockView: View {
         }
     }
 
+    /// Whether the clip's singing can be corrected on it: the clip alone is
+    /// selected, with the arrow.
+    private var editsSinging: Bool {
+        model.marksSinging && model.isSelected && !model.isInGroup && model.tool == .arrow && !model.isLocked
+    }
+
     /// Where the drawn part of the clip is sung, along its foot.
     @ViewBuilder
     private func sungMarks(of shown: TimelineClip, drawnX: CGFloat, liveX: CGFloat, width: CGFloat) -> some View {
-        if model.marksSinging, case .media(let media) = model.info, let url = media.url {
+        if model.marksSinging, case .media(let media) = model.info {
             ClipSungMarks(
-                url: url,
+                media: media,
                 fileTimes: Self.waveformFileTimes(of: shown, media: media, pixelsPerSecond: model.pixelsPerSecond, inset: drawnX - liveX, width: width),
-                width: width,
-                loads: !isLifted && !isTrimming
+                width: width, height: ClipSungMarks.height(onClip: model.height, editable: editsSinging),
+                draft: sungDraft, loads: !isLifted && !isTrimming
             )
+        }
+    }
+
+    /// Takes the drags that correct them.
+    @ViewBuilder
+    private func sungEditor(of shown: TimelineClip, drawnX: CGFloat, liveX: CGFloat, width: CGFloat) -> some View {
+        if editsSinging, !isLifted, !isTrimming, case .media(let media) = model.info {
+            let height = ClipSungMarks.height(onClip: model.height, editable: true), scale = Double(model.pixelsPerSecond)
+            ClipSungEditor(
+                media: media,
+                fileTimes: Self.waveformFileTimes(of: shown, media: media, pixelsPerSecond: model.pixelsPerSecond, inset: drawnX - liveX, width: width),
+                width: width, height: height, draft: $sungDraft,
+                timelineTime: { CMTime(seconds: max(0, Double(drawnX + $0) / scale), preferredTimescale: EditingProject.audioPlacementTimescale) },
+                onEdit: { handlers.onCorrectSinging($0) }, onClick: { clicked() }
+            ) {
+                ClipMenuHost(block: self, key: menuKey).equatable()
+            }
+            .offset(x: drawnX, y: model.height - height)
         }
     }
 

@@ -19,7 +19,8 @@ struct ClipBlockModel: Equatable {
     var showsWaveform: Bool
     /// Draws the waveform's channels apart, at any height.
     var splitsChannels: Bool
-    /// Marks where the clip's song is sung; for clips on a Music layer.
+    /// Marks where the clip's song is sung, to be corrected there; for
+    /// clips on a Music layer, unless turned off in View Options.
     var marksSinging = false
     /// Which transitions dropped from the panel it takes: of pictures, or
     /// of sound on a clip that only makes sound.
@@ -184,6 +185,11 @@ struct ClipBlockHandlers {
     var onBeatMatch: (() -> Void)?
     /// Removes the song's beat map; nil unless the clip's song has one.
     var onRemoveBeats: (() -> Void)?
+    /// Corrects where the clip's song is sung, in seconds of its file; nil
+    /// goes back to what listening finds.
+    var onCorrectSinging: (SungRanges?) -> Void = { _ in }
+    /// The same at the playhead, from the menu and VoiceOver.
+    var onSingingCommand: (SingingCommand) -> Void = { _ in }
     /// Ties the clip to the music at the playhead; nil for clips on a Music
     /// layer, which are the music.
     var onAttachToMusic: (() -> Void)?

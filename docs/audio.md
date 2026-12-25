@@ -188,7 +188,8 @@ song's clip instead, from the library's **Sound** category, and keyframe
 its Removal in the effects panel, or cut the song and put it on one piece.
 
 macOS has nothing that gives a song without its vocals (as of macOS 27;
-its Music Understanding framework says when each instrument plays, but
+its Music Understanding framework says when each instrument plays, which
+[marks where songs are sung](project-music.md#where-the-singing-is), but
 gives no sound). `AUSoundIsolation` gives the voice alone, so
 `VocalRemover` subtracts that from the song, held back by the unit's
 delay (about 93 ms) so that the two line up to the sample. It uses the

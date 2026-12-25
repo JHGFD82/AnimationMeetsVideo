@@ -71,6 +71,10 @@ extension ProjectStore {
             clip.name = asset.name
             clip.sceneEdits = asset.sceneEdits?.edits ?? SceneEdits()
             clip.beatMap = asset.beatMap?.map ?? BeatMap()
+            // A span that isn't one, which only a hand edit leaves, is left out.
+            clip.sungEdits = asset.sung.map { spans in
+                TimeRanges.union(spans.filter { $0.start.time >= .zero && $0.end.time > $0.start.time }.map { CMTimeRange(start: $0.start.time, end: $0.end.time) })
+            }
             clip.alignmentOffset = asset.alignmentOffset?.time ?? .zero
             clip.originalDuration = asset.originalDuration?.time
             clip.previousPaths = asset.previousPaths ?? []

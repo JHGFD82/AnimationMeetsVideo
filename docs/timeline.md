@@ -46,7 +46,8 @@ scale of its area's height (`layerScales`), so zooming the area keeps it
 in proportion; sizing all of an area's layers drops their scales. With
 VoiceOver the line is adjustable in steps of 8 points.
 **View Options** has a checkbox per area that hides or shows it, and a
-layer height slider for each. The layout (`TimelineAreaLayout`) is kept in
+layer height slider for each, and a switch for the marks of where songs
+are sung ([project-music.md](project-music.md#where-the-singing-is)). The layout (`TimelineAreaLayout`) is kept in
 the app's defaults. Under each area's layers, the rest of the area (at
 least a slim row) takes drops onto a new layer of that kind, then under the
 areas the scrollbar (shown only while zoomed in).
@@ -1456,7 +1457,7 @@ The lasso's rectangle fades out when the button comes up.
   **Sound at Other Speeds** and **Shutter** (each to those of them it
   applies to; a toggle sets them all to the opposite of the clip clicked).
   Items about one clip are greyed out: the reach of an adjustment, removing
-  a transition, **Beat Match**, **Remove Beats**, **Open Timeline**,
+  a transition, **Beat Match**, **Remove Beats**, **Singing**, **Open Timeline**,
   **Attach to Music at Playhead**, **Show in Clips Browser** and
   **Conform Timeline to Clip**. **Motion Designer for Selection** opens on
   them when they are all on one layer, and is greyed out when they aren't.
