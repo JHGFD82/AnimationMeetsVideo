@@ -195,6 +195,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F233 | Skimming the browser fast sought every frame exactly, in long-GOP originals, where the timeline's scrubbing seeks roughly until it rests | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `BrowserSkimTests` | nonblocking |
 | F234 | A clip narrower than its timeline, in colors converted to the timeline's, filled its left black bar with its own color and ended a pixel short, in the viewer and exports | 7 | rendering | 2 | reproduced on CI | fixed | this entry's commit · fails without (`aNarrowerMovieIsPillarboxedInTheMiddle`), `KernelPlaceTests` | nonblocking |
 | F235 | Footage in other colors than its timeline's was converted twice from the second frame of each read on: slightly off for SD, badly for HDR in SDR and SDR in HDR, in the viewer, renders and exports | 7 | color | 2 | reproduced on CI | fixed | this entry's commit · fails without (the seek tests of `RenderingChecksTests`), `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe` | nonblocking |
+| F236 | Copying footage to ProRes read it on Swift's cooperative pool: several projects' copies at once stalled every read for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · fails without (`RenderSchedulerTests` on CI) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5295,6 +5296,16 @@ Renders made before are made again (`RenderSegment.formatVersion` 8).
 `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe`. *Left:* whether macOS
 versions before converted too isn't known; F153 measured first frames.
 HDR footage with Dolby Vision isn't covered.
+
+**F236 — *(fixed)* ProRes copies were read on the cooperative pool.**
+*Observed (CI, a virtual M1):* `RenderSchedulerTests`, run alone, timed out
+on `main` waiting for renders to start, and beside other suites the run
+hung. The samples show `ViewerCopies.copy` holding threads of the pool in
+`copyNextSampleBuffer`, and every other read waiting (F159). One project
+copies one file at a time, so the app was within its margin; each of these
+tests has a project of its own, and renders wait for its copies. *Fixed:*
+a copy's frames and its reading back go through `SampleReading.run`, as
+the analyses do, which hold no thread of the pool.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run
