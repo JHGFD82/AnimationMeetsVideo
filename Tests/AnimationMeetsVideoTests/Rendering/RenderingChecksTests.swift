@@ -67,8 +67,6 @@ import Testing
         try await PrecisionProbe.write(frame, to: alone)
         let written = try await PrecisionProbe.decodedRow(exported), codec = try await PrecisionProbe.decodedRow(alone)
         func error(_ row: [Int]) -> Double { zip(row, drawn).map { Double(abs($0 - $1)) }.reduce(0, +) / Double(max(row.count, 1)) }
-        print("Gradient: source \(PrecisionProbe.describe(source)); drawn \(PrecisionProbe.describe(drawn)), off \(off); "
-              + "export \(PrecisionProbe.describe(written)), mean \(error(written)); codec \(PrecisionProbe.describe(codec)), mean \(error(codec))")
         #expect(error(written) <= error(codec) + 0.25, "the export is \(error(written)) of 4095 from its frame on average, ProRes alone \(error(codec))")
         #expect(Set(written).count >= Set(codec).count - 8, "the export: \(Set(written).count) levels, ProRes alone \(Set(codec).count)")
     }

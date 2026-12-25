@@ -855,6 +855,11 @@ resolution decoded, 161 from the export's compositor, 160 in a ProRes 4444
 export and 157 in a 422 one, each step at most 2 of 4,095; the SDR viewer,
 12 levels in steps of one 8-bit level, as documented. No banding added on
 the way to an export.
+On CI's virtual M1 (2026-12-25) the same ramp decodes to 142 levels, is
+drawn in 140 and leaves a ProRes 4444 export with 113, exactly what
+ProRes 4444 alone leaves of the drawn frame (mean error 0.39 of 4,095
+either way): its codec's loss, not the app's. The kept test compares with
+the codec on the Mac it runs on since.
 *Preview quality (2026-12-01), read and measured (`PreviewScaleProbe`,
 `PREVIEW_SCALE=1`):* each of the 38 effect packages with controls in
 pixels takes the preview's `scale` with them, in its arguments, its
