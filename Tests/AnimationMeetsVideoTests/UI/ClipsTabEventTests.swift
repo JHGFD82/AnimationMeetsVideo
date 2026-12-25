@@ -32,7 +32,10 @@ struct ClipsTabEventTests {
         return (project, clip)
     }
 
-    private func harness(_ project: EditingProject, picks: Picks, access: ProjectAccess = ProjectAccess()) async throws -> EventHarness {
+    private func harness(
+        _ project: EditingProject, picks: Picks, access: ProjectAccess = ProjectAccess(), memory: TimelineViewMemory? = nil,
+        hearsScrolledTaps: Bool = false
+    ) async throws -> EventHarness {
         access.value = project
         let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-events"))
         defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
@@ -43,7 +46,8 @@ struct ClipsTabEventTests {
             onPicked: { picks.value = $0 }
         )
         .defaultAppStorage(defaults)
-        let harness = EventHarness(tab, size: Self.size)
+        .environment(\.timelineViewMemory, memory)
+        let harness = EventHarness(tab, size: Self.size, hearsScrolledTaps: hearsScrolledTaps)
         try await harness.settle(300)
         return harness
     }
@@ -93,7 +97,7 @@ struct ClipsTabEventTests {
         defaults.set(BrowserSort.episode.rawValue, forKey: Preferences.browserSort)
         defer { defaults.removeObject(forKey: Preferences.browserSort) }
         let picks = Picks()
-        let harness = try await harness(project, picks: picks)
+        let harness = try await harness(project, picks: picks, hearsScrolledTaps: true)
         let strip = try stripFrame(in: harness)
         let both: Set<BrowserItemID> = [.asset(first.id), .asset(second.id)]
 
@@ -104,6 +108,47 @@ struct ClipsTabEventTests {
             y -= 6
         }
         #expect(picks.value.items == both, "picked counts \(picks.counts); \(harness.delivered)")
+    }
+
+    /// From a clip, Left goes out to its series' heading, then closes it,
+    /// and Right opens it again; Down goes on through the clips under it.
+    @Test func theArrowsCloseAndOpenASeries() async throws {
+        var (project, first) = project()
+        var second = first
+        second.id = UUID()
+        second.name = "Second.mov"
+        project.addMedia(second)
+        project.editInfo(ofAssets: [first.id, second.id], MediaInfoBulkEdit(series: .set("Show"), episodesFrom: 1))
+        let picks = Picks()
+        // What is closed, as it is kept with the project's view.
+        let memory = TimelineViewMemory()
+        func closed() -> Set<String> { memory.state.browser.collapsedGroups }
+        let harness = try await harness(project, picks: picks, memory: memory)
+        let strip = try stripFrame(in: harness)
+        let both: Set<BrowserItemID> = [.asset(first.id), .asset(second.id)]
+        func press(_ code: UInt16, _ character: String) {
+            harness.key(code: code, characters: character)
+            harness.key(code: code, characters: character, type: .keyUp)
+        }
+        let left = (UInt16(123), "\u{F702}"), right = (UInt16(124), "\u{F703}"), down = (UInt16(125), "\u{F701}")
+
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await waitUntil("the clip to be picked") { picks.value.items.count == 1 }
+        // Side by side, Left goes along the row to the first, then out.
+        press(left.0, left.1)
+        try await harness.settle(200)
+        if picks.value.items.count == 1 { press(left.0, left.1) }
+        try await waitUntil("the series to be picked") { picks.value.items == both }
+        #expect(closed().isEmpty)
+        press(left.0, left.1)
+        try await waitUntil("the series to close") { closed().count == 1 }
+        try await harness.settle(300)
+        if let content = harness.window.contentView { try SnapshotSupport.capture(content, "clips-tab-series-closed") }
+        #expect(picks.value.items == both)
+        press(right.0, right.1)
+        try await waitUntil("the series to open") { closed().isEmpty }
+        press(down.0, down.1)
+        try await waitUntil("the first clip to be picked") { picks.value.items == [.asset(first.id)] }
     }
 
     /// Command-K, with a clip picked, opens the keyword editor over the

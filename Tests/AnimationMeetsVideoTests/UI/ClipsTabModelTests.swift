@@ -130,7 +130,7 @@ enum ClipsTabFixtures {
         #expect(rules[.group(groups[1].key)] == .above)
         #expect(rules[.group(groups[2].key)] == nil)
         // A heading's click picks its files.
-        let picked = ClipsTabModel.items(under: groups[2], snapshot: snapshot, collapsed: [])
+        let picked = snapshot.itemsUnder[.group(groups[2].key)]
         #expect(picked == [.asset(s1e1.id), .asset(s1e2.id)])
 
         // With no series anywhere, nothing is grouped.

@@ -30,8 +30,8 @@ struct ViewState: Equatable {
     /// What the browser remembers of how it was left: the range last
     /// picked of each clip and timeline filmstrip, picked again as the
     /// selection comes back to it, the timelines whose nested timelines
-    /// the Timelines tab's tree hides, and the videos whose scenes the
-    /// Clips tab hides. See docs/browser.md.
+    /// the Timelines tab's tree hides, and the videos, series and seasons
+    /// the Clips tab has closed. See docs/browser.md.
     struct Browser: Equatable {
         /// In seconds into each clip (an asset, or one of its scenes).
         var clipRanges: [BrowserItemID: SecondsSpan] = [:]
@@ -41,9 +41,13 @@ struct ViewState: Equatable {
         /// Videos whose scenes are hidden under their heading, and openings
         /// and endings (`CreditsMark.sequence`) whose are.
         var collapsedClips: Set<UUID> = []
+        /// Series and seasons whose files are
+        /// (`ClipsTabModel.GroupHeading.key`).
+        var collapsedGroups: Set<String> = []
 
         var isEmpty: Bool {
             clipRanges.isEmpty && timelineRanges.isEmpty && collapsedTimelines.isEmpty && collapsedClips.isEmpty
+                && collapsedGroups.isEmpty
         }
 
         /// Without what `project` no longer has: media taken out, timelines
@@ -57,6 +61,10 @@ struct ViewState: Equatable {
             kept.collapsedTimelines = collapsedTimelines.filter { project.timeline(id: $0) != nil }
             let sequences = Set(project.clips.flatMap(\.credits).map(\.sequence))
             kept.collapsedClips = collapsedClips.filter { assets.contains($0) || sequences.contains($0) }
+            if !collapsedGroups.isEmpty {
+                let groups = project.clips.map(ClipsTabModel.groupKeys(of:))
+                kept.collapsedGroups = collapsedGroups.intersection(groups.map { $0.series } + groups.compactMap { $0.season })
+            }
             return kept
         }
     }
@@ -188,6 +196,7 @@ enum ViewStateFile {
             var timelineRanges: [String: Span]?
             var collapsedTimelines: [UUID]?
             var collapsedClips: [UUID]?
+            var collapsedGroups: [String]?
         }
 
         var formatVersion: Int
@@ -229,7 +238,8 @@ enum ViewStateFile {
                     (id.uuidString, Span(start: span.start, end: span.end))
                 }),
                 collapsedTimelines: kept.collapsedTimelines.isEmpty ? nil : kept.collapsedTimelines.sorted { $0.uuidString < $1.uuidString },
-                collapsedClips: kept.collapsedClips.isEmpty ? nil : kept.collapsedClips.sorted { $0.uuidString < $1.uuidString }
+                collapsedClips: kept.collapsedClips.isEmpty ? nil : kept.collapsedClips.sorted { $0.uuidString < $1.uuidString },
+                collapsedGroups: kept.collapsedGroups.isEmpty ? nil : kept.collapsedGroups.sorted()
             )
         }
 
@@ -283,6 +293,7 @@ enum ViewStateFile {
                 }
                 state.browser.collapsedTimelines = Set(browser.collapsedTimelines ?? [])
                 state.browser.collapsedClips = Set(browser.collapsedClips ?? [])
+                state.browser.collapsedGroups = Set(browser.collapsedGroups ?? [])
             }
             return state
         }

@@ -53,6 +53,9 @@ struct TimelineFilmstrips: View {
     /// skimmed again until the pointer leaves the strip: the viewer shows
     /// it at its playhead.
     @State private var openedFromStrip: UUID?
+    /// The line of the timeline the arrow keys went to, to scroll to; nil
+    /// once there.
+    @State private var pendingScroll: String?
 
     private static let padding: CGFloat = 10
 
@@ -79,6 +82,29 @@ struct TimelineFilmstrips: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroller in
+            list
+                // No further than it takes to show it.
+                .onChange(of: pendingScroll) { _, line in
+                    guard let line else { return }
+                    scroller.scrollTo(line)
+                    pendingScroll = nil
+                }
+        }
+    }
+
+    /// The line to scroll to so a timeline stepped to shows: going down,
+    /// its strip's last row, so its pictures come up with its title,
+    /// unless they are too tall for that.
+    private func line(showing id: UUID, goingDown down: Bool) -> String? {
+        guard let timeline = project.timeline(id: id) else { return nil }
+        let layout = layout(of: timeline)
+        let fits = layout.rowCount > 0 && CGFloat(layout.rowCount) * layout.rowPitch < height * 0.8
+        return (down && fits ? Line.strip(timeline, layout, row: layout.rowCount - 1, used: []) : .title(timeline)).id
+    }
+
+    @ViewBuilder
+    private var list: some View {
         let previews = TimelinePreviews.shared.previews(of: order, in: project)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -478,6 +504,7 @@ struct TimelineFilmstrips: View {
               let next = picked.step(press.key == .upArrow ? -1 : 1, from: cursor, extending: press.modifiers.contains(.shift), in: order)
         else { return false }
         cursor = next
+        pendingScroll = line(showing: next, goingDown: press.key == .downArrow)
         skim?.end()
         return true
     }

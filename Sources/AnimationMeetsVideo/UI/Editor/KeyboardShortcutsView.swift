@@ -110,7 +110,8 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "← →", does: "Graph's time row, once clicked: move the playhead a frame; ten with ⇧"),
         ]),
         Group(title: "Clips list", shortcuts: [
-            Shortcut(keys: "↑ ↓", does: "Move the selection; ⇧ extends it"),
+            Shortcut(keys: "↑ ↓", does: "Move the selection by row, headings included; ⇧ extends it"),
+            Shortcut(keys: "← →", does: "Go along a row; close and open a heading, or go out of it and in"),
             Shortcut(keys: "⌥← ⌥→", does: "Skim a frame; ten with ⇧"),
             Shortcut(keys: "J K L", does: "While skimming, play backward, stop, play forward; J or L again plays faster"),
             Shortcut(keys: "I O", does: "Set the start or end of the range, over as many scenes as it takes"),

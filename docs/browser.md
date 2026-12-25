@@ -66,7 +66,11 @@ its help (`TabSegments`).
   scenes keeps them selected when all of them were, and drops a part of
   them, which nothing would show; the arrow keys pass over hidden
   scenes, Select All takes them in, and Show in Clips Browser opens the
-  video again. Which videos are closed is remembered with the window's
+  video again. A series' and a season's heading (see
+  [file-info.md](file-info.md)) has a triangle too, and closes and is
+  picked the same way. A click on a triangle with Option opens or closes
+  every heading of its level: all the videos, all the seasons or all the
+  series. What is closed is remembered with the window's
   view state, as the Timelines tab's triangles are. Finding
   scenes again shows the whole clip until they are found. Audio files are
   clips with a waveform in place of thumbnails.
@@ -232,8 +236,9 @@ Pro, so a long clip takes more rows rather than a wider panel.
   on the left, so the name and duration of footage shot upright still
   read beside its thin picture. A video's scenes fill rows under its
   heading; the clips listed whole between headings fill rows of their
-  own. Titles are cut short to that width. The arrow keys still move
-  through clips in reading order. Show in Clips Browser scrolls to the
+  own. Titles are cut short to that width. Left and Right go through
+  clips in reading order, and Up and Down to the nearest clip in the row
+  above or below. Show in Clips Browser scrolls to the
   row holding the clip (`ClipsTabModel.lineID`). At other steps each
   clip's filmstrip is a row of its own, wrapping as above.
 - **Scenes** have no title line: a scene's number sits in a faded tab in
@@ -636,13 +641,26 @@ size into a temporary folder, and never saved with the project.
 
 Following [accessibility.md](accessibility.md):
 
-- The arrow keys move the selection between clips; Shift extends it;
-  Return renames the one clip selected; E adds the selection to the
+- Up and Down move the selection by the rows on screen, headings
+  included (`ClipsTabModel.stopRows`); Shift extends it, going past open
+  headings and taking all that is under a closed one. On a heading, all
+  that is under it is picked, as a click there picks it. The list scrolls
+  no further than it takes to show where the selection went.
+- Left and Right go along clips side by side. On a heading, Right opens
+  it, then goes to the first row under it, and Left closes it, then goes
+  out to the heading over it: from a scene, Left again and again goes out
+  through its video and season to its series. A clip with a filmstrip of
+  its own has only Left, out to its heading. A clip hidden by closing its
+  heading leaves the keys at the heading.
+- Return renames the one clip selected; E adds the selection to the
   timeline; ⌘A selects every clip;
   Delete removes what is selected, asking first when it is used (see
   "Removing").
 - In the Timelines tab, Right and Left show and hide the timelines the
-  selected one embeds, as the triangle does. The tree is drawn as a flat
+  selected one embeds, as the triangle does; Right on an open one goes to
+  the first under it, and Left on a closed one, or one with none, out to
+  the one it is under. Option-click a triangle to open or close them all.
+  The arrow keys scroll both of its layouts too. The tree is drawn as a flat
   list with triangles of its own, so a click on a nested row is taken as
   on any other: rows in an outline view's disclosure groups had their
   clicks taken by it, and double-clicks on them often didn't open.

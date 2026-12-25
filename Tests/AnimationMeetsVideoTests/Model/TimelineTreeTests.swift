@@ -93,6 +93,16 @@ import Testing
 
         #expect(TimelinesList.rows(of: nodes, collapsed: [scene]).map(\.timelineID) == [main, scene, loose])
         #expect(TimelinesList.rows(of: nodes, collapsed: [main]).map(\.timelineID) == [main, loose])
+
+        // Right opens a closed one, then goes in; Left closes an open one,
+        // or goes out to the one it is under.
+        let closed = TimelinesList.rows(of: nodes, collapsed: [scene])
+        #expect(TimelinesList.across(.in, from: scene, rows: closed, collapsed: [scene]) == .open(scene))
+        #expect(TimelinesList.across(.out, from: scene, rows: closed, collapsed: [scene]) == .go(main))
+        #expect(TimelinesList.across(.in, from: main, rows: open, collapsed: []) == .go(scene))
+        #expect(TimelinesList.across(.out, from: main, rows: open, collapsed: []) == .close(main))
+        #expect(TimelinesList.across(.in, from: loose, rows: open, collapsed: []) == nil)
+        #expect(TimelinesList.across(.out, from: loose, rows: open, collapsed: []) == nil)
     }
 
     /// Embedding a range plays only it, the rest kept past the clip's trims;

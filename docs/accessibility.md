@@ -348,6 +348,10 @@ control with the keyboard keeps Space to press it.
   lamps as a button that clears them.
 - **Browser scenes** read as one line each (number, whether a hand-set
   boundary starts it, start and length), without their thumbnails.
+- **Browser headings** (a video's, a series', a season's) read as
+  headings saying whether what is under them is shown or hidden, with an
+  action for it; Left and Right do the same with the keyboard (see
+  [browser.md](browser.md), "Keyboard and VoiceOver").
 - **File info** (see [file-info.md](file-info.md)): a browser file reads
   its season, episode and order after its name and has an Edit Info
   action, the keyboard path to its labelled info button; on a file

@@ -14,10 +14,15 @@ struct DisclosureChevron: View {
     let label: String
     /// Help, when it should say more than "Show" or "Hide" and the label.
     var help: String?
+    /// Shows or hides every one like it, for a click with Option, as in
+    /// the Finder's lists.
+    var toggleAll: (() -> Void)?
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if let toggleAll, ClickKeys.current.contains(.option) { toggleAll() } else { action() }
+        } label: {
             Image(systemName: "chevron.right")
                 .font(Design.Typeface.glyphSmall)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
