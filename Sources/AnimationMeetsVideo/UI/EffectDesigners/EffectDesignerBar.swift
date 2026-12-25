@@ -1,12 +1,12 @@
 import CoreMedia
 import SwiftUI
 
-/// The top of a designer that works on one effect on the picture: Play,
-/// the time and a loop of the clip, then the designer's own controls, and
-/// Undo, Redo, Cancel and Done.
+/// The top of a designer that works on one thing of a clip on the picture,
+/// an effect or a transition: Play, the time and a loop of the clip, then
+/// the designer's own controls, and Undo, Redo, Cancel and Done.
 struct EffectDesignerBar<Controls: View>: View {
     let hud: KeyframeGraphHUDs
-    let kind: EffectDesignerKind
+    let tone: Design.ToolTone
     let key: KeyframeDesignerKey
     /// Nil in a picture of the designer.
     var session: KeyframeDesignSession?
@@ -14,7 +14,7 @@ struct EffectDesignerBar<Controls: View>: View {
 
     var body: some View {
         HStack(spacing: Design.Space.step) {
-            ToolGlyph(tone: kind.tone)
+            ToolGlyph(tone: tone)
             PlayControls(hud: hud, frameRate: hud.project.timeline(id: key.timelineID)?.frameRate ?? 24)
             Toggle(isOn: Binding(get: { hud.loops(key) }, set: { hud.setLoops($0, over: key) })) {
                 Image(systemName: Design.Symbol.loop)
@@ -85,11 +85,12 @@ extension KeyframeGraphHUDs {
         if loop.isOn { TimelineAreaLayout.showLoopRow() }
     }
 
-    /// Loops from `start` to `end`, within `key`'s clip, and goes there.
-    func loop(from start: CMTime, to end: CMTime, over key: KeyframeDesignerKey) {
+    /// Loops from `start` to `end`, within `key`'s clip (or, past its ends
+    /// too, anywhere in the timeline), and goes there.
+    func loop(from start: CMTime, to end: CMTime, over key: KeyframeDesignerKey, pastClip: Bool = false) {
         guard let loop = playback?.loop, let timeline = project.timeline(id: key.timelineID),
               let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
-              let made = timeline.resolvedLoop(from: start, to: end, within: GraphLoopBar.limits(clip: clip, timeline: timeline))
+              let made = timeline.resolvedLoop(from: start, to: end, within: GraphLoopBar.limits(clip: pastClip ? nil : clip, timeline: timeline))
         else { return }
         loop.draw(LoopRegion(start: made.start, end: made.end))
         TimelineAreaLayout.showLoopRow()

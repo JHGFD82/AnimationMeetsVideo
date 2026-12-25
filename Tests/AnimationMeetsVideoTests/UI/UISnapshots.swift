@@ -2889,6 +2889,79 @@ struct UISnapshots {
         try await render("color-designer-narrow", size: CGSize(width: 1000, height: 300), .vectorscope, shows: colorID)
     }
 
+    /// The Transition Designer: an iris at a clip's open start with its
+    /// kinds drawn from two pictures; a cut's push with a shaped curve,
+    /// beside another at the clip's end; as narrow as the window gets; and
+    /// the center's handle over a picture.
+    @Test func transitionDesigner() async throws {
+        // A street at dusk, and a face against the light.
+        func picture(_ color: (Double, Double) -> SIMD3<Double>) -> SubjectPicture {
+            SubjectPicture(width: 256, height: 144, pixels: (0..<(256 * 144)).flatMap { index -> [UInt8] in
+                let made = color(Double(index % 256) / 255, Double(index / 256) / 143) * 255
+                return [UInt8(made.z), UInt8(made.y), UInt8(made.x), 255]
+            })
+        }
+        let street = picture { x, y in
+            let isHouse = y > 0.35 + 0.12 * Double(Int(x * 6) % 3)
+            let isWindow = isHouse && Int(x * 30) % 3 == 0 && Int(y * 20) % 3 == 0
+            if isWindow { return SIMD3(0.95, 0.75, 0.35) }
+            return isHouse ? SIMD3(0.12, 0.13, 0.22) : SIMD3(0.35 + 0.4 * y, 0.3 + 0.2 * y, 0.55)
+        }
+        let face = picture { x, y in
+            let far = hypot((x - 0.55) * 1.78, y - 0.5)
+            if far < 0.3 { return SIMD3(0.85 - far, 0.6 - far * 0.8, 0.45 - far * 0.6) }
+            return SIMD3(0.95 - 0.3 * y, 0.8 - 0.25 * y, 0.55)
+        }
+        let pictures = TransitionPreview.Pair(before: street, after: face, frameSize: CGSize(width: 1920, height: 1080))
+
+        func render(_ name: String, size: CGSize, _ project: EditingProject, clip clipID: UUID) async throws {
+            let hud = KeyframeGraphHUDs(), key = KeyframeDesignerKey(timelineID: project.rootTimelineID, clipID: clipID)
+            hud.update(project: project)
+            hud.playhead = project.transitionSpan(at: .leading, of: clipID, in: project.rootTimelineID)?.time(at: 0.35) ?? .zero
+            hud.showTransitionDesigner(key, edge: .leading) { session in
+                TransitionDesigner(hud: hud, key: key, canvas: ViewerCanvasState(), session: session, pictures: pictures)
+            }
+            defer { hud.closeAll() }
+            hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
+            // The kinds are drawn off the main actor.
+            try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: .seconds(5))
+        }
+
+        var open = try ColorDesignTests.solid([0.2, 0.4, 0.6, 1], [])
+        open.project.editClip(open.clipID, in: open.project.rootTimelineID) {
+            $0.transitionIn = ClipTransition(kind: .iris, duration: ClipTransition.defaultDuration, curve: TransitionCurve(preset: .easyEase))
+        }
+        try await render("transition-designer-iris", size: CGSize(width: 1300, height: 400), open.project, clip: open.clipID)
+        try await render("transition-designer-narrow", size: CGSize(width: 1000, height: 300), open.project, clip: open.clipID)
+
+        var cut = EditingProject.empty
+        let main = cut.rootTimelineID
+        func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
+        let media = MediaClip(name: "Take", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let placed = cut.importClip(media, intoTimeline: main)
+        let first = try #require(placed)
+        cut.trimClipEnd(first.clipID, in: main, layer: first.layerID, to: seconds(4))
+        var second = TimelineClip(source: .media(media.id), startOffset: seconds(4), trimStart: seconds(6), trimEnd: seconds(9))
+        second.transitionOut = ClipTransition(kind: .crossDissolve, duration: seconds(1))
+        cut.timelines[0].layers[0].clips.append(second)
+        cut.setTransition(.push, at: .leading, of: second.id, in: main, layer: first.layerID)
+        var curve = TransitionCurve(preset: .easyEase)
+        curve.insertPoint(atTime: 0.5)
+        curve.movePoint(1, to: CGPoint(x: 0.4, y: 0.75))
+        cut.setTransitionCurve(curve, at: .leading, of: second.id, in: main, layer: first.layerID)
+        try await render("transition-designer-cut", size: CGSize(width: 1300, height: 400), cut, clip: second.id)
+
+        let mapping = ViewerMapping(frameSize: CGSize(width: 1920, height: 1080), wellSize: CGSize(width: 712, height: 441))
+        let handle = ViewerCanvasState.PointHandle(name: "Center", at: { CGPoint(x: 0.6, y: 0.4) }, drag: { _ in }, end: {}, set: { _ in })
+        try SnapshotSupport.render(
+            ZStack {
+                LinearGradient(colors: [.orange, .indigo], startPoint: .top, endPoint: .bottom)
+                PointHandleOverlay(handle: handle, mapping: mapping, playback: PlaybackModel(), showsOtherPicture: false)
+            },
+            "transition-center", size: mapping.wellSize
+        )
+    }
+
     /// The Pattern Designer in an editor window: its card where the timeline
     /// is, with the pattern's settings beside it, the header resting, and the
     /// art with its neighbors dimmed in the viewer.

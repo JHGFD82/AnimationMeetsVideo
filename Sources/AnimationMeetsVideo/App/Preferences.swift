@@ -38,6 +38,8 @@ enum Preferences {
     static let waveformDesignerCardHeight = "waveformDesignerCardHeight"
     /// The same for the Color Designer's.
     static let colorDesignerCardHeight = "colorDesignerCardHeight"
+    /// The same for the Transition Designer's.
+    static let transitionDesignerCardHeight = "transitionDesignerCardHeight"
     /// The scope the Color Designer shows, a `ColorScope`.
     static let colorScope = "colorScope"
     /// Which side of the line a trace ends on: an `InkTrace.Edge`.

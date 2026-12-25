@@ -301,6 +301,14 @@ control with the keyboard keeps Space to press it.
   Lean; focused, it takes the arrows and Delete. The eyedropper takes the
   focus over the picture: the arrows move it, Return takes the color and
   Escape gives up.
+- **The Transition Designer** opens from "Open in transition designer" on a
+  clip or a joined transition. Each kind's tile is a button named after it,
+  selected when it is the one there. The curve's points and handles are
+  adjustable elements whose values say how far through they are and how
+  much of the clip shows, with actions Earlier, Later, Add a point after it
+  and Remove point; focused, the chart takes the arrows, Tab, Return and
+  Delete. The center is an element over the picture with its place as its
+  value and actions to move it. With reduced motion, tiles don't play.
 - **Marquee** and **Lasso** are elements over the picture named after the
   tool, with a hint. Without a drag, Return or "Add Rectangle in the
   Middle" adds a marquee, moved and sized by the arrows through its
@@ -481,7 +489,8 @@ the snap line's arrival.
   reordered by their actions, but a clip can't change layers.
 - **Applying transitions** from the panel without a pointer: tiles are
   dragged onto clips, with no action to apply one to the selected clip.
-- **Transition curves** can only be shaped by dragging their points.
+- **Transition curves** on the timeline can only be shaped by dragging
+  their points. The Transition Designer has keys and actions for them.
 - **Sections and volume-row keyframes** in the timeline can't be moved
   or resized from the keyboard: sections can only be selected, renamed
   and deleted, and volume-row keyframes only eased and deleted.

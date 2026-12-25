@@ -772,6 +772,9 @@ extension TimelineView {
                         },
                         onMaskDesign: { clipID in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
                         onDesignEffect: { kind, clipID in graphs?.openEffectDesigner(kind, KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
+                        onDesignTransition: { clipID, edge in
+                            graphs?.openTransitionDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), edge: edge)
+                        },
                         onConformTimeline: { clip in conformTimeline(to: clip) },
                         onPickColor: { clipID in pickColor(ofClips: clipsActedOn(clipID), like: clipID) },
                         stillReimport: stillReimport,

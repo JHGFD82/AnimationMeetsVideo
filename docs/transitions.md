@@ -206,4 +206,6 @@ leave it as it is.
 - A matte wipe that plays its video along with the transition, or reads
   another layer, rather than one still frame.
 - Softness for Wipe, Iris and Clock Wipe edges.
-- Previews of each kind in the panel.
+- Previews of each kind in the panel. The
+  [Transition Designer](transition-designer.md) has them, from the clips of
+  the cut.

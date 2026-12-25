@@ -34,7 +34,7 @@ struct WaveformDesigner<Settings: View>: View {
         VStack(spacing: 0) {
             if let clip, let timeline, let wave {
                 let sound = hud.project.waveformSounds(for: clip, in: timeline)[waveID].flatMap { $0.sources.isEmpty ? nil : $0 }
-                EffectDesignerBar(hud: hud, kind: .waveform, key: key, session: session) { controls(wave, sound, clip, timeline) }
+                EffectDesignerBar(hud: hud, tone: .waveformDesigner, key: key, session: session) { controls(wave, sound, clip, timeline) }
                 HStack(spacing: 0) {
                     charts(wave, hasSound: sound != nil)
                         .frame(minWidth: 280, idealWidth: 380, maxWidth: 420, maxHeight: .infinity)
@@ -47,7 +47,7 @@ struct WaveformDesigner<Settings: View>: View {
                 }
                 .background { Listener(hud: hud, key: key, sound: sound, tab: tab, listening: listening, tiles: tiles) }
             } else {
-                EffectDesignerBar(hud: hud, kind: .waveform, key: key, session: session) { EmptyView() }
+                EffectDesignerBar(hud: hud, tone: .waveformDesigner, key: key, session: session) { EmptyView() }
                 Text("This waveform is no longer on the clip.")
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textTertiary)

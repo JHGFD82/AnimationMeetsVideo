@@ -52,7 +52,8 @@ final class DesignerDrag {
         // A drag the viewer couldn't draw from the held copy has written to
         // the project (`ProjectState.letGo`), so what it changed is put
         // back, not only dropped.
-        let parts = start.flatMap { $0.clipAndLayer(key.clipID, in: key.timelineID) }.map { KeyframeDesignSession.Parts(of: $0.clip) }
+        // Transitions with the rest: a drag may be of one.
+        let parts = start.flatMap { $0.clipAndLayer(key.clipID, in: key.timelineID) }.map { KeyframeDesignSession.Parts(of: $0.clip, withTransitions: true) }
         stop(hud, writing: parts.map { parts in { $0.editClip(key.clipID, in: key.timelineID) { parts.write(into: &$0) } } })
     }
 

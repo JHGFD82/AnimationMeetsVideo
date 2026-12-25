@@ -16,7 +16,7 @@ extension Design {
     /// come back to, has none.
     enum ToolTone {
         case sceneSplitter, beatMatcher, motionDesigner, graphEditor, keyframeDesigner, maskDesigner, patternDesigner, textDesigner, shapeDesigner
-        case waveformDesigner, colorDesigner
+        case waveformDesigner, colorDesigner, transitionDesigner
 
         var color: Color {
             switch self {
@@ -27,7 +27,7 @@ extension Design {
             case .maskDesigner: ClipTone.video.color
             case .patternDesigner, .textDesigner, .shapeDesigner: ClipTone.graphic.color
             case .waveformDesigner: ClipTone.audio.color
-            case .colorDesigner: ClipTone.video.color
+            case .colorDesigner, .transitionDesigner: ClipTone.video.color
             }
         }
 
@@ -44,6 +44,7 @@ extension Design {
             case .shapeDesigner: "square.on.circle"
             case .waveformDesigner: "waveform"
             case .colorDesigner: "camera.filters"
+            case .transitionDesigner: "square.on.square.dashed"
             }
         }
 
@@ -61,6 +62,7 @@ extension Design {
             case .shapeDesigner: "Shape Designer"
             case .waveformDesigner: "Waveform Designer"
             case .colorDesigner: "Color Designer"
+            case .transitionDesigner: "Transition Designer"
             }
         }
     }

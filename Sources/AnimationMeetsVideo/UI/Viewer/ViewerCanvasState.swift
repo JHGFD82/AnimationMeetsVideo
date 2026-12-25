@@ -55,6 +55,9 @@ final class ViewerCanvasState {
     /// A color is being picked from the picture, whatever the tool: the
     /// next click takes it (`ColorPickOverlay`).
     var colorPick: ColorPick?
+    /// A point on the picture a designer has a handle for, whatever the
+    /// tool (`PointHandleOverlay`): a transition's center.
+    var pointHandle: PointHandle?
     /// Space is held over the picture: the canvas is a hand, which drags
     /// the picture in the well, whatever the tool (`ViewerCanvas`).
     var isHandHeld = false
@@ -179,6 +182,21 @@ final class ViewerCanvasState {
         var prompt: String
         /// Takes the spot, in fractions of the frame from its top left.
         var take: @MainActor (CGPoint) -> Void
+    }
+
+    /// A point a designer has dragged on the picture.
+    struct PointHandle {
+        /// "Center".
+        var name: String
+        /// Where it is, in fractions of the frame from its top left; nil
+        /// while there is nothing to drag.
+        var at: @MainActor () -> CGPoint?
+        /// A drag's step, to a place in the same fractions.
+        var drag: @MainActor (CGPoint) -> Void
+        /// The end of the drag.
+        var end: @MainActor () -> Void
+        /// Moves it there at once, from the keyboard.
+        var set: @MainActor (CGPoint) -> Void
     }
 
     /// A drag on a handle so far.

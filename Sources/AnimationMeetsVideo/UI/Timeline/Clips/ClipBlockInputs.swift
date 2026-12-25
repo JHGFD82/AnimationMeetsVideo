@@ -197,6 +197,9 @@ struct ClipBlockHandlers {
     /// opening one.
     var effectDesigners: [EffectDesignerKind] = []
     var onDesignEffect: (EffectDesignerKind) -> Void = { _ in }
+    /// Opens the Transition Designer on the transition at an end of the
+    /// clip, or for nil the one there is.
+    var onDesignTransition: (TransitionEdge?) -> Void = { _ in }
     /// Gives the timeline the clip's frame size, frame rate and colour
     /// space; nil for clips without pictures of their own.
     var onConformTimeline: (() -> Void)?

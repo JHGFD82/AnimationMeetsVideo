@@ -1,0 +1,176 @@
+import AppKit
+import CoreMedia
+import SwiftUI
+import Testing
+@testable import AnimationMeetsVideo
+
+extension EventSuites {
+/// The Transition Designer's curve and the center on the picture, with real
+/// events (see `EventHarness`; run with `UI_EVENTS=1`).
+@MainActor
+@Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
+struct TransitionDesignerInteractionTests {
+    @MainActor
+    private final class Rig {
+        let state: ProjectState
+        let hud = KeyframeGraphHUDs()
+        let key: KeyframeDesignerKey
+        let edge: TransitionEdge
+        var sought: [CMTime] = []
+
+        init(_ edge: TransitionEdge = .leading) throws {
+            var made = try ColorDesignTests.solid([0.2, 0.4, 0.6, 1], [])
+            made.project.editClip(made.clipID, in: made.project.rootTimelineID) {
+                $0.setTransition(ClipTransition(kind: .iris, duration: ClipTransition.defaultDuration), at: edge)
+            }
+            self.edge = edge
+            key = KeyframeDesignerKey(timelineID: made.project.rootTimelineID, clipID: made.clipID)
+            state = ProjectState(made.project)
+            hud.update(project: made.project)
+            hud.onEdit = { [weak self] change in
+                guard let self else { return }
+                change(&state.value)
+                hud.update(project: state.value)
+            }
+            hud.onSeek = { [weak self] in self?.sought.append($0) }
+        }
+
+        var curve: TransitionCurve? { state.value.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge)?.curve }
+    }
+
+    private static let size = CGSize(width: 520, height: 320)
+
+    /// Where a place on the curve is in the chart, over its row of tools.
+    private static func spot(_ x: Double, _ y: Double, _ edge: TransitionEdge) -> CGPoint {
+        TransitionCurveChart.Plot(
+            size: CGSize(width: size.width, height: size.height - TransitionCurveChart.toolsHeight - 1), edge: edge, inset: TransitionCurveChart.inset
+        ).screen(CGPoint(x: x, y: y))
+    }
+
+    @Test(arguments: [TransitionEdge.leading, .trailing])
+    func aPressOnTheLineAddsAPointThatFollows(_ edge: TransitionEdge) async throws {
+        let rig = try Rig(edge)
+        let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: edge), size: Self.size)
+        try await harness.settle(300)
+        let to = Self.spot(0.5, 0.8, edge)
+        try await harness.press(at: Self.spot(0.5, 0.5, edge), dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(200)
+        let curve = try #require(rig.curve)
+        #expect(curve.points.count == 3)
+        #expect(abs(curve.value(at: 0.5) - 0.8) < 0.03, "\(curve.points)")
+
+        // Up shows more of the clip: further along a way in, less far
+        // along a way out.
+        harness.key(code: 126, characters: "\u{F700}", flags: .shift)
+        try await harness.settle(150)
+        let raised = try #require(rig.curve?.points[1].value)
+        #expect(abs(raised - (edge == .leading ? 0.9 : 0.7)) < 0.03, "\(raised)")
+        harness.key(code: 51, characters: "\u{7F}")
+        try await harness.settle(150)
+        #expect(rig.curve?.points.count == 2)
+    }
+
+    @Test func escapePutsTheCurveBack() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
+        try await harness.settle(300)
+        let to = Self.spot(0.3, 0.9, .leading)
+        try await harness.press(at: Self.spot(0.5, 0.5, .leading), dragTo: to)
+        #expect(rig.curve != .linear)
+        harness.escape()
+        try await harness.settle(100)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(200)
+        #expect(rig.curve == .linear, "\(rig.curve?.points ?? [])")
+    }
+
+    /// An end pulled gets a handle, and a press beside the line moves the
+    /// playhead there.
+    @Test func anEndIsPulledAndThePlayheadIsMoved() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
+        try await harness.settle(300)
+        let to = Self.spot(0.4, 0.01, .leading)
+        try await harness.press(at: Self.spot(0, 0, .leading), dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(200)
+        // It stops level with the point.
+        let handle = try #require(rig.curve?.points[0].outHandle)
+        #expect(abs(handle.dx - 0.4) < 0.03 && handle.dy == 0, "\(handle)")
+        #expect(rig.sought.isEmpty)
+        try await harness.click(at: Self.spot(0.75, 0.2, .leading))
+        try await harness.settle(150)
+        #expect(rig.sought.last.map { abs($0.seconds - 0.75) < 0.03 } == true, "\(rig.sought)")
+        #expect(rig.curve?.points.count == 2)
+    }
+
+    /// Tab goes along the curve, and Return adds a point after what it is
+    /// on.
+    @Test func theKeysPickAndAddPoints() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
+        try await harness.settle(300)
+        // Picks the start.
+        try await harness.click(at: Self.spot(0, 0, .leading))
+        try await harness.settle(150)
+        #expect(rig.curve == .linear)
+        harness.key(code: 36, characters: "\r")
+        try await harness.settle(150)
+        let added = try #require(rig.curve?.points)
+        #expect(added.count == 3 && abs(added[1].time - 0.5) < 1e-6, "\(added)")
+        harness.key(code: 48, characters: "\u{19}", flags: .shift)
+        try await harness.settle(150)
+        harness.key(code: 124, characters: "\u{F703}", flags: .shift)
+        try await harness.settle(150)
+        // Back on the start, which grew a handle.
+        #expect(rig.curve?.points[0].outHandle != nil && rig.curve?.points.count == 3, "\(rig.curve?.points ?? [])")
+    }
+
+    /// The center goes where it is dragged, stops at the middle, and moves
+    /// by the arrows.
+    @Test func theCenterIsDraggedOnThePicture() async throws {
+        let spot = Spot()
+        let mapping = ViewerMapping(frameSize: CGSize(width: 1920, height: 1080), wellSize: CGSize(width: 712, height: 441))
+        let harness = EventHarness(PointHost(spot: spot, mapping: mapping), size: mapping.wellSize)
+        try await harness.settle(300)
+        let from = mapping.toView(CGPoint(x: 960, y: 540)), to = mapping.toView(CGPoint(x: 480, y: 810))
+        try await harness.press(at: from, dragTo: to)
+        harness.mouse(.leftMouseUp, at: to)
+        try await harness.settle(200)
+        #expect(abs(spot.at.x - 0.25) < 0.01 && abs(spot.at.y - 0.75) < 0.01 && spot.ends == 1, "\(spot.at)")
+        harness.key(code: 124, characters: "\u{F703}", flags: .shift)
+        try await harness.settle(100)
+        #expect(abs(spot.at.x - 0.3) < 0.01 && abs(spot.at.y - 0.75) < 0.01, "\(spot.at)")
+        // Near the middle it is in it.
+        let near = mapping.toView(CGPoint(x: 966, y: 536)), now = mapping.toView(CGPoint(x: spot.at.x * 1920, y: spot.at.y * 1080))
+        try await harness.press(at: now, dragTo: near)
+        harness.mouse(.leftMouseUp, at: near)
+        try await harness.settle(200)
+        #expect(spot.at == CGPoint(x: 0.5, y: 0.5), "\(spot.at)")
+    }
+
+    @MainActor @Observable
+    final class Spot {
+        var at = CGPoint(x: 0.5, y: 0.5)
+        var ends = 0
+
+        var handle: ViewerCanvasState.PointHandle {
+            ViewerCanvasState.PointHandle(name: "Center", at: { self.at }, drag: { self.at = $0 }, end: { self.ends += 1 }, set: { self.at = $0 })
+        }
+    }
+
+    private struct PointHost: View {
+        let spot: Spot
+        let mapping: ViewerMapping
+        @State private var playback = PlaybackModel()
+
+        var body: some View {
+            ZStack {
+                Color.black
+                PointHandleOverlay(handle: spot.handle, mapping: mapping, playback: playback, showsOtherPicture: false)
+            }
+        }
+    }
+}
+}

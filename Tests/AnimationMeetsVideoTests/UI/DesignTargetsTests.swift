@@ -135,4 +135,20 @@ struct DesignTargetsTests {
         let id = try #require(placed?.clipIDs.first)
         #expect(DesignTargets.make(clips: [id], in: main, of: project).pattern == .init(timelineID: pattern, clipID: id))
     }
+
+    /// The transition selected, or else the one there is; not one of sound.
+    @Test func theTransitionDesignerOpensOnTheOnePicked() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: main)
+        let id = try #require(added).clipID
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).transition == nil)
+        project.editClip(id, in: main) {
+            $0.transitionIn = ClipTransition(kind: .wipe, duration: ClipTransition.defaultDuration)
+            $0.transitionOut = ClipTransition(kind: .iris, duration: ClipTransition.defaultDuration)
+        }
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).transition == .init(clipID: id, edge: .leading))
+        #expect(DesignTargets.make(clips: [id], edge: .trailing, in: main, of: project).transition == .init(clipID: id, edge: .trailing))
+        #expect(DesignTargets.make(clips: [id], in: main, of: project, locked: [id]).transition == nil)
+    }
 }

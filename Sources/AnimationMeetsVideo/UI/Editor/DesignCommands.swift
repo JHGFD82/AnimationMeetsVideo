@@ -13,6 +13,8 @@ struct DesignTargets: Equatable {
     var mask: UUID?
     /// The clip for each designer that works on one effect, and the effect.
     var effects: [EffectDesignerKind: EffectTarget] = [:]
+    /// The clip and the end of its transition for the Transition Designer.
+    var transition: TransitionTarget?
     /// The song of the Music clip for Beat Match.
     var song: UUID?
     var pattern: Pattern?
@@ -30,6 +32,11 @@ struct DesignTargets: Equatable {
         var picked: UUID?
     }
 
+    struct TransitionTarget: Equatable {
+        var clipID: UUID
+        var edge: TransitionEdge
+    }
+
     /// A pattern, by the clip that shows it.
     struct Pattern: Equatable {
         var timelineID: UUID
@@ -37,10 +44,11 @@ struct DesignTargets: Equatable {
     }
 
     /// For `clips` selected in a timeline, with an effect or a control of
-    /// the clip's selected in the effects panel. `locked` are clips open in
+    /// the clip's selected in the effects panel, or its transition at
+    /// `edge` on the timeline. `locked` are clips open in
     /// the Motion Designer, which nothing else may open.
     static func make(
-        clips ids: Set<UUID>, effect: UUID? = nil, control: UUID? = nil, in timelineID: UUID, of project: EditingProject, locked: Set<UUID> = []
+        clips ids: Set<UUID>, effect: UUID? = nil, control: UUID? = nil, edge: TransitionEdge? = nil, in timelineID: UUID, of project: EditingProject, locked: Set<UUID> = []
     ) -> DesignTargets {
         var targets = DesignTargets(timelineID: timelineID)
         guard !ids.isEmpty, ids.isDisjoint(with: locked), let timeline = project.timeline(id: timelineID) else { return targets }
@@ -58,6 +66,7 @@ struct DesignTargets: Equatable {
                 targets.keyframes = Keyframes(clipID: clip.id, control: picked(effect: effect, control: control, among: controls, in: clip, of: project))
             }
         }
+        targets.transition = clip.designedTransition(picked: edge).map { TransitionTarget(clipID: clip.id, edge: $0) }
         switch clip.source {
         case .media(let assetID) where layer.kind == .music && project.mediaClip(id: assetID)?.url != nil:
             targets.song = assetID
@@ -89,6 +98,7 @@ struct DesignActions: Equatable {
     var openKeyframes: (DesignTargets.Keyframes) -> Void
     var openMask: (_ clipID: UUID) -> Void
     var openEffect: (EffectDesignerKind, DesignTargets.EffectTarget) -> Void
+    var openTransition: (DesignTargets.TransitionTarget) -> Void
     var openBeatMatch: (_ assetID: UUID) -> Void
     var openPattern: (DesignTargets.Pattern) -> Void
 
@@ -112,6 +122,8 @@ struct DesignMenuPublisher: View {
     let timelineID: UUID
     /// The clips picked together, else the one selected.
     let clips: Set<UUID>
+    /// The transition selected on it, rather than the clip.
+    var edge: TransitionEdge?
     let effects: EffectsPanelState
     let openTimeline: (_ id: UUID, _ clipID: UUID) -> Void
 
@@ -139,7 +151,7 @@ struct DesignMenuPublisher: View {
         }
         return DesignActions(
             targets: .make(
-                clips: clips, effect: effects.selectedEffectID, control: effects.selectedControlID,
+                clips: clips, effect: effects.selectedEffectID, control: effects.selectedControlID, edge: edge,
                 in: timelineID, of: project, locked: projectState?.lockedClipIDs ?? []
             ),
             openMotion: { [motionDesign, live, timelineID] in motionDesign?.open(clips: $0, in: timelineID, of: live()) },
@@ -149,6 +161,9 @@ struct DesignMenuPublisher: View {
             openMask: { [graphs, timelineID] in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: $0)) },
             openEffect: { [graphs, timelineID] kind, target in
                 graphs?.openEffectDesigner(kind, KeyframeDesignerKey(timelineID: timelineID, clipID: target.clipID), effect: target.picked)
+            },
+            openTransition: { [graphs, timelineID] in
+                graphs?.openTransitionDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: $0.clipID), edge: $0.edge)
             },
             openBeatMatch: { [beatMatch, live] in beatMatch?.open(assetID: $0, in: live()) },
             openPattern: { openTimeline($0.timelineID, $0.clipID) }
@@ -185,6 +200,9 @@ struct DesignCommands: Commands {
                     .disabled(targets?.effects[kind] == nil)
                     .help(kind.help)
             }
+            Button("\(Design.ToolTone.transitionDesigner.name)…") { if let transition = targets?.transition { actions?.openTransition(transition) } }
+                .disabled(targets?.transition == nil)
+                .help("Pick a transition from pictures of each, shape its curve and set where it opens. Select a transition, or a clip with one.")
             Button("Beat Match…") { if let song = targets?.song { actions?.openBeatMatch(song) } }
                 .disabled(targets?.song == nil)
                 .help("Find a song's beats and set its tempo. Select a clip on the Music layer.")

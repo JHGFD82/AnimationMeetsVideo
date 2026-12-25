@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// Mask Designer…, Text, Shape, Waveform and Color Designer… in a clip's menu, picked from the menu a right click
+/// Mask Designer…, Text, Shape, Waveform, Color and Transition Designer… in a clip's menu, picked from the menu a right click
 /// would open, in the whole editor (run with `UI_EVENTS=1`). The project comes
 /// after the window has appeared with an empty one, as at launch: what
 /// the editor set up on appearing knew only that one, and the item did
@@ -238,6 +238,56 @@ struct MaskDesignerMenuTests {
         try await harness.settle(300)
         #expect(graphs.effectDesign == nil)
         #expect(kinds() == [.solid, .color])
+    }
+
+    /// The Transition Designer, on the clip clicked: another kind picked in
+    /// it is one step with Done, and goes with Cancel. Open on one end, it
+    /// turns to the other when that is asked for.
+    @Test func theTransitionDesignerOpensOnTheClipClicked() async throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.solid, to: main)
+        let clipID = try #require(added).clipID
+        project.editClip(clipID, in: main) {
+            $0.transitionIn = ClipTransition(kind: .crossDissolve, duration: ClipTransition.defaultDuration)
+            $0.transitionOut = ClipTransition(kind: .wipe, duration: ClipTransition.defaultDuration)
+        }
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs(), canvas = ViewerCanvasState()
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: Shown(timelineID: main), canvas: canvas), size: size
+        )
+        try await harness.settle(400)
+        func kinds() -> [TransitionKind]? { state.value.clipAndLayer(clipID, in: main)?.clip.transitions.map(\.transition.kind) }
+        var found = try await openFromMenu("Transition Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let design = try #require(graphs.transitionDesign)
+        #expect(design.clipID == clipID)
+        #expect(DraftCard.shown(over: harness.window)?.title.hasPrefix("Transition Designer") == true)
+        graphs.onEdit { $0.setTransitionKind(.iris, at: design.edge, of: clipID, in: main) }
+        try await harness.settle(400)
+        #expect(kinds() == (design.edge == .leading ? [.iris, .wipe] : [.crossDissolve, .iris]))
+        // An iris opens from somewhere, which the picture has a handle for.
+        #expect(canvas.pointHandle?.at() == CGPoint(x: 0.5, y: 0.5))
+        graphs.discardDesignerChanges()
+        try await harness.settle(300)
+        #expect(graphs.transitionDesign == nil && canvas.pointHandle == nil)
+        #expect(kinds() == [.crossDissolve, .wipe])
+
+        found = try await openFromMenu("Transition Designer…", harness, size)
+        #expect(found, "it didn't open again")
+        graphs.openTransitionDesigner(KeyframeDesignerKey(timelineID: main, clipID: clipID), edge: .trailing)
+        try await harness.settle(300)
+        #expect(graphs.transitionDesign?.edge == .trailing)
+        graphs.onEdit { $0.setTransitionKind(.push, at: .trailing, of: clipID, in: main) }
+        try await harness.settle(300)
+        graphs.closeDesigner()
+        try await harness.settle(300)
+        #expect(graphs.transitionDesign == nil && kinds() == [.crossDissolve, .push])
     }
 
     /// In a timeline gone into after the window appeared.
