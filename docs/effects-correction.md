@@ -36,7 +36,7 @@ Curves's kernel is a general one only to read its curves' tables;
 
 | Effect | ID | Controls | What it does |
 | --- | --- | --- | --- |
-| Levels | `levels` | Channel (RGB, Red, Green, Blue), Input Black, Input White, Gamma, Output Black, Output White | Tones from Input Black to Input White stretched to the whole range, bent by Gamma (above 1 brightens the midtones: a quarter goes to a half at 2), then fitted between Output Black and Output White, in all channels or one. Tones past the input white carry on along the same line. Defaults change nothing. |
+| Levels | `levels` | Input Black, Gamma, Input White, Output Black and Output White, for RGB and again for each of Red, Green and Blue | Tones from Input Black to Input White stretched to the whole range, bent by Gamma (above 1 brightens the midtones: a quarter goes to a half at 2), then fitted between Output Black and Output White: all three channels by RGB's settings, then each by its own. Tones past the input white carry on along the same line. Defaults change nothing. |
 | Curves | `curves` | RGB, Red, Green, Blue (curves) | Each channel's tone through the RGB curve, then through its own channel's curve. Each curve's points are joined smoothly without overshooting between two (see [effect-packages.md](effect-packages.md#curves)); tones past white carry on along the slope of a curve's last stretch, so HDR highlights aren't clipped. Straight curves, the default, change nothing. Edited on its [tone graph](#tone-graphs). |
 | Highs & Lows | `shadowsHighlights` | Shadows, Highlights (−100 to 100%), Shadow Range, Highlight Range | Lifts or deepens the darkest Shadow Range of the tones, and brightens or recovers the brightest Highlight Range below white, by a smooth bump that is zero at black, at white and past its range, gentle enough that the tones keep their order. Each pixel moves by its brightness, all channels together, which on the log curve keeps its color. Per pixel, not a local tone mapper. |
 | Hue/Saturation | `hueSaturation` | Hue (°), Saturation, Lightness (−100 to 100%) | Turns every hue around the gray axis, scales each color's distance from its gray (−100% is gray), then takes the tones toward black or white (toward white only below it, so HDR highlights stay). |
@@ -52,48 +52,93 @@ Curves's kernel is a general one only to read its curves' tables;
 
 ## Tone graphs
 
-Status: **built** (`ToneGraph`, in the effects panel above an effect's
-controls). A graph of tones, black to white across, what they become
-up, for an effect whose package has a `graph`
-([effect-packages.md](effect-packages.md#graph)):
+Status: **built**. Above the controls of an effect whose package has a
+`graph` ([effect-packages.md](effect-packages.md#graph)), as wide as the
+panel: with keyframe lanes showing it goes across them too (`AcrossLanes`),
+and the playhead's line and the lasso leave it out. Levels has sliders
+(`LevelsGraph`), the others a graph of tones (`ToneGraph`), black to white
+across and what they become up.
 
-- **Curves** draws its four curves, the one picked in the RGB, Red,
-  Green and Blue picker bold with its points, the others faint in their
-  colors. Drag a point to move it, between its neighbors; click where
-  there is none, between the edges, to add one there, or drag from there
-  to add and move it; double-click a point, or pick it and press Delete,
-  to delete it. Add Point (or +) puts one in the widest gap. The edges,
-  the first and last points, are drawn as small marks and can't be
-  deleted or dragged on the graph, nor moved up or down: a slider under
-  the graph has a thumb under each that moves it across
-  (`ToneCurveEdgeSlider`); with an edge picked (by its thumb or Tab), ←
-  and → move it too. Dragging a curve that is off
-  turns it on. With keyframes, a point dragged between them makes a
-  keyframe, and one added or deleted is added to or deleted from every
-  keyframe.
-- **Levels, Threshold, Highs & Lows and Solarize** draw what their
-  kernels do to each tone, measured by drawing a row of grays through
-  the effect (`ToneResponse`), so the line is the picture's, never a copy
-  of the kernel's math that could drift from it; red, green and blue
-  apart when they differ (Levels on one channel). Their handles sit on
-  that line and move their controls:
+Behind them is the **histogram** of the picture that reaches the effect at
+the playhead (`ToneHistogram`): the clip's, with the effects above this one
+and none below, as a mask's Refine sees it (`MaskPicture`). It is read when
+the playhead has rested a fifth of a second, and while playing the last one
+stays. For one channel it is the histogram after the levels or curve of all
+three, which come first. Its heights go by the square root, with the ends,
+where what is clipped piles up, left out of what counts as tallest.
 
-  | Effect | Handles |
-  | --- | --- |
-  | Levels | Black (Input and Output Black, across and up), Gamma (across), White (Input and Output White) |
-  | Threshold | Level (across), Softness (across, the top of the ramp) |
-  | Highs & Lows | Shadows and Highlights, each at the top of its bump: across sets the range, up or down the amount |
-  | Solarize | Threshold (across, where the tones fold) |
+### Levels
 
-Picking a point or handle (a click, or Tab, which after the last one,
-or ⇧Tab before the first, goes on to the next control) shows its tones
-beside the graph; the arrow keys move it a hundredth (a tenth with Shift). VoiceOver
-reads each point and handle as an element, adjusting it moves it up or
-down (a handle that only moves across, or a curve's edge, across), with actions to move it
-across and to delete a point other than an edge; each thumb of the edge
-slider is an element too, which adjusting moves across. A drag is one undo step, held to one side
-of the project while it lasts, as an EQ band's is; Escape during it
-puts the curve or handle back, a point the drag added included.
+Levels works as Photoshop's does:
+
+- Under the histogram, a slider with three thumbs: **black** and **white**
+  are the tones that become black and white, and the **gray** one between
+  them the tone that becomes the middle one (Gamma). It keeps its place
+  between the two as they move. What goes to black or white is drawn faint.
+- Under a bar from black to white, a slider for what black and white come
+  out as.
+- The five numbers in fields below their sliders.
+- **Auto** takes the darkest and brightest tones of the picture as black
+  and white, leaving out a thousandth at each end; for RGB, those of all
+  three channels, so the colors keep their balance.
+- **RGB, Red, Green, Blue**: each channel has settings of its own, all of
+  them on at once, and a dot beside the name of one that changes something.
+  The rows below the graph are of the channel picked, and any with
+  keyframes.
+
+A press on the slider away from a thumb takes the nearest there, and a
+double-click on a thumb takes it back to its default. A white point past
+reference white, for HDR highlights, is typed; its thumb waits at the end.
+
+An older project's Levels, which had one set of numbers and a menu for the
+channel they were for, opens with them on that channel, looking the same
+(`LevelsByChannel`).
+
+### Curves
+
+- The four curves are drawn, the one picked in the RGB, Red, Green and Blue
+  picker bold with its points, the others faint in their colors.
+- Drag a point to move it, between its neighbors. Click where there is none,
+  between the ends, to add one there, or drag from there to add and move it.
+- **Drag a point off the graph** to delete it (coming back brings it back),
+  double-click it, or pick it and press Delete.
+- The ends, the first and last points, move as any other does, up and down
+  too, but can't be deleted. A slider under the graph with a black and a
+  white thumb moves them across (`ToneCurveEdgeSlider`).
+- The point picked has its **Input** and **Output** in fields, to type.
+- Beside them, buttons to add a point in the widest gap (or +), to delete
+  the picked one, and to make the curve straight again.
+
+Dragging a curve that is off turns it on. With keyframes, a point dragged
+between them makes a keyframe, and one added or deleted is added to or
+deleted from every keyframe.
+
+### Threshold, Highs & Lows and Solarize
+
+These draw what their kernels do to each tone, measured by drawing a row of
+grays through the effect (`ToneResponse`), so the line is the picture's,
+never a copy of the kernel's math that could drift from it; red, green and
+blue apart when they differ. Their handles sit on that line and move their
+controls:
+
+| Effect | Handles |
+| --- | --- |
+| Threshold | Level (across), Softness (across, the top of the ramp) |
+| Highs & Lows | Shadows and Highlights, each at the top of its bump: across sets the range, up or down the amount |
+| Solarize | Threshold (across, where the tones fold) |
+
+### Keys and VoiceOver
+
+Tab goes from point to point, handle to handle or thumb to thumb, and after
+the last one (or before the first with ⇧Tab) to the next control. The arrow
+keys move the one picked a hundredth, a tenth with Shift. Delete deletes a
+point and takes a thumb of Levels back to its default. VoiceOver reads each
+as an element: adjusting it moves it up or down, or across where that is the
+only way it goes, with actions for the other ways and to delete or reset it.
+
+A drag is one undo step, held to one side of the project while it lasts, as
+an EQ band's is; Escape during it puts everything back, a point the drag
+added included.
 
 ### What else could use it
 
@@ -133,22 +178,27 @@ Hue Range, Gray Point and Broadcast Safe at their defaults.
 `CurvesLookTests` draws Curves on known tones in both timelines: straight
 curves change nothing, the RGB curve maps every channel, each channel's
 comes after it, HDR tones carry on past white, and it draws only over its
-picture. It checks that Levels' and Highs & Lows' handles sit on the line
-their kernels draw and set their controls as dragged (Levels' Gamma at a
-quarter of the way is 2), and Threshold's and Solarize's levels.
+picture. It checks that the settings Levels' graph works with
+(`LevelsSetting`) do what its kernel draws, that Highs & Lows' handles sit
+on the line its kernel draws and set their controls as dragged, and
+Threshold's and Solarize's levels. `LevelsSettingTests` checks where each
+thumb is and what it sets, which rows show, and that an older project's
+Levels opens on its channel; `ToneHistogramTests` the histogram and what
+Auto takes. `ToneGraphInteractionTests` (`UI_EVENTS=1`) drags and nudges
+the sliders and the points, drags one off the graph and presses Escape.
 `ToneCurveTests` checks the curve itself (through every point, no
 overshoot, past its ends, editing across keyframes) and
 `ToneGraphPackageTests` reading curves, curve pictures and graphs, and
 each mistake in them.
 
+The [Color Designer](color-designer.md) opens on any of them, with scopes
+beside their settings, and picks Gray Point's and Hue Range's color from
+the picture.
+
 ## Not yet
 
 - **Color Balance** by shadows, midtones and highlights: the Color
   effect's lift, gamma and gain already are one.
-- **Picking a color from the viewer** for Gray Point and Hue Range, with
-  an eyedropper.
 - **A local Highs & Lows**, adapting to the picture around each
   pixel, which needs a blur and so a general kernel or filters after it.
-- **A histogram behind the tone graph**, of the picture at the playhead,
-  as the EQ's graph has a spectrum.
 - **A larger tone graph** in a sheet, as the EQ has, for fine work.

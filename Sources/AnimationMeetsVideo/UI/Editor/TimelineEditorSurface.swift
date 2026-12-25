@@ -374,17 +374,18 @@ struct TimelineEditorSurface<Library: View>: View {
     private func openEffectDesigner(_ kind: EffectDesignerKind, onClip clipID: UUID, effect named: UUID?) {
         // What is picked as it opens, which selecting the clip clears.
         let picked = named ?? effectsState.selectedEffectID
-        guard let found = project.clipAndLayer(clipID, in: timelineID), project.hasEffectStack(found.clip),
-              let effectID = kind.effect(in: found.clip, picked: picked)
-        else { return }
+        guard let found = project.clipAndLayer(clipID, in: timelineID), project.hasEffectStack(found.clip) else { return }
+        let worked = kind.effect(in: found.clip, picked: picked)
+        guard worked != nil || kind.adds != nil else { return }
         guard projectState?.lockedClipIDs.contains(clipID) != true else {
             projectState?.onRefused(.lockedClip)
             return
         }
-        // The Shape Designer has all of its clip's shapes: open already, it
-        // only goes to the one named.
-        if kind == .shape, let open = graphs.effectDesign, open.kind == .shape, open.clipID == clipID {
-            effectsState.select(effect: effectID)
+        // The Shape Designer has all of its clip's shapes, and the Color
+        // Designer its corrections: open already, they only go to the one
+        // named.
+        if kind == .shape || kind == .color, let open = graphs.effectDesign, open.kind == kind, open.clipID == clipID {
+            effectsState.select(effect: kind.firstPick(in: found.clip, designing: worked ?? open.effectID, picked: picked))
             graphs.designerCard?.focus()
             return
         }
@@ -402,7 +403,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 sceneTracks: { [analysis] in analysis.tracks }
             )
         }
-        let shows = graphs.showEffectDesigner(kind, key, effect: effectID) { session in
+        let shows = graphs.showEffectDesigner(kind, key, effect: worked) { effectID, session in
             Group {
                 switch kind {
                 case .text:
@@ -411,12 +412,14 @@ struct TimelineEditorSurface<Library: View>: View {
                     ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, session: session, settings: settings)
                 case .waveform:
                     WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, session: session, settings: settings)
+                case .color:
+                    ColorDesigner(hud: graphs, key: key, colorID: effectID, effects: effectsState, canvas: canvas, session: session, settings: settings)
                 }
             }
             .environment(graphs)
             .environment(activePanel)
         }
-        guard shows else { return }
+        guard shows, let effectID = graphs.effectDesign?.effectID else { return }
         graphs.designerCard?.liveFrame = viewerFrame
         activePanel.current = .viewer
         let first = kind.firstPick(in: found.clip, designing: effectID, picked: picked)
@@ -476,7 +479,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: designedMask, needsHandles: graphs.effectDesign != nil, picksShapes: graphs.effectDesign?.kind == .shape,
+                            designedMask: designedMask, needsHandles: graphs.effectDesign.map { $0.kind != .color } ?? false, picksShapes: graphs.effectDesign?.kind == .shape,
                             design: patternSession == nil ? nil : patternDesign
                         )
                     )

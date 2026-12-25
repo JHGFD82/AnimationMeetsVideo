@@ -33,6 +33,10 @@ final class ViewerDisplay {
     /// Told of each picture put on screen, for tests.
     var onShow: ((CVPixelBuffer) -> Void)?
 
+    /// Told of each picture put on screen too, by who asked: the Color
+    /// Designer's scopes.
+    private var watchers: [UUID: (CVPixelBuffer) -> Void] = [:]
+
     private let layers = NSHashTable<CALayer>.weakObjects()
     private weak var linkHost: NSView?
     private var link: CADisplayLink?
@@ -77,6 +81,14 @@ final class ViewerDisplay {
         for layer in layers.allObjects { setContents(of: layer, fade: fade) }
         CATransaction.commit()
         onShow?(buffer)
+        for watcher in watchers.values { watcher(buffer) }
+    }
+
+    /// Hands `take` the picture on screen and each after it, until `id` is
+    /// given again with nil.
+    func watch(_ id: UUID, _ take: ((CVPixelBuffer) -> Void)?) {
+        watchers[id] = take
+        if let take, let buffer { take(buffer) }
     }
 
     /// Follows `item`'s video output, which `PlaybackModel.prepare` gave it.

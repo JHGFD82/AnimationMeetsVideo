@@ -31,7 +31,7 @@ extension EffectsPanel {
         let picks = state.keyframes
         return LassoMonitor(
             onDown: { point, flags in
-                guard stackFrame.contains(point), lanesColumn.contains(point.x), !picks.isNearKeyframe(point) else { return false }
+                guard stackFrame.contains(point), lanesColumn.contains(point.x), !lanes.isOnWideRow(point), !picks.isNearKeyframe(point) else { return false }
                 let adds = SelectClick.lassoAdds(flags)
                 keyframeLasso = KeyframeLasso(start: point, current: point, kept: adds ? picks.picked.items : [], adds: adds)
                 return true

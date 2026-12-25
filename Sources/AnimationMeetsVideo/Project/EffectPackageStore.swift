@@ -601,6 +601,11 @@ enum EffectPackageStore {
                 .optional("handles", .array(.object(object([
                     .required("name", .string), .required("x", .string), .required("y", .string), .required("set", .any),
                 ])))),
+                .optional("levels", .array(.object(object([
+                    .required("name", .string), .optional("tint", .choice(CurveTint.allCases.map(\.rawValue), noun: "tint")),
+                    .required("inputBlack", .string), .required("gamma", .string), .required("inputWhite", .string),
+                    .required("outputBlack", .string), .required("outputWhite", .string),
+                ])))),
             ]))),
             .optional("viewer", .object(object([
                 .optional("anchor", .object(object([
@@ -904,9 +909,10 @@ enum EffectPackageStore {
             }
         }
 
-        /// The tone graph `entry` describes: the curves it edits, and its
-        /// handles, whose places are expressions of the controls and whose
-        /// drags set number controls from `x` and `y`, the tones dragged to.
+        /// The tone graph `entry` describes: the channels it levels, or the
+        /// curves it edits, and its handles, whose places are expressions of
+        /// the controls and whose drags set number controls from `x` and
+        /// `y`, the tones dragged to.
         private func graph(_ entry: [String: Any], package: String, names: [String: EffectExpression.ValueType]) throws -> EffectPackage.Graph {
             var graph = EffectPackage.Graph()
             for (index, name) in (entry["curves"] as? [String] ?? []).enumerated() {
@@ -916,6 +922,24 @@ enum EffectPackageStore {
                 graph.curves.append(ControlKind(package: package, control: name))
             }
             let handles = entry["handles"] as? [[String: Any]] ?? []
+            for (index, channel) in (entry["levels"] as? [[String: Any]] ?? []).enumerated() {
+                let path = "graph.levels[\(index)]"
+                guard graph.curves.isEmpty, handles.isEmpty else {
+                    throw JSONShapeError(message: "A graph with levels draws no line, so it has no curves or handles", path: path)
+                }
+                func control(_ key: String) throws -> ControlKind {
+                    let name = channel[key] as! String
+                    guard names[name] == .number else {
+                        throw JSONShapeError(message: "\"\(name)\" isn't one of its number controls", path: path + "." + key)
+                    }
+                    return ControlKind(package: package, control: name)
+                }
+                graph.levels.append(EffectPackage.Graph.Levels(
+                    name: channel["name"] as! String, tint: (channel["tint"] as? String).flatMap(CurveTint.init(rawValue:)) ?? .white,
+                    inputBlack: try control("inputBlack"), gamma: try control("gamma"), inputWhite: try control("inputWhite"),
+                    outputBlack: try control("outputBlack"), outputWhite: try control("outputWhite")
+                ))
+            }
             guard handles.isEmpty || (names["x"] == nil && names["y"] == nil) else {
                 throw JSONShapeError(message: "A handle's sets read x and y as where it is dragged to, so no control can be called x or y", path: "graph.handles")
             }

@@ -46,7 +46,7 @@ struct DesignTargetsTests {
         let main = project.rootTimelineID
         let added = project.addShapeLayer(.star, to: main), words = project.addShapeLayer(.text, to: main)
         let id = try #require(added).clipID, wordsID = try #require(words).clipID
-        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.shape: .init(clipID: id, picked: nil)])
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.shape: .init(clipID: id, picked: nil), .color: .init(clipID: id, picked: nil)])
         #expect(DesignTargets.make(clips: [wordsID], in: main, of: project).effects[.shape] == nil)
     }
 
@@ -55,7 +55,23 @@ struct DesignTargetsTests {
         let main = project.rootTimelineID
         let added = project.addShapeLayer(.waveform, to: main)
         let id = try #require(added).clipID
-        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.waveform: .init(clipID: id, picked: nil)])
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.waveform: .init(clipID: id, picked: nil), .color: .init(clipID: id, picked: nil)])
+    }
+
+    /// The Color Designer opens on any clip with a picture, with no Color
+    /// on it either, but not on sound.
+    @Test func anyPictureOpensInTheColorDesigner() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let video = media(.video), song = media(.audio, url: URL(filePath: "/Song.wav"))
+        project.addMedia(video)
+        project.addMedia(song)
+        let length = CMTime(value: 2, timescale: 1)
+        let placed = project.addPieces([MediaPiece(assetID: video.id, start: .zero, end: length)], intoTimeline: main)
+        let heard = project.addPieces([MediaPiece(assetID: song.id, start: .zero, end: length)], intoTimeline: main, kind: .music)
+        let id = try #require(placed?.clipIDs.first), songID = try #require(heard?.clipIDs.first)
+        #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.color: .init(clipID: id, picked: nil)])
+        #expect(DesignTargets.make(clips: [songID], in: main, of: project).effects.isEmpty)
     }
 
     /// The Keyframe Designer opens on the control selected in the effects
