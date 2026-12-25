@@ -117,12 +117,16 @@ struct WaveformDesigner<Settings: View>: View {
             let other = WaveformOverviewChart.Kind(beside: wave.choice(.waveMode, as: WaveformMode.self) ?? .wave)
             let hasResponse = wave.waveformShows(.waveRelease)
             GeometryReader { geometry in
+                let showsBoth = geometry.size.height >= (hasResponse ? 220 : 140)
+                // Smaller with three charts, whose large one is dragged on.
+                let strip: CGFloat = hasResponse ? 36 : 56
                 VStack(spacing: 0) {
                     // Both ways of looking at the sound, the one with
                     // nothing to set given up when the card is short.
-                    if geometry.size.height >= (hasResponse ? 220 : 140) {
+                    if showsBoth {
                         chartTitle(other.name, ends: other.ends)
                         WaveformOverviewChart(kind: other, heard: listening.output)
+                            .frame(height: strip)
                         Groove(axis: .horizontal)
                         chartTitle(other.other.name)
                     }
@@ -131,7 +135,7 @@ struct WaveformDesigner<Settings: View>: View {
                     if hasResponse {
                         Groove(axis: .horizontal)
                         WaveformResponseChart(hud: hud, key: key, waveID: waveID)
-                            .frame(maxHeight: .infinity)
+                            .frame(height: (geometry.size.height - (showsBoth ? strip + 40 : 0)) * 0.4)
                     }
                 }
             }

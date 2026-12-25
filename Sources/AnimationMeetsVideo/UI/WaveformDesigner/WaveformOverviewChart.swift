@@ -21,8 +21,6 @@ struct WaveformOverviewChart: View {
         var other: Kind { self == .overTime ? .bassToTreble : .overTime }
     }
 
-    static let height: CGFloat = 56
-
     var body: some View {
         Canvas { context, size in
             let plot = CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 4)
@@ -34,7 +32,6 @@ struct WaveformOverviewChart: View {
             guard shares.count > 1 else { return }
             context.fill(Self.shape(shares, isMirrored: kind == .overTime, in: plot), with: .color(Design.ToolTone.waveformDesigner.color.opacity(0.75)))
         }
-        .frame(height: Self.height)
         .accessibilityElement()
         .accessibilityLabel(kind == .overTime ? "Loudness Over Time" : "Frequencies, Bass to Treble")
         .accessibilityValue(value)
