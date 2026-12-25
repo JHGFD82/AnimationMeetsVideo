@@ -89,7 +89,7 @@ struct FieldFirstClickTests {
                 turn()
             }
         }
-        withKnownIssue { #expect(missed == 0) }
+        #expect(missed == 0)
     }
 
     /// A field started by something other than an event, as SwiftUI starts
@@ -118,7 +118,7 @@ struct FieldFirstClickTests {
                 NotificationCenter.default.removeObserver(token)
                 slowest = max(slowest, (times.selected ?? .infinity) - (times.started ?? 0))
             }
-            withKnownIssue { #expect(slowest < 0.1) }
+            #expect(slowest < 0.1)
         }
     }
 
@@ -136,7 +136,7 @@ struct FieldFirstClickTests {
             window.press(at: inValue)
             window.select(2)
             turn()
-            withKnownIssue { #expect(window.selection == Self.whole) }
+            #expect(window.selection == Self.whole)
         }
     }
 
@@ -149,7 +149,7 @@ struct FieldFirstClickTests {
             window.pointer.x += 2
             window.select(2, 1)
             turn()
-            withKnownIssue { #expect(window.selection == Self.whole) }
+            #expect(window.selection == Self.whole)
         }
     }
 
@@ -173,7 +173,7 @@ struct FieldFirstClickTests {
             window.press(at: inValue)
             window.select(2)
             turn()
-            withKnownIssue { #expect(window.selection == NSRange(location: 2, length: 0)) }
+            #expect(window.selection == NSRange(location: 2, length: 0))
         }
     }
 
@@ -185,7 +185,7 @@ struct FieldFirstClickTests {
             window.press(at: inValue, clickCount: 2)
             window.select(1, 4)
             turn()
-            withKnownIssue { #expect(window.selection == Self.whole) }
+            #expect(window.selection == Self.whole)
         }
     }
 

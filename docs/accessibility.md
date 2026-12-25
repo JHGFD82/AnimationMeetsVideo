@@ -44,9 +44,12 @@ however editing starts (a click on the field, a click on a value or
 name that opens one, Tab, Rename), so typing replaces the value as
 renaming a file in the Finder does. The first click on a field still
 being edited (focused when its sheet or panel opened, or by Tab)
-selects its whole value too; later clicks in it place the caret. One
-observer installed at launch does this for every field
-(`FieldTextSelection`); text views of several lines are left alone.
+selects its whole value too; later clicks in it place the caret, until
+the field is left and come back to. A click that slips a few points
+counts as a click, not a drag, and a double-click on a value that opens
+a field selects all of it, its sign included. One observer installed at
+launch does this for every field (`FieldTextSelection`); text views of
+several lines are left alone.
 
 A press anywhere outside the text being edited ends the edit before the
 press is handled, so the field commits and the keys go back to the app,
