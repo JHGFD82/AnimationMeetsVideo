@@ -27,6 +27,8 @@ enum BlendKernels {
     #include <metal_stdlib>
     using namespace metal;
 
+    \(KernelPlace.source)
+
     struct Parameters {
         float amount;
         uint keepsBackdrop;
@@ -110,10 +112,12 @@ enum BlendKernels {
                              texture2d<float, access::read> backTexture [[texture(1)]], \\
                              texture2d<float, access::write> outTexture [[texture(2)]], \\
                              constant Parameters &params [[buffer(0)]], \\
+                             constant Place &clipPlace [[buffer(1)]], \\
+                             constant Place &backPlace [[buffer(2)]], \\
                              uint2 gid [[thread_position_in_grid]]) { \\
         if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) return; \\
-        float4 clip = clipTexture.read(gid); \\
-        float4 back = backTexture.read(gid); \\
+        float4 clip = readPlaced(clipTexture, gid, clipPlace); \\
+        float4 back = readPlaced(backTexture, gid, backPlace); \\
         float ac = clip.a; \\
         float ab = back.a; \\
         float3 cs = ac > 0.0 ? clip.rgb / ac : float3(0.0); \\
@@ -221,6 +225,10 @@ final class BlendProcessor: CIImageProcessorKernel {
         encoder.setTexture(backdrop, index: 1)
         encoder.setTexture(target, index: 2)
         encoder.setBytes(&parameters, length: MemoryLayout<BlendKernels.Parameters>.size, index: 0)
+        for (index, input) in inputs.enumerated() {
+            var place = KernelPlace(of: input.region, in: output.region)
+            encoder.setBytes(&place, length: MemoryLayout<KernelPlace>.size, index: 1 + index)
+        }
         let width = pipeline.threadExecutionWidth
         let height = max(1, pipeline.maxTotalThreadsPerThreadgroup / width)
         encoder.dispatchThreads(

@@ -179,6 +179,8 @@ enum ColorConform {
     #include <metal_stdlib>
     using namespace metal;
 
+    \(KernelPlace.source)
+
     struct Parameters {
         uint sourceTransfer;
         uint targetTransfer;
@@ -259,9 +261,10 @@ enum ColorConform {
     kernel void color_conform(texture2d<float, access::read> inTexture [[texture(0)]],
                               texture2d<float, access::write> outTexture [[texture(1)]],
                               constant Parameters &p [[buffer(0)]],
+                              constant Place &place [[buffer(1)]],
                               uint2 gid [[thread_position_in_grid]]) {
         if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) return;
-        float4 pixel = inTexture.read(gid);
+        float4 pixel = readPlaced(inTexture, gid, place);
         float alpha = pixel.a;
         float3 c = alpha > 0.0 ? pixel.rgb / alpha : float3(0.0);
         c = float3(decode(c.r, p.sourceTransfer, p.gamma), decode(c.g, p.sourceTransfer, p.gamma), decode(c.b, p.sourceTransfer, p.gamma));
@@ -329,6 +332,8 @@ final class ConformProcessor: CIImageProcessorKernel {
         encoder.setTexture(source, index: 0)
         encoder.setTexture(target, index: 1)
         data.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: data.count, index: 0) }
+        var place = KernelPlace(of: input.region, in: output.region)
+        encoder.setBytes(&place, length: MemoryLayout<KernelPlace>.size, index: 1)
         let width = pipeline.threadExecutionWidth
         let height = max(1, pipeline.maxTotalThreadsPerThreadgroup / width)
         encoder.dispatchThreads(
