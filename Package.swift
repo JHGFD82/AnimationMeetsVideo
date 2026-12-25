@@ -20,8 +20,9 @@ let package = Package(
             // The effect packages that ship with the app, copied as they
             // are: their Metal is compiled by Core Image at run time. And
             // the Python helper's code (docs/python-scripting.md), which
-            // the interpreter reads from there.
-            resources: [.copy("Resources/Effects"), .copy("Resources/Python")]
+            // the interpreter reads from there. And the art behind the
+            // designers (docs/designer-backdrops.md).
+            resources: [.copy("Resources/Effects"), .copy("Resources/Python"), .copy("Resources/Backdrops")]
         ),
         .testTarget(
             name: "AnimationMeetsVideoTests",
