@@ -55,7 +55,7 @@ struct MaskDesignerMenuTests {
     }
 
     /// Tries down the timeline until a clip's menu opens.
-    private func openFromMenu(_ title: String = "Mask Designer…", _ harness: EventHarness, _ size: CGSize) async throws -> Bool {
+    private func openFromMenu(_ title: String, _ harness: EventHarness, _ size: CGSize) async throws -> Bool {
         for y in stride(from: size.height - 250, to: size.height - 10, by: 14) {
             for x in [250.0, 330, 420] where pick(title, at: CGPoint(x: x, y: y), harness) {
                 try await harness.settle(500)
@@ -87,7 +87,7 @@ struct MaskDesignerMenuTests {
         state.value = project
         try await harness.settle(800)
 
-        let found = try await openFromMenu(harness, size)
+        let found = try await openFromMenu("Mask Designer…", harness, size)
         #expect(found, "no clip menu with the item opened")
         let card = DraftCard.shown(over: harness.window)
         #expect(card?.title.hasPrefix("Mask Designer") == true)
@@ -188,7 +188,7 @@ struct MaskDesignerMenuTests {
         try await harness.settle(400)
         shown.timelineID = nested
         try await harness.settle(500)
-        let found = try await openFromMenu(harness, size)
+        let found = try await openFromMenu("Mask Designer…", harness, size)
         #expect(found, "no clip menu with the item opened")
         #expect(graphs.maskDesign?.clipID == clipID)
         // The external display's canvas draws into the same mask, until the
