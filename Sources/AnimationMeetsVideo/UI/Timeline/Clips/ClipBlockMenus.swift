@@ -30,6 +30,9 @@ struct ClipMenuHost: View, Equatable {
         var hasLinkedAudio: Bool
         var hasBeatMatch: Bool
         var hasBeats: Bool
+        /// Whether the song's singing was corrected; nil when it isn't
+        /// known where it is sung.
+        var correctedSinging: Bool?
         var canFollowMusic: Bool
         var canMotionDesign: Bool
         var canConformTimeline: Bool
@@ -62,7 +65,8 @@ struct ClipMenuHost: View, Equatable {
 extension ClipBlockView {
     var menuKey: ClipMenuHost.Key {
         ClipMenuHost.Key(
-            clip: model.clip, hasLinkedAudio: model.hasLinkedAudio, hasBeatMatch: handlers.onBeatMatch != nil, hasBeats: handlers.onRemoveBeats != nil, canFollowMusic: handlers.onAttachToMusic != nil,
+            clip: model.clip, hasLinkedAudio: model.hasLinkedAudio, hasBeatMatch: handlers.onBeatMatch != nil, hasBeats: handlers.onRemoveBeats != nil,
+            correctedSinging: correctedSinging, canFollowMusic: handlers.onAttachToMusic != nil,
             canMotionDesign: handlers.onMotionDesign != nil, canConformTimeline: handlers.onConformTimeline != nil, passesThrough: model.passesThrough,
             acceptsEffects: model.acceptsEffects, acceptsSoundEffects: model.acceptsSoundEffects, playsSound: model.playsSound,
             reach: model.reach,
@@ -71,6 +75,15 @@ extension ClipBlockView {
             canPasteEffects: EditorClipboard.shared.canPasteEffects,
             isLocked: model.isLocked
         )
+    }
+
+    /// Whether the clip's singing, as marked on it, is the person's; nil
+    /// when it isn't marked.
+    var correctedSinging: Bool? {
+        guard model.marksSinging, case .media(let media) = model.info,
+              SungRangesCache.shared.singing(in: media, starts: false) != nil
+        else { return nil }
+        return media.sungEdits != nil
     }
 
     /// The menu of a clip open in the motion designer: why it can't be
@@ -156,6 +169,17 @@ extension ClipBlockView {
         if let onRemoveBeats = handlers.onRemoveBeats {
             Button("Remove Beats", action: onRemoveBeats)
                 .disabled(group)
+        }
+        if let corrected = correctedSinging {
+            Menu("Singing") {
+                ForEach(SingingCommand.allCases, id: \.self) { command in
+                    Button(command.name) { handlers.onSingingCommand(command) }
+                }
+                Divider()
+                Button("Use Detected Singing") { handlers.onCorrectSinging(nil) }
+                    .disabled(!corrected)
+            }
+            .disabled(group)
         }
         if case .timeline = model.clip.source {
             if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Edit in Pattern Designer" : "Open Timeline", action: onOpenNested).disabled(group) }

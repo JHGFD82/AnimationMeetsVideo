@@ -18,7 +18,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["TAP_TIMING"] != nil))
 struct TapTimingProbe {
-    static let effects: [EffectKind] = [.equalizer, .compressor, .limiter, .voiceIsolation]
+    static let effects: [EffectKind] = [.equalizer, .compressor, .limiter, .voiceIsolation, .vocalRemoval]
 
     static func project(seconds: Double, layers: Int, effects: [EffectKind]) throws -> (EditingProject, [URL]) {
         var tones: [URL] = []

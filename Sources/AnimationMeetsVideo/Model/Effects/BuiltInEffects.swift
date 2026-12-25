@@ -57,6 +57,7 @@ extension EffectKind {
     static let compressor = EffectKind(builtIn: "compressor")
     static let limiter = EffectKind(builtIn: "limiter")
     static let voiceIsolation = EffectKind(builtIn: "voiceIsolation")
+    static let vocalRemoval = EffectKind(builtIn: "vocalRemoval")
     /// Keyframing effects (see docs/keyframing-effects.md): each writes
     /// keyframes onto a control below it, and draws nothing.
     static let audioKeys = EffectKind(builtIn: "audioKeys")
@@ -319,6 +320,8 @@ extension ControlKind {
     static let limiterRelease = ControlKind(builtIn: "limiterRelease")
     // Voice Isolation
     static let isolation = ControlKind(builtIn: "isolation")
+    // Vocal Removal
+    static let vocalRemovalAmount = ControlKind(builtIn: "vocalRemovalAmount")
     // Audio Keys
     static let frequencyRange = ControlKind(builtIn: "frequencyRange")
     static let levelRange = ControlKind(builtIn: "levelRange")
@@ -454,7 +457,7 @@ enum BuiltInEffects {
         "flowSmear", "slitScan", "feedback",
         "solid", "rectangle", "ellipse", "polygon", "star", "path", "svg", "text", "textAnimator", "textBehavior", "stroke", "waveform",
         "patternClip", "patternCell", "patternRipple",
-        "equalizer", "compressor", "limiter", "voiceIsolation",
+        "equalizer", "compressor", "limiter", "voiceIsolation", "vocalRemoval",
         "audioKeys", "beatKeys", "strobeKeys", "wiggler", "oscillator", "smoother", "looper", "timeStep", "overshoot", "expression",
     ]
 
@@ -605,6 +608,7 @@ enum BuiltInEffects {
             .limiter, "Limiter", .sound, "line.horizontal.star.fill.line.horizontal", controls: [.drive, .limiterRelease]
         ),
         EffectDefinition(.voiceIsolation, "Voice Isolation", .sound, "person.wave.2", controls: [.isolation]),
+        EffectDefinition(.vocalRemoval, "Vocal Removal", .sound, "mic.slash", controls: [.vocalRemovalAmount]),
         // Keyframing effects (see docs/keyframing-effects.md): each writes
         // keyframes onto a control below it, and draws nothing.
         EffectDefinition(
@@ -896,6 +900,8 @@ enum BuiltInEffects {
         ControlDefinition(.limiterRelease, "Release", .limiter, defaults: [5], unit: " ms", range: 1...40),
         // Voice Isolation
         ControlDefinition(.isolation, "Isolation", .voiceIsolation, defaults: [100], unit: "%", range: 0...100),
+        // Vocal Removal
+        ControlDefinition(.vocalRemovalAmount, "Removal", .vocalRemoval, defaults: [100], unit: "%", range: 0...100),
         // Audio Keys
         // A kick drum's range, and a gate and ceiling for a typical mix.
         ControlDefinition(

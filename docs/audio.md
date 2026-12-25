@@ -2,7 +2,8 @@
 
 Status: **implemented**: keyframed volume and pan on clips and on Sound
 and Music layers, sound effects (EQ, Compressor, Limiter, Voice
-Isolation) on clips and on those layers, fades and crossfades under
+Isolation, Vocal Removal) on clips and on those layers, a switch that
+takes the vocals out of a Music layer, fades and crossfades under
 transitions, all applied in playback and export, scrubbing by grains
 and like tape, a meter of the whole mix with its short-term loudness,
 exports mastered to a loudness target with true peaks held under −1 dBTP, a
@@ -144,6 +145,9 @@ a video clip's sound takes its sound effects with it.
 - **Voice Isolation**: **Isolation** (0 to 100%, how much of the isolated
   voice is heard against the original), Apple's machine-learning voice
   isolation, for dialogue under music or noise. It is never dimmed.
+- **Vocal Removal**: **Removal** (0 to 100%, how much of the singing is
+  taken out), for a song under a scene; see
+  [Vocal Removal](#vocal-removal). It is never dimmed.
 
 The EQ is the app's own filters (`EqualizerFilter`); the others are
 Apple's Audio Units (`AUDynamicsProcessor`, `AUPeakLimiter`,
@@ -169,6 +173,52 @@ on unbroken, and resetting on that kept voice isolation, which needs
 76 ms of sound before it says anything, at half its level. Effects on a nested
 timeline's clip run on each track inside it separately, not on their sum.
 
+### Vocal Removal
+
+A Music layer's header has a microphone button that takes the vocals out
+of everything on the layer, and **Remove Vocals** in its menu does the
+same (`EditingProject.setVocalsRemoved`). It switches on a Vocal Removal
+at the top of the layer's sound effects, adding one the first time, so it
+hears the song before an EQ or compressor shapes it. Switched off, the
+effect stays in the inspector's **Layer sound** with its settings. The
+music is the project's, so it applies in every timeline.
+
+To take the vocals out for only part of a song, put the effect on the
+song's clip instead, from the library's **Sound** category, and keyframe
+its Removal in the effects panel, or cut the song and put it on one piece.
+
+macOS has nothing that gives a song without its vocals (as of macOS 27;
+its Music Understanding framework says when each instrument plays, which
+[marks where songs are sung](project-music.md#where-the-singing-is), but
+gives no sound). `AUSoundIsolation` gives the voice alone, so
+`VocalRemover` subtracts that from the song, held back by the unit's
+delay (about 93 ms) so that the two line up to the sample. It uses the
+unit's better kind of voice (`HighQualityVoice`, where Voice Isolation
+uses the plainer one), which is refused for stereo until some unit has
+played, so each channel has a unit of its own.
+
+It turns the singing well down rather than out. Measured by
+`VocalRemovalBenchmark` on 2026-12-25 (macOS 27, 20 seven-second excerpts
+of the MUSDB18 set, whose vocals are known):
+
+| Subtracted | Vocals | The rest | Closer to the song without vocals by |
+| --- | --- | --- | --- |
+| Better voice, a unit a channel (as built) | −10.2 dB | −0.6 dB | 4.9 dB |
+| Better voice of the middle, for both sides | −8.3 dB | −0.5 dB | 4.1 dB |
+| Plainer voice | −3.1 dB | −0.2 dB | 2.1 dB |
+| As built, twice over | −10.7 dB | −0.9 dB | 4.6 dB |
+| The sides alone (the old karaoke trick) | −21.1 dB | −19.0 dB | −3.9 dB |
+
+Songs differ widely, from −1.7 to −27.5 dB of the vocals. In a debug
+build on the CI runner a stereo song took 6% of each buffer's time on
+average, with single buffers over their time, on a machine that also
+stalled the plainer voice; it hasn't been timed on a Mac someone uses.
+
+The unit was once refused for one channel, and hasn't been since, so
+each is asked for up to three times. An export stops, naming the effect,
+rather than save sound without an effect that couldn't be made
+(`TapFreeMix`); the viewer plays without it and logs it.
+
 ### On layers
 
 Sound and Music layers have a sound stack of their own
@@ -191,7 +241,8 @@ with a mix of its own. For an EQ that is the same as running on their
 sum; a compressor reacts to each track alone.
 
 Some of these hold sound back: the compressor by about 5 ms, the limiter
-by 2 and voice isolation by about 76, two frames. That is made up for
+by 2, voice isolation by about 76, two frames, and vocal removal by
+about 93. That is made up for
 where the composition is built: each audio track's sound is placed
 earlier by the delay of the effects it plays through (each kind's delay
 measured once from a unit made at 48 kHz, `AudioEffectUnit.latency(of:)`),

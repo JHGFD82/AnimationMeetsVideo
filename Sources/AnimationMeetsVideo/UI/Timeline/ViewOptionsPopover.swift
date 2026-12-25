@@ -23,6 +23,7 @@ struct ViewOptionsPopover: View {
     @AppStorage(Preferences.timelineSkimming) private var skimming = true
     @AppStorage(Preferences.scrubAudio) private var scrubAudio = true
     @AppStorage(Preferences.hidesParameterRows) private var hidesParameterRows = false
+    @AppStorage(Preferences.marksSinging) private var marksSinging = true
 
     var body: some View {
         PopoverFrame {
@@ -90,6 +91,25 @@ struct ViewOptionsPopover: View {
 
             Groove()
 
+            if hasSound {
+                SheetSection("Music") {
+                    let songs = SungRangesCache.shared
+                    Toggle("Mark where songs are sung", isOn: $marksSinging)
+                        .disabled(!songs.canFind)
+                        .help("Light bars along the foot of Music clips where singing is heard")
+                    if let status = Self.singingStatus(
+                        canFind: songs.canFind, isOn: marksSinging, waiting: songs.waiting.count, failed: songs.failed.count
+                    ) {
+                        Text(status)
+                            .font(Design.Typeface.label)
+                            .foregroundStyle(Design.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Groove()
+            }
+
             SheetSection("Beat markers") {
                 if beatLayers.isEmpty {
                     Text("No audio on this timeline has detected beats yet.")
@@ -111,5 +131,14 @@ struct ViewOptionsPopover: View {
                 }
             }
         }
+    }
+
+    /// Why songs aren't marked, or not all of them yet; nil when they are.
+    static func singingStatus(canFind: Bool, isOn: Bool, waiting: Int, failed: Int) -> String? {
+        guard canFind else { return "Needs macOS 27 or later." }
+        guard isOn else { return nil }
+        if waiting > 0 { return waiting == 1 ? "Listening to a song…" : "Listening to \(waiting) songs…" }
+        guard failed > 0 else { return nil }
+        return failed == 1 ? "One song couldn\u{2019}t be listened to." : "\(failed) songs couldn\u{2019}t be listened to."
     }
 }

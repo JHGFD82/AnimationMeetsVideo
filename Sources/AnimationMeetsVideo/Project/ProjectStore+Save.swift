@@ -263,6 +263,7 @@ extension ProjectStore {
                     path: relativePath(for: clip.url!),
                     sceneEdits: clip.sceneEdits == SceneEdits() ? nil : ProjectFile.SceneEditsEntry(clip.sceneEdits),
                     beatMap: clip.beatMap.isEmpty ? nil : ProjectFile.BeatMapEntry(clip.beatMap),
+                    sung: clip.sungEdits?.map { .init(start: ProjectFile.TimeEntry($0.start), end: ProjectFile.TimeEntry($0.end)) },
                     alignmentOffset: clip.alignmentOffset == .zero ? nil : ProjectFile.TimeEntry(clip.alignmentOffset),
                     originalDuration: clip.originalDuration.map(ProjectFile.TimeEntry.init),
                     previousPaths: clip.previousPaths.isEmpty ? nil : clip.previousPaths,

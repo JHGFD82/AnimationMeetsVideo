@@ -109,6 +109,11 @@ struct TapFreeMix: @unchecked Sendable {
             // never holds much of one while another is waited on.
             for track in tracks { track.fill(through: start + count, report: &report) }
             if reader.status == .failed { throw Self.failure(reader.error) }
+            if let missing = tracks.lazy.compactMap(\.mix.missingEffect).first {
+                throw CompositionError.exportFailed(
+                    "\(missing.name) couldn\u{2019}t be started, so the export stopped rather than save the sound without it. Try exporting again."
+                )
+            }
             left.update(repeating: 0, count: count)
             right.update(repeating: 0, count: count)
             for track in tracks { track.add(from: start, count: count, left: left, right: right) }

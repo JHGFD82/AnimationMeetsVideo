@@ -172,6 +172,10 @@ struct LayerClipRow: View {
     /// Sets how far down an adjustment clip reaches: to a layer, or every
     /// layer below for nil.
     let onSetReach: (UUID, UUID?) -> Void
+    /// Corrects where a song's clip is sung, or at the playhead (see
+    /// `ClipBlockHandlers.onCorrectSinging`).
+    var onCorrectSinging: (TimelineClip, SungRanges?) -> Void = { _, _ in }
+    var onSingingCommand: (TimelineClip, SingingCommand) -> Void = { _, _ in }
     /// Ties a clip to the music at a timeline time inside it, or at the
     /// playhead for nil.
     let onAttachToMusic: (UUID, CMTime?) -> Void
@@ -205,6 +209,7 @@ struct LayerClipRow: View {
     /// Whether the row is in or near its area's view, which scrolls up and
     /// down; nil until it is laid out.
     @State private var isNearView: Bool?
+    @AppStorage(Preferences.marksSinging) private var marksSinging = true
     /// VoiceOver goes through every layer's clips, in view or not.
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var followerShift: FollowerShift?
@@ -485,6 +490,7 @@ struct LayerClipRow: View {
             hasLinkedAudio: project.canDetachAudio(clip),
             showsWaveform: project.isAudioOnly(clip),
             splitsChannels: showsChannels,
+            marksSinging: layer.kind == .music && marksSinging,
             transitionsTaken: project.transitionsTaken(by: clip),
             joinedLead: project.joinedLead(of: clip, among: layer.clips),
             isSelected: isSelected || isInGroup,
@@ -618,6 +624,8 @@ struct LayerClipRow: View {
             onSetReach: { bottom in onSetReach(clip.id, bottom) },
             onBeatMatch: beatMatchAction(for: clip),
             onRemoveBeats: removeBeatsAction(for: clip),
+            onCorrectSinging: { onCorrectSinging(clip, $0) },
+            onSingingCommand: { onSingingCommand(clip, $0) },
             onAttachToMusic: !tiesToMusic ? nil : { onAttachToMusic(clip.id, nil) },
             onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
             onMotionDesign: !offersMotionDesign(for: clip) ? nil : { onMotionDesign(clip.id) },

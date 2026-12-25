@@ -181,6 +181,13 @@ Follow Google's change-description conventions for every commit.
   `SUBJECT_MASK_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter SubjectMaskBenchmark` (the folder's layout is
   in the suite's comment; the footage isn't in the repository).
+- After a change to `Export/VocalRemover.swift`, or on a new macOS, score
+  it on songs whose vocals are known: `VOCALS_BENCH=<folder> swift test -c
+  release -Xswiftc -enable-testing --filter VocalRemovalBenchmark` (the
+  suite's comment says where free ones are; on CI, give the zip's address
+  in `variables`).
+  `--filter SungRangesBenchmark`, with the same folder, scores where songs
+  are found sung (`Analysis/SungRanges.swift`).
 - After a change to `Analysis/InkTrace`, score it on real frames:
   `INK_TRACE_BENCH=<folder> swift test -c release -Xswiftc
   -enable-testing --filter InkTraceBenchmark` (the folder's layout is in

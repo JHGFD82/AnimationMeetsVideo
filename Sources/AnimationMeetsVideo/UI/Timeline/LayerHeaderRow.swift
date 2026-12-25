@@ -45,6 +45,8 @@ struct LayerHeaderRow: View {
     var onClear: () -> Void = {}
     /// Hide Layer and Show Layer, for a video layer (`TimelineLayer.canHide`).
     var onToggleHidden: () -> Void = {}
+    /// Remove Vocals, for a Music layer (`TimelineLayer.canRemoveVocals`).
+    var onToggleVocals: () -> Void = {}
     /// Whether the layer is in a pattern, where it can stop at the cell.
     var inPattern = false
     var onSetCellReach: (CellReach) -> Void = { _ in }
@@ -124,6 +126,7 @@ struct LayerHeaderRow: View {
                 .accessibilityLabel("Hide \(displayName)")
                 .accessibilityValue(layer.isHidden ? "Hidden" : "Shown")
             }
+            if layer.canRemoveVocals { vocalsButton }
             if let isAudioExpanded {
                 Button(action: onToggleAudio) {
                     Image(systemName: "waveform")
@@ -187,6 +190,10 @@ struct LayerHeaderRow: View {
                     }
                 }
             }
+            if layer.canRemoveVocals {
+                Divider()
+                Toggle("Remove Vocals", isOn: Binding(get: { layer.removesVocals }, set: { _ in onToggleVocals() }))
+            }
             if let isAudioExpanded {
                 Divider()
                 Button(isAudioExpanded ? "Hide Linked Audio" : "Show Linked Audio", action: onToggleAudio)
@@ -217,6 +224,7 @@ struct LayerHeaderRow: View {
                 beginRename()
             }
             if layer.canHide { Button(layer.isHidden ? "Show layer" : "Hide layer", action: onToggleHidden) }
+            if layer.canRemoveVocals { Button(layer.removesVocals ? "Bring vocals back" : "Remove vocals", action: onToggleVocals) }
             if inPattern, layer.canHide {
                 let other: CellReach = layer.cellReach == .overhangs ? .cutToCell : .overhangs
                 Button(other == .overhangs ? "Let it overhang the cell" : "Cut it to the cell") { onSetCellReach(other) }
@@ -233,6 +241,21 @@ struct LayerHeaderRow: View {
             if canClear { Button("Clear layer", action: onClear) }
             Button("Delete layer", action: onDelete)
         }
+    }
+
+    /// Takes a Music layer's vocals out, or brings them back.
+    private var vocalsButton: some View {
+        Button(action: onToggleVocals) {
+            Image(systemName: layer.removesVocals ? "mic.slash" : "mic")
+                .font(Design.Typeface.label)
+                .foregroundStyle(layer.removesVocals ? Design.accent : Design.textTertiary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(layer.removesVocals ? "Bring the vocals back" : "Remove vocals: the layer's songs play without their singing")
+        .accessibilityLabel("Remove vocals of \(displayName)")
+        .accessibilityValue(layer.removesVocals ? "On" : "Off")
     }
 
     /// The color the layer's clips share, for its Color menu: nil when

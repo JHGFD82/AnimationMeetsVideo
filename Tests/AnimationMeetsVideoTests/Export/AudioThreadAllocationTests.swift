@@ -63,6 +63,7 @@ struct AudioThreadAllocationTests {
                 ])
             }
             _ = project.addEffect(.limiter, toClip: clipID, in: timelineID)
+            _ = project.addEffect(.vocalRemoval, toClip: clipID, in: timelineID)
             // Half wet: whole, it takes the tones away as not a voice.
             let isolationAdded = project.addEffect(.voiceIsolation, toClip: clipID, in: timelineID)
             let isolation = try #require(isolationAdded)

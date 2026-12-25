@@ -1704,6 +1704,27 @@ private struct Sandbox {
     }
 }
 
+@Suite struct SingingPersistenceTests {
+    /// Written only once corrected, and a song said to have none is not the
+    /// same as one never corrected.
+    @Test func correctedSingingSurvivesSaveAndLoad() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, assetID) = sandbox.makeProject()
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(!(try String(contentsOf: sandbox.projectJSON, encoding: .utf8)).contains("\"sung\""))
+
+        for sung in [SungRanges([0.25...0.5, 0.75...0.9]), SungRanges([])] {
+            project.correctSinging(sung, ofAsset: assetID)
+            let edits = try #require(project.mediaClip(id: assetID)?.sungEdits)
+            #expect(edits.count == sung.ranges.count)
+            try await ProjectStore.save(project, to: sandbox.packageURL)
+            let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+            #expect(loaded.project.mediaClip(id: assetID)?.sungEdits == edits)
+        }
+    }
+}
+
 @Suite struct FrozenFramePersistenceTests {
     @Test func whatAFreezeIsAFrameOfSurvivesSaveAndLoad() async throws {
         let sandbox = try Sandbox()

@@ -38,6 +38,7 @@ extension ClipBlockView {
         if model.hasLinkedAudio { parts.append("with its own sound") }
         if model.playsSound, model.clip.soundMuted { parts.append("sound muted") }
         if let reach = model.reach { parts.append("reaches \(reach.summary)") }
+        if let sung = sungDescription { parts.append(sung) }
         if let time = musicPointTime(of: model.clip) { parts.append("tied to the music at \(time.timecode(frameRate: model.frameRate))") }
         let marked = placedMarkers(of: model.clip)
         if !marked.isEmpty {
@@ -47,6 +48,24 @@ extension ClipBlockView {
             }.joined(separator: "; "))
         }
         return parts.joined(separator: ", ")
+    }
+
+    /// Where the clip is sung, by the timeline's timecode: what
+    /// `ClipSungMarks` draws. Nil when it isn't marked.
+    private var sungDescription: String? {
+        guard model.marksSinging, case .media(let media) = model.info,
+              let sung = SungRangesCache.shared.singing(in: media, starts: false)
+        else { return nil }
+        // At a scale of its own, so zooming doesn't change what is read.
+        let scale: CGFloat = 50, clip = model.clip
+        let width = CGFloat(clip.placedDuration.seconds) * scale
+        let places = ClipBlockView.waveformFileTimes(of: clip, media: media, pixelsPerSecond: scale, inset: 0, width: width)
+            .places(of: sung.ranges, width: width)
+        guard !places.isEmpty else { return media.sungEdits == nil ? "no singing heard" : "not sung" }
+        func timecode(_ x: CGFloat) -> String {
+            CMTimeAdd(clip.startOffset, CMTime(seconds: Double(x / scale), preferredTimescale: 48_000)).timecode(frameRate: model.frameRate)
+        }
+        return "sung from " + places.map { "\(timecode($0.lowerBound)) to \(timecode($0.upperBound))" }.joined(separator: "; ")
     }
 
     /// Moves and trims a frame at a time, and the clip's menu, for VoiceOver.
@@ -121,6 +140,13 @@ extension ClipBlockView {
         }
         if let onRemoveBeats = handlers.onRemoveBeats {
             Button("Remove beats", action: onRemoveBeats)
+        }
+        if let corrected = correctedSinging, !model.isInGroup {
+            Button("Start singing at playhead") { handlers.onSingingCommand(.start) }
+            Button("End singing at playhead") { handlers.onSingingCommand(.end) }
+            Button("Break in singing at playhead") { handlers.onSingingCommand(.pause) }
+            Button("Not sung at playhead") { handlers.onSingingCommand(.remove) }
+            if corrected { Button("Use detected singing") { handlers.onCorrectSinging(nil) } }
         }
         if let onAttachToMusic = handlers.onAttachToMusic {
             Button(model.clip.followsMusic ? "Stop following music" : "Follow music") { handlers.onEditClip { [follows = !model.clip.followsMusic] in $0.followsMusic = follows } }
