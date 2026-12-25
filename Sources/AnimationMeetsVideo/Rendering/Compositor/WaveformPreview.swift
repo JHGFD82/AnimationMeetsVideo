@@ -111,7 +111,12 @@ enum WaveformPreview {
         let middle = Double(frame.height) / 2, reach = max(middle - Double(bounds.minY), Double(bounds.maxY) - middle)
         let isRadial = effect.choice(.waveShape, as: WaveformShape.self) == .radial
         // What isn't the sound: the ring's radius, and half a line or dot.
-        let mark = effect.choice(.waveDraw, as: WaveformDraw.self) == .dots ? number(.dotSize) : number(.strokeWidth)
+        // An area has no line of its own.
+        let mark: Double = switch effect.choice(.waveDraw, as: WaveformDraw.self) {
+        case .dots: number(.dotSize)
+        case .area: 0
+        default: number(.strokeWidth)
+        }
         let still = (isRadial ? number(.waveRadius) : 0) + mark / 2
         let share = (reach - still) / (middle - 4 - still)
         guard share > 0, !(0.7...1).contains(share) else { return nil }
@@ -146,12 +151,12 @@ enum WaveformPreview {
         if graph == .meter { effect.changeControl(.waveGain) { $0.number = AnimatedValue(ComponentValue(values: [-4])) } }
         if graph == .spectrogram { effect.changeControl(.waveGain) { $0.number = AnimatedValue(ComponentValue(values: [12])) } }
         if graph == .spectrogram { effect.changeControl(.waveSamples) { $0.number = AnimatedValue(ComponentValue(values: [24])) } }
-        if graph == .meter || graph == .spectrogram {
+        if graph == .meter || graph == .spectrogram || graph == .bars {
             // Up from near the bottom.
             effect.changeControl(.waveStart) { $0.number = AnimatedValue(ComponentValue(values: [-60, 35])) }
             effect.changeControl(.waveEnd) { $0.number = AnimatedValue(ComponentValue(values: [60, 35])) }
-            effect.changeControl(.waveStereo) { $0.choice = WaveformStereo.split.rawValue }
         }
+        if graph == .meter || graph == .spectrogram { effect.changeControl(.waveStereo) { $0.choice = WaveformStereo.split.rawValue } }
         if graph == .meter { effect.changeControl(.barWidth) { $0.number = AnimatedValue(ComponentValue(values: [30])) } }
         effect.changeControl(.waveRadius) { $0.number = AnimatedValue(ComponentValue(values: [24])) }
         return effect
