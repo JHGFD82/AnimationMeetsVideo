@@ -235,7 +235,9 @@ emptied timeline or a slow frame never shows black in between.
   once its frame is there. A paused player holds back a new item's first
   picture until its sound is ready, which prerolling usually ends at once;
   if it hasn't drawn after two seconds it is seeked where it is and
-  prerolled again (logged). Playing, the new item is started at an exact
+  prerolled again (logged). Playing, the new item is seeked to where the
+  last one was before it goes in, and the playhead stays there until it is
+  ready, since its clock says 0 until then; then it is started at an exact
   host time (`setRate(_:time:atHostTime:)`) at the time the timeline has
   reached by then, so the playhead neither falls behind nor jumps, and its
   first frame fades in over the last one in 80 ms.
