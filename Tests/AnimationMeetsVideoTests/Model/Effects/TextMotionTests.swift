@@ -21,7 +21,8 @@ struct TextMotionTests {
 
         mutating func add(_ motion: TextMotion?, kind: EffectKind = .textBehavior) throws -> Effect {
             let id = project.addTextMotion(motion, kind: kind, toText: textID, ofClip: clipID, in: main)
-            return try #require(clip.effect(id: try #require(id)))
+            let added = try #require(id)
+            return try #require(clip.effect(id: added))
         }
     }
 
