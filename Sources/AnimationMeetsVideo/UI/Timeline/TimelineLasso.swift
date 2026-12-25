@@ -456,7 +456,7 @@ extension TimelineView {
         guard let shift = timeline.layerShift(of: ids, with: top.id, by: layers) ?? timeline.layerShift(of: ids, with: top.id, past: end) else {
             return RefusalNotice.shared.tell(
                 top.isAdjustment && end == .bottom
-                    ? "An adjustment clip needs a layer below it to adjust."
+                    ? "An adjustment clip gets no new layer at the bottom, where it would have nothing to adjust."
                     : "Nothing else is on the \(end == .top ? "top" : "bottom") layer, so a new one would change nothing."
             )
         }
