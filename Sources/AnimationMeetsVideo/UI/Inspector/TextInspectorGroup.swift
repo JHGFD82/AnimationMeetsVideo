@@ -86,7 +86,9 @@ struct TextInspectorGroup: View {
                 InspectorRowLayout(least: 0, spacing: Design.Space.step) {
                     // Each a stack, so that one deleted leaves the other in place.
                     HStack { controls([.textAnchor]) }
+                    // Whole, so that it goes under rather than breaking its name.
                     HStack { controls([.hyphenate]) }
+                        .fixedSize()
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
