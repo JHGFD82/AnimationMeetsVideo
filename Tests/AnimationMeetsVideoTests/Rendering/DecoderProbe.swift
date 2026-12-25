@@ -4,6 +4,7 @@ import CoreMedia
 import CoreVideo
 import Foundation
 import Testing
+import VideoToolbox
 @testable import AnimationMeetsVideo
 
 /// Which step makes a frame or a tone come out otherwise on one Mac than on
@@ -218,5 +219,91 @@ struct DecoderProbe {
             reader.cancelReading()
         }
         print("DecoderProbe: Metal device \(MetalDevice.shared?.name ?? "none"), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+    }
+
+    private static func hardware(_ name: String) -> String {
+        var size = 0
+        sysctlbyname(name, nil, &size, nil, 0)
+        var value = [UInt8](repeating: 0, count: max(size, 1))
+        sysctlbyname(name, &value, &size, nil, 0)
+        return String(decoding: value.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
+    /// Which Mac it is, and which codecs its hardware decodes.
+    @Test func whichMac() {
+        let codecs = [("H.264", kCMVideoCodecType_H264), ("HEVC", kCMVideoCodecType_HEVC), ("ProRes 4444", kCMVideoCodecType_AppleProRes4444)]
+            .map { "\($0.0) \(VTIsHardwareDecodeSupported($0.1))" }.joined(separator: ", ")
+        print("DecoderProbe: \(Self.hardware("machdep.cpu.brand_string")), \(Self.hardware("hw.model")), decoded in hardware: \(codecs)")
+    }
+
+    /// A frame of a whole build drawn alone against the same in order, from
+    /// movies whose frames build on each other (H.264) and movies whose
+    /// frames stand alone (ProRes).
+    @Test(arguments: [AVVideoCodecType.h264, .proRes4444], ["none", "matteWipe", "push", "cube", "glitch", "feedback", "slitScan", "flowSmear"])
+    @MainActor func aBuildDrawnAloneAgainstTheSameInOrder(_ codec: AVVideoCodecType, _ kind: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-builds-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project: EditingProject, looked: [Int], length: Int
+        if ["feedback", "slitScan", "flowSmear"].contains(kind) {
+            project = try MomentsProbe.project(kind, movie: try await MomentsProbe.movie(in: root, codec: codec))
+            (looked, length) = ([0, 3, 6, 9], 10)
+        } else {
+            let (outlines, disc) = try await TransitionsProbe.movies(in: root, codec: codec)
+            project = try TransitionsProbe.project(TransitionKind(rawValue: kind), outlines: outlines, disc: disc)
+            (looked, length) = ([0, 4, 7, 8, 12, 19, 20, 24, 27, 28, 40, 44, 47], TransitionsProbe.length)
+        }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
+        let inOrder = try await MomentsProbe.drawn(composed, from: 0, count: length)
+        let again = try await MomentsProbe.drawn(composed, from: 0, count: length)
+        try #require(inOrder.count == length && again.count == length)
+        var found: [String] = []
+        for frame in looked {
+            let alone = try #require(try await MomentsProbe.drawn(composed, from: frame, count: 1).first)
+            let difference = MomentsProbe.difference(alone, inOrder[frame])
+            found.append(String(format: "%d: %d (mean %.3f)", frame, difference.largest, difference.mean))
+        }
+        let twice = zip(inOrder, again).map { MomentsProbe.difference($0, $1).largest }.max() ?? -1
+        print("DecoderProbe: \(codec.rawValue) \(kind): in order twice \(twice); alone \(found.joined(separator: ", "))")
+    }
+
+    /// The pillarboxed movie's middle row at each step: the source decoded,
+    /// the compositor's frame and the export, in 8 bits.
+    @Test @MainActor func thePillarboxedMoviesRow() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-pillarbox-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let test = GeometryProbe.cases[4], source = root.appending(path: "source.mov"), exported = root.appending(path: "export.mov")
+        try await GeometryProbe.writeMovie(test, to: source)
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.timelines[0].frameSize = test.timeline
+        let media = MediaClip(name: "source", kind: .video, url: source, duration: CMTime(value: 6, timescale: 24),
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 4444")
+        _ = try #require(project.importClip(media, intoTimeline: t).map { $0 })
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
+        let instructions = composed.videoComposition?.instructions.compactMap { $0 as? LayeredInstruction } ?? []
+        print("DecoderProbe: pillarbox instructions \(instructions.map { "passes \($0.passthroughTrackID), draws \($0.clips.count)" })")
+        func say(_ what: String, _ rgb: [UInt8], width: Int) {
+            func sum(_ x: Int, _ y: Int) -> Int {
+                let at = (y * width + x) * 3
+                return Int(rgb[at]) + Int(rgb[at + 1]) + Int(rgb[at + 2])
+            }
+            for y in [2, 90, 177] {
+                let row = (0..<width).map { (x: Int) -> Int in sum(x, y) }
+                let lit = row.indices.filter { row[$0] > 60 }
+                print("DecoderProbe: pillarbox \(what), row \(y): over 60 from \(lit.first ?? -1) to \(lit.last ?? -1); "
+                      + "0–44 \(row.prefix(45)); last 45 \(row.suffix(45))")
+            }
+            var speckles: [String] = []
+            for y in 0..<180 where width == 320 {
+                for x in 0..<width where (x < 39 || x > 280) && sum(x, y) > 60 { speckles.append("\(x),\(y)") }
+            }
+            print("DecoderProbe: pillarbox \(what): \(speckles.count) lit in the bars, first \(speckles.prefix(12))")
+        }
+        say("source", try #require(try await TransitionsProbe.decoded(source).first), width: 240)
+        say("compositor", try #require(try await MomentsProbe.drawn(composed, from: 0, count: 1).first), width: 320)
+        for _ in 0..<2 { say("export", try #require(try await TransitionsProbe.decoded(exported).first), width: 320) }
     }
 }

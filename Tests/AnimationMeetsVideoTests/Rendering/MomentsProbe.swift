@@ -41,10 +41,11 @@ struct MomentsProbe {
         Case(name: "half speed, optical-flow blending", kind: "opticalFlow", at: [5]),
     ]
 
-    /// The outlines movie, `frames` long at 24 fps, written into `root`.
-    static func movie(in root: URL) async throws -> URL {
+    /// The outlines movie, `frames` long at 24 fps, written into `root` as
+    /// H.264, or `codec`.
+    static func movie(in root: URL, codec: AVVideoCodecType = .h264) async throws -> URL {
         let movie = root.appending(path: "outlines.mov")
-        try await ReviewFixtures.writeMovie(to: movie, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames)
+        try await ReviewFixtures.writeMovie(to: movie, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames, codec: codec)
         return movie
     }
 

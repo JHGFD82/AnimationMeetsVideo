@@ -56,10 +56,10 @@ struct TransitionsProbe {
         return all.filter { names.contains($0.rawValue) }
     }
 
-    static func movies(in root: URL) async throws -> (outlines: URL, disc: URL) {
+    static func movies(in root: URL, codec: AVVideoCodecType = .h264) async throws -> (outlines: URL, disc: URL) {
         let outlines = root.appending(path: "outlines.mov"), disc = root.appending(path: "disc.mov")
-        try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames)
-        try await ReviewFixtures.writeMovie(to: disc, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: frames)
+        try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames, codec: codec)
+        try await ReviewFixtures.writeMovie(to: disc, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: frames, codec: codec)
         return (outlines, disc)
     }
 
