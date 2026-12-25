@@ -8,12 +8,18 @@ import Foundation
 /// so the sound is held back by as much for the two to line up: a frame
 /// apart, the highs of the vocals would stay.
 ///
+/// Each channel has a unit of its own: the better of the unit's two kinds
+/// of voice can be refused for stereo, and never was for one channel, at
+/// any rate (`VocalRemovalBenchmark`).
+///
 /// Only the tap's own thread touches it after it is made.
 final class VocalRemover: SoundEffectProcessor {
     let effectID: UUID
 
-    /// Gives the voice alone.
-    private let voice: AudioEffectUnit
+    /// For each channel, what gives its voice alone.
+    private let voices: [AudioEffectUnit]
+    /// Hands one channel at a time to its unit.
+    private let single: UnsafeMutablePointer<AudioBufferList>
     private let channelCount: Int
     private let maxFrames: Int
     /// How many frames the voice comes out behind the sound.
@@ -29,12 +35,20 @@ final class VocalRemover: SoundEffectProcessor {
     /// float, in buffers of up to `maxFrames`. Nil when the unit can't be
     /// made.
     init?(effectID: UUID, format: AudioStreamBasicDescription, maxFrames: Int) {
-        guard let voice = AudioEffectUnit(effectID: effectID, kind: .vocalRemoval, format: format, maxFrames: maxFrames) else { return nil }
+        // Non-interleaved, so a frame's bytes are one channel's already.
+        var mono = format
+        mono.mChannelsPerFrame = 1
+        let voices = (0..<Int(format.mChannelsPerFrame)).compactMap { _ in
+            AudioEffectUnit(effectID: effectID, kind: .vocalRemoval, format: mono, maxFrames: maxFrames)
+        }
+        guard let first = voices.first, voices.count == Int(format.mChannelsPerFrame) else { return nil }
         self.effectID = effectID
-        self.voice = voice
+        self.voices = voices
         self.maxFrames = maxFrames
-        channelCount = Int(format.mChannelsPerFrame)
-        delay = Int((voice.latency * format.mSampleRate).rounded())
+        channelCount = voices.count
+        delay = Int((first.latency * format.mSampleRate).rounded())
+        single = .allocate(capacity: 1)
+        single.initialize(to: AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer()))
         held = .allocate(capacity: channelCount)
         for channel in 0..<channelCount {
             held[channel] = .allocate(capacity: delay + maxFrames)
@@ -45,13 +59,14 @@ final class VocalRemover: SoundEffectProcessor {
     deinit {
         for channel in 0..<channelCount { held[channel].deallocate() }
         held.deallocate()
+        single.deallocate()
     }
 
     /// Forgets the sound it has heard, after a jump in time.
     func reset() {
-        voice.reset()
         var channel = 0
         while channel < channelCount {
+            voices[channel].reset()
             held[channel].update(repeating: 0, count: delay)
             channel += 1
         }
@@ -69,24 +84,19 @@ final class VocalRemover: SoundEffectProcessor {
     func process(_ buffers: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         let list = UnsafeMutableAudioBufferListPointer(buffers)
         guard frames > 0, frames <= maxFrames, list.count == channelCount else { return }
-        var channel = 0
-        while channel < channelCount {
-            if let data = list[channel].mData?.assumingMemoryBound(to: Float.self) {
-                (held[channel] + delay).update(from: data, count: frames)
-            }
-            channel += 1
-        }
-        // The unit runs whatever the amount, so it has heard what came
-        // before when the amount rises.
-        let isolated = voice.render(buffers, frames: frames)
         let step = frames > 1 ? (amount.last - amount.first) / Float(frames - 1) : 0
-        channel = 0
+        var channel = 0
         while channel < channelCount {
             defer { channel += 1 }
             let sound = held[channel]
             if let data = list[channel].mData?.assumingMemoryBound(to: Float.self) {
-                // Failing, the unit leaves the buffer as it was, which
-                // isn't the voice: the sound plays whole.
+                (sound + delay).update(from: data, count: frames)
+                // The unit runs whatever the amount, so it has heard what
+                // came before when the amount rises. Failing, it leaves the
+                // buffer as it was, which isn't the voice: the sound plays
+                // whole.
+                single.pointee.mBuffers = list[channel]
+                let isolated = voices[channel].render(single, frames: frames)
                 var share = isolated ? amount.first : 0
                 let step = isolated ? step : 0
                 var frame = 0

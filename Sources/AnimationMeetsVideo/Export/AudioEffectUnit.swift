@@ -43,8 +43,8 @@ enum SoundEffects {
 /// One sound effect of a clip (a compressor, limiter or voice isolation) as
 /// one of Apple's Audio Units, run in place on the buffers of an audio
 /// track's tap (`AudioLevelTap`). The EQ has filters of its own
-/// (`EqualizerFilter`). Made for Vocal Removal it gives the voice alone,
-/// for `VocalRemover` to take from the sound.
+/// (`EqualizerFilter`). Made for Vocal Removal it gives the voice of one
+/// channel alone, for `VocalRemover` to take from the sound.
 ///
 /// Only the tap's own thread touches a unit after it is made.
 final class AudioEffectUnit: SoundEffectProcessor {
@@ -152,7 +152,7 @@ final class AudioEffectUnit: SoundEffectProcessor {
         latencies.withLock { known in
             if let latency = known[kind] { return latency }
             var latency = 0.0
-            if kind.isAudio, let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2),
+            if kind.isAudio, let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: kind == .vocalRemoval ? 1 : 2),
                let unit = AudioEffectUnit(effectID: UUID(), kind: kind, format: format.streamDescription.pointee, maxFrames: 4096) {
                 latency = unit.latency
             }

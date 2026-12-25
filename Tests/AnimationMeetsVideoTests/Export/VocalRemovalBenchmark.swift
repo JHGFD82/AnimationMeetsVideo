@@ -71,19 +71,19 @@ struct VocalRemovalBenchmark {
     /// more to flush what it holds back; the mean and the longest time a
     /// buffer took, as shares of its own length.
     private static func run(_ unit: SoundEffectProcessor, over sound: Stereo) throws -> (sound: Stereo, mean: Double, worst: Double) {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: AVAudioChannelCount(sound.count)))
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512))
         let padded = sound.map { $0 + [Float](repeating: 0, count: 11_025) }
-        var out = Stereo(repeating: [], count: 2), times: [Double] = []
+        var out = Stereo(repeating: [], count: sound.count), times: [Double] = []
         for at in stride(from: 0, to: padded[0].count - 512, by: 512) {
             buffer.frameLength = 512
-            for channel in 0..<2 {
+            for channel in sound.indices {
                 padded[channel].withUnsafeBufferPointer { buffer.floatChannelData![channel].update(from: $0.baseAddress! + at, count: 512) }
             }
             let began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
             unit.process(buffer.mutableAudioBufferList, frames: 512)
             times.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - began) / 1e9 / (512 / 44_100))
-            for channel in 0..<2 { out[channel] += UnsafeBufferPointer(start: buffer.floatChannelData![channel], count: 512) }
+            for channel in sound.indices { out[channel] += UnsafeBufferPointer(start: buffer.floatChannelData![channel], count: 512) }
         }
         // The first makes what the unit needs.
         return (out, times.dropFirst().reduce(0, +) / Double(times.count - 1), times.dropFirst().max() ?? 0)
@@ -122,6 +122,18 @@ struct VocalRemovalBenchmark {
                 print(line)
             }
         }
+    }
+
+    /// Whether the better voice is refused for stereo whatever was made
+    /// before it: tried first, after the plainer voice, and after one
+    /// channel.
+    @Test func whetherStereoIsAlwaysRefused() {
+        let better = Float(kAUSoundIsolationSoundType_HighQualityVoice), plain = Float(kAUSoundIsolationSoundType_Voice)
+        var tries: [String] = []
+        for (voice, channels) in [(better, 2), (better, 2), (plain, 2), (better, 2), (better, 1), (better, 2)] as [(Float, AVAudioChannelCount)] {
+            tries.append("\(voice == better ? "better" : "plain") \(channels)ch \(Self.make(voice: voice, rate: 48_000, channels: channels, frames: 4096))")
+        }
+        print("Measured: in turn: " + tries.joined(separator: ", "))
     }
 
     private static func make(voice: Float, rate: Double, channels: AVAudioChannelCount, frames: UInt32) -> String {
@@ -182,6 +194,13 @@ struct VocalRemovalBenchmark {
             let remover = try #require(VocalRemover(effectID: UUID(), format: format, maxFrames: 512))
             let removed = try Self.run(remover, over: mix)
             add("removed", removed.sound.map { Array($0[remover.delay..<remover.delay + count]) }, mean: removed.mean, worst: removed.worst)
+            // The middle's voice alone, from one unit rather than two.
+            let one = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)).streamDescription.pointee
+            let middle = vDSP.multiply(0.5, vDSP.add(mix[0], mix[1]))
+            let single = try #require(VocalRemover(effectID: UUID(), format: one, maxFrames: 512))
+            let kept = try Self.run(single, over: [middle])
+            let sung = vDSP.subtract(middle, kept.sound[0][single.delay..<single.delay + count])
+            add("middle", (0..<2).map { vDSP.subtract(mix[$0], sung) }, mean: kept.mean, worst: kept.worst)
             // The unit's other kind of voice, as Voice Isolation has it.
             let plain = try #require(AudioEffectUnit(effectID: UUID(), kind: .voiceIsolation, format: format, maxFrames: 512))
             plain.apply(Effect(kind: .voiceIsolation), at: .zero)

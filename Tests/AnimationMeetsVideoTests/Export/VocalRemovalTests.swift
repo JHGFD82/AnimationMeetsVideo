@@ -64,8 +64,8 @@ import Testing
     private static let rate = 48_000.0
 
     /// Runs `sound` (the same on both channels) through a remover taking
-    /// out `amount` percent, in buffers of changing sizes. Returns the left
-    /// channel and how late it is.
+    /// out `amount` percent, in buffers of changing sizes. Returns the
+    /// right channel and how late it is.
     private func removed(_ sound: [Float], amount: Double) throws -> (sound: [Float], delay: Int) {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Self.rate, channels: 2))
         let remover = try #require(VocalRemover(effectID: UUID(), format: format.streamDescription.pointee, maxFrames: 4096))
@@ -82,7 +82,7 @@ import Testing
                 sound.withUnsafeBufferPointer { buffer.floatChannelData![channel].update(from: $0.baseAddress! + at, count: frames) }
             }
             remover.process(buffer.mutableAudioBufferList, frames: frames)
-            out += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: frames)
+            out += UnsafeBufferPointer(start: buffer.floatChannelData![1], count: frames)
             at += frames
         }
         return (out, remover.delay)
@@ -90,6 +90,19 @@ import Testing
 
     private func power(_ sound: ArraySlice<Float>) -> Double {
         sound.reduce(0) { $0 + Double($1) * Double($1) } / Double(max(1, sound.count))
+    }
+
+    /// Made for whatever a song's file is, or it would play whole: an
+    /// effect whose unit can't be made is left out of the mix.
+    @Test(arguments: [22_050.0, 44_100, 48_000, 96_000], [1, 2] as [AVAudioChannelCount])
+    func itIsMadeAtEveryRate(rate: Double, channels: AVAudioChannelCount) throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels))
+        for frames in [512, 4096] {
+            let made = SoundEffects.processor(effectID: UUID(), kind: .vocalRemoval, format: format.streamDescription.pointee, maxFrames: frames)
+            let remover = try #require(made as? VocalRemover)
+            // What the mix makes up for is measured at 48 kHz.
+            #expect(abs(Double(remover.delay) / rate - AudioEffectUnit.latency(of: .vocalRemoval)) < 0.002)
+        }
     }
 
     /// With nothing taken out the sound is itself, held back by the unit's
