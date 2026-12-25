@@ -58,17 +58,6 @@ struct InspectorPanel: View {
         return clip
     }
 
-    private var maxDurationSeconds: Double? {
-        if let timelineClip, project.sourceFold(of: timelineClip) != nil { return EditingProject.unboundedLength.seconds }
-        return switch info {
-        case .media(let clip) where clip.kind == .image: EditingProject.unboundedLength.seconds
-        case .media(let clip): clip.sourceEnd.seconds
-        case .timeline(let timeline): timeline.duration.seconds
-        case .adjustment, .graphic: EditingProject.unboundedLength.seconds
-        case nil: nil
-        }
-    }
-
     var body: some View {
         // Tab goes from value to value within this panel.
         panelContent.numericFieldTabOrder()
@@ -158,34 +147,15 @@ struct InspectorPanel: View {
                 CellReachGroup(project: $project, timelineID: timelineID, layerID: selection.layerID)
             }
 
-            if let selection, let timelineClip, let maxDurationSeconds {
+            if let selection, let timelineClip, info != nil {
                 InspectorGroup("Trim") {
-                    Stepper(
-                        value: Binding(
-                            get: { timelineClip.trimStart.seconds },
-                            set: { setTrimStart($0, selection: selection) }
-                        ),
-                        // Shapes, text and the like have no start to stop
-                        // at, so their in point can go before zero.
-                        in: earliestTrimStart(timelineClip)...max(earliestTrimStart(timelineClip), timelineClip.trimEnd.seconds - 0.1),
-                        step: 0.5
-                    ) {
-                        trimLabel("In", time: timelineClip.trimStart)
-                    }
-                    Stepper(
-                        value: Binding(
-                            get: { timelineClip.trimEnd.seconds },
-                            set: { setTrimEnd($0, selection: selection) }
-                        ),
-                        // Clamp below maxDurationSeconds: a very short (or
-                        // zero-duration, e.g. an embedded empty timeline)
-                        // clip would otherwise make trimStart + 0.1 exceed
-                        // maxDurationSeconds, producing an invalid range and
-                        // crashing ("lowerBound <= upperBound").
-                        in: min(maxDurationSeconds, timelineClip.trimStart.seconds + 0.1)...maxDurationSeconds,
-                        step: 0.5
-                    ) {
-                        trimLabel("Out", time: timelineClip.trimEnd)
+                    if let timeline = project.timeline(id: timelineID) {
+                        ForEach(TrimPoint.allCases, id: \.self) { point in
+                            TrimPointRow(
+                                project: $project, point: point, clip: timelineClip, timeline: timeline,
+                                layerID: selection.layerID, sceneTracks: sceneTracks
+                            )
+                        }
                     }
                 }
                 // Its trims run on past its footage; the Loop tool moves
@@ -271,17 +241,6 @@ struct InspectorPanel: View {
         }
     }
 
-    private func trimLabel(_ name: String, time: CMTime) -> some View {
-        HStack(spacing: Design.Space.close) {
-            Text(name)
-                .font(Design.Typeface.label)
-                .foregroundStyle(Design.textTertiary)
-            Text(time.formatted)
-                .font(Design.Typeface.numericSmall)
-                .foregroundStyle(Design.textPrimary)
-        }
-    }
-
     /// A transition's kind and length, a frame per step, with a way to
     /// remove it.
     @ViewBuilder
@@ -342,30 +301,6 @@ struct InspectorPanel: View {
                 }
             }
         }
-    }
-
-    private func earliestTrimStart(_ clip: TimelineClip) -> Double {
-        project.hasEndlessSource(clip) ? -EditingProject.unboundedLength.seconds : 0
-    }
-
-    private func setTrimStart(_ seconds: Double, selection: TimelineSelection) {
-        project.trimClipStart(
-            selection.timelineClipID,
-            in: timelineID,
-            layer: selection.layerID,
-            to: CMTime(seconds: seconds, preferredTimescale: 600),
-            sceneTracks: sceneTracks()
-        )
-    }
-
-    private func setTrimEnd(_ seconds: Double, selection: TimelineSelection) {
-        project.trimClipEnd(
-            selection.timelineClipID,
-            in: timelineID,
-            layer: selection.layerID,
-            to: CMTime(seconds: seconds, preferredTimescale: 600),
-            sceneTracks: sceneTracks()
-        )
     }
 }
 

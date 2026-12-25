@@ -792,6 +792,12 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   the keyboard or typed into the inspector. A clip placed across several
   scenes keeps reaching all of them. Sound taken off on its own trims
   freely, having no picture edge to keep to.
+- **The inspector's Trim** shows a clip's in and out points as moments of
+  its source, in timecode at the timeline's rate (`TrimPointRow`). Each
+  can be typed, as a timecode ("1:12") or a number of frames ("36"), and
+  its arrows move it one frame of the timeline. A clip playing backwards
+  starts at its out point, so there In moves its end and Out its start
+  (`EditingProject.setTrimPoint`, `stepTrimPoint`).
 - **An edge out of footage turns red.** While an arrow trim drag holds
   an edge at the end of its footage (the start or end of its file, or of
   its scene), a red bar (`Design.footageLimit`) stands on that edge, as
