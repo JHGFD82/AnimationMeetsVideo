@@ -23,12 +23,13 @@ struct ColorWheel: View {
         let time = hud.sourceTime(of: key, followingPlay: false)
         let balance = read(drag.project ?? hud.project, at: time)
         VStack(spacing: Design.Space.close) {
-            HStack(spacing: Design.Space.tight) {
+            HStack(spacing: Design.Space.hairline) {
                 Text(wheel.kind.name)
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textPrimary)
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(1)
                 Spacer(minLength: 0)
                 NumericField(
                     value: balance.values[0], fractionDigits: 2, dragStep: 0.01, dragRange: wheel.kind.range, accessibilityName: "\(wheel.kind.name), All"
@@ -74,6 +75,8 @@ struct ColorWheel: View {
             .accessibilityLabel("\(wheel.kind.name), All")
             .accessibilityValue(NumericExpression.format(balance.values[0], maxFractionDigits: 2))
         }
+        // As wide as the others, however long its name.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .help(wheel.help)
         .onDisappear { drag.drop(hud) }
     }
