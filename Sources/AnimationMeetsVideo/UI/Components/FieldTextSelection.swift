@@ -78,7 +78,7 @@ enum FieldTextSelection {
     }
 
     static func watch(_ window: NSWindow) {
-        guard Self.watch(of: window) == nil else { return }
+        guard existingWatch(of: window) == nil else { return }
         watches = watches.filter { $0.value.window != nil }
         let watch = Watch(window)
         watch.field = editedField(in: window)
@@ -97,7 +97,7 @@ enum FieldTextSelection {
         }
     }
 
-    private static func watch(of window: NSWindow) -> Watch? {
+    private static func existingWatch(of window: NSWindow) -> Watch? {
         watches[ObjectIdentifier(window)].flatMap { $0.window === window ? $0 : nil }
     }
 
@@ -106,7 +106,7 @@ enum FieldTextSelection {
     }
 
     private static func responderChanged(in window: NSWindow) {
-        guard let watch = watch(of: window) else { return }
+        guard let watch = existingWatch(of: window) else { return }
         let field = editedField(in: window)
         defer { watch.field = field }
         guard field !== watch.field else { return }
@@ -129,7 +129,7 @@ enum FieldTextSelection {
     /// edited that is its first selects its whole value, and so does the
     /// second of a double-click whose first opened it.
     static func mouseDown(_ event: NSEvent) {
-        guard let window = event.window, let watch = watch(of: window) else { return }
+        guard let window = event.window, let watch = existingWatch(of: window) else { return }
         let field = window.contentView?.hitTest(event.locationInWindow).flatMap(textField(containing:))
         defer { watch.clicked = field }
         watch.press = Press(location: event.locationInWindow, clickCount: event.clickCount, isOnField: field != nil)
@@ -182,7 +182,7 @@ enum FieldTextSelection {
     /// Whether the last press was one click, let go about where it landed.
     /// The pointer of one still held is where the tracking left it.
     private static func isClick(in window: NSWindow) -> Bool {
-        guard let press = watch(of: window)?.press, press.clickCount == 1 else { return false }
+        guard let press = existingWatch(of: window)?.press, press.clickCount == 1 else { return false }
         let pointer = window.mouseLocationOutsideOfEventStream
         return hypot(pointer.x - press.location.x, pointer.y - press.location.y) < slip
     }
