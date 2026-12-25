@@ -329,6 +329,10 @@ the browser shows another tab (`BrowserSkimEnding`).
   quarter of a frame into it, since frame times at 23.976 frames a second
   fall between the 600ths of a second times are kept in, and a seek
   rounded down showed the frame before.
+- At a strip's very end the viewer shows, and plays the sound of, the
+  clip's last frame, never the next scene's first. The skim position is
+  still the end, so O there, or a range dragged there, takes in that last
+  frame.
 - Skimming plays a grain of the clip's own sound at each frame skimmed
   to, as moving the timeline's playhead does (docs/audio.md,
   "Scrubbing"), read from the file (the reference movie for a Matroska

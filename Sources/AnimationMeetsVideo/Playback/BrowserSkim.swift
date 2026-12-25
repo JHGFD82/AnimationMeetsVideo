@@ -392,7 +392,8 @@ final class BrowserSkim {
                   && defaults.object(forKey: Preferences.browserSkimAudio) as? Bool ?? true)
         else { return }
         let rate = target.frameRate > 0 ? target.frameRate : 30
-        let seconds = fileTime(self.seconds).seconds
+        // At the target's end, its last frame's sound, as its picture.
+        let seconds = fileTime(max(0, min(self.seconds, target.seconds - 0.25 / rate))).seconds
         scrubAudio.play(at: (seconds * rate + 1e-6).rounded(.down) / rate, deviceUID: AudioDevices.playbackUID)
     }
 
@@ -407,6 +408,10 @@ final class BrowserSkim {
     /// some files round their own; a seek a hair early shows the frame
     /// before, so O would have kept the frame seen.
     ///
+    /// At the target's end, where the skim position can be so a range can
+    /// reach it, it shows the target's last frame: the frame that starts
+    /// there is the next scene's.
+    ///
     /// While the pointer moves fast the seeks may land a little off, on a
     /// frame that is quicker to get to, unless `exactly`; once it rests,
     /// the player goes to the frame itself (`ScrubPacing`; docs/rendering.md,
@@ -416,7 +421,12 @@ final class BrowserSkim {
         landing?.cancel()
         landing = nil
         let rate = target?.frameRate ?? 0
-        var seek = Seek(time: rate > 0 ? CMTimeAdd(time, CMTime(seconds: 0.25 / rate, preferredTimescale: 90_000)) : time)
+        var seek = Seek(time: time)
+        if let target, rate > 0 {
+            let quarter = CMTime(seconds: 0.25 / rate, preferredTimescale: 90_000)
+            let last = CMTimeSubtract(Self.fileTime(target.seconds, in: target), quarter)
+            seek.time = CMTimeMaximum(Self.fileTime(0, in: target), CMTimeMinimum(CMTimeAdd(time, quarter), last))
+        }
         let off = exactly ? 0 : pacing.tolerance(forMoveTo: time.seconds, at: ProcessInfo.processInfo.systemUptime)
         if let target, off > 0 {
             seek = seek.landing(within: off, from: Self.fileTime(0, in: target), to: Self.fileTime(target.seconds, in: target), frameRate: rate)
