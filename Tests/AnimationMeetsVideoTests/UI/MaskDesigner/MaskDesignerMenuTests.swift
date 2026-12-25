@@ -54,14 +54,20 @@ struct MaskDesignerMenuTests {
         return false
     }
 
-    /// Tries down the timeline until a clip's menu opens.
+    /// Tries down the timeline until a clip's menu opens, again for up to
+    /// 3 s: a card closed just before takes the clicks until it has faded
+    /// out (`DraftCardStage`).
     private func openFromMenu(_ title: String, _ harness: EventHarness, _ size: CGSize) async throws -> Bool {
-        for y in stride(from: size.height - 250, to: size.height - 10, by: 14) {
-            for x in [250.0, 330, 420] where pick(title, at: CGPoint(x: x, y: y), harness) {
-                try await harness.settle(500)
-                return true
+        let deadline = ContinuousClock.now + .seconds(3)
+        repeat {
+            for y in stride(from: size.height - 250, to: size.height - 10, by: 14) {
+                for x in [250.0, 330, 420] where pick(title, at: CGPoint(x: x, y: y), harness) {
+                    try await harness.settle(500)
+                    return true
+                }
             }
-        }
+            try await harness.settle(50)
+        } while ContinuousClock.now < deadline
         return false
     }
 
