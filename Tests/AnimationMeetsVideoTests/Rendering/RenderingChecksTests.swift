@@ -32,9 +32,13 @@ import Testing
 
     // MARK: Precision
 
-    /// A ramp about ten 8-bit levels high keeps its 12-bit levels through the
-    /// export's compositor and a ProRes 4444 export: measured 161 and 160.
-    @Test @MainActor func aShallowGradientKeepsItsLevelsThroughAnExport() async throws {
+    /// A ramp about ten 8-bit levels high comes through the export's
+    /// compositor as its movie decodes, and through a ProRes 4444 export as
+    /// ProRes 4444 alone leaves the compositor's frame. Held to what the
+    /// codec does on the Mac it runs on: the ramp decodes to 163 levels at
+    /// 12 bits on the development Mac and 142 on CI's virtual one, before
+    /// the app has touched it.
+    @Test @MainActor func aShallowGradientLosesOnlyWhatProResDoes() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let ramp = root.appending(path: "ramp.mov")
@@ -47,15 +51,26 @@ import Testing
         let placed = project.importClip(media, intoTimeline: t)
         let clip = try #require(placed)
         project.setOpacity(99, ofClip: clip.clipID, in: t)
-        let exported = root.appending(path: "4444.mov")
+
+        // The compositor, against the movie at 99%: a half float is a level
+        // of 4,095 here, and each value is rounded to one.
+        let source = try await PrecisionProbe.decodedRow(ramp)
+        let frame = try await PrecisionProbe.drawnFrame(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let drawn = try PrecisionProbe.row(frame)
+        let off = zip(drawn, source).map { abs(Double($0) - Double($1) * 0.99) }.max() ?? .infinity
+        #expect(off <= 1.5, "the compositor is \(off) of 4095 from its source")
+        #expect(Set(source).count > 100, "the source: \(PrecisionProbe.describe(source))")
+
+        // The export, against the same frame through the codec alone.
+        let exported = root.appending(path: "4444.mov"), alone = root.appending(path: "alone.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
-        let drawn = try await PrecisionProbe.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
-        let written = try await PrecisionProbe.decodedRow(exported)
-        for (name, row) in [("the compositor", drawn), ("the export", written)] {
-            let steps = zip(row, row.dropFirst()).map { abs($1 - $0) }
-            #expect(Set(row).count >= 150, "\(name): \(Set(row).count) levels")
-            #expect((steps.max() ?? 0) <= 3, "\(name): a step of \(steps.max() ?? 0) of 4095")
-        }
+        try await PrecisionProbe.write(frame, to: alone)
+        let written = try await PrecisionProbe.decodedRow(exported), codec = try await PrecisionProbe.decodedRow(alone)
+        func error(_ row: [Int]) -> Double { zip(row, drawn).map { Double(abs($0 - $1)) }.reduce(0, +) / Double(max(row.count, 1)) }
+        print("Gradient: source \(PrecisionProbe.describe(source)); drawn \(PrecisionProbe.describe(drawn)), off \(off); "
+              + "export \(PrecisionProbe.describe(written)), mean \(error(written)); codec \(PrecisionProbe.describe(codec)), mean \(error(codec))")
+        #expect(error(written) <= error(codec) + 0.25, "the export is \(error(written)) of 4095 from its frame on average, ProRes alone \(error(codec))")
+        #expect(Set(written).count >= Set(codec).count - 8, "the export: \(Set(written).count) levels, ProRes alone \(Set(codec).count)")
     }
 
     // MARK: Preview quality

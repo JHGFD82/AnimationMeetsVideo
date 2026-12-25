@@ -45,7 +45,32 @@ struct PrecisionProbe {
         return "\(levels) levels, largest step \(steps.max() ?? 0) of 4095, from \(row.first ?? 0) to \(row.last ?? 0)"
     }
 
+    /// The ramp as half floats, tagged Rec. 709.
+    static func ramp() throws -> CVPixelBuffer {
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_64RGBAHalf, nil, &made)
+        let buffer = try #require(made)
+        ProjectColorSpace.rec709.attach(to: buffer)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = try #require(CVPixelBufferGetBaseAddress(buffer)), stride = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<height {
+            let p = (base + y * stride).assumingMemoryBound(to: Float16.self)
+            for x in 0..<width {
+                let value = Float16(low + (high - low) * Double(x) / Double(width - 1))
+                p[4 * x] = value; p[4 * x + 1] = value; p[4 * x + 2] = value; p[4 * x + 3] = 1
+            }
+        }
+        return buffer
+    }
+
     static func writeRamp(to url: URL) async throws {
+        try await write(try ramp(), to: url)
+    }
+
+    /// Writes `buffer`, of half floats, as every frame of a ProRes 4444
+    /// movie.
+    static func write(_ buffer: CVPixelBuffer, to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.proRes4444, AVVideoWidthKey: width, AVVideoHeightKey: height,
@@ -62,22 +87,6 @@ struct PrecisionProbe {
         #expect(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
         for frame in 0..<frames {
-            var made: CVPixelBuffer?
-            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_64RGBAHalf, nil, &made)
-            let buffer = try #require(made)
-            CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
-            CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
-            CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
-            CVPixelBufferLockBaseAddress(buffer, [])
-            let base = try #require(CVPixelBufferGetBaseAddress(buffer)), stride = CVPixelBufferGetBytesPerRow(buffer)
-            for y in 0..<height {
-                let p = (base + y * stride).assumingMemoryBound(to: Float16.self)
-                for x in 0..<width {
-                    let value = Float16(low + (high - low) * Double(x) / Double(width - 1))
-                    p[4 * x] = value; p[4 * x + 1] = value; p[4 * x + 2] = value; p[4 * x + 3] = 1
-                }
-            }
-            CVPixelBufferUnlockBaseAddress(buffer, [])
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) } // real time: the writer has no callback here.
             #expect(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 24)))
         }
@@ -99,6 +108,11 @@ struct PrecisionProbe {
     }
 
     static func drawnRow(_ composed: ComposedTimeline) async throws -> [Int] {
+        try row(try await drawnFrame(composed))
+    }
+
+    /// The first frame `composed`'s compositor draws, in its own format.
+    static func drawnFrame(_ composed: ComposedTimeline) async throws -> CVPixelBuffer {
         let reader = try AVAssetReader(asset: composed.composition)
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: composed.composition.tracks(withMediaType: .video),
@@ -110,7 +124,7 @@ struct PrecisionProbe {
         #expect(reader.startReading())
         let sample = try #require(try await OffPool.run { output.copyNextSampleBuffer() })
         defer { reader.cancelReading() }
-        return try row(try #require(CMSampleBufferGetImageBuffer(sample)))
+        return try #require(CMSampleBufferGetImageBuffer(sample))
     }
 
     @Test @MainActor func aShallowGradientThroughEachPath() async throws {
