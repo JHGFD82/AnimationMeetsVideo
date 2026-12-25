@@ -291,6 +291,12 @@ extension ControlKind {
     static let behaviorLastRotation = ControlKind(builtIn: "behaviorLastRotation")
     static let behaviorFirstPivot = ControlKind(builtIn: "behaviorFirstPivot")
     static let behaviorLastPivot = ControlKind(builtIn: "behaviorLastPivot")
+    static let behaviorFirstPosition = ControlKind(builtIn: "behaviorFirstPosition")
+    static let behaviorLastPosition = ControlKind(builtIn: "behaviorLastPosition")
+    static let behaviorFirstScale = ControlKind(builtIn: "behaviorFirstScale")
+    static let behaviorLastScale = ControlKind(builtIn: "behaviorLastScale")
+    static let behaviorFirstOpacity = ControlKind(builtIn: "behaviorFirstOpacity")
+    static let behaviorLastOpacity = ControlKind(builtIn: "behaviorLastOpacity")
     static let behaviorPattern = ControlKind(builtIn: "behaviorPattern")
     static let behaviorPasses = ControlKind(builtIn: "behaviorPasses")
     static let behaviorSpeed = ControlKind(builtIn: "behaviorSpeed")
@@ -534,12 +540,15 @@ enum BuiltInEffects {
                 ),
             ]
         ),
-        // Spreads a rotation across the letters of the Text effect above it.
+        // Spreads a rotation, a move, a scale and a fade across the letters
+        // of the Text effect above it.
         EffectDefinition(
             .textBehavior, "Text Behavior", .shapes, "water.waves",
             sections: [
                 ControlSection("Letters", [.animatorUnit, .animatorStart, .animatorEnd]),
                 ControlSection("Rotation", [.behaviorFirstRotation, .behaviorLastRotation, .behaviorFirstPivot, .behaviorLastPivot]),
+                ControlSection("Position", [.behaviorFirstPosition, .behaviorLastPosition]),
+                ControlSection("Scale & Opacity", [.behaviorFirstScale, .behaviorLastScale, .behaviorFirstOpacity, .behaviorLastOpacity]),
                 ControlSection("Pattern", [.behaviorPattern, .behaviorPasses, .seed]),
                 ControlSection("Movement", [.behaviorSpeed, .behaviorOffset, .behaviorChange]),
             ]
@@ -866,6 +875,18 @@ enum BuiltInEffects {
             .behaviorLastPivot, "Last Pivot", .textBehavior, defaults: [50, 50], unit: "%", range: -10_000...10_000,
             componentNames: ["x", "y"]
         ),
+        // How far the range's first and last letters move, how large they
+        // are and how much of them shows, about the same pivots.
+        ControlDefinition(
+            .behaviorFirstPosition, "First Position", .textBehavior, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]
+        ),
+        ControlDefinition(
+            .behaviorLastPosition, "Last Position", .textBehavior, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]
+        ),
+        ControlDefinition(.behaviorFirstScale, "First Scale", .textBehavior, defaults: [100], unit: "%", range: 0...10_000),
+        ControlDefinition(.behaviorLastScale, "Last Scale", .textBehavior, defaults: [100], unit: "%", range: 0...10_000),
+        ControlDefinition(.behaviorFirstOpacity, "First Opacity", .textBehavior, defaults: [100], unit: "%", range: 0...100),
+        ControlDefinition(.behaviorLastOpacity, "Last Opacity", .textBehavior, defaults: [100], unit: "%", range: 0...100),
         ControlDefinition(.behaviorPattern, "Pattern", .textBehavior, choice: TextBehaviorPattern.ramp),
         ControlDefinition(.behaviorPasses, "Passes", .textBehavior, defaults: [1], dragStep: 0.1, range: 0...100),
         // Passes a second toward the last letter, or sets of random

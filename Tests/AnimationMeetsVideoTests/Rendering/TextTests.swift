@@ -776,6 +776,41 @@ extension DrawingFixture {
         #expect(isClose(raised[0].midY, plain[0].midY - 50) && isClose(raised[0].midX, plain[0].midX))
     }
 
+    /// Between First and Last a letter is moved, scaled and faded as it is
+    /// turned.
+    @Test func aBehaviorMovesScalesAndFadesItsLetters() {
+        var pulse = behavior(.ramp)
+        pulse.firstRotation = 0
+        pulse.lastRotation = 0
+        pulse.last = TextBehavior.Look(dx: 40, dy: -20, scale: 2, opacity: 0)
+        #expect(pulse.look(unit: 0, of: 3, start: 0, end: 1) == .plain)
+        #expect(pulse.look(unit: 1, of: 3, start: 0, end: 1) == TextBehavior.Look(dx: 20, dy: -10, scale: 1.5, opacity: 0.5))
+        #expect(pulse.look(unit: 2, of: 3, start: 0, end: 1) == pulse.last)
+
+        var animator = TextOutline.Animator()
+        animator.behavior = pulse
+        let still = TextOutline(setting: setting("HHH"), center: .zero).path.boundingBoxOfPath
+        let moved = TextOutline(setting: setting("HHH"), center: .zero, animators: [animator]).pieces(fill: [1, 1, 1, 1], stroke: nil)
+        #expect(moved.map(\.opacity) == [1, 0.5, 0])
+        // The first is where it was; the last is twice the size about its
+        // middle, and moved.
+        let first = moved[0].path.boundingBoxOfPath, last = moved[2].path.boundingBoxOfPath
+        #expect(abs(first.minX - still.minX) < 0.01 && abs(first.height - still.height) < 0.01)
+        #expect(abs(last.height - still.height * 2) < 0.01)
+        #expect(abs(last.midY - (still.midY - 20)) < 0.01)
+    }
+
+    /// The pattern as a curve goes through its letters.
+    @Test func aBehaviorsCurveGoesThroughItsLetters() {
+        for pattern in [TextBehaviorPattern.ramp, .pingPong, .oscillate] {
+            let wave = behavior(pattern, passes: 2, moved: 0.3)
+            for index in 0..<7 {
+                let letter = wave.mix(unit: index, of: 7, start: 0, end: 1)
+                #expect(abs(wave.mix(along: Double(index) / 6) - letter) < 1e-6, "\(pattern) \(index)")
+            }
+        }
+    }
+
     /// Pivots are keyframed like any number.
     @Test func aBehaviorsPivotIsAnimated() {
         var effect = Effect(kind: .textBehavior)

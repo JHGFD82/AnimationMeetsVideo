@@ -652,8 +652,10 @@ Built (step 3a):
   scale, turn and fade with the letters they are under (and follow a
   path); Character Rotation alone leaves them level, as in Illustrator.
 - **Behaviors.** A Text Behavior effect (`"textBehavior"`, in Shapes;
-  `TextBehavior`) spreads a rotation across the letters of the Text effect
-  above it, as Motion's behaviors do, with no keyframes needed. It is
+  `TextBehavior`) spreads a turn, a move, a size and an opacity across the
+  letters of the Text effect above it, as Motion's behaviors do, with no
+  keyframes needed. It is worked on most easily in the
+  [Text Designer](text-designer.md). It is
   matched to its text as a Text Animator is, and the two can be mixed,
   applying in order. **Based On**, **Start** and **End** say which units;
   the range's first is at **First Rotation** and its last at **Last
@@ -671,7 +673,7 @@ Built (step 3a):
   0, 0 is its upper left corner, 50, 50 its middle (as both start), 100,
   100 its lower right, and past those is outside it. The letters between
   go evenly from one to the other whatever the pattern, so each keeps its
-  own as the pattern moves. They move with a letter an animator above has
+  own as the pattern moves. Letters are scaled about them too. They move with a letter an animator above has
   moved. (Called a pivot since a clip has an Anchor Point and text an
   Anchor.)
 
@@ -682,7 +684,10 @@ Built (step 3a):
   rate, every frame has its own. **Offset** slides the pattern by hand, in
   the same units. Keyframe Offset rather than Speed: a speed is multiplied
   by all the time played, so one that changes makes the pattern skip.
-  Only rotation so far; position, scale and opacity are planned.
+
+  **First** and **Last Position** (pixels right and down), **Scale** and
+  **Opacity** go from one to the other by the same pattern, and leave the
+  letters alone at first.
 - **Text on a path.** With **On Path** (the inspector's Path group) a
   Text effect follows the outline of the last shape drawn above it in the
   stack (a Rectangle, Ellipse, Polygon or Star, not other text), from
