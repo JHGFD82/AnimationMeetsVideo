@@ -193,6 +193,23 @@ private func seconds(_ value: Double) -> CMTime {
         #expect(rig.loop.playStart(from: seconds(1)) == nil)
     }
 
+    // An edit put in while playing, ready only after the loop's end, was
+    // started past it and played on to the timeline's end.
+    @Test func playingOnGoesRoundTheLoop() {
+        let rig = Rig()
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(9)) == seconds(9))
+        rig.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(7)) == seconds(7))
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(8)) == seconds(4))
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(9)) == seconds(5))
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(17)) == seconds(5))
+        // Backward, and from past the loop, straight on.
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(3)) == seconds(3))
+        #expect(rig.loop.playedOn(from: seconds(10), to: seconds(12)) == seconds(12))
+        rig.loop.toggle()
+        #expect(rig.loop.playedOn(from: seconds(6), to: seconds(9)) == seconds(9))
+    }
+
     @Test func showingAnotherTimelineDropsABackwardRegion() {
         let rig = Rig()
         rig.loop.show(LoopRegion(start: seconds(8), end: seconds(4)), duration: seconds(60), frameDuration: frame)

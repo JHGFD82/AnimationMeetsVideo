@@ -245,6 +245,21 @@ final class PlaybackLoop {
         return time
     }
 
+    /// Where playing on from `time` is by the moment it would be at `later`
+    /// were nothing looping: past the active range's end it has turned
+    /// back, as often as it takes. For an item started partway
+    /// (`PlaybackModel.swap`), whose player never crosses the end that is
+    /// watched. From outside the range it plays straight on.
+    func playedOn(from time: CMTime, to later: CMTime) -> CMTime {
+        guard let active = activeRange, time >= active.start, time < active.end else { return later }
+        // A little short of the end where the item ends there too.
+        let end = watchedRange?.end ?? active.end
+        guard later >= end else { return later }
+        let past = CMTimeSubtract(later, active.start).seconds.truncatingRemainder(dividingBy: active.duration.seconds)
+        let reached = CMTimeAdd(active.start, CMTime(seconds: past, preferredTimescale: 90_000))
+        return reached < end ? reached : active.start
+    }
+
     /// Watches the end of the active range while playing, and nothing
     /// otherwise. Works the range out when what it depends on changes,
     /// rather than as the timeline plays.

@@ -423,7 +423,9 @@ Mac by ear and eye.
   at the end of its item, and that pause would take the watch down
   before it could jump.
 - The observer belongs to the player, not the item, so a rebuilt item
-  swapped in while playing (`PlaybackModel.swap`) keeps looping.
+  swapped in while playing (`PlaybackModel.swap`) keeps looping. One that
+  took until past the loop's end to be ready starts as far round the loop
+  (`playedOn`): started past the end, it would never have reached it.
 
 **The rules** from [Playback](#playback) above, in code terms:
 

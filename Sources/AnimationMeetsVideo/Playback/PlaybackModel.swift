@@ -558,9 +558,9 @@ final class PlaybackModel {
             let lead = CMTime(value: 1, timescale: 10)
             let host = CMClockGetTime(clock)
             // Where the timeline has reached by the lead's end, at the
-            // speed it was playing.
+            // speed it was playing, and round its loop.
             let elapsed = CMTimeMultiplyByFloat64(CMTimeAdd(CMTimeSubtract(host, anchorHost), lead), multiplier: Float64(rate))
-            let start = CMTimeMaximum(.zero, CMTimeAdd(anchor, elapsed))
+            let start = CMTimeMaximum(.zero, loop.playedOn(from: anchor, to: CMTimeAdd(anchor, elapsed)))
             fadesNextFrame = true
             if item.status == .readyToPlay, player.status == .readyToPlay {
                 player.setRate(rate, time: start, atHostTime: CMTimeAdd(host, lead))
