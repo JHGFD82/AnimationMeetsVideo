@@ -199,6 +199,16 @@ extension Timeline {
         }
     }
 
+    /// The layers of `kind` with nothing on them that nothing else goes by:
+    /// one that masks another or that an adjustment clip reaches down to
+    /// changes the picture by being there, empty or not.
+    func unusedLayers(_ kind: LayerKind) -> [UUID] {
+        let empty = layers.filter { $0.kind == kind && $0.clips.isEmpty }.map(\.id)
+        guard !empty.isEmpty else { return [] }
+        let needed = maskLayerIDs.union(layers.flatMap(\.clips).compactMap(\.reach))
+        return empty.filter { !needed.contains($0) }
+    }
+
     /// Moves a layer to `index` in the stack (0 is the top), as when its
     /// header is dragged.
     mutating func moveLayer(_ id: UUID, toIndex index: Int) {

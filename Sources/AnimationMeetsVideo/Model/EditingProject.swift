@@ -368,6 +368,15 @@ struct EditingProject: Identifiable, Equatable {
         updateTimeline(timelineID) { $0.deleteLayer(layerID) }
     }
 
+    /// Remove Unused Layers: the empty layers of one area
+    /// (`Timeline.unusedLayers`), the others' left alone.
+    mutating func removeUnusedLayers(_ kind: LayerKind, in timelineID: UUID) {
+        guard let unused = timeline(id: timelineID)?.unusedLayers(kind), !unused.isEmpty else { return }
+        updateTimeline(timelineID) { timeline in
+            for id in unused { timeline.deleteLayer(id) }
+        }
+    }
+
     mutating func moveLayer(_ layerID: UUID, in timelineID: UUID, toIndex index: Int) {
         updateTimeline(timelineID) { $0.moveLayer(layerID, toIndex: index) }
     }

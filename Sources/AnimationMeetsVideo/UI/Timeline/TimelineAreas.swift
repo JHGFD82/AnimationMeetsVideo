@@ -201,10 +201,11 @@ extension TimelineView {
         let blocks = blocks(for: kind)
         let layersHeight = blocks.last?.bottom ?? 0
         let newLayer = newLayerToShow(among: blocks)
+        let hasUnused = !timeline.unusedLayers(kind).isEmpty
         return ScrollViewReader { scroller in
             ScrollView(.vertical) {
                 HStack(alignment: .top, spacing: 0) {
-                    layerHeaders(blocks)
+                    layerHeaders(blocks, hasUnused: hasUnused)
                         .frame(width: labelColumnWidth, alignment: .topLeading)
                         .frame(minHeight: height, alignment: .top)
                         .grooved(.trailing)
@@ -256,6 +257,10 @@ extension TimelineView {
                 // width made the area, and the timeline with it, wider than
                 // the window by the bar, which was pushed out of sight.
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                // Empty space, on the layers and under them; a clip and a
+                // layer's name have menus of their own, which come first.
+                .contentShape(Rectangle())
+                .contextMenu { RemoveUnusedLayersButton(kind: kind, hasUnused: hasUnused) { removeUnusedLayers(kind) } }
             }
             // A clip focused from Find All comes to the middle of its area,
             // once its highlight is laid out to scroll to. Only the area
@@ -280,7 +285,7 @@ extension TimelineView {
         }
     }
 
-    private func layerHeaders(_ blocks: [LayerBlock]) -> some View {
+    private func layerHeaders(_ blocks: [LayerBlock], hasUnused: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks) { block in
                 let layer = block.layer
@@ -321,6 +326,8 @@ extension TimelineView {
                         },
                         onPickColor: { pickColor(ofLayer: layer.id) },
                         onClear: { clearLayer(layer.id) },
+                        hasUnusedLayers: hasUnused,
+                        onRemoveUnused: { removeUnusedLayers(layer.kind) },
                         onToggleHidden: {
                             host.dispatch(TimelineAction.editProject { $0.setLayerHidden(!layer.isHidden, layer.id, in: timelineID) })
                         },

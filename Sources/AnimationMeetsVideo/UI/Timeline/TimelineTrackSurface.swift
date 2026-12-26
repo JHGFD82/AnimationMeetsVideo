@@ -118,7 +118,9 @@ extension TimelineView {
                         onResizeEnded: {
                             boundaryDragStart = nil
                             commitLiveAreaLayout()
-                        }
+                        },
+                        hasUnusedLayers: !timeline.unusedLayers(kind).isEmpty,
+                        onRemoveUnused: { removeUnusedLayers(kind) }
                     )
                     .newLayerDrop(at: NewLayerPlace(kind: kind), edge: layerEdge) { payloads, x in
                         dropAboveLayers(payloads, kind: kind, x: x, viewport: viewport)

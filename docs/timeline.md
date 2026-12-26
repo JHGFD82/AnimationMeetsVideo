@@ -143,6 +143,12 @@ layer with its name, kind, height and sound. Clear Layer asks nothing,
 and is held back on an empty layer and on one with a clip open in the
 Motion Designer. See [bar-colors.md](bar-colors.md).
 
+**Remove Unused Video Layers** (or Sound, or Music) deletes the empty
+layers of one area as one edit, the area right-clicked: its title bar, a
+layer's name or the empty space of its tracks. An empty layer that masks
+another, or that an adjustment clip reaches down to, is kept, since the
+picture would change without it (`Timeline.unusedLayers`).
+
 Dragging a layer's header (its number and name) up or down reorders the
 layers of its area; a line (`InsertionLine`) shows where it will land, and
 it goes there on release (`moveLayer(_:in:toPositionInKind:)`). With

@@ -494,7 +494,11 @@ private struct Describer {
         if let added = new.layers.first(where: { !oldIDs.contains($0.id) }) {
             return Found(name: "Add Layer \(quoted(after.displayName(of: added, in: new)))", what: "add-layer", ids: [added.id])
         }
-        if let removed = old.layers.first(where: { !newIDs.contains($0.id) }) {
+        let gone = old.layers.filter { !newIDs.contains($0.id) }
+        if gone.count > 1, gone.allSatisfy({ $0.clips.isEmpty }) {
+            return Found(name: "Remove Unused Layers", what: "remove-unused-layers", ids: gone.map(\.id))
+        }
+        if let removed = gone.first {
             return Found(name: "Delete Layer \(quoted(project.displayName(of: removed, in: old)))", what: "delete-layer", ids: [removed.id])
         }
         // The layer moved is the one without which the order is unchanged;

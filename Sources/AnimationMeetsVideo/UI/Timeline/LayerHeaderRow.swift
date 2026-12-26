@@ -43,6 +43,9 @@ struct LayerHeaderRow: View {
     var onPickColor: () -> Void = {}
     /// Clear Layer: every clip deleted, the layer kept.
     var onClear: () -> Void = {}
+    /// Remove Unused Layers of the layer's area, and whether it has any.
+    var hasUnusedLayers = false
+    var onRemoveUnused: () -> Void = {}
     /// Hide Layer and Show Layer, for a video layer (`TimelineLayer.canHide`).
     var onToggleHidden: () -> Void = {}
     /// Remove Vocals, for a Music layer (`TimelineLayer.canRemoveVocals`).
@@ -210,6 +213,7 @@ struct LayerHeaderRow: View {
             Button("Clear Layer", role: .destructive, action: onClear)
                 .disabled(!canClear)
             Button("Delete Layer", role: .destructive, action: onDelete)
+            RemoveUnusedLayersButton(kind: layer.kind, hasUnused: hasUnusedLayers, action: onRemoveUnused)
         }
         // A group, so its buttons stay reachable inside it, with the
         // layer's own actions on the group.
@@ -240,6 +244,7 @@ struct LayerHeaderRow: View {
             }
             if canClear { Button("Clear layer", action: onClear) }
             Button("Delete layer", action: onDelete)
+            if hasUnusedLayers { Button("Remove unused layers", action: onRemoveUnused) }
         }
     }
 
@@ -297,6 +302,7 @@ extension LayerHeaderRow: Equatable {
                 && lhs.isExpanded == rhs.isExpanded && lhs.isAudioExpanded == rhs.isAudioExpanded
                 && lhs.isChannelsExpanded == rhs.isChannelsExpanded && lhs.isSelected == rhs.isSelected
                 && lhs.hasLockedClip == rhs.hasLockedClip && lhs.masks == rhs.masks
+                && lhs.hasUnusedLayers == rhs.hasUnusedLayers
         }
     }
 }
