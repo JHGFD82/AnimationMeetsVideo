@@ -480,8 +480,9 @@ selected when the timeline it went into is the one being edited.
   the drag starts, along with every other selected clip. A clip that
   isn't selected has to be clicked first; dragging it picks a range (see
   "Selecting"). Command- or Shift-dragging one adds it to the selection
-  instead, as the click would have, and drags the lot. Only the timeline takes a drag: one let go anywhere else
-  adds nothing.
+  instead, as the click would have, and drags the lot. Only the timeline and the clip bin
+  ([clip-bin.md](clip-bin.md)), which opens as a clip is dragged, take a
+  drag: one let go anywhere else adds nothing.
 - **Dragging from inside a range** (its middle, not its handles) drags only
   that range.
 - What follows the pointer is **one thumbnail**: the first clip's picture
@@ -502,6 +503,8 @@ selected when the timeline it went into is the one being edited.
 - **Add to Timeline** (context menu, or E, as Final Cut's Append) does
   the same for the selection without dragging. Return never adds: it
   renames, as in the Timelines tab and the Finder.
+- **Add to Clip Bin** (context menu) puts the same clips in the clip bin,
+  to use later.
 - **Change Timeline to 23.98 fps** (the video's own rate), in the menu of a
   video, its heading or a scene, gives the timeline that frame rate, as
   one undoable edit that moves what is on it onto the new frames

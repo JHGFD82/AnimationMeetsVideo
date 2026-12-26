@@ -127,6 +127,14 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "⌘A", does: "Select every clip"),
             Shortcut(keys: "⌫", does: "Remove the selected media from the project"),
         ]),
+        Group(title: "Clip bin", shortcuts: [
+            Shortcut(keys: "← →", does: "Pick the clip before or after and show it, for Space to play; ⇧ extends the selection"),
+            Shortcut(keys: "Home End", does: "Pick the first or the last clip"),
+            Shortcut(keys: "E", does: "Add the selection to the timeline, taking it out of the bin"),
+            Shortcut(keys: "⌘A", does: "Select every clip"),
+            Shortcut(keys: "⌫", does: "Remove the selection from the bin"),
+            Shortcut(keys: "Esc", does: "Select nothing"),
+        ]),
         Group(title: "Project", shortcuts: [
             Shortcut(keys: "⌘N ⌘O", does: "New or open a project"),
             Shortcut(keys: "⌘S ⇧⌘S", does: "Save, save as"),

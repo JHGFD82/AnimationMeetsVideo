@@ -29,8 +29,8 @@ struct BrowserSkimEnding: ViewModifier {
     }
 
     /// Whether making `panel` active ends a skim: every panel but the
-    /// browser it came from and the viewer showing it.
+    /// browser or the clip bin it came from, and the viewer showing it.
     static func endsSkim(_ panel: EditorPanel) -> Bool {
-        panel != .browser && panel != .viewer
+        ![.browser, .clipBin, .viewer].contains(panel)
     }
 }

@@ -774,6 +774,38 @@ struct UISnapshots {
         )
     }
 
+    /// The clip bin's drawer: two seasons, a file with neither and a song,
+    /// at the height it opens with and taller; and empty.
+    @Test func clipBin() async throws {
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-snapshot-clip-bin-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await writeMovie(to: movie, segments: [(90, 24), (200, 24), (120, 24), (230, 24)])
+        var project = EditingProject.empty
+        func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
+        for (name, season, episode) in [("Pilot", 1, 1), ("The Storm", 1, 5), ("Landfall", 2, 1), ("Beach B-roll", nil, nil)] as [(String, Int?, Int?)] {
+            var clip = MediaClip(
+                name: name, kind: .video, url: movie, duration: seconds(4), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+            )
+            clip.info = MediaInfo(series: season == nil ? nil : "Harbor Lights", season: season, episode: episode)
+            project.addMedia(clip)
+            project.stow([MediaPiece(assetID: clip.id, start: seconds(1), end: seconds(2)), MediaPiece(assetID: clip.id, start: seconds(3), end: seconds(4))])
+        }
+        var song = try SnapshotSupport.clickSong(named: "clip-bin-song", seconds: 4)
+        song.hasAudio = true
+        project.addMedia(song)
+        project.stow([MediaPiece(assetID: song.id, start: .zero, end: seconds(4))])
+
+        for (name, shown, height) in [("clip-bin", project, 132), ("clip-bin-tall", project, 260), ("clip-bin-empty", .empty, 132)] as [(String, EditingProject, CGFloat)] {
+            let size = CGSize(width: 1300, height: height)
+            try await SnapshotSupport.render(
+                ClipBinDrawer(project: .constant(shown), height: .constant(height), maxHeight: 320, onAddToTimeline: { _ in })
+                    .frame(width: size.width, height: size.height)
+                    .preferredColorScheme(.dark),
+                name, size: size, settle: .seconds(2)
+            )
+        }
+    }
+
     /// The Clips tab with keywords: a video's scenes, the second with
     /// "jump" on part of it, "park" on the whole video, and a song with
     /// "music", as filmstrips a second a thumbnail, under the filter bar.

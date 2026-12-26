@@ -34,7 +34,8 @@ ruler it is split into three **areas**, top to bottom:
 Each area has a title bar with its name and layer count, and scrolls its
 layers on its own. Dragging the title bar of the sound or music area moves
 its boundary with the area above, trading height between the two. The grip
-above the timeline resizes every area in proportion. Neither changes how
+above the timeline resizes every area in proportion; clicked rather than
+dragged, it opens the clip bin ([clip-bin.md](clip-bin.md)). Neither changes how
 tall a layer is: a bigger area shows more layers. Layer height is each
 area's own vertical zoom (see [Zoom and scroll](#zoom-and-scroll)).
 

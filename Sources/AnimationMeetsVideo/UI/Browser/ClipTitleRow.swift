@@ -15,6 +15,8 @@ final class ClipRowActions {
         /// A press on the title, with the keys held as the event has them.
         case mouseDown
         case addToTimeline
+        /// Puts the clip, or what it is picked with, in the clip bin.
+        case addToClipBin
         case skimForward
         case skimBack
         case setRangeStart

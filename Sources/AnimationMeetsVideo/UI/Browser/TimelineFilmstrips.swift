@@ -167,7 +167,7 @@ struct TimelineFilmstrips: View {
             if !inside, skimming { skim?.end() }
         }
         .onChange(of: focused) { _, focused in
-            if !focused { skim?.end() }
+            if !focused, !ClipBinDrawer.isPlaying(in: skim) { skim?.end() }
         }
         // Out of sight, no preview is kept or built, and none is skimmed.
         .onDisappear {

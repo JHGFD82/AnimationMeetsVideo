@@ -25,8 +25,8 @@ struct PanelKeysTests {
         }
     }
 
-    @Test func theBrowserAndTheLibraryLeaveItOnlyPlaying() throws {
-        for panel in [EditorPanel.browser, .effectsLibrary] {
+    @Test func theBrowserTheClipBinAndTheLibraryLeaveItOnlyPlaying() throws {
+        for panel in [EditorPanel.browser, .clipBin, .effectsLibrary] {
             for (code, character) in [(38, "j"), (40, "k"), (37, "l")] as [(UInt16, String)] {
                 #expect(try takes(code, character, in: panel))
             }
@@ -74,8 +74,23 @@ struct PanelKeysTests {
         }
     }
 
+    /// The clip bin's drawer closed while it had the keys.
+    @Test func aPanelClosedGivesTheKeysBackToTheTimeline() {
+        let panels = ActivePanel()
+        panels.frames = [.clipBin: CGRect(x: 0, y: 0, width: 10, height: 10), .viewer: CGRect(x: 0, y: 0, width: 100, height: 100)]
+        panels.click(at: CGPoint(x: 5, y: 5))
+        #expect(panels.current == .clipBin)
+        panels.closed(.clipBin)
+        #expect(panels.current == .timeline)
+        panels.click(at: CGPoint(x: 5, y: 5))
+        #expect(panels.current == .viewer)
+        panels.closed(.clipBin)
+        #expect(panels.current == .viewer)
+    }
+
     @Test func theEditMenuAsksTheActivePanelAlone() {
         #expect(EditCommands.parts(for: .browser) == [.browser])
+        #expect(EditCommands.parts(for: .clipBin) == [.clipBin])
         #expect(EditCommands.parts(for: .sidePanel) == [.effects])
         #expect(EditCommands.parts(for: .effectsLibrary).isEmpty)
         #expect(EditCommands.parts(for: .timeline).first == .timeline)

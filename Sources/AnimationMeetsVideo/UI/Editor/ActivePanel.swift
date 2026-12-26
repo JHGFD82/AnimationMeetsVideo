@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The parts of the editor window that can be the active one.
 enum EditorPanel: Hashable {
-    case browser, viewer, sidePanel, timeline, effectsLibrary
+    case browser, viewer, sidePanel, timeline, effectsLibrary, clipBin
 
     /// Whether every key of the timeline's works with this the active panel:
     /// the viewer shows the timeline's picture and what is selected in it.
@@ -47,6 +47,13 @@ final class ActivePanel {
     /// A click at `point` in the window makes the panel under it active.
     func click(at point: CGPoint) {
         if let hit = panel(at: point), hit != current { current = hit }
+    }
+
+    /// `panel` is no longer in the window: a click where it was is another
+    /// panel's, and the keys go back to the timeline if they were its.
+    func closed(_ panel: EditorPanel) {
+        frames[panel] = nil
+        if current == panel { current = .timeline }
     }
 
     private func panel(at point: CGPoint) -> EditorPanel? {
