@@ -31,7 +31,7 @@ extension EventSuites {
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
 struct NewObjectLayerEventTests {
     @MainActor @Observable
-    private final class Shown {
+    final class Shown {
         var selection: TimelineSelection?
         @ObservationIgnored var objects: NewObjects?
     }
