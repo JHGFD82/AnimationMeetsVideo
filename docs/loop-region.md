@@ -5,7 +5,7 @@ Status: **built and tested, not yet tried on screen by hand**. Built: the model 
 (`Playback/PlaybackLoop.swift`, `PlaybackModel.jump(to:)` and the play
 rule), saving it in the view state, its suspension while a take
 records; in the main timeline the bar (`UI/Components/LoopBar.swift`),
-the header button that shows or hides it, C and the Timeline menu's
+the header button that shows or hides it, C and the Playback menu's
 items (`UI/Timeline/TimelineLoop.swift`); in the Motion Designer the
 bar, its loop button and C (`UI/MotionDesigner/MotionDesignLoop.swift`);
 in the graph editors and the Keyframe Designer the bar, its toggle, C
@@ -174,22 +174,22 @@ timeline's bar can be hidden, so each host also has:
   loop button (`GraphLoopToggle`), beside their Skimming toggle: it
   shows or hides their loop bar, the same setting again.
 
-The main timeline's **Timeline** menu (`TimelineCommands`) gets, in a
-group after Play/Pause:
+The **Playback** menu (`PlaybackCommands`) has, under **Loop Region**, for
+the main timeline:
 
 | Item | Does |
 | --- | --- |
-| Loop Playback  C | Toggles, with a checkmark while on; makes a region when there is none |
-| Set Loop Start to Playhead  [ | Moves the region's start to the playhead; with no region, makes one from the playhead to the timeline's end |
-| Set Loop End to Playhead  ] | Moves its end to the playhead; with no region, makes one from the start of the timeline to the playhead |
-| Delete Loop Region | Enabled while there is one. Delete Selection (⌫) removes it too while it is selected |
+| Loop Playback, C | Toggles, with a checkmark while on; makes a region when there is none |
+| Set Loop Start to Playhead, [ | Moves the region's start to the playhead; with no region, makes one from the playhead to the timeline's end |
+| Set Loop End to Playhead, ] | Moves its end to the playhead; with no region, makes one from the start of the timeline to the playhead |
+| Delete Loop Region | Enabled while there is one. Edit > Delete (⌫) removes it too while it is selected |
 
 The two Set items follow the resize rules (frames, minimum length,
 limits) and are disabled where they would do nothing. With their keys,
 **[** and **]** (Beat Match's keys for the same), they are the keyboard
 path for drawing and resizing; the Motion Designer and the graph panels
 take [ and ] too, within what they show (`PlaybackLoop.setEdge`),
-since the Timeline menu rests while they are open. An empty bar also
+since the Playback menu's items rest while they are open. An empty bar also
 has a Create loop region action for VoiceOver.
 
 ## Where it appears
@@ -595,7 +595,7 @@ Differences from `SectionLane`:
   region it makes one over the selected clips (`selection` or
   `groupSelection`: earliest start to latest end), else `0...duration`
   (`Timeline.defaultLoop(over:)`).
-- `TimelineActions`, `TimelineCommands`, `TimelineMenuState`: the four
+- `TimelineActions`, `PlaybackCommands`, `TimelineMenuState`: the four
   menu items, enabled as the table says. What the Set items make is
   `Timeline.loopSettingStart(of:to:)` and `loopSettingEnd(of:to:)`, so
   the menu state and the actions agree. `TimelineMenuStatePublisher`

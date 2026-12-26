@@ -438,7 +438,7 @@ Settled, with the reasons, so they aren't proposed again:
    for every tag, only downbeats keep theirs, and closer still none do,
    though a pinned beat keeps a small handle. While it is open the editor is
    dimmed and takes no clicks or hovering, only the timeline's scrolling
-   and pinching, the Timeline menu rests (and the Edit menu's commands for the timeline and effects),
+   and pinching, the menus' items for the timeline rest (and the Edit menu's commands for the timeline and effects),
    and a click on the editor gives the card the keyboard. Edits change the draft in place, so a
    nudge or drop never shows the old beat for a frame. While the song
    plays nothing in the panel is rebuilt: the playhead (Core Animation

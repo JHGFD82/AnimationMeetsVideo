@@ -2,7 +2,7 @@ import AppKit
 import CoreMedia
 import SwiftUI
 
-// Keys, the Timeline menu and deleting what is selected in a timeline.
+// Keys, the menus' actions and deleting what is selected in a timeline.
 extension TimelineView {
     /// Delete removes the selected loop region, else the clips picked
     /// together, the selected section, layer, transition or clip.
@@ -203,9 +203,9 @@ extension TimelineView {
         return changed
     }
 
-    // MARK: - Playhead keys and the Timeline menu
+    // MARK: - Playhead keys and the menus
 
-    /// What the Timeline menu's selection items act on (see
+    /// What the menus' selection items act on (see
     /// `TimelineMenuState`): the clips picked together or the selected
     /// clip, and whether Delete would remove anything, by the same rules
     /// as `deleteSelection`.
@@ -224,7 +224,8 @@ extension TimelineView {
         return TimelineMenuState.Selection(clips: clips, canDelete: hasSelected && !effectsTakeDelete && !deletesLocked, markerOwners: markerOwners)
     }
 
-    /// What the Timeline menu does in this timeline. See `TimelineCommands`.
+    /// What the Playback, Timeline and View menus do in this timeline. See
+    /// `TimelineActions`.
     var actions: TimelineActions {
         TimelineActions(
             togglePlayback: { playback.togglePlayback() },
@@ -239,7 +240,6 @@ extension TimelineView {
             splitAllAtPlayhead: { _ = splitAtPlayhead(everyClip: true) },
             addFreezeFrame: { _ = addFreezeFrame() },
             nudge: { _ = nudgeSelection(byFrames: $0) },
-            deleteSelection: { _ = deleteSelection() },
             toggleEnabled: { toggleSelectedClipsEnabled() },
             isSnapping: snapping,
             toggleSnapping: { snapping.toggle() },
@@ -258,7 +258,20 @@ extension TimelineView {
             toggleMarker: { toggleMarker() },
             renameMarker: { renameMarkerAtPlayhead() },
             jumpToMarker: { _ = jumpToMarker(forward: $0) },
-            nudgeMarker: { _ = nudgeMarker(byFrames: $0) }
+            nudgeMarker: { _ = nudgeMarker(byFrames: $0) },
+            ease: { preset in
+                // The key does nothing with none there; an item picked says so.
+                if !easeKeyframesAtPlayhead(preset) {
+                    RefusalNotice.shared.tell("There are no keyframes at the playhead to ease.")
+                }
+            },
+            addGenerator: { addShapeLayer($0) },
+            chooseSVG: { chooseSVG() },
+            addAdjustmentLayer: { addAdjustmentLayer() },
+            record: timeline.isPattern ? nil : { showingRecord = true },
+            toggleVolumeRows: { _ = toggleVolumeRows() },
+            parameterFilter: parameterFilter,
+            setParameterFilter: { parameterFilter = $0 }
         )
     }
 

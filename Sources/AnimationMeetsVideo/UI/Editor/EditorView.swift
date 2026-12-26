@@ -223,7 +223,6 @@ struct EditorView: View {
         .tint(Design.accent)
         .environment(\.projectHistory, history)
         .environment(tapeScrubber)
-        .focusedSceneValue(\.showTapeScrubber, TapeScrubberOpener { [canvasState] in canvasState.pick(.tape) })
         // The tape scrubber plays only the Main timeline.
         .onChange(of: activeTimeline.wrappedValue == project.rootTimelineID, initial: true) { _, isMain in
             tapeScrubber.isMainTimeline = isMain

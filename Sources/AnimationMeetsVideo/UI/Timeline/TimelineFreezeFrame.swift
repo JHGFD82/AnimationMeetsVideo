@@ -1,7 +1,7 @@
 import CoreMedia
 import SwiftUI
 
-// Add Freeze Frame (⌥F), from the Timeline menu: see docs/timeline.md,
+// Add Freeze Frame (⌥F), from the Clip menu: see docs/timeline.md,
 // "Freeze frames".
 extension TimelineView {
     /// The clips on this timeline that play video footage, which a freeze

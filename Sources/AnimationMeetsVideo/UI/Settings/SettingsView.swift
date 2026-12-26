@@ -121,7 +121,7 @@ private struct TimelineSettings: View {
                 SheetRow("Skimming", alignment: .center) {
                     Toggle("Show the frame under the pointer", isOn: $skimming)
                 }
-                SheetNote("While paused, moving the pointer over the timeline shows its frames in the viewer, and the playhead stays put. Space plays from there. Also in the Timeline menu.")
+                SheetNote("While paused, moving the pointer over the timeline shows its frames in the viewer, and the playhead stays put. Space plays from there. Also in the Playback menu.")
                 SheetRow("Parameters", alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
                         Toggle("Add parameters to the timeline when keyframed", isOn: $addsKeyframed)
@@ -178,7 +178,7 @@ private struct SoundSettings: View {
                 SheetRow("Timeline", alignment: .center) {
                     Toggle("Play the sound under the playhead as it moves", isOn: $scrubAudio)
                 }
-                SheetNote("While paused, dragging or stepping the playhead, or skimming, plays a moment of the mix at each place it stops. Also Scrub Audio in the Timeline menu.")
+                SheetNote("While paused, dragging or stepping the playhead, or skimming, plays a moment of the mix at each place it stops. Also Scrub Audio in the Playback menu.")
                 SheetRow("Browser", alignment: .center) {
                     Toggle("Play a clip's sound as it is skimmed", isOn: $browserSkimAudio)
                         .disabled(!browserSkimming)
@@ -428,7 +428,7 @@ private struct LayoutSettings: View {
                     }
                     .disabled(!isCustom)
                 }
-                SheetNote("Puts every panel back to its first-launch size and place: the browser, inspector, effects and timeline, which are open, and the timeline's areas and layer heights. Projects are untouched. Also in the Window menu.")
+                SheetNote("Puts every panel back to its first-launch size and place: the browser, inspector, effects and timeline, which are open, and the timeline's areas and layer heights. Projects are untouched. Also in the View menu.")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in

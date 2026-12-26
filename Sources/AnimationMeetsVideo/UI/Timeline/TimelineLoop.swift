@@ -88,7 +88,7 @@ extension TimelineView {
     }
 
     /// Delete with the region selected, its menu's Delete Loop Region and
-    /// the Timeline menu's.
+    /// the Playback menu's.
     func deleteLoop() {
         playback.loop.remove()
         isLoopSelected = false

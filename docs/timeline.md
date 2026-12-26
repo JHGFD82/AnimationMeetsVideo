@@ -409,7 +409,7 @@ no skimming, hovering, scrolling or clicks (`WindowInputBlock`), and a
 skim under way when it opens ends.
 
 With **Skimming** on (the default; it is switched in the timeline's
-view options, the Timeline menu or the Settings window's Timeline tab),
+view options, the Playback menu or the Settings window's Timeline tab),
 moving the pointer over the track area or the ruler while paused shows
 the frame under it in the viewer, on the nearest frame, and the playhead
 stays where it is parked. A red hairline with no tab, Final Cut's
@@ -459,24 +459,28 @@ the app left) takes the viewer back to the playhead.
 These keys are left to a list or other control that has the keyboard (the
 browser's Clips list uses the arrows), and to text being typed. All of them, and
 the timeline's other keys (tools, snapping, zoom, Delete), are listed in
-the **Timeline** menu (`TimelineCommands`) and in
-[accessibility.md](accessibility.md). Keys without a modifier are
-written after the item's name rather than set as menu shortcuts, since a
-menu shortcut would take the key from a text field.
+the **Playback**, **Clip**, **Timeline** and **View** menus and in
+[accessibility.md](accessibility.md). The menus show a key without Command
+but don't take it, since a menu shortcut would take it from a text field
+([menu-bar.md](menu-bar.md), "Keys").
 
-The menu offers an item only when it would do something there
-(`TimelineMenuState`): Delete Selection with something selected, the
-nudges and Turn Off with clips selected (Nudge Earlier not for a clip at
-the start), a split where the playhead is in a clip it would cut, the
-steps, jumps and Go to Start or End with somewhere to go, Zoom In short
+The menus offer an item only when it would do something there
+(`TimelineMenuState`): the nudges and Turn Off with clips selected (Earlier
+not for a clip at the start), a split where the playhead is in a clip it would cut, the
+steps, jumps and Go To > Start or End with somewhere to go, Zoom In short
 of the closest zoom and Zoom Out and Zoom to Fit while zoomed in. Turn
 Off says what it would do: **Turn Clip Off**, or **Turn Clips On** when
-every clip picked is off. While playing, the menu follows the playing
+every clip picked is off. While playing, the menus follow the playing
 time, checked once a frame, so a split or jump is offered only where it
 would act then too; the menu bar is rebuilt only when an item turns on
 or off.
 
-The **Design** menu after it (`DesignCommands`) opens each designer on
+The **Clip** menu (`ClipCommands`) also has what a clip's own menu does to
+the clips selected, or picked together: mute, color, moving them across
+layers, speed, frame blending, shutter, how sound plays at other speeds,
+Detach Audio and Put in New Timeline (`ClipMenuState`, `ClipActions`).
+
+The **Design** menu (`DesignMenuItems`) opens each designer on
 what is selected, by the rules of the items in a clip's own menu
 (`DesignTargets`): the **Motion Designer** on a clip or several on one
 layer, the **Keyframe Designer** on the control selected in the effects
@@ -579,8 +583,8 @@ is on, on frames, snapping (Escape puts it back); double-clicked, it is
 named. Its menu has Go to Marker, Rename and Delete. **⇧M** goes to the
 next marker on anything and **⇧⌘M** to the one before. **⌥, / ⌥.** move
 the marker at the playhead a frame, ten with Shift, the playhead going
-along (with the Retime and Loop tools those keys are the tool's). All are
-in the Timeline menu.
+along (with the Retime and Loop tools those keys are the tool's). They are
+in the Timeline menu, and the jumps in Playback > Go To.
 
 Edges and the playhead snap to every marker (see "Snapping"). The graph
 editors and the Keyframe Designer show the timeline's, its sections' and
@@ -621,7 +625,7 @@ off.
   in every window that shows it; not undoable, as nothing about the
   loop is an edit). Escape, or selecting
   anything else, lets go of it.
-- **C** and **Timeline > Loop Playback** do the same, and with no
+- **C** and **Playback > Loop Playback** do the same, and with no
   region make one over the selected clips, else the whole timeline. **Set Loop Start to Playhead** and
   **Set Loop End to Playhead** in the same menu move an end (or make a
   region from the playhead to the end, or the start to the playhead),
@@ -1326,7 +1330,7 @@ stalled (code-review-notes.md, F138).
 ## Freeze frames
 
 **Built** (`EditingProject.freezeFrameTarget` and `insertFreezeFrame` in
-`Model/FreezeFrames.swift`, `FreezeFrameCapture` in `Project/`). Timeline >
+`Model/FreezeFrames.swift`, `FreezeFrameCapture` in `Project/`). Clip >
 Add Freeze Frame (⌥F, as in Final Cut) holds the frame at the playhead
 for 2 seconds:
 
@@ -1410,7 +1414,7 @@ kept by its copies. See [bar-colors.md](bar-colors.md).
 
 **V** turns the selected clip off, or every clip picked together; if all
 of them are off already it turns them on again. The clip's menu has
-**Turn Off** / **Turn On** for that clip, and the Timeline menu the same
+**Turn Off** / **Turn On** for that clip, and the Clip menu the same
 as V, named for what it would do. A clip that is off stays where it is and can still be moved,
 trimmed and edited, but it is drawn faded and without colour and plays
 as a gap: it is left out of the picture, the sound, renders and exports.

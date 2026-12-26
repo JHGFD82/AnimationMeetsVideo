@@ -532,6 +532,39 @@ extension TimelineView {
         }
     }
 
+    /// Changes each of the clips, as one edit. The host applies an edit
+    /// before `dispatch` returns, so it needn't keep `change`.
+    func editClips(_ ids: Set<UUID>, _ change: (inout TimelineClip) -> Void) {
+        withoutActuallyEscaping(change) { change in
+            host.dispatch(TimelineAction.editProject { project in
+                for id in ids { project.editClip(id, in: timelineID, change) }
+            })
+        }
+    }
+
+    /// The same for how each plays its footage: its speed, frame blending,
+    /// echo and sound.
+    func editTime(ofClips ids: Set<UUID>, _ change: (inout ClipTime) -> Void) {
+        withoutActuallyEscaping(change) { change in
+            host.dispatch(TimelineAction.editProject { project in
+                for id in ids {
+                    guard let layerID = project.clipAndLayer(id, in: timelineID)?.layer.id else { continue }
+                    project.editTime(ofClip: id, in: timelineID, layer: layerID, change)
+                }
+            })
+        }
+    }
+
+    /// Leaves each looped clip among `ids` one iteration, as one edit.
+    func removeLoops(of ids: Set<UUID>) {
+        host.dispatch(TimelineAction.editProject { project in
+            for id in ids {
+                guard let layerID = project.clipAndLayer(id, in: timelineID)?.layer.id else { continue }
+                project.removeLoop(id, in: timelineID, layer: layerID)
+            }
+        })
+    }
+
     /// Breaks the looped clips among `ids` apart as one edit, saying why for
     /// one with too many iterations, which stays.
     func breakApartLoops(of ids: Set<UUID>) {
@@ -724,43 +757,16 @@ extension TimelineView {
                             })
                         },
                         showsVolumeLines: block.showsVolumeLines,
-                        // The host applies an edit before `dispatch`
-                        // returns, so it needn't keep `change`.
                         // A clip picked with others passes the change on to
                         // them all, as one edit.
-                        onEditTime: { clipID, change in
-                            let ids = clipsActedOn(clipID)
-                            withoutActuallyEscaping(change) { change in
-                                host.dispatch(TimelineAction.editProject { project in
-                                    for id in ids {
-                                        guard let layerID = project.clipAndLayer(id, in: timelineID)?.layer.id else { continue }
-                                        project.editTime(ofClip: id, in: timelineID, layer: layerID, change)
-                                    }
-                                })
-                            }
-                        },
-                        onEditClip: { clipID, change in
-                            let ids = clipsActedOn(clipID)
-                            withoutActuallyEscaping(change) { change in
-                                host.dispatch(TimelineAction.editProject { project in
-                                    for id in ids { project.editClip(id, in: timelineID, change) }
-                                })
-                            }
-                        },
+                        onEditTime: { clipID, change in editTime(ofClips: clipsActedOn(clipID), change) },
+                        onEditClip: { clipID, change in editClips(clipsActedOn(clipID), change) },
                         onSetAfterItsEnd: { clipID, mode in
                             let ids = clipsActedOn(clipID)
                             host.dispatch(TimelineAction.editProject { $0.setAfterItsEnd(mode, ofClips: ids, in: timelineID) })
                         },
                         onBreakApartLoop: { clipID in breakApartLoops(of: clipsActedOn(clipID)) },
-                        onRemoveLoop: { clipID in
-                            let ids = clipsActedOn(clipID)
-                            host.dispatch(TimelineAction.editProject { project in
-                                for id in ids {
-                                    guard let layerID = project.clipAndLayer(id, in: timelineID)?.layer.id else { continue }
-                                    project.removeLoop(id, in: timelineID, layer: layerID)
-                                }
-                            })
-                        },
+                        onRemoveLoop: { clipID in removeLoops(of: clipsActedOn(clipID)) },
                         onSetReach: { clipID, bottom in
                             host.dispatch(TimelineAction.editProject { $0.setReach(ofClip: clipID, in: timelineID, toLayer: bottom) })
                         },

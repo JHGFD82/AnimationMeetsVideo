@@ -1,6 +1,23 @@
 import AppKit
 import SwiftUI
 
+/// Whether a project is open in any window, for the menu bar, which has the
+/// editing menus only then (`EditorMenus`). A type of its own so that only it
+/// is watched, and the whole app's rather than the front window's: opening
+/// Settings or the shortcuts window over a project takes no menu away.
+@MainActor @Observable
+final class OpenProjects {
+    static let shared = OpenProjects()
+
+    private(set) var hasAny = false
+
+    /// Set only when it changes, which rebuilds the menu bar.
+    func update(from sessions: [ProjectSession]) {
+        let hasAny = sessions.contains { !$0.isEmpty }
+        if self.hasAny != hasAny { self.hasAny = hasAny }
+    }
+}
+
 /// Every open project window's session, for what spans them: sending a
 /// project to the window that has it open (or to an empty one, or a new
 /// one), remembering which projects were open so the next launch opens
@@ -183,8 +200,10 @@ final class ProjectWindows {
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }
 
-    /// Notes which projects are open, for the next launch to open again.
+    /// Notes which projects are open, for the menu bar and for the next
+    /// launch to open again.
     func openProjectsChanged() {
+        OpenProjects.shared.update(from: sessions)
         guard !isTerminating else { return }
         let paths = sessions.compactMap { $0.projectURL?.path }
         UserDefaults.standard.set(RecentProjects(paths: paths).stored, forKey: Preferences.openProjects)

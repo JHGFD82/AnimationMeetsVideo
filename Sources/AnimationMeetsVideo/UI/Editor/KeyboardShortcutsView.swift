@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// Help > Keyboard Shortcuts: every key the editor answers, in one place.
-/// Most of the timeline's keys have no modifier, so they can't be real
-/// menu shortcuts (see `TimelineCommands`) and are otherwise found only in
-/// the Timeline menu's item names and the buttons' tooltips.
+/// They are otherwise found only one at a time, beside the menus' items
+/// (`MenuKey`) and in the buttons' tooltips.
 ///
 /// Keep in step with `TimelineView.handleKey`, the Clips list's
 /// `handleKey` and the table in docs/accessibility.md.

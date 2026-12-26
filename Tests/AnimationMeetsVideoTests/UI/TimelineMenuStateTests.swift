@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// The Timeline menu offers an item only when it would do something.
+/// The menus offer an item of the timeline's only when it would do something.
 @MainActor @Suite struct TimelineMenuStateTests {
     private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
 
@@ -18,11 +18,11 @@ import Testing
     }
 
     private func state(
-        _ timeline: Timeline, clips: Set<UUID> = [], canDelete: Bool = false, at time: Double? = 0,
+        _ timeline: Timeline, clips: Set<UUID> = [], at time: Double? = 0,
         zoom: Double = 0, fitted: Bool = true, locked: Set<UUID> = [], loop: LoopRegion? = nil, freezable: Set<UUID> = []
     ) -> TimelineMenuState {
         TimelineMenuState.make(
-            timeline: timeline, selection: .init(clips: clips, canDelete: canDelete),
+            timeline: timeline, selection: .init(clips: clips, canDelete: false),
             parkedAt: time.map { seconds($0) }, zoomFraction: zoom, isFitted: fitted, locked: locked, loop: loop,
             freezable: freezable
         )
@@ -76,8 +76,7 @@ import Testing
 
     @Test func aClipOpenInTheMotionDesignerIsOfferedNothing() throws {
         let (timeline, clip) = try timeline(clipAt: 2)
-        let shown = state(timeline, clips: [clip], canDelete: true, at: 5, locked: [clip])
-        #expect(!shown.canDelete)
+        let shown = state(timeline, clips: [clip], at: 5, locked: [clip])
         #expect(!shown.canNudgeEarlier && !shown.canNudgeLater)
         #expect(shown.enabledToggle == nil)
         #expect(!shown.canSplit && !shown.canSplitAll)
@@ -90,14 +89,13 @@ import Testing
         // With no time to go by, a split needs a clip that isn't locked.
         #expect(!state(timeline, at: nil, locked: [clip]).canSplit)
         // Unlocked, all of it comes back.
-        let free = state(timeline, clips: [clip], canDelete: true, at: 5)
-        #expect(free.canDelete && free.canSplit && free.enabledToggle != nil)
+        let free = state(timeline, clips: [clip], at: 5)
+        #expect(free.canSplit && free.enabledToggle != nil)
     }
 
     @Test func nothingSelectedOffersNoSelectionItems() throws {
         let (timeline, _) = try timeline()
         let shown = state(timeline, at: 5)
-        #expect(!shown.canDelete)
         #expect(!shown.canNudgeEarlier && !shown.canNudgeLater)
         #expect(shown.enabledToggle == nil)
         // A split with nothing selected cuts every clip there.
@@ -106,8 +104,7 @@ import Testing
 
     @Test func aSelectedClipOffersWhatActsOnIt() throws {
         let (timeline, clip) = try timeline(clipAt: 2)
-        let shown = state(timeline, clips: [clip], canDelete: true, at: 5)
-        #expect(shown.canDelete)
+        let shown = state(timeline, clips: [clip], at: 5)
         #expect(shown.canNudgeEarlier && shown.canNudgeLater)
         #expect(shown.enabledToggle == .turnOff(count: 1))
         #expect(shown.enabledToggle?.title == "Turn Clip Off")
@@ -115,7 +112,7 @@ import Testing
 
     @Test func aClipAtTheStartCantBeNudgedEarlier() throws {
         let (timeline, clip) = try timeline(clipAt: 0)
-        let shown = state(timeline, clips: [clip], canDelete: true)
+        let shown = state(timeline, clips: [clip])
         #expect(!shown.canNudgeEarlier)
         #expect(shown.canNudgeLater)
     }

@@ -533,10 +533,9 @@ struct TimelineView: View {
         .padding(.top, topPadding)
         .background(KeyPressMonitor(handler: handleKey))
         .background(WindowReader { [hostWindow] in hostWindow.window = $0 })
-        // The Timeline menu rests while a song is beat matched, or clips
+        // The menus rest while a song is beat matched, or clips
         // are in the motion designer.
         .focusedSceneValueUnlessDrafting(\.timelineActions, actions)
-        // Which of its items the Timeline menu offers.
         .background {
             TimelineLoopVisibility(loop: playback.loop, isShown: shownAreaLayout.showsLoop)
         }
@@ -548,6 +547,7 @@ struct TimelineView: View {
         .onChange(of: shownAreaLayout.showsLoop) { _, shown in
             if !shown { isLoopSelected = false }
         }
+        // Which of their items the menus offer.
         .background {
             TimelineMenuStatePublisher(
                 timeline: timeline, selection: menuSelection, playhead: playhead, playback: playback,
@@ -561,6 +561,7 @@ struct TimelineView: View {
                 edge: selection?.timelineID == timelineID ? selection?.transitionEdge : nil, effects: effectsState,
                 openTimeline: { host.dispatch(.openTimeline($0, clip: $1)) }
             )
+            .focusedSceneValueUnlessDrafting(\.clipActions, clipActions)
         }
         .focusedSceneValueUnlessDrafting(\.timelineEditActions, editActions)
         .messageAlert("The Freeze Frame Wasn’t Added", message: $freezeFrameError)
@@ -727,7 +728,7 @@ struct TimelineView: View {
     }
 
     /// Puts an adjustment layer at the top of the stack and selects its clip.
-    private func addAdjustmentLayer() {
+    func addAdjustmentLayer() {
         var created: (layerID: UUID, clipID: UUID)?
         host.dispatch(.editProject { created = $0.addAdjustmentLayer(to: timelineID, from: .zero) })
         // Selection goes by ID; the view hasn't seen the new clip yet.

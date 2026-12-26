@@ -183,9 +183,9 @@ struct ViewerPanel: View {
             .padding(.vertical, Design.Space.close)
             .rail(.raised)
         }
-        // The View menu's zoom acts on the viewer in the window with the
-        // keys.
-        .focusedSceneValue(\.viewerActions, ViewerActions(framing: framing, guides: handles.map(GuideActions.init)))
+        // The View menu's zoom and tools act on the viewer in the window
+        // with the keys.
+        .focusedSceneValue(\.viewerActions, ViewerActions(framing: framing, guides: handles.map(GuideActions.init), canvas: handles?.state))
         // Skimming takes the viewer, so the timeline stops playing; where
         // its playhead was is kept.
         .onChange(of: isSkimming) { _, skimming in

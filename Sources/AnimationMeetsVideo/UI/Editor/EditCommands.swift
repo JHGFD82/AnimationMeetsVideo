@@ -9,6 +9,8 @@ struct EditMenuActions {
     var cut: (() -> Void)?
     var copy: (() -> Void)?
     var paste: (() -> Void)?
+    /// Puts the copied clip's effects on the selected clips.
+    var pasteEffects: (() -> Void)?
     /// Pastes a copied pattern clip with a pattern of its own.
     var pasteAsNewPattern: (() -> Void)?
     var duplicate: (() -> Void)?
@@ -29,7 +31,7 @@ extension EditMenuActions: Equatable {
     }
 
     private nonisolated var offered: [Bool] {
-        [cut != nil, copy != nil, paste != nil, pasteAsNewPattern != nil, duplicate != nil, delete != nil, selectAll != nil]
+        [cut != nil, copy != nil, paste != nil, pasteEffects != nil, pasteAsNewPattern != nil, duplicate != nil, delete != nil, selectAll != nil]
     }
 }
 
@@ -64,7 +66,7 @@ extension FocusedValues {
     }
 }
 
-/// The Edit menu's Cut, Copy, Paste, Duplicate, Delete and Select All, for
+/// The Edit menu's Cut, Copy, the Pastes, Duplicate, Delete and Select All, for
 /// text and for the editor alike.
 ///
 /// Text being typed in has them first, as everywhere on the Mac. Then
@@ -91,8 +93,16 @@ struct EditCommands: Commands {
             command("Cut", key: "x", text: #selector(NSText.cut(_:)), \.cut, refusal: "Nothing is selected to cut.")
             command("Copy", key: "c", text: #selector(NSText.copy(_:)), \.copy, refusal: "Nothing is selected to copy.")
             command("Paste", key: "v", text: #selector(NSText.paste(_:)), \.paste, refusal: "Nothing has been copied to paste here.")
-            Button("Paste as New Pattern") { editorAction(\.pasteAsNewPattern)?() }
-                .disabled(editorAction(\.pasteAsNewPattern) == nil)
+            Button("Paste Effects") { editorAction(\.pasteEffects)?() }
+                .disabled(editorAction(\.pasteEffects) == nil)
+                .help("Put the copied clip\u{2019}s effects, or the copied effects, on the selected clips")
+            // There only while a pattern's clip is what was copied, as in a
+            // clip's own menu.
+            if EditorClipboard.shared.hasPattern {
+                Button("Paste as New Pattern") { editorAction(\.pasteAsNewPattern)?() }
+                    .disabled(editorAction(\.pasteAsNewPattern) == nil)
+            }
+            Divider()
             // Text has no Duplicate of its own; while typing, ⌘D does
             // nothing rather than duplicate what is selected behind it.
             Button("Duplicate") {
@@ -107,7 +117,7 @@ struct EditCommands: Commands {
                 guard !sendToText(#selector(NSText.delete(_:))) else { return }
                 perform(activePanel == .browser ? beatMatch?.delete ?? browser?.delete : editorAction(\.delete), refusal: "Nothing is selected to delete.")
             }
-            Divider()
+            .menuKey(.delete)
             Button("Select All") {
                 if sendToText(#selector(NSText.selectAll(_:))) { return }
                 if let action = editorAction(\.selectAll) { return action() }

@@ -106,7 +106,7 @@ import Testing
         func actions(_ project: EditingProject, snapping: Bool = true, tool: TimelineTool = .arrow) -> TimelineActions {
             TimelineActions(
                 togglePlayback: {}, shuttle: { _ in }, pause: {}, step: { _ in }, goToStart: {}, goToEnd: {}, previousEdit: {}, nextEdit: {},
-                splitAtPlayhead: {}, splitAllAtPlayhead: {}, addFreezeFrame: {}, nudge: { _ in }, deleteSelection: {}, toggleEnabled: {}, isSnapping: snapping, toggleSnapping: {},
+                splitAtPlayhead: {}, splitAllAtPlayhead: {}, addFreezeFrame: {}, nudge: { _ in }, toggleEnabled: {}, isSnapping: snapping, toggleSnapping: {},
                 toggleLoop: {}, setLoopStart: {}, setLoopEnd: {}, removeLoop: {},
                 tool: tool, setTool: { _ in }, zoomIn: {}, zoomOut: {}, zoomToFit: {}, renderNow: nil,
                 timelineID: t, structure: project.structure
@@ -121,6 +121,13 @@ import Testing
         #expect(actions(moved) != actions(project))
         #expect(actions(project, snapping: false) != actions(project))
         #expect(actions(project, tool: .blade) != actions(project))
+        // What the menus check or leave out.
+        var filtered = actions(project)
+        filtered.parameterFilter = .animated
+        #expect(filtered != actions(project))
+        var recording = actions(project)
+        recording.record = {}
+        #expect(recording != actions(project))
     }
     /// The timeline's rows compare this, and read where its other layers'
     /// clips are as they act, so it must not change as a clip moves in the

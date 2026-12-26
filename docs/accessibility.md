@@ -27,10 +27,10 @@ outlined whole, its controls with it, as that is what Delete and Copy
 take; a selected control is outlined alone.
 
 The timeline's keys are handled by `TimelineView.handleKey` and listed in
-the **Timeline** menu (`TimelineCommands`). Keys without a modifier are
-written after the item's name rather than set as menu shortcuts, since a
-menu shortcut would take the key from a text field; ⌘B, ⇧⌘B and ⇧⌘M are real
-shortcuts. The keys are left alone while text is being typed, and the
+the menus, mostly **Playback**, **Clip** and **Timeline**
+([menu-bar.md](menu-bar.md)). The menus show a key without Command but
+don't take it (`MenuKey`), since a menu shortcut would take it from a text
+field; ⌘B, ⇧⌘B and ⇧⌘M are real shortcuts. The keys are left alone while text is being typed, and the
 arrow, Home and End keys also while a list or other control that uses
 them has the keyboard (the browser's Clips list, a slider, a menu, which
 opens on ↑ and ↓): a button or checkbox left with the keyboard passes
@@ -78,12 +78,12 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | Keys | Does |
 | --- | --- |
 | Space | Play or pause |
-| J / K / L | Play backward, stop, play forward, as in Final Cut Pro, Premiere and Resolve; J or L again while playing that way plays twice as fast, up to eight times, and the other way turns around at normal speed. Backward and faster than normal only where the timeline's player allows; backward play doesn't loop (also Timeline > Play Backward, Stop and Play Forward). While the browser skims a clip, they play that instead, as Space does ([browser.md](browser.md), "Skimming") |
+| J / K / L | Play backward, stop, play forward, as in Final Cut Pro, Premiere and Resolve; J or L again while playing that way plays twice as fast, up to eight times, and the other way turns around at normal speed. Backward and faster than normal only where the timeline's player allows; backward play doesn't loop (also Playback > Play Backward, Stop and Play Forward). While the browser skims a clip, they play that instead, as Space does ([browser.md](browser.md), "Skimming") |
 | ← / → | Step the playhead a frame; ten with Shift |
 | ↑ / ↓ | Go to the previous or next edit (any clip's start or end, or the end of the timeline) |
 | Home / End | Go to the start or the end |
-| C | Loop playback over the loop region, on or off; with no region, make one over the selected clips, else the whole timeline (also Timeline > Loop Playback) |
-| [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Timeline > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too. With the Subject Mask brush picked and the viewer the active panel, they make the brush smaller or larger instead (`SubjectBrushOverlay.takesSizeKeys`); with any other panel active they stay the loop's. Trace takes them the same way for its reach (`TraceOverlay`) |
+| C | Loop playback over the loop region, on or off; with no region, make one over the selected clips, else the whole timeline (also Playback > Loop Playback) |
+| [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Playback > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too. With the Subject Mask brush picked and the viewer the active panel, they make the brush smaller or larger instead (`SubjectBrushOverlay.takesSizeKeys`); with any other panel active they stay the loop's. Trace takes them the same way for its reach (`TraceOverlay`) |
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
@@ -143,7 +143,7 @@ Delete);
 see
 [motion-designer.md](motion-designer.md#the-panel).
 
-The Tape Scrubber (a viewer tool, or the Window menu) runs the sound like
+The Tape Scrubber (a viewer tool, also in View > Viewer Tool) runs the sound like
 tape, with its dial focused, while the Left or Right Arrow key is held,
 at four times normal speed with Shift; its dial is one element whose
 adjust action plays half a second either way.
@@ -199,7 +199,7 @@ playhead to the middle of the view when it lands out of view.
   region" and whether it is on, with its span ("On, from 00:00:04:00 to
   00:00:08:00"); pressing selects it, for Delete, and its actions turn
   it on or off, move either end or the whole region a frame earlier or
-  later and delete it. C and the Timeline menu turn it on or off
+  later and delete it. C and the Playback menu turn it on or off
   without the bar, which is announced ("Loop on"). The header's "Loop
   row" toggle shows or hides the bar, turning the loop on or off with
   it.

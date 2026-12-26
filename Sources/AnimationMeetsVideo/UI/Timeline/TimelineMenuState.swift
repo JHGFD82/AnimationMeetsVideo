@@ -1,9 +1,8 @@
 import CoreMedia
 import SwiftUI
 
-/// What the Timeline menu can do right now, so each item is offered only
-/// when it would do something: Delete Selection with something selected,
-/// a nudge with clips that can move that way, a split where the playhead
+/// What the Playback, Clip, Timeline and View menus can do right now, so each
+/// item is offered only when it would do something: a nudge with clips that can move that way, a split where the playhead
 /// is in a clip, a step or jump with somewhere to go, a zoom short of its
 /// limit. `TimelineMenuStatePublisher` works it out.
 struct TimelineMenuState: Equatable {
@@ -20,7 +19,6 @@ struct TimelineMenuState: Equatable {
     var canFreezeFrame = false
     var canNudgeEarlier = false
     var canNudgeLater = false
-    var canDelete = false
     /// The clips Turn Off or On acts on, and what it would do to them;
     /// nil with none.
     var enabledToggle: EnabledToggle?
@@ -42,6 +40,10 @@ struct TimelineMenuState: Equatable {
     var hasMarkerHere = false
     var hasPreviousMarker = false
     var hasNextMarker = false
+    /// What the timeline has none of, whose rows View doesn't list: areas,
+    /// and with one picture the rows for its time.
+    var absentAreas: Set<LayerKind> = []
+    var isOnePicture = false
 
     enum EnabledToggle: Equatable {
         case turnOff(count: Int)
@@ -61,6 +63,7 @@ struct TimelineMenuState: Equatable {
         /// The clips a split, nudge or Turn Off acts on: those picked
         /// together, else the selected clip.
         var clips: Set<UUID>
+        /// Whether the Edit menu's Delete would remove anything.
         var canDelete: Bool
         /// What M marks (`TimelineView.markerOwners`).
         var markerOwners: [MarkerOwner] = [.timeline]
@@ -142,9 +145,10 @@ struct TimelineMenuState: Equatable {
                 ? .turnOn(count: chosen.count)
                 : .turnOff(count: chosen.count)
         }
-        state.canDelete = selection.canDelete && !touchesLocked
         state.canZoomIn = hasLength && zoomFraction < 1 - 1e-6
         state.canZoomOut = !isFitted
+        state.absentAreas = timeline.absentAreas
+        state.isOnePicture = timeline.isOnePicture
         return state
     }
 }
@@ -160,7 +164,7 @@ extension FocusedValues {
     }
 }
 
-/// Publishes the Timeline menu's state from a view of its own, which
+/// Publishes the menus' state from a view of its own, which
 /// follows the playhead and the zoom so the timeline's body doesn't have
 /// to: only this is worked out again on a scrub, and the menu bar is
 /// rebuilt only when an item would turn on or off.

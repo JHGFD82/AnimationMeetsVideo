@@ -141,7 +141,7 @@ its help (`TabSegments`).
     and settings, with no pictures.
 - A **pattern** ([pattern-designer.md](pattern-designer.md)) is among the
   timelines, with a grid as its icon, its cell's picture repeated as its
-  filmstrip, and **New Pattern** (the File menu, or the button along the
+  filmstrip, and **New Pattern** (the Design menu, or the button along the
   bottom of Generators) to make one.
 - **Generators**: **Text**, **Solid**, **Rectangle**, **Ellipse**, **Polygon** and
   **Star**, which aren't effects but clips of their own (a graphic clip,

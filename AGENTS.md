@@ -206,6 +206,11 @@ Follow Google's change-description conventions for every commit.
   marked (an episode, and seconds from and to; several separated by
   semicolons). The first run reads every episode, best with `-c release
   -Xswiftc -enable-testing`; `build/credits-bench` keeps what it read.
+- Menus follow `docs/menu-bar.md`: a key without Command is shown with
+  `menuKey`, never set as a shortcut or written in a title. After a change
+  to them run `MENU_BAR=1 swift test --filter MenuBarProbe`, alone: it
+  launches the built app, takes the focus, needs Accessibility allowed,
+  and writes each menu to `build/test-logs`.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

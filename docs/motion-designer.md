@@ -57,8 +57,8 @@ else around it, by dragging frames along a time graph.
   music point drag, drop or blade (no blade line; a blade click is refused with the note);
   its menu and VoiceOver actions offer only Copy and Show in Clips
   Browser, and VoiceOver reads it as open in the Motion Designer. The
-  Timeline menu's Split, Split All, Nudge, Delete Selection and Turn Off
-  or On rest when they would touch a locked clip (a split, whenever the
+  Clip menu's Split, Split All, Move, Turn Off or On and the rest of what
+  it does to the selection rest when they would touch a locked clip (a split, whenever the
   playhead is in one it would cut; `TimelineMenuState.make`'s `locked`),
   as do the Edit menu's Cut, Duplicate, Delete and Paste (Paste and
   Duplicate tried on a copy of the project, as they move other clips to
@@ -87,7 +87,7 @@ else around it, by dragging frames along a time graph.
   for its grip, height and why it is drawn in the window): the rest of
   the editor is dimmed and takes no clicks, hovering or skimming while it
   is open (`WindowInputBlock`),
-  though the timeline can still be scrolled and zoomed to look along it; the Timeline menu and the
+  though the timeline can still be scrolled and zoomed to look along it; the menus' items for the timeline and the
   Edit menu's commands for the timeline and effects rest
   (`focusedSceneValueUnlessDrafting`), and the panel
   has an undo of its own for its changes, which the timeline follows.

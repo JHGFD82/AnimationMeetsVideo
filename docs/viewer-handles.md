@@ -488,7 +488,7 @@ Two buttons **appear** over the well's bottom left corner, as chips
 | **Fit** (`arrow.down.right.and.arrow.up.left` glyph, with the zoom now: "64%") | The zoom isn't Fit | Zooms to fit and centers | ⌘0 |
 
 Zoom In, Zoom Out, Zoom to Fit and Center are also in the View menu
-(`ViewerCommands`, new, beside `WindowCommands`), with Show Handles.
+(`ViewCommands`), with Show Handles, the guides and the tools.
 They act on the viewer in the window that has the keys.
 
 - Each viewer has its own zoom and place (`ViewerFraming`): the main
@@ -1188,7 +1188,7 @@ Steps 1 to 11 are built (see [As built](#as-built)).
 2. Transform effects out of `StructureKey`, with its tests.
 3. `ViewerCanvas` in `ViewerPanel` with nothing to draw yet, and
    `ViewerFraming`: the picture placed by the mapping, pinch, scroll,
-   the Center and Fit chips, and `ViewerCommands` with their keys; the
+   the Center and Fit chips, and the View menu's items (now `ViewCommands`) with their keys; the
    snapshot and event tests.
 4. Handles on the canvas, and `ViewerCanvasState`: drawing, hit testing
    and zones, cursors and hover text, the drag's life (slop, hold,

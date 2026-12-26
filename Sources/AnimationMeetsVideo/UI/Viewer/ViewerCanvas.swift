@@ -220,13 +220,8 @@ struct ViewerCanvas: View {
     }
 
     private static func tool(_ key: String?, shift: Bool) -> ViewerTool? {
-        switch (key, shift) {
-        case ("p", false): .pen
-        case ("p", true): .trace
-        case ("s", true): .shape
-        case ("m", true): .marquee
-        case ("o", true): .lasso
-        default: nil
+        ViewerTool.allCases.first { tool in
+            tool.key.map { String($0.letter) == key && $0.shift == shift } ?? false
         }
     }
 

@@ -56,14 +56,24 @@ extension TimelineView {
         })
     }
 
+    /// Whether any of the clips has a stack for effects.
+    private func takesEffects(_ ids: Set<UUID>) -> Bool {
+        ids.contains { id in
+            project.clipAndLayer(id, in: timelineID).map { project.hasEffectStack($0.clip) || project.playsAudio($0.clip) } ?? false
+        }
+    }
+
     /// What the Edit menu does in this timeline. See `EditCommands`.
     var editActions: EditMenuActions {
         let clip = selectedClip
         let picked = !groupSelection.isEmpty
         let canPaste = EditorClipboard.shared.clip.map { project.canPaste($0, into: timelineID) }
             ?? EditorClipboard.shared.group.map { project.canPaste($0, into: timelineID) } ?? false
-        // With only effects copied, Paste puts them on the selected clips.
-        let pastesEffects = pastesEffects && lockedClipIDs.isDisjoint(with: clipsTakingEffects)
+        // With only effects copied, Paste puts them on the selected clips;
+        // Paste Effects does whatever else was copied with them.
+        let mayTakeEffects = !clipsTakingEffects.isEmpty && lockedClipIDs.isDisjoint(with: clipsTakingEffects)
+        let pastesEffects = pastesEffects && mayTakeEffects
+        let canPasteEffects = EditorClipboard.shared.canPasteEffects && mayTakeEffects && takesEffects(clipsTakingEffects)
         let effectTargets = clipsTakingEffects
         let hasSelection = selection?.timelineID == timelineID || selectedLayerID != nil || selectedSectionID != nil || picked
         let onClip = { (command: ClipboardCommand) -> (() -> Void)? in
@@ -100,6 +110,7 @@ extension TimelineView {
             copy: onClip(.copy),
             paste: pastesEffects ? { pasteEffects(onto: effectTargets) }
                 : pasteLeavesLocked ? { clipboard(.paste, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
+            pasteEffects: canPasteEffects ? { pasteEffects(onto: effectTargets) } : nil,
             pasteAsNewPattern: newPatternLeavesLocked ? { clipboard(.pasteAsNewPattern, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
             duplicate: duplicateLeavesLocked ? onClip(.duplicate) : nil,
             delete: canDelete ? { _ = deleteSelection() } : nil,
