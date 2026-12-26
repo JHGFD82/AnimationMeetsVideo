@@ -15,7 +15,6 @@ struct EditMenuActions {
     var pasteAsNewPattern: (() -> Void)?
     var duplicate: (() -> Void)?
     var delete: (() -> Void)?
-    /// Offered by a part whose own keys don't take Command-A first.
     var selectAll: (() -> Void)?
     /// What the commands act on, such as the selection and what was copied:
     /// sets with the same `state` and the same commands do the same.
@@ -74,9 +73,8 @@ extension FocusedValues {
 /// one with the light border), then the effects panel and the timeline,
 /// each command going to the first that offers it: with the effects panel
 /// active and an effect selected Copy copies the effect, and with the
-/// timeline active the selected clip. With the browser active, Delete is
-/// the browser's or nothing: never the timeline's clip, greyed out behind
-/// it.
+/// timeline active the selected clip. With the browser active, Delete and
+/// Select All are the browser's or nothing (`ownAction`).
 ///
 /// The panels' own key handling (`KeyPressMonitor`) still sees the keys
 /// first and claims those it has always handled; what it leaves arrives
@@ -115,12 +113,12 @@ struct EditCommands: Commands {
                 .disabled(editorAction(\.duplicate) == nil)
             Button("Delete") {
                 guard !sendToText(#selector(NSText.delete(_:))) else { return }
-                perform(activePanel == .browser ? beatMatch?.delete ?? browser?.delete : editorAction(\.delete), refusal: "Nothing is selected to delete.")
+                perform(ownAction(\.delete), refusal: "Nothing is selected to delete.")
             }
             .menuKey(.delete)
             Button("Select All") {
                 if sendToText(#selector(NSText.selectAll(_:))) { return }
-                if let action = editorAction(\.selectAll) { return action() }
+                if let action = ownAction(\.selectAll) { return action() }
                 _ = NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
             }
             .keyboardShortcut("a", modifiers: .command)
@@ -145,6 +143,12 @@ struct EditCommands: Commands {
             if let action = actions?[keyPath: pick] { return action }
         }
         return nil
+    }
+
+    /// The same, but with the browser active only the browser's: Delete and
+    /// Select All never reach the timeline's clips, greyed out behind it.
+    private func ownAction(_ pick: KeyPath<EditMenuActions, (() -> Void)?>) -> (() -> Void)? {
+        activePanel == .browser ? beatMatch?[keyPath: pick] ?? browser?[keyPath: pick] : editorAction(pick)
     }
 
     /// Whether text is being typed in.

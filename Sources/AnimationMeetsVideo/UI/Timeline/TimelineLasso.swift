@@ -476,9 +476,10 @@ extension TimelineView {
         }
     }
 
-    /// Selects every clip of the timeline together (⌘A).
+    /// Selects every clip of the timeline together (⌘A, and the Edit menu's
+    /// Select All, which may have been made before the last edit).
     func selectAllClips() -> Bool {
-        let ids = Set(timeline.layers.flatMap(\.clips).map(\.id))
+        let ids = Set((host.readProject().timeline(id: timelineID) ?? timeline).layers.flatMap(\.clips).map(\.id))
         guard !ids.isEmpty else { return false }
         pickTogether(ids)
         return true

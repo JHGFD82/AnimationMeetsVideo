@@ -114,6 +114,7 @@ extension TimelineView {
             pasteAsNewPattern: newPatternLeavesLocked ? { clipboard(.pasteAsNewPattern, layerID: clip?.layerID ?? selectedLayerID, clipID: nil) } : nil,
             duplicate: duplicateLeavesLocked ? onClip(.duplicate) : nil,
             delete: canDelete ? { _ = deleteSelection() } : nil,
+            selectAll: timeline.hasClips ? { _ = selectAllClips() } : nil,
             state: [timelineID, clip?.clipID, selectedLayerID, selectedSectionID, hasSelection, canPaste, groupSelection,
                     changesLocked, pasteLeavesLocked, newPatternLeavesLocked, duplicateLeavesLocked, canDelete, pastesEffects] as [AnyHashable?]
         )
