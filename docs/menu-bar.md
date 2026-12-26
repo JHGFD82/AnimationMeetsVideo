@@ -43,6 +43,11 @@ Publishing what a menu shows with `focusedSceneValue` rebuilds the menu bar
 whenever it changes, so each set of actions compares equal to another that
 shows the same (`TimelineActions`, `ClipActions`, `PatternActions`).
 
+What an action holds from when it was made counts in that comparison, or is
+read as it runs (`host.readProject()`, `liveProject`). A window appears with
+an empty project and the real one comes after: an action equal to the first
+would go on working on the empty one.
+
 ## Keys
 
 Every key is in the menu's own column of shortcuts, never in a title.

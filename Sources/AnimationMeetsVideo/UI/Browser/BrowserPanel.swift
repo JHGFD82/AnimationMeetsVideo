@@ -131,9 +131,13 @@ struct BrowserPanel: View {
         // never file URLs.
         .dropDestination(for: URL.self) { (urls, _) -> Bool in importDropped(urls) }
         .messageAlert("Import Failed", message: $importError)
-        .focusedSceneValue(\.importMedia, FileMenuAction(run: importMedia))
-        .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(run: makePattern))
+        .focusedSceneValue(\.importMedia, FileMenuAction(subject: menuSubject, run: importMedia))
+        .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
     }
+
+    /// What the menus' Import and New Pattern work on: the timeline shown,
+    /// and where the project is kept, which files are copied into.
+    private var menuSubject: AnyHashable { [activeTimelineID, packageURL] as [AnyHashable?] }
 
     /// The Clips tab of a project with no media yet: where everything
     /// starts, so it says how to begin rather than showing nothing. Files

@@ -18,6 +18,15 @@ import Testing
         )
     }
 
+    /// Made again by a redraw an action is the same, but not once it is for
+    /// another project or timeline, as when one opens in the empty window.
+    @Test func anActionOnAnotherSubjectReplacesTheFirst() {
+        let id = UUID()
+        #expect(FileMenuAction(subject: id) {} == FileMenuAction(subject: id) {})
+        #expect(FileMenuAction(subject: id) {} != FileMenuAction(subject: UUID()) {})
+        #expect(FileMenuAction {} == FileMenuAction {})
+    }
+
     /// Everything on offer, as with a clip under the playhead.
     private static var everything: TimelineMenuState {
         var state = TimelineMenuState()
