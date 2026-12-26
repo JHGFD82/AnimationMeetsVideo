@@ -200,7 +200,11 @@ struct ExternalViewerContent: View {
             if isSynced {
                 ViewerControls(
                     playback: sharedPlayback, hasContent: hasContent, frameRate: timeline?.frameRate ?? 24, handles: source,
-                    tape: tapeScrubber.map { (sharedPlayback, $0.isMainTimeline) }, onPlay: { _ = togglePlay() }
+                    tape: tapeScrubber.map { (sharedPlayback, $0.isMainTimeline) }, onPlay: { _ = togglePlay() },
+                    onGo: { [source] in source.go(toFrame: $0) { time in
+                        source.playhead.time = time
+                        sharedPlayback.seek(to: time)
+                    } }
                 )
             } else {
                 Spacer()

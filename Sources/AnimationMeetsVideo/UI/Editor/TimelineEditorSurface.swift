@@ -529,7 +529,8 @@ struct TimelineEditorSurface<Library: View>: View {
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
                             effectsState: effectsState, playhead: playhead, state: canvas, designing: designing
-                        )
+                        ),
+                        onSeek: { scrub(to: $0) }
                     )
                     .editorPanel(.viewer, activePanel)
                     // The Mask Designer works on the picture, which it

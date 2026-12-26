@@ -693,7 +693,11 @@ external display's bar. Where they don't fit they are collected a step at
 a time, never squeezed: the tools into a menu showing the one picked, then
 Show Handles, Snapping, the preview options and the quality into another,
 then what the tool can be told (`ViewerToolOptions`) into a popover. The
-time keeps its one line. `SteppedWidth` measures each step once and shows
+time keeps its one line, and a click on it types where to go
+(`ViewerTimecode`): a timecode with fields left out or run over (`:12`,
+`3:`, `0:48`), amounts with their units (`3m 2s`, `20f`, `1.5s`) or a
+number of frames (`FrameTimecode`). What isn't a time, or isn't in the
+timeline, beeps and stays to be put right. `SteppedWidth` measures each step once and shows
 the widest that fits.
 
 ### State
