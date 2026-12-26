@@ -111,20 +111,36 @@ struct TransitionDesignerInteractionTests {
         #expect(rig.curve?.points.count == 2)
     }
 
+    /// What has the keyboard, for a key that did nothing: how many keys
+    /// each view that has claimed some takes (the ruler 2, the chart 9).
+    private static func keyboard(_ harness: EventHarness, _ rig: Rig) -> String {
+        let claims = KeyClaim.ClaimView.all.allObjects.filter { $0.window === harness.window && $0.isActive }.map(\.keys.count)
+        let responder = harness.window.firstResponder.map { String(describing: type(of: $0)) } ?? "nothing"
+        return "claims \(claims), first responder \(responder), window key \(harness.window.isKeyWindow), sought \(rig.sought.map(\.seconds))"
+    }
+
     /// Tab goes along the curve, and Return adds a point after what it is
-    /// on.
-    @Test func theKeysPickAndAddPoints() async throws {
+    /// on, also when the ruler over the curve had the keyboard.
+    @Test(arguments: [false, true])
+    func theKeysPickAndAddPoints(_ afterTheRuler: Bool) async throws {
         let rig = try Rig()
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
         try await harness.settle(300)
+        let before = Self.keyboard(harness, rig)
+        if afterTheRuler {
+            try await harness.click(at: CGPoint(x: try Self.spot(0.5, 0, rig).x, y: DesignerRuler.height / 2))
+            #expect(rig.sought.count == 1)
+        }
+        let ruler = Self.keyboard(harness, rig)
         // Picks the start.
         try await harness.click(at: try Self.spot(0, 0, rig))
         try await harness.settle(150)
         #expect(rig.curve == .linear)
+        let picked = Self.keyboard(harness, rig)
         harness.key(code: 36, characters: "\r")
         try await harness.settle(150)
         let added = try #require(rig.curve?.points)
-        #expect(added.count == 3 && abs(added[1].time - 0.5) < 1e-6, "\(added)")
+        #expect(added.count == 3 && abs(added[1].time - 0.5) < 1e-6, "\(added); at first \(before); after the ruler \(ruler); after the point \(picked)")
         harness.key(code: 48, characters: "\u{19}", flags: .shift)
         try await harness.settle(150)
         harness.key(code: 124, characters: "\u{F703}", flags: .shift)
