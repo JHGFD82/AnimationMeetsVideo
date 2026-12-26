@@ -195,7 +195,6 @@ From the plan's checkpoint, with the findings each part covers.
 | F233 | Skimming the browser fast sought every frame exactly, in long-GOP originals, where the timeline's scrubbing seeks roughly until it rests | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `BrowserSkimTests` | nonblocking |
 | F234 | A clip narrower than its timeline, in colors converted to the timeline's, filled its left black bar with its own color and ended a pixel short, in the viewer and exports | 7 | rendering | 2 | reproduced on CI | fixed | this entry's commit · fails without (`aNarrowerMovieIsPillarboxedInTheMiddle`), `KernelPlaceTests` | nonblocking |
 | F235 | Footage in other colors than its timeline's was converted twice from the second frame of each read on: slightly off for SD, badly for HDR in SDR and SDR in HDR, in the viewer, renders and exports | 7 | color | 2 | reproduced on CI | fixed | this entry's commit · fails without (the seek tests of `RenderingChecksTests`), `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe` | nonblocking |
-| F237 | Whole builds of a timeline drew other frames than they should, in one CI run of several | 7 | timing | 2 | single frames reproduced on the development Mac under load: AVFoundation loses a decoded frame; CI's whole builds seen once | open | `FrameShiftProbe`, with `FRAME_SHIFT_WORKERS=12` | |
 | F236 | Copying footage to ProRes read it on Swift's cooperative pool: several projects' copies at once stalled every read for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · fails without (`RenderSchedulerTests` on CI) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -2034,6 +2033,7 @@ hold.
 | F179 | A mastered mix's true peak could pass full scale: samples were held at −1 dBFS, and a worst case reached +1.6 dBTP between them | 8 | sound | 3 | measured (`SoundOutputTests`, 4× oversampled) | fixed: true-peak limiter at −1 dBTP, report tells a shortfall | `3e6b5f38` · `SoundOutputTests.aMasteredMixsTruePeakIsHeld`, `TruePeakTests` | nonblocking |
 | F173 | A destination that is a media file was refused only when the job's turn came, and a media file of another export's project not at all | 8 | data safety | 3 | reproduced (`ExportWindowTests.aMediaFileOfTheProjectIsRefusedBeforeItIsQueued`, `aMediaFileAnotherExportReadsIsRefused`) | fixed | `e1b3daef` · fails without | nonblocking |
 | F170 | At Half and Quarter the viewer's picture was fitted inside the box the handles are drawn round, narrower or shorter for frame sizes the even rounding bends | 7 | viewer | 4 | code-verified (the layer's `.resizeAspect` against `reducedSize`: 320×181 at Quarter is 80×46, 1.6% narrower) | fixed | `e62abe39` · `ViewerDisplayGravityTests` | nonblocking |
+| F237 | Whole builds of a timeline drew other frames than they should, in one CI run of several | 7 | timing | 2 | single frames reproduced on the development Mac under load: AVFoundation loses a decoded frame; CI's whole builds seen once | accepted risk (the owner, 2026-12-25): macOS's own fault, and clips are read from ProRes copies, which weren't seen to lose any | `FrameShiftProbe`, with `FRAME_SHIFT_WORKERS=12` | nonblocking |
 
 ### Phase 1
 **F4 — The whole suite under `UI_EVENTS` can hang.** *(fixed in
@@ -5298,7 +5298,8 @@ Renders made before are made again (`RenderSegment.formatVersion` 8).
 versions before converted too isn't known; F153 measured first frames.
 HDR footage with Dolby Vision isn't covered.
 
-**F237 — *(open)* Whole builds drew other frames than they should, once.**
+**F237 — *(accepted risk)* Whole builds drew other frames than they should,
+once.**
 *Observed (CI, a virtual M1, 2026-12-25):* `RenderingChecksTests`, beside
 other suites, failed two tests that passed in the next runs, the same
 commit's among them. The viewer's frames were 9.5 levels off the export's
@@ -5339,7 +5340,17 @@ compositor is given no time stamp for a picture
 (`sourceSampleBuffer(byTrackID:)` is nil).
 *Left:* CI's whole builds aren't explained by one lost frame each, and
 weren't seen again. No exported file has been seen with a repeated frame,
-nor looked for. Nothing is changed in the app yet.
+nor looked for.
+*Accepted (the owner, 2026-12-25):* the fault is macOS's, and it takes a load
+far past ordinary use. The viewer and exports read clips from their ProRes
+copies, an export making those missing first (`ViewerCopies.makeAll`). The 44
+copies of a real project held every frame of their originals. A check in the
+compositor, decoding a lost frame again, was begun for exports and dropped.
+*Still exposed:* a copy is made by reading its original once, and checked
+against the frames that read gave, not the original's own; and an original is
+read where there is no copy, as for a long video waiting to be agreed to
+(`wholeCopyLimit`) or with the disk full. Should a copy be found a frame
+short, compare its times with the original's as it is made.
 
 **F236 — *(fixed)* ProRes copies were read on the cooperative pool.**
 *Observed (CI, a virtual M1):* `RenderSchedulerTests`, run alone, timed out
