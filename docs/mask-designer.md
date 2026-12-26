@@ -97,6 +97,7 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   on twos or threes holds each for several. Then Redraw, Blend to Next
   and Only Here ([below](#frame-by-frame)), in a menu, This Drawing, where
   the window is too narrow for them.
+- **The strip of drawings** ([below](#the-strip-of-drawings)), under it.
 - **View**: Result, Matte, or Matte Over Picture. It is what the viewer
   shows while the designer is open and nothing else. Subject Mask's own
   View renders and exports as shown and has to be set back; this one
@@ -106,8 +107,7 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   designers: a run is one step in the editor's history, and Cancel puts
   the clip back.
 
-Left out for now: small pictures of each part's matte, a strip of the
-clip's frames, and dragging a part to another place in the list or into a
+Left out for now: small pictures of each part's matte, and dragging a part to another place in the list or into a
 region, which its menu does.
 
 ### Drawing on the picture
@@ -233,6 +233,23 @@ whatever is drawn inside.
   counts there instead.
 - **Subject** parts need none of this; their mattes already follow the
   footage by frame, and a fix holds for its whole drawing.
+
+#### The strip of drawings
+
+One small picture for each drawing of the shot, not each frame, with what
+the mask cuts tinted as in Over Picture, whatever the viewer shows; with
+Solo on, what the picked part cuts. A drawing the mask slips on shows
+without playing the shot. A click goes to a drawing's first frame, the one
+at the playhead has a yellow edge, and an amber diamond marks those where
+the picked part has a shape of its own, so redrawing a shot is going along
+the strip.
+
+The drawings are found from the clip's start, in the background, by the
+measure Next Drawing goes by, on what reaches the mask (`MaskDrawings`,
+`DrawingRuns`). Every frame is looked at once, and not while the timeline
+plays. A camera that moves gives every frame a picture. An edit of the mask
+leaves them as found and has the pictures drawn again once it rests, those
+in view first, at the size they show (`MaskPicture(showing:)`).
 
 Shapes are keyframed in the clip's source time, so they follow it when
 it is moved, trimmed or retimed. They don't follow the footage to
@@ -493,7 +510,8 @@ Each step leaves the app working.
 6. **Marquee and lasso**, their modifiers and the mode control. **Built.**
 7. **Frame by frame**: stepping by drawing (`MaskPicture`, which tells
    drawings apart as `SubjectMaskMaker.Drawings` does), redraw as a hold,
-   Only Here, Blend to Next. **Built**, without the strip.
+   Only Here, Blend to Next. **Built**, with the strip of
+   drawings.
 8. **Shapes that belong to the footage**: drawn once for a drawing, and
    there wherever that frame plays, as Subject Mask's fixes are. The shot
    in [subject-mask.md](subject-mask.md#why), placed seven times, is why.

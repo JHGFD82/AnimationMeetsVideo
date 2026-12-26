@@ -16,11 +16,26 @@ actor MaskPicture {
     /// The ProRes copies it is read from, of the files it shows.
     nonisolated let copies: ViewerCopyIndex
 
+    /// How tall it is drawn, in pixels, when that is less than the timeline's
+    /// frame; nil for the frame's own size.
+    private nonisolated let height: CGFloat?
+
     private var composing: Task<HandedOver<AVAssetImageGenerator>?, Never>?
 
     init?(before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID, of project: EditingProject, copies: ViewerCopyIndex? = nil) {
         guard let cut = Self.cut(project, before: effectID, ofClip: clipID, in: timelineID) else { return nil }
         self.init(cut, timelineID, copies)
+    }
+
+    /// The picture a Combined Mask is given with what it cuts tinted, `solo`
+    /// alone of its parts when one is named, drawn `height` pixels tall.
+    init?(
+        showing maskID: UUID, solo: UUID?, ofClip clipID: UUID, in timelineID: UUID, of project: EditingProject, copies: ViewerCopyIndex? = nil,
+        height: CGFloat
+    ) {
+        let viewed = project.viewingMask(maskID, as: .overlay, solo: solo, ofClip: clipID, in: timelineID)
+        guard let cut = Self.cut(viewed, before: maskID, includingIt: true, ofClip: clipID, in: timelineID) else { return nil }
+        self.init(cut, timelineID, copies, height: height)
     }
 
     /// The whole picture of a timeline, everything in it as the viewer
@@ -29,8 +44,9 @@ actor MaskPicture {
         self.init(project, timelineID, copies)
     }
 
-    private init(_ project: EditingProject, _ timelineID: UUID, _ copies: ViewerCopyIndex?) {
+    private init(_ project: EditingProject, _ timelineID: UUID, _ copies: ViewerCopyIndex?, height: CGFloat? = nil) {
         self.project = project
+        self.height = height
         self.timelineID = timelineID
         var key = CompositionKey(project: project)
         let drawn = project.timelinesDrawn(from: timelineID)
@@ -41,18 +57,22 @@ actor MaskPicture {
 
     /// Whether `other` is the same picture, read from the same files.
     nonisolated func matches(_ other: MaskPicture) -> Bool {
-        key == other.key && timelineID == other.timelineID && copies == other.copies
+        key == other.key && timelineID == other.timelineID && copies == other.copies && height == other.height
     }
 
     /// `project` with nothing in the timeline but the clip, what is above
     /// the effect in its stack (above its Combined Mask, for a part) and, for an adjustment, what it reaches.
-    static func cut(_ project: EditingProject, before effectID: UUID, ofClip clipID: UUID, in timelineID: UUID) -> EditingProject? {
+    /// `includingIt` keeps the effect too, with its parts.
+    static func cut(_ project: EditingProject, before effectID: UUID, includingIt: Bool = false, ofClip clipID: UUID, in timelineID: UUID) -> EditingProject? {
         guard let found = project.clipAndLayer(clipID, in: timelineID), let effect = found.clip.effect(id: effectID),
               let at = found.clip.effects.index(of: effect.part?.mask ?? effectID)
         else { return nil }
         var clip = found.clip
         // A part of a Combined Mask sees what reaches the whole.
-        clip.effects = clip.effects[..<at].filter { effect.part == nil || $0.part?.mask != effect.part?.mask }
+        clip.effects = clip.effects.enumerated().filter { index, other in
+            if includingIt, other.id == effectID || other.part?.mask == effectID { return true }
+            return index < at && (effect.part == nil || other.part?.mask != effect.part?.mask)
+        }.map(\.element)
         clip.audioEffects = []
         // They take the next clip's picture, or bring this one in.
         clip.transitionIn = nil
@@ -87,15 +107,28 @@ actor MaskPicture {
         return (try? await generator.value.image(at: time).image).flatMap(SubjectPicture.init)
     }
 
+    /// The same as an image to show.
+    func drawn(at time: CMTime) async -> HandedOver<CGImage>? {
+        guard let generator = await generator() else { return nil }
+        return (try? await generator.value.image(at: time).image).map { HandedOver(value: $0) }
+    }
+
+    /// Its brightness at `time`, small, to tell drawings apart by.
+    func brightness(at time: CMTime) async -> [Double]? {
+        await image(at: time).map(Self.small)
+    }
+
     private func generator() async -> HandedOver<AVAssetImageGenerator>? {
         if let composing { return await composing.value }
-        let project = project, timelineID = timelineID, copies = copies
+        let project = project, timelineID = timelineID, copies = copies, height = height
         let task = Task { () -> HandedOver<AVAssetImageGenerator>? in
             guard let composed = try? await CompositionExporter.buildComposedTimeline(for: project, timelineID: timelineID, forPreview: true, viewerCopies: copies),
                   composed.hasPictures
             else { return nil }
             let generator = AVAssetImageGenerator(asset: composed.composition)
-            generator.videoComposition = composed.videoComposition
+            // Drawn small rather than shrunk (`TimelinePreview.generator`).
+            let full = project.timeline(id: timelineID)?.frameSize.height ?? 0
+            generator.videoComposition = height.flatMap { full > $0 ? composed.videoComposition(scaledBy: $0 / full) : nil } ?? composed.videoComposition
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = .zero
             return HandedOver(value: generator)

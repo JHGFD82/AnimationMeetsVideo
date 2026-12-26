@@ -2778,6 +2778,47 @@ struct UISnapshots {
         try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
     }
 
+    /// The Mask Designer on footage, its strip of the shot's drawings found:
+    /// a box redrawn on the last, which the first two share.
+    @Test func maskDesignerStrip() async throws {
+        let fixture = try await InkFixture()
+        defer { fixture.cleanUp() }
+        var project = fixture.project
+        let id = fixture.timelineID
+        let made = project.addEffect(.combinedMask, toClip: fixture.clipID, in: id)
+        let mask = try #require(made)
+        let box = try #require(EffectKind(rawValue: "rectangleMask"))
+        let added = project.addMaskPart(box, to: mask, ofClip: fixture.clipID, in: id)
+        let part = try #require(added)
+        project.editEffect(part, ofClip: fixture.clipID, in: id) { effect in
+            // Smaller than the movie's frame, so that it cuts something.
+            for index in effect.controls.indices where effect.controls[index].kind.savedName == "maskSize" {
+                effect.controls[index].number.value = ComponentValue(values: [240, 240])
+            }
+        }
+        project.redrawShape(of: part, at: CMTime(value: 6, timescale: 24), ofClip: fixture.clipID, in: id)
+        let state = EffectsPanelState()
+        state.select(effect: part)
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        let playhead = PlayheadState(time: .zero)
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: fixture.clipID), mask: mask) { design, session in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead, session: session) {
+                EffectsPanel(
+                    project: .constant(project), timelineID: id, selection: fixture.selection, playhead: playhead, state: state,
+                    onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
+                )
+            }
+        }
+        defer { hud.closeAll() }
+        let drawings = try #require(hud.maskDesign?.drawings)
+        drawings.follow(MaskDrawings.Subject(project: project, timelineID: id, clipID: fixture.clipID, maskID: mask))
+        try await waitUntil("the drawings to be found") { drawings.isDone }
+        try await SnapshotSupport.render(
+            DraftCardStage(card: hud.designerCard), "mask-designer-strip", size: CGSize(width: 1100, height: 520), settle: .seconds(2)
+        )
+    }
+
     /// The Text Designer over the editor: its Text page, which a text with
     /// no motions yet opens on; the ready-made motions; its Motion page, the
     /// words over the letters' chart and the motion's settings; and as

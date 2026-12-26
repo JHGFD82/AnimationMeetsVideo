@@ -4,9 +4,10 @@ import SwiftUI
 /// The Mask Designer (docs/mask-designer.md): a card along the bottom of
 /// the editor, under the viewer it leaves working, for one Combined Mask.
 /// Along the top, playing and looping, stepping by frame and by drawing, how
-/// the viewer shows the mask, and Cancel and Done; below, the mask's
-/// settings and parts with their keyframes, as the effects panel lists them
-/// (`list`). Shapes are drawn with the viewer's own tools and handles.
+/// the viewer shows the mask, and Cancel and Done; then a picture of each
+/// of the shot's drawings (`MaskDrawingStrip`); below, the mask's settings
+/// and parts with their keyframes, as the effects panel lists them (`list`).
+/// Shapes are drawn with the viewer's own tools and handles.
 struct MaskDesigner<List: View>: View {
     let hud: KeyframeGraphHUDs
     let design: MaskDesign
@@ -37,6 +38,8 @@ struct MaskDesigner<List: View>: View {
         VStack(spacing: 0) {
             toolbar
             if clip?.effect(id: design.maskID) != nil {
+                MaskDrawingStrip(hud: hud, design: design, timelineID: timelineID, part: part)
+                Groove()
                 list()
             } else {
                 Text("This mask is no longer on the clip.")
@@ -171,19 +174,13 @@ struct MaskDesigner<List: View>: View {
         }
     }
 
-    /// The drawing at the playhead: where it is in the clip's source,
-    /// which runs the other way in a clip that is reversed, and the
-    /// timeline's frame that shows `from`. Nil for `to` is the clip's end.
+    /// The drawing at the playhead (`TimelineClip.sourceSpan`).
     private func drawing(at: CMTime, _ clip: TimelineClip, _ timeline: Timeline, _ source: MaskPicture) async -> (shows: CMTime, from: CMTime, to: CMTime?)? {
         let frame = timeline.frameDuration
         guard let start = await source.drawingStart(at: at, frame: frame, from: clip.startOffset) else { return nil }
         let next = await source.nextDrawing(after: at, frame: frame, before: clip.endOffset)?.time
         guard !Task.isCancelled else { return nil }
-        func shown(_ time: CMTime) -> CMTime { clip.shownSourceTime(atTimelineTime: time, frame: frame) }
-        guard clip.isReversed else { return (start, shown(start), next.map(shown)) }
-        let before = CMTimeSubtract(start, frame)
-        let last = CMTimeSubtract(next ?? clip.endOffset, frame)
-        return (last, shown(last), before < clip.startOffset ? nil : shown(before))
+        return clip.sourceSpan(ofDrawingFrom: start, to: next, frame: frame)
     }
 
     /// The picked part on the drawing at the playhead alone.

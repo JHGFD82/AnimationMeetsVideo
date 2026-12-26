@@ -22,18 +22,15 @@ effects panel's own rows for the same effect. The column is there for the
 keyframes, but it takes a third to half of the card, and it says again what
 the instruments say: Frequencies, Floor, Attack and Release are on the
 Waveform Designer's charts and in its rows, Lift, Gamma and Gain are wheels
-and rows. The Mask Designer is hardly more than that column.
+and rows. The Mask Designer was hardly more than that column until it had
+its strip of drawings.
 
 A designer is better than the panel where it **shows what a number does
 before it is set**, or **works on several things, or moments, at once**.
 In the order they seem worth doing:
 
-1. **A strip of the shot's drawings, for the Mask Designer.** Along the
-   card, one picture for each drawing rather than each frame, with the
-   matte tinted over it and a mark where the picked part has a shape of its
-   own. A click goes there. A slip of the mask shows without playing the
-   shot, and Redraw becomes a matter of going along the strip. The drawings
-   are told apart already (`MaskPicture`).
+1. **A strip of the shot's drawings, for the Mask Designer.** **Built**:
+   see [mask-designer.md](mask-designer.md#the-strip-of-drawings).
 2. **Versions, for every designer.** Keep this look as 1, 2, 3 or 4, go on
    changing it, and flip between them with a key while the shot plays; Done
    keeps the one showing. The effects panel can only undo. A session has

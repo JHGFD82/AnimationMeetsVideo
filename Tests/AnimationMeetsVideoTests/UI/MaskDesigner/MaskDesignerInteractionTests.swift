@@ -108,6 +108,22 @@ struct MaskDesignerInteractionTests {
         #expect(!rig.undoManager.canUndo)
     }
 
+    /// The second picture of the strip, under the card's grip and bar.
+    @Test func aClickOnTheStripGoesToThatDrawing() async throws {
+        let rig = try await Rig()
+        defer { rig.close() }
+        let (harness, card) = try await opened(rig)
+        let drawings = try #require(rig.graphs.maskDesign?.drawings)
+        try await waitUntil("the drawings to be found") { drawings.isDone }
+        #expect(drawings.all.count == 3)
+        #expect(drawings.current == .zero)
+        try await harness.settle(200)
+        let tile = MaskDrawingStrip.tileSize(of: CGSize(width: InkFigure.width, height: InkFigure.height)).width
+        let x = card.frame.minX + Design.Space.step + tile + Design.Space.tight + tile / 2
+        try await harness.click(at: CGPoint(x: x, y: card.frame.minY + 80 + MaskDrawingStrip.height / 2))
+        try await waitUntil("the playhead to go there") { drawings.current == CMTime(value: 3, timescale: 24) }
+    }
+
     /// A click on the timeline, dimmed beside the card, changes nothing.
     @Test func theRestOfTheEditorIsLeftAlone() async throws {
         let rig = try await Rig()
