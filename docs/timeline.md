@@ -940,8 +940,11 @@ functions commit what they return.
 - An edit let go of that the project **refuses** springs back at once,
   with the block's rim flashing in the warning colour and the alert
   sound, rather than sitting in the wrong place until it gives up.
-- The pointer over a clip is an open hand with the Arrow, Retime and Loop, closed while
-  the clip is carried, and the resize arrows with Slip.
+- The pointer over a clip is an open hand with the Arrow and Loop, closed while
+  the clip is carried, and the resize arrows with Slip. Over a clip's edge
+  it is the system's resize arrows; over a transition's side, which
+  changes the transition's length, a small transition between two
+  arrowheads (`PointerStyle.transitionLength`).
 - While a clip is carried or trimmed its pictures and sound aren't read:
   the tiles keep what they show, and what is new comes in once let go.
 

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The pointer over each kind of handle: a resize arrow along the handle's
 /// direction and a curved arrow round a corner, both turned with the box,
@@ -57,6 +58,36 @@ enum HandleCursors {
         cache[key] = cursor
         return cursor
     }
+
+    /// The pointer over a side of a transition on the timeline, which
+    /// changes how long it is: the transition's box, half of it filled as
+    /// its wedge is, between two arrowheads. A clip's edge has the system's
+    /// resize arrows, and a transition's side is often a few points from one.
+    static let transitionLengthImage: NSImage = {
+        let size = NSSize(width: 32, height: 18)
+        return NSImage(size: size, flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let box = CGRect(x: 10, y: 3, width: 12, height: 12)
+            let outline = CGMutablePath()
+            outline.addRect(box)
+            for (tip, back) in [(CGPoint(x: 2, y: 9), 4.5), (CGPoint(x: 30, y: 9), -4.5)] {
+                outline.move(to: CGPoint(x: tip.x + back, y: tip.y - 4.5))
+                outline.addLine(to: tip)
+                outline.addLine(to: CGPoint(x: tip.x + back, y: tip.y + 4.5))
+                outline.closeSubpath()
+            }
+            ink(outline, in: context, fill: true)
+            let filled = CGMutablePath()
+            filled.move(to: CGPoint(x: box.minX, y: box.maxY))
+            filled.addLine(to: CGPoint(x: box.maxX, y: box.minY))
+            filled.addLine(to: CGPoint(x: box.maxX, y: box.maxY))
+            filled.closeSubpath()
+            context.addPath(filled)
+            context.setFillColor(NSColor.black.cgColor)
+            context.fillPath()
+            return true
+        }
+    }()
 
     /// Where the pen's point is, in the image (points, from the top left).
     private static let tip = CGPoint(x: 2, y: 2)
@@ -202,5 +233,13 @@ private extension CGPath {
     func copy(using transform: [CGAffineTransform]) -> CGPath {
         var matrix = transform[0]
         return copy(using: &matrix) ?? self
+    }
+}
+
+extension PointerStyle {
+    /// Over a side of a transition, which changes its length.
+    @MainActor
+    static var transitionLength: PointerStyle {
+        .image(Image(nsImage: HandleCursors.transitionLengthImage), hotSpot: .center)
     }
 }
