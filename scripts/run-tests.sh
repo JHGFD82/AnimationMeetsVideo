@@ -249,6 +249,32 @@ if [ -z "$summary" ]; then
     [ "$hung" -eq 1 ] && { echo "Unfinished:"; cat "$log_dir/hang-$stamp-unfinished.txt"; }
     grep -E '(error|Fatal error): ' "$clean" | sort -u | head -20
     tail -15 "$clean"
+    # A process that died: where, from the system's own report of it, which
+    # is written a little after. Not waited for when the build failed (it
+    # says so when it hasn't) or the run was stopped from here.
+    if [ "$hung" -ne 1 ] && [ "$slept" -ne 1 ] && [ "$orphaned" -ne 1 ] \
+        && [ "$(uname)" = Darwin ] && grep -q 'Build complete!' "$clean"; then
+        for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            report="$(find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -name '*.ips' -newer "$log" 2>/dev/null | head -1)"
+            report="${report:-$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -mmin -5 2>/dev/null | head -1)}"
+            [ -n "$report" ] && break
+            sleep 5
+        done
+        [ -n "$report" ] && cp "$report" "$log_dir/" && python3 - "$report" <<'PY'
+import json, sys
+body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+print("Crash:", body.get("exception"), body.get("termination"), json.dumps(body.get("asi")))
+images = body.get("usedImages", [])
+for thread in body.get("threads", []):
+    if thread.get("triggered"):
+        print("Crashed thread:", thread.get("name"), thread.get("queue"))
+        for frame in thread.get("frames", [])[:40]:
+            image = images[frame["imageIndex"]].get("name") if frame.get("imageIndex", -1) < len(images) else "?"
+            print("  ", image, frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
+for frame in body.get("lastExceptionBacktrace", [])[:30]:
+    print("  exception:", frame.get("symbol"))
+PY
+    fi
 fi
 
 if [ "${#failures[@]}" -gt 0 ]; then
