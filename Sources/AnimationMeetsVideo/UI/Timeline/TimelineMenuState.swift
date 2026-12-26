@@ -2,9 +2,10 @@ import CoreMedia
 import SwiftUI
 
 /// What the Playback, Clip, Timeline and View menus can do right now, so each
-/// item is offered only when it would do something: a nudge with clips that can move that way, a split where the playhead
-/// is in a clip, a step or jump with somewhere to go, a zoom short of its
-/// limit. `TimelineMenuStatePublisher` works it out.
+/// item is offered only when it would do something: a nudge with clips that
+/// can move that way, a split where the playhead is in a clip, a step or jump
+/// with somewhere to go, a zoom short of its limit.
+/// `TimelineMenuStatePublisher` works it out.
 struct TimelineMenuState: Equatable {
     var canPlay = false
     var canGoBack = false
