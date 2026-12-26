@@ -102,18 +102,25 @@ enum ReviewFixtures {
         return (70, 120, 200)
     }
 
-    /// The frame number a picture's barcode holds, read from 8-bit RGBA or
-    /// BGRA rows; nil when it can't be read.
+    /// The frame number a picture's barcode holds; nil when it can't be
+    /// read. Drawn at 8 bits first: a frame of ProRes comes with more, whose
+    /// bytes taken for 8-bit ones read as black.
     static func frameNumber(in image: CGImage) -> Int? {
-        guard let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return nil }
-        let bytesPerPixel = image.bitsPerPixel / 8
-        guard bytesPerPixel >= 3 else { return nil }
+        let bytesPerPixel = 4
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let data = context.data else { return nil }
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
         let scaleX = Double(image.width) / Double(width), scaleY = Double(image.height) / Double(height)
         var number = 0
         for bar in 0..<bars {
             let x = Int((Double(bar) + 0.5) * Double(width / bars) * scaleX)
             let y = Int(Double(barHeight / 2) * scaleY)
-            let offset = y * image.bytesPerRow + x * bytesPerPixel
+            let offset = y * context.bytesPerRow + x * bytesPerPixel
             let luma = (Int(bytes[offset]) + Int(bytes[offset + 1]) + Int(bytes[offset + 2])) / 3
             number = number << 1 | (luma > 128 ? 1 : 0)
         }
