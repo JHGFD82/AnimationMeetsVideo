@@ -95,7 +95,8 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   follows; and buttons to step a frame or a **drawing**, back or
   on: the next frame that differs from this one, since footage animated
   on twos or threes holds each for several. Then Redraw, Blend to Next
-  and Only Here ([below](#frame-by-frame)).
+  and Only Here ([below](#frame-by-frame)), in a menu, This Drawing, where
+  the window is too narrow for them.
 - **View**: Result, Matte, or Matte Over Picture. It is what the viewer
   shows while the designer is open and nothing else. Subject Mask's own
   View renders and exports as shown and has to be set back; this one

@@ -253,7 +253,7 @@ draws between two keyframes.
   locked marker, that lands the beat on a near-freeze; the rest of each
   stretch plays faster to keep the markers where they are.
 
-**Ease Templates** in a marker's menu, and **Templates…** in the sidebar,
+**Ease Templates** in a marker's menu, and the grid button beside Ease in the sidebar,
 put a ready-made curve on a stretch between markers, those that overshoot
 left out ([ease-templates.md](ease-templates.md)).
 

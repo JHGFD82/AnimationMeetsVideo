@@ -85,15 +85,26 @@ struct EaseTemplateButton: View {
     var subject = EaseTemplateMenu.Subject.keyframes
     var templates = EaseTemplate.all
     var asksSide = true
+    /// A symbol instead of the word, for a row with little room.
+    var isCompact = false
     let onPick: (EaseTemplate, EaseSide) -> Void
     @State private var isOpen = false
 
     var body: some View {
-        Button("Templates…") { isOpen = true }
-            .fixedSize()
-            .help("Ready-made eases, each shown moving")
-            .popover(isPresented: $isOpen) {
-                EaseTemplatePopover(subject: subject, templates: templates, asksSide: asksSide, onPick: onPick)
+        Group {
+            if isCompact {
+                Button { isOpen = true } label: { Image(systemName: "square.grid.2x2") }
+                    .buttonStyle(.icon)
+                    .accessibilityLabel(subject.rawValue)
+                    .help("\(subject.rawValue): ready-made eases, each shown moving")
+            } else {
+                Button("Templates…") { isOpen = true }
+                    .help("Ready-made eases, each shown moving")
             }
+        }
+        .fixedSize()
+        .popover(isPresented: $isOpen) {
+            EaseTemplatePopover(subject: subject, templates: templates, asksSide: asksSide, onPick: onPick)
+        }
     }
 }

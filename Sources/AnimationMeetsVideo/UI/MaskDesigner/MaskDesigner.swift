@@ -70,16 +70,29 @@ struct MaskDesigner<List: View>: View {
             .accessibilityLabel("Viewer Shows")
             Toggle("Solo", isOn: Binding(get: { design.isSolo }, set: { design.isSolo = $0 }))
                 .toggleStyle(.button)
+                .fixedSize()
                 .help("Show only the picked part, with what is in it, in the viewer")
             Groove(axis: .vertical).frame(height: 18)
-            Button("Redraw", action: redraw)
-                .disabled(part?.isDrawnMask != true || isStepping)
-                .help("Give the picked part a shape of its own from this drawing on, to draw again or adjust; the one before holds until here")
-            blendToggle
-            Button("Only Here", action: countOnlyHere)
-                .disabled(part == nil || isStepping)
-                .help("Count the picked part on this drawing alone: its Amount holds at 0% before and after it")
+            // In a menu where the bar hasn't room for them.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Design.Space.step) { drawingControls.toggleStyle(.button) }
+                    .fixedSize()
+                Menu("This Drawing") { drawingControls }
+                    .fixedSize()
+            }
+            .layoutPriority(1)
         }
+    }
+
+    /// What is done to the picked part on the drawing at the playhead.
+    @ViewBuilder private var drawingControls: some View {
+        Button("Redraw", action: redraw)
+            .disabled(part?.isDrawnMask != true || isStepping)
+            .help("Give the picked part a shape of its own from this drawing on, to draw again or adjust; the one before holds until here")
+        blendToggle
+        Button("Only Here", action: countOnlyHere)
+            .disabled(part == nil || isStepping)
+            .help("Count the picked part on this drawing alone: its Amount holds at 0% before and after it")
     }
 
     private var blendToggle: some View {
@@ -90,7 +103,6 @@ struct MaskDesigner<List: View>: View {
             hud.history?.nameNextStep(on ? "Blend to Next" : "Hold Shape")
             hud.onEdit { $0.setShape(of: part.id, blendsToNext: on, at: time, ofClip: design.clipID, in: timelineID) }
         }))
-        .toggleStyle(.button)
         .disabled(blends == nil)
         .help("Ease this shape into the picked part's next one, as for a mask that follows a pan, rather than hold it until then")
     }

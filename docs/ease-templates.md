@@ -71,8 +71,9 @@ A view in a menu gets no keys. So:
 - **By Name** is reached with the arrow keys, Option as with a click;
 - with VoiceOver on the submenu stays the list of names, and Option, one of
   VoiceOver's own keys, isn't read;
-- **Templates…**, beside the graphs' Ease and Handles…, in the Motion
-  Designer's sidebar and under the Transition Designer's curve, opens the
+- **Templates…**, beside the graphs' Ease and Handles…, or a button with a
+  grid on it, in the Motion Designer's sidebar and under the Transition
+  Designer's curve, opens the
   same grid as a popover (`EaseTemplatePopover`), which asks for the side,
   takes Tab, the arrows and Return, and stays open to try several;
 - a lane's keyframe has the action "Choose an ease template", which opens
