@@ -109,7 +109,8 @@ import Testing
             let fraction = Double(step) / 10
             #expect(abs(after.progress(fraction) - template.progress(fraction)) < 1e-6)
         }
-        map.apply(try #require(.named("Quart, Both")), to: Set(map.points.map(\.id)), .after)
+        let both = try #require(EaseTemplate.named("Quart, Both"))
+        map.apply(both, to: Set(map.points.map(\.id)), .after)
         #expect(map.stretches.allSatisfy { !$0.isStraight })
         // Stopping on both sides, its handles are in line.
         #expect(map.points[1].smooth)

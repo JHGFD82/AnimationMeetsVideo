@@ -56,7 +56,8 @@ import Testing
     @Test func onlyTheTemplatesTheMenuOffersAreShown() throws {
         let menu = menu(Target(), templates: EaseTemplate.between)
         let submenu = try #require(EaseTemplateSubmenu(in: menu) {})
-        #expect(Set(try grid(in: menu).tiles.map(\.template.name)) == Set(EaseTemplate.between.map(\.name)))
+        let shown = try grid(in: menu).tiles.map(\.template.name)
+        #expect(Set(shown) == Set(EaseTemplate.between.map(\.name)))
         withExtendedLifetime(submenu) {}
     }
 
@@ -88,7 +89,8 @@ import Testing
             #expect(tile.move == nil)
         } else {
             let places = try #require(tile.move?.values as? [NSValue]).map(\.pointValue.x)
-            #expect(try #require(places.max()) > try #require(places.last))
+            let farthest = try #require(places.max()), end = try #require(places.last)
+            #expect(farthest > end)
         }
     }
 }
@@ -121,7 +123,8 @@ extension EventSuites {
             #expect(grid.tiles.count == EaseTemplate.all.count)
             grid.tiles.first { $0.template.name == "Swift" }?.onPick(false)
             try await waitUntil("the ease") { !record.choices.isEmpty }
-            #expect(record.choices == [.template(try #require(.named("Swift")), .after)])
+            let swift = try #require(EaseTemplate.named("Swift"))
+            #expect(record.choices == [.template(swift, .after)])
             submenu.restore()
         }
 
