@@ -1510,8 +1510,11 @@ The lasso's rectangle fades out when the button comes up.
   already selected or picked with others, which stay as they are so the
   menu acts on them all.
 - **Click empty space or press Escape** to select nothing: no clip, layer,
-  section or lasso. (A click in empty space used to do nothing, so a
-  selected clip stayed selected.) **⌘A** picks every clip of the timeline
+  section or lasso. Any tool does this, and empty space is wherever there
+  is nothing to click (`TimelineGeometryStore.emptySpace`): between a
+  layer's clips and under the last layer, in the lanes under a layer
+  where it has no clip, on an area's title bar and between sections. Only
+  the first two begin a lasso and move the playhead. **⌘A** picks every clip of the timeline
   together, which is also how to do it without a pointer.
 - Clips picked together have no one clip for the Inspector to show. The
   effects panel shows one of them, the one clicked last, and its edits go

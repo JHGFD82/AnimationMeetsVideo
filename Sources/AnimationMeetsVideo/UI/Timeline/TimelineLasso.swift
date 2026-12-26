@@ -145,29 +145,6 @@ extension TimelineView {
         return CGRect(x: x0, y: row.minY, width: max(2, x1 - x0), height: row.height).intersection(tracks)
     }
 
-    /// Whether a press at a window point is in the empty part of the
-    /// tracks: on a layer's row between its clips, or in an area's space
-    /// under its layers. Not on a clip or its trim handles, a layer name, a
-    /// lane under a layer or anything outside the areas.
-    private func isEmptyTrackSpace(_ point: CGPoint, pixelsPerSecond: CGFloat) -> Bool {
-        guard tool == .arrow, point.x >= geometryStore.namesColumn.maxX else { return false }
-        for kind in LayerKind.allCases {
-            guard let area = geometryStore.areas[kind], area.contains(point) else { continue }
-            let layers = timeline.layers.filter { $0.kind == kind }
-            var lowest = area.minY
-            for layer in layers {
-                guard let row = geometryStore.layerRows[layer.id] else { continue }
-                lowest = max(lowest, row.maxY)
-                if row.contains(point) {
-                    return !layer.clips.contains { frame(of: $0, on: layer, pixelsPerSecond: pixelsPerSecond, includingHandles: true)?.contains(point) == true }
-                }
-            }
-            // Under the last layer, which may be scrolled out of sight.
-            return point.y > lowest
-        }
-        return false
-    }
-
     /// Whether a window point is on a clip in a layer's row, beside the
     /// layer names.
     private func isOnClip(_ point: CGPoint, pixelsPerSecond: CGFloat) -> Bool {
@@ -213,7 +190,16 @@ extension TimelineView {
         return LassoMonitor(
             onDown: { point, flags in
                 let placesPlayhead = tool != .blade && flags.isDisjoint(with: [.command, .control, .shift])
-                if isEmptyTrackSpace(point, pixelsPerSecond: pixelsPerSecond) {
+                emptyClick = nil
+                let empty = geometryStore.emptySpace(at: point, of: timeline, viewport: viewport)
+                // Only the Arrow lassos; a click lets go of what is
+                // selected with any tool.
+                if empty == .besideTracks || empty == .tracks && tool != .arrow {
+                    emptyClick = point
+                    playheadClick = empty == .tracks && placesPlayhead ? point : nil
+                    return true
+                }
+                if empty == .tracks {
                     lassoFading = false
                     lasso = LassoDrag(
                         start: point, current: point, kept: SelectClick.lassoAdds(flags) ? groupSelectionIncludingClip : [], before: groupSelection
@@ -229,6 +215,7 @@ extension TimelineView {
             onDrag: { point in
                 // Past where a clip begins to move, it is a drag.
                 if let start = playheadClick, hypot(point.x - start.x, point.y - start.y) >= 3 { playheadClick = nil }
+                if let start = emptyClick, hypot(point.x - start.x, point.y - start.y) >= 3 { emptyClick = nil }
                 guard var drag = lasso else { return }
                 drag.current = point
                 lasso = drag
@@ -243,6 +230,10 @@ extension TimelineView {
                     if hypot(point.x - start.x, point.y - start.y) < 3 {
                         scrub(atX: start.x - geometryStore.namesColumn.maxX, in: viewport)
                     }
+                }
+                if emptyClick != nil {
+                    emptyClick = nil
+                    clearSelection()
                 }
                 guard var drag = lasso else { return }
                 drag.current = point
@@ -485,8 +476,8 @@ extension TimelineView {
     }
 
     /// Nothing selected: no clip, no clips picked together, no layer, no
-    /// section, not the loop region. A click in empty track space does
-    /// this, and Escape.
+    /// section, not the loop region. A click in empty space does this
+    /// (`TimelineGeometryStore.EmptySpace`), and Escape.
     func clearSelection() {
         groupSelection = []
         selectedLayerID = nil

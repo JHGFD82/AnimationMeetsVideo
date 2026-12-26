@@ -289,6 +289,8 @@ struct TimelineSectionLane: View {
             .rubberBandStretch(model.zoomBand)
             .rubberBandScroll(model.scrollBand, length: model.trackAreaWidth)
             .clipped()
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { parent.geometryStore.sectionLane = $0 }
+            .onDisappear { parent.geometryStore.sectionLane = .zero }
     }
 }
 

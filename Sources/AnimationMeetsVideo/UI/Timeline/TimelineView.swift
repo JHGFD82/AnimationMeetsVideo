@@ -179,6 +179,9 @@ struct TimelineView: View {
     /// A press in the tracks, in window coordinates, which moves the
     /// playhead there if it comes up as a click rather than a drag.
     @State var playheadClick: CGPoint?
+    /// A press in empty space with no lasso to begin, which lets go of what
+    /// is selected if it comes up as a click.
+    @State var emptyClick: CGPoint?
     /// Whether the lasso, let go, is fading out.
     @State var lassoFading = false
     @State var tool: TimelineTool = .arrow
