@@ -8,13 +8,14 @@ import SwiftUI
 /// in as ⌘+ does; the timeline has the plain =, − and \, which it hears
 /// itself, as H and the tools' keys are heard (`MenuKey`).
 struct ViewCommands: Commands {
+    @ObservedObject private var openProjects = OpenProjects.shared
     @FocusedValue(\.viewerActions) private var viewer
     @FocusedValue(\.timelineActions) private var timeline
     @FocusedValue(\.timelineMenuState) private var state
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
-            if OpenProjects.shared.hasAny {
+            if openProjects.hasAny {
                 Divider()
                 ViewerMenuItems(actions: viewer)
                 TimelineViewMenuItems(actions: timeline, state: state)

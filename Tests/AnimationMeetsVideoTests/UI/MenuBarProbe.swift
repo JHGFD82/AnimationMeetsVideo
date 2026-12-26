@@ -58,6 +58,14 @@ struct MenuBarProbe {
 
         var titles: [String] { menus.map(Self.title) }
 
+        /// Each window's title and the project it shows, for a wait that
+        /// ran out.
+        var windows: [String] {
+            (Self.value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).map {
+                "window: \(Self.title($0)), \(Self.value($0, kAXDocumentAttribute) as? String ?? "no project")"
+            }
+        }
+
         func items(of menu: AXUIElement) -> [AXUIElement] { Self.children(menu).first.map(Self.children) ?? [] }
 
         /// The item at `path`, such as `["Edit", "Select All"]`.
@@ -87,9 +95,20 @@ struct MenuBarProbe {
     }
 
     private func write(_ running: Running, _ when: String) throws {
-        let lines = running.menus.flatMap { [Running.title($0)] + running.outline($0) }
+        let lines = running.windows + running.menus.flatMap { [Running.title($0)] + running.outline($0) }
         try FileManager.default.createDirectory(at: Self.logs, withIntermediateDirectories: true)
         try lines.joined(separator: "\n").write(to: Self.logs.appending(path: "menu-bar-\(when).txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// Waits, writing the menu bar as it was if it runs out.
+    private func wait(_ running: Running, for what: String, _ condition: () -> Bool) async throws {
+        do {
+            try await waitUntil(what, limit: .seconds(30), every: .milliseconds(100), condition)
+        } catch {
+            try write(running, "timed-out")
+            try await picture(running, ["File"], "timed-out")
+            throw error
+        }
     }
 
     /// Opens each menu, takes a picture of the screen, and closes it.
@@ -120,7 +139,7 @@ struct MenuBarProbe {
     @Test func theEditingMenusComeWithAProject() async throws {
         try #require(AXIsProcessTrusted(), "not allowed under Accessibility")
         let running = try Running(projects: [])
-        try await waitUntil("the menu bar", limit: .seconds(60)) { running.titles.contains("Help") }
+        try await wait(running, for: "the menu bar") { running.titles.contains("Help") }
         try write(running, "no-project")
         #expect(running.titles == ["File", "Edit", "View", "Window", "Help"])
     }
@@ -131,23 +150,23 @@ struct MenuBarProbe {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let running = try Running(projects: [try await project(in: folder)])
-        try await waitUntil("the editing menus", limit: .seconds(60)) { running.titles.contains("Clip") }
+        try await wait(running, for: "the editing menus") { running.titles.contains("Clip") }
         #expect(running.titles == ["File", "Edit", "View"] + Self.editing + ["Window", "Help"])
         let all = try #require(running.item("Edit", "Select All"))
-        try await waitUntil("the editor in front", limit: .seconds(60)) {
+        try await wait(running, for: "the editor in front") {
             running.item("Playback", "Play/Pause").map(Running.isEnabled) == true
         }
         try write(running, "project")
         #expect(running.item("Clip", "Move").map(Running.isEnabled) == false)
 
         AXUIElementPerformAction(all, kAXPressAction as CFString)
-        try await waitUntil("a clip selected", limit: .seconds(20)) { running.item("Clip", "Move").map(Running.isEnabled) == true }
+        try await wait(running, for: "a clip selected") { running.item("Clip", "Move").map(Running.isEnabled) == true }
         try write(running, "clip")
         try await picture(running, ["File", "Edit", "View"] + Self.editing, "clip")
 
         let made = try #require(running.item("Design", "New Pattern"))
         AXUIElementPerformAction(made, kAXPressAction as CFString)
-        try await waitUntil("the Pattern menu", limit: .seconds(30)) { running.titles.contains("Pattern") }
+        try await wait(running, for: "the Pattern menu") { running.titles.contains("Pattern") }
         #expect(running.titles == ["File", "Edit", "View", "Playback", "Clip", "Timeline", "Pattern", "Scripts", "Window", "Help"])
         #expect(running.item("Timeline", "Record Audio\u{2026}") == nil)
         try write(running, "pattern")
@@ -155,7 +174,7 @@ struct MenuBarProbe {
 
         let done = try #require(running.item("Pattern", "Done"))
         AXUIElementPerformAction(done, kAXPressAction as CFString)
-        try await waitUntil("the Design menu back", limit: .seconds(30)) { running.titles.contains("Design") }
+        try await wait(running, for: "the Design menu back") { running.titles.contains("Design") }
         #expect(running.titles == ["File", "Edit", "View"] + Self.editing + ["Window", "Help"])
     }
 }

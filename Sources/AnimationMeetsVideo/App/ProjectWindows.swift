@@ -5,11 +5,14 @@ import SwiftUI
 /// editing menus only then (`EditorMenus`). A type of its own so that only it
 /// is watched, and the whole app's rather than the front window's: opening
 /// Settings or the shortcuts window over a project takes no menu away.
-@MainActor @Observable
-final class OpenProjects {
+/// An `ObservableObject`, which commands follow through `@ObservedObject`: a
+/// view's body follows what it reads of an `@Observable`, but the menu bar
+/// didn't come up again for one read in the body of `Commands`.
+@MainActor
+final class OpenProjects: ObservableObject {
     static let shared = OpenProjects()
 
-    private(set) var hasAny = false
+    @Published private(set) var hasAny = false
 
     /// Set only when it changes, which rebuilds the menu bar.
     func update(from sessions: [ProjectSession]) {

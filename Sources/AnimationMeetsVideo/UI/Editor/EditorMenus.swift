@@ -11,6 +11,7 @@ import SwiftUI
 /// While the window in front designs a pattern, a Pattern menu stands in place
 /// of Design, whose designers can't open meanwhile.
 struct EditorMenus: Commands {
+    @ObservedObject private var openProjects = OpenProjects.shared
     @FocusedValue(\.patternActions) private var pattern
     @FocusedValue(\.designActions) private var design
     @FocusedValue(\.clipActions) private var clip
@@ -20,7 +21,7 @@ struct EditorMenus: Commands {
     private var hasProject: Bool { session.map { !$0.isEmpty } ?? false }
 
     var body: some Commands {
-        if OpenProjects.shared.hasAny {
+        if openProjects.hasAny {
             PlaybackCommands()
             ClipCommands()
             TimelineCommands()

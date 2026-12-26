@@ -51,21 +51,18 @@ struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .importExport) {
-            Section {
-                Button("Import Media\u{2026}") { if hasProject { importMedia?() } }
-                    .keyboardShortcut("i", modifiers: .command)
-                    .disabled(importMedia == nil || !hasProject)
-                Button("Add Beat Matched Songs\u{2026}") {
-                    if let session { AddSongsPanel.run(in: session) }
-                }
-                .help("Add the songs you beat matched in other projects to this one, with their beats")
-                .disabled(!hasProject)
+            Button("Import Media\u{2026}") { if hasProject { importMedia?() } }
+                .keyboardShortcut("i", modifiers: .command)
+                .disabled(importMedia == nil || !hasProject)
+            Button("Add Beat Matched Songs\u{2026}") {
+                if let session { AddSongsPanel.run(in: session) }
             }
-            Section {
-                Button("Export\u{2026}") { if hasProject { exportTimeline?() } }
-                    .keyboardShortcut("e", modifiers: .command)
-                    .disabled(exportTimeline == nil || !hasProject)
-            }
+            .help("Add the songs you beat matched in other projects to this one, with their beats")
+            .disabled(!hasProject)
+            Divider()
+            Button("Export\u{2026}") { if hasProject { exportTimeline?() } }
+                .keyboardShortcut("e", modifiers: .command)
+                .disabled(exportTimeline == nil || !hasProject)
         }
     }
 }

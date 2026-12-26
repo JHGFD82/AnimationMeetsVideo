@@ -10,7 +10,9 @@ struct WindowCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About \(AboutView.appName)") { openWindow(id: AboutView.windowID) }
         }
-        CommandGroup(after: .help) {
+        // In place of the system's own item, which only says that the app
+        // has no help book.
+        CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { openWindow(id: KeyboardShortcutsView.windowID) }
                 .keyboardShortcut("/", modifiers: .command)
         }
