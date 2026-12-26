@@ -80,7 +80,8 @@ struct KeyPressMonitor: NSViewRepresentable {
 /// A focusable view keeps SwiftUI's focus after a click on something that
 /// never takes focus (the timeline, the viewer), so a press anywhere
 /// outside the view calls `onOutsidePress`, which should let the focus
-/// go: the keys are then the panels' again, as the click suggests.
+/// go: the keys are then the panels' again, as the click suggests. A press
+/// in another view that claims keys leaves the focus for that one to take.
 struct KeyClaim: NSViewRepresentable {
     let keys: Set<KeyEquivalent>
     let isActive: Bool
@@ -176,8 +177,28 @@ struct KeyClaim: NSViewRepresentable {
 
         private func pressed(_ event: NSEvent) {
             guard isActive, let window, event.window === window else { return }
-            if bounds.contains(convert(event.locationInWindow, from: nil)) { return }
-            onOutsidePress?()
+            if holds(event) { return }
+            guard Self.all.allObjects.contains(where: { $0 !== self && $0.window === window && $0.holds(event) && !WindowInputBlock.isBlocked($0) }) else {
+                onOutsidePress?()
+                return
+            }
+            // Another view that takes keys was pressed, which takes the
+            // focus over itself. Letting go of it here in the same press
+            // undid that, and neither had it. One that didn't take it
+            // leaves it here, so then it is let go of after all.
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.handover)
+                guard let self, isActive else { return }
+                onOutsidePress?()
+            }
+        }
+
+        /// How long a view pressed has to take the focus.
+        private static let handover = Duration.milliseconds(100)
+
+        /// Whether `event`, in this window, is over the view.
+        private func holds(_ event: NSEvent) -> Bool {
+            !isHiddenOrHasHiddenAncestor && bounds.contains(convert(event.locationInWindow, from: nil))
         }
 
         func stop() {
