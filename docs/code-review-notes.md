@@ -195,7 +195,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F233 | Skimming the browser fast sought every frame exactly, in long-GOP originals, where the timeline's scrubbing seeks roughly until it rests | 9 | performance | 4 | code-verified | fixed, not measured | this entry's commit · `BrowserSkimTests` | nonblocking |
 | F234 | A clip narrower than its timeline, in colors converted to the timeline's, filled its left black bar with its own color and ended a pixel short, in the viewer and exports | 7 | rendering | 2 | reproduced on CI | fixed | this entry's commit · fails without (`aNarrowerMovieIsPillarboxedInTheMiddle`), `KernelPlaceTests` | nonblocking |
 | F235 | Footage in other colors than its timeline's was converted twice from the second frame of each read on: slightly off for SD, badly for HDR in SDR and SDR in HDR, in the viewer, renders and exports | 7 | color | 2 | reproduced on CI | fixed | this entry's commit · fails without (the seek tests of `RenderingChecksTests`), `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe` | nonblocking |
-| F237 | Whole builds of a timeline drew other frames than they should, in one CI run of several | 7 | timing | 2 | seen once on CI, cause unknown | open | `FrameShiftProbe` looks for it | |
+| F237 | Whole builds of a timeline drew other frames than they should, in one CI run of several | 7 | timing | 2 | single frames reproduced on the development Mac under load: AVFoundation loses a decoded frame; CI's whole builds seen once | open | `FrameShiftProbe`, with `FRAME_SHIFT_WORKERS=12` | |
 | F236 | Copying footage to ProRes read it on Swift's cooperative pool: several projects' copies at once stalled every read for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · fails without (`RenderSchedulerTests` on CI) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -5310,6 +5310,36 @@ barcode). Neither that nor the cause is confirmed, nor whether it happens
 off CI. `FrameShiftProbe` builds and reads such timelines over and over and
 says, for a wrong frame, whether the build, the reading or the drawing was
 off.
+*Reproduced off CI (M2 Max, macOS 27.2.1, 2026-12-25, `eaa604f0`, so with
+F234 to F236 fixed), one frame at a time:* a timeline frame shows the source
+frame before its own, the other 47 right. With `FrameShiftProbe`'s 6 workers
+1 of 3,579 builds had one, beside the suites it first failed next to, and
+none of 2,940 alone; with 12 workers 50 of 10,938, the viewer's builds and
+the export's alike. On CI (four runs, 3,141 builds, with F234 to F236 fixed
+and without) none did.
+*Cause of those: AVFoundation loses a frame as it decodes H.264 with the Mac
+busy decoding and encoding.* Traced in the compositor, the frame it was
+handed was the one before every time (58 of 58), and outside transitions it
+drew what it was handed. Read by `AVAssetReaderTrackOutput` with none of the
+app's code, the same movies came a frame short now and then, from a
+composition (47 of 48) and from one file by itself (71 of 72), while other
+reads of the same files were whole. The reader ends `.completed`, with no
+error. Compositions made without the app's code lost frames too, with exact
+times, with `exactGridNudge` and half a frame in, so the nudge isn't it.
+Where the video composition wants the lost frame, it hands over the one
+before. ProRes 422 lost none in 623 rounds, in which H.264 lost 12 over two
+such reads a round: likely safe, not proven.
+Under the same load reads also stall for good in `copyNextSampleBuffer`,
+plain ones included (10 of 12 workers in one run); whether by the same fault
+isn't known.
+*A sign of it:* the lost frame's stand-in was the very buffer of the frame
+before in the three cases looked at, but so were 95 of 23,453 right frames,
+whose buffer had been used again: enough to look twice, not to tell. The
+compositor is given no time stamp for a picture
+(`sourceSampleBuffer(byTrackID:)` is nil).
+*Left:* CI's whole builds aren't explained by one lost frame each, and
+weren't seen again. No exported file has been seen with a repeated frame,
+nor looked for. Nothing is changed in the app yet.
 
 **F236 — *(fixed)* ProRes copies were read on the cooperative pool.**
 *Observed (CI, a virtual M1):* `RenderSchedulerTests`, run alone, timed out
