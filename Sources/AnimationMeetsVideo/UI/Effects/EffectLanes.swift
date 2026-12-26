@@ -203,8 +203,8 @@ struct ParameterLane: View {
     }
 }
 
-/// The ruler over the effects panel's lanes, with the clip's own frames
-/// between brackets. Pressing or dragging on it moves the timeline's
+/// The ruler over the effects panel's lanes, in the timeline's time, with
+/// the clip's own frames between brackets. Pressing or dragging on it moves the timeline's
 /// playhead, as far as the frame after the clip.
 struct PanelRuler: View {
     let geometry: ClipLaneGeometry
@@ -212,24 +212,49 @@ struct PanelRuler: View {
 
     static let height: CGFloat = 18
 
-    /// Steps the ticks are spaced by, in seconds.
-    private static let steps: [Double] = [0.04, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
+    /// A tick: where it is in the lanes, and the timeline's time there for
+    /// one that is labelled.
+    struct Tick: Equatable {
+        var x: CGFloat
+        var label: CMTime?
+    }
+
+    /// Ticks on the timeline's frames, counted from the timeline's start
+    /// as the playhead is, not the clip's: a clip that starts between two
+    /// labelled frames has its first label at the next. The labelled ones
+    /// are at least 80 points apart, with up to four between.
+    static func ticks(in geometry: ClipLaneGeometry) -> [Tick] {
+        let frame = geometry.timeline.frameDuration
+        let frameWidth = Double(geometry.pixelsPerSecond) * frame.seconds
+        guard frame > .zero, frameWidth > 0 else { return [] }
+        let second = max(1, Int(geometry.timeline.frameRate.rounded()))
+        let steps = [1, 2, 5, 10].filter { $0 < second } + [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].map { $0 * second }
+        let step = steps.first { Double($0) * frameWidth >= 80 } ?? steps[steps.count - 1]
+        let minor = step / ([5, 4, 3, 2].first { step % $0 == 0 } ?? 1)
+        let first = (geometry.clip.startOffset.seconds / frame.seconds - 1e-6) / Double(minor)
+        var ticks: [Tick] = []
+        var number = Int(first.rounded(.up)) * minor
+        while true {
+            let time = CMTimeMultiply(frame, multiplier: Int32(clamping: number))
+            guard time < geometry.clip.endOffset else { return ticks }
+            ticks.append(Tick(
+                x: CGFloat(max(0, geometry.lane(fromTimeline: time).seconds)) * geometry.pixelsPerSecond,
+                label: number % step == 0 ? time : nil
+            ))
+            number += minor
+        }
+    }
 
     var body: some View {
         Canvas { context, size in
-            let pps = Double(geometry.pixelsPerSecond)
-            let step = Self.steps.first { $0 * pps >= 56 } ?? Self.steps.last!
-            var seconds = 0.0
-            while seconds < geometry.duration - 1e-9 {
-                let x = CGFloat(seconds * pps)
-                context.fill(Path(CGRect(x: x, y: size.height - 5, width: 1, height: 5)), with: .color(Design.textTertiary))
-                let label = CMTime(seconds: seconds, preferredTimescale: 600)
-                    .compactTimecode(frameRate: geometry.timeline.frameRate)
+            for tick in Self.ticks(in: geometry) {
+                let height: CGFloat = tick.label == nil ? 3 : 6
+                context.fill(Path(CGRect(x: tick.x, y: size.height - height, width: 1, height: height)), with: .color(Design.textTertiary))
+                guard let label = tick.label else { continue }
                 context.draw(
-                    Text(label).font(Design.Typeface.numericMicro).foregroundStyle(Design.textTertiary),
-                    at: CGPoint(x: x + 3, y: size.height / 2 - 1), anchor: .leading
+                    Text(label.timecode(frameRate: geometry.timeline.frameRate)).font(Design.Typeface.numericMicro).foregroundStyle(Design.textTertiary),
+                    at: CGPoint(x: tick.x + 3, y: size.height / 2 - 1), anchor: .leading
                 )
-                seconds += step
             }
             for marker in geometry.markers {
                 guard let x = geometry.x(ofTimeline: marker.time) else { continue }
@@ -265,5 +290,45 @@ struct LanePlayheadLine: View {
                 .frame(width: 1)
                 .offset(x: x)
         }
+    }
+}
+
+/// The playhead's head on the ruler over the lanes, and its line down
+/// through it to `LanePlayheadLine`'s. Laid out beside the ruler's window
+/// rather than in it, so at the clip's first frame it is whole.
+struct LanePlayheadHead: View {
+    let playback: PlaybackModel?
+    let parked: CMTime
+    let geometry: ClipLaneGeometry
+
+    @Environment(LaneViewport.self) private var viewport
+
+    private static let size = CGSize(width: 11, height: 9)
+
+    var body: some View {
+        let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
+        let x = geometry.x(ofTimeline: time).map { $0 - viewport.scrollX }
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+            if let x, x >= -0.5, x <= viewport.viewWidth {
+                Rectangle()
+                    .frame(width: 1)
+                    .offset(x: x)
+                Path { path in
+                    path.move(to: .zero)
+                    path.addLine(to: CGPoint(x: Self.size.width, y: 0))
+                    path.addLine(to: CGPoint(x: Self.size.width / 2, y: Self.size.height))
+                    path.closeSubpath()
+                }
+                .frame(width: Self.size.width, height: Self.size.height)
+                .offset(x: x + 0.5 - Self.size.width / 2)
+            }
+        }
+        .foregroundStyle(Design.playhead)
+        .frame(width: viewport.viewWidth, alignment: .leading)
+        .rubberBandStretch(viewport.zoomBand)
+        .rubberBandScroll(viewport.scrollBand, length: viewport.viewWidth)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

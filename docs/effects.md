@@ -741,7 +741,10 @@ kept between launches. To the right of each control row is its keyframe lane, wi
 and interactions as the timeline's volume rows: click to go to it, drag to
 retime, right-click for ease presets (Hold among them, see
 [hold keyframes](motion-designer.md#hold-keyframes)) and Delete Keyframe. The panel's
-playhead is the timeline's: scrubbing either moves both.
+playhead is the timeline's: scrubbing either moves both. The ruler reads in
+the timeline's time too, its ticks on frames, so the label under the
+playhead is what the transport shows, and the playhead's head is on it, as
+in the graph editors' time row (`PanelRuler`, `LanePlayheadHead`).
 
 The lanes go one frame past the clip, to the **next clip's first frame**
 (`ClipSpanMarks`), so a move that carries on into the next clip can be

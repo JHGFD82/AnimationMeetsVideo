@@ -32,6 +32,24 @@ import Testing
         #expect(geometry.timelineTime(atX: geometry.laneWidth) == clip.endOffset)
     }
 
+    /// The ruler's labels are the timeline's time where the playhead is
+    /// drawn at that time, whenever the clip starts and at any zoom.
+    @Test(arguments: [0, 30, 1001] as [Int64], [24, 24 * 90] as [Int64])
+    func theRulerReadsInTheTimelinesTime(start: Int64, length: Int64) {
+        let clip = clip(length, at: start), timeline = timeline()
+        for zoom in [CGFloat(1), 7] {
+            let geometry = ClipLaneGeometry(clip: clip, timeline: timeline, width: 500 * zoom)
+            let ticks = PanelRuler.ticks(in: geometry), labelled = ticks.compactMap { tick in tick.label.map { (tick.x, $0) } }
+            #expect(!labelled.isEmpty)
+            for (x, time) in labelled {
+                #expect(timeline.snappedToFrame(time) == time)
+                #expect(geometry.x(ofTimeline: time).map { abs($0 - x) < 0.01 } == true)
+                #expect(geometry.timelineTime(atX: x) == time)
+            }
+            #expect(zip(labelled, labelled.dropFirst()).allSatisfy { $1.0 - $0.0 >= 79.9 })
+        }
+    }
+
     @Test(arguments: [12, 24 * 600]) func theLanesScrollToTheFrameAfterTheClipAtAnyZoom(length: Int64) {
         let clip = clip(length), timeline = timeline(), viewport = LaneViewport()
         let width = ClipLaneGeometry.clipWidth(of: clip, in: timeline, window: 520)

@@ -274,6 +274,11 @@ struct EffectsPanel: View {
                         LaneWindow {
                             PanelRuler(geometry: geometry, onSeek: onSeek)
                         }
+                        .overlay(alignment: .leading) {
+                            PlayheadReader(playhead: playhead) { _ in
+                                LanePlayheadHead(playback: playback, parked: context.frameTime(animated: true), geometry: geometry)
+                            }
+                        }
                         .padding(.horizontal, EffectsPanelMetrics.laneInset)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Effect lanes ruler")
