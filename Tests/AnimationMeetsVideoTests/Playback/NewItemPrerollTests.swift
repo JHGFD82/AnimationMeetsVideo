@@ -34,7 +34,7 @@ struct NewItemPrerollTests {
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         project.importClip(MediaClip(
             name: "clip", kind: .video, url: url, duration: CMTimeMultiply(frame, multiplier: Int32(count)),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         ), intoTimeline: project.rootTimelineID)
         let composed = try await CompositionExporter.buildComposedTimeline(
             for: project, timelineID: project.rootTimelineID, forPreview: true

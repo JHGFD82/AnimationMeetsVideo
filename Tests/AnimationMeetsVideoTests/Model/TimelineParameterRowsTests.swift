@@ -20,7 +20,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
             timelineID = project.rootTimelineID
             let media = MediaClip(
                 name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24,
-                colorSpace: .rec709, codecName: "H.264"
+                colorSpace: .rec709, codecName: "ProRes 422"
             )
             first = project.importClip(media, intoTimeline: timelineID)!.clipID
             second = project.importClip(media, intoTimeline: timelineID)!.clipID
@@ -198,7 +198,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         let timelineID = project.rootTimelineID
         let media = MediaClip(
             name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24,
-            colorSpace: .rec709, codecName: "H.264"
+            colorSpace: .rec709, codecName: "ProRes 422"
         )
         var clips: [UUID] = []
         for start in [0.0, 6] {
@@ -253,7 +253,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         let frame = CMTime(value: 1001, timescale: 24_000)
         let media = MediaClip(
             name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24_000.0 / 1001,
-            colorSpace: .rec709, codecName: "H.264"
+            colorSpace: .rec709, codecName: "ProRes 422"
         )
         var clips: [UUID] = []
         for start in [0, 150] {

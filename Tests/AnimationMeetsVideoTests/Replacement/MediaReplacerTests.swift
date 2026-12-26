@@ -107,7 +107,7 @@ import Testing
         let fixture = try await makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let silentVideo = fixture.directory.appending(path: "silent.mov")
-        try await writeMovie(to: silentVideo, segments: [(100, 240)])
+        try await writeCompressedMovie(to: silentVideo, segments: [(100, 240)])
 
         let analysis = try await MediaReplacer.analyze(
             candidate: silentVideo, replacing: fixture.asset, reference: fixture.reference,
@@ -123,8 +123,8 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
         let original = directory.appending(path: "original.mov")
         let replacement = directory.appending(path: "replacement.mov")
-        try await writeMovie(to: original, segments: [(0, 24), (255, 36), (60, 24), (200, 48), (20, 24)])
-        try await writeMovie(to: replacement, segments: [(0, 36), (255, 36), (60, 24), (200, 48), (20, 24)])
+        try await writeCompressedMovie(to: original, segments: [(0, 24), (255, 36), (60, 24), (200, 48), (20, 24)])
+        try await writeCompressedMovie(to: replacement, segments: [(0, 36), (255, 36), (60, 24), (200, 48), (20, 24)])
 
         let asset = try await MediaImporter.importClip(at: original, packageURL: nil)
         let reference = try await ReferenceCapture.capture(url: original)

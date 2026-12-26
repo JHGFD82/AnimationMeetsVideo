@@ -198,7 +198,7 @@ struct ExportReachTests {
         project.timelines[0].frameRate = 24
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         let length = CMTimeMultiply(frame, multiplier: Int32(count))
-        let picture = MediaClip(name: "Picture", kind: .video, url: movie, duration: length, frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let picture = MediaClip(name: "Picture", kind: .video, url: movie, duration: length, frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         project.addMedia(picture)
         var clips: [TimelineClip] = []
         for (index, sound) in test.sounds.enumerated() {

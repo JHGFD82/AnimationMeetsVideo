@@ -12,8 +12,8 @@ private struct PickedFixture {
     let other: UUID
 
     init() {
-        let a = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: Self.second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
-        let b = MediaClip(name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: Self.second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let a = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: Self.second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
+        let b = MediaClip(name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: Self.second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let first = project.importClip(a, intoTimeline: project.rootTimelineID)!
         let second = project.importClip(b, intoTimeline: project.rootTimelineID)!
         timelineID = project.rootTimelineID

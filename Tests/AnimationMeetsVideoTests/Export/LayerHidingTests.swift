@@ -29,7 +29,7 @@ import Testing
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let media = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 2, timescale: 1),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = project.importClip(media, intoTimeline: t)
         let placed = try #require(imported)
         let sound = TimelineLayer(customName: nil, kind: .sound, clips: [])
@@ -51,7 +51,7 @@ import Testing
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let media = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 2, timescale: 1),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = project.importClip(media, intoTimeline: t)
         let placed = try #require(imported)
         var hidden = project
@@ -64,7 +64,7 @@ import Testing
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let media = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 2, timescale: 1),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = project.importClip(media, intoTimeline: t)
         let lower = try #require(imported)
         let added = project.addAdjustmentLayer(to: t)

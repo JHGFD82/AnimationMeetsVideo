@@ -16,7 +16,7 @@ import Testing
     private static func project(rate: Double) -> (project: EditingProject, footage: MediaClip) {
         let footage = MediaClip(
             name: "Footage", kind: .video, url: nil, duration: CMTime(value: 4000, timescale: 1),
-            frameRate: 23.976, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 23.976, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.addMedia(footage)

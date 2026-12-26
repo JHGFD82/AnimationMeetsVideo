@@ -59,7 +59,7 @@ import Testing
     func generatedHeldAnimationAndFlashesHaveNoCuts(picture: ReviewFixtures.Picture) async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-held-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await ReviewFixtures.writeMovie(to: url, picture: picture, timing: .constant(CMTime(value: 1, timescale: 24)), count: 96, keyFrameInterval: 24)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: picture, timing: .constant(CMTime(value: 1, timescale: 24)), count: 96, keyFrameInterval: 24)
         let scores = try await FrameScorer.score(url: url)
         #expect(scores.longSkipScores != nil)
         // The fixture opens on its first flash, with no shot before it to

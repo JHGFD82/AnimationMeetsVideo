@@ -59,7 +59,7 @@ import Testing
         try await writeMovie(to: url, segments: (0..<Self.frames).map { (luma: UInt8(20 + 2 * $0), frames: 1) })
         let media = MediaClip(
             name: "ramp.mov", kind: .video, url: url, duration: frame(Self.frames),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         _ = try #require(placed)

@@ -188,7 +188,7 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
         func f(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 24) }
-        let media = MediaClip(name: "Episode", kind: .video, url: nil, duration: f(960), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Episode", kind: .video, url: nil, duration: f(960), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = project.importClip(media, intoTimeline: timelineID)!
         let source = ClipSource.media(project.clips[0].id)
         project.clips[0].sceneEdits.manualCuts = [f(200)]

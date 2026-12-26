@@ -9,7 +9,7 @@ private func seconds(_ value: Double) -> CMTime {
 }
 
 private func video(url: URL? = nil, duration: Double = 10) -> MediaClip {
-    MediaClip(name: "Clip", kind: .video, url: url, duration: seconds(duration), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+    MediaClip(name: "Clip", kind: .video, url: url, duration: seconds(duration), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
 }
 
 private func layers(_ project: EditingProject) -> [TimelineLayer] {

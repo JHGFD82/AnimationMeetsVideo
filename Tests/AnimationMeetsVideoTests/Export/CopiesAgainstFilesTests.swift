@@ -192,7 +192,7 @@ import Testing
                 let folder = FileManager.default.temporaryDirectory.appending(path: "amv-copies-\(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let file = folder.appending(path: "file.mov")
-                try await ReviewFixtures.writeMovie(to: file, picture: .gradient, timing: .constant(CMTime(value: 1, timescale: 24)), count: 60)
+                try await ReviewFixtures.writeCompressedMovie(to: file, picture: .gradient, timing: .constant(CMTime(value: 1, timescale: 24)), count: 60)
                 var indexes: [ViewerCopyIndex] = []
                 for (number, cuts) in [[0, 60], [0, 27, 34, 60]].enumerated() as EnumeratedSequence<[[Int64]]> {
                     var copies: [ViewerCopyIndex.Copy] = []

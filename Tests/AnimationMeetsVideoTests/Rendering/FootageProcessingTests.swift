@@ -81,7 +81,7 @@ struct FootageProcessingTests {
     @Test @MainActor func aBackdropIsHeldOnlyWhileItsClipWaits() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        _ = try await fixture.addClip(luma: 200)
+        _ = try await fixture.addClip(luma: 200, compressed: true)
         let spans = FootageProcessing.spans(in: fixture.project, timelineID: fixture.timelineID, unmade: ViewerCopies.stretches(in: fixture.project))
         let span = try #require(spans.first)
         let posters = ProcessingPosters()
@@ -101,7 +101,7 @@ struct FootageProcessingTests {
     @Test @MainActor func onlyTheClipCoveredHasItsBackdropRead() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        _ = try await fixture.addClip(luma: 200)
+        _ = try await fixture.addClip(luma: 200, compressed: true)
         let url = try #require(fixture.project.clips.first?.url)
         let spans = (0..<ProcessingPosters.limit + 3).map { index in
             ProcessingSpan(
@@ -150,7 +150,7 @@ struct FootageProcessingTests {
     @Test @MainActor func aClipIsMarkedUntilTheViewerReadsItsCopy() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let placed = try await fixture.addClip(luma: 120)
+        let placed = try await fixture.addClip(luma: 120, compressed: true)
         let renderer = RenderScheduler()
         renderer.packageURL = fixture.directory
         defer { renderer.packageURL = nil }
@@ -176,7 +176,7 @@ struct FootageProcessingTests {
     @Test @MainActor func theViewersRebuildWithTheCopyClearsTheMark() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let placed = try await fixture.addClip(luma: 120)
+        let placed = try await fixture.addClip(luma: 120, compressed: true)
         let renderer = RenderScheduler()
         renderer.packageURL = fixture.directory
         defer { renderer.packageURL = nil }

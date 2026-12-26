@@ -97,7 +97,7 @@ private func seconds(_ value: Double) -> CMTime {
     /// on a timeline ten seconds long.
     @Test func theMenuAndTheButtonMakeOrMoveARegion() throws {
         var project = EditingProject.empty
-        let media = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = project.importClip(media, intoTimeline: project.rootTimelineID)
         let ids = try #require(imported)
         let t = try #require(project.timeline(id: project.rootTimelineID))

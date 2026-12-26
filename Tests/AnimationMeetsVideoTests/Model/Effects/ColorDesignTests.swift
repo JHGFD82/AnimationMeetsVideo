@@ -86,7 +86,7 @@ import Testing
         var project = EditingProject.empty
         let main = project.rootTimelineID
         let video = MediaClip(
-            name: "Clip", kind: .video, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Clip", kind: .video, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         project.addMedia(video)
         let piece = MediaPiece(assetID: video.id, start: .zero, end: CMTime(value: 2, timescale: 1))

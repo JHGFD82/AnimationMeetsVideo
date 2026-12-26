@@ -27,7 +27,7 @@ struct UISnapshots {
         try await writeMovie(to: movie, segments: [(90, 24), (200, 24), (120, 24), (230, 24), (100, 24), (180, 24), (140, 24), (240, 24)])
         let footage = MediaClip(
             name: "Skate", kind: .video, url: movie, duration: CMTime(value: 8, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
 
         var project = EditingProject.empty
@@ -250,7 +250,7 @@ struct UISnapshots {
         try await writeMovie(to: movie, segments: [(90, 24), (200, 24), (120, 24), (230, 24)])
         var footage = MediaClip(
             name: "Skate.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         footage.sceneEdits.manualCuts = [CMTime(value: 60, timescale: 24)]
         var scores = [UInt8](repeating: 2, count: 96)
@@ -693,7 +693,7 @@ struct UISnapshots {
         try await writeMovie(to: movie, segments: [(90, 24), (200, 24), (120, 24), (230, 24)])
         var footage = MediaClip(
             name: "Skate.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         footage.sceneEdits.manualCuts = [CMTime(value: 60, timescale: 24)]
         var scores = [UInt8](repeating: 2, count: 96)
@@ -708,7 +708,7 @@ struct UISnapshots {
         try await writeMovie(to: upright, segments: [(150, 24)], transform: CGAffineTransform(rotationAngle: .pi / 2))
         let phone = MediaClip(
             name: "Phone.mov", kind: .video, url: upright, duration: CMTime(value: 1, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.addMedia(footage)
@@ -782,7 +782,7 @@ struct UISnapshots {
         try await writeMovie(to: movie, segments: [(90, 24), (200, 24), (120, 24), (230, 24)])
         var footage = MediaClip(
             name: "Skate.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var scores = [UInt8](repeating: 2, count: 96)
         scores[0] = 0
@@ -839,7 +839,7 @@ struct UISnapshots {
         for episode in 1...3 {
             var clip = MediaClip(
                 name: "", kind: .video, url: movie, duration: CMTime(value: 5, timescale: 1),
-                frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             clip.info = MediaInfo(series: "Night Shift", season: 1, episode: episode)
             clip.markCredits(.opening, sequence: episode < 3 ? opening : UUID(), range: seconds(0, 2))
@@ -891,7 +891,7 @@ struct UISnapshots {
             for episode in 1...2 {
                 var clip = MediaClip(
                     name: "", kind: .video, url: movie, duration: CMTime(value: 5, timescale: 1),
-                    frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                    frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
                 )
                 clip.info = MediaInfo(series: "Night Shift", season: season, episode: episode)
                 clip.markCredits(.opening, sequence: seriesOpening, range: seconds(0, 1))
@@ -935,7 +935,7 @@ struct UISnapshots {
         let clips = (1...17).map { episode in
             var clip = MediaClip(
                 name: "", kind: .video, url: movie, duration: CMTime(value: 3, timescale: 1),
-                frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             clip.info = MediaInfo(series: "Night Shift", season: 1, episode: episode)
             return clip
@@ -975,7 +975,7 @@ struct UISnapshots {
         try await writeMovie(to: movie, segments: [(90, 24), (200, 24)])
         var footage = MediaClip(
             name: "The Long Night.mov", kind: .video, url: movie, duration: CMTime(value: 2, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         footage.info = MediaInfo(
             series: "Night Shift", season: 1, episode: 2,
@@ -1069,7 +1069,7 @@ struct UISnapshots {
     @Test func bulkInfoEditor() throws {
         func clip(_ name: String, _ info: MediaInfo) -> MediaClip {
             var clip = MediaClip(name: name, kind: .video, url: nil, duration: CMTime(value: 5, timescale: 1),
-                                 frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                                 frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
             clip.info = info
             return clip
         }
@@ -1164,7 +1164,7 @@ struct UISnapshots {
         try await writeMovie(to: url, segments: [(luma: 50, frames: 48), (luma: 210, frames: 48)])
         let media = MediaClip(
             name: "chorus", kind: .video, url: url, duration: CMTime(value: 96, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         _ = fixture.project.importClip(media, intoTimeline: chorus)
         _ = fixture.project.embedTimeline(chorus, intoTimeline: fixture.timelineID, range: CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1)))
@@ -1903,7 +1903,7 @@ struct UISnapshots {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let media = MediaClip(
-            name: "Walk", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Walk", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(media, intoTimeline: t)
         let placed = try #require(imported)
@@ -2320,7 +2320,7 @@ struct UISnapshots {
         let timelineID = project.rootTimelineID
         var ids: [UUID] = []
         for name in ["Beach.mov", "Pier.mov"] {
-            let media = MediaClip(name: name, kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+            let media = MediaClip(name: name, kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
             let added = project.importClip(media, intoTimeline: timelineID)
             let clipID = try #require(added).clipID
             project.editClip(clipID, in: timelineID) { $0.effects = [Effect(kind: .transform)] }
@@ -2659,7 +2659,7 @@ struct UISnapshots {
     @Test func restoreLinesEffectsPanel() throws {
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
-        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let added = project.importClip(media, intoTimeline: timelineID)
         let placed = try #require(added)
         let key = Effect(kind: try #require(EffectKind(rawValue: "chromaKey"))), luma = Effect(kind: try #require(EffectKind(rawValue: "lumaKey")))
@@ -2680,7 +2680,7 @@ struct UISnapshots {
     @Test func combinedMaskEffectsPanel() throws {
         var project = EditingProject.empty
         let id = project.rootTimelineID
-        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Beach.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let added = project.importClip(media, intoTimeline: id)
         let placed = try #require(added)
         let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
@@ -3001,7 +3001,7 @@ struct UISnapshots {
         var cut = EditingProject.empty
         let main = cut.rootTimelineID
         func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
-        let media = MediaClip(name: "Take", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Take", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = cut.importClip(media, intoTimeline: main)
         let first = try #require(placed)
         cut.trimClipEnd(first.clipID, in: main, layer: first.layerID, to: seconds(4))
@@ -3282,7 +3282,7 @@ struct UISnapshots {
         let timelineID = project.rootTimelineID
         let video = MediaClip(
             name: "Walk", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(video, intoTimeline: timelineID)
         let placed = try #require(imported)
@@ -3314,7 +3314,7 @@ struct UISnapshots {
         let timelineID = project.rootTimelineID
         let video = MediaClip(
             name: "Walk", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 2),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(video, intoTimeline: timelineID)
         let placed = try #require(imported)
@@ -3336,7 +3336,7 @@ struct UISnapshots {
         let timelineID = project.rootTimelineID
         let video = MediaClip(
             name: "Walk", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(video, intoTimeline: timelineID)
         let placed = try #require(imported)
@@ -3398,7 +3398,7 @@ struct UISnapshots {
         let timelineID = project.rootTimelineID
         let video = MediaClip(
             name: "Walk", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(video, intoTimeline: timelineID)
         let placed = try #require(imported)
@@ -4278,7 +4278,7 @@ struct UISnapshots {
         try await writeMovie(to: movie, segments: [(60, 24), (200, 24), (120, 24), (230, 24)])
         let footage = MediaClip(
             name: "Skate", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
         let video = TimelineClip(source: .media(footage.id), startOffset: seconds(0.4), trimStart: .zero, trimEnd: seconds(4))
@@ -4418,7 +4418,7 @@ struct UISnapshots {
         try await writeMovie(to: url, segments: [(40, 24), (200, 24), (110, 24), (235, 24)])
         let media = MediaClip(
             name: "steps", kind: .video, url: url, duration: CMTime(value: 4, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let size = fixture.project.timelines[0].frameSize
         let inner = fixture.project.addTimeline(name: "Chorus", frameSize: size, frameRate: 24, colorSpace: .rec709)
@@ -5080,7 +5080,7 @@ struct UISnapshots {
         try await writeMovie(to: url, segments: [(40, 24), (200, 24)])
         let clip = MediaClip(
             name: "Interview", kind: .video, url: url, duration: CMTime(value: 2, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let skim = BrowserSkim()
         defer { skim.end() }
@@ -5182,7 +5182,7 @@ struct UISnapshots {
         func video(_ name: String) -> MediaClip {
             MediaClip(
                 name: name, kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1),
-                frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true
+                frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422", hasAudio: true
             )
         }
         let playing = project.importClip(video("Playing"), intoTimeline: t)
@@ -5206,7 +5206,7 @@ struct UISnapshots {
         let t = project.rootTimelineID
         let video = MediaClip(
             name: "Ramped", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = project.importClip(video, intoTimeline: t)
         let ramped = try #require(placed)
@@ -5239,7 +5239,7 @@ struct UISnapshots {
         func video(_ name: String) -> MediaClip {
             MediaClip(
                 name: name, kind: .video, url: nil, duration: CMTime(value: 8, timescale: 1),
-                frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
         }
         let placedFirst = project.importClip(video("Intro"), intoTimeline: t)

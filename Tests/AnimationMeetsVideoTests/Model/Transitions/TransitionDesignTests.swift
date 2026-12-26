@@ -20,7 +20,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         init(bTrimStart: Double = 6) throws {
             t = project.rootTimelineID
             let media = MediaClip(
-                name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             let placed = project.importClip(media, intoTimeline: t)
             let made = try #require(placed)

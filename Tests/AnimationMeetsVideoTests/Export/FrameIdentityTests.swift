@@ -247,7 +247,7 @@ struct FrameIdentityTests {
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         let media = MediaClip(
             name: "Numbered", kind: .video, url: movie, duration: testCase.afterItsEnd == nil ? file.duration : CMTimeSubtract(file.duration, AnimatedPicture.tail), frameRate: file.nominalRate, colorSpace: .rec709,
-            codecName: testCase.afterItsEnd == nil ? "H.264" : "GIF"
+            codecName: testCase.afterItsEnd == nil ? "ProRes 422" : "GIF"
         )
         project.addMedia(media)
         var clip = TimelineClip(source: .media(media.id), startOffset: .zero, trimStart: testCase.trimStart, trimEnd: testCase.trimEnd)

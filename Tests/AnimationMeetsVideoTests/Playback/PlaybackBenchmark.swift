@@ -71,7 +71,7 @@ struct PlaybackBenchmark {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let markerURL = root.appending(path: "marker.mov")
-        try await ReviewFixtures.writeMovie(
+        try await ReviewFixtures.writeCompressedMovie(
             to: markerURL, picture: .held(hold: 2), timing: .constant(CMTime(value: 1, timescale: Self.fps)), count: Self.length * Int(Self.fps)
         )
         let marker = MediaClip(

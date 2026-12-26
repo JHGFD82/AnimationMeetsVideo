@@ -28,7 +28,7 @@ private func near(_ time: CMTime?, _ value: Double) -> Bool {
             let timelineID = project.rootTimelineID
             t = timelineID
             let media = MediaClip(
-                name: "Clip", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                name: "Clip", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             let placed = project.importClip(media, intoTimeline: timelineID)!
             layer = placed.layerID

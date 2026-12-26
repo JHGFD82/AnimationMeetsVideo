@@ -37,7 +37,7 @@ struct BrowserShuttleKeyTests {
     @Test func theyPlayTheClipSkimmed() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-shuttle-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(0, 48), (255, 192)])
+        try await writeCompressedMovie(to: url, segments: [(0, 48), (255, 192)])
         let length = CMTime(value: 10, timescale: 1)
         let clip = MediaClip(
             name: "Skimmed", kind: .video, url: url, duration: length, frameRate: 24, colorSpace: .rec709, codecName: "H.264"

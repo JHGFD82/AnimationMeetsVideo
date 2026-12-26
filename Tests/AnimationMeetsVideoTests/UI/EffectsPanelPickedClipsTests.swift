@@ -36,8 +36,8 @@ struct EffectsPanelPickedClipsTests {
     /// Two video clips, each with a Transform, picked together.
     private func fixture() throws -> Fixture {
         var project = EditingProject.empty
-        let a = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
-        let b = MediaClip(name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let a = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
+        let b = MediaClip(name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 240, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let firstAdded = project.importClip(a, intoTimeline: project.rootTimelineID)
         let secondAdded = project.importClip(b, intoTimeline: project.rootTimelineID)
         let first = try #require(firstAdded), second = try #require(secondAdded)

@@ -57,7 +57,7 @@ private func seconds(_ value: Double) -> CMTime {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.importClip(
-            MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(4), frameRate: 24, colorSpace: .rec709, codecName: "H.264"),
+            MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(4), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"),
             intoTimeline: t
         )
         #expect(project.timeline(id: t)?.duration == seconds(4))
@@ -93,7 +93,7 @@ private func seconds(_ value: Double) -> CMTime {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.importClip(
-            MediaClip(name: "gray", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264"),
+            MediaClip(name: "gray", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"),
             intoTimeline: t
         )
         project.addSection(named: "Black", in: t, from: seconds(2), to: seconds(5))

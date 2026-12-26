@@ -25,7 +25,7 @@ struct ClipsTabEventTests {
     private func project() -> (EditingProject, MediaClip) {
         let clip = MediaClip(
             name: "Picked.mov", kind: .video, url: URL(filePath: "/nonexistent/amv-picked.mov"),
-            duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.addMedia(clip)
@@ -269,7 +269,7 @@ struct ClipsTabEventTests {
         func clip(_ name: String) -> MediaClip {
             MediaClip(
                 name: name, kind: .video, url: URL(filePath: "/nonexistent/amv-\(name)"),
-                duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
         }
         let clips = [clip("A.mov"), clip("B.mov"), clip("C.mov")]

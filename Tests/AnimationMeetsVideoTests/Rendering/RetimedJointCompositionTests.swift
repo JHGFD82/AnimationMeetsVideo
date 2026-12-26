@@ -17,7 +17,7 @@ import Testing
         try await writeMovie(to: url, segments: [(50, 24), (200, 12), (20, 48)])
         let media = MediaClip(
             name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: 84, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         let a = try #require(imported)

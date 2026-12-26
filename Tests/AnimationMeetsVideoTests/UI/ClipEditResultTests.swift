@@ -36,7 +36,7 @@ struct ClipEditResultTests {
 
     private func setUp() throws -> (AnimationMeetsVideo.TimelineView, Host, layer: UUID, sound: UUID, clip: UUID) {
         var project = EditingProject.empty
-        let media = MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         project.addMedia(media)
         let clip = TimelineClip(source: .media(media.id), startOffset: seconds(1), trimStart: .zero, trimEnd: seconds(2))
         let video = TimelineLayer(kind: .video, clips: [clip])

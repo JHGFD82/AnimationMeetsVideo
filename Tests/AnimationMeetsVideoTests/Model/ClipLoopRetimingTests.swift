@@ -23,7 +23,7 @@ import Testing
         init(from start: Int64 = 100, to end: Int64 = 140, speed: AnimatedValue<Double> = AnimatedValue(100)) {
             let media = MediaClip(
                 name: "Shot", kind: .video, url: nil, duration: ClipLoopRetimingTests.time(400), frameRate: 24, colorSpace: .rec709,
-                codecName: "H.264"
+                codecName: "ProRes 422"
             )
             project.addMedia(media)
             project.timelines[0].frameRate = 24

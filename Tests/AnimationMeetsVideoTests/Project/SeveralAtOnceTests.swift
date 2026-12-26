@@ -29,7 +29,7 @@ struct SeveralAtOnceTests {
         func media(_ name: String) -> MediaClip {
             MediaClip(
                 name: name, kind: .video, url: fixture.directory.appending(path: name),
-                duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
         }
         let inner = media("inner.mov"), outer = media("outer.mov"), unused = media("unused.mov")

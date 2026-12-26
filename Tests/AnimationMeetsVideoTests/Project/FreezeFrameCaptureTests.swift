@@ -17,7 +17,7 @@ import Testing
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
         let url = fixture.directory.appending(path: "m.mov")
-        try await writeMovie(to: url, segments: [(40, 24), (200, 24)])
+        try await writeCompressedMovie(to: url, segments: [(40, 24), (200, 24)])
         let media = MediaClip(
             name: "m", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24),
             frameRate: 24, colorSpace: .rec709, codecName: "H.264"
@@ -65,7 +65,7 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "m.mov")
-        try await writeMovie(to: url, segments: [(120, 12)])
+        try await writeCompressedMovie(to: url, segments: [(120, 12)])
         let media = MediaClip(
             name: "m", kind: .video, url: url, duration: CMTime(value: 12, timescale: 24),
             frameRate: 24, colorSpace: .rec709, codecName: "H.264"
@@ -84,7 +84,7 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "m.mov")
-        try await writeMovie(to: url, segments: [(120, 12)])
+        try await writeCompressedMovie(to: url, segments: [(120, 12)])
         let media = MediaClip(
             name: "m", kind: .video, url: url, duration: CMTime(value: 12, timescale: 24),
             frameRate: 24, colorSpace: .rec709, codecName: "H.264"

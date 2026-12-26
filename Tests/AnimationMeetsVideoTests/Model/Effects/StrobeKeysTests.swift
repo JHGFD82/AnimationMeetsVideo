@@ -153,7 +153,7 @@ private let frame = 1.0 / 24
         init() {
             let media = MediaClip(
                 name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24,
-                colorSpace: .rec709, codecName: "H.264"
+                colorSpace: .rec709, codecName: "ProRes 422"
             )
             timelineID = project.rootTimelineID
             clipID = project.importClip(media, intoTimeline: timelineID)!.clipID

@@ -22,7 +22,7 @@ import Testing
     @Test func turningOffSeveralTurnsThemAllOffUnlessAllAreOff() throws {
         var project = EditingProject.empty
         let media = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 2, timescale: 1),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let t = project.rootTimelineID
         let first = project.importClip(media, intoTimeline: t)
         let second = project.importClip(media, intoTimeline: t)

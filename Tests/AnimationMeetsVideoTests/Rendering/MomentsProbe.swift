@@ -42,8 +42,8 @@ struct MomentsProbe {
     ]
 
     /// The outlines movie, `frames` long at 24 fps, written into `root` as
-    /// H.264, or `codec`.
-    static func movie(in root: URL, codec: AVVideoCodecType = .h264) async throws -> URL {
+    /// ProRes 422, or `codec`.
+    static func movie(in root: URL, codec: AVVideoCodecType = .proRes422) async throws -> URL {
         let movie = root.appending(path: "outlines.mov")
         try await ReviewFixtures.writeMovie(to: movie, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames, codec: codec)
         return movie
@@ -54,7 +54,7 @@ struct MomentsProbe {
     @MainActor
     static func project(_ kind: String, movie: URL) throws -> EditingProject {
         let media = MediaClip(name: "outlines", kind: .video, url: movie, duration: CMTime(value: CMTimeValue(frames), timescale: 24),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)

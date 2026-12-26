@@ -19,7 +19,7 @@ import Testing
         )
         let video = MediaClip(
             name: "Clip", kind: .video, url: nil, duration: seconds(4),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422", hasAudio: true
         )
         let soundPlaced = project.importClip(sound, intoTimeline: timelineID)
         let videoPlaced = project.importClip(video, intoTimeline: timelineID)

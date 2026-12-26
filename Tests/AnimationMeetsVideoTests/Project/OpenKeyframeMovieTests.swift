@@ -118,7 +118,7 @@ import Testing
         let file = try fixture("h264")
         _ = try await MediaImporter.importClip(at: file, packageURL: try makePackage())
         try #require(MediaFile.readableURL(for: file) != file)
-        try await writeMovie(to: file, segments: [(luma: 200, frames: 24)])
+        try await writeCompressedMovie(to: file, segments: [(luma: 200, frames: 24)])
         #expect(MediaFile.readableURL(for: file) == file)
     }
 

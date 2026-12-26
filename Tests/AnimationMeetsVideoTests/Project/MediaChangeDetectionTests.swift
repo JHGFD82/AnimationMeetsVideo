@@ -10,7 +10,7 @@ import Testing
         var media = MediaClip(
             name: "m", kind: .video, url: file,
             duration: CMTime(seconds: 10, preferredTimescale: 600),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         media.acceptedStamp = FileStamp(url: file)
         _ = project.importClip(media, intoTimeline: project.rootTimelineID)

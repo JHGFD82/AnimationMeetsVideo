@@ -14,8 +14,8 @@ private struct PasteFixture {
     let target: UUID
 
     init() {
-        let media = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
-        let other = MediaClip(name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
+        let other = MediaClip(name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let first = project.importClip(media, intoTimeline: project.rootTimelineID)!
         let second = project.importClip(other, intoTimeline: project.rootTimelineID)!
         timelineID = project.rootTimelineID
@@ -136,7 +136,7 @@ private enum Pasting {
 
     @Test func aMatteLeavesItsInputBehindAndSaysWhat() throws {
         var f = PasteFixture()
-        let media = MediaClip(name: "Logo matte.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(4), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Logo matte.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(4), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         f.project.addMedia(media)
         var matte = Effect(kind: .matte)
         matte.input = EffectInput(source: .asset(media.id))
@@ -189,7 +189,7 @@ private enum Pasting {
 @Suite struct PasteChangeResolutionTests {
     private func flagged() throws -> (PasteFixture, UUID) {
         var f = PasteFixture()
-        let media = MediaClip(name: "M.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(4), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "M.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(4), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         f.project.addMedia(media)
         var matte = Effect(kind: .matte)
         matte.input = EffectInput(source: .asset(media.id))
@@ -230,7 +230,7 @@ private enum Pasting {
         var (f, _) = try flagged()
         // The flagged clip is in the root. A timeline nothing uses has one too.
         let lonely = f.project.addTimeline(name: "Lonely", frameSize: CGSize(width: 64, height: 36), frameRate: 24, colorSpace: .rec709)
-        let media = MediaClip(name: "L.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(4), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "L.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: second(4), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = f.project.importClip(media, intoTimeline: lonely)
         let placed = try #require(imported)
         f.project.editClip(placed.clipID, in: lonely) {

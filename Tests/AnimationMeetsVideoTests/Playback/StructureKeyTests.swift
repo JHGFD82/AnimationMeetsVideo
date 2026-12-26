@@ -10,7 +10,7 @@ import Testing
         var project = EditingProject.empty
         let media = MediaClip(
             name: "m", kind: .video, url: URL(fileURLWithPath: "/tmp/none.mov"), duration: CMTime(value: 4, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = project.importClip(media, intoTimeline: project.rootTimelineID)!
         return (project, project.rootTimelineID, placed.clipID)

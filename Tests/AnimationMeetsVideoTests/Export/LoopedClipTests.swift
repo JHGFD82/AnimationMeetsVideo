@@ -54,7 +54,7 @@ enum NumberedLoop {
         let size = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         project.timelines[0].frameSize = size
         project.timelines[0].frameRate = test.rate
-        let media = MediaClip(name: "Numbered", kind: .video, url: url, duration: frames(60), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Numbered", kind: .video, url: url, duration: frames(60), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         project.clips.append(media)
         // Two shots, so that what is on it changes inside an iteration.
         func shots(to end: Int64) -> [TimelineLayer] {

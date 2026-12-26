@@ -10,7 +10,7 @@ import Testing
     /// A root timeline holding one ten-second clip at `start`.
     private func timeline(clipAt start: Double = 0) throws -> (Timeline, UUID) {
         var project = EditingProject.empty
-        let media = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = project.importClip(media, intoTimeline: project.rootTimelineID)
         let ids = try #require(imported)
         project.moveClip(ids.clipID, in: project.rootTimelineID, layer: ids.layerID, to: seconds(start))

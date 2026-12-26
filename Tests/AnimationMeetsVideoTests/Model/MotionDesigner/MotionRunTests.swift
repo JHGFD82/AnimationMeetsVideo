@@ -18,7 +18,7 @@ private struct Layout {
     init(starts: [Double], secondLayer: Bool = false) {
         var clips: [TimelineClip] = []
         for start in starts {
-            let asset = MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+            let asset = MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
             project.addMedia(asset)
             let clip = TimelineClip(source: .media(asset.id), startOffset: seconds(start), trimStart: seconds(2), trimEnd: seconds(6))
             clips.append(clip)

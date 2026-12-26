@@ -23,7 +23,7 @@ private struct Fixture {
             duration: seconds(duration),
             frameRate: 24,
             colorSpace: .rec709,
-            codecName: "H.264"
+            codecName: "ProRes 422"
         )
         let ids = project.importClip(media, intoTimeline: timelineID)!
         layerID = ids.layerID
@@ -70,7 +70,7 @@ private struct Fixture {
     @Test func aSplitCutsTheSelectedClipsOrEveryClipUnderTheTime() throws {
         var f = Fixture()
         let other = f.addNeighbor(start: 12, length: 4)
-        let media = MediaClip(name: "B", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "B", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = f.project.importClip(media, intoTimeline: f.timelineID)
         let below = try #require(placed)
         try #require(below.layerID != f.layerID)
@@ -467,7 +467,7 @@ private struct Fixture {
 @Suite struct LayerOrderTests {
     @Test func movesLayerAndIgnoresOutOfRange() {
         var f = Fixture()
-        let media = MediaClip(name: "B", kind: .video, url: nil, duration: seconds(3), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "B", kind: .video, url: nil, duration: seconds(3), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let second = f.project.importClip(media, intoTimeline: f.timelineID)!
         // Newest import is on top (index 0).
         #expect(f.project.timeline(id: f.timelineID)!.layers.first?.id == second.layerID)

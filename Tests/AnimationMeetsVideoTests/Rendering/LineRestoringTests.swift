@@ -154,7 +154,7 @@ import Testing
         var project = EditingProject.empty
         let shot = MediaClip(
             name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(shot, intoTimeline: project.rootTimelineID)
         let clip = try #require(imported).clipID

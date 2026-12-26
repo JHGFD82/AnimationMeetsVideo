@@ -217,7 +217,7 @@ struct InterfaceScaleBenchmark {
         defer { try? FileManager.default.removeItem(at: file) }
         let video = MediaClip(
             name: "Episode.mov", kind: .video, url: file,
-            duration: CMTime(value: Int64(frames), timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            duration: CMTime(value: Int64(frames), timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.addMedia(video)

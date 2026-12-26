@@ -9,7 +9,7 @@ private func seconds(_ value: Double) -> CMTime {
 
 private let footage = MediaClip(
     name: "Skate", kind: .video, url: nil, duration: seconds(10),
-    frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+    frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
 )
 
 /// A project with one clip of the footage, trimmed to 1–5 s and placed at
@@ -190,7 +190,7 @@ private func volume(at times: [Double]) -> AnimatedValue<Double> {
     @Test func aCutBetweenTimelineFramesSplitsOnTheFramesAndPlaysAsBefore() {
         let thirty = MediaClip(
             name: "Thirty", kind: .video, url: nil, duration: seconds(10),
-            frameRate: 30, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 30, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.addMedia(thirty)

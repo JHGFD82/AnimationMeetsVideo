@@ -124,10 +124,10 @@ import Testing
 @Suite struct EffectInputModelTests {
     private func project() -> (EditingProject, UUID, UUID, UUID) {
         var project = EditingProject.empty
-        let video = MediaClip(name: "Matte.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let video = MediaClip(name: "Matte.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let audio = MediaClip(name: "Song.wav", kind: .audio, url: URL(fileURLWithPath: "/dev/null"), duration: CMTime(value: 4, timescale: 1), frameRate: 0, colorSpace: .rec709, codecName: "PCM", hasAudio: true)
         project.addMedia(video)
-        let placed = project.importClip(MediaClip(name: "Clip", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"), intoTimeline: project.rootTimelineID)!
+        let placed = project.importClip(MediaClip(name: "Clip", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"), intoTimeline: project.rootTimelineID)!
         let effect = project.addEffect(.matte, toClip: placed.clipID, in: project.rootTimelineID)!
         project.addMedia(audio)
         return (project, placed.clipID, effect, video.id)
@@ -158,7 +158,7 @@ import Testing
         var (p, clip, effect, _) = project()
         let t = p.rootTimelineID
         let inner = p.addTimeline(name: "Inner", frameSize: CGSize(width: 64, height: 36), frameRate: 24, colorSpace: .rec709)
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 2, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 2, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         p.importClip(media, intoTimeline: inner)
         let accepted5 = p.setInput(EffectInput(source: .timeline(inner)), ofEffect: effect, onClip: clip, in: t)
         #expect(accepted5)
@@ -214,7 +214,7 @@ import Testing
         try await writeMovie(to: url, segments: [(255, 24), (0, 24)])
         let media = MediaClip(
             name: "matte.mov", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         fixture.project.addMedia(media)
         var effect = Effect(kind: .matte)

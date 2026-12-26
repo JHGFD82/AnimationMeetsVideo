@@ -194,7 +194,7 @@ struct CancellationStress {
         var top: (layerID: UUID, clipID: UUID)?
         for (index, picture) in [ReviewFixtures.Picture.outlines, .held(hold: 1)].enumerated() {
             let url = folder.appending(path: "\(index).mov")
-            try await ReviewFixtures.writeMovie(to: url, picture: picture, timing: .constant(frame), count: count)
+            try await ReviewFixtures.writeCompressedMovie(to: url, picture: picture, timing: .constant(frame), count: count)
             top = project.importClip(MediaClip(
                 name: "\(index)", kind: .video, url: url, duration: CMTimeMultiply(frame, multiplier: Int32(count)),
                 frameRate: 24, colorSpace: .rec709, codecName: "H.264"

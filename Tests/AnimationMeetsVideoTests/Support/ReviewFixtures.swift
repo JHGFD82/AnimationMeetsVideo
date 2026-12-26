@@ -145,14 +145,28 @@ enum ReviewFixtures {
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    /// Writes `count` frames of `picture` as H.264, or `codec`, with a key frame only
+    /// `writeMovie` as H.264: for tests of what meets a file as it is
+    /// imported (analysis, thumbnails, the making of ProRes copies, and
+    /// pictures drawn before a copy is made).
+    static func writeCompressedMovie(
+        to url: URL, picture: Picture, timing: Timing, count: Int, keyFrameInterval: Int = 120, mediaTimeScale: CMTimeScale? = nil
+    ) async throws {
+        try await writeMovie(
+            to: url, picture: picture, timing: timing, count: count, keyFrameInterval: keyFrameInterval, mediaTimeScale: mediaTimeScale,
+            codec: .h264 // compressed: what this is for
+        )
+    }
+
+    /// Writes `count` frames of `picture` as ProRes 422, what timelines
+    /// are edited, rendered and exported from (docs/rendering.md, "ProRes
+    /// clip copies"), or `codec`. H.264 and HEVC have a key frame only
     /// every `keyFrameInterval` frames (long-GOP, as broadcast and web video
-    /// are). `mediaTimeScale` stamps the frames on a coarser track
+    /// are); ProRes takes no notice of it. `mediaTimeScale` stamps the frames on a coarser track
     /// timescale than their rate's, rounding their times as a remuxed MP4
     /// (1000) or an MPEG-TS file (90,000) does.
     static func writeMovie(
         to url: URL, picture: Picture, timing: Timing, count: Int, keyFrameInterval: Int = 120,
-        mediaTimeScale: CMTimeScale? = nil, codec: AVVideoCodecType = .h264
+        mediaTimeScale: CMTimeScale? = nil, codec: AVVideoCodecType = .proRes422
     ) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)

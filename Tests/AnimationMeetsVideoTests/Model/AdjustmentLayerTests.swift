@@ -6,7 +6,7 @@ import Testing
 @Suite struct AdjustmentLayerModelTests {
     private func project(layers: Int) -> (project: EditingProject, layers: [UUID]) {
         var project = EditingProject.empty
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         var ids: [UUID] = []
         for _ in 0..<layers { ids.append(project.importClip(media, intoTimeline: project.rootTimelineID)!.layerID) }
         // importClip puts each on top, so the last is the top layer.
@@ -72,7 +72,7 @@ import Testing
         p.setReach(ofClip: added.clipID, in: t, toLayer: layers[2])
         #expect(reached() == [layers[1], layers[2]])
         // Adding a layer in between doesn't change where it stops.
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 1, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let extra = p.importClip(media, intoTimeline: t)!.layerID
         p.moveLayer(extra, in: t, toIndex: 3)
         #expect(reached().last == layers[2] && reached().count == 3)

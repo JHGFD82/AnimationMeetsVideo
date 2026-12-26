@@ -47,7 +47,7 @@ enum RetimedNested {
         let size = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         project.timelines[0].frameSize = size
         let media = MediaClip(
-            name: "Numbered", kind: .video, url: url, duration: frames(150), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Numbered", kind: .video, url: url, duration: frames(150), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         project.clips.append(media)
         func shot(at start: Int64, from: Int64, _ length: Int64) -> TimelineClip {

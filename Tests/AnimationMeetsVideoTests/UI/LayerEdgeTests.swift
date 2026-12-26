@@ -175,7 +175,7 @@ extension EditingProject {
         func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
         var project = EditingProject.empty
         let media = MediaClip(
-            name: "Shot", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Shot", kind: .video, url: nil, duration: seconds(10), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         project.addMedia(media)
         func layer() -> TimelineLayer {

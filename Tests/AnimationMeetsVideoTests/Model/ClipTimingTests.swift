@@ -60,7 +60,7 @@ import Testing
     @Test func trimmingTheEndOfARetimedClipTrimsTheSourceItNeverStretches() {
         var project = EditingProject.empty
         let t = project.rootTimelineID
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = project.importClip(media, intoTimeline: t)!
         project.editClip(placed.clipID, in: t) {
             $0.trimStart = second(2)
@@ -84,7 +84,7 @@ import Testing
     @Test func trimmingTheStartOfARetimedClipKeepsItsEndAndItsSpeed() {
         var project = EditingProject.empty
         let t = project.rootTimelineID
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = project.importClip(media, intoTimeline: t)!
         project.editClip(placed.clipID, in: t) {
             $0.trimStart = second(4)
@@ -103,7 +103,7 @@ import Testing
     @Test func splittingARetimedClipSplitsItsSourceAndKeepsBothPlayingTheSameWay() {
         var project = EditingProject.empty
         let t = project.rootTimelineID
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = project.importClip(media, intoTimeline: t)!
         project.editClip(placed.clipID, in: t) {
             $0.trimStart = .zero
@@ -126,7 +126,7 @@ import Testing
     @Test func retimedClipsJoinTransitions() {
         var project = EditingProject.empty
         let t = project.rootTimelineID
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let a = project.importClip(media, intoTimeline: t)!
         let layer = project.timeline(id: t)!.layers[0]
         _ = layer
@@ -157,7 +157,7 @@ import Testing
     @Test func retimingAClipMovesTheOnesAfterItAndKeepsItsEndOnAFrame() {
         var project = EditingProject.empty
         let t = project.rootTimelineID
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: second(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let first = project.importClip(media, intoTimeline: t)!
         let layerID = first.layerID
         project.editClip(first.clipID, in: t) { $0.trimStart = .zero; $0.trimEnd = second(4); $0.startOffset = .zero }

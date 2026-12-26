@@ -487,7 +487,7 @@ private func seconds(_ value: Double) -> CMTime {
     @Test func parametersReadAndWriteThroughComponents() throws {
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
-        let media = MediaClip(name: "m", kind: .video, url: nil, duration: seconds(5), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "m", kind: .video, url: nil, duration: seconds(5), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let imported = project.importClip(media, intoTimeline: timelineID)
         let ids = try #require(imported)
         let effect = Effect(kind: .transform)
@@ -654,7 +654,7 @@ private func seconds(_ value: Double) -> CMTime {
         var project = EditingProject.empty
         let media = MediaClip(
             name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24,
-            colorSpace: .rec709, codecName: "H.264"
+            colorSpace: .rec709, codecName: "ProRes 422"
         )
         let timelineID = project.rootTimelineID
         let imported = project.importClip(media, intoTimeline: timelineID)

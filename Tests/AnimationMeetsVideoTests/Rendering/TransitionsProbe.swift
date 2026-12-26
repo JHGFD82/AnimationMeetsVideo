@@ -56,7 +56,7 @@ struct TransitionsProbe {
         return all.filter { names.contains($0.rawValue) }
     }
 
-    static func movies(in root: URL, codec: AVVideoCodecType = .h264) async throws -> (outlines: URL, disc: URL) {
+    static func movies(in root: URL, codec: AVVideoCodecType = .proRes422) async throws -> (outlines: URL, disc: URL) {
         let outlines = root.appending(path: "outlines.mov"), disc = root.appending(path: "disc.mov")
         try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames, codec: codec)
         try await ReviewFixtures.writeMovie(to: disc, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: frames, codec: codec)
@@ -68,7 +68,7 @@ struct TransitionsProbe {
     static func project(_ kind: TransitionKind?, outlines: URL, disc: URL) throws -> EditingProject {
         func media(_ url: URL) -> MediaClip {
             MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: CMTimeValue(frames), timescale: 24),
-                      frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                      frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         }
         func at(_ frame: Int) -> CMTime { CMTime(value: CMTimeValue(frame), timescale: 24) }
         var project = EditingProject.empty
@@ -195,7 +195,7 @@ struct TransitionsProbe {
         try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: count)
         func media(_ url: URL) -> MediaClip {
             MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: CMTimeValue(count), timescale: 24),
-                      frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                      frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         }
         var project = EditingProject.empty
         let t = project.rootTimelineID

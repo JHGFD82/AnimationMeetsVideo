@@ -17,7 +17,7 @@ import Testing
 
     private func rig() async throws -> Rig {
         var fixture = try DrawingFixture()
-        let placed = try await fixture.addClip(luma: 30)
+        let placed = try await fixture.addClip(luma: 30, compressed: true)
         let file = try #require(fixture.project.clips.first?.url), copy = fixture.directory.appending(path: "copy.mov")
         try await writeMovie(to: copy, segments: [(luma: 220, frames: 48)])
         let range = CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1))

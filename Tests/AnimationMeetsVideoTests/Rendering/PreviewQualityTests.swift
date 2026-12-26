@@ -120,7 +120,7 @@ import Testing
         var project = EditingProject.empty
         project.importClip(
             MediaClip(name: "gray", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24),
-                      frameRate: 24, colorSpace: .rec709, codecName: "H.264"),
+                      frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"),
             intoTimeline: project.rootTimelineID
         )
         let meter = RenderMeter()

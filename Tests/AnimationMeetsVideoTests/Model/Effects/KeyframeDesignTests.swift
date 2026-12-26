@@ -20,7 +20,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         init() {
             let media = MediaClip(
                 name: "A.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24,
-                colorSpace: .rec709, codecName: "H.264"
+                colorSpace: .rec709, codecName: "ProRes 422"
             )
             timelineID = project.rootTimelineID
             clipID = project.importClip(media, intoTimeline: timelineID)!.clipID
@@ -164,7 +164,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         // Pasted onto a second clip, the copy drives the copied Position.
         let media = MediaClip(
             name: "B.mov", kind: .video, url: URL(fileURLWithPath: "/dev/null"), duration: seconds(20), frameRate: 24,
-            colorSpace: .rec709, codecName: "H.264"
+            colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = f.project.importClip(media, intoTimeline: f.timelineID)
         let other = try #require(imported).clipID

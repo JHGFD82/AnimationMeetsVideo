@@ -60,7 +60,8 @@ enum SceneFixture {
         }
     }
 
-    /// Writes the frames as an H.264 movie, one movie at a time, trying again
+    /// Writes the frames as an H.264 movie, as the originals that analysis
+    /// reads are, one movie at a time, trying again
     /// when the encoder fails for reasons unrelated to what a test checks.
     static func write(_ frames: [FixtureFrame], to url: URL, sessionStart: CMTime = .zero, mediaTimeScale: Int32? = nil) async throws {
         await MovieWriterGate.shared.enter()

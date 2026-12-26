@@ -23,7 +23,7 @@ struct BackwardsTrimEventTests {
         init() {
             let media = MediaClip(
                 name: "Shot", kind: .video, url: nil, duration: CMTime(value: 20, timescale: 1), frameRate: 24,
-                colorSpace: .rec709, codecName: "H.264"
+                colorSpace: .rec709, codecName: "ProRes 422"
             )
             project.addMedia(media)
             project.timelines[0].frameRate = 24

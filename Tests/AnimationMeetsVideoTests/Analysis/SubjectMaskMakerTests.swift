@@ -13,8 +13,8 @@ import Testing
     @Test func wantsTheFootageOfClipsWithTheEffectOnly() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let plain = try await fixture.addClip(luma: 100)
-        let masked = try await fixture.addClip(luma: 200)
+        let plain = try await fixture.addClip(luma: 100, compressed: true)
+        let masked = try await fixture.addClip(luma: 200, compressed: true)
         #expect(SubjectMaskMaker.stretches(in: fixture.project).isEmpty)
 
         fixture.project.editClip(masked.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
@@ -35,8 +35,8 @@ import Testing
     @Test func onAnAdjustmentClipWantsTheFootageItReaches() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let lower = try await fixture.addClip(luma: 100)
-        let upper = try await fixture.addClip(luma: 200)
+        let lower = try await fixture.addClip(luma: 100, compressed: true)
+        let upper = try await fixture.addClip(luma: 200, compressed: true)
         let added = fixture.project.addAdjustmentLayer(to: fixture.timelineID)
         let adjustment = try #require(added)
         fixture.project.editClip(adjustment.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
@@ -55,7 +55,7 @@ import Testing
     @Test func aFreezeFrameWantsItsVideosScene() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let placed = try await fixture.addClip(luma: 128)
+        let placed = try await fixture.addClip(luma: 128, compressed: true)
         fixture.project.editClip(placed.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         let playing = SubjectMaskMaker.stretches(in: fixture.project)
         let target = try #require(fixture.project.freezeFrameTarget(in: fixture.timelineID, at: CMTime(value: 12, timescale: 24), selected: []))
@@ -79,7 +79,7 @@ import Testing
     @Test func makesAMatteForEveryFrameOfTheStretch() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 12)
+        let clip = try await fixture.addClip(luma: 128, frames: 12, compressed: true)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         let stretch = try #require(SubjectMaskMaker.stretches(in: fixture.project).first)
         let store = store()
@@ -101,7 +101,7 @@ import Testing
     @Test func snapToInkOffIsMadeWithoutInk() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 6)
+        let clip = try await fixture.addClip(luma: 128, frames: 6, compressed: true)
         var off = Effect(kind: .subjectMask)
         off.changeControl(.subjectSnap) { $0.choice = SubjectSnap.off.rawValue }
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
@@ -134,7 +134,7 @@ import Testing
     @Test func makesWhatIsMissingAndThenIsSettled() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 6)
+        let clip = try await fixture.addClip(luma: 128, frames: 6, compressed: true)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         let store = store()
         defer { try? FileManager.default.removeItem(at: store.root) }
@@ -166,7 +166,7 @@ import Testing
     @Test func anExportWaitsForTheMattes() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 6)
+        let clip = try await fixture.addClip(luma: 128, frames: 6, compressed: true)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         let store = store()
         defer { try? FileManager.default.removeItem(at: store.root) }
@@ -233,7 +233,7 @@ import Testing
     @Test func waitsForTheProResCopyAndReadsFromIt() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 6)
+        let clip = try await fixture.addClip(luma: 128, frames: 6, compressed: true)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         let store = store()
         defer { try? FileManager.default.removeItem(at: store.root) }
@@ -266,7 +266,7 @@ import Testing
     @Test func readsProResFootageAsItIs() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 6)
+        let clip = try await fixture.addClip(luma: 128, frames: 6, compressed: true)
         guard case .media(let assetID) = fixture.project.clipAndLayer(clip.clipID, in: fixture.timelineID)?.clip.source,
               let index = fixture.project.clips.firstIndex(id: assetID)
         else { throw CocoaError(.fileReadUnknown) }
@@ -284,7 +284,7 @@ import Testing
     @Test func numbersACopysFramesAsTheOriginals() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 128, frames: 24)
+        let clip = try await fixture.addClip(luma: 128, frames: 24, compressed: true)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         var stretch = try #require(SubjectMaskMaker.stretches(in: fixture.project).first)
         // Frames 6 to 17 of the original, the copy's 0 to 11.

@@ -102,7 +102,7 @@ import Testing
         try await ReviewFixtures.writeMovie(to: url, picture: .gradient, timing: .constant(frameDuration), count: 24)
         let added = fixture.project.importClip(MediaClip(
             name: "small.mov", kind: .video, url: url, duration: CMTimeMultiply(frameDuration, multiplier: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         ), intoTimeline: fixture.timelineID)
         let top = try #require(added)
         fixture.setTransform([(.scale, [25, 25])], ofClip: top.clipID)

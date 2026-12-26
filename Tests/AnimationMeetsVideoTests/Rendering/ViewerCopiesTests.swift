@@ -48,7 +48,7 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let original = folder.appending(path: "original.mov")
-        try await writeMovie(to: original, segments: [(luma: 40, frames: 24), (luma: 200, frames: 24)])
+        try await writeCompressedMovie(to: original, segments: [(luma: 40, frames: 24), (luma: 200, frames: 24)])
         let copy = folder.appending(path: "copy.mov")
         let offset = try await ViewerCopies.copy(original, range: CMTimeRange(start: seconds(0.5), end: seconds(1.5)), to: copy) { _ in }
         #expect(abs(offset.seconds - 0.5) < 1e-6)
@@ -67,7 +67,7 @@ import Testing
     @Test func theStretchWantedIsTheWholeSceneUsed() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let clip = try await fixture.addClip(luma: 100, frames: 240)
+        let clip = try await fixture.addClip(luma: 100, frames: 240, compressed: true)
         fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.trimStart = self.seconds(4); $0.trimEnd = self.seconds(6) }
         let whole = ViewerCopies.stretches(in: fixture.project)
         #expect(whole.count == 1)
@@ -160,7 +160,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
         let original = directory.appending(path: "original.mov")
         let frame = CMTime(value: 1001, timescale: 24000)
-        try await ReviewFixtures.writeMovie(to: original, picture: .held(hold: 1), timing: .constant(frame), count: 24, keyFrameInterval: 12)
+        try await ReviewFixtures.writeCompressedMovie(to: original, picture: .held(hold: 1), timing: .constant(frame), count: 24, keyFrameInterval: 12)
         let range = CMTimeRange(start: CMTimeMultiply(frame, multiplier: 5), duration: CMTimeMultiply(frame, multiplier: 10))
         let copy = directory.appending(path: "copy.mov")
         let offset = try await ViewerCopies.copy(original, range: range, to: copy) { _ in }
@@ -226,7 +226,7 @@ import Testing
     @Test func everyBuildDrawsFromACopyHoldingWhatItPlays() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        try await fixture.addClip(luma: 150, frames: 48)
+        try await fixture.addClip(luma: 150, frames: 48, compressed: true)
         let original = try #require(fixture.project.clips.first?.url)
         let copy = fixture.directory.appending(path: "copy.mov")
         let offset = try await ViewerCopies.copy(original, range: CMTimeRange(start: .zero, end: seconds(2)), to: copy) { _ in }
@@ -285,7 +285,7 @@ import Testing
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
         let url = fixture.directory.appending(path: "cut.mov")
-        try await writeMovie(to: url, segments: [(luma: 40, frames: 24), (luma: 210, frames: 24)])
+        try await writeCompressedMovie(to: url, segments: [(luma: 40, frames: 24), (luma: 210, frames: 24)])
         let media = MediaClip(
             name: "cut.mov", kind: .video, url: url, duration: seconds(2), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
         )
@@ -330,7 +330,7 @@ import Testing
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
         let url = fixture.directory.appending(path: "cut.mov")
-        try await writeMovie(to: url, segments: [(luma: 40, frames: 24), (luma: 210, frames: 24)])
+        try await writeCompressedMovie(to: url, segments: [(luma: 40, frames: 24), (luma: 210, frames: 24)])
         let media = MediaClip(
             name: "cut.mov", kind: .video, url: url, duration: seconds(2), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
         )
@@ -359,7 +359,7 @@ import Testing
     @Test func copiesAreMadeAtOnceAndAnExportWaitsForThem() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        let placed = try await fixture.addClip(luma: 90, frames: 48)
+        let placed = try await fixture.addClip(luma: 90, frames: 48, compressed: true)
         let copies = ViewerCopies()
         copies.packageURL = fixture.directory
         // Playing: nothing is copied in the background...
@@ -398,7 +398,7 @@ import Testing
     @Test func playingHoldsTheCopyUnderWay() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        _ = try await fixture.addClip(luma: 90, frames: 2400)
+        _ = try await fixture.addClip(luma: 90, frames: 2400, compressed: true)
         let copies = ViewerCopies()
         copies.packageURL = fixture.directory
         copies.update(project: fixture.project)
@@ -426,7 +426,7 @@ import Testing
     @Test func theClipShownIsCopiedFirst() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        for luma in [60, 90, 120] as [UInt8] { _ = try await fixture.addClip(luma: luma, frames: 24) }
+        for luma in [60, 90, 120] as [UInt8] { _ = try await fixture.addClip(luma: luma, frames: 24, compressed: true) }
         let wanted = ViewerCopies.stretches(in: fixture.project)
         try #require(wanted.count == 3)
         let last = try #require(wanted.last)
@@ -453,7 +453,7 @@ import Testing
     @Test func aCopyTheDiskHasNoRoomForWaitsUntilItHas() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
-        _ = try await fixture.addClip(luma: 90, frames: 120)
+        _ = try await fixture.addClip(luma: 90, frames: 120, compressed: true)
         // Room as the copy starts, none from the next look on.
         let free = FreeSpaceStub([CacheSpace.reserve + 1, CacheSpace.reserve])
         let copies = ViewerCopies()

@@ -124,7 +124,7 @@ struct PatternSetupTests {
         let id = project.addPattern(name: "Pattern", like: project.timelines[0])
         #expect(project.offersSound(project.timelines[0]))
         #expect(project.timeline(id: id).map(project.offersSound) == false)
-        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true)
+        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422", hasAudio: true)
         project.importClip(film, intoTimeline: id)
         #expect(project.timeline(id: id).map(project.offersSound) == true)
     }
@@ -132,7 +132,7 @@ struct PatternSetupTests {
     @Test func footageSetsAPatternsLength() throws {
         var project = EditingProject.empty
         let id = project.addPattern(name: "Pattern", like: project.timelines[0])
-        let shot = MediaClip(name: "Shot", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let shot = MediaClip(name: "Shot", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         project.importClip(shot, intoTimeline: id)
         let pattern = try #require(project.timeline(id: id))
         #expect(project.shortestLength(of: pattern) == nil)
@@ -152,7 +152,7 @@ struct PatternSetupTests {
         var project = EditingProject.empty
         let id = project.addPattern(name: "Pattern", like: project.timelines[0]), main = project.rootTimelineID
         let song = MediaClip(name: "Song", kind: .audio, url: nil, duration: Self.second, frameRate: 0, colorSpace: .rec709, codecName: "AAC", hasAudio: true)
-        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true)
+        let film = MediaClip(name: "Film", kind: .video, url: nil, duration: Self.second, frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422", hasAudio: true)
         let inMain = project.importClip(song, intoTimeline: main)
         let songClip = try #require(inMain).clipID
         let asset = project.placeAsset(song.id, intoTimeline: id)

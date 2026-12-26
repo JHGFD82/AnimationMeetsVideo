@@ -19,7 +19,7 @@ import Testing
     }
 
     private func media() -> MediaClip {
-        MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        MediaClip(name: "m", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
     }
 
     /// Two layers on the root, the top one holding the clip.

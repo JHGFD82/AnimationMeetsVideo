@@ -11,7 +11,7 @@ import Testing
         AssetMetadataSnapshot(
             fileName: "a.mov", originalPath: "/tmp/a.mov", byteCount: 1, modified: 1,
             isVideo: isVideo, durationValue: 600, durationTimescale: 24,
-            frameRate: frameRate, width: width, height: height, codecName: "H.264",
+            frameRate: frameRate, width: width, height: height, codecName: "ProRes 422",
             colorPrimaries: transfer == nil ? nil : "ITU_R_709_2",
             colorTransfer: transfer,
             colorMatrix: transfer == nil ? nil : "ITU_R_709_2",

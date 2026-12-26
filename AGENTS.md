@@ -87,6 +87,15 @@ Follow Google's change-description conventions for every commit.
   `try await OffPool.run { … }` (`Support/OffPool.swift`), since reads
   filling the pool stall every read in the process for good (F159,
   F160), or mark one meant to be there `// on the pool: <why>`.
+  It refuses compressed footage in new test lines too (`.h264`,
+  `.hevc`, `codecName: "H.264"`): timelines are edited, rendered and
+  exported from ProRes copies, so tests of that write ProRes, as
+  `writeMovie`, `ReviewFixtures.writeMovie` and `DrawingFixture.addClip`
+  do. Use `writeCompressedMovie` or `addClip(compressed: true)` only for
+  what meets a file as imported (analysis, thumbnails, the browser,
+  making the copies, a picture before its copy is made), or mark the
+  line `// compressed: <why>`. A wrong frame in a test reading H.264 is
+  not evidence of one in an edit or export (F237).
   `POOL_HOLD=1 swift test --filter OffPoolTests`, run alone, checks
   the helper with all but one of the pool's threads held.
 - How long a loop's turn stands still, by each way of turning, is measured

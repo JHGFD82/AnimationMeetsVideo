@@ -130,8 +130,8 @@ struct ViewerAgainstExportProbe {
         defer { try? FileManager.default.removeItem(at: root) }
         let duration = CMTime(value: 1, timescale: 24)
         let gradient = root.appending(path: "gradient.mov"), outlines = root.appending(path: "outlines.mov")
-        try await ReviewFixtures.writeMovie(to: gradient, picture: .gradient, timing: .constant(duration), count: Self.frames + 6)
-        try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(duration), count: Self.frames + 6)
+        try await ReviewFixtures.writeCompressedMovie(to: gradient, picture: .gradient, timing: .constant(duration), count: Self.frames + 6)
+        try await ReviewFixtures.writeCompressedMovie(to: outlines, picture: .outlines, timing: .constant(duration), count: Self.frames + 6)
         func media(_ url: URL) -> MediaClip {
             MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: CMTimeValue(Self.frames + 6), timescale: 24),
                       frameRate: 24, colorSpace: .rec709, codecName: "H.264")

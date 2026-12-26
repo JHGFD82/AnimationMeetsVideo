@@ -100,7 +100,7 @@ struct OpeningBenchmark {
         if tagged {
             try await PlaybackBenchmark.writeFootage(to: first, size: CGSize(width: 1920, height: 1080), codec: .h264, seed: 1)
         } else {
-            try await ReviewFixtures.writeMovie(
+            try await ReviewFixtures.writeCompressedMovie(
                 to: first, picture: .held(hold: 2), timing: .constant(CMTime(value: 1, timescale: 24)), count: 72
             )
         }

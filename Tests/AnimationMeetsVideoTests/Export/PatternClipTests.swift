@@ -124,7 +124,7 @@ enum NumberedPattern {
     func aHeldLastFrameIsItsOwn(later: Int) async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-pattern-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await ReviewFixtures.writeMovie(to: url, picture: .gradient, timing: .constant(CMTime(value: 1, timescale: 24)), count: 60)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: .gradient, timing: .constant(CMTime(value: 1, timescale: 24)), count: 60)
         let test = NumberedPattern.Case(mode: .hold, rate: 30)
         let made = try NumberedPattern.project(test, footage: url)
         var project = made.0

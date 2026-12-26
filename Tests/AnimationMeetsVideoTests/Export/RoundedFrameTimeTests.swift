@@ -26,7 +26,7 @@ import Testing
         project.timelines[0].frameRate = 24_000.0 / 1001
         let media = MediaClip(
             name: "Rounded", kind: .video, url: url, duration: CMTimeMultiply(Self.frame, multiplier: Int32(count)),
-            frameRate: 24_000.0 / 1001, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24_000.0 / 1001, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = project.importClip(media, intoTimeline: project.rootTimelineID)
         _ = try #require(placed)

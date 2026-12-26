@@ -194,7 +194,7 @@ import Testing
         try await ReviewFixtures.writeMovie(to: outlines, picture: .outlines, timing: .constant(CMTime(value: 1, timescale: 24)), count: frames)
         func media(_ url: URL) -> MediaClip {
             MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: CMTimeValue(frames), timescale: 24),
-                      frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                      frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         }
         var project = EditingProject.empty
         let t = project.rootTimelineID

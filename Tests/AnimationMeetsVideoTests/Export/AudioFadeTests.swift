@@ -29,7 +29,7 @@ private func seconds(_ value: Double) -> CMTime {
         let t = project.rootTimelineID
         let media = MediaClip(
             name: "Clip", kind: .video, url: nil, duration: seconds(10), frameRate: 24,
-            colorSpace: .rec709, codecName: "H.264", hasAudio: true
+            colorSpace: .rec709, codecName: "ProRes 422", hasAudio: true
         )
         let imported = project.importClip(media, intoTimeline: t)
         let placed = try #require(imported)

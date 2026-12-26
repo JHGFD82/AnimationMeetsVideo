@@ -113,14 +113,14 @@ func writeTone(to url: URL, segments: [(amplitude: Float, seconds: Double)], sam
     @Test func fileWithoutAudioHasNoEnvelope() async throws {
         let url = temporary("mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(100, 24)])
+        try await writeCompressedMovie(to: url, segments: [(100, 24)])
         #expect(try await ReferenceCapture.audioEnvelope(url: url) == nil)
     }
 
     @Test func metadataDescribesAVideoFile() async throws {
         let url = temporary("mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(0, 24), (255, 24)])
+        try await writeCompressedMovie(to: url, segments: [(0, 24), (255, 24)])
 
         let metadata = try await ReferenceCapture.metadata(for: url)
 
@@ -223,7 +223,7 @@ func writeTone(to url: URL, segments: [(amplitude: Float, seconds: Double)], sam
     @Test func capturesJPEGFramesAtTheRequestedTimes() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-thumbs-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(0, 24), (255, 24)])
+        try await writeCompressedMovie(to: url, segments: [(0, 24), (255, 24)])
         let times = [CMTime(value: 23, timescale: 24), CMTime(value: 24, timescale: 24)]
 
         let pictures = try await ReferenceThumbnailCapture.capture(url: url, times: times)
@@ -243,7 +243,7 @@ func writeTone(to url: URL, segments: [(amplitude: Float, seconds: Double)], sam
     @Test func framesThatCannotBeReadAreSkipped() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-thumbs-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(100, 24)])
+        try await writeCompressedMovie(to: url, segments: [(100, 24)])
 
         let pictures = try await ReferenceThumbnailCapture.capture(
             url: url, times: [CMTime(value: 5, timescale: 24), CMTime(value: 500, timescale: 1)]

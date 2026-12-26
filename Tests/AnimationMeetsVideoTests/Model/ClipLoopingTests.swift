@@ -19,7 +19,7 @@ import Testing
 
         init(kind: MediaKind = .video, on layerKind: LayerKind = .video, speed: Double = 100) {
             let media = MediaClip(
-                name: "Shot", kind: kind, url: nil, duration: ClipLoopingTests.time(400), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                name: "Shot", kind: kind, url: nil, duration: ClipLoopingTests.time(400), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             project.addMedia(media)
             project.timelines[0].frameRate = 24

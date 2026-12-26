@@ -18,7 +18,7 @@ private final class Harness {
     init(cuts: [Double] = [], clip: ((MediaClip) -> TimelineClip)? = nil) {
         var footage = MediaClip(
             name: "Skate", kind: .video, url: URL(fileURLWithPath: "/nonexistent/skate.mov"), duration: seconds(10),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         footage.sceneEdits.manualCuts = cuts.map(seconds)
         self.footage = footage

@@ -93,7 +93,7 @@ import Testing
         let url = fixture.directory.appending(path: "numbered.mov")
         try await ReviewFixtures.writeMovie(to: url, picture: .held(hold: 1), timing: .constant(Self.frame), count: 96, keyFrameInterval: 12)
         let media = MediaClip(
-            name: "Numbered", kind: .video, url: url, duration: frames(96), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Numbered", kind: .video, url: url, duration: frames(96), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         let placed = try #require(imported)
@@ -126,7 +126,7 @@ import Testing
         let frame = CMTime(value: 1, timescale: 24)
         let footage = MediaClip(
             name: "Footage", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1),
-            frameRate: sourceRate, colorSpace: .rec709, codecName: "H.264"
+            frameRate: sourceRate, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.addMedia(footage)

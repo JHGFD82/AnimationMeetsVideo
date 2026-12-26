@@ -12,7 +12,7 @@ import Testing
         let t = project.rootTimelineID
         let media = MediaClip(
             name: "Footage", kind: .video, url: URL(fileURLWithPath: "/dev/null"),
-            duration: CMTime(seconds: 10, preferredTimescale: 600), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            duration: CMTime(seconds: 10, preferredTimescale: 600), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(media, intoTimeline: t)
         let footage = try #require(imported)

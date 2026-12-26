@@ -89,7 +89,7 @@ struct ClipThumbnailsTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "tiles-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
         let frame = CMTime(value: 1001, timescale: 24000)
-        try await ReviewFixtures.writeMovie(to: url, picture: .held(hold: 1), timing: .constant(frame), count: 96, keyFrameInterval: 48)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: .held(hold: 1), timing: .constant(frame), count: 96, keyFrameInterval: 48)
         let media = media(24000.0 / 1001, frames: 96, url: url)
         let view = thumbnails(clip(media, from: 37, to: 61), of: media, pixelsPerSecond: 160)
         let first = Int(((view.liveX - view.originX) / Self.tile).rounded(.down))
@@ -131,7 +131,7 @@ struct ClipThumbnailsTests {
     @Test func aPictureArrivingLateDoesNotReplaceTheNewerOne() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "late-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await ReviewFixtures.writeMovie(to: url, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: 96, keyFrameInterval: 96)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: 96, keyFrameInterval: 96)
         let kept = CMTime(value: 9, timescale: 24)
         _ = try #require(await FrameThumbnails.image(url: url, time: kept, height: 180))
         for late in stride(from: 95, to: 75, by: -1) {
@@ -159,7 +159,7 @@ struct ClipThumbnailsTests {
     @Test func aCancelledPictureLeavesTheOthers() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "shared-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await ReviewFixtures.writeMovie(to: url, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: 240, keyFrameInterval: 240)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: 240, keyFrameInterval: 240)
         var missing: [Int] = []
         for round in 0..<20 {
             let frames = (0..<4).map { 239 - round * 4 - $0 }

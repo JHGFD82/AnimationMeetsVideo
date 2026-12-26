@@ -27,7 +27,7 @@ import Testing
     func aNumberedLongGOPMovieShowsEachFrameItsOwnNumber(duration: CMTime) async throws {
         let url = temporary("numbered.mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        try await ReviewFixtures.writeMovie(
+        try await ReviewFixtures.writeCompressedMovie(
             to: url, picture: .flashes(every: 12, hold: 2), timing: .constant(duration), count: 48, keyFrameInterval: 48
         )
         // Across the group of pictures: the key frame, the ones after it,
@@ -42,7 +42,7 @@ import Testing
         let url = temporary("vfr.mov")
         defer { try? FileManager.default.removeItem(at: url) }
         let timing = ReviewFixtures.Timing.variable([CMTime(value: 1, timescale: 30), CMTime(value: 1, timescale: 60), CMTime(value: 1, timescale: 20)])
-        try await ReviewFixtures.writeMovie(to: url, picture: .held(hold: 1), timing: timing, count: 30, keyFrameInterval: 30)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: .held(hold: 1), timing: timing, count: 30, keyFrameInterval: 30)
         let times = ReviewFixtures.times(timing, count: 30)
         for index in [0, 1, 2, 7, 29] {
             #expect(try await frameNumber(of: url, at: times[index]) == index)
@@ -74,7 +74,7 @@ import Testing
             try? FileManager.default.removeItem(at: movie)
             try? FileManager.default.removeItem(at: package)
         }
-        try await ReviewFixtures.writeMovie(to: movie, picture: .held(hold: 2), timing: .constant(CMTime(value: 1, timescale: 24)), count: 240)
+        try await ReviewFixtures.writeCompressedMovie(to: movie, picture: .held(hold: 2), timing: .constant(CMTime(value: 1, timescale: 24)), count: 240)
         let media = MediaClip(
             name: "Numbered", kind: .video, url: movie, duration: CMTime(value: 240, timescale: 24), frameRate: 24,
             colorSpace: .rec709, codecName: "H.264"
@@ -106,7 +106,7 @@ import Testing
         let count = 240
         for rate in ReviewFixtures.rates {
             let flashes = 24
-            try await ReviewFixtures.writeMovie(
+            try await ReviewFixtures.writeCompressedMovie(
                 to: folder.appending(path: "numbered-\(rate.name).mov"), picture: .flashes(every: flashes, hold: 2),
                 timing: .constant(rate.duration), count: count
             )
@@ -115,11 +115,11 @@ import Testing
             try ReviewFixtures.writeClicks(to: folder.appending(path: "clicks-\(rate.name).wav"), at: at, seconds: seconds)
         }
         let film = CMTime(value: 1, timescale: 24)
-        try await ReviewFixtures.writeMovie(to: folder.appending(path: "held-threes.mov"), picture: .held(hold: 3), timing: .constant(film), count: count)
-        try await ReviewFixtures.writeMovie(to: folder.appending(path: "fade.mov"), picture: .fade(length: 48), timing: .constant(film), count: count)
-        try await ReviewFixtures.writeMovie(to: folder.appending(path: "gradient.mov"), picture: .gradient, timing: .constant(film), count: count)
-        try await ReviewFixtures.writeMovie(to: folder.appending(path: "outlines.mov"), picture: .outlines, timing: .constant(film), count: count)
-        try await ReviewFixtures.writeMovie(
+        try await ReviewFixtures.writeCompressedMovie(to: folder.appending(path: "held-threes.mov"), picture: .held(hold: 3), timing: .constant(film), count: count)
+        try await ReviewFixtures.writeCompressedMovie(to: folder.appending(path: "fade.mov"), picture: .fade(length: 48), timing: .constant(film), count: count)
+        try await ReviewFixtures.writeCompressedMovie(to: folder.appending(path: "gradient.mov"), picture: .gradient, timing: .constant(film), count: count)
+        try await ReviewFixtures.writeCompressedMovie(to: folder.appending(path: "outlines.mov"), picture: .outlines, timing: .constant(film), count: count)
+        try await ReviewFixtures.writeCompressedMovie(
             to: folder.appending(path: "vfr.mov"), picture: .held(hold: 1),
             timing: .variable([CMTime(value: 1, timescale: 30), CMTime(value: 1, timescale: 60), CMTime(value: 1, timescale: 20)]), count: count
         )

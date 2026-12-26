@@ -4,22 +4,37 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// Writes a small H.264 movie of solid-color frames: `segments` is a list of
-/// (luma, frame count). Lets tests run real decoding without footage.
+/// `writeMovie` as H.264: for tests of what meets a file as it is imported
+/// (analysis, the browser, the making of ProRes copies, and pictures drawn
+/// before a copy is made).
+func writeCompressedMovie(
+    to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32 = 24, transform: CGAffineTransform = .identity
+) async throws {
+    try await writeMovie(
+        to: url, segments: segments, fps: fps, transform: transform,
+        codec: .h264 // compressed: what this is for
+    )
+}
+
+/// Writes a small movie of solid-color frames: `segments` is a list of
+/// (luma, frame count). Lets tests run real decoding without footage. It is
+/// ProRes 422, what timelines are edited, rendered and exported from
+/// (docs/rendering.md, "ProRes clip copies"), or `codec`.
 ///
 /// Movies are written one at a time, and a failed write is tried again: on
-/// CI's virtual Macs the H.264 encoder fails now and then when many tests
+/// CI's virtual Macs the encoders fail now and then when many tests
 /// write at once, which has nothing to do with what the tests check.
 /// `transform` is stored as the track's, to turn the frames for showing.
 func writeMovie(
-    to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32 = 24, transform: CGAffineTransform = .identity
+    to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32 = 24, transform: CGAffineTransform = .identity,
+    codec: AVVideoCodecType = .proRes422
 ) async throws {
     await MovieWriterGate.shared.enter()
     var failure = "unknown"
     for attempt in 1...4 {
         try? FileManager.default.removeItem(at: url)
         do {
-            if let error = try await writeMovieOnce(to: url, segments: segments, fps: fps, transform: transform) {
+            if let error = try await writeMovieOnce(to: url, segments: segments, fps: fps, transform: transform, codec: codec) {
                 failure = error
             } else {
                 await MovieWriterGate.shared.leave()
@@ -38,7 +53,7 @@ func writeMovie(
 
 /// One try at `writeMovie`; returns why it failed, or nil once written.
 private func writeMovieOnce(
-    to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32, transform: CGAffineTransform
+    to url: URL, segments: [(luma: UInt8, frames: Int)], fps: Int32, transform: CGAffineTransform, codec: AVVideoCodecType
 ) async throws -> String? {
     let width = 128, height = 72
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -46,7 +61,7 @@ private func writeMovieOnce(
     // size it is read as SD, SMPTE C, and converted rather than passed
     // through (code-review-notes.md, F153). Gray is the same either way.
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoCodecKey: codec,
         AVVideoWidthKey: width,
         AVVideoHeightKey: height,
         AVVideoColorPropertiesKey: [
@@ -118,7 +133,7 @@ actor MovieWriterGate {
     @Test func scoresEveryFrameAndFindsTheCuts() async throws {
         let url = temporaryMovie()
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(0, 24), (255, 24), (128, 24)])
+        try await writeCompressedMovie(to: url, segments: [(0, 24), (255, 24), (128, 24)])
 
         let track = try await FrameScorer.score(url: url)
 
@@ -133,7 +148,7 @@ actor MovieWriterGate {
     @Test func aStaticShotHasNoCuts() async throws {
         let url = temporaryMovie()
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(100, 48)])
+        try await writeCompressedMovie(to: url, segments: [(100, 48)])
 
         let track = try await FrameScorer.score(url: url)
 
@@ -144,7 +159,7 @@ actor MovieWriterGate {
     @Test func reportsProgressUpToOne() async throws {
         let url = temporaryMovie()
         defer { try? FileManager.default.removeItem(at: url) }
-        try await writeMovie(to: url, segments: [(0, 60), (255, 60)])
+        try await writeCompressedMovie(to: url, segments: [(0, 60), (255, 60)])
 
         let reported = LockedBox<[Double]>([])
         _ = try await FrameScorer.score(url: url) { value in reported.mutate { $0.append(value) } }

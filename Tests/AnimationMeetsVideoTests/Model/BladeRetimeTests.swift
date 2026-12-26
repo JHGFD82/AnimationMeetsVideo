@@ -12,7 +12,7 @@ import Testing
         try await writeMovie(to: url, segments: [(120, 96)])
         let media = MediaClip(
             name: "m", kind: .video, url: url, duration: CMTime(value: 96, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         let placed = try #require(imported)
@@ -62,7 +62,7 @@ import Testing
         try await writeMovie(to: url, segments: [(120, 96)])
         let media = MediaClip(
             name: "m", kind: .video, url: url, duration: CMTime(value: 96, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         let placed = try #require(imported)
@@ -139,7 +139,7 @@ import Testing
         var project = EditingProject.empty
         let media = MediaClip(
             name: "m", kind: .video, url: URL(fileURLWithPath: "/tmp/none.mov"), duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = project.importClip(media, intoTimeline: project.rootTimelineID)
         let placed = try! #require(imported)

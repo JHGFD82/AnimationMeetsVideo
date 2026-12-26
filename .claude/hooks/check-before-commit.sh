@@ -38,11 +38,17 @@ posts=$(grep -E 'postEvent\(' <<<"$added")
 reads=$( { git diff HEAD --name-only -- Tests; git ls-files --others --exclude-standard -- Tests; } 2>/dev/null \
     | grep -E '\.swift$' | while IFS= read -r file; do [ -f "$file" ] && awk -f .claude/hooks/on-pool-reads.awk "$file"; done \
     | while IFS= read -r hit; do text=${hit#*:*:}; grep -qxF -- "+$text" <<<"$added" && echo "$hit"; done )
-if [ -n "$sleeps$posts$reads" ]; then
+# Timelines are edited, rendered and exported from ProRes copies, so tests
+# of that write ProRes (`writeMovie`): an added line asking for H.264 or
+# HEVC, or naming it as a clip's codec, says why (`// compressed: …`) or
+# goes through `writeCompressedMovie`, for footage as it is imported.
+compressed=$(grep -E '\.(h264|hevc)([^A-Za-z0-9_]|$)|codecName: "(H\.264|HEVC)"' <<<"$added" | grep -v '// compressed:')
+if [ -n "$sleeps$posts$reads$compressed" ]; then
     {
         [ -n "$sleeps" ] && { echo "New Task.sleep in tests, so the commit was blocked: wait for a condition (waitUntil), or say why real time is meant with '// real time: …' on the line."; echo "$sleeps"; }
         [ -n "$posts" ] && { echo "A test posts to the app's event queue, which ends the test process with status 0 (F2): send it with NSApp.sendEvent."; echo "$posts"; }
         [ -n "$reads" ] && { echo "A test reads samples on Swift's cooperative pool, which can stall every read in the process for good (F159, F160): read inside 'try await OffPool.run { … }', or say why with '// on the pool: …'."; echo "$reads"; }
+        [ -n "$compressed" ] && { echo "A test uses compressed footage, which edits and exports never read (docs/rendering.md, 'ProRes clip copies'): write ProRes, or for footage as imported use writeCompressedMovie or say why with '// compressed: …' on the line."; echo "$compressed"; }
     } >&2
     exit 2
 fi

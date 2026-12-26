@@ -10,7 +10,7 @@ private func seconds(_ value: Double) -> CMTime {
 private func video(sound: Bool = false, duration: Double = 4) -> MediaClip {
     MediaClip(
         name: "Clip", kind: .video, url: nil, duration: seconds(duration),
-        frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: sound
+        frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422", hasAudio: sound
     )
 }
 

@@ -14,7 +14,7 @@ import Testing
     private func project() throws -> (project: EditingProject, timelineID: UUID, layerID: UUID, clipID: UUID, sectionID: UUID) {
         var project = EditingProject.empty
         let media = MediaClip(
-            name: "Clip", kind: .video, url: nil, duration: at(96), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Clip", kind: .video, url: nil, duration: at(96), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = project.importClip(media, intoTimeline: project.rootTimelineID)
         let ids = try #require(placed)

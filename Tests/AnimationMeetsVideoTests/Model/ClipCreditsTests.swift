@@ -9,7 +9,7 @@ import Testing
 
     private func episode(_ number: Int, season: Int = 1, series: String = "Show") -> MediaClip {
         var clip = MediaClip(
-            name: "\(number)", kind: .video, url: nil, duration: s(100), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "\(number)", kind: .video, url: nil, duration: s(100), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         clip.info = MediaInfo(series: series, season: season, episode: number)
         return clip

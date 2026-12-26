@@ -9,7 +9,7 @@ import Testing
     /// Black for its first half, then white: one cut in the middle.
     private func makeMovie(frames: Int) async throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-analysis-\(UUID().uuidString).mov")
-        try await writeMovie(to: url, segments: [(0, frames / 2), (255, frames - frames / 2)])
+        try await writeCompressedMovie(to: url, segments: [(0, frames / 2), (255, frames - frames / 2)])
         return url
     }
 

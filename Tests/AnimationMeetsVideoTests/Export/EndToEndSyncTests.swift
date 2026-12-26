@@ -48,7 +48,7 @@ import Testing
         project.timelines[0].frameRate = rate
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         let picture = MediaClip(
-            name: "Flashes", kind: .video, url: movie, duration: length, frameRate: rate, colorSpace: .rec709, codecName: "H.264"
+            name: "Flashes", kind: .video, url: movie, duration: length, frameRate: rate, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var sound = MediaClip(
             name: "Clicks", kind: .audio, url: clicks, duration: CMTime(value: CMTimeValue(length.seconds * 48_000), timescale: 48_000),

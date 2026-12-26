@@ -283,7 +283,7 @@ private let frame = CMTime(value: 1, timescale: 24)
         let frames = segments.reduce(0) { $0 + $1.frames }
         let media = MediaClip(
             name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: Int64(frames), timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         return try #require(placed)

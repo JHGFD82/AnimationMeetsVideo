@@ -10,7 +10,7 @@ import Testing
         var media = MediaClip(
             name: "m", kind: .video, url: movie,
             duration: CMTime(seconds: 2, preferredTimescale: 600),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         media.alignmentOffset = offset
         let ids = project.importClip(media, intoTimeline: project.rootTimelineID)!

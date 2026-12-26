@@ -20,7 +20,7 @@ import Testing
 
     private func media(_ url: URL, frames: Int) -> MediaClip {
         MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: Int64(frames), timescale: 24),
-                  frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                  frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
     }
 
     /// The gray level at a point of the frame, as a fraction of the size.

@@ -11,7 +11,7 @@ import Testing
     private static func video(_ name: String = "m", seconds: Int64 = 4) -> MediaClip {
         MediaClip(
             name: name, kind: .video, url: nil, duration: CMTime(value: seconds, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
     }
 

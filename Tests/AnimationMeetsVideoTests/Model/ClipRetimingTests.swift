@@ -24,7 +24,7 @@ private struct Retiming {
 
     init(start: Double = 10, trim: ClosedRange<Double> = 2...6, frameRate: Double = 24) {
         let media = MediaClip(
-            name: "Shot", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Shot", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         project.addMedia(media)
         project.timelines[0].frameRate = frameRate

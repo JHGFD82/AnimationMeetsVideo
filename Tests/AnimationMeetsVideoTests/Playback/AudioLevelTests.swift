@@ -63,7 +63,7 @@ import Testing
         var project = EditingProject.empty
         let media = MediaClip(
             name: "Clip", kind: .video, url: nil, duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264", hasAudio: true
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422", hasAudio: true
         )
         let imported = project.importClip(media, intoTimeline: project.rootTimelineID)
         let ids = try #require(imported)

@@ -24,7 +24,7 @@ struct CacheSpaceProbe {
         let footage = FileManager.default.temporaryDirectory.appending(path: "amv-space-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: footage) }
         let frames = 1200
-        try await ReviewFixtures.writeMovie(
+        try await ReviewFixtures.writeCompressedMovie(
             to: footage, picture: .held(hold: 1), timing: .constant(CMTime(value: 1, timescale: 24)), count: frames
         )
         let whole = footage.deletingPathExtension().appendingPathExtension("copy.mov")

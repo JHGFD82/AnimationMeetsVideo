@@ -28,7 +28,7 @@ struct RenderSandbox {
 
     private func media(_ url: URL) -> MediaClip {
         MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: 72, timescale: 24),
-                  frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                  frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
     }
 
     /// The light movie at half opacity over the dark one, in a frame the

@@ -24,7 +24,7 @@ import Testing
     private func project(mapping map: URL) throws -> (project: EditingProject, mapID: UUID) {
         var project = EditingProject.empty
         let media = MediaClip(name: "map", kind: .video, url: map, duration: CMTime(value: 24, timescale: 24),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = project.importClip(media, intoTimeline: project.rootTimelineID)
         let ids = try #require(placed)
         var options = TransitionKind.matteWipe.defaultOptions
@@ -148,7 +148,7 @@ import Testing
         var project = EditingProject.empty
         func media(_ name: String, _ url: URL) -> MediaClip {
             MediaClip(name: name, kind: .video, url: url, duration: CMTime(value: 24, timescale: 24),
-                      frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                      frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         }
         let matte = media("map", map)
         project.addMedia(matte)

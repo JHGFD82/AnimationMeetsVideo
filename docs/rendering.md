@@ -532,6 +532,10 @@ after that works on the copy.
   for the export. A stretch that can't be copied is read from the
   original, as before its copy existed. Audio-only exports read only
   sound and don't wait.
+- **In tests** footage is ProRes unless a test is of what meets a file
+  as imported: `writeMovie` and `DrawingFixture.addClip` write ProRes,
+  `writeCompressedMovie` H.264, and the pre-commit hook refuses new
+  lines asking for H.264 or HEVC without saying why.
 - **Read from the original, on purpose.** The browser plays a clip from
   its original file, and thumbnails of files (the browser's and those
   along timeline clips) and the trim preview are read from it, as is a

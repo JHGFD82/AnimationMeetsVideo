@@ -111,7 +111,7 @@ import Testing
     @Test func openingPutsAClipSavedOffItsFramesOnThemAndSaysByHowMuch() throws {
         let media = MediaClip(
             name: "m", kind: .video, url: URL(fileURLWithPath: "/tmp/none.mov"), duration: CMTime(value: 10, timescale: 1),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         var project = EditingProject.empty
         project.timelines[0].frameRate = 24

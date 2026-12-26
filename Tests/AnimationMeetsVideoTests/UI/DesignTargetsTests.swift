@@ -9,7 +9,7 @@ import Testing
 struct DesignTargetsTests {
     private func media(_ kind: MediaKind, url: URL? = nil) -> MediaClip {
         MediaClip(
-            name: "Clip", kind: kind, url: url, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Clip", kind: kind, url: url, duration: CMTime(value: 10, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
     }
 

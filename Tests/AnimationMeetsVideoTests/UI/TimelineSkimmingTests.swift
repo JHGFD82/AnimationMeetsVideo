@@ -23,7 +23,7 @@ extension EventSuites {
         var project = EditingProject.empty
         let clip = MediaClip(
             name: "Movie", kind: .video, url: url, duration: CMTime(seconds: 4, preferredTimescale: 600),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         _ = project.importClip(clip, intoTimeline: project.rootTimelineID)
 

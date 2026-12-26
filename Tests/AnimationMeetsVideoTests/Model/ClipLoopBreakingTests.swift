@@ -21,7 +21,7 @@ import Testing
         init(from start: Int64 = 100, to end: Int64 = 140, speed: Double = 100, footage: Int64 = 40) {
             typealias Tests = ClipLoopBreakingTests
             let media = MediaClip(
-                name: "Shot", kind: .video, url: nil, duration: Tests.time(400), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                name: "Shot", kind: .video, url: nil, duration: Tests.time(400), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             assetID = media.id
             project.addMedia(media)

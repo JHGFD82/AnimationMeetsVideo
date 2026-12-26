@@ -20,7 +20,7 @@ import Testing
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-trim-preview-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
         // Black for a second, then white for a second.
-        try await writeMovie(to: url, segments: [(0, 24), (255, 24)])
+        try await writeCompressedMovie(to: url, segments: [(0, 24), (255, 24)])
         let model = TrimPreviewModel()
         // A drag from the black half into the white one, a step every few
         // milliseconds, as fast as the pointer reports.
@@ -50,7 +50,7 @@ import Testing
         defer { fixture.cleanUp() }
         let url = fixture.directory.appending(path: "two.mov")
         // Dark for a second, then bright for a second.
-        try await writeMovie(to: url, segments: [(luma: 30, frames: 24), (luma: 230, frames: 24)])
+        try await writeCompressedMovie(to: url, segments: [(luma: 30, frames: 24), (luma: 230, frames: 24)])
         let media = MediaClip(
             name: "two", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24),
             frameRate: 24, colorSpace: .rec709, codecName: "H.264"

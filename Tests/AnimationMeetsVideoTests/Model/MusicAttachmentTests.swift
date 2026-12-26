@@ -12,7 +12,7 @@ private func song(_ duration: Double = 60) -> MediaClip {
 }
 
 private func footage(_ duration: Double = 20) -> MediaClip {
-    MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(duration), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+    MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(duration), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
 }
 
 /// A project with songs on Music layers and footage on a video layer, edited

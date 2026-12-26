@@ -51,7 +51,7 @@ import Testing
     private func project(speed: Double = 100) -> EditingProject {
         var project = EditingProject.empty
         let media = MediaClip(
-            name: "Shot", kind: .video, url: nil, duration: frames(480), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "Shot", kind: .video, url: nil, duration: frames(480), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         project.addMedia(media)
         project.timelines[0].frameRate = 24

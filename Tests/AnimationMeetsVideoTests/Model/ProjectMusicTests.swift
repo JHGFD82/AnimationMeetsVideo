@@ -13,7 +13,7 @@ private func seconds(_ value: Double) -> CMTime {
 private struct Fixture {
     var project = EditingProject.empty
     let song = MediaClip(name: "Song", kind: .audio, url: nil, duration: seconds(60), frameRate: 0, colorSpace: .rec709, codecName: "AAC", hasAudio: true)
-    let shot = MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+    let shot = MediaClip(name: "Shot", kind: .video, url: nil, duration: seconds(20), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
     let songLayer: UUID
     let songClip: UUID
     let part: UUID

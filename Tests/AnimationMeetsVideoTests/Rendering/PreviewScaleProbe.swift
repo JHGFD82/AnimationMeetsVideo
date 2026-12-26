@@ -87,7 +87,7 @@ struct PreviewScaleProbe {
         let t = project.rootTimelineID
         project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
         let media = MediaClip(name: "outlines", kind: .video, url: outlines, duration: CMTime(value: 6, timescale: 24),
-                              frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+                              frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         let placed = project.importClip(media, intoTimeline: t)
         let clip = try #require(placed)
         if !kind.isEmpty {

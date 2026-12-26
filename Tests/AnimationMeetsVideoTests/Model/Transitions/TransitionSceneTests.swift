@@ -20,7 +20,7 @@ private func frames(_ count: Int64) -> CMTime { CMTime(value: count, timescale: 
         init(tail: Int64, head: Int64, speed: Double = 100) {
             t = project.rootTimelineID
             let media = MediaClip(
-                name: "Episode", kind: .video, url: nil, duration: frames(240), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+                name: "Episode", kind: .video, url: nil, duration: frames(240), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
             )
             let placed = project.importClip(media, intoTimeline: t)!
             layer = placed.layerID

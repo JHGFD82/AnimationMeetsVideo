@@ -46,7 +46,7 @@ private func seconds(_ value: Double) -> CMTime {
     @Test func targetsComeFromEveryLayerThePlayheadAndMarkers() throws {
         var project = EditingProject.empty
         let t = project.rootTimelineID
-        let media = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(4), frameRate: 24, colorSpace: .rec709, codecName: "H.264")
+        let media = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(4), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422")
         _ = project.importClip(media, intoTimeline: t)
         let placed = project.importClip(media, intoTimeline: t)
         let second = try #require(placed)
@@ -93,7 +93,7 @@ private func seconds(_ value: Double) -> CMTime {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         project.timelines[0].frameRate = Double(frame.timescale) / Double(frame.value)
-        let video = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(1), frameRate: project.timelines[0].frameRate, colorSpace: .rec709, codecName: "H.264")
+        let video = MediaClip(name: "Clip", kind: .video, url: nil, duration: seconds(1), frameRate: project.timelines[0].frameRate, colorSpace: .rec709, codecName: "ProRes 422")
         var audio = MediaClip(name: "Song", kind: .audio, url: nil, duration: seconds(1), frameRate: 0, colorSpace: .rec709, codecName: "PCM")
         audio.hasAudio = true
         let importedPictures = project.importClip(video, intoTimeline: t)

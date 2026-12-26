@@ -46,14 +46,22 @@ struct DrawingFixture {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// Puts a solid clip of `luma` on a new layer at the top of `timeline`.
+    /// Puts a solid clip of `luma` on a new layer at the top of `timeline`:
+    /// ProRes, read as it is, as edits read footage from its copies; or
+    /// `compressed`, H.264 as imported, for tests of making those copies.
     @discardableResult
-    mutating func addClip(luma: UInt8, frames: Int = 48, to timeline: UUID? = nil) async throws -> (layerID: UUID, clipID: UUID) {
+    mutating func addClip(
+        luma: UInt8, frames: Int = 48, to timeline: UUID? = nil, compressed: Bool = false
+    ) async throws -> (layerID: UUID, clipID: UUID) {
         let url = directory.appending(path: "clip-\(UUID().uuidString).mov")
-        try await writeMovie(to: url, segments: [(luma: luma, frames: frames)])
+        if compressed {
+            try await writeCompressedMovie(to: url, segments: [(luma: luma, frames: frames)])
+        } else {
+            try await writeMovie(to: url, segments: [(luma: luma, frames: frames)])
+        }
         let media = MediaClip(
             name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: Int64(frames), timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: compressed ? "H.264" : "ProRes 422" // compressed: only when asked for
         )
         let placed = project.importClip(media, intoTimeline: timeline ?? timelineID)
         return try #require(placed)

@@ -112,7 +112,7 @@ import Testing
             fixture.cleanUp()
         }
         let video = MediaClip(
-            name: "turned", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            name: "turned", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let placed = fixture.project.importClip(video, intoTimeline: fixture.timelineID)
         let clipID = try #require(placed).clipID

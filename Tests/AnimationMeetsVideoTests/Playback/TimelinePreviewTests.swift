@@ -107,7 +107,7 @@ import Testing
         try await writeMovie(to: url, segments: [(luma: 40, frames: 24), (luma: 220, frames: 24)])
         let media = MediaClip(
             name: "two", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         _ = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         let preview = TimelinePreview(timelineID: fixture.timelineID, project: fixture.project)

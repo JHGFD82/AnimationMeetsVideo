@@ -34,7 +34,7 @@ import Testing
         try await writeMovie(to: url, segments: [(luma: 220, frames: 48)], transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 72, ty: 0))
         let media = MediaClip(
             name: "turned.mov", kind: .video, url: url, duration: CMTime(value: 48, timescale: 24),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
         let imported = fixture.project.importClip(media, intoTimeline: fixture.timelineID)
         let placed = try #require(imported)

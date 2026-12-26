@@ -14,7 +14,7 @@ import Testing
 
     private func movie(_ timescale: CMTimeScale) async throws -> (URL, MediaClip) {
         let url = FileManager.default.temporaryDirectory.appending(path: "rounded-\(UUID().uuidString).mov")
-        try await ReviewFixtures.writeMovie(to: url, picture: .held(hold: 1), timing: .constant(Self.frame), count: 40, mediaTimeScale: timescale)
+        try await ReviewFixtures.writeCompressedMovie(to: url, picture: .held(hold: 1), timing: .constant(Self.frame), count: 40, mediaTimeScale: timescale)
         return (url, MediaClip(
             name: "Rounded", kind: .video, url: url, duration: CMTimeMultiply(Self.frame, multiplier: 40), frameRate: 24000 / 1001,
             colorSpace: .rec709, codecName: "H.264"

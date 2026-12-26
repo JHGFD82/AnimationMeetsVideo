@@ -11,7 +11,7 @@ import Testing
     private func media(_ name: String, lasting seconds: Double) -> MediaClip {
         MediaClip(
             name: name, kind: .video, url: URL(filePath: "/\(name).mov"), duration: s(seconds),
-            frameRate: 24, colorSpace: .rec709, codecName: "H.264"
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         )
     }
 
@@ -89,7 +89,7 @@ import Testing
     private var snapshot: AssetMetadataSnapshot {
         AssetMetadataSnapshot(
             fileName: "new.mov", originalPath: "/new.mov", byteCount: 1, modified: nil, isVideo: true,
-            durationValue: 3600, durationTimescale: 600, frameRate: 24, width: 320, height: 180, codecName: "H.264",
+            durationValue: 3600, durationTimescale: 600, frameRate: 24, width: 320, height: 180, codecName: "ProRes 422",
             colorPrimaries: nil, colorTransfer: nil, colorMatrix: nil, audioSampleRate: nil, capturedAt: 0
         )
     }

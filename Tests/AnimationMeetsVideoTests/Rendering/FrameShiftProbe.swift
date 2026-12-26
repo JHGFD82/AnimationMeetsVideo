@@ -81,7 +81,7 @@ struct FrameShiftProbe {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-shift-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let (outlines, disc) = try await TransitionsProbe.movies(in: root)
+        let (outlines, disc) = try await TransitionsProbe.movies(in: root, codec: .h264) // compressed: the frames lost were H.264's
         var wrong: [String] = []
         let cases: [(name: String, kind: TransitionKind?, viewer: Bool)] = [("plain", nil, false), ("glitch", .glitch, false), ("viewer", nil, true)]
         for test in cases {

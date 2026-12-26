@@ -11,7 +11,7 @@ import Testing
     /// A 4 s, 24 fps movie and the clip for it.
     private func makeClip(alignment: Double = 0) async throws -> MediaClip {
         let url = FileManager.default.temporaryDirectory.appending(path: "amv-skim-\(UUID().uuidString).mov")
-        try await writeMovie(to: url, segments: [(0, 24), (128, 24), (255, 48)])
+        try await writeCompressedMovie(to: url, segments: [(0, 24), (128, 24), (255, 48)])
         var clip = MediaClip(
             name: "Skimmed", kind: .video, url: url, duration: seconds(4),
             frameRate: 24, colorSpace: .rec709, codecName: "H.264"
