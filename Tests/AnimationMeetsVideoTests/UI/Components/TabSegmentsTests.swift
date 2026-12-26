@@ -39,7 +39,7 @@ struct TabSegmentsTests {
 
     @Test func theWidestStyleThatFitsIsShown() {
         let widths: [TabSegmentsStyle: CGFloat] = [.regular: 270, .small: 250, .menu: 115]
-        func shown(in room: CGFloat?) -> TabSegmentsStyle { .widest(of: TabSegmentsStyle.allCases, in: room, widths: widths) }
+        func shown(in room: CGFloat?) -> TabSegmentsStyle? { WidthSteps.widest(of: TabSegmentsStyle.allCases, in: room, widths: widths) }
         #expect(shown(in: nil) == .regular)
         #expect(shown(in: 270) == .regular)
         #expect(shown(in: 269) == .small)

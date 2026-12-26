@@ -2088,7 +2088,10 @@ struct UISnapshots {
         defer { UserDefaults.standard.set(kept, forKey: Preferences.subjectBrushSize) }
         SubjectBrush.size = 40
         func rail(_ state: ViewerCanvasState) -> some View {
-            ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
+            HStack(spacing: Design.Space.close) {
+                ViewerToolPicker(state: state, offersTape: true)
+                ViewerToolOptions(state: state, tape: (PlaybackModel(), true))
+            }
                 .padding(.horizontal, Design.Space.rail)
                 .padding(.vertical, Design.Space.close)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -2150,7 +2153,10 @@ struct UISnapshots {
         shape.pick(.shape)
         shape.drawnShape = .star
         func rail(_ state: ViewerCanvasState) -> some View {
-            ViewerToolPicker(state: state, tape: (PlaybackModel(), true))
+            HStack(spacing: Design.Space.close) {
+                ViewerToolPicker(state: state, offersTape: true)
+                ViewerToolOptions(state: state, tape: (PlaybackModel(), true))
+            }
                 .padding(.horizontal, Design.Space.rail)
                 .padding(.vertical, Design.Space.close)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -2216,12 +2222,18 @@ struct UISnapshots {
         state.pick(.tape)
         try SnapshotSupport.render(
             VStack(spacing: 0) {
-                ViewerToolPicker(state: state, tape: (playback, true))
+                HStack(spacing: Design.Space.close) {
+                    ViewerToolPicker(state: state, offersTape: true)
+                    ViewerToolOptions(state: state, tape: (playback, true))
+                }
                     .padding(.horizontal, Design.Space.rail)
                     .padding(.vertical, Design.Space.close)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .rail(.raised)
-                ViewerToolPicker(state: state, tape: (playback, false))
+                HStack(spacing: Design.Space.close) {
+                    ViewerToolPicker(state: state, offersTape: true)
+                    ViewerToolOptions(state: state, tape: (playback, false))
+                }
                     .padding(.horizontal, Design.Space.rail)
                     .padding(.vertical, Design.Space.close)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -4131,9 +4143,10 @@ struct UISnapshots {
         try SnapshotSupport.render(panel(project), "path-mask-panel", size: CGSize(width: 520, height: 420))
     }
 
-    /// The external display synced, with handles on: the top bar with its
-    /// Show Handles switch, the frame filling the screen edge to edge, and
-    /// the selected clip's box, handles and opacity chip over it.
+    /// The external display synced, with handles on: the bar as it is at
+    /// first, at the bottom with the viewer's controls, the frame filling
+    /// the screen edge to edge, and the selected clip's box, handles and
+    /// opacity chip over it.
     @Test func externalDisplaySynced() throws {
         let key = Preferences.viewerHandles
         let remembered = UserDefaults.standard.object(forKey: key)
@@ -5110,6 +5123,37 @@ struct UISnapshots {
             frameRate: 24, buildError: nil, trimPreview: TrimPreviewModel()
         )
         try SnapshotSupport.render(viewer.preferredColorScheme(.dark), "empty-viewer", size: CGSize(width: 800, height: 520))
+    }
+
+    /// The viewer's controls from a wide viewer to a narrow one, with the
+    /// arrow and with the brush: collected into menus a step at a time, the
+    /// time on its one line throughout.
+    @Test func viewerControlsWidths() throws {
+        var project = EditingProject.empty
+        let timelineID = project.rootTimelineID
+        project.name = "Controls"
+        for width in [820, 560, 420, 320, 240] {
+            let rows = VStack(spacing: Design.Space.group) {
+                ForEach([ViewerTool.arrow, .brush, .tape], id: \.self) { tool in
+                    let playback = PlaybackModel(), state = ViewerCanvasState()
+                    ViewerControls(
+                        playback: playback, hasContent: true, frameRate: 24,
+                        handles: ViewerHandlesSource(
+                            project: .constant(project), timelineID: timelineID, selection: nil, effectsState: EffectsPanelState(),
+                            playhead: PlayheadState(), state: state
+                        ),
+                        tape: (playback, true), onPlay: {}
+                    )
+                    .onAppear { state.pick(tool) }
+                    .padding(.horizontal, Design.Space.rail)
+                    .padding(.vertical, Design.Space.close)
+                    .rail(.raised)
+                }
+            }
+            try SnapshotSupport.render(
+                rows.preferredColorScheme(.dark), "viewer-controls-\(width)", size: CGSize(width: CGFloat(width), height: 170)
+            )
+        }
     }
 
     /// The viewer of a timeline whose frames are too large for the Mac's

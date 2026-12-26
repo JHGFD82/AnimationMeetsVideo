@@ -1,40 +1,77 @@
 import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
-/// Pen (P), Shape (⇧S), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject Mask's Brush
-/// and, with a player to scrub, the Tape Scrubber. Beside them, while the pen is picked, Shape | Mask, which says
-/// what a new path becomes, and the well of the path color (see
-/// docs/pen-tool.md, "Picking the pen"); while the brush is, ⊕ and ⊖,
-/// which say whether it adds to the mask or removes from it, and its size;
-/// while the tape scrubber is, its dial.
+/// Pen (P), Shape (⇧S), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject
+/// Mask's Brush and, with a player to scrub, the Tape Scrubber. In a rail
+/// too narrow for a button each they are one menu, which shows the tool
+/// picked (`ViewerControls`). What the tool picked can be told is beside
+/// them (`ViewerToolOptions`).
 struct ViewerToolPicker: View {
     let state: ViewerCanvasState
-    /// The player the tape scrubber plays, and whether it can (Main is
-    /// open); nil where there is none, which leaves the tool out.
-    var tape: (playback: PlaybackModel, isAvailable: Bool)?
+    /// Whether there is a player for the tape scrubber.
+    var offersTape = false
+    var isMenu = false
 
     private var tools: [ViewerTool] {
-        ViewerTool.allCases.filter { $0 != .tape || tape != nil }
+        ViewerTool.allCases.filter { $0 != .tape || offersTape }
     }
+
+    private var tool: Binding<ViewerTool> { Binding(get: { state.tool }, set: { state.pick($0) }) }
+
+    var body: some View {
+        Group {
+            if isMenu {
+                Menu {
+                    Picker("Tool", selection: tool) {
+                        ForEach(tools) { Label($0.name, systemImage: $0.systemImage).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } label: {
+                    Image(systemName: state.tool.systemImage)
+                }
+                .menuStyle(.borderlessButton)
+                .tint(state.tool == .arrow ? Design.textSecondary : Design.accent)
+            } else {
+                Picker("Tool", selection: tool) {
+                    ForEach(tools) { tool in
+                        Image(systemName: tool.systemImage)
+                            .help(tool.help)
+                            .accessibilityLabel(tool.name)
+                            .tag(tool)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+        }
+        .fixedSize()
+        .help(state.tool.help)
+        .accessibilityLabel("Viewer Tool")
+        .accessibilityValue(state.tool.name)
+    }
+}
+
+/// What the tool picked can be told: the pen's Shape | Mask, which says what
+/// a new path becomes, and the well of the path color (see docs/pen-tool.md,
+/// "Picking the pen"); the brush's ⊕ and ⊖, which say whether it adds to the
+/// mask or removes from it, and its size; the tape scrubber's dial.
+struct ViewerToolOptions: View {
+    let state: ViewerCanvasState
+    /// The player the tape scrubber plays, and whether it can (Main is
+    /// open); nil where there is none.
+    var tape: (playback: PlaybackModel, isAvailable: Bool)?
+    /// Only for its size: the dial starts its sound as it appears, so its
+    /// room stands in for it.
+    var isMeasured = false
 
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
 
+    /// Whether `tool` has any.
+    static func has(_ tool: ViewerTool) -> Bool { tool != .arrow }
+
     var body: some View {
         HStack(spacing: Design.Space.close) {
-            Picker("Tool", selection: Binding(get: { state.tool }, set: { state.pick($0) })) {
-                ForEach(tools) { tool in
-                    Image(systemName: tool.systemImage)
-                        .help(tool.help)
-                        .accessibilityLabel(tool.name)
-                        .tag(tool)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help(state.tool.help)
-            .accessibilityLabel("Viewer Tool")
-            .accessibilityValue(state.tool.name)
             if state.tool == .pen {
                 Picker("New Path", selection: Binding(get: { state.pen.mode }, set: { state.pen.mode = $0 })) {
                     ForEach(PenState.Mode.allCases) { mode in
@@ -71,7 +108,11 @@ struct ViewerToolPicker: View {
                 BrushSizeControl()
             }
             if state.tool == .tape, let tape {
-                TapeScrubberView(playback: tape.playback, isAvailable: tape.isAvailable)
+                if isMeasured {
+                    Color.clear.frame(width: TapeScrubberView.slit.width, height: TapeScrubberView.slit.height)
+                } else {
+                    TapeScrubberView(playback: tape.playback, isAvailable: tape.isAvailable)
+                }
             }
         }
     }
