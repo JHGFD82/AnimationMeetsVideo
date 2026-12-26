@@ -92,6 +92,12 @@ extension EffectsPanel {
                         }
                     }
                 }
+                Button("Split Off") {
+                    guard let made = project.splitOffPart(effect.id, onClip: clip.id, in: timelineID) else { return }
+                    state.select(effect: made)
+                }
+                .disabled(!project.canSplitOffPart(effect.id, onClip: clip.id, in: timelineID))
+                .help("Make it a mask of its own in the stack, so effects can go between it and the others. There it only cuts what is left, whatever way it joined.")
             } else {
                 Button("Move Out") { project.setRegion(nil, ofPart: effect.id, ofClip: clip.id, in: timelineID) }
             }
@@ -116,7 +122,12 @@ extension EffectsPanel {
                 state.clear()
             }
             .disabled(!project.canSeparateMask(effect.id, onClip: clip.id, in: timelineID))
-            .help("Put its parts back in the stack: only while each is an Intersect, which is all a stack can do")
+            .help(
+                "Make each part a mask of its own in the stack, so effects can go between them" + (
+                    project.separatesExactly(effect.id, onClip: clip.id, in: timelineID)
+                        ? "" : ". Masks in a stack only cut what is left, so what Add or Difference kept can go"
+                )
+            )
         } else if effect.kind.canBeMaskPart {
             let ids = actedOn.map(\.id)
             Button("Combine into Mask") {

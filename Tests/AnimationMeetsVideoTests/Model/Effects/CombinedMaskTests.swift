@@ -181,11 +181,67 @@ import Testing
         #expect(clip.effects.maskParts(of: mask).map(\.id) == [first, second])
         #expect(clip.effects.maskParts(of: mask).allSatisfy { $0.part?.mode == .intersect })
         #expect(project.canSeparateMask(mask, onClip: clipID, in: id))
-        var subtracted = project
-        subtracted.editEffect(second, ofClip: clipID, in: id) { $0.part?.mode = .subtract }
-        #expect(!subtracted.canSeparateMask(mask, onClip: clipID, in: id))
+        #expect(project.separatesExactly(mask, onClip: clipID, in: id))
+        var adding = project
+        adding.editEffect(second, ofClip: clipID, in: id) { $0.part?.mode = .add }
+        #expect(!adding.separatesExactly(mask, onClip: clipID, in: id))
         project.separateMask(mask, onClip: clipID, in: id)
         #expect(project.clipAndLayer(clipID, in: id)?.clip.effects == before)
+    }
+
+    /// Separated, each part is a mask in the stack in the parts' order: a
+    /// Subtract keeps its other side, and a region is a Combined Mask of its
+    /// own, holding what was in it.
+    @Test func everyPartBecomesAMaskOfItsOwn() throws {
+        var rig = try Rig()
+        let id = rig.timelineID
+        rig.project.separateMask(rig.mask, onClip: rig.clipID, in: id)
+        let effects = rig.clip.effects
+        #expect(effects.first(id: rig.mask) == nil)
+        #expect(effects.first(id: rig.path)?.part == nil)
+        let ellipse = try #require(effects.first(id: rig.ellipse))
+        #expect(ellipse.part == nil)
+        #expect(ellipse.controls.first { $0.kind.savedName == "maskKeep" }?.choice == "outside")
+        let region = try #require(effects.first(id: rig.region)?.part?.mask)
+        #expect(rig.parts(of: region) == [rig.region])
+        #expect(rig.parts(of: region, within: rig.region) == [rig.key])
+        #expect(rig.clip.stackEffects.map(\.id).suffix(3) == [rig.path, region, rig.ellipse])
+    }
+
+    /// Split off, a part is beside its mask, on the side of its place, and
+    /// an effect can go between them.
+    @Test func aPartSplitOffLeavesRoomBetween() throws {
+        var rig = try Rig()
+        let id = rig.timelineID
+        #expect(!rig.project.canSplitOffPart(rig.key, onClip: rig.clipID, in: id))
+        let last = rig.project.splitOffPart(rig.ellipse, onClip: rig.clipID, in: id)
+        #expect(last == rig.ellipse)
+        let first = rig.project.splitOffPart(rig.path, onClip: rig.clipID, in: id)
+        #expect(first == rig.path)
+        #expect(rig.clip.stackEffects.map(\.id).suffix(3) == [rig.path, rig.mask, rig.ellipse])
+        #expect(rig.parts(of: rig.mask) == [rig.region])
+        // The last one stays: Separate is what undoes a mask.
+        #expect(!rig.project.canSplitOffPart(rig.region, onClip: rig.clipID, in: id))
+        let mask = try #require(rig.clip.effects.index(of: rig.mask))
+        let made = rig.project.addEffect(.transform, toClip: rig.clipID, in: id, at: mask + 1)
+        let between = try #require(made)
+        #expect(rig.clip.stackEffects.map(\.id).suffix(4) == [rig.path, rig.mask, between, rig.ellipse])
+    }
+
+    /// What the whole mask did to its parts goes with one split off.
+    @Test func theWholesSettingsGoWithAPart() throws {
+        var rig = try Rig()
+        let id = rig.timelineID
+        rig.project.editEffect(rig.mask, ofClip: rig.clipID, in: id) {
+            $0.changeControl(.maskFeather) { $0.number.value = ComponentValue(values: [20]) }
+        }
+        let made = rig.project.splitOffPart(rig.ellipse, onClip: rig.clipID, in: id)
+        let own = try #require(made)
+        #expect(own != rig.ellipse && own != rig.mask)
+        #expect(rig.parts(of: own) == [rig.ellipse])
+        #expect(rig.clip.effects.first(id: rig.ellipse)?.part?.mode == .subtract)
+        #expect(rig.clip.effects.first(id: own)?.control(.maskFeather)?.values(at: .zero) == [20])
+        #expect(!rig.project.separatesExactly(rig.mask, onClip: rig.clipID, in: id))
     }
 
     /// A part gives only alpha, so what Chroma Key did to color goes on

@@ -241,9 +241,25 @@ effect is copied. [Step 8](#building-it) is about that.
 **Combine into Mask** in the effects panel gathers picked keys and masks
 that are next to each other into one Combined Mask, each set to
 Intersect, which is what a stack does; with one picked, it is the first
-part of a new one. **Separate** turns it back, and
-is offered only while every part is a plain Intersect, as nothing else
-can be said by a stack. A feathered edge crossing another can come out
+part of a new one.
+
+Effects can't go between a Combined Mask's parts, so parts can be taken
+out of it:
+
+- **Split Off**, in a part's menu, makes that part a mask of its own in
+  the stack, before the Combined Mask if it was its first part, else after
+  it. Any effect can then go between the two.
+- **Separate**, in the mask's menu, does that to every part.
+
+Masks in a stack each cut what is left, which is what Intersect does. A
+Subtract is split off keeping its other side (Keep, Invert or the matte's
+inverted take), which cuts the same. An Add or a Difference can't be said
+by a stack: split off, it cuts as an Intersect, so what only one of the
+two kept goes. A part with others inside it, or from a mask whose own
+Expand, Feather, Keep or Amount are set, becomes a Combined Mask of its
+own with those settings.
+
+A feathered edge crossing another can come out
 slightly different ([below](#combining)). Chroma Key's Spill Suppression
 becomes a Despill after the mask.
 

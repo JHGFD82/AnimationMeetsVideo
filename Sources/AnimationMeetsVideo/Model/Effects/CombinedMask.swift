@@ -108,6 +108,93 @@ extension Array where Element == Effect {
     }
 }
 
+// MARK: - Splitting
+
+extension Effect {
+    /// A Combined Mask that does nothing to what its parts make together.
+    var leavesMaskWhole: Bool { controls.allSatisfy { $0.isNoOp && !$0.isAnimated } }
+
+    /// Makes a mask, key or matte keep what it cut; false for one with no
+    /// setting for that.
+    fileprivate mutating func keepOtherSide() -> Bool {
+        for index in controls.indices {
+            let options = controls[index].kind.definition.choiceOptions.map(\.id)
+            let now = controls[index].enabled ? controls[index].choice : controls[index].kind.defaultChoice
+            let other: String?
+            switch controls[index].kind.savedName {
+            case ControlKind.maskKeep.savedName, "keyInvert":
+                other = options.count == 2 ? options.first { $0 != now } : nil
+            case ControlKind.matteMode.savedName:
+                other = switch now.flatMap(MatteMode.init(rawValue:)) {
+                case .alpha: MatteMode.invertedAlpha.rawValue
+                case .luma: MatteMode.invertedLuma.rawValue
+                case .invertedAlpha: MatteMode.alpha.rawValue
+                case .invertedLuma: MatteMode.luma.rawValue
+                case nil: nil
+                }
+            default: continue
+            }
+            guard let other else { return false }
+            controls[index].choice = other
+            controls[index].enabled = true
+            return true
+        }
+        return false
+    }
+}
+
+extension Array where Element == Effect {
+    /// A part as an effect of the stack that cuts as it did; nil where only
+    /// a Combined Mask can say it.
+    private func alone(_ part: Effect, from mask: Effect) -> Effect? {
+        guard mask.leavesMaskWhole, maskParts(of: mask.id, within: part.id).isEmpty else { return nil }
+        var alone = part
+        if part.part?.mode == .subtract, part.missing != nil || !alone.keepOtherSide() { return nil }
+        alone.part = nil
+        alone.enabled = part.enabled && mask.enabled
+        return alone
+    }
+
+    /// Makes the part `id`, in no region, a mask of its own beside its
+    /// Combined Mask (see `EditingProject.splitOffPart`).
+    @discardableResult
+    fileprivate mutating func splitOff(_ id: UUID) -> UUID? {
+        guard let part = first(id: id), let maskID = part.part?.mask, let mask = first(id: maskID) else { return nil }
+        let isFirst = maskParts(of: maskID).first?.id == id
+        let group = [part] + maskParts(of: maskID, within: id)
+        let made: [Effect]
+        if let alone = alone(part, from: mask) {
+            made = [alone]
+        } else {
+            // With the whole's settings, which would be lost otherwise.
+            let own = mask.duplicated()
+            made = group.map { effect in
+                var effect = effect
+                effect.part?.mask = own.id
+                return effect
+            } + [own]
+        }
+        let taken = Set(group.map(\.id))
+        removeAll { taken.contains($0.id) }
+        // A mask's parts are just before it.
+        guard let place = isFirst ? firstIndex(where: { $0.part?.mask == maskID || $0.id == maskID }) : index(of: maskID).map({ $0 + 1 }) else { return nil }
+        insert(contentsOf: made, at: place)
+        settleMaskParts()
+        return made.last?.id
+    }
+
+    /// Puts a Combined Mask's only part in its place, where that says the
+    /// same; what read the mask reads it.
+    fileprivate mutating func unwrapMask(_ maskID: UUID) {
+        let parts = everyMaskPart(of: maskID)
+        guard parts.count == 1, let mask = first(id: maskID), let alone = alone(parts[0], from: mask), let at = index(of: alone.id) else { return }
+        self[at] = alone
+        for index in indices where self[index].against == maskID { self[index].against = alone.id }
+        removeAll { $0.id == maskID }
+        settleMaskParts()
+    }
+}
+
 // MARK: - Editing
 
 extension EditingProject {
@@ -181,26 +268,51 @@ extension EditingProject {
         }
     }
 
-    /// Whether a Combined Mask is only what a stack can say: every part an
-    /// Intersect in no region, the whole at its defaults.
+    /// Whether a Combined Mask has parts to turn back into effects.
     func canSeparateMask(_ maskID: UUID, onClip clipID: UUID, in timelineID: UUID) -> Bool {
-        guard let clip = clipAndLayer(clipID, in: timelineID)?.clip, let mask = clip.effect(id: maskID) else { return false }
-        let parts = clip.effects.everyMaskPart(of: maskID)
-        return !parts.isEmpty && mask.enabled && mask.controls.allSatisfy { $0.isNoOp && !$0.isAnimated }
-            && parts.allSatisfy { $0.part?.mode == .intersect && $0.part?.within == nil }
+        guard let clip = clipAndLayer(clipID, in: timelineID)?.clip, clip.effect(id: maskID)?.kind == .combinedMask else { return false }
+        return !clip.effects.maskParts(of: maskID).isEmpty
     }
 
-    /// Turns a Combined Mask back into the effects it was made of.
+    /// Whether separating it leaves the picture as it is: masks one after
+    /// another each cut what is left, so only Intersect and Subtract after
+    /// the first part, and nothing done to the whole.
+    func separatesExactly(_ maskID: UUID, onClip clipID: UUID, in timelineID: UUID) -> Bool {
+        guard let clip = clipAndLayer(clipID, in: timelineID)?.clip, let mask = clip.effect(id: maskID) else { return false }
+        return mask.leavesMaskWhole && clip.effects.maskParts(of: maskID).dropFirst().allSatisfy { [.intersect, .subtract].contains($0.part?.mode) }
+    }
+
+    /// Turns a Combined Mask back into a mask for each of its parts, one
+    /// after another in the stack, with room for effects between them
+    /// (`splitOffPart`).
     mutating func separateMask(_ maskID: UUID, onClip clipID: UUID, in timelineID: UUID) {
         guard canSeparateMask(maskID, onClip: clipID, in: timelineID) else { return }
         editClip(clipID, in: timelineID) { clip in
-            let first = clip.effects.everyMaskPart(of: maskID).first?.id
-            for index in clip.effects.indices {
-                if clip.effects[index].part?.mask == maskID { clip.effects[index].part = nil }
-                if clip.effects[index].against == maskID { clip.effects[index].against = first }
-            }
-            clip.effects.removeAll { $0.id == maskID }
+            // Each goes right after the mask, so the last goes first.
+            for part in clip.effects.maskParts(of: maskID).dropFirst().reversed() { clip.effects.splitOff(part.id) }
+            clip.effects.unwrapMask(maskID)
         }
+    }
+
+    /// Whether a part can become a mask of its own: one in no region, with
+    /// others left behind.
+    func canSplitOffPart(_ id: UUID, onClip clipID: UUID, in timelineID: UUID) -> Bool {
+        guard let clip = clipAndLayer(clipID, in: timelineID)?.clip, let part = clip.effect(id: id)?.part, part.within == nil else { return false }
+        return clip.effects.maskParts(of: part.mask).count > 1
+    }
+
+    /// Takes a part out of its Combined Mask and makes it a mask of its own
+    /// in the stack, so effects can go between the two: before the mask if
+    /// it was its first part, else after. It cuts what is left there, as an
+    /// Intersect does; one that was a Subtract keeps the other side, which
+    /// cuts the same. Returns the mask it is now: itself, or a Combined Mask
+    /// of its own where it has parts inside it or the whole had settings.
+    @discardableResult
+    mutating func splitOffPart(_ id: UUID, onClip clipID: UUID, in timelineID: UUID) -> UUID? {
+        guard canSplitOffPart(id, onClip: clipID, in: timelineID) else { return nil }
+        var made: UUID?
+        editClip(clipID, in: timelineID) { clip in made = clip.effects.splitOff(id) }
+        return made
     }
 
     /// Moves a part among those it is listed with, `by` places down.

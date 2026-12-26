@@ -223,6 +223,21 @@ import Testing
         #expect(stacked == [false, true, false, false])
     }
 
+    /// A mask of Intersects and Subtracts separated draws the same; an Add
+    /// can't, and cuts as an Intersect.
+    @Test(arguments: [MaskCombining.intersect, .subtract, .add])
+    func separatedMasksCutOneAfterAnother(mode: MaskCombining) async throws {
+        var rig = try await Rig()
+        defer { rig.fixture.cleanUp() }
+        try rig.add(square(-40...10), .add)
+        try rig.add(square(-10...40), mode)
+        let before = try await kept(rig), id = rig.fixture.timelineID
+        let isExact = rig.fixture.project.separatesExactly(rig.mask, onClip: rig.clipID, in: id)
+        #expect(isExact == (mode != .add))
+        rig.fixture.project.separateMask(rig.mask, onClip: rig.clipID, in: id)
+        #expect(try await kept(rig) == (isExact ? before : [false, true, false, false]))
+    }
+
     /// A marquee dragged on a clip turned after its mask covers what it was
     /// dragged over on the screen.
     @Test func aMarqueeOnATurnedClipCoversWhereItWasDragged() async throws {
