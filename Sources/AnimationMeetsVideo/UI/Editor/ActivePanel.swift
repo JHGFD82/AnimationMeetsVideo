@@ -89,7 +89,7 @@ struct ActivePanelMonitor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stopMonitoring()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                 nonisolated(unsafe) let event = event
                 MainActor.assumeIsolated { self?.handle(event) }
                 return event

@@ -22,7 +22,7 @@ enum TextEditEnding {
 
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
             nonisolated(unsafe) let event = event
             MainActor.assumeIsolated { pressed(event) }
             return event

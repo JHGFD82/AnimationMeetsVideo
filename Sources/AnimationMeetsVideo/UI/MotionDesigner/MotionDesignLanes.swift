@@ -1041,7 +1041,7 @@ private struct SecondaryClickMonitor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stopMonitoring()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown, .leftMouseDragged]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: [.rightMouseDown, .leftMouseDown, .leftMouseDragged]) { [weak self] event in
                 // Local monitors run on the main thread.
                 nonisolated(unsafe) let event = event
                 MainActor.assumeIsolated { self?.handle(event) }

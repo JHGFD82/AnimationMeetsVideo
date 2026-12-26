@@ -160,7 +160,7 @@ private struct PressOutsideMonitor: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         private func start() {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                 nonisolated(unsafe) let event = event
                 MainActor.assumeIsolated { self?.pressed(event) }
                 return event

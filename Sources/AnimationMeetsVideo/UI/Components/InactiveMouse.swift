@@ -11,6 +11,11 @@ import AppKit
 /// document does. Title bars are left to the system, so a window can still
 /// be moved, resized and closed from behind; so are drags of files onto the
 /// windows, which aren't mouse events.
+///
+/// The system says nothing of the order it calls an app's monitors in, and
+/// calls some before the one that takes an event here. The app's monitors of
+/// the pointer are added with `NSEvent.addPointerMonitor`, which leaves out
+/// what is taken whichever comes first.
 struct InactiveMouse {
     /// What becomes of an event.
     enum Answer: Equatable {
@@ -49,7 +54,7 @@ struct InactiveMouse {
             held.remove(button)
             // The system may have made the app active for this very press
             // before it is delivered: then it was made before that.
-            guard isInContent, !isActive || timestamp < activatedAt else { return .passes }
+            guard isInContent, isBehind(at: timestamp) else { return .passes }
             held.insert(button)
             return type == .leftMouseDown ? .activates : .taken
         case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
@@ -60,21 +65,37 @@ struct InactiveMouse {
             return isActive ? .passes : .taken
         }
     }
+
+    /// Whether `answer` takes such an event, asked by another monitor before
+    /// it does.
+    func takes(_ type: NSEvent.EventType, at timestamp: TimeInterval, button: Int = 0, isInContent: Bool = true) -> Bool {
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: isInContent && isBehind(at: timestamp)
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .leftMouseUp, .rightMouseUp, .otherMouseUp: held.contains(button)
+        default: !isActive
+        }
+    }
+
+    private func isBehind(at timestamp: TimeInterval) -> Bool { !isActive || timestamp < activatedAt }
 }
 
 extension InactiveMouse {
     /// Goes by the app's own state, from its launch on.
     @MainActor private static var shared = InactiveMouse()
     @MainActor private static var watching: [Any] = []
+    @MainActor private static var isAppActive: @MainActor () -> Bool = { NSApp.isActive }
 
-    /// Starts keeping the pointer out. Before any other monitor, so none of
-    /// them hears what this takes.
-    @MainActor static func install() {
+    /// Starts keeping the pointer out. A test says for itself whether the
+    /// app `isActive`, which its process never is, and what comes forward.
+    @MainActor static func install(
+        isActive: @escaping @MainActor () -> Bool = { NSApp.isActive }, comeForward: @escaping @MainActor (NSWindow?) -> Void = InactiveMouse.comeForward(_:)
+    ) {
         guard watching.isEmpty else { return }
+        isAppActive = isActive
         let center = NotificationCenter.default
         watching = [
-            monitor { event in
-                shared.isActive = NSApp.isActive
+            monitor(comeForward: comeForward) { event in
+                shared.isActive = isAppActive()
                 return shared.answer(to: event)
             },
             center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
@@ -88,9 +109,40 @@ extension InactiveMouse {
         ]
     }
 
-    /// Hears the app's mouse events first and does with each as `answer`
-    /// says; to be given to `NSEvent.removeMonitor` when done with.
-    @MainActor static func monitor(_ answer: @escaping @MainActor (NSEvent) -> Answer) -> Any {
+    /// Stops, after a test.
+    @MainActor static func uninstall() {
+        guard let monitor = watching.first else { return }
+        NSEvent.removeMonitor(monitor)
+        for observer in watching.dropFirst() { NotificationCenter.default.removeObserver(observer) }
+        watching = []
+        shared = InactiveMouse()
+    }
+
+    /// Whether `event` is kept from the app's windows, and so from its
+    /// monitors.
+    @MainActor static func takes(_ event: NSEvent) -> Bool {
+        guard !watching.isEmpty else { return false }
+        shared.isActive = isAppActive()
+        guard let window = event.window else { return false }
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            return shared.takes(event.type, at: event.timestamp, button: event.buttonNumber, isInContent: isInContent(event, of: window))
+        case .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp, .otherMouseDragged, .otherMouseUp:
+            return shared.takes(event.type, at: event.timestamp, button: event.buttonNumber)
+        default:
+            return shared.takes(event.type, at: event.timestamp)
+        }
+    }
+
+    @MainActor static func comeForward(_ window: NSWindow?) {
+        NSApp.activate()
+        if let window { (window.attachedSheet ?? window).makeKeyAndOrderFront(nil) }
+    }
+
+    /// Hears the app's mouse events and does with each as `answer` says.
+    @MainActor private static func monitor(
+        comeForward: @escaping @MainActor (NSWindow?) -> Void, _ answer: @escaping @MainActor (NSEvent) -> Answer
+    ) -> Any {
         NSEvent.addLocalMonitorForEvents(matching: events) { event in
             // Local monitors run on the main thread.
             nonisolated(unsafe) let event = event
@@ -99,8 +151,7 @@ extension InactiveMouse {
                 case .passes: return true
                 case .taken: return false
                 case .activates:
-                    NSApp.activate()
-                    if let window = event.window { (window.attachedSheet ?? window).makeKeyAndOrderFront(nil) }
+                    comeForward(event.window)
                     return false
                 }
             }
@@ -113,16 +164,20 @@ extension InactiveMouse {
         guard let window = event.window else { return .passes }
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            let edge: CGFloat = window.styleMask.contains(.resizable) ? 4 : 0
-            let content = window.contentLayoutRect.intersection(CGRect(origin: .zero, size: window.frame.size).insetBy(dx: edge, dy: edge))
-            return answer(
-                to: event.type, at: event.timestamp, button: event.buttonNumber, isInContent: content.contains(event.locationInWindow)
-            )
+            return answer(to: event.type, at: event.timestamp, button: event.buttonNumber, isInContent: Self.isInContent(event, of: window))
         case .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp, .otherMouseDragged, .otherMouseUp:
             return answer(to: event.type, at: event.timestamp, button: event.buttonNumber)
         default:
             return answer(to: event.type, at: event.timestamp)
         }
+    }
+
+    /// Whether a press is clear of the title bar and the edges its window is
+    /// resized by.
+    @MainActor private static func isInContent(_ event: NSEvent, of window: NSWindow) -> Bool {
+        let edge: CGFloat = window.styleMask.contains(.resizable) ? 4 : 0
+        return window.contentLayoutRect.intersection(CGRect(origin: .zero, size: window.frame.size).insetBy(dx: edge, dy: edge))
+            .contains(event.locationInWindow)
     }
 
     /// Tells everything in `window` that follows the pointer that it left,
@@ -139,6 +194,20 @@ extension InactiveMouse {
             for area in view.trackingAreas where area.options.contains(.mouseEnteredAndExited) {
                 (area.owner as? NSResponder)?.mouseExited(with: event)
             }
+        }
+    }
+}
+
+extension NSEvent {
+    /// A local monitor of what the pointer does, which doesn't hear what is
+    /// kept from the windows while the app is inactive (`InactiveMouse`).
+    @MainActor static func addPointerMonitor(matching mask: EventTypeMask, handler: @escaping @MainActor (NSEvent) -> NSEvent?) -> Any? {
+        addLocalMonitorForEvents(matching: mask) { event in
+            // Local monitors run on the main thread.
+            nonisolated(unsafe) let event = event
+            // Left for `InactiveMouse` to take, if it hasn't heard it yet.
+            let passes = MainActor.assumeIsolated { InactiveMouse.takes(event) || handler(event) != nil }
+            return passes ? event : nil
         }
     }
 }

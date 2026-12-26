@@ -99,7 +99,7 @@ final class WindowInputBlock {
     /// it. The sheet's own events are aimed at the sheet, so they go on.
     static func blockUnderSheets() {
         guard sheetMonitor == nil else { return }
-        sheetMonitor = NSEvent.addLocalMonitorForEvents(matching: pointerEvents) { event in
+        sheetMonitor = NSEvent.addPointerMonitor(matching: pointerEvents) { event in
             nonisolated(unsafe) let event = event
             let taken = MainActor.assumeIsolated { event.window?.attachedSheet != nil }
             return taken ? nil : event
@@ -140,7 +140,7 @@ final class WindowInputBlock {
         self.live = live
         Self.active[ObjectIdentifier(window)] = self
         self.onClick = onClick
-        monitor = NSEvent.addLocalMonitorForEvents(matching: Self.pointerEvents) { [weak self] event in
+        monitor = NSEvent.addPointerMonitor(matching: Self.pointerEvents) { [weak self] event in
             // Local monitors run on the main thread.
             nonisolated(unsafe) let event = event
             let taken = MainActor.assumeIsolated { self?.handle(event) ?? false }

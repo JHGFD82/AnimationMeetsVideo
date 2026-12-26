@@ -44,7 +44,7 @@ final class TransitionDragSession {
         end()
         self.kind = kind
         // Every later drag from the app starts with a press.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             // Local monitors run on the main thread.
             MainActor.assumeIsolated { self?.end() }
             return event

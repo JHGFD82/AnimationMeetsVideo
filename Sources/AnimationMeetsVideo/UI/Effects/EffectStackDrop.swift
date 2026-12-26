@@ -28,7 +28,7 @@ final class EffectsDragSession {
 
     private func watchForPress() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             // Local monitors run on the main thread.
             MainActor.assumeIsolated { self?.mouseWentDown() }
             return event

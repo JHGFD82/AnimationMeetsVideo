@@ -414,7 +414,7 @@ struct DragPress {
 
     @MainActor static func watchPresses() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+        monitor = NSEvent.addPointerMonitor(matching: .leftMouseDown) { event in
             // Local monitors run on the main thread.
             MainActor.assumeIsolated { count += 1 }
             return event

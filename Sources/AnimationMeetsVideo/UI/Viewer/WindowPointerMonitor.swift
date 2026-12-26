@@ -67,7 +67,7 @@ struct WindowPointerMonitor: NSViewRepresentable {
                 watched = (window, window.acceptsMouseMovedEvents)
                 window.acceptsMouseMovedEvents = true
             }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: followsMoves ? [.mouseMoved, .leftMouseDown] : [.leftMouseDown]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: followsMoves ? [.mouseMoved, .leftMouseDown] : [.leftMouseDown]) { [weak self] event in
                 // Local monitors run on the main thread.
                 nonisolated(unsafe) let event = event
                 MainActor.assumeIsolated { self?.moved(event) }

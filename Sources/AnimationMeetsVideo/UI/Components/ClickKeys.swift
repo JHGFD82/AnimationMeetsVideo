@@ -20,7 +20,7 @@ enum ClickKeys {
     /// window's; safe to call again.
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
+        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .leftMouseUp]) { event in
             // Local monitors run on the main thread.
             nonisolated(unsafe) let event = event
             MainActor.assumeIsolated {

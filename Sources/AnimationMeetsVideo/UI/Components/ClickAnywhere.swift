@@ -36,7 +36,7 @@ private struct ClickAnywhereMonitor: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         private func startMonitoring() {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                 nonisolated(unsafe) let event = event
                 MainActor.assumeIsolated {
                     if let self, event.window === self.window { self.action() }

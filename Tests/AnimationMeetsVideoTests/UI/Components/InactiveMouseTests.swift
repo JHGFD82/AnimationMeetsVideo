@@ -39,6 +39,20 @@ import Testing
         #expect(mouse.answer(to: .leftMouseUp, at: 11.1) == .taken)
     }
 
+    /// What another monitor asks says what becomes of the event after it.
+    @Test func whatIsTakenIsKnownBeforeItIs() {
+        var mouse = InactiveMouse(isActive: false)
+        for type: NSEvent.EventType in [.scrollWheel, .leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+            #expect(mouse.takes(type, at: 11))
+            #expect(mouse.answer(to: type, at: 11) != .passes)
+        }
+        mouse.isActive = true
+        for type: NSEvent.EventType in [.scrollWheel, .leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+            #expect(!mouse.takes(type, at: 12))
+            #expect(mouse.answer(to: type, at: 12) == .passes)
+        }
+    }
+
     @Test func titleBarsAndDragsUnderWayGoOn() {
         var mouse = InactiveMouse(isActive: false)
         #expect(mouse.answer(to: .leftMouseDown, at: 11, isInContent: false) == .passes)
@@ -58,7 +72,8 @@ struct InactiveMouseEventTests {
         var isHovered = false
         var presses = 0
         var monitored = 0
-        @ObservationIgnored var mouse = InactiveMouse(isActive: false)
+        var isActive = false
+        var broughtForward = 0
     }
 
     private struct Probe: View {
@@ -71,39 +86,62 @@ struct InactiveMouseEventTests {
         }
     }
 
+    /// Whichever of them the system calls first.
     @Test func aClickBehindAnotherAppReachesNeitherTheViewNorOtherMonitors() async throws {
         let seen = Seen()
-        // The app's is the first there is; a view's comes after it.
-        let first = InactiveMouse.monitor { seen.mouse.answer(to: $0) == .passes ? .passes : .taken }
-        let later = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-            MainActor.assumeIsolated { seen.monitored += 1 }
-            return event
+        func watch() -> Any? {
+            NSEvent.addPointerMonitor(matching: [.leftMouseDown, .leftMouseUp]) { event in
+                seen.monitored += 1
+                return event
+            }
         }
+        let earlier = watch()
+        InactiveMouse.install(isActive: { seen.isActive }, comeForward: { _ in seen.broughtForward += 1 })
+        let later = watch()
         defer {
-            NSEvent.removeMonitor(first)
-            if let later { NSEvent.removeMonitor(later) }
+            for monitor in [earlier, later].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
+            InactiveMouse.uninstall()
         }
         let harness = EventHarness(Probe(seen: seen), size: CGSize(width: 200, height: 200))
         try await harness.settle(200)
 
         try await harness.click(at: CGPoint(x: 100, y: 100))
-        #expect(seen.presses == 0 && seen.monitored == 0)
+        #expect(seen.presses == 0 && seen.monitored == 0 && seen.broughtForward == 1, "\(seen.presses) \(seen.monitored) \(seen.broughtForward)")
 
-        seen.mouse.isActive = true
+        seen.isActive = true
         try await harness.click(at: CGPoint(x: 100, y: 100))
         try await waitUntil("the click to be heard") { seen.presses == 1 }
-        #expect(seen.monitored == 1)
+        // Its press and its release, by each.
+        #expect(seen.monitored == 4 && seen.broughtForward == 1, "\(seen.monitored) \(seen.broughtForward)")
     }
 
+    /// The pointer's coming is told as its leaving is, since the system
+    /// tells only windows the real pointer is over.
     @Test func leavingTheAppEndsWhatHovers() async throws {
         let seen = Seen()
         let harness = EventHarness(Probe(seen: seen), size: CGSize(width: 200, height: 200))
         try await harness.settle(200)
-        harness.mouse(.mouseMoved, at: CGPoint(x: 100, y: 100))
-        try await waitUntil("the view to be hovered") { seen.isHovered }
+        let window = harness.window, middle = CGPoint(x: 100, y: 100)
+        let areas = Self.hoverAreas(in: window.contentView)
+        let entered = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        ))
+        let moved = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+        ))
+        for owner in areas { owner.mouseEntered(with: entered) }
+        for owner in areas { owner.mouseMoved(with: moved) }
+        try await waitUntil("the view to be hovered, by \(areas.count) areas") { seen.isHovered }
 
-        InactiveMouse.endHover(in: harness.window)
+        InactiveMouse.endHover(in: window)
         try await waitUntil("the hover to end") { !seen.isHovered }
+    }
+
+    private static func hoverAreas(in view: NSView?) -> [NSResponder] {
+        guard let view else { return [] }
+        return view.trackingAreas.compactMap { $0.owner as? NSResponder } + view.subviews.flatMap(hoverAreas)
     }
 }
 }

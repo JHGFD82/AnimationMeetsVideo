@@ -105,7 +105,7 @@ struct TimelineInputMonitor: NSViewRepresentable {
                 center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: leave),
                 center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: leave),
             ]
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.magnify, .scrollWheel, .mouseMoved]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: [.magnify, .scrollWheel, .mouseMoved]) { [weak self] event in
                 // Local monitors run on the main thread.
                 nonisolated(unsafe) let event = event
                 let handled = MainActor.assumeIsolated { self?.handle(event) ?? false }

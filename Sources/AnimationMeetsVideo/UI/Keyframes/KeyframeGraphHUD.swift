@@ -733,7 +733,7 @@ struct GraphScrollMonitor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stop()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: .scrollWheel) { [weak self] event in
                 nonisolated(unsafe) let event = event
                 let taken = MainActor.assumeIsolated { self?.handle(event) ?? false }
                 return taken ? nil : event

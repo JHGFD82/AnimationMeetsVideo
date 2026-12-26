@@ -69,7 +69,7 @@ struct ScrollWheelMonitor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stopMonitoring()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
+            monitor = NSEvent.addPointerMonitor(matching: [.scrollWheel]) { [weak self] event in
                 // Local monitors run on the main thread.
                 nonisolated(unsafe) let event = event
                 let handled = MainActor.assumeIsolated { self?.handle(event) ?? false }

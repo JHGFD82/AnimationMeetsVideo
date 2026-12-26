@@ -216,8 +216,10 @@ Follow Google's change-description conventions for every commit.
   semicolons). The first run reads every episode, best with `-c release
   -Xswiftc -enable-testing`; `build/credits-bench` keeps what it read.
 - Mouse events over the app's windows while another app is active are
-  taken before any view or monitor hears them (`InactiveMouse`, installed
-  at launch, so not in tests). A view that reads the pointer some other
+  taken before any view hears them (`InactiveMouse`, installed at launch,
+  so not in tests). Add a local monitor of the pointer with
+  `NSEvent.addPointerMonitor`, which leaves them out too: the system may
+  call it before `InactiveMouse`'s own. A view that reads the pointer some other
   way (`NSEvent.mouseLocation`, a timer) checks `NSApp.isActive` itself.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
