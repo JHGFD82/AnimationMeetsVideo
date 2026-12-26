@@ -9,10 +9,11 @@ import UniformTypeIdentifiers
 enum MediaImportFlow {
     /// What can be imported: movies, sound and still images, SVG drawings
     /// among them (which come in as shape layers, `vectorFiles`).
-    /// PDF pages come in as stills; `.apng` is no type macOS knows, and
-    /// EPS is let through to be refused with what to save instead.
+    /// PDF pages come in as stills; `.apng` and `.mka` are no types macOS
+    /// knows unless some app installed declares them, and EPS is let
+    /// through to be refused with what to save instead.
     static let contentTypes: [UTType] = [.movie, .audio, .image, .pdf]
-        + ["apng", "eps"].compactMap { UTType(filenameExtension: $0) }
+        + ["apng", "mka", "eps"].compactMap { UTType(filenameExtension: $0) }
 
     /// The SVG files among `urls`. They don't go into the library: ImageIO
     /// can't read them, and they are drawn as outlines, so each becomes a
