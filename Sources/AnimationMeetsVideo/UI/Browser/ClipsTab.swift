@@ -139,6 +139,8 @@ struct ClipsTab: View {
     /// The line the arrow keys went to, scrolled into sight once the list
     /// has drawn it; nil once there.
     @State private var pendingKeyScroll: LineID?
+    /// Where the list is, kept as the clips in it change.
+    @State private var place = ClipsTabPlace()
     @FocusState private var focused: Bool
     /// Shows the clip under the pointer in the viewer; absent where there
     /// is no viewer to show it (previews, tests).
@@ -284,6 +286,13 @@ struct ClipsTab: View {
         let order = snapshot.order
         let picked = interaction.picked
         pointRowActions()
+        place.willDraw(
+            revision: memos.snapshot.revision, sort: sort, lines: memos.lines.latest, viewHeight: height,
+            prefers: { [focus = splitter?.isOpen == true ? splitter?.focus : nil] entry in
+                guard let focus else { return picked.contains(entry.id) }
+                return entry.clip.id == focus.assetID && entry.start < focus.end && entry.start + entry.duration > focus.start
+            }
+        )
         let lines = lines(snapshot)
         let rules = ClipsTabModel.rules(of: lines)
         return ScrollViewReader { scroller in
@@ -292,11 +301,16 @@ struct ClipsTab: View {
                     ForEach(lines) { line in
                         lineView(line, rule: rules[line.id], picked: picked, snapshot: snapshot)
                             .ruled(rules[line.id])
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ClipsTabPlace.space)) } action: { place.frames[line.id] = $0 }
+                            .onAppear { place.shown.insert(line.id) }
+                            .onDisappear { place.shown.remove(line.id) }
                     }
                     if let imports {
                         ImportingClips(imports: imports)
                     }
                 }
+                .coordinateSpace(.named(ClipsTabPlace.space))
+                .edgeAutoScroll(place.scroller)
                 // Show in Clips Browser scrolls once the list has drawn
                 // what it picked, which on switching to the tab is only now.
                 .task(id: pendingScroll) {
@@ -348,6 +362,14 @@ struct ClipsTab: View {
                         withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(line) }
                     })
                 }
+            }
+            // Something asked to be shown goes first.
+            .onChange(of: memos.lines.revision) { _, _ in
+                guard pendingScroll == nil, pendingKeyScroll == nil else {
+                    place.release()
+                    return
+                }
+                place.settle(in: lines, viewHeight: height) { scroller.scrollTo($0, anchor: $1) }
             }
             .onChange(of: revealing, initial: true) { _, piece in
                 guard let piece else { return }
