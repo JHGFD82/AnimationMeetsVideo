@@ -5045,7 +5045,7 @@ struct UISnapshots {
     @Test func generatorsList() throws {
         let list = GeneratorsList(onAdd: { _ in }, onAddToSelected: nil)
             .panelSurface(.base)
-        try SnapshotSupport.render(list.preferredColorScheme(.dark), "generators-list", size: CGSize(width: 280, height: 320))
+        try SnapshotSupport.render(list.preferredColorScheme(.dark), "generators-list", size: CGSize(width: 280, height: 420))
     }
 
     /// The timeline's view options, with skimming beside zoom and the

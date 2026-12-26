@@ -157,6 +157,32 @@ struct MaskDesignerMenuTests {
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
     }
 
+    /// New Text and its like in the browser: the clip made and its designer
+    /// asked for at once, with nothing drawn between. Cancel leaves the clip.
+    @Test func aTextJustMadeOpensInTheTextDesigner() async throws {
+        let state = ProjectState(.empty), main = state.value.rootTimelineID
+        let history = ProjectHistory(project: state.value)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs(), shown = Shown(timelineID: main)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: shown, canvas: ViewerCanvasState()), size: CGSize(width: 1300, height: 900)
+        )
+        try await harness.settle(400)
+        let made = state.value.addShapeLayer(.text, to: main)
+        let clipID = try #require(made).clipID
+        history.projectDidChange(state.value)
+        let clip = try #require(state.value.clipAndLayer(clipID, in: main)?.clip)
+        graphs.openEffectDesigner(.text, KeyframeDesignerKey(timelineID: main, clipID: clipID), effect: clip.effects.first?.id)
+        try await waitUntil("the designer to open") { graphs.effectDesign != nil }
+        try await harness.settle(300)
+        #expect(graphs.effectDesign == EffectDesign(kind: .text, clipID: clipID, effectID: clip.effects[0].id))
+        #expect(shown.selection?.timelineClipID == clipID)
+        graphs.discardDesignerChanges()
+        try await harness.settle(300)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip == clip)
+    }
+
     /// The Shape Designer, on the clip clicked: a shape made in it is one
     /// more in the clip, and Done keeps it as one step.
     @Test func theShapeDesignerOpensOnTheClipClicked() async throws {

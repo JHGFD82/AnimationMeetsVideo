@@ -24,15 +24,21 @@ extension EventSuites {
             }
         }
 
+        /// So do those for the other designers, two to a row: New Text and
+        /// New Shape over New Waveform and New Pattern.
         @Test func newPatternsButtonMakesOne() async throws {
             let model = Model()
+            var designed: [EffectKind] = []
             let harness = EventHarness(
-                GeneratorsList(onAdd: { _ in }, onNewPattern: { model.made += 1 }, onAddToSelected: nil), size: CGSize(width: 300, height: 500)
+                GeneratorsList(onAdd: { _ in }, onDesign: { designed.append($0) }, onNewPattern: { model.made += 1 }, onAddToSelected: nil),
+                size: CGSize(width: 300, height: 500)
             )
             try await harness.settle()
             // Above the note along the bottom, which is one or two lines.
-            for y in stride(from: 470.0, through: 400, by: -10) where model.made == 0 { try await harness.click(at: CGPoint(x: 150, y: y)) }
+            for y in stride(from: 470.0, through: 400, by: -10) where model.made == 0 { try await harness.click(at: CGPoint(x: 225, y: y)) }
             #expect(model.made == 1)
+            for y in stride(from: 470.0, through: 380, by: -10) where designed.last != .text { try await harness.click(at: CGPoint(x: 75, y: y)) }
+            #expect(designed.first == .waveform && designed.last == .text, "\(designed.map(\.name))")
         }
 
         /// An empty one is filled by a click on a starter, which are then

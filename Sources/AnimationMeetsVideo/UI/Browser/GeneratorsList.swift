@@ -46,6 +46,8 @@ extension ClipDropPayload {
 struct GeneratorsList: View {
     /// Makes a new layer at the playhead holding one, and selects it.
     let onAdd: (EffectKind) -> Void
+    /// Makes a layer as `onAdd` does and opens its clip in its designer.
+    var onDesign: (EffectKind) -> Void = { _ in }
     /// Makes a pattern and opens it.
     var onNewPattern: () -> Void = {}
     /// Adds one to the selected text or shape clip; nil when none is
@@ -86,16 +88,11 @@ struct GeneratorsList: View {
             .sunken(.sunken)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 
-            Button(action: onNewPattern) {
-                Label("New Pattern", systemImage: "square.grid.3x3")
-                    .frame(maxWidth: .infinity)
-            }
-            .controlSize(.small)
-            .help("Make a pattern: art repeated without seams, drawn on a timeline of its own, which opens")
-            .padding(.horizontal, Design.Space.group)
-            .padding(.vertical, Design.Space.step)
-            .background(Design.Surface.base.color)
-            .overlay(alignment: .top) { Groove() }
+            newInDesigner
+                .padding(.horizontal, Design.Space.group)
+                .padding(.vertical, Design.Space.step)
+                .background(Design.Surface.base.color)
+                .overlay(alignment: .top) { Groove() }
 
             Text("Drag onto the timeline, or double-click to add at the playhead.")
                 .help("Double-clicking adds a layer with the clip at the playhead. Dropped on a text or shape clip, it joins that clip.")
@@ -111,6 +108,33 @@ struct GeneratorsList: View {
 }
 
 extension GeneratorsList {
+    /// Makes each kind of object there is a designer for, and opens it there.
+    private var newInDesigner: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: Design.Space.close)], spacing: Design.Space.close) {
+            Button { onDesign(.text) } label: { newLabel("New Text", EffectKind.text.systemImage) }
+                .help("Add a text at the playhead and open it in the Text Designer")
+            Menu {
+                ForEach(EffectKind.generators.filter { EffectDesignerKind.designing($0) == .shape }) { kind in
+                    Button(kind.name, systemImage: kind.systemImage) { onDesign(kind) }
+                }
+            } label: {
+                newLabel("New Shape", "square.on.circle")
+            }
+            .help("Add a shape at the playhead and open it in the Shape Designer")
+            Button { onDesign(.waveform) } label: { newLabel("New Waveform", EffectKind.waveform.systemImage) }
+                .help("Add a waveform at the playhead and open it in the Waveform Designer")
+            Button(action: onNewPattern) { newLabel("New Pattern", "square.grid.3x3") }
+                .help("Make a pattern: art repeated without seams, drawn on a timeline of its own, which opens in the Pattern Designer")
+        }
+        .controlSize(.small)
+    }
+
+    private func newLabel(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+    }
+
     /// A generator's tile with what it does: dragged, double-clicked, from
     /// its menu and to VoiceOver.
     private func tile(_ kind: EffectKind) -> some View {
@@ -122,11 +146,19 @@ extension GeneratorsList {
             .draggable(GeneratorDragPayload(kind: kind)) { GeneratorTile(kind: kind) }
             .contextMenu {
                 Button("Add at the Playhead") { onAdd(kind) }
+                if let designer = EffectDesignerKind.designing(kind) {
+                    Button("Add and Open in \(designer.name)") { onDesign(kind) }
+                }
                 Button("Add to the Selected Clip") { onAddToSelected?(kind) }
                     .disabled(onAddToSelected == nil)
             }
             .accessibilityAction { onAdd(kind) }
             .accessibilityAction(named: "Add at the playhead") { onAdd(kind) }
+            .accessibilityActions {
+                if let designer = EffectDesignerKind.designing(kind) {
+                    Button("Add and open in \(designer.name)") { onDesign(kind) }
+                }
+            }
             .accessibilityAction(named: "Add to the selected clip") {
                 if let onAddToSelected {
                     onAddToSelected(kind)

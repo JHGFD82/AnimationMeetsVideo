@@ -164,6 +164,11 @@ wide in each.
     **Add to the Selected Clip** puts it in the selected text or shape
     clip instead. Both are VoiceOver actions too, the first the tile's
     default.
+  - **New Text**, **New Shape** (a menu of the shapes), **New Waveform**
+    and **New Pattern** under the tiles make one and open it in its
+    designer; **Add and Open in …** in a tile's menu does the same. The
+    new clip is an undo step of its own, so the designer's Cancel leaves
+    it as it was made. A Solid has no designer.
   - The drag travels as an `amv-generator:` URL (`GeneratorDragPayload`),
     which no effect drop target reads as an effect.
 

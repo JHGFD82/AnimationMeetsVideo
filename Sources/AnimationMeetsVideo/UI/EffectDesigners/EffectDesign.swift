@@ -75,6 +75,17 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
     /// closes.
     var adds: EffectKind? { self == .color ? .color : nil }
 
+    /// The designer a new clip of the generator `kind` is worked on in; nil
+    /// for one with none (a Solid).
+    static func designing(_ kind: EffectKind) -> EffectDesignerKind? {
+        switch kind {
+        case .text: .text
+        case .waveform: .waveform
+        case _ where EffectKind.combinableShapes.contains(kind): .shape
+        default: nil
+        }
+    }
+
     /// Whether `effect` of `clip` is what it works on, or part of it.
     func works(on effect: Effect, in clip: TimelineClip) -> Bool {
         switch self {

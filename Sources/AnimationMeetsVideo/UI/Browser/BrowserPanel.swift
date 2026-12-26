@@ -82,6 +82,9 @@ struct BrowserPanel: View {
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
 
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
+    /// The designers of the timeline beside the browser.
+    @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
+    @Environment(\.projectHistory) private var history
 
     var body: some View {
         VStack(spacing: 0) {
@@ -240,7 +243,8 @@ struct BrowserPanel: View {
             project.clipAndLayer(selection.timelineClipID, in: selection.timelineID)?.clip.source == .graphic ? selection : nil
         }
         return GeneratorsList(
-            onAdd: addGeneratorLayer,
+            onAdd: { addGeneratorLayer($0) },
+            onDesign: designNew,
             onNewPattern: makePattern,
             onAddToSelected: selected.map { selected in
                 { kind in
@@ -262,13 +266,31 @@ struct BrowserPanel: View {
 
     /// Makes a layer at the top of the active timeline holding a clip of
     /// `kind` from the playhead, and selects the clip.
-    private func addGeneratorLayer(_ kind: EffectKind) {
+    @discardableResult
+    private func addGeneratorLayer(_ kind: EffectKind, selects: Bool = true) -> UUID? {
         let start = playhead?.actionTime ?? .zero
         guard let created = project.addShapeLayer(kind, to: activeTimelineID, from: start) else {
             RefusalNotice.shared.tellUnlessJustTold("\(kind.name) couldn't be added to this timeline.")
+            return nil
+        }
+        if selects { selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID) }
+        return created.clipID
+    }
+
+    /// The same, opened in the designer for its kind, which selects it.
+    private func designNew(_ kind: EffectKind) {
+        guard let graphs, let designer = EffectDesignerKind.designing(kind) else {
+            addGeneratorLayer(kind)
             return
         }
-        selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
+        guard let clipID = addGeneratorLayer(kind, selects: false) else { return }
+        // A step of its own, before the designer holds steps back: its
+        // Cancel leaves the clip as it was made.
+        history?.projectDidChange(project)
+        graphs.openEffectDesigner(
+            designer, KeyframeDesignerKey(timelineID: activeTimelineID, clipID: clipID),
+            effect: project.clipAndLayer(clipID, in: activeTimelineID)?.clip.effects.first?.id
+        )
     }
 
     /// SVG files don't go into the library: each becomes a layer at the top

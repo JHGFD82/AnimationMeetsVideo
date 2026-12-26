@@ -11,4 +11,17 @@ import Testing
         #expect(GeneratorsList.columnCount(width: 200) == 2)
         #expect(GeneratorsList.columnCount(width: 300) == 3)
     }
+
+    /// Each generator but a Solid opens in a designer that works on it.
+    @Test func eachGeneratorOpensInItsDesigner() throws {
+        #expect(EffectKind.generators.filter { EffectDesignerKind.designing($0) == nil } == [.solid])
+        for kind in EffectKind.generators {
+            guard let designer = EffectDesignerKind.designing(kind) else { continue }
+            var project = EditingProject.empty
+            let made = project.addShapeLayer(kind, to: project.rootTimelineID)
+            let clipID = try #require(made).clipID
+            let clip = try #require(project.clipAndLayer(clipID, in: project.rootTimelineID)?.clip)
+            #expect(designer.effect(in: clip) == clip.effects.first?.id, "\(kind.name)")
+        }
+    }
 }
