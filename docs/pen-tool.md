@@ -50,9 +50,9 @@ Decided when its first point is placed:
    Path Mask added from the library gets drawn.
 2. Otherwise, **Shape**: a new **Path** effect. In the selected clip, if
    it is a shape clip under the playhead (below the shapes it has, as a
-   generator dropped on it goes); if not, on a new shape layer at the
-   top holding a five second clip at the playhead, as New Shape Layer
-   makes one.
+   generator dropped on it goes); if not, in a new shape clip at the
+   playhead, where any new object goes
+   ([graphic-layers.md](graphic-layers.md), "Where a new one goes").
 3. Otherwise, **Mask**: a new **Path Mask** at the end of the selected
    clip's stack, above trailing Blending effects (where a drag adds a
    Transform); with a Combined Mask or a part of one picked in the

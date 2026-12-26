@@ -207,6 +207,7 @@ extension TimelineView {
     ) -> some View {
         let blocks = blocks(for: kind)
         let layersHeight = blocks.last?.bottom ?? 0
+        let newLayer = newLayerToShow(among: blocks)
         return ScrollViewReader { scroller in
             ScrollView(.vertical) {
                 HStack(alignment: .top, spacing: 0) {
@@ -241,6 +242,7 @@ extension TimelineView {
                         .contentShape(Rectangle())
                 }
                 .overlay(alignment: .topLeading) { layerDropIndicator(blocks) }
+                .overlay(alignment: .topLeading) { newLayerMark(newLayer, among: blocks) }
                 .background(alignment: .topLeading) {
                     LayersGround(height: layersHeight)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
@@ -269,6 +271,7 @@ extension TimelineView {
                 guard let id else { return }
                 Task { scroller.scrollTo(id, anchor: .center) }
             }
+            .onChange(of: newLayer?.id) { _, id in showNewLayer(id, in: scroller) }
         }
         .frame(height: height)
         // A vertical pinch past the layer heights stretches this area.

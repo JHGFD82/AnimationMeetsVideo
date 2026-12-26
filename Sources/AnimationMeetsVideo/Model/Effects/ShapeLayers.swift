@@ -221,3 +221,64 @@ extension EditingProject {
         return (layer.id, clip.id)
     }
 }
+
+// Where an object made from nothing goes (docs/graphic-layers.md, "Where a
+// new one goes").
+extension EditingProject {
+    /// A clip just made of a new object, and whether its layer is new too.
+    struct NewObject: Equatable {
+        var layerID: UUID
+        var clipID: UUID
+        var isOnNewLayer: Bool
+    }
+
+    /// Makes a clip of the generator `kind` at `start`: on the layer of
+    /// `clipID`, the clip selected, unless `start` is on a clip there, cut
+    /// short by the next one if need be; else, or when it would last less
+    /// than `leastSeconds`, on a new layer at the top. Lasts five seconds
+    /// where there is room.
+    @discardableResult
+    mutating func addNewObject(
+        _ kind: EffectKind, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, leastSeconds: Double = 0
+    ) -> NewObject? {
+        guard kind.offeredAsGenerator, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
+        let clip = generatorClip(kind, in: timelines[tIndex], from: start, duration: MediaClip.stillLength)
+        return addNewObject(clip, in: tIndex, beside: clipID, leastSeconds: leastSeconds)
+    }
+
+    /// The same for a clip drawing `art` from an SVG file.
+    @discardableResult
+    mutating func addNewObject(
+        drawing art: VectorArt, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, leastSeconds: Double = 0
+    ) -> NewObject? {
+        guard !art.isEmpty, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
+        let timeline = timelines[tIndex]
+        let clip = graphicClip(holding: .svg(art, fittedTo: timeline.frameSize), in: timeline, from: start, duration: MediaClip.stillLength)
+        return addNewObject(clip, in: tIndex, beside: clipID, leastSeconds: leastSeconds)
+    }
+
+    private mutating func addNewObject(_ clip: TimelineClip, in tIndex: Int, beside clipID: UUID?, leastSeconds: Double) -> NewObject {
+        if let clipID, let lIndex = timelines[tIndex].layers.firstIndex(where: { $0.clips.contains { $0.id == clipID } }),
+           let length = room(for: clip, on: timelines[tIndex].layers[lIndex], in: timelines[tIndex]), length.seconds >= leastSeconds - 1e-6 {
+            var clip = clip
+            clip.trimEnd = length
+            timelines[tIndex].layers[lIndex].clips.append(clip)
+            timelines[tIndex].layers[lIndex].clips.sort { $0.startOffset < $1.startOffset }
+            return NewObject(layerID: timelines[tIndex].layers[lIndex].id, clipID: clip.id, isOnNewLayer: false)
+        }
+        let added = insertGraphicLayer(clip, at: 0, in: tIndex)
+        return NewObject(layerID: added.layerID, clipID: added.clipID, isOnNewLayer: true)
+    }
+
+    /// How long `clip` can last on `layer` where it starts, up to its own
+    /// length, before the next clip there; nil when it starts on a clip or
+    /// the layer can't take it. Never in a pattern, whose art lasts it all.
+    private func room(for clip: TimelineClip, on layer: TimelineLayer, in timeline: Timeline) -> CMTime? {
+        guard !timeline.isPattern, self.layer(layer, accepts: clip),
+              !layer.clips.contains(where: { $0.startOffset <= clip.startOffset && clip.startOffset < $0.endOffset })
+        else { return nil }
+        guard let next = layer.clips.map(\.startOffset).filter({ $0 > clip.startOffset }).min() else { return clip.placedDuration }
+        let length = timeline.frameAligned(CMTimeMinimum(clip.placedDuration, CMTimeSubtract(next, clip.startOffset)), .down)
+        return length >= timeline.frameDuration ? length : nil
+    }
+}

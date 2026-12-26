@@ -133,7 +133,8 @@ struct PenOverlay: View {
         PenTool.Setting(
             timelineID: source.timelineID, time: time, selection: source.selection,
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
-            locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID)
+            locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID),
+            leastSeconds: source.state.newObjects?.leastSeconds ?? 0
         )
     }
 
@@ -483,6 +484,9 @@ struct PenOverlay: View {
         projectState?.endHold()
         source.state.isPenPressed = false
         if let outcome {
+            if let made = outcome.made, book.before?.timeline(id: source.timelineID)?.layer(id: made.layerID) == nil {
+                source.state.newObjects?.show(layer: made.layerID)
+            }
             if project != outcome.project { source.project.wrappedValue = outcome.project }
             if let before = book.before?.clipAndLayer(begun.target.clipID, in: source.timelineID)?.clip {
                 SnapMarkDrawing.tellReleased(before.joinCount - joinCount(of: begun.target))

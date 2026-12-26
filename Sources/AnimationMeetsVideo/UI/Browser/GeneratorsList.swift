@@ -40,13 +40,13 @@ extension ClipDropPayload {
 /// The browser's Generators tab: text and the shapes, which aren't
 /// effects but clips of their own (see docs/graphic-layers.md). One
 /// dragged onto the timeline makes a clip where it lands; double-clicked,
-/// it makes a new layer at the playhead. Dropped on a text or shape clip,
+/// it makes a clip at the playhead. Dropped on a text or shape clip,
 /// or added to the selected one from its menu, it joins that clip, below
 /// what is there, so text can follow the path of a shape above it.
 struct GeneratorsList: View {
-    /// Makes a new layer at the playhead holding one, and selects it.
+    /// Makes a clip of one at the playhead, and selects it.
     let onAdd: (EffectKind) -> Void
-    /// Makes a layer as `onAdd` does and opens its clip in its designer.
+    /// Makes a clip as `onAdd` does and opens it in its designer.
     var onDesign: (EffectKind) -> Void = { _ in }
     /// Makes a pattern and opens it.
     var onNewPattern: () -> Void = {}
@@ -95,7 +95,7 @@ struct GeneratorsList: View {
                 .overlay(alignment: .top) { Groove() }
 
             Text("Drag onto the timeline, or double-click to add at the playhead.")
-                .help("Double-clicking adds a layer with the clip at the playhead. Dropped on a text or shape clip, it joins that clip.")
+                .help("Double-clicking adds a clip at the playhead, on the selected clip\u{2019}s layer where there is room or on a new one. Dropped on a text or shape clip, it joins that clip.")
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textTertiary)
                 .padding(.horizontal, Design.Space.group)
@@ -195,11 +195,11 @@ private struct GeneratorTile: View {
         .onHover { isHovering = $0 }
         .editorAnimation(Design.Motion.select, value: isHovering)
         .help(kind == .text
-              ? "Text: drag onto the timeline, or double-click to add a text layer at the playhead; type its words in the inspector"
-              : "\(kind.name): drag onto the timeline, or double-click to add a shape layer at the playhead")
+              ? "Text: drag onto the timeline, or double-click to add a text at the playhead; type its words in the inspector"
+              : "\(kind.name): drag onto the timeline, or double-click to add one at the playhead")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind.name)
-        .accessibilityHint("Makes a \(kind == .text ? "text" : "shape") clip. Drag onto the timeline, or double-click to add a layer at the playhead.")
+        .accessibilityHint("Makes a \(kind == .text ? "text" : "shape") clip. Drag onto the timeline, or double-click to add one at the playhead.")
         .accessibilityAddTraits(.isButton)
     }
 }

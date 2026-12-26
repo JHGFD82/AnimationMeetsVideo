@@ -125,6 +125,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The graph editors this surface has open, one HUD per parameter.
     @State private var ownGraphs = KeyframeGraphHUDs()
     private var graphs: KeyframeGraphHUDs { sharedGraphs ?? ownGraphs }
+    /// Where new objects go in the timeline, for the panels that make them.
+    @State private var newObjects = NewObjects()
     /// Where the viewer is, in the window.
     @State private var viewerFrame = CGRect.null
     /// Carries out what the timeline asks for (`TimelineHost`).
@@ -657,6 +659,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .environment(graphs)
         .environment(effectsState)
         .environment(activePanel)
+        .environment(newObjects)
         .environment(nestedPreviews)
         .environment(\.stillReimport, stillReimport)
         .background(ActivePanelMonitor(active: activePanel))
@@ -722,6 +725,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .onAppear {
             let selection = $selection
             canvas.copies = { [copies = renderer?.viewerCopies] in copies?.index }
+            canvas.newObjects = newObjects
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)

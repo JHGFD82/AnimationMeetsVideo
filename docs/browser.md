@@ -160,7 +160,9 @@ wide in each.
     that clip, below what it draws, so text can follow the path of a
     shape above it.
   - **Double-clicked**, or with **Add at the Playhead** from its menu, it
-    makes a new layer at the top from the playhead and selects the clip.
+    makes a clip at the playhead and selects it: on the selected clip's
+    layer where there is room, else on a new layer at the top
+    ([graphic-layers.md](graphic-layers.md), "Where a new one goes").
     **Add to the Selected Clip** puts it in the selected text or shape
     clip instead. Both are VoiceOver actions too, the first the tile's
     default.

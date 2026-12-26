@@ -85,6 +85,9 @@ struct BrowserPanel: View {
     /// The designers of the timeline beside the browser.
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
     @Environment(\.projectHistory) private var history
+    @Environment(NewObjects.self) private var newObjects: NewObjects?
+    /// The clip a new object goes beside: the one selected in the timeline.
+    private var clipForNewObjects: UUID? { selection.flatMap { $0.timelineID == activeTimelineID ? $0.timelineClipID : nil } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -264,16 +267,20 @@ struct BrowserPanel: View {
         onOpenTimeline(id)
     }
 
-    /// Makes a layer at the top of the active timeline holding a clip of
-    /// `kind` from the playhead, and selects the clip.
+    /// Makes a clip of `kind` at the playhead of the active timeline, beside
+    /// the selected clip or on a layer of its own
+    /// (`EditingProject.addNewObject`), and selects it.
     @discardableResult
     private func addGeneratorLayer(_ kind: EffectKind, selects: Bool = true) -> UUID? {
         let start = playhead?.actionTime ?? .zero
-        guard let created = project.addShapeLayer(kind, to: activeTimelineID, from: start) else {
+        guard let created = project.addNewObject(
+            kind, to: activeTimelineID, from: start, beside: clipForNewObjects, leastSeconds: newObjects?.leastSeconds ?? 0
+        ) else {
             RefusalNotice.shared.tellUnlessJustTold("\(kind.name) couldn't be added to this timeline.")
             return nil
         }
         if selects { selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID) }
+        newObjects?.show(created)
         return created.clipID
     }
 
@@ -293,8 +300,8 @@ struct BrowserPanel: View {
         )
     }
 
-    /// SVG files don't go into the library: each becomes a layer at the top
-    /// of the active timeline, from the playhead, drawing it (see
+    /// SVG files don't go into the library: each becomes a clip drawing it at
+    /// the playhead of the active timeline, where a new shape would go (see
     /// docs/graphic-layers.md, "SVG"). The last one made is selected; those
     /// that couldn't be read are named in one alert.
     private func addVectorLayers(_ urls: [URL]) {
@@ -304,10 +311,13 @@ struct BrowserPanel: View {
         Task {
             let (arts, message) = await MediaImportFlow.readVectors(urls)
             if let message { importError = message }
-            var last: (layerID: UUID, clipID: UUID)?
-            for art in arts { last = project.addVectorLayer(art, to: timelineID, from: start) ?? last }
-            if let last, timelineID == activeTimelineID {
+            let shows = timelineID == activeTimelineID
+            let beside = shows ? clipForNewObjects : nil, least = newObjects?.leastSeconds ?? 0
+            var last: EditingProject.NewObject?
+            for art in arts { last = project.addNewObject(drawing: art, to: timelineID, from: start, beside: beside, leastSeconds: least) ?? last }
+            if let last, shows {
                 selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID)
+                newObjects?.show(last)
             }
         }
     }

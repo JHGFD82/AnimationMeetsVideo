@@ -28,8 +28,8 @@ struct NewShapePopover: View {
                 // Its own style, not the header's icon buttons'.
                 .buttonStyle(.borderless)
                 .help(kind == .text
-                      ? "Add a text layer at the playhead; type its words in the inspector"
-                      : "Add a shape layer with a \(kind.name.lowercased()) at the playhead")
+                      ? "Add a text at the playhead; type its words in the inspector"
+                      : "Add a \(kind.name.lowercased()) at the playhead")
             }
             Button {
                 onChooseSVG()
@@ -40,7 +40,7 @@ struct NewShapePopover: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Choose SVG files; each becomes a shape layer at the playhead, drawn sharp at any size")
+            .help("Choose SVG files; each becomes a shape clip at the playhead, drawn sharp at any size")
             Divider()
             Button {
                 onNewPattern()

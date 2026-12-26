@@ -60,6 +60,9 @@ struct TimelineView: View {
     /// Where each timeline was left, to show it zoomed and scrolled so again.
     @Environment(\.timelineViewMemory) var viewMemory
     @Environment(\.musicView) var musicView
+    @Environment(NewObjects.self) var newObjects: NewObjects?
+    /// The last layer made for a new object that was scrolled to.
+    @State var shownNewLayerID: UUID?
     /// The last `focus` shown, so a redraw doesn't zoom to it again.
     @State var shownFocusID: UUID?
     /// The focus whose clip is lit, until its light has faded.
@@ -577,11 +580,13 @@ struct TimelineView: View {
         // length, through this view's copy of it.
         .onChange(of: timeline.version, initial: true) { _, _ in
             configureAutoScroll()
+            tellScale()
         }
         // Set up again on coming back, and let go of on leaving: its
         // closures hold this view (`TimelineAutoScroll.detach`).
         .onAppear {
             configureAutoScroll()
+            tellScale()
             showParkedViewport(of: timelineID)
         }
         .onDisappear {
@@ -739,14 +744,23 @@ struct TimelineView: View {
         }
     }
 
-    /// Puts a shape layer at the top of the stack, starting at the
-    /// playhead, and selects its clip.
+    /// Makes a text or a shape at the playhead, beside the selected clip or
+    /// on a layer of its own (`EditingProject.addNewObject`), and selects it.
     func addShapeLayer(_ kind: EffectKind) {
-        addGenerator(kind, onLayer: nil, at: playheadTime)
+        let start = playheadTime, beside = clipForNewObjects, least = newObjects?.leastSeconds ?? 0
+        var made: EditingProject.NewObject?
+        host.dispatch(.editProject { made = $0.addNewObject(kind, to: timelineID, from: start, beside: beside, leastSeconds: least) })
+        select(made, at: start)
     }
 
-    /// Asks for SVG files and puts a layer at the top for each, from the
-    /// playhead, drawing it (see docs/graphic-layers.md, "SVG"); selects the
+    private func select(_ made: EditingProject.NewObject?, at start: CMTime) {
+        guard let made else { return }
+        select((made.layerID, made.clipID), at: start)
+        newObjects?.show(made)
+    }
+
+    /// Asks for SVG files and puts a clip drawing each at the playhead, as
+    /// `addShapeLayer` does (see docs/graphic-layers.md, "SVG"); selects the
     /// last. On the next turn of the run loop, as the browser's Import… is,
     /// so the popover's click is over before the panel runs.
     func chooseSVG() {
@@ -760,11 +774,12 @@ struct TimelineView: View {
             Task {
                 let (arts, message) = await MediaImportFlow.readVectors(urls)
                 if let message { RefusalNotice.shared.tell(message) }
-                var created: (layerID: UUID, clipID: UUID)?
+                let beside = clipForNewObjects, least = newObjects?.leastSeconds ?? 0
+                var made: EditingProject.NewObject?
                 host.dispatch(.editProject { project in
-                    for art in arts { created = project.addVectorLayer(art, to: timelineID, from: start) ?? created }
+                    for art in arts { made = project.addNewObject(drawing: art, to: timelineID, from: start, beside: beside, leastSeconds: least) ?? made }
                 })
-                select(created, at: start)
+                select(made, at: start)
             }
         }
     }

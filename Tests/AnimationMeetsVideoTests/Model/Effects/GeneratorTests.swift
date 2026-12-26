@@ -135,4 +135,74 @@ import Testing
         #expect(GeneratorDragPayload(url: URL(string: "amv-effect:rectangle")!) == nil)
         #expect(EffectDragPayload(url: payload.url) == nil)
     }
+
+    // MARK: Beside the selected clip
+
+    @Test func aNewObjectGoesOnTheSelectedClipsLayer() throws {
+        var (project, layerID, clipID) = footage()
+        let t = project.rootTimelineID
+        let added = project.addNewObject(.text, to: t, from: second(12), beside: clipID)
+        let made = try #require(added)
+        #expect(made.layerID == layerID && !made.isOnNewLayer)
+        let clip = try #require(project.clipAndLayer(made.clipID, in: t)?.clip)
+        #expect(clip.startOffset == second(12) && clip.placedDuration == second(5))
+        // Right at the end of a clip is past it.
+        let next = project.addNewObject(.star, to: t, from: second(17), beside: clipID)
+        #expect(next?.layerID == layerID)
+        #expect(project.timeline(id: t)?.layers.count == 1)
+    }
+
+    /// Between two clips it ends where the next begins, and moves nothing.
+    @Test func itIsCutShortByTheNextClip() throws {
+        var (project, layerID, clipID) = footage()
+        let t = project.rootTimelineID
+        let later = project.addNewObject(.ellipse, to: t, from: second(12), beside: clipID)
+        let laterID = try #require(later).clipID
+        let between = project.addNewObject(.text, to: t, from: second(10), beside: clipID, leastSeconds: 1)
+        let made = try #require(between)
+        #expect(made.layerID == layerID)
+        let clip = try #require(project.clipAndLayer(made.clipID, in: t)?.clip)
+        #expect(clip.startOffset == second(10) && clip.endOffset == second(12))
+        #expect(project.clipAndLayer(laterID, in: t)?.clip.startOffset == second(12))
+        #expect(project.timeline(id: t)?.layers.first?.clips.map(\.id) == [clipID, made.clipID, laterID])
+    }
+
+    @Test func itGetsALayerOfItsOwnOverAClipOrWhereItWouldBeTooShort() throws {
+        let (project, footageLayer, clipID) = footage()
+        let t = project.rootTimelineID
+        /// The layers after one more is added, and the clip's length.
+        func adding(at start: Double, beside: UUID?, least: Double = 0, to project: EditingProject) throws -> (layers: [UUID], made: EditingProject.NewObject, seconds: Double) {
+            var project = project
+            let added = project.addNewObject(.text, to: t, from: second(start), beside: beside, leastSeconds: least)
+            let made = try #require(added)
+            return (
+                try #require(project.timeline(id: t)?.layers.map(\.id)), made, project.clipAndLayer(made.clipID, in: t)?.clip.placedDuration.seconds ?? 0
+            )
+        }
+        // The playhead on a clip, and nothing selected.
+        for (start, beside) in [(4.0, clipID), (12, nil)] as [(Double, UUID?)] {
+            let over = try adding(at: start, beside: beside, to: project)
+            #expect(over.made.isOnNewLayer && over.layers == [over.made.layerID, footageLayer] && over.seconds == 5)
+        }
+        // A gap of one second, where a bar must last two to be seen.
+        var gapped = project
+        gapped.addNewObject(.star, to: t, from: second(11), beside: clipID)
+        let short = try adding(at: 10, beside: clipID, least: 2, to: gapped)
+        #expect(short.made.isOnNewLayer && short.layers == [short.made.layerID, footageLayer] && short.seconds == 5)
+        let fits = try adding(at: 10, beside: clipID, least: 1, to: gapped)
+        #expect(!fits.made.isOnNewLayer && fits.seconds == 1)
+        // Zoomed so far out that even all of one is too short.
+        let far = try adding(at: 12, beside: clipID, least: 6, to: project)
+        #expect(far.made.isOnNewLayer)
+    }
+
+    @Test func itNeverGoesOnALayerThatCantTakeIt() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        let adjustmentMade = project.addAdjustmentLayer(to: t, from: .zero)
+        let adjustment = try #require(adjustmentMade)
+        let end = try #require(project.clipAndLayer(adjustment.clipID, in: t)?.clip.endOffset)
+        let added = project.addNewObject(.star, to: t, from: end, beside: adjustment.clipID)
+        #expect(added?.isOnNewLayer == true)
+    }
 }

@@ -100,6 +100,9 @@ final class ViewerCanvasState {
     /// is shown.
     private(set) var playhead: PlayheadState?
     private(set) var effects: EffectsPanelState?
+    /// Where what is drawn goes in the timeline.
+    @ObservationIgnored var newObjects: NewObjects?
+
     /// Where the main viewer's picture is, in its window.
     var pictureFrame = CGRect.null
     /// The external display shows the picture too.

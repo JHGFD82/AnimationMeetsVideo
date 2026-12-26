@@ -31,6 +31,8 @@ struct PenState: Equatable, Sendable {
     enum Added: Equatable, Sendable {
         /// The effect it made, with the layer it made for it, if it made one.
         case effect(layerID: UUID?)
+        /// The effect and the clip it made for it, on a layer already there.
+        case clip
         /// Points it added to a path that was already there, which had
         /// this many.
         case points(from: Int)
@@ -67,6 +69,9 @@ enum PenTool {
         var designedMask: DesignedMask?
         /// A pattern's cell while it follows the art, as it is measured.
         var followed: PatternCell?
+        /// The shortest a new clip may be on the selected clip's layer
+        /// (`NewObjects.leastSeconds`).
+        var leastSeconds = 0.0
     }
 
     /// The mask the Mask Designer is open on.
@@ -394,6 +399,8 @@ enum PenTool {
                     // An effect waiting for its path keeps it: Escape takes
                     // the points.
                     state.added = .points(from: 0)
+                } else if started.madeClip {
+                    state.added = .clip
                 } else {
                     state.added = .effect(layerID: started.existingLayer == nil ? started.made?.layerID : nil)
                 }
@@ -421,13 +428,15 @@ enum PenTool {
         var existingLayer: UUID?
         /// Whether the effect is new, rather than one waiting for a path.
         var isNew: Bool
+        /// Whether its clip is new on `existingLayer`.
+        var madeClip = false
     }
 
     /// Where a new path goes: into the Path or Path Mask picked in the
     /// effects panel while it has no path yet; else for Shape a new Path,
     /// in the selected clip if it is a shape clip under the playhead (below
-    /// the shapes it has) or on a new shape layer at the top holding a
-    /// five-second clip at the playhead; for Mask a new Path Mask at the
+    /// the shapes it has) or in a new shape clip at the playhead, where any
+    /// new object goes (`EditingProject.addNewObject`); for Mask a new Path Mask at the
     /// end of the selected clip's stack, above trailing Blending effects,
     /// or with a Combined Mask or a part of one picked, a new part of it.
     private static func start(_ mode: PenState.Mode, joining join: MaskCombining, in project: inout EditingProject, _ setting: Setting) -> Result<Started, Refusal> {
@@ -454,12 +463,15 @@ enum PenTool {
             }
             guard let timeline = project.timeline(id: setting.timelineID) else { return .failure(.nothingToMask) }
             let from = timeline.frameAligned(setting.time, .down)
-            guard let added = project.addShapeLayer(.path, to: setting.timelineID, at: 0, from: from),
+            let beside = setting.selection.flatMap { $0.timelineID == setting.timelineID ? $0.timelineClipID : nil }
+            guard let added = project.addNewObject(
+                      .path, to: setting.timelineID, from: from, beside: beside, leastSeconds: setting.leastSeconds
+                  ),
                   let effectID = project.clipAndLayer(added.clipID, in: setting.timelineID)?.clip.effects.first?.id
             else { return .failure(.nothingToMask) }
             return .success(Started(
                 target: PenTarget(clipID: added.clipID, effectID: effectID), made: (added.layerID, added.clipID, effectID),
-                existingLayer: nil, isNew: true
+                existingLayer: added.isOnNewLayer ? nil : added.layerID, isNew: true, madeClip: !added.isOnNewLayer
             ))
         case .mask:
             break
@@ -682,6 +694,9 @@ enum PenTool {
             } else {
                 project.removeEffect(target.effectID, fromClip: target.clipID, in: setting.timelineID)
             }
+            state.target = nil
+        case .clip?:
+            project.deleteClips([target.clipID], in: setting.timelineID)
             state.target = nil
         case .points(let from)?:
             project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in

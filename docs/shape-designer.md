@@ -54,7 +54,8 @@ picked beside the tools while it is.
 | Escape | Drops the drag; with none, back to the arrow |
 
 It goes where the pen's path would (`ShapeDrawing.aim`): in the shape clip
-picked, in front of the shapes it has, or on a new shape layer at the top.
+picked, in front of the shapes it has, or in a new shape clip, where any
+new object goes ([graphic-layers.md](graphic-layers.md)).
 Drawing one is one undo step and leaves it picked. Its numbers are whole
 pixels, and allow for a Transform below it that moves the picture.
 

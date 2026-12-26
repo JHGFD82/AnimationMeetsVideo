@@ -24,8 +24,8 @@ enum ShapeDrawing {
 
     /// Readies a shape of `kind` where the pen starts a path: in the
     /// selected clip when it is a shape clip under the playhead that isn't
-    /// locked, in front of the shapes it has; else on a new shape layer at
-    /// the top, holding a clip at the playhead.
+    /// locked, in front of the shapes it has; else in a new shape clip at the
+    /// playhead, where any new object goes (`EditingProject.addNewObject`).
     static func aim(_ kind: EffectKind, in project: EditingProject, _ setting: PenTool.Setting) -> Aim? {
         guard kinds.contains(kind), let timeline = project.timeline(id: setting.timelineID) else { return nil }
         let id = setting.timelineID
@@ -36,7 +36,10 @@ enum ShapeDrawing {
            setting.time >= found.clip.startOffset, setting.time < found.clip.endOffset,
            let effectID = project.addEffect(kind, toClip: found.clip.id, in: id, at: found.clip.effects.indexInFrontOfShapes) {
             made = (found.layer.id, found.clip.id, effectID)
-        } else if let added = project.addShapeLayer(kind, to: id, at: 0, from: timeline.frameAligned(setting.time, .down)),
+        } else if let added = project.addNewObject(
+                      kind, to: id, from: timeline.frameAligned(setting.time, .down),
+                      beside: setting.selection.flatMap { $0.timelineID == id ? $0.timelineClipID : nil }, leastSeconds: setting.leastSeconds
+                  ),
                   let effectID = project.clipAndLayer(added.clipID, in: id)?.clip.effects.first?.id {
             made = (added.layerID, added.clipID, effectID)
         }

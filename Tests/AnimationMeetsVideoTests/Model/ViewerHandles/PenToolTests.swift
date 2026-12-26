@@ -321,6 +321,17 @@ import Testing
     // MARK: Escape
 
     @Test func escapeTakesAwayWhatTheDrawAdded() throws {
+        // So does a clip it made beside the selected one, whose layer stays.
+        var beside = Rig()
+        let shape = beside.project.addShapeLayer(.star, to: beside.timelineID, from: CMTime(value: 2, timescale: 1))
+        let star = try req(shape)
+        beside.selection = TimelineSelection(timelineID: beside.timelineID, layerID: star.layerID, timelineClipID: star.clipID)
+        try beside.click(.zero)
+        let layer1 = try req(beside.project.timeline(id: beside.timelineID)?.layer(id: star.layerID))
+        #expect(beside.layerCount == 1 && layer1.clips.count == 2)
+        #expect(layer1.clips.first?.endOffset == layer1.clips.last?.startOffset)
+        beside.apply(try req(PenTool.cancel(beside.state, in: beside.project, beside.setting)))
+        #expect(beside.project.timeline(id: beside.timelineID)?.layer(id: star.layerID)?.clips.map(\.id) == [star.clipID])
         // A new layer goes with its effect.
         var layer = Rig()
         try layer.click(.zero)

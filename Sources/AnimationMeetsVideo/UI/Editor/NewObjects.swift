@@ -1,0 +1,37 @@
+import Foundation
+import Observation
+
+/// What the panels that make new objects (text, shapes, SVG files) ask of
+/// the timeline they go in: how it is zoomed, which says how short one may
+/// be beside the selected clip, and to show a layer made for one. One for
+/// each editor surface, in its environment.
+@MainActor
+@Observable
+final class NewObjects {
+    /// A bar narrower than this on screen goes on a layer of its own.
+    static let leastWidth: CGFloat = 50
+
+    /// The timeline's scale, which the timeline shown keeps up to date.
+    @ObservationIgnored var pixelsPerSecond: () -> CGFloat? = { nil }
+
+    /// How long a new clip lasts at least to go on the selected clip's layer.
+    var leastSeconds: Double {
+        guard let scale = pixelsPerSecond(), scale > 0 else { return 0 }
+        return Double(Self.leastWidth / scale)
+    }
+
+    /// A layer for the timeline to scroll to.
+    struct Shown: Equatable {
+        var id = UUID()
+        var layerID: UUID
+    }
+
+    private(set) var toShow: Shown?
+
+    /// Scrolls the timeline to `made`, if it went on a new layer.
+    func show(_ made: EditingProject.NewObject) {
+        if made.isOnNewLayer { show(layer: made.layerID) }
+    }
+
+    func show(layer layerID: UUID) { toShow = Shown(layerID: layerID) }
+}

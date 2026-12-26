@@ -47,7 +47,8 @@ struct ShapeDrawingOverlay: View {
         PenTool.Setting(
             timelineID: source.timelineID, time: time, selection: source.selection,
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
-            locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID)
+            locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID),
+            leastSeconds: source.state.newObjects?.leastSeconds ?? 0
         )
     }
 
@@ -185,9 +186,11 @@ struct ShapeDrawingOverlay: View {
     /// One undo step, with the shape picked.
     private func keep(_ aim: ShapeDrawing.Aim, _ shape: Effect) {
         history?.nameNextStep("Draw \(shape.kind.name)")
+        let isNewLayer = project.timeline(id: source.timelineID)?.layer(id: aim.made.layerID) == nil
         source.project.wrappedValue = ShapeDrawing.project(aim, with: shape, in: source.timelineID)
         source.state.select?(TimelineSelection(timelineID: source.timelineID, layerID: aim.made.layerID, timelineClipID: aim.made.clipID))
         source.effectsState.select(effect: aim.made.effectID)
+        if isNewLayer { source.state.newObjects?.show(layer: aim.made.layerID) }
         AccessibilityNotification.Announcement("\(shape.kind.name) drawn, \(ShapeDrawing.readout(shape))").post()
     }
 

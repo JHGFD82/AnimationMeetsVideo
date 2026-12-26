@@ -198,9 +198,9 @@ and saving all work on shapes as they are.
 - **Shape clips.** `ClipSource.graphic` is a clip with no picture of its
   own: it starts from transparency, so its picture is what its shapes
   draw. Like an adjustment clip it has no length to run out of. The
-  shape button in the timeline's header makes one at the playhead on a
-  new video layer (New Shape Layer: Rectangle, Ellipse, Polygon, Star or
-  Text), five seconds long, holding one shape sized to the frame; so
+  shape button in the timeline's header makes one at the playhead (New
+  Shape Layer: Rectangle, Ellipse, Polygon, Star or Text; see "Where a
+  new one goes"), five seconds long, holding one shape sized to the frame; so
   does the browser's Generators tab, and a shape added to a shape clip
   is sized the same way. It is drawn in its own tone.
 - **Generators, not effects.** Shapes and text make clips of their own
@@ -213,8 +213,18 @@ and saving all work on shapes as they are.
   new one (`addGenerator`); dropped on footage it goes on a new layer
   just above; dropped on a shape or text clip, it joins its stack, below
   what is there, which is how text comes to follow a shape's path.
-  Double-clicked, it makes a layer at the playhead. A lower third over
+  Double-clicked, it makes a clip at the playhead. A lower third over
   footage is a shape layer above it.
+- **Where a new one goes** (`EditingProject.addNewObject`). One made at
+  the playhead, from the shape button, the Generators tab, an SVG file
+  imported or drawn on the picture, goes on the layer of the clip selected
+  in the timeline, unless the playhead is on a clip of that layer. It
+  lasts five seconds, or up to the next clip there, which doesn't move.
+  With nothing selected, with the playhead on a clip, on a layer that
+  can't take it, or where its bar would be under 50 points wide as the
+  timeline is zoomed (`NewObjects`), it goes on a new layer at the top,
+  at its whole length, and the timeline scrolls to that layer. In a
+  pattern it always has a layer of its own.
 - **The clip's drawing in the effects panel.** On a shape or text clip,
   the shapes and text it draws are the clip itself, not effects applied
   to it: the effects panel shows them first, pinned above its other rows,
@@ -345,10 +355,11 @@ An SVG file comes in as a shape layer that draws the file's own paths
 in its own colors: one **SVG** effect (`EffectKind.svg`) holding the
 drawing (`VectorArt`), read once and kept in the project. The file
 isn't kept, linked or watched; editing it later changes nothing, and
-importing it again makes a new layer.
+importing it again makes a new clip.
 
 - **Where they come in.** Import… and a drop on the browser make a
-  layer per file at the playhead of the open timeline (the Import panel
+  clip per file at the playhead of the open timeline, where any new
+  object goes (the Import panel
   offered SVG before, through images, and ImageIO couldn't read it:
   F167). Dropped on the timeline, the first goes onto the layer under
   the pointer at the drop time, or a new layer when that layer can't
@@ -356,7 +367,7 @@ importing it again makes a new layer.
   Layer menu has **SVG…**, which opens a panel for them. A file that
   can't be read is named with the reason (not XML, not SVG, larger than
   32 MB, more than 20,000 shapes, or drawing nothing that shows); the
-  others still come in. Each layer is five seconds, like a still.
+  others still come in. Each is five seconds, like a still.
 - **Reading** (`SVGReader`). Paths (every command, arcs made into
   curves), rectangles with rounded corners, circles, ellipses, lines,
   polylines and polygons; groups, nested `<svg>`, `<use>` and
