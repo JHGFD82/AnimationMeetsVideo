@@ -42,6 +42,8 @@ struct ParameterRow<MenuContent: View>: View {
     /// frequency, gain and Q): each one's unit and drag step.
     var componentUnit: ((Int) -> String)?
     var componentDragStep: ((Int) -> Double)?
+    /// What each component is ("X", "Width"), for VoiceOver.
+    var componentNames: [String] = []
     let isAnimated: Bool
     let isSelected: Bool
     /// Where the row's keyframes are, in the timeline's time.
@@ -90,16 +92,7 @@ struct ParameterRow<MenuContent: View>: View {
             // The width the controls need if nothing limited them, for the
             // control column to grow to, so a large value never runs into
             // the lanes beside it.
-            .background(alignment: .leading) {
-                content
-                    .fixedSize(horizontal: true, vertical: false)
-                    .hidden()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: ControlColumnWidthKey.self, value: proxy.size.width)
-                    })
-            }
+            .widensControlColumn { content }
     }
 
     private var row: some View {
@@ -161,7 +154,8 @@ struct ParameterRow<MenuContent: View>: View {
                     NumericField(
                         value: components[index], unit: componentUnit?(index) ?? unit,
                         fractionDigits: componentDragStep.map { $0(index) < 0.1 ? 2 : 1 } ?? 1,
-                        dragStep: componentDragStep?(index) ?? dragStep, dragRange: dragRange(index)
+                        dragStep: componentDragStep?(index) ?? dragStep, dragRange: dragRange(index),
+                        accessibilityName: components.count > 1 && componentNames.indices.contains(index) ? "\(name) \(componentNames[index])" : name
                     ) { onSetComponent(index, $0) }
                 }
             }
@@ -242,16 +236,7 @@ struct ChoiceRow<MenuContent: View>: View {
             // The width the controls need if nothing limited them, for the
             // control column to grow to, so a large value never runs into
             // the lanes beside it.
-            .background(alignment: .leading) {
-                content
-                    .fixedSize(horizontal: true, vertical: false)
-                    .hidden()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: ControlColumnWidthKey.self, value: proxy.size.width)
-                    })
-            }
+            .widensControlColumn { content }
     }
 
     private var row: some View {
@@ -471,16 +456,7 @@ struct ToggleFieldsRow: View {
         content
             // The width the fields need, for the control column to grow
             // to, as a control's row does.
-            .background(alignment: .leading) {
-                content
-                    .fixedSize(horizontal: true, vertical: false)
-                    .hidden()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: ControlColumnWidthKey.self, value: proxy.size.width)
-                    })
-            }
+            .widensControlColumn { content }
             .contextMenu { menu }
             .help(help)
     }
@@ -509,7 +485,8 @@ struct ToggleFieldsRow: View {
                         .foregroundStyle(Design.textTertiary)
                     NumericField(
                         value: field.value, unit: field.unit, fractionDigits: field.fractionDigits,
-                        dragStep: field.step, dragRange: field.range, onCommit: field.onCommit
+                        dragStep: field.step, dragRange: field.range,
+                        accessibilityName: field.label.isEmpty ? title : "\(title) \(field.label)", onCommit: field.onCommit
                     )
                 }
             }

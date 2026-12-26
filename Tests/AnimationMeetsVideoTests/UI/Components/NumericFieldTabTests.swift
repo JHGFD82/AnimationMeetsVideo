@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
@@ -86,6 +87,79 @@ struct NumericFieldTabTests {
         harness.key(code: 48, characters: "\u{19}", flags: .shift)
         try await harness.settle(150)
         #expect(try #require(editor(harness)).string == "15")
+    }
+
+    /// A mask's Size in the effects panel: a row that lays its controls out
+    /// a second time, out of sight, to measure them.
+    private struct SizeRow: View {
+        @Bindable var position: Position
+
+        var body: some View {
+            ParameterRow(
+                name: "Size", components: [position.x, position.y], unit: " px", componentNames: ["Width", "Height"],
+                isAnimated: false, isSelected: false, keyframeTimes: [], playhead: .zero, onSelect: {},
+                onSetComponent: { index, value in if index == 0 { position.x = value } else { position.y = value } },
+                onToggleAnimated: {}, onToggleKeyframe: {}, onSeek: { _ in }, menu: { EmptyView() }
+            )
+            .padding(10)
+            .numericFieldTabOrder()
+        }
+    }
+
+    /// Clicks along a row until a value opens that reads `text`; whether
+    /// one did.
+    private func open(_ text: String, _ harness: EventHarness, y: CGFloat) async throws -> Bool {
+        for x in stride(from: CGFloat(100), to: 330, by: 12) {
+            try await harness.click(at: CGPoint(x: x, y: y))
+            if editor(harness)?.string == text { return true }
+        }
+        return false
+    }
+
+    @Test func tabInARowGoesFromItsWidthToItsHeight() async throws {
+        let position = Position()
+        let harness = EventHarness(SizeRow(position: position), size: CGSize(width: 380, height: 44))
+        try await harness.settle(150)
+        #expect(try await open("10", harness, y: 21))
+        harness.key(code: 48, characters: "\t")
+        try await harness.settle(150)
+        #expect(try #require(editor(harness)).string == "20")
+        #expect(editor(harness)?.selectedRange() == NSRange(location: 0, length: 2))
+    }
+
+    /// A value opened that the keyboard never went to, or was taken from
+    /// before it was heard of, closes as the next opens.
+    @Test func onlyOneValueIsOpenAtATime() async throws {
+        let position = Position()
+        let harness = EventHarness(Fields(position: position), size: CGSize(width: 300, height: 60))
+        position.openX = true
+        try await harness.settle(150)
+        let first = try #require(OpenValueField.shared.id)
+        #expect(OpenValueField.shared.window === harness.window)
+        let xEditor = try #require(editor(harness))
+        xEditor.string = "15"
+        xEditor.didChangeText()
+        OpenValueField.shared.id = UUID()
+        try await harness.settle(150)
+        #expect(position.x == 15 && editor(harness) == nil)
+        position.openX = true
+        try await harness.settle(150)
+        #expect(OpenValueField.shared.id == first)
+        OpenValueField.shared.end(in: harness.window)
+        try await harness.settle(150)
+        #expect(editor(harness) == nil)
+    }
+
+    /// The whole value is selected however the caret was left as the field
+    /// opened, and it has the keyboard though something took it.
+    @Test func aValueOpenedHasTheKeyboardAndIsAllSelected() async throws {
+        let position = Position()
+        let harness = EventHarness(Fields(position: position), size: CGSize(width: 300, height: 60))
+        position.openX = true
+        try await waitUntil("the value to open") { editor(harness) != nil }
+        editor(harness)?.setSelectedRange(NSRange(location: 2, length: 0))
+        try await waitUntil("the value to be selected") { editor(harness)?.selectedRange() == NSRange(location: 0, length: 2) }
+        #expect(editor(harness)?.string == "10")
     }
 }
 }

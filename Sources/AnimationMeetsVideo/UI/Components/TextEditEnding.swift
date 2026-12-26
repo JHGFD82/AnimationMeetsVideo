@@ -34,11 +34,16 @@ enum TextEditEnding {
     /// under a draft card, takes no clicks (`WindowInputBlock`), so its
     /// edit stays.
     static func pressed(_ event: NSEvent) {
-        guard let window = event.window, !WindowInputBlock.keeps(press: event),
-              let editing = editedView(in: window) else { return }
+        guard let window = event.window, !WindowInputBlock.keeps(press: event) else { return }
         // Hit-tested, not compared with frames: SwiftUI's AppKit views can
         // span more than they draw.
-        if let hit = window.contentView?.hitTest(event.locationInWindow), hit.isDescendant(of: editing) { return }
+        let hit = window.contentView?.hitTest(event.locationInWindow)
+        guard let editing = editedView(in: window) else {
+            // A value open without the focus has none to lose.
+            if !(hit is NSTextField) { OpenValueField.shared.end(in: window) }
+            return
+        }
+        if let hit, hit.isDescendant(of: editing) { return }
         window.makeFirstResponder(nil)
     }
 

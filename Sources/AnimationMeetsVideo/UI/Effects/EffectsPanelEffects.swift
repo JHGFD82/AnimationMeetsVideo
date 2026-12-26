@@ -23,6 +23,7 @@ extension EffectsPanel {
                 name: "Anchor",
                 components: [value.x, value.y],
                 unit: " px",
+                componentNames: ["X", "Y"],
                 isAnimated: clip.anchorPoint.isAnimated,
                 isSelected: false,
                 keyframeTimes: shown.keyframes.map { clip.timelineTime(forShownSourceTime: $0.time, frame: c.timeline.frameDuration) },

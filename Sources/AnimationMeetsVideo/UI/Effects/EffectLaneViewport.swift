@@ -129,6 +129,27 @@ struct ControlColumnWidthKey: PreferenceKey {
     }
 }
 
+extension View {
+    /// Has the control column grow to the width this row's controls need if
+    /// nothing limited them, so a large value never runs into the lanes
+    /// beside it. `controls` are laid out a second time to measure them,
+    /// out of sight and out of reach: also of Tab, which otherwise went
+    /// from an open value to the second one of itself.
+    func widensControlColumn(_ controls: () -> some View) -> some View {
+        background(alignment: .leading) {
+            controls()
+                .fixedSize(horizontal: true, vertical: false)
+                .hidden()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .environment(\.numericFieldTabOrder, nil)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: ControlColumnWidthKey.self, value: proxy.size.width)
+                })
+        }
+    }
+}
+
 /// A lane (or the ruler, or the playhead's line) in its window of the
 /// zoomed and scrolled lanes. What it holds is laid out at the zoomed
 /// width, in the lanes' own coordinates, so what it does with a point

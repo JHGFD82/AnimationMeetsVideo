@@ -140,6 +140,16 @@ enum FieldTextSelection {
         selectAllAfterTracking(of: field, in: window, overWord: endsDoubleClick)
     }
 
+    /// Selects the whole value of a field that has just opened in place of
+    /// what was clicked, whatever the click left selected. Unlike
+    /// `responderChanged` it doesn't depend on hearing the field start, nor
+    /// on the caret not being put anywhere after that.
+    static func selectOpened(_ field: NSTextField, in window: NSWindow) {
+        guard editedField(in: window) === field, let editor = window.firstResponder as? NSTextView,
+              editor.selectedRange().length < (editor.string as NSString).length else { return }
+        editor.selectAll(nil)
+    }
+
     private static func selectAllAfterTracking(of field: NSTextField, in window: NSWindow, overWord: Bool = false) {
         // In the default mode only, so after a click's tracking of the
         // mouse (which runs in the event tracking mode) has put the caret

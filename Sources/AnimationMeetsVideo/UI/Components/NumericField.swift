@@ -138,9 +138,15 @@ struct NumericField: View {
                 .frame(minWidth: 44, maxWidth: 70)
                 .focused($isFocused)
                 .accessibilityLabel(accessibilityName ?? "Value")
+                .background { OpenedFieldFocus(text: draft) }
                 .onAppear { isFocused = true }
                 .onSubmit { commit() }
                 .onExitCommand { isEditing = false }
+                // Another value opened, or a press elsewhere, while this
+                // one had no focus to lose (see `OpenValueField`).
+                .onChange(of: OpenValueField.shared.id == tabID) { _, isOpen in
+                    if !isOpen { commit() }
+                }
                 // Tab, or Shift-Tab (which may come as a back tab), goes on
                 // to the next value rather than the next control.
                 .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in
@@ -207,6 +213,7 @@ struct NumericField: View {
     private func beginEditing() {
         guard !endsDrag else { return }
         draft = notation?.text(value) ?? NumericExpression.format(value, maxFractionDigits: 3)
+        OpenValueField.shared.id = tabID
         isEditing = true
     }
 

@@ -57,7 +57,10 @@ even when what was clicked (the timeline, the viewer, a waveform, a
 graph) doesn't take focus. This covers fields and text views alike, a
 Text layer's words included, which keep their selection. One monitor
 installed at launch does it for every window (`TextEditEnding`); no
-field needs its own.
+field needs its own. A value (`NumericField`) also sees for itself that it
+has the keyboard and is all selected once it has opened
+(`OpenedFieldFocus`), and only one is open at a time (`OpenValueField`):
+one the keyboard never went to had no focus to lose, and stayed open.
 
 A drawn view that takes keys itself while focused (a tone graph's
 arrows, Tab, Delete and +; Levels' sliders; an EQ graph's arrows and Tab) claims them

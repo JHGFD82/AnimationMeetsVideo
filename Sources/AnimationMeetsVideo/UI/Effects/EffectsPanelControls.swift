@@ -112,6 +112,7 @@ extension EffectsPanel {
                     dragRange: { control.kind.range(ofComponent: $0) },
                     componentUnit: EqualizerBand(controlKind: control.kind) == nil ? nil : { control.kind.unit(ofComponent: $0) },
                     componentDragStep: EqualizerBand(controlKind: control.kind) == nil ? nil : { control.kind.dragStep(ofComponent: $0) },
+                    componentNames: control.kind.componentNames,
                     isAnimated: control.isAnimated,
                     isSelected: isSelected,
                     keyframeTimes: shown.number.keyframes.map { clip.timelineTime(forShownSourceTime: $0.time, frame: c.timeline.frameDuration) },
