@@ -3,10 +3,10 @@ import SwiftUI
 
 /// The Mask Designer (docs/mask-designer.md): a card along the bottom of
 /// the editor, under the viewer it leaves working, for one Combined Mask.
-/// Along the top, stepping by frame and by drawing, how the viewer shows
-/// the mask, and Cancel and Done; below, the mask's settings and parts with
-/// their keyframes, as the effects panel lists them (`list`). Shapes are
-/// drawn with the viewer's own tools and handles.
+/// Along the top, playing and looping, stepping by frame and by drawing, how
+/// the viewer shows the mask, and Cancel and Done; below, the mask's
+/// settings and parts with their keyframes, as the effects panel lists them
+/// (`list`). Shapes are drawn with the viewer's own tools and handles.
 struct MaskDesigner<List: View>: View {
     let hud: KeyframeGraphHUDs
     let design: MaskDesign
@@ -50,10 +50,13 @@ struct MaskDesigner<List: View>: View {
         .onDisappear { stepping?.cancel() }
     }
 
+    /// The bar every designer of an effect has, whose Play and loop are how
+    /// a mask is checked against what it follows.
     private var toolbar: some View {
-        HStack(spacing: Design.Space.step) {
-            ToolGlyph(tone: .maskDesigner)
-            transport
+        EffectDesignerBar(
+            hud: hud, tone: .maskDesigner, key: KeyframeDesignerKey(timelineID: timelineID, clipID: design.clipID), session: session
+        ) {
+            steps
             Groove(axis: .vertical).frame(height: 18)
             Picker("View", selection: Binding(get: { design.view }, set: { design.view = $0 })) {
                 Text("Result").tag(SubjectMaskView.result)
@@ -76,15 +79,7 @@ struct MaskDesigner<List: View>: View {
             Button("Only Here", action: countOnlyHere)
                 .disabled(part == nil || isStepping)
                 .help("Count the picked part on this drawing alone: its Amount holds at 0% before and after it")
-            Spacer(minLength: 0)
-            KeyframeDesignerFooter(session: session, onDone: { hud.closeDesigner() }, onCancel: { hud.cancelDesigner() })
-                .fixedSize()
         }
-        .font(Design.Typeface.label)
-        .controlSize(.small)
-        .padding(.leading, Design.Space.rail)
-        .frame(minHeight: 36)
-        .rail(.raised)
     }
 
     private var blendToggle: some View {
@@ -100,18 +95,11 @@ struct MaskDesigner<List: View>: View {
         .help("Ease this shape into the picked part's next one, as for a mask that follows a pan, rather than hold it until then")
     }
 
-    private var transport: some View {
+    private var steps: some View {
         HStack(spacing: 0) {
             step("backward.end", "Previous Drawing", "Go back to where a drawing began: footage on twos or threes holds each for several frames") { goToDrawing(later: false) }
                 .disabled(isStepping)
             step("chevron.left", "Previous Frame", "Back a frame") { goByFrame(-1) }
-            PlayheadReader(playhead: playhead) { time in
-                Text(time.timecode(frameRate: timeline?.frameRate ?? 24))
-                    .font(Design.Typeface.timecode)
-                    .foregroundStyle(Design.textPrimary)
-                    .frame(width: 100)
-                    .accessibilityLabel("Playhead")
-            }
             step("chevron.right", "Next Frame", "On a frame") { goByFrame(1) }
             step("forward.end", "Next Drawing", "Go on to the next frame that shows another drawing") { goToDrawing(later: true) }
                 .disabled(isStepping)

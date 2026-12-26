@@ -90,7 +90,9 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   this one mask, keyframes along time included, in the place the side
   panel leaves free while the designer is open. Picking a part puts its
   handles on the picture.
-- **Along the top**: buttons to step a frame or a **drawing**, back or
+- **Along the top**: Play, the time and a loop of the clip, as every
+  designer of an effect has, to see whether the mask keeps to what it
+  follows; and buttons to step a frame or a **drawing**, back or
   on: the next frame that differs from this one, since footage animated
   on twos or threes holds each for several. Then Redraw, Blend to Next
   and Only Here ([below](#frame-by-frame)).
