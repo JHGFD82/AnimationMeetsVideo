@@ -123,6 +123,10 @@ while :; do
     # NO_COLOR and TERM=dumb keep colors and the build's progress redraws out.
     # Appended to, so the lines the watchdog adds aren't written over.
     : > "$log"
+    # The log is written to until the end; this says when the run began, so
+    # an earlier run's crash report isn't taken for this one's.
+    began="$log_dir/.began-$stamp"
+    : > "$began"
     slept_from=$(sleep_mark)
     NO_COLOR=1 TERM=dumb AMV_WATCH_MAIN_ACTOR=1 \
         script -q /dev/null swift test "$@" < /dev/null >> "$log" 2>&1 &
@@ -255,8 +259,8 @@ if [ -z "$summary" ]; then
     if [ "$hung" -ne 1 ] && [ "$slept" -ne 1 ] && [ "$orphaned" -ne 1 ] \
         && [ "$(uname)" = Darwin ] && grep -q 'Build complete!' "$clean"; then
         for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            report="$(find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -name '*.ips' -newer "$log" 2>/dev/null | head -1)"
-            report="${report:-$(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -mmin -5 2>/dev/null | head -1)}"
+            report="$(find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports \
+                \( -name 'swiftpm-testing-helper*.ips' -o -name 'xctest*.ips' \) -newer "$began" 2>/dev/null | head -1)"
             [ -n "$report" ] && break
             sleep 5
         done
