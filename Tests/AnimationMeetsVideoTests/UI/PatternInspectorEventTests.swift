@@ -101,9 +101,10 @@ extension EventSuites {
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
             // Scroll bars that always show, as on CI, take some of the width,
-            // and the two fields go on a line under their name.
+            // and the two fields go on a line under their name. The number
+            // takes the click, not the rest of its field.
             let isNarrowed = NSScroller.preferredScrollerStyle == .legacy
-            try await harness.click(at: isNarrowed ? CGPoint(x: 95, y: 212) : CGPoint(x: 185, y: 183))
+            try await harness.click(at: isNarrowed ? CGPoint(x: 68, y: 212) : CGPoint(x: 185, y: 183))
             do {
                 try await waitUntil("the field to take the keys; \(harness.delivered)") { harness.window.firstResponder is NSText }
             } catch {
