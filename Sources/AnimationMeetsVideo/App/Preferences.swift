@@ -122,6 +122,10 @@ enum Preferences {
     /// Whether the timeline hides every parameter row without forgetting
     /// them, for a compact timeline. Off unless turned on.
     static let hidesParameterRows = "hidesParameterRows"
+    /// Whether Music clips are marked where their songs are sung
+    /// (`ClipSungMarks`). On unless turned off, which also stops songs being
+    /// listened to for it.
+    static let marksSinging = "marksSinging"
 
     /// Whether keyframing a control puts it in the timeline's rows, as the
     /// defaults have it now.

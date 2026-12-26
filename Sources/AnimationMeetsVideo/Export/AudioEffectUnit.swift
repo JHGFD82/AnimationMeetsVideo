@@ -30,10 +30,12 @@ extension SoundEffectProcessor {
 
 enum SoundEffects {
     /// What runs an effect of `kind` on buffers in `format` of up to
-    /// `maxFrames`: the EQ's own filters, or one of Apple's Audio Units.
+    /// `maxFrames`: the EQ's own filters, one of Apple's Audio Units, or
+    /// one taken from the sound, for Vocal Removal.
     /// Nil for a picture effect, or when it can't be made.
     static func processor(effectID: UUID, kind: EffectKind, format: AudioStreamBasicDescription, maxFrames: Int) -> SoundEffectProcessor? {
         if kind == .equalizer { return EqualizerFilter(effectID: effectID, format: format, maxFrames: maxFrames) }
+        if kind == .vocalRemoval { return VocalRemover(effectID: effectID, format: format, maxFrames: maxFrames) }
         return AudioEffectUnit(effectID: effectID, kind: kind, format: format, maxFrames: maxFrames)
     }
 }
@@ -41,7 +43,8 @@ enum SoundEffects {
 /// One sound effect of a clip (a compressor, limiter or voice isolation) as
 /// one of Apple's Audio Units, run in place on the buffers of an audio
 /// track's tap (`AudioLevelTap`). The EQ has filters of its own
-/// (`EqualizerFilter`).
+/// (`EqualizerFilter`). Made for Vocal Removal it gives the voice of one
+/// channel alone, for `VocalRemover` to take from the sound.
 ///
 /// Only the tap's own thread touches a unit after it is made.
 final class AudioEffectUnit: SoundEffectProcessor {
@@ -66,7 +69,7 @@ final class AudioEffectUnit: SoundEffectProcessor {
         switch kind {
         case .compressor: subType = kAudioUnitSubType_DynamicsProcessor
         case .limiter: subType = kAudioUnitSubType_PeakLimiter
-        case .voiceIsolation: subType = kAudioUnitSubType_AUSoundIsolation
+        case .voiceIsolation, .vocalRemoval: subType = kAudioUnitSubType_AUSoundIsolation
         default: return nil
         }
         guard format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
@@ -109,6 +112,12 @@ final class AudioEffectUnit: SoundEffectProcessor {
         if status == noErr {
             status = AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback, size(callback))
         }
+        // Before it is initialized: which voice it looks for sets which
+        // model it loads.
+        if kind == .vocalRemoval {
+            set(kAUSoundIsolationParam_SoundToIsolate, Float(kAUSoundIsolationSoundType_HighQualityVoice))
+            set(kAUSoundIsolationParam_WetDryMixPercent, 100)
+        }
         if status == noErr { status = AudioUnitInitialize(unit) }
         // Everything is set by now, so failing runs `deinit`, which lets go
         // of the unit and the buffers.
@@ -143,7 +152,7 @@ final class AudioEffectUnit: SoundEffectProcessor {
         latencies.withLock { known in
             if let latency = known[kind] { return latency }
             var latency = 0.0
-            if kind.isAudio, let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2),
+            if kind.isAudio, let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: kind == .vocalRemoval ? 1 : 2),
                let unit = AudioEffectUnit(effectID: UUID(), kind: kind, format: format.streamDescription.pointee, maxFrames: 4096) {
                 latency = unit.latency
             }
@@ -222,8 +231,14 @@ final class AudioEffectUnit: SoundEffectProcessor {
     /// Runs `frames` frames of `buffers` (non-interleaved, one buffer per
     /// channel, as the unit was made for) through the unit, in place.
     func process(_ buffers: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+        _ = render(buffers, frames: frames)
+    }
+
+    /// `process`, saying whether the unit gave its sound; when it didn't,
+    /// `buffers` are as they were.
+    func render(_ buffers: UnsafeMutablePointer<AudioBufferList>, frames: Int) -> Bool {
         let list = UnsafeMutableAudioBufferListPointer(buffers)
-        guard frames > 0, frames <= maxFrames, list.count == channelCount else { return }
+        guard frames > 0, frames <= maxFrames, list.count == channelCount else { return false }
         source = list
         defer { source = nil }
         var index = 0
@@ -236,12 +251,13 @@ final class AudioEffectUnit: SoundEffectProcessor {
         timeStamp.mSampleTime = sampleTime
         timeStamp.mFlags = .sampleTimeValid
         sampleTime += Float64(frames)
-        guard AudioUnitRender(unit, &flags, &timeStamp, 0, UInt32(frames), output.unsafeMutablePointer) == noErr else { return }
+        guard AudioUnitRender(unit, &flags, &timeStamp, 0, UInt32(frames), output.unsafeMutablePointer) == noErr else { return false }
         index = 0
         while index < channelCount {
             if let from = output[index].mData, let to = list[index].mData { to.copyMemory(from: from, byteCount: frames * 4) }
             index += 1
         }
+        return true
     }
 
     /// Hands the unit the tap's samples as its input.

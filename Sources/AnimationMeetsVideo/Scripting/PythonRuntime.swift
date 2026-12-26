@@ -56,18 +56,8 @@ enum PythonRuntime {
     }
 
     /// The helper's entry point, `amv_host/__main__.py`, in the resource
-    /// bundle: in Contents/Resources in the app, beside the executable as
-    /// SwiftPM builds it.
-    static var hostScript: URL? {
-        let name = "AnimationMeetsVideo_AnimationMeetsVideo.bundle"
-        let folder: URL?
-        if let resources = Bundle.main.resourceURL, let bundle = Bundle(url: resources.appending(path: name)) {
-            folder = bundle.url(forResource: "Python", withExtension: nil)
-        } else {
-            folder = Bundle.module.url(forResource: "Python", withExtension: nil)
-        }
-        return folder?.appending(path: "amv_host/__main__.py")
-    }
+    /// bundle.
+    static var hostScript: URL? { ResourceFolder.url("Python")?.appending(path: "amv_host/__main__.py") }
 
     /// How the helper is started: environment variables ignored (`-E`),
     /// nothing put on the import path for the working directory (`-P`),

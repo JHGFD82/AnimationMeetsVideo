@@ -25,6 +25,11 @@ struct MediaClip: Identifiable, Equatable {
     /// The beats as the person confirmed them, in original time. Detected
     /// beats are not stored here; they are a cache in the package.
     var beatMap = BeatMap()
+    /// Where the song is sung as the person corrected it, in original time,
+    /// in order and apart from one another; empty for one they say isn't.
+    /// Nil until they do, and then what listening finds stands, which isn't
+    /// stored here (`SungRangesCache`). See `SingingEdits.swift`.
+    var sungEdits: [CMTimeRange]?
     /// How much later a moment is in the current file than in the original:
     /// original time `t` is at `t + alignmentOffset` in the file. Trims,
     /// scenes and cuts stay in original time; this is added when reading.

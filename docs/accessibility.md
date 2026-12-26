@@ -94,7 +94,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | , / . and ⌥, / ⌥. | With the retime tool, retime the selected clip instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the retime tool's drags |
 | , / . and ⌥, / ⌥. | With the loop tool, repeat the selected clip further or less far instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the loop tool's drags |
 | Delete | Delete the selected loop region, section, layer, transition, clip, or the clips picked together |
-| Escape | Select nothing (no clip, layer, section, loop region or lasso); not during a value drag, a drag in the tracks (a clip, lasso, section, keyframe, transition side, music point or layer header), or a drag on an EQ or tone graph, a curve's edge slider or a Keyframing range handle, which it cancels |
+| Escape | Select nothing (no clip, layer, section, loop region or lasso); not during a value drag, a drag in the tracks (a clip, lasso, section, keyframe, transition side, music point, mark of singing or layer header), or a drag on an EQ or tone graph, a curve's edge slider or a Keyframing range handle, which it cancels |
 | ⌘A | Pick every clip of the timeline together, for Cut, Copy, Duplicate, Delete, the nudge keys and Put Selection in New Timeline (a lasso, Command-click and Shift-click pick some with the pointer; a clip's VoiceOver actions Add to selection and Remove from selection do it one clip at a time, and Move selection one frame earlier or later moves them) |
 | ⌘X / ⌘C / ⌘V / ⌘D | Cut, copy, paste at the playhead, or duplicate the selected clip, or all the clips picked together (or the selected effect in the effects panel); also in the Edit menu |
 | A / B / Y / R / O | Arrow, blade, slip, retime and loop tools |
@@ -433,6 +433,10 @@ surface from `well` to `overlay` (`Design.textPrimary`, `textSecondary`,
 sheet surface, so sheets use `textSecondary` for their notes. Colour never
 carries meaning alone: clip kinds also differ by icon and name, and
 render states by position on the ruler strip.
+
+The art behind a designer ([designer-backdrops.md](designer-backdrops.md))
+is dimmed so `textTertiary` keeps 4.5:1 on its brightest part, which
+`DesignerBackdropTests` checks, and goes with "Increase contrast" on.
 
 A bar with a color the person gave it (a clip, a section, the loop
 region) has its name and glyphs in white or black, whichever stands out

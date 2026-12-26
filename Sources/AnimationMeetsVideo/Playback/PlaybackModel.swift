@@ -185,6 +185,9 @@ final class PlaybackModel {
                 // showing a skim, or near the playhead after a rough seek,
                 // its time isn't the playhead's.
                 guard let self, self.isPlaying || (!self.playerIsSkimmed && !self.playerIsRough) else { return }
+                // Nor is a new item's while it goes in: its clock says 0
+                // until it is ready.
+                guard !self.isSwapping else { return }
                 // Stopping is told here too, at the player's own time,
                 // after the playhead has gone to the start of that frame.
                 if !self.isPlaying, !self.isTapeScrubbing, self.isInPlayheadsFrame(time) { return }
@@ -534,6 +537,11 @@ final class PlaybackModel {
                 isSwapping = false
                 playStateChanged(player.timeControlStatus != .paused)
             }
+            // Sent there before it goes in, or the player says 0 until the
+            // item is ready. Waited for, or it doesn't take; not in the
+            // player yet, the item is there in microseconds.
+            let here = player.currentTime()
+            if here.isNumeric { _ = await item.seek(to: here, toleranceBefore: .zero, toleranceAfter: .zero) }
             let clock = CMClockGetHostTimeClock()
             let anchorHost = CMClockGetTime(clock)
             let anchor = player.currentTime()

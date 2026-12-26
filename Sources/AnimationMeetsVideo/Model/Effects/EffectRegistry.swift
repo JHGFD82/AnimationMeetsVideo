@@ -413,13 +413,13 @@ struct ControlDefinition: Sendable {
     /// of `effectKind`.
     fileprivate func resolved(owner: EffectDefinition?) -> ControlDefinition {
         var resolved = self
-        // A compressor's, limiter's or voice isolation's controls always
-        // matter: at their defaults they still work. So do a shape's, which
-        // draw it, a Keyframing effect's, which it makes keyframes from,
-        // and a look's, which are what it looks like.
+        // A compressor's, limiter's, voice isolation's or vocal removal's
+        // controls always matter: at their defaults they still work. So do
+        // a shape's, which draw it, a Keyframing effect's, which it makes
+        // keyframes from, and a look's, which are what it looks like.
         if let owner {
             resolved.hasNeutralDefault = switch owner.kind {
-            case .compressor, .limiter, .voiceIsolation: false
+            case .compressor, .limiter, .voiceIsolation, .vocalRemoval: false
             default: !(owner.category == .keyframing || owner.isLook || owner.category == .shapes || owner.category == .pattern)
             }
         }

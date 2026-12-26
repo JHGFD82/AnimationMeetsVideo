@@ -427,7 +427,10 @@ quitting with changes asks the shared quitting question
   its box over it (`AudioKeysGraph`), at the playhead or, while it plays,
   the player's time.
   The ruler and **Add keyframe at playhead** remain available with zero
-  or one keyframe. A separate selection row shows the keyframe's time,
+  or one keyframe. Behind the plot is the designer's backdrop, a
+  drafting table for now in placeholder art
+  ([designer-backdrops.md](designer-backdrops.md)); the graph editors
+  have none. A separate selection row shows the keyframe's time,
   a compact **Ease** menu and **Handles…**. Handles opens reach sliders
   and speed fields for each side of a single keyframe, usable with the
   keyboard and VoiceOver; sides can be added or removed independently.

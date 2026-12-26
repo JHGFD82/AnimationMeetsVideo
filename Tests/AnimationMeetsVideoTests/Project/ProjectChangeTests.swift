@@ -45,6 +45,15 @@ import Testing
         } == "Rename Interview to \u{201C}Talk\u{201D}")
     }
 
+    @Test func namesCorrectionsOfSinging() {
+        var project = EditingProject.empty
+        let song = Self.media("Song")
+        project.clips = [song]
+        #expect(name(project) { $0.correctSinging(SungRanges([1...2]), ofAsset: song.id) } == "Edit Singing of Song")
+        project.correctSinging(SungRanges([]), ofAsset: song.id)
+        #expect(name(project) { $0.correctSinging(nil, ofAsset: song.id) } == "Use Detected Singing of Song")
+    }
+
     @Test func namesKeywordsMadeDeletedAndRenamed() {
         var project = EditingProject.empty
         let a = Self.media()

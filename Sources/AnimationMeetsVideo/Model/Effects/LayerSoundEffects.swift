@@ -45,4 +45,40 @@ extension EditingProject {
             effects.insert(effect, clampedAt: index)
         }
     }
+
+    // MARK: Vocals
+
+    /// Takes the vocals out of a Music layer, or puts them back: the
+    /// switch in its header (docs/audio.md, "Vocal Removal"). Out, its
+    /// Vocal Removal is switched on, or added first in the stack, so it
+    /// hears the song before anything shapes it. Back in, it is switched
+    /// off, keeping its settings for the next time.
+    mutating func setVocalsRemoved(_ removed: Bool, ofLayer layerID: UUID, in timelineID: UUID) {
+        guard let layer = timeline(id: timelineID)?.layer(id: layerID), layer.canRemoveVocals, layer.removesVocals != removed else { return }
+        editLayerEffects(of: layerID, in: timelineID) { effects in
+            if !removed {
+                for index in effects.indices where effects[index].kind == .vocalRemoval { effects[index].enabled = false }
+            } else if let index = effects.firstIndex(where: { $0.kind == .vocalRemoval }) {
+                effects[index].enabled = true
+            } else {
+                effects.insert(Effect.make(.vocalRemoval, among: effects), at: 0)
+            }
+        }
+    }
+}
+
+extension TimelineLayer {
+    /// Whether its header has the vocals' switch: a Music layer's does.
+    /// Sound layers take Vocal Removal as any other sound effect.
+    var canRemoveVocals: Bool { kind == .music }
+
+    /// Whether a Vocal Removal is on for everything on the layer.
+    var removesVocals: Bool { audioEffects.contains { $0.kind == .vocalRemoval && $0.enabled } }
+
+    /// The sound effects the viewer's mix runs: those switched on, and a
+    /// Vocal Removal switched off too, which takes nothing out. With it
+    /// there either way, the header's switch is heard at once instead of
+    /// building the player's item again (docs/audio.md, "Vocal Removal").
+    /// Exports leave it out, as any effect switched off.
+    var viewerAudioEffects: [Effect] { audioEffects.filter { $0.enabled || $0.kind == .vocalRemoval } }
 }

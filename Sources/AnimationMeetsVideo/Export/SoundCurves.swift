@@ -90,16 +90,20 @@ struct ScalarCurve: Sendable {
 
 /// What a sound effect's controls set as it plays, worked out from the
 /// effect off the audio thread, so a buffer only reads curves (F129):
-/// for the EQ its bands, for an Audio Unit its parameters.
+/// for the EQ its bands, for an Audio Unit its parameters, for Vocal
+/// Removal how much of the voice it takes out.
 enum SoundEffectPlan: Sendable {
     case equalizer(EqualizerPlan)
     case unit([UnitParameter])
+    case vocalRemoval(VocalRemovalPlan)
     /// A picture effect, which sets nothing on sound.
     case none
 
     init(_ effect: Effect) {
         if effect.kind == .equalizer {
             self = .equalizer(EqualizerPlan(effect))
+        } else if effect.kind == .vocalRemoval {
+            self = .vocalRemoval(VocalRemovalPlan(effect))
         } else if let parameters = AudioEffectUnit.parameters(of: effect) {
             self = .unit(parameters)
         } else {
@@ -120,6 +124,29 @@ struct UnitParameter: Sendable {
     /// The parameter's value at `time`, in the clip's source time.
     func value(at time: CMTime) -> Float {
         Float(clamp(curve.value(at: time))) / divisor
+    }
+}
+
+/// How much of the voice Vocal Removal takes out, as a curve.
+struct VocalRemovalPlan: Sendable {
+    private let curve: ScalarCurve
+    private let clamp = ControlClamp(.vocalRemovalAmount)
+
+    /// A control that is off or deleted counts as at its default. An
+    /// effect switched off, which the viewer still runs, takes nothing out.
+    init(_ effect: Effect) {
+        guard effect.enabled else {
+            curve = ScalarCurve(constant: 0)
+            return
+        }
+        let fallback = ControlKind.vocalRemovalAmount.defaultValues[0]
+        curve = effect.control(.vocalRemovalAmount).flatMap { $0.enabled ? $0 : nil }
+            .map { ScalarCurve($0.number, component: 0, fallback: fallback) } ?? ScalarCurve(constant: fallback)
+    }
+
+    /// The share at `time`, 0...1.
+    func value(at time: CMTime) -> Float {
+        Float(clamp(curve.value(at: time)) / 100)
     }
 }
 

@@ -59,8 +59,8 @@ struct CompositionKey: Equatable {
                 }
                 copy.layers[index].volume = AnimatedValue(0.0)
                 copy.layers[index].pan = panned(copy.layers[index].pan)
-                copy.layers[index].audioEffects = copy.layers[index].audioEffects
-                    .filter(\.enabled).map { Effect(id: $0.id, kind: $0.kind, controls: []) }
+                copy.layers[index].audioEffects = copy.layers[index].viewerAudioEffects
+                    .map { Effect(id: $0.id, kind: $0.kind, controls: []) }
                 for clip in copy.layers[index].clips.indices {
                     copy.layers[index].clips[clip].volume = AnimatedValue(0.0)
                     copy.layers[index].clips[clip].pan = panned(copy.layers[index].clips[clip].pan)

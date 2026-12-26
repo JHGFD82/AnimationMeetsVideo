@@ -42,7 +42,8 @@ struct KeyframeGraphView: View {
     /// The panel's graphs, which hold this one's selection; with others,
     /// this one shares its time with them.
     var link: KeyframeGraphLink?
-    /// The designer supplies its own glyph and skimming control.
+    /// The designer supplies its own glyph and skimming control, and has
+    /// its backdrop behind the plot.
     var isInDesigner = false
 
     /// The keyframes as a drag in progress leaves them, drawn instead of
@@ -226,6 +227,9 @@ struct KeyframeGraphView: View {
                         scrolled(scroll, c, layout: layout)
                     }
                 }
+                // Behind the plot rather than in it, so it stays still
+                // while the graph scrolls and zooms over it.
+                .background { if isInDesigner { DesignerBackdrop(art: .keyframeDesigner) } }
                 if shared == nil {
                     Groove()
                     zoomBar(c)

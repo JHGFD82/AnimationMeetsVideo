@@ -95,7 +95,9 @@ final class MixCurves: @unchecked Sendable {
     struct Curves: Equatable, Sendable {
         var volume: [UUID: AnimatedValue<Double>] = [:]
         var pan: [UUID: AnimatedValue<Double>] = [:]
-        /// The enabled sound effects of each clip that has any, in order.
+        /// The sound effects each clip or layer that has any plays
+        /// through, in order: the enabled ones, and for the viewer a
+        /// layer's Vocal Removal switched off too.
         var effects: [UUID: [Effect]] = [:]
     }
 
@@ -154,7 +156,10 @@ final class MixCurves: @unchecked Sendable {
     var compiled: Compiled { state.withLock { $0.compiled } }
 
     /// The curves of every clip and Sound or Music layer of `project`.
-    static func of(_ project: EditingProject) -> Curves {
+    /// `forPreview` as the composition they are played with was built: the
+    /// viewer runs a layer's Vocal Removal switched off too
+    /// (`TimelineLayer.viewerAudioEffects`), and both must count its delay.
+    static func of(_ project: EditingProject, forPreview: Bool = false) -> Curves {
         var curves = Curves()
         let flat = AnimatedValue(0.0)
         // Main's music shown in the open timeline plays in that one's time,
@@ -166,7 +171,7 @@ final class MixCurves: @unchecked Sendable {
                 if layer.kind.isAudio {
                     if layer.volume != flat { curves.volume[layer.id] = layer.volume }
                     if layer.pan != flat { curves.pan[layer.id] = layer.pan }
-                    let effects = layer.audioEffects.filter(\.enabled)
+                    let effects = forPreview ? layer.viewerAudioEffects : layer.audioEffects.filter(\.enabled)
                     if !effects.isEmpty { curves.effects[layer.id] = effects }
                 }
                 for clip in layer.clips {
@@ -279,6 +284,10 @@ enum AudioLevelTap {
             guard let epoch else { return }
             context.process(bufferList, frames: frames, start: start, in: epoch)
         }
+
+        /// An effect it was to play its sound through that couldn't be
+        /// made, once it has mixed a buffer.
+        var missingEffect: EffectKind? { epoch.flatMap { context.missingEffect(in: $0) } }
     }
 
     private static func makeTap(_ context: TapContext) -> MTAudioProcessingTap? {
@@ -471,7 +480,16 @@ enum AudioLevelTap {
             let units = effects.compactMap { effect in
                 SoundEffects.processor(effectID: effect.id, kind: effect.kind, format: format, maxFrames: maxFrames).map { (effect.stage, $0) }
             }
-            return Epoch(format: format, units: units, meteredFrames: meter != nil ? max(0, maxFrames) : 0)
+            let epoch = Epoch(format: format, units: units, meteredFrames: meter != nil ? max(0, maxFrames) : 0)
+            if let missing = missingEffect(in: epoch) {
+                exportLog.error("The mix plays without \(missing.rawValue, privacy: .public), which couldn't be made at \(format.mSampleRate) Hz")
+            }
+            return epoch
+        }
+
+        /// The first of the track's effects `epoch` couldn't make.
+        func missingEffect(in epoch: Epoch) -> EffectKind? {
+            effects.first { effect in !epoch.units.contains { $0.unit.effectID == effect.id } }?.kind
         }
 
         /// Each frame's K-weighted squares summed over left and right, for

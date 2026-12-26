@@ -203,6 +203,7 @@ import Testing
         #expect(AudioEffectUnit.latency(of: .equalizer) == 0)
         #expect(AudioEffectUnit.latency(of: .compressor) > 0.001)
         #expect(AudioEffectUnit.latency(of: .voiceIsolation) > 0.03)
+        #expect(AudioEffectUnit.latency(of: .vocalRemoval) > 0.03)
         #expect(AudioEffectUnit.latency(of: .color) == 0)
     }
 

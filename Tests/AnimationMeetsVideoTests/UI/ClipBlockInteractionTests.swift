@@ -292,6 +292,64 @@ struct ClipBlockInteractionTests {
         #expect(calls.moves.count == 1)
     }
 
+    /// The selected song's marks: 50 points a second on a 40-point clip,
+    /// sung from 1 s to 3 s of its 4, its strip along the foot.
+    private func singing(_ calls: Calls, _ edits: @escaping (SungRanges?) -> Void) throws -> EventHarness {
+        let url = URL(filePath: "/nonexistent/sung-\(UUID().uuidString).wav")
+        SungRangesCache.shared.store(SungRanges([1...3]), for: url)
+        let song = MediaClip(
+            name: "Song", kind: .audio, url: url, duration: CMTime(value: 4, timescale: 1), frameRate: 0, colorSpace: .rec709, codecName: "WAV"
+        )
+        let clip = TimelineClip(source: .media(song.id), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))
+        var model = ClipBlockModel.sample(clip, info: .media(song), color: Design.ClipTone.music.color, selected: true)
+        model.marksSinging = true
+        var handlers = ClipBlockHandlers.inert(onSelect: { calls.selects += 1 }, onMove: { start, _ in
+            calls.moves.append(start)
+            return true
+        })
+        handlers.resolveMove = { start, _ in ClipMovePreview(start: CMTimeMaximum(.zero, start), layerID: nil, offsetY: 0) }
+        handlers.onCorrectSinging = edits
+        return EventHarness(ClipBlockView(model: model, handlers: LiveClipHandlers(handlers)), size: CGSize(width: 400, height: 40))
+    }
+
+    /// Dragged on the strip, an end of a bar moves, a gap is marked and a
+    /// bar cleared, and the clip stays where it is.
+    @Test(arguments: [(150, 175, [1...3.5]), (25, 40, [0.5...0.8, 1...3]), (90, 110, [1...1.8, 2.2...3])] as [(Double, Double, [ClosedRange<Double>])])
+    func aDragOnTheMarksCorrectsThem(from: Double, to: Double, wanted: [ClosedRange<Double>]) async throws {
+        let calls = Calls()
+        var edits: [SungRanges?] = []
+        let harness = try singing(calls) { edits.append($0) }
+        try await harness.press(at: CGPoint(x: from, y: 35), dragTo: CGPoint(x: to, y: 35))
+        #expect(edits.isEmpty)
+        harness.mouse(.leftMouseUp, at: CGPoint(x: to, y: 35))
+        try await waitUntil("the singing to be corrected") { edits.count == 1 }
+        let ranges = edits.first??.ranges ?? []
+        #expect(ranges.count == wanted.count, "\(ranges)")
+        for (range, want) in zip(ranges, wanted) {
+            #expect(abs(range.lowerBound - want.lowerBound) < 0.05 && abs(range.upperBound - want.upperBound) < 0.05, "\(ranges)")
+        }
+        #expect(calls.moves.isEmpty)
+    }
+
+    /// Escape puts the marks back, a click on them is the clip's, and above
+    /// them a drag still moves it.
+    @Test func theMarksLeaveClicksAndMovesToTheClip() async throws {
+        let calls = Calls()
+        var edits: [SungRanges?] = []
+        let harness = try singing(calls) { edits.append($0) }
+        try await harness.press(at: CGPoint(x: 90, y: 35), dragTo: CGPoint(x: 110, y: 35))
+        harness.escape()
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 110, y: 35))
+        try await harness.settle(250)
+        #expect(edits.isEmpty)
+        try await harness.click(at: CGPoint(x: 100, y: 35))
+        try await waitUntil("the click to be heard") { calls.selects == 1 }
+        try await harness.press(at: CGPoint(x: 100, y: 12), dragTo: CGPoint(x: 150, y: 12))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 12))
+        try await waitUntil("the clip to be moved") { calls.moves.count == 1 }
+        #expect(edits.isEmpty)
+    }
+
     /// Escape and the button coming up in the same turn: not committed.
     @Test func escapeJustBeforeLettingGoCommitsNothing() async throws {
         let calls = Calls()

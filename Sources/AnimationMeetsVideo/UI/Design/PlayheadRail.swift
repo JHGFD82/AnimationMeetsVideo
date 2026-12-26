@@ -96,6 +96,8 @@ struct PlayheadRail: NSViewRepresentable {
         private var boundMapping: [Double] = []
         private var boundWidth: CGFloat = 0
         private var itemObservation: NSKeyValueObservation?
+        /// The new item's status, until it is ready to be bound to.
+        private var readyObservation: NSKeyValueObservation?
         private var boundaryObserver: Any?
         private var jumpObserver: NSObjectProtocol?
 
@@ -226,6 +228,16 @@ struct PlayheadRail: NSViewRepresentable {
                     Task { @MainActor in self?.refollow() }
                 }
             }
+            // A new item's clock says 0 until it is ready, which would send
+            // the playhead to the start and back: it stays with the last
+            // one, stopped where it was, until then.
+            readyObservation = nil
+            if let next = player.currentItem, next !== boundItem, boundItem != nil, next.status == .unknown {
+                readyObservation = next.observe(\.status) { [weak self] _, _ in
+                    Task { @MainActor in self?.refollow() }
+                }
+                return
+            }
             // The item was swapped and has seeked since it was bound: bind
             // to it again, so the animation follows its timeline as it is.
             if boundMapping.last != following.mapping.last {
@@ -304,6 +316,7 @@ struct PlayheadRail: NSViewRepresentable {
             boundaryObserver = nil
             jumpObserver = nil
             itemObservation = nil
+            readyObservation = nil
             boundPlayer = nil
             boundItem = nil
             boundMapping = []

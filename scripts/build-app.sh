@@ -41,8 +41,8 @@ if [ "$(lipo -archs "$binary")" != "arm64" ]; then
     exit 1
 fi
 # The resource bundle, which holds the effect packages that ship with the
-# app and the Python helper's code; EffectPackageStore.builtInFolder and
-# PythonRuntime.hostScript look for it in Contents/Resources.
+# app, the Python helper's code and the designers' backdrops;
+# ResourceFolder looks for it in Contents/Resources.
 resources="$bin/AnimationMeetsVideo_AnimationMeetsVideo.bundle"
 
 plutil -lint Packaging/Info.plist
