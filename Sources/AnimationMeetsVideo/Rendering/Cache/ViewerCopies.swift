@@ -92,9 +92,11 @@ struct ViewerCopyIndex: Equatable, Sendable {
 /// - **Long videos wait**: a video whose scenes aren't detected is copied
 ///   whole, and a whole copy of more than `wholeCopyLimit` seconds is
 ///   held back until the person agrees to it (`allowWholeCopies`) or the
-///   scenes arrive; meanwhile builds read the original. Which assets are
-///   held is `awaitingAgreement`, which the editor asks about
-///   (`LongVideoCopyPrompt`).
+///   scenes arrive. Meanwhile the parts its clips play are copied, with a
+///   little each side (`playedParts`): at once while they add up to no
+///   more than that limit, and for a movie export however long they are.
+///   Which assets have more than that to copy is `awaitingAgreement`,
+///   which the editor asks about (`LongVideoCopyPrompt`).
 @MainActor
 @Observable
 final class ViewerCopies {
@@ -105,8 +107,8 @@ final class ViewerCopies {
     /// The file being copied and how far along, 0...1.
     private(set) var progressNote: (name: String, progress: Double)?
     /// The video assets, in timeline order, whose whole-file copies are
-    /// held back for an answer: each is longer than `wholeCopyLimit`, has
-    /// no detected scenes, and isn't copied yet. Empty for a manager that
+    /// held back for an answer: each has more than `wholeCopyLimit` played,
+    /// has no detected scenes, and isn't copied yet. Empty for a manager that
     /// doesn't make its package's copies.
     private(set) var awaitingAgreement: [UUID] = []
 
@@ -281,6 +283,9 @@ final class ViewerCopies {
     }
     /// Assets the person agreed to copy whole, scenes or not.
     @ObservationIgnored private var wholeCopiesAllowed: Set<UUID> = []
+    /// Assets a movie export has played: the parts of them clips play are
+    /// copied without asking for the rest of this session, however long.
+    @ObservationIgnored private var partsAllowed: Set<UUID> = []
     /// The project `wanted` was last taken from, to take it again when an
     /// agreement changes what is held.
     @ObservationIgnored private var lastProject: EditingProject?
@@ -321,20 +326,24 @@ final class ViewerCopies {
         return Self.stretches(in: project, sceneTracks: tracks) + alsoWanted(project, tracks)
     }
 
-    /// Makes `all` what is wanted, less the whole copies of long videos
-    /// held back for an answer, which go to `awaitingAgreement`. One a
+    /// Makes `all` what is wanted, with the played parts of a long video in
+    /// place of its whole copy until that is agreed to; one with more than
+    /// `wholeCopyLimit` of parts goes to `awaitingAgreement` instead. What a
     /// copy already holds stays wanted: left out, the copy would be
     /// deleted as unused.
     private func take(_ all: [Wanted], from project: EditingProject) {
         lastProject = project
         var held: [UUID] = []
-        wanted = all.filter { want in
-            guard want.needsAgreement, !wholeCopiesAllowed.contains(want.assetID) else { return true }
-            if records.contains(where: { $0.original == want.original.path && $0.range.containsTimeRange(want.range) }) {
-                return true
-            }
+        func isCopied(_ want: Wanted) -> Bool {
+            records.contains { $0.original == want.original.path && $0.range.containsTimeRange(want.range) }
+        }
+        wanted = all.flatMap { want -> [Wanted] in
+            guard want.needsAgreement, !wholeCopiesAllowed.contains(want.assetID), !isCopied(want) else { return [want] }
+            let parts = Self.playedParts(of: want, in: project)
+            let length = parts.reduce(0) { $0 + $1.range.duration.seconds }
+            if partsAllowed.contains(want.assetID) || length <= Self.wholeCopyLimit { return parts }
             if !held.contains(want.assetID) { held.append(want.assetID) }
-            return false
+            return parts.filter(isCopied)
         }
         leaveOutWhatWontFit()
         // Another window's manager doesn't copy, so it has nothing to ask.
@@ -381,12 +390,20 @@ final class ViewerCopies {
     }
 
     /// Makes every copy `project` needs that is missing, at once, and
-    /// returns the copies then held: what an export draws from. A stretch
-    /// that can't be copied is left out, and the build reads its original.
+    /// returns the copies then held: what an export draws from. Of a long
+    /// video held back for an answer, the parts played are made without
+    /// one if the timeline exported, `timelineID`, plays it: compressed
+    /// footage is never exported from for want of an answer. A stretch
+    /// that can't be copied is left out, and the build reads its original,
+    /// which the export then says (`CompositionExporter.export`).
     /// Cancelling the calling task stops waiting; the copy under way goes
     /// on in the background unless playing.
-    func makeAll(for project: EditingProject, progress: @escaping (Double) -> Void = { _ in }) async throws -> ViewerCopyIndex {
-        // A long video held back for an answer is read from its original.
+    func makeAll(
+        for project: EditingProject, playing timelineID: UUID? = nil, progress: @escaping (Double) -> Void = { _ in }
+    ) async throws -> ViewerCopyIndex {
+        let played = project.filesPlayed(in: timelineID ?? project.rootTimelineID)
+        let exported = project.clips.filter { clip in clip.url.map { played.contains($0) } ?? false }
+        partsAllowed.formUnion(exported.map(\.id))
         take(allWanted(in: project), from: project)
         refresh()
         guard packageURL != nil, isOwner else { return index }
@@ -636,6 +653,36 @@ final class ViewerCopies {
         }
         return wanted
     }
+
+    /// The parts of `whole`, a long video's whole copy not agreed to, that
+    /// the project's clips play, each with `partMargin` either side for
+    /// transitions and small trims, and out to whole multiples of
+    /// `partStep`, so that nudging a trim doesn't copy it again. One inside
+    /// another is left out.
+    nonisolated static func playedParts(of whole: Wanted, in project: EditingProject) -> [Wanted] {
+        guard let asset = project.mediaClip(id: whole.assetID) else { return [] }
+        var ranges: [CMTimeRange] = []
+        for clip in project.timelines.flatMap(\.layers).flatMap(\.clips)
+        where clip.streams != .audio && clip.source == .media(whole.assetID) {
+            let start = asset.fileTime(forSourceTime: clip.playedRange.start).seconds - partMargin
+            let end = asset.fileTime(forSourceTime: clip.playedRange.end).seconds + partMargin
+            guard start.isFinite, end.isFinite else { continue }
+            let part = CMTimeRange(
+                start: CMTime(seconds: (start / partStep).rounded(.down) * partStep, preferredTimescale: 600),
+                end: CMTime(seconds: (end / partStep).rounded(.up) * partStep, preferredTimescale: 600)
+            ).intersection(whole.range)
+            if part.duration > .zero, !ranges.contains(where: { $0.containsTimeRange(part) }) {
+                ranges.removeAll { part.containsTimeRange($0) }
+                ranges.append(part)
+            }
+        }
+        return ranges.map { Wanted(original: whole.original, name: whole.name, range: $0, assetID: whole.assetID) }
+    }
+
+    /// Seconds copied either side of what a clip plays of a long video.
+    nonisolated static let partMargin: Double = 5
+    /// What such a part's ends are rounded out to, in seconds.
+    nonisolated static let partStep: Double = 10
 
     /// Whether footage in `codec` is copied: all but ProRes, which already
     /// decodes frame by frame and is what a copy would be.

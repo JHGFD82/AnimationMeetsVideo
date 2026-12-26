@@ -7,10 +7,11 @@ import Foundation
 /// stills: a composition is as long as its tracks' media, and the player
 /// draws only a composition with a video track, so the frame is stretched
 /// under the stills on a track no instruction shows (see
-/// docs/graphic-layers.md, "How a still is drawn"). Written once to the
+/// docs/graphic-layers.md, "How a still is drawn"). ProRes, as all else an
+/// export reads the picture from is. Written once to the
 /// Caches folder, next to the stereo copies and the silence.
 enum BlankFrame {
-    static var url: URL { StereoProxies.folder.appending(path: "black-frame.mov") }
+    static var url: URL { StereoProxies.folder.appending(path: "black-frame-prores.mov") }
 
     /// The movie, written first if it isn't there. Keep the asset while its
     /// track is used: a track whose asset is gone can't be inserted from.
@@ -40,7 +41,7 @@ enum BlankFrame {
         let side = 64
         let writer = try AVAssetWriter(outputURL: destination, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side,
+            AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: side, AVVideoHeightKey: side,
         ])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)

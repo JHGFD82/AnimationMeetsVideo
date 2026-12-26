@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -524,7 +525,7 @@ final class ExportWindow {
                 // (D14): those still missing are made first, at once, and
                 // the bar shows them before the export itself.
                 if job.format.movie != nil, let copies {
-                    job.copies = try await copies.makeAll(for: job.projectToExport) { progress($0) }
+                    job.copies = try await copies.makeAll(for: job.projectToExport, playing: job.timelineID) { progress($0) }
                     progress(0)
                 }
                 // Subject Masks cut nothing until their mattes are made.
@@ -551,6 +552,7 @@ final class ExportWindow {
         let project = job.projectToExport
         // Only shown once the export is done.
         let report = ReportBox()
+        let compressed = OSAllocatedUnfairLock(initialState: [String]())
         let url = job.destination
         switch job.format {
         case .proRes422, .proRes4444:
@@ -558,7 +560,8 @@ final class ExportWindow {
                 project: project, timelineID: job.timelineID, preset: job.format.movie ?? .proRes422,
                 loudness: job.loudness, audioTracks: job.audioTracks, transparency: job.keepsTransparency,
                 to: url, cache: cache, viewerCopies: job.copies,
-                progress: progress, onMastered: { report.value = $0 }
+                progress: progress, onMastered: { report.value = $0 },
+                onOriginalsRead: { names in compressed.withLock { $0 = names } }
             )
         case .wavMix:
             report.value = try await AudioExport.exportMix(
@@ -571,7 +574,19 @@ final class ExportWindow {
                 replacing: job.replacing, progress: progress
             )
         }
-        return report.value?.summary
+        let notes = [report.value?.summary, compressedNote(for: compressed.withLock { $0 })].compactMap { $0 }
+        return notes.isEmpty ? nil : notes.joined(separator: "\n\n")
+    }
+
+    /// What a finished export says of the clips `names`, whose compressed
+    /// files it read for want of their ProRes copies; nil for none.
+    nonisolated static func compressedNote(for names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        let what = names.count == 1
+            ? "\u{201C}\(first)\u{201D} was read from its original, compressed file"
+            : "\(names.count) clips were read from their original, compressed files (\(names.joined(separator: ", ")))"
+        return "\(what), because no ProRes copy could be made. The project\u{2019}s disk may be too full. "
+            + "Frames can be dropped or repeated there: make room and export again, or check those clips in the exported file."
     }
 
     /// Notes how `job` ended and starts the next one waiting, or, with

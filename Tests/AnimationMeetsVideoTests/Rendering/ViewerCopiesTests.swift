@@ -168,9 +168,95 @@ import Testing
         #expect(try await ViewerCopies.frameTimes(of: copy).count == 10)
     }
 
-    /// A Subject Mask on a clip of a held video still has its stretch
-    /// copied, without asking: the part played and a margin, which its
-    /// mattes are made from (docs/subject-mask.md).
+    /// The parts played of a long video without scenes are copied without
+    /// asking while they are short, each with a margin and out to whole
+    /// tens of seconds, so a nudged trim wants the same copy.
+    @Test func theShortPartsPlayedOfALongVideoAreCopiedWithoutAsking() throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let long = try placeLongVideo(minutes: 10, in: &fixture, skipsScenes: true)
+        let clip = try #require(fixture.project.timelines[0].layers.flatMap(\.clips).first)
+        func parts(playing start: Double, to end: Double) -> [ViewerCopies.Wanted] {
+            let (from, to) = (seconds(start), seconds(end))
+            fixture.project.editClip(clip.id, in: fixture.timelineID) { clip in
+                clip.trimStart = from
+                clip.trimEnd = to
+            }
+            return ViewerCopies.stretches(in: fixture.project).filter(\.needsAgreement)
+                .flatMap { ViewerCopies.playedParts(of: $0, in: fixture.project) }
+        }
+        let first = parts(playing: 127, to: 133)
+        #expect(first.map(\.range) == [CMTimeRange(start: seconds(120), end: seconds(140))])
+        #expect(first.allSatisfy { $0.assetID == long && !$0.needsAgreement })
+        #expect(parts(playing: 126, to: 134) == first)
+        // At the file's ends, no further than the file goes.
+        #expect(parts(playing: 2, to: 4).map(\.range) == [CMTimeRange(start: .zero, end: seconds(10))])
+        #expect(parts(playing: 594, to: 600).first?.range.end == seconds(600))
+
+        _ = parts(playing: 127, to: 133)
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        // Playing, so nothing is started while the test looks.
+        copies.setPlaying(true)
+        copies.update(project: fixture.project)
+        #expect(copies.awaitingAgreement.isEmpty)
+        #expect(copies.unmade == first)
+
+        // More than three minutes of it is asked about.
+        _ = parts(playing: 100, to: 400)
+        copies.update(project: fixture.project)
+        #expect(copies.awaitingAgreement == [long])
+        #expect(copies.unmade.isEmpty)
+        copies.packageURL = nil
+    }
+
+    /// An export doesn't read a long video nobody answered about from its
+    /// compressed file: it copies the parts played, and then nothing waits
+    /// for an answer. One the exported timeline doesn't play still waits.
+    @Test func anExportCopiesThePartsPlayedOfAHeldVideo() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let long = try placeLongVideo(minutes: 10, in: &fixture, skipsScenes: true)
+        let other = fixture.project.addTimeline(name: "Other", frameSize: CGSize(width: 128, height: 72), frameRate: 24, colorSpace: .rec709)
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        copies.setPlaying(true)
+        // No file is there to copy, so each try fails at once.
+        _ = try await copies.makeAll(for: fixture.project, playing: other)
+        #expect(copies.awaitingAgreement == [long])
+        _ = try await copies.makeAll(for: fixture.project, playing: fixture.timelineID)
+        #expect(copies.awaitingAgreement.isEmpty)
+        copies.update(project: fixture.project)
+        #expect(copies.unmade.map(\.assetID) == [long])
+        copies.packageURL = nil
+    }
+
+    /// A build knows the compressed files it read itself, by name for the
+    /// export's report: none once their copies are made, and never ProRes.
+    @Test func anExportSaysWhichCompressedFilesItRead() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 60, frames: 24)
+        _ = try await fixture.addClip(luma: 200, frames: 24, compressed: true)
+        let asset = try #require(fixture.project.clips.last)
+        let plain = try await fixture.build()
+        #expect(CompositionExporter.compressedFootage(readBy: plain, in: fixture.project) == [asset.name])
+
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        let index = try await copies.makeAll(for: fixture.project)
+        let copied = try await CompositionExporter.buildComposedTimeline(
+            for: fixture.project, timelineID: fixture.timelineID, viewerCopies: index
+        )
+        #expect(CompositionExporter.compressedFootage(readBy: copied, in: fixture.project) == [])
+        #expect(ExportWindow.compressedNote(for: []) == nil)
+        #expect(ExportWindow.compressedNote(for: ["Take 1"])?.contains("Take 1") == true)
+        copies.packageURL = nil
+    }
+
+    /// A Subject Mask on a clip of a held video has its stretch copied,
+    /// without asking: the part played and a margin, which its mattes are
+    /// made from (docs/subject-mask.md).
     @Test func aSubjectMaskOnAHeldVideoHasItsStretchCopied() throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }
@@ -194,9 +280,10 @@ import Testing
         // Playing, so nothing is started while the test looks.
         copies.setPlaying(true)
         copies.update(project: fixture.project)
-        // The whole video still waits to be agreed to; the mask's stretch
-        // doesn't, and renders wait for it.
-        #expect(copies.awaitingAgreement == [long])
+        // Its stretch is within the part played, and waits for no answer;
+        // renders wait for it.
+        #expect(copies.awaitingAgreement.isEmpty)
+        #expect(copies.unmade.contains { $0.assetID == long && $0.range.containsTimeRange(wanted[0].range) })
         #expect(!copies.isSettled)
         copies.packageURL = nil
     }

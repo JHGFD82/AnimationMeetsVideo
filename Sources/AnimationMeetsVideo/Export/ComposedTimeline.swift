@@ -21,6 +21,9 @@ struct ComposedTimeline: @unchecked Sendable {
     /// (`ViewerPipeline`): footage none of them holds is drawn from its
     /// original.
     var viewerCopies: ViewerCopyIndex?
+    /// The files whose picture it reads some of from the file itself, no
+    /// ProRes copy holding it. ProRes files are among them.
+    var originalsRead: Set<URL> = []
     /// The largest scale its frames fit in memory at, for the viewer to
     /// draw no larger (`FrameMemory`): 1 but for extreme projects. The
     /// second is `unrenderedVideoComposition`'s.

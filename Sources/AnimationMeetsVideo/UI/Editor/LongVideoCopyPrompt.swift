@@ -119,8 +119,8 @@ final class LongVideoCopyPrompt {
             + "which could take about \(size) or more of disk space in the project "
             + "(ProRes takes roughly 1 GB a minute of HD video, several times that for 4K).\n\n"
             + "Detect Scenes \(failed ? "tries finding the scenes again, then copies" : "finds the cuts first, then copies") "
-            + "only the scenes the timelines use. Until a copy is made, the timelines read the original file, "
-            + "which can play and render more slowly."
+            + "only the scenes the timelines use. Until a copy is made, the timelines read the original, compressed file, "
+            + "which can play and render more slowly. Exporting a movie copies the parts it plays first."
     }
 
     /// "12 minutes", "1 hour 5 minutes"; never under "3 minutes" here.

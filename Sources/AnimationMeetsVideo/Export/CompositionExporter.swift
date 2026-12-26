@@ -171,7 +171,10 @@ enum CompositionExporter {
         /// Each retimed sound's track, the source track it plays from and
         /// how it is retimed.
         var retimedSound: [RetimedSoundFlush.Sound] = []
-        /// A stretch of some source's picture, to fill time after the last clip.
+        /// The files read themselves for want of a copy (`ComposedTimeline.originalsRead`).
+        var originalsRead: Set<URL> = []
+        /// A stretch of some source's picture, to fill time after the last
+        /// clip: from its ProRes copy, where that is what plays.
         var filler: (track: AVAssetTrack, range: CMTimeRange)?
         let mix = MixCurves.of(project, forPreview: forPreview)
         /// Where the last sound ends, as placed, before any is moved earlier.
@@ -289,6 +292,12 @@ enum CompositionExporter {
                             if let copy = part.copy, from.track !== sourceVideo, !placement.copiesRead.contains(copy.url.lastPathComponent) {
                                 placement.copiesRead.append(copy.url.lastPathComponent)
                             }
+                            if from.track === sourceVideo { originalsRead.insert(info.url) }
+                            if filler == nil {
+                                filler = (from.track, CMTimeRange(
+                                    start: CMTimeSubtract(start, from.offset), duration: CMTimeSubtract(end, start)
+                                ))
+                            }
                             let partAt = CMTimeAdd(at, CMTimeSubtract(start, file.start))
                             // A tick late, so a frame stamped a hair after
                             // its time is still the one shown
@@ -320,7 +329,6 @@ enum CompositionExporter {
                         if length != file.duration {
                             track?.scaleTimeRange(CMTimeRange(start: at, duration: file.duration), toDuration: length)
                         }
-                        if filler == nil { filler = (sourceVideo, file) }
                         if playing == nil { placement.drawSourceStart = file.start }
                         let played = CMTimeRange(start: at, duration: length)
                         playing = playing.map { $0.union(played) } ?? played
@@ -478,6 +486,7 @@ enum CompositionExporter {
             composition: composition, videoComposition: videoComposition,
             segments: plan.map(\.segment), cachedKeys: cachedKeys, audioTracks: audioTracks,
             unrenderedVideoComposition: unrendered,
+            originalsRead: originalsRead,
             largestScale: forPreview ? videoComposition.map { FrameMemory.scale(fitting: $0) } ?? 1 : 1,
             largestUnrenderedScale: forPreview ? unrendered.map { FrameMemory.scale(fitting: $0) } ?? 1 : 1
         )
@@ -607,8 +616,9 @@ enum CompositionExporter {
     /// (`TapFreeMix`), and mastered to the loudness target unless that is
     /// as mixed (`LoudnessMastering`), which takes the first tenth of the
     /// progress. The picture is read from `viewerCopies`, the ProRes copies
-    /// of the clips (D14), wherever they hold it. Returns how many rendered
-    /// segments were reused.
+    /// of the clips (D14), wherever they hold it; `onOriginalsRead` is told
+    /// the clips of compressed footage read from their own files because
+    /// none does. Returns how many rendered segments were reused.
     @discardableResult
     static func export(
         project: EditingProject,
@@ -621,7 +631,8 @@ enum CompositionExporter {
         cache: RenderCache? = nil,
         viewerCopies: ViewerCopyIndex? = nil,
         progress: @escaping @Sendable (Double) -> Void = { _ in },
-        onMastered: @escaping @Sendable (LoudnessMastering.Report) -> Void = { _ in }
+        onMastered: @escaping @Sendable (LoudnessMastering.Report) -> Void = { _ in },
+        onOriginalsRead: @escaping @Sendable ([String]) -> Void = { _ in }
     ) async throws -> Int {
         try ExportDestinations.refuseMediaFile(at: url, in: project)
         let composed = try await buildComposedTimeline(
@@ -629,6 +640,8 @@ enum CompositionExporter {
             keepsTransparency: keepsTransparency(preset: preset, asked: transparency)
         )
         try FrameMemory.check(composed)
+        let compressed = compressedFootage(readBy: composed, in: project)
+        if !compressed.isEmpty { onOriginalsRead(compressed) }
         let curves = MixCurves(MixCurves.of(project))
         let mastered = try await LoudnessMastering.master(
             composed, curves: curves, to: loudness, in: FileManager.default.temporaryDirectory,
@@ -704,6 +717,21 @@ enum CompositionExporter {
             throw failure ?? CompositionError.exportFailed(error.localizedDescription)
         }
         return composed.cachedKeys.count
+    }
+
+    /// The names of the clips of compressed footage (H.264, HEVC and all
+    /// else a ProRes copy is made of) that `composed` reads some of from
+    /// their own files, in the browser's order, each once.
+    static func compressedFootage(readBy composed: ComposedTimeline, in project: EditingProject) -> [String] {
+        guard !composed.originalsRead.isEmpty else { return [] }
+        var names: [String] = []
+        for clip in project.clips where clip.kind == .video && !clip.isAnimatedPicture {
+            guard let url = clip.url, composed.originalsRead.contains(url), ViewerCopies.needsCopy(codec: clip.codecName),
+                  !names.contains(clip.name)
+            else { continue }
+            names.append(clip.name)
+        }
+        return names
     }
 
     /// Whether an export keeps transparency: if and only if it is ProRes

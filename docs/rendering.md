@@ -429,13 +429,18 @@ after that works on the copy.
 - **Long videos without scenes wait to be agreed to.** A whole-file
   copy longer than three minutes (`ViewerCopies.wholeCopyLimit`) of a
   video with no detected scenes can be many gigabytes (ProRes 422 is
-  about 1 GB a minute at 1080p), so it isn't started on its own: the
-  asset is listed in `awaitingAgreement` and its clips are read from
-  the original meanwhile. It isn't waited for by renders, nor made by an
-  export. Scenes cut by hand that leave every copied stretch under three
+  about 1 GB a minute at 1080p), so it isn't started on its own. The
+  parts its clips play are copied instead (`playedParts`), each with
+  five seconds either side and out to whole tens of seconds, so nudging
+  a trim wants the same copy. Parts adding up to three minutes or less
+  are copied without asking. With more, the asset is listed in
+  `awaitingAgreement`, its clips are read from the original meanwhile,
+  and renders don't wait for it; a movie export of a timeline playing it
+  copies the parts anyway, however long, and they are kept up for the
+  rest of the session. Scenes cut by hand that leave every copied stretch under three
   minutes need no agreement. A copy already made is kept and not asked
   about. While detection is still to run (or its scores are being read
-  from the package) nothing is asked: the copy waits for the scenes.
+  from the package) nothing is asked: the whole copy waits for the scenes.
   When detection is off (Don't Detect Scenes) or has failed, the editor
   asks (`LongVideoCopyPrompt`), as the project opens with such a video
   in a timeline and when one is placed later: **Detect Scenes** turns
@@ -529,9 +534,13 @@ after that works on the copy.
 - **Export.** A movie export first makes every copy its timeline needs
   that is still missing (`ViewerCopies.makeAll`), at once and even
   while playing. The progress bar shows the copying, then starts again
-  for the export. A stretch that can't be copied is read from the
-  original, as before its copy existed. Audio-only exports read only
-  sound and don't wait.
+  for the export. No compressed footage is exported from but a stretch
+  that can't be copied, for want of room or because copying failed. It
+  is read from the original, and the finished export names its clip
+  (`ComposedTimeline.originalsRead`, `ExportWindow.compressedNote`).
+  What fills time past the last clip is a frame of a copy too, and the
+  black frame under stills is ProRes (`BlankFrame`). Audio-only exports
+  read only sound and don't wait.
 - **In tests** footage is ProRes unless a test is of what meets a file
   as imported: `writeMovie` and `DrawingFixture.addClip` write ProRes,
   `writeCompressedMovie` H.264, and the pre-commit hook refuses new
@@ -593,6 +602,10 @@ after that works on the copy.
     across two scenes reads each scene's copy in turn with the same
     frames as the original;
   - render keys name the copies read;
+  - the short parts played of a long video are copied without asking,
+    and an export copies them however long;
+  - an export names the compressed files it read, and none once their
+    copies are made;
   - an export's `makeAll` makes copies while playback holds copying
     back, a second window only reads them, and one no clip uses is
     deleted;
