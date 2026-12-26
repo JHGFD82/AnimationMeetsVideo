@@ -345,10 +345,9 @@ splitting and merging the scenes of one video, out of the browser's side
 over the viewer, its arrow pointing at the browser (`EditorPopovers`). It
 is drawn in the editor window itself (`WindowPopover`), not a window of
 its own as an `NSPopover` is, so sharing the window's screen shows it. It
-closes with its close button, Escape, or a press anywhere but on it or
-the browser, whose picks it follows. It works like an
-inspector: it shows what is picked in the browser and follows it as the
-picks change. Picking scenes shows the stretch from the first to the end
+closes with its close button, Escape, or a press anywhere outside it, the
+browser included, which still does what it was aimed at. The popover opens on what is picked in the browser.
+Picking scenes shows the stretch from the first to the end
 of the last; a video's own Split Scenes shows all of it. It stays on the
 same stretch while scenes inside it are split and merged (the scenes shown
 are those overlapping the stretch, so merging the first one with the scene

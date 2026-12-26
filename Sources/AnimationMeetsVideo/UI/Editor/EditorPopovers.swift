@@ -5,9 +5,9 @@ import SwiftUI
 /// (`WindowPopover`): the scene splitter, out of the browser over the
 /// viewer, and the Python Console, under the header's console button.
 ///
-/// The splitter closes on a press anywhere but on it or the browser, whose
-/// picks it follows; while it is open its keys are its own, and the
-/// editor's key monitors leave them to it (`KeyClaim`). The console stays
+/// The splitter closes on a press anywhere but on it, the browser included;
+/// while it is open its keys are its own, and the editor's key monitors
+/// leave them to it (`KeyClaim`). The console stays
 /// open until it is closed, so a script's output is there to read.
 struct EditorPopovers: View {
     let anchors: [WindowPopoverSource: Anchor<CGRect>]
@@ -34,8 +34,7 @@ struct EditorPopovers: View {
                     popover
                         .background(KeyClaim(keys: SceneSplitter.keys, isActive: true, onOutsidePress: {}))
                         .onPressOutside(
-                            [popover.frame.offsetBy(dx: origin.x, dy: origin.y), source.offsetBy(dx: origin.x, dy: origin.y)],
-                            isActive: true, perform: splitter.close
+                            [popover.frame.offsetBy(dx: origin.x, dy: origin.y)], isActive: true, perform: splitter.close
                         )
                         .transition(.opacity)
                 }
