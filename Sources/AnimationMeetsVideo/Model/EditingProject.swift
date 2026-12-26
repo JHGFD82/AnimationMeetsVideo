@@ -30,6 +30,10 @@ struct EditingProject: Identifiable, Equatable {
     /// keyword list or by putting one on a clip, and kept, on clips or
     /// not, until deleted (`ClipKeywords.swift`).
     var keywordList: [String] = []
+    /// The clips put by until they are used, shared by every timeline, in
+    /// the order they were put there; shown in the order of the media they
+    /// are from (`orderedClipBin`, docs/clip-bin.md).
+    var clipBin: [BinClip] = []
     var editStamp = EditStamp()
 
     /// Set anew on every edit (`ProjectState` stamps what is written to

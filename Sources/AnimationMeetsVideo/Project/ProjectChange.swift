@@ -105,11 +105,35 @@ private struct Describer {
         if before.clips != after.clips {
             return mediaChange(before.clips, after.clips)
         }
+        if before.clipBin != after.clipBin {
+            return clipBinChange(before, after)
+        }
         if before.name != after.name {
             return Found(name: "Rename Project to \(quoted(after.name))", what: "rename-project", ids: [])
         }
         if before != after { return Found(name: "Change Project Settings", what: "project-settings", ids: []) }
         return nil
+    }
+
+    // MARK: Clip bin
+
+    /// Clips put in the bin or taken out of it, with nothing else changed:
+    /// one used on a timeline is named for the timeline's change.
+    private func clipBinChange(_ before: EditingProject, _ after: EditingProject) -> Found {
+        let added = after.clipBin.filter { clip in !before.clipBin.contains { $0.id == clip.id } }
+        let removed = before.clipBin.filter { clip in !after.clipBin.contains { $0.id == clip.id } }
+        func label(_ clips: [BinClip], _ project: EditingProject) -> String {
+            guard clips.count == 1, let media = project.mediaClip(id: clips[0].assetID) else { return "\(clips.count) Clips" }
+            return fileLabel(media)
+        }
+        switch (added.isEmpty, removed.isEmpty) {
+        case (false, true):
+            return Found(name: "Add \(label(added, after)) to Clip Bin", what: "add-to-clip-bin", ids: added.map(\.id))
+        case (true, false):
+            return Found(name: "Remove \(label(removed, before)) from Clip Bin", what: "remove-from-clip-bin", ids: removed.map(\.id))
+        default:
+            return Found(name: "Change Clip Bin", what: "clip-bin", ids: (added + removed).map(\.id))
+        }
     }
 
     // MARK: Labels

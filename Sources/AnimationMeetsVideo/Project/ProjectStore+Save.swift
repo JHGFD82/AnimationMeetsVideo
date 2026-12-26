@@ -245,6 +245,9 @@ extension ProjectStore {
             )
         }
 
+        // Of files that are saved, as a timeline's clips are.
+        let clipBin = project.clipBin.filter { mediaIDs.contains($0.assetID) }.map(ProjectFile.BinClipEntry.init)
+
         return ProjectFile(
             formatVersion: ProjectFile.currentVersion,
             id: project.id,
@@ -256,6 +259,7 @@ extension ProjectStore {
             jointAudioCrossfade: project.jointAudioCrossfade == .sCurve ? nil : project.jointAudioCrossfade.rawValue,
             beatFrameThreshold: project.beatFraming == BeatFraming() ? nil : project.beatFraming.threshold,
             keywords: project.keywordNames.isEmpty ? nil : project.keywordNames,
+            clipBin: clipBin.isEmpty ? nil : clipBin,
             assets: urlClips.map { clip in
                 ProjectFile.AssetEntry(
                     id: clip.id,

@@ -1808,6 +1808,24 @@ struct ProjectFile: Codable {
         }
     }
 
+    /// A clip put by in the clip bin (`BinClip`).
+    struct BinClipEntry: Codable {
+        var id: UUID
+        /// The media file it is a stretch of, in the file's original time.
+        var asset: UUID
+        var start: TimeEntry
+        var end: TimeEntry
+
+        init(_ clip: BinClip) {
+            id = clip.id
+            asset = clip.assetID
+            start = TimeEntry(clip.start)
+            end = TimeEntry(clip.end)
+        }
+
+        var clip: BinClip { BinClip(id: id, assetID: asset, start: start.time, end: end.time) }
+    }
+
     /// A `MediaInfo`, each field absent while unset.
     struct InfoEntry: Codable, Equatable {
         var series: String?
@@ -1916,6 +1934,8 @@ struct ProjectFile: Codable {
     /// Every keyword in the project, sorted, those on no clip included;
     /// absent while it has none.
     var keywords: [String]?
+    /// The clip bin, in the order it was filled; absent while it is empty.
+    var clipBin: [BinClipEntry]?
     var assets: [AssetEntry]
     var timelines: [TimelineEntry]
 }
@@ -2250,6 +2270,9 @@ extension ProjectFile {
             .optional("copiesMediaOnImport", .bool), .optional("makesViewerCopies", .bool), .optional("canvasMargin", .number),
             .optional("jointAudioCrossfade", .choice(AudioCrossfade.allCases.map(\.rawValue), noun: "audio crossfade")),
             .optional("beatFrameThreshold", .number), .optional("keywords", .array(.string)),
+            .optional("clipBin", .array(.object(object([
+                .required("id", .uuid), .required("asset", .uuid), .required("start", .time), .required("end", .time),
+            ])))),
             .required("assets", .array(asset)), .required("timelines", .array(timeline)),
         ]))
     }

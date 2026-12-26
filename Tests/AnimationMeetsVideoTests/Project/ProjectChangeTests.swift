@@ -45,6 +45,23 @@ import Testing
         } == "Rename Interview to \u{201C}Talk\u{201D}")
     }
 
+    @Test func namesClipsPutInTheClipBinAndTakenOut() {
+        var project = EditingProject.empty
+        let a = Self.media(), b = Self.media("B-roll")
+        project.clips = [a, b]
+        let whole = { (clip: MediaClip) in MediaPiece(assetID: clip.id, start: .zero, end: clip.duration) }
+        #expect(name(project) { $0.stow([whole(a)]) } == "Add Interview to Clip Bin")
+        #expect(name(project) { $0.stow([whole(a), whole(b)]) } == "Add 2 Clips to Clip Bin")
+        let ids = project.stow([whole(a), whole(b)])
+        #expect(name(project) { $0.takeFromBin([ids[1]]) } == "Remove B-roll from Clip Bin")
+        // Used on a timeline, the step is the timeline's, one for both.
+        let used = name(project) {
+            $0.addPieces([whole(a)], intoTimeline: $0.rootTimelineID)
+            $0.takeFromBin([ids[0]])
+        }
+        #expect(used?.contains("Clip Bin") == false)
+    }
+
     @Test func namesCorrectionsOfSinging() {
         var project = EditingProject.empty
         let song = Self.media("Song")
