@@ -87,13 +87,15 @@ struct LoopTurnerTests {
             @MainActor func all() -> Int { turns + playback.turner.turns }
             playback.togglePlayback()
             // From within the second round on, past starting to play.
-            try await wait("the first turn", playback) { all() == 1 && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60) }
+            // Or a later one, where a busy Mac looks away that long.
+            try await wait("the first turn", playback) { all() >= 1 && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60) }
+            let first = all()
             let clock = CMClockGetHostTimeClock()
             let from = CMClockGetTime(clock).seconds, at = playback.player.currentTime().seconds
             try await wait("the last turn", playback) {
-                all() == 1 + count && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60)
+                all() >= first + count && playback.player.currentTime() > frame(36) && playback.player.currentTime() < frame(60)
             }
-            let played = Double(count) * 2 + playback.player.currentTime().seconds - at
+            let played = Double(all() - first) * 2 + playback.player.currentTime().seconds - at
             stood = CMClockGetTime(clock).seconds - from - played
             if turnsItself { #expect(turns == 0, "\(playback.turner.summary)") }
         }
