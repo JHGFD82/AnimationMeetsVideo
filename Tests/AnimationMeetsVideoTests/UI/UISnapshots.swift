@@ -3178,7 +3178,7 @@ struct UISnapshots {
                             project: .constant(project), timelineID: pattern,
                             selection: caught
                                 ? TimelineSelection(timelineID: pattern, layerID: project.timeline(id: pattern)!.layers[0].id, timelineClipID: clip.id) : nil,
-                            effectsState: effects, playhead: PlayheadState(), state: canvas, design: design
+                            effectsState: effects, playhead: PlayheadState(), state: canvas, designing: ViewerDesigning(pattern: design)
                         )
                     )
                 }
@@ -4166,9 +4166,9 @@ struct UISnapshots {
         try SnapshotSupport.render(
             ExternalViewerContent(
                 project: .constant(project), primaryTimelineID: .constant(timelineID), primarySelection: .constant(selection),
-                sharedPlayback: PlaybackModel(), canvasState: ViewerCanvasState(), analysis: AssetAnalysis(), onClose: {}
+                sharedPlayback: PlaybackModel(), canvasState: ViewerCanvasState(), musicUses: MusicUses(), analysis: AssetAnalysis(), onClose: {}
             )
-            .environment(ProjectState(project)),
+            .environment(ProjectState(project)).environment(TapeScrubber()),
             "external-display-synced", size: CGSize(width: 960, height: 600)
         )
     }

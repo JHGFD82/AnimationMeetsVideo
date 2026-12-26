@@ -240,8 +240,9 @@ playhead to the middle of the view when it lands out of view.
 - **Show Handles** in the viewer's rail is a toggle with an on or off
   value; the Center and Fit chips are buttons, Fit's value the zoom.
 - **The external display**, synced, has the same canvas and elements
-  over its picture, and a Show Handles switch in its top bar; the zoom
-  keys work there too, since the canvas takes them itself.
+  over its picture, and the viewer's controls in its bar, which hides
+  until the pointer is at its edge but stays while VoiceOver is on; the
+  zoom keys and Space work there too, since the canvas takes them itself.
 
 ### The pen
 

@@ -17,6 +17,10 @@ enum Preferences {
     /// timeline (Show Handles, H). Off until asked for.
     static let viewerHandles = "viewerHandles"
     static let viewerGuides = "viewerGuides"
+    /// Which edge of the external display its bar comes out of
+    /// (`ExternalBarReveal.Edge`); the bottom until changed, clear of the
+    /// menu bar.
+    static let externalBarEdge = "externalBarEdge"
     /// The color paths are drawn in over the picture (see
     /// docs/pen-tool.md, "The path color"), as `#RRGGBB`; hot magenta
     /// until changed.

@@ -79,7 +79,7 @@ struct ShapeDesignerInteractionTests {
                 framing: rig.framing, frameSize: rig.frameSize, playback: rig.playback,
                 handles: ViewerHandlesSource(
                     project: Binding(get: { project }, set: { rig.state.value = $0 }), timelineID: rig.key.timelineID, selection: rig.selection,
-                    effectsState: rig.effects, playhead: rig.playhead, state: rig.canvas, needsHandles: true, picksShapes: true
+                    effectsState: rig.effects, playhead: rig.playhead, state: rig.canvas, designing: ViewerDesigning(needsHandles: true, picksShapes: true)
                 )
             )
             .environment(rig.state)

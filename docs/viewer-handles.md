@@ -683,10 +683,18 @@ enum ViewerTool: String, CaseIterable, Identifiable {
 ```
 
 The pen brought the picker (`ViewerToolPicker`) into the viewer's rail
-and the external display's top bar.
+and the external display's bar.
 
 With one tool there is no picker. The second tool brings one into the
 viewer's rail, built as `TimelineToolPicker` is.
+
+The rail's controls are one view (`ViewerControls`), the same on the
+external display's bar. Where they don't fit they are collected a step at
+a time, never squeezed: the tools into a menu showing the one picked, then
+Show Handles, Snapping, the preview options and the quality into another,
+then what the tool can be told (`ViewerToolOptions`) into a popover. The
+time keeps its one line. `SteppedWidth` measures each step once and shows
+the widest that fits.
 
 ### State
 
@@ -926,8 +934,19 @@ The rail gains the Show Handles toggle.
 Synced, `ExternalViewerContent` shows `ViewerCanvas` over the picture in
 place of `AnnotationOverlay`, with the primary's timeline and selection
 (it already has both bindings), the shared `ViewerCanvasState` and
-`PlaybackModel`, and a `ViewerFraming` of its own. Its top bar gains the
-Show Handles toggle. Edits land in the one project through the
+`PlaybackModel`, and a `ViewerFraming` of its own. What the open designers
+have the viewer do (`ViewerDesigning`: the Mask Designer's mask, handles
+shown whatever Show Handles says, shapes picked by a click, the Pattern
+Designer's cell) is on the shared state, so every tool works there as it
+does in the viewer; Space plays, or is the hand over the picture.
+
+Its bar has **Sync with primary**, the viewer's controls and **Close**. It
+shows for four seconds as the display is turned on, then slides past the
+edge of the screen, and is back while the pointer is at that edge
+(`ExternalBarReveal`): the bottom, or the top with **Settings > Viewer >
+External Display > Controls**. With VoiceOver on it stays.
+
+Edits land in the one project through the
 `ProjectState` the window already has in its environment; the window is
 also given the history (`\.projectHistory`) for the undo step, and ⌘Z
 already reaches the editor's undo manager (`editorUndoManager`).

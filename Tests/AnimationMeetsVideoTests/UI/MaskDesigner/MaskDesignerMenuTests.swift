@@ -322,10 +322,10 @@ struct MaskDesignerMenuTests {
         // The external display's canvas draws into the same mask, until the
         // designer closes.
         let mask = try #require(graphs.maskDesign?.maskID)
-        #expect(canvas.designedMask == PenTool.DesignedMask(clipID: clipID, maskID: mask))
+        #expect(canvas.designing.mask == PenTool.DesignedMask(clipID: clipID, maskID: mask))
         graphs.closeAll()
         try await harness.settle(300)
-        #expect(canvas.designedMask == nil)
+        #expect(canvas.designing.mask == nil)
     }
 
     @MainActor @Observable

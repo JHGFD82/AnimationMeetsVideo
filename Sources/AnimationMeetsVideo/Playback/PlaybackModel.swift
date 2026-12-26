@@ -1222,15 +1222,21 @@ final class PlaybackModel {
 
     // MARK: Tape scrubbing
 
+    @ObservationIgnored private var openTapeDials = 0
+
     /// Readies the tape scrubber on the playback device, at the playhead,
-    /// for when its dial is grabbed.
+    /// for when its dial is grabbed. Each display's controls have a dial;
+    /// the engine is there while any is.
     func openTape() {
+        openTapeDials += 1
         tapeScrub.open(deviceUID: outputUID)
         tapeScrub.cue(currentTime.seconds)
     }
 
-    /// Lets the tape scrubber's engine go, its window closed.
+    /// Lets the tape scrubber's engine go, its last dial closed.
     func closeTape() {
+        openTapeDials = max(openTapeDials - 1, 0)
+        guard openTapeDials == 0 else { return }
         stopTape()
         tapeScrub.close()
     }

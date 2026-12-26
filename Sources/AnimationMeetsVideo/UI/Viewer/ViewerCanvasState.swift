@@ -100,9 +100,9 @@ final class ViewerCanvasState {
     /// is shown.
     private(set) var playhead: PlayheadState?
     private(set) var effects: EffectsPanelState?
-    /// The mask the surface's Mask Designer is open on, which a shape drawn
-    /// on another canvas goes into as well.
-    var designedMask: PenTool.DesignedMask?
+    /// What the surface's designers have its viewer do, which another
+    /// canvas of its timeline does as well.
+    var designing = ViewerDesigning()
 
     /// The surface showing `playhead` and `effects` is the one other
     /// canvases follow; `select` selects a clip in its timeline.
@@ -172,7 +172,7 @@ final class ViewerCanvasState {
         guard self.playhead === playhead else { return }
         self.playhead = nil
         effects = nil
-        designedMask = nil
+        designing = ViewerDesigning()
         select = nil
     }
 
@@ -227,18 +227,12 @@ final class ViewerCanvasState {
     }
 }
 
-/// What the viewer's handles are drawn from and edit, given by the editor's
-/// surface. Absent in viewers that edit nothing.
-struct ViewerHandlesSource {
-    var project: Binding<EditingProject>
-    var timelineID: UUID
-    var selection: TimelineSelection?
-    var effectsState: EffectsPanelState
-    var playhead: PlayheadState
-    var state: ViewerCanvasState
+/// What the designers open in an editor surface have its viewer do, on every
+/// display that shows it.
+struct ViewerDesigning: Equatable {
     /// The Mask Designer's mask, while it is open: what a shape drawn on
     /// its clip goes into.
-    var designedMask: PenTool.DesignedMask?
+    var mask: PenTool.DesignedMask?
     /// Whether a designer that works by the handles is open, which shows
     /// them whatever Show Handles says.
     var needsHandles = false
@@ -248,7 +242,28 @@ struct ViewerHandlesSource {
     /// The Pattern Designer, while the timeline is the pattern open in it:
     /// its cell's handles show with no clip selected, and its Offset's over
     /// the finished pattern.
-    var design: PatternDesignController?
+    var pattern: PatternDesignController?
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.mask == b.mask && a.needsHandles == b.needsHandles && a.picksShapes == b.picksShapes && a.pattern === b.pattern
+    }
+}
+
+/// What the viewer's handles are drawn from and edit, given by the editor's
+/// surface. Absent in viewers that edit nothing.
+struct ViewerHandlesSource {
+    var project: Binding<EditingProject>
+    var timelineID: UUID
+    var selection: TimelineSelection?
+    var effectsState: EffectsPanelState
+    var playhead: PlayheadState
+    var state: ViewerCanvasState
+    var designing = ViewerDesigning()
+
+    var designedMask: PenTool.DesignedMask? { designing.mask }
+    var needsHandles: Bool { designing.needsHandles }
+    var picksShapes: Bool { designing.picksShapes }
+    var design: PatternDesignController? { designing.pattern }
 
     /// Where the pattern's layout is at `time`, as it is drawn.
     @MainActor func plane(in project: EditingProject, at time: CMTime) -> PatternPlane? {

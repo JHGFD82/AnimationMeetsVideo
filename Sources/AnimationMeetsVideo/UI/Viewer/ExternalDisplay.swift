@@ -10,9 +10,9 @@ import SwiftUI
 ///
 /// Synced, the picture has the viewer's canvas over it (`ViewerCanvas`),
 /// with the primary's timeline and selection and the editor's
-/// `ViewerCanvasState`, so its handles edit the selected clip and a drag
-/// on either display is drawn on both. Its zoom and place are its own;
-/// Fit fills the screen.
+/// `ViewerCanvasState`, so its handles and tools edit the selected clip as
+/// the viewer's do, designers' included, and a drag on either display is
+/// drawn on both. Its zoom and place are its own; Fit fills the screen.
 @MainActor
 @Observable
 final class ExternalDisplayController {
@@ -28,6 +28,9 @@ final class ExternalDisplayController {
         primarySelection: Binding<TimelineSelection?>,
         sharedPlayback: PlaybackModel,
         canvasState: ViewerCanvasState,
+        musicUses: MusicUses,
+        renderer: RenderScheduler,
+        tapeScrubber: TapeScrubber?,
         analysis: AssetAnalysis,
         history: ProjectHistory?,
         undoManager: UndoManager?
@@ -55,13 +58,16 @@ final class ExternalDisplayController {
             primarySelection: primarySelection,
             sharedPlayback: sharedPlayback,
             canvasState: canvasState,
+            musicUses: musicUses,
             analysis: analysis,
             onClose: { [weak self] in self?.stop() }
         )
         // Its own window, so the editor's environment doesn't reach it: a
         // drag held in either window is drawn in both, and one made here is
         // a step of the project's history.
-        window.contentView = NSHostingView(rootView: content.environment(projectState).environment(\.projectHistory, history))
+        window.contentView = NSHostingView(
+            rootView: content.environment(projectState).environment(\.projectHistory, history).environment(renderer).environment(tapeScrubber)
+        )
         window.makeKeyAndOrderFront(nil)
 
         windowController = NSWindowController(window: window)
@@ -87,14 +93,16 @@ private final class KeyableBorderlessWindow: NSWindow {
     override var undoManager: UndoManager? { editorUndoManager ?? super.undoManager }
 }
 
-/// The external display's window: its top bar, and the synced picture
-/// with the viewer's canvas, or a second editor.
+/// The external display's window: the synced picture with the viewer's
+/// canvas, or a second editor, and over it a bar with the viewer's controls,
+/// which hides after a moment (`ExternalBarReveal`).
 struct ExternalViewerContent: View {
     @Binding var project: EditingProject
     @Binding var primaryTimelineID: UUID
     @Binding var primarySelection: TimelineSelection?
     let sharedPlayback: PlaybackModel
     let canvasState: ViewerCanvasState
+    let musicUses: MusicUses
     let analysis: AssetAnalysis
     let onClose: () -> Void
 
@@ -109,29 +117,31 @@ struct ExternalViewerContent: View {
     /// `ViewerCanvasState.follow`).
     @State private var ownPlayhead = PlayheadState()
     @State private var ownEffects = EffectsPanelState()
-    @AppStorage(Preferences.viewerHandles) private var showsHandles = false
+    @State private var reveal = ExternalBarReveal()
+    @State private var barHeight: CGFloat = 44
+    @State private var height: CGFloat = 0
+    @AppStorage(Preferences.externalBarEdge) private var barEdge = ExternalBarReveal.Edge.bottom
+    @Environment(TapeScrubber.self) private var tapeScrubber: TapeScrubber?
+    @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+
+    /// VoiceOver has no pointer to bring the bar back with, so it stays.
+    private var showsBar: Bool { reveal.isShown || hasVoiceOver }
+
+    /// The primary's timeline with its music in it, as the editor shows it.
+    private var shown: Binding<EditingProject> { $project[musicIn: musicUses.view(of: primaryTimelineID)] }
+    private var timeline: Timeline? { shown.wrappedValue.timeline(id: primaryTimelineID) }
+    private var hasContent: Bool { timeline?.hasClips ?? false }
+
+    private var source: ViewerHandlesSource {
+        ViewerHandlesSource(
+            project: shown, timelineID: primaryTimelineID, selection: primarySelection,
+            effectsState: canvasState.effects ?? ownEffects, playhead: canvasState.playhead ?? ownPlayhead,
+            state: canvasState, designing: canvasState.designing
+        )
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Toggle("Sync with primary", isOn: $isSynced)
-                    .toggleStyle(.switch)
-                if isSynced {
-                    Toggle("Show Handles", isOn: $showsHandles)
-                        .toggleStyle(.switch)
-                        .help("Show handles on the clip selected in the timeline (H)")
-                    ViewerToolPicker(state: canvasState)
-                }
-                Spacer()
-                Button("Close") { onClose() }
-                    .buttonStyle(.bordered)
-            }
-            .font(Design.Typeface.body)
-            .foregroundStyle(Design.textPrimary)
-            .padding(.horizontal, Design.Space.rail)
-            .padding(.vertical, Design.Space.group)
-            .rail(.raised)
-
+        Group {
             if isSynced {
                 synced
             } else {
@@ -145,10 +155,26 @@ struct ExternalViewerContent: View {
                 )
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Synced, this window is a projection surface and stays pure
         // black; independent, it is a second editor, so it takes the same
         // fixed dark chrome as the main one.
         .background(isSynced ? Color.black : Design.Surface.base.color)
+        .overlay(alignment: barEdge == .top ? .top : .bottom) { bar }
+        .clipped()
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        .onContinuousHover { phase in
+            var next = reveal
+            switch phase {
+            case .active(let point): next.pointer(at: point.y, height: height, barHeight: barHeight, edge: barEdge)
+            case .ended: next.pointer(at: nil, height: height, barHeight: barHeight, edge: barEdge)
+            }
+            if next != reveal { reveal = next }
+        }
+        .task {
+            try? await Task.sleep(for: ExternalBarReveal.introduction)
+            reveal.isIntroducing = false
+        }
         .preferredColorScheme(.dark)
         .tint(Design.accent)
         .onAppear {
@@ -158,9 +184,45 @@ struct ExternalViewerContent: View {
         }
     }
 
+    /// Kept in place while hidden, past the edge, so a tool under way (the
+    /// tape's dial) isn't taken away.
+    private var bar: some View {
+        HStack(spacing: Design.Space.group) {
+            Toggle("Sync with primary", isOn: $isSynced)
+                .toggleStyle(.switch)
+                .fixedSize()
+            Groove(axis: .vertical).frame(height: 18)
+            if isSynced {
+                ViewerControls(
+                    playback: sharedPlayback, hasContent: hasContent, frameRate: timeline?.frameRate ?? 24, handles: source,
+                    tape: tapeScrubber.map { (sharedPlayback, $0.isMainTimeline) }, onPlay: { _ = togglePlay() }
+                )
+            } else {
+                Spacer()
+            }
+            Groove(axis: .vertical).frame(height: 18)
+            Button("Close") { onClose() }
+                .buttonStyle(.bordered)
+        }
+        .font(Design.Typeface.body)
+        .foregroundStyle(Design.textPrimary)
+        .padding(.horizontal, Design.Space.rail)
+        .padding(.vertical, Design.Space.group)
+        .rail(.raised)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
+        .offset(y: showsBar ? 0 : (barEdge == .top ? -1 : 1) * (barHeight + 2))
+        .editorAnimation(Design.Motion.glide, value: showsBar)
+        .accessibilityHidden(!showsBar)
+    }
+
+    private func togglePlay() -> Bool {
+        guard hasContent else { return false }
+        sharedPlayback.togglePlayback()
+        return true
+    }
+
     /// The primary's picture with the viewer's canvas over it, edge to edge.
     private var synced: some View {
-        let timeline = project.timeline(id: primaryTimelineID)
         let frameSize = timeline?.frameSize ?? CGSize(width: 16, height: 9)
         return ZStack {
             Color.black
@@ -168,15 +230,10 @@ struct ExternalViewerContent: View {
                 playback: sharedPlayback, frameRate: timeline?.frameRate ?? 24, frameSize: frameSize, framing: framing,
                 showsEdge: false
             )
-            ViewerCanvas(
-                framing: framing, frameSize: frameSize, playback: sharedPlayback,
-                handles: ViewerHandlesSource(
-                    project: $project, timelineID: primaryTimelineID, selection: primarySelection,
-                    effectsState: canvasState.effects ?? ownEffects, playhead: canvasState.playhead ?? ownPlayhead,
-                    state: canvasState, designedMask: canvasState.designedMask
-                )
-            )
+            ViewerCanvas(framing: framing, frameSize: frameSize, playback: sharedPlayback, handles: source, onPlay: togglePlay)
+            ProcessingNotice(playback: sharedPlayback)
             ViewerFramingChips(framing: framing)
+            SubjectMaskProgress()
         }
         .clipped()
         .ignoresSafeArea()

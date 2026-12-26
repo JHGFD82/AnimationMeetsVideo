@@ -67,7 +67,7 @@ struct PatternCanvasInteractionTests {
                 framing: rig.framing, frameSize: rig.frameSize, playback: rig.playback,
                 handles: ViewerHandlesSource(
                     project: Binding(get: { project }, set: { rig.state.value = $0 }), timelineID: rig.pattern, selection: rig.selection,
-                    effectsState: rig.effects, playhead: rig.playhead, state: rig.canvas, design: rig.design
+                    effectsState: rig.effects, playhead: rig.playhead, state: rig.canvas, designing: ViewerDesigning(pattern: rig.design)
                 )
             )
         }

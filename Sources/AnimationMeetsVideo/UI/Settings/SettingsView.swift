@@ -68,6 +68,7 @@ private struct SettingsPane<Content: View>: View {
 private struct ViewerSettings: View {
     @AppStorage(Preferences.previewQuality) private var quality = PreviewQuality.auto
     @AppStorage(Preferences.motionBlurInPreview) private var motionBlur = true
+    @AppStorage(Preferences.externalBarEdge) private var barEdge = ExternalBarReveal.Edge.bottom
 
     var body: some View {
         SettingsPane {
@@ -86,6 +87,16 @@ private struct ViewerSettings: View {
                     Toggle("Draw in the viewer", isOn: $motionBlur)
                 }
                 SheetNote("Off, the viewer draws frames without motion blur, which is quicker. Export and background renders always draw it.")
+            }
+            SheetSection("External Display") {
+                SheetRow("Controls") {
+                    Picker("External display controls", selection: $barEdge) {
+                        ForEach(ExternalBarReveal.Edge.allCases) { Text($0.name).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                SheetNote("The viewer's controls show there for a moment when the display is turned on, then hide. Move the pointer to that edge of the screen to bring them back.")
             }
         }
     }

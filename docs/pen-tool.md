@@ -443,7 +443,7 @@ turned on) and Cancel Path.
   `ViewerCanvas` already owns the pinch and the scroll; the hand's drag
   goes through the same `framing.apply(mapping.scrolled(by:))`.
 - **`ViewerToolPicker`** (`UI/Viewer/`) in `ViewerPanel`'s rail and the
-  external display's top bar, with the Shape | Mask choice and the
+  external display's bar, with the Shape | Mask choice and the
   color well. **P** is taken by `ViewerCanvas`'s key monitor, beside
   the zoom keys.
 - **Effects**: the kinds, controls and library order in

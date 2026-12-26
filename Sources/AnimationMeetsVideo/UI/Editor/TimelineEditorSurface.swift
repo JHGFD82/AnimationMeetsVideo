@@ -323,9 +323,14 @@ struct TimelineEditorSurface<Library: View>: View {
     }
 
     private var designsOnPicture: Bool { graphs.designsOnPicture }
-    /// Its mask, for the viewer's drawing tools.
-    private var designedMask: PenTool.DesignedMask? {
-        graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) }
+    /// What the designers open have the viewer do, here and on the external
+    /// display.
+    private var designing: ViewerDesigning {
+        ViewerDesigning(
+            mask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) },
+            needsHandles: graphs.effectDesign.map { $0.kind != .color } ?? false, picksShapes: graphs.effectDesign?.kind == .shape,
+            pattern: patternSession == nil ? nil : patternDesign
+        )
     }
 
     /// The Mask Designer on a clip, selected so the viewer's tools draw on
@@ -507,9 +512,7 @@ struct TimelineEditorSurface<Library: View>: View {
                         onClearBanner: { effectsState.showUpTo = nil },
                         handles: ViewerHandlesSource(
                             project: shown, timelineID: timelineID, selection: selection,
-                            effectsState: effectsState, playhead: playhead, state: canvas,
-                            designedMask: designedMask, needsHandles: graphs.effectDesign.map { $0.kind != .color } ?? false, picksShapes: graphs.effectDesign?.kind == .shape,
-                            design: patternSession == nil ? nil : patternDesign
+                            effectsState: effectsState, playhead: playhead, state: canvas, designing: designing
                         )
                     )
                     .editorPanel(.viewer, activePanel)
@@ -737,7 +740,7 @@ struct TimelineEditorSurface<Library: View>: View {
             let project = shown
             graphs.onEdit = { change in change(&project.wrappedValue) }
         }
-        .onChange(of: designedMask, initial: true) { _, mask in canvas.designedMask = mask }
+        .onChange(of: designing, initial: true) { _, designing in canvas.designing = designing }
         .onChange(of: undoManager) { _, _ in connectGraphsUndo() }
         // The graph windows undo the designer's steps while it is open, and
         // the pattern's last frame shows for as long as it is asked for.
