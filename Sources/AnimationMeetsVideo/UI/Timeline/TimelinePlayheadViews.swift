@@ -39,6 +39,46 @@ struct LivePlayheadRail: View {
     }
 }
 
+/// The timeline's playhead where time isn't laid out evenly across, as in a
+/// graph or a lane of a retimed or looped clip: placed by `x` on each
+/// display frame while the player plays, since one steady motion across
+/// (`PlayheadRail.Following`) won't do, and at `parked` otherwise. A view of
+/// its own wherever it is used, since it alone follows playing.
+struct PlacedPlayheadRail: View {
+    let playback: PlaybackModel?
+    let parked: CMTime
+    let width: CGFloat
+    let height: CGFloat
+    /// Whether its head shows, on the ruler at the top.
+    let hasHead: Bool
+    /// Where a timeline time is across `width`; nil for one not on it.
+    let x: (CMTime) -> CGFloat?
+
+    /// Room either side for half the head.
+    private static let margin: CGFloat = 8
+
+    var body: some View {
+        let playing = playback.flatMap { $0.isPlaying ? $0 : nil }
+        SwiftUI.TimelineView(.animation(paused: playing == nil)) { _ in
+            rail(at: playing.map { $0.player.currentTime() }.flatMap { $0.isNumeric ? $0 : nil } ?? parked)
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func rail(at time: CMTime) -> some View {
+        let x = self.x(time).flatMap { $0 >= -0.5 && $0 <= width + 0.5 ? $0 : nil }
+        return PlayheadRail(
+            playheadX: (x ?? 0) + Self.margin, isPlayheadVisible: x != nil, snapX: nil, height: height,
+            // Off the top without one.
+            headTop: hasHead ? 0 : -20
+        )
+        .frame(width: width + Self.margin * 2, height: height)
+        .offset(x: -Self.margin)
+    }
+}
+
 /// The playhead's timecode in the timeline's header, following the player
 /// while it plays, like `LivePlayheadRail`.
 struct PlayheadTimecode: View {

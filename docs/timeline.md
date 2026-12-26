@@ -628,8 +628,9 @@ is the same yellow line and tab and runs on the player's clock too.
   at least half a second either side (`TransitionCurveChart`).
 - **Keyframe, and the graph editors**: over the graph's own time row,
   which may be bent by a retimed clip, so there the playhead is placed on
-  each display frame rather than by one animation (`GraphPlayhead`,
-  `GraphBeats`).
+  each display frame rather than by one animation (`PlacedPlayheadRail`,
+  `GraphBeats`). The effects panel's lanes, which the Mask and Text
+  Designers show, have it the same way.
 - **Motion** has lanes of its own
   ([motion-designer.md](motion-designer.md#the-panel)).
 

@@ -284,7 +284,7 @@ struct EffectsPanel: View {
                         }
                         .overlay(alignment: .leading) {
                             PlayheadReader(playhead: playhead) { _ in
-                                LanePlayheadHead(playback: playback, parked: context.frameTime(animated: true), geometry: geometry)
+                                LanePlayhead(playback: playback, parked: context.frameTime(animated: true), geometry: geometry, hasHead: true)
                             }
                         }
                         .padding(.horizontal, EffectsPanelMetrics.laneInset)
@@ -551,11 +551,8 @@ struct EffectsPanel: View {
         PlayheadReader(playhead: playhead) { _ in
             HStack(spacing: 0) {
                 ControlColumn { Color.clear.frame(height: 0) }
-                LaneWindow {
-                    LanePlayheadLine(playback: playback, parked: c.frameTime(animated: true), geometry: c.geometry)
-                        .frame(width: c.geometry.laneWidth, alignment: .topLeading)
-                }
-                .padding(.horizontal, EffectsPanelMetrics.laneInset)
+                LanePlayhead(playback: playback, parked: c.frameTime(animated: true), geometry: c.geometry, hasHead: false)
+                    .padding(.horizontal, EffectsPanelMetrics.laneInset)
             }
             .modifier(BesideWideRows())
             .allowsHitTesting(false)

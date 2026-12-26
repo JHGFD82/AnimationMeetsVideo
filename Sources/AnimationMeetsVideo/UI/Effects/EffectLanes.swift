@@ -282,59 +282,26 @@ struct PanelRuler: View {
     }
 }
 
-/// The playhead's line down the effects panel's lanes: at `parked`, or
-/// while the player plays, where it is, so that following it redraws only
-/// this line (as the timeline's `LivePlayheadRail` does). It draws in the
-/// lanes' own coordinates, inside a `LaneWindow`.
-struct LanePlayheadLine: View {
+/// The playhead over the effects panel's lanes, the timeline's own: its
+/// head on the ruler, or its line down the lanes under that. Laid out
+/// beside the lanes' window rather than in it, so at the clip's first frame
+/// it is whole.
+struct LanePlayhead: View {
     let playback: PlaybackModel?
     let parked: CMTime
     let geometry: ClipLaneGeometry
-
-    var body: some View {
-        let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
-        if let x = geometry.x(ofTimeline: time) {
-            Rectangle()
-                .fill(Design.playhead)
-                .frame(width: 1)
-                .offset(x: x)
-        }
-    }
-}
-
-/// The playhead's head on the ruler over the lanes, and its line down
-/// through it to `LanePlayheadLine`'s. Laid out beside the ruler's window
-/// rather than in it, so at the clip's first frame it is whole.
-struct LanePlayheadHead: View {
-    let playback: PlaybackModel?
-    let parked: CMTime
-    let geometry: ClipLaneGeometry
+    let hasHead: Bool
 
     @Environment(LaneViewport.self) private var viewport
 
-    private static let size = CGSize(width: 11, height: 9)
-
     var body: some View {
-        let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
-        let x = geometry.x(ofTimeline: time).map { $0 - viewport.scrollX }
-        ZStack(alignment: .bottomLeading) {
-            Color.clear
-            if let x, x >= -0.5, x <= viewport.viewWidth {
-                Rectangle()
-                    .frame(width: 1)
-                    .offset(x: x)
-                Path { path in
-                    path.move(to: .zero)
-                    path.addLine(to: CGPoint(x: Self.size.width, y: 0))
-                    path.addLine(to: CGPoint(x: Self.size.width / 2, y: Self.size.height))
-                    path.closeSubpath()
-                }
-                .frame(width: Self.size.width, height: Self.size.height)
-                .offset(x: x + 0.5 - Self.size.width / 2)
+        let scrollX = viewport.scrollX
+        GeometryReader { proxy in
+            PlacedPlayheadRail(playback: playback, parked: parked, width: viewport.viewWidth, height: proxy.size.height, hasHead: hasHead) {
+                geometry.x(ofTimeline: $0).map { $0 - scrollX }
             }
         }
-        .foregroundStyle(Design.playhead)
-        .frame(width: viewport.viewWidth, alignment: .leading)
+        .frame(width: viewport.viewWidth)
         .rubberBandStretch(viewport.zoomBand)
         .rubberBandScroll(viewport.scrollBand, length: viewport.viewWidth)
         .allowsHitTesting(false)
