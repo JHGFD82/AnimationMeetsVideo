@@ -15,13 +15,15 @@ extension TimelineView {
         }
     }
 
-    /// The layer to scroll to, if it is among an area's and hasn't been yet.
+    /// The layer last asked for, if it is among an area's.
     func newLayerToShow(among blocks: [LayerBlock]) -> NewObjects.Shown? {
-        guard let shown = newObjects?.toShow, shown.id != shownNewLayerID, blocks.contains(where: { $0.id == shown.layerID }) else { return nil }
+        guard let shown = newObjects?.toShow, blocks.contains(where: { $0.id == shown.layerID }) else { return nil }
         return shown
     }
 
-    /// What the area scrolls to, over that layer.
+    /// What the area scrolls to, over that layer. It stays once scrolled to:
+    /// a scroll is worked out in the update after it is asked for, and goes
+    /// nowhere if its target went in that same one.
     @ViewBuilder
     func newLayerMark(_ shown: NewObjects.Shown?, among blocks: [LayerBlock]) -> some View {
         if let shown, let block = blocks.first(where: { $0.id == shown.layerID }) {
@@ -35,11 +37,12 @@ extension TimelineView {
     }
 
     func showNewLayer(_ id: UUID?, in scroller: ScrollViewProxy) {
-        guard let id else { return }
+        // Once each: an undo and redo bring the layer back by themselves.
+        guard let id, id != shownNewLayerID else { return }
+        shownNewLayerID = id
         // Once the mark is laid out to scroll to.
         Task {
             withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(id) }
-            shownNewLayerID = id
         }
     }
 }
