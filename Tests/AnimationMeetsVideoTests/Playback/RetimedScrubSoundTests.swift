@@ -71,7 +71,9 @@ import Testing
         // Into the silence after the clip, short of the track's end.
         let read = 2.2
 
-        let rendered = RetimedScrubSound.rendered(composed, from: 0, to: read, in: directory)
+        // It reads the source, which a few of these at once on the pool of a
+        // small Mac stalled for good (F160).
+        let rendered = try await OffPool.run { RetimedScrubSound.rendered(composed, from: 0, to: read, in: directory) }
         #expect(rendered != nil, "rendered, not read through the stage")
         rendered?.discard()
         let (sound, reference) = try await OffPool.run {
