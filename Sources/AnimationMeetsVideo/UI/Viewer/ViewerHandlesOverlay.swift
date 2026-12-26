@@ -3,8 +3,9 @@ import CoreMedia
 import SwiftUI
 
 /// The handles over the clip selected in the timeline, drawn on the viewer's
-/// canvas (see docs/viewer-handles.md). With Show Handles on they show
-/// while the viewer shows the timeline at the playhead, paused, and the
+/// canvas (see docs/viewer-handles.md). With Show Handles on, or for a
+/// gradient highlighted in a panel whatever it says, they show while the
+/// viewer shows the timeline at the playhead, paused, and the
 /// clip is in the picture there; playing, skimming or a trim preview hides
 /// them.
 ///
@@ -154,10 +155,17 @@ struct ViewerHandlesOverlay: View {
 
     private var project: EditingProject { source.project.wrappedValue }
 
+    /// Whether every kind of handle shows.
+    private var showsAll: Bool { showsHandles || source.needsHandles }
+
+    /// Whether any may: with Show Handles off, a gradient's, while the
+    /// control painting it is highlighted.
+    private var mayShow: Bool { showsAll || source.effectsState.selectedControlID != nil }
+
     /// The clip handles show for, or nil when none do.
     private func resolve() -> Shown? {
-        guard showsHandles || source.needsHandles, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture else { return nil }
-        if let design = source.design, design.view == .pattern || source.selection == nil { return resolvePattern(design) }
+        guard mayShow, !playback.isPlaying, playback.skimTime == nil, !playback.isTapeScrubbing, !showsOtherPicture else { return nil }
+        if let design = source.design, design.view == .pattern || source.selection == nil { return showsAll ? resolvePattern(design) : nil }
         guard let selection = source.selection, selection.timelineID == source.timelineID, selection.transitionEdge == nil,
               let timeline = project.timeline(id: source.timelineID),
               let found = project.clipAndLayer(selection.timelineClipID, in: source.timelineID),
@@ -165,10 +173,11 @@ struct ViewerHandlesOverlay: View {
         else { return nil }
         let original = found.clip, layer = found.layer
         let sets = ViewerHandleSets.active(
-            for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID, at: time,
+            for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID,
+            selectedControlID: source.effectsState.selectedControlID, at: time,
             followedCell: project.pattern(of: original).flatMap { source.state.contentsGauge.followedCell(of: $0.id) }
         )
-        guard !sets.isEmpty else { return nil }
+        guard !sets.isEmpty, showsAll || sets.first is GradientHandles else { return nil }
         // The box follows a drag as it goes: the canvas's own, or one held
         // elsewhere (a value dragged in the effects panel), which the
         // viewer's picture follows too.
@@ -306,7 +315,7 @@ struct ViewerHandlesOverlay: View {
     }
 
     private var mediaToMeasure: ShownPicture? {
-        guard showsHandles, let selection = source.selection,
+        guard mayShow, let selection = source.selection,
               let clip = project.clipAndLayer(selection.timelineClipID, in: source.timelineID)?.clip,
               case .media(let id) = clip.source
         else { return nil }
@@ -316,7 +325,7 @@ struct ViewerHandlesOverlay: View {
     /// The other layers' pictures at the playhead, whose edges a drag can
     /// catch on.
     private var othersToMeasure: Set<ShownPicture> {
-        guard showsHandles, snapping, !playback.isPlaying, source.selection != nil || source.design != nil, let timeline = project.timeline(id: source.timelineID) else { return [] }
+        guard mayShow, snapping, !playback.isPlaying, source.selection != nil || source.design != nil, let timeline = project.timeline(id: source.timelineID) else { return [] }
         return Set(ViewerSnapTargets.shownClips(in: timeline, at: time).compactMap { ShownPicture($0.clip) })
     }
 

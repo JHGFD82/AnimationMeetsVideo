@@ -3,10 +3,15 @@ import CoreGraphics
 import CoreMedia
 import SwiftUI
 
-/// A Fill or Stroke's gradient in the inspector (see docs/gradients.md),
-/// as Illustrator's Gradient panel: a preview of it, a bar of stops under
-/// it, each a color at a location, with a midpoint between each pair, and
-/// the picked stop's color, opacity and location as fields.
+/// A Fill or Stroke's gradient in the inspector and the effects panel, so
+/// in the designers too (see docs/gradients.md), as Illustrator's Gradient
+/// panel: a preview of it, a bar of stops under it, each a color at a
+/// location, with a midpoint between each pair, the picked stop's color,
+/// opacity and location as fields, then its angle and how it is laid out,
+/// on as many lines as the panel's width makes of them.
+///
+/// Working in it highlights the control it is of, which shows the
+/// gradient's handles in the viewer (`highlightsGradient`).
 ///
 /// - Click the bar to add a stop of the color the gradient has there, at
 ///   every keyframe; drag a stop to move it (Option-drag copies it), drag
@@ -19,8 +24,8 @@ import SwiftUI
 ///   it, take it out and pick the next or previous.
 ///
 /// A drag shows as it goes and is set when it ends, as one change. While
-/// the color is keyframed it reads as it is at the playhead and is changed
-/// in the effects panel, as every keyframed control in the inspector is;
+/// the color is keyframed the inspector's reads as it is at the playhead
+/// and is changed in the effects panel, as every keyframed control is;
 /// adding and taking out stops still works, at every keyframe.
 struct GradientEditor: View {
     let control: EffectControl
@@ -33,7 +38,11 @@ struct GradientEditor: View {
     /// A stop or midpoint being dragged: its index and where it is now.
     @State private var dragged: (index: Int, location: Double, isMidpoint: Bool, copies: Bool, leaving: Bool)?
     @FocusState private var isFocused: Bool
+    @Environment(\.gradientHost) private var host
+    @Environment(EffectsPanelState.self) private var effectsState: EffectsPanelState?
 
+    /// The keys the bar takes, which the panels' shortcuts leave to it.
+    private static let keys: Set<KeyEquivalent> = [.tab, .backTab, .leftArrow, .rightArrow, .delete, .deleteForward]
     private static let barHeight: CGFloat = 18
     private static let stopSize: CGFloat = 11
     /// How far below the bar a stop is dragged to take it out.
@@ -48,7 +57,11 @@ struct GradientEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 bar(shown)
                 pickedStopRow(shown)
-                settingsRow
+                settings(shown)
+            }
+            // Come to with the keyboard, as a press on the row would.
+            .onChange(of: isFocused) { _, focused in
+                if focused, let host { effectsState?.highlight(control.id, in: host.clip) }
             }
             .onChange(of: gradient.stops.count) { _, count in picked = min(picked, max(count - 1, 0)) }
         }
@@ -101,8 +114,13 @@ struct GradientEditor: View {
         .disabled(!control.enabled)
         .focusable()
         .focused($isFocused)
-        .onKeyPress(keys: [.tab, .leftArrow, .rightArrow, .delete, .deleteForward]) { press in
+        .claimsKeys(Self.keys, while: $isFocused)
+        .onKeyPress(keys: Self.keys.subtracting([.delete, .deleteForward])) { press in
             handle(press, gradient)
+        }
+        .onDeleteKey(while: isFocused) {
+            removeStop(picked)
+            return true
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(name) gradient stops")
@@ -213,8 +231,8 @@ struct GradientEditor: View {
         let count = gradient.stops.count
         guard count > 0 else { return .ignored }
         switch press.key {
-        case .tab:
-            picked = (picked + (press.modifiers.contains(.shift) ? count - 1 : 1)) % count
+        case .tab, .backTab:
+            picked = (picked + (press.key == .backTab || press.modifiers.contains(.shift) ? count - 1 : 1)) % count
             announcePicked(gradient)
             return .handled
         case .leftArrow, .rightArrow:
@@ -222,9 +240,6 @@ struct GradientEditor: View {
             let step = (press.modifiers.contains(.shift) ? 0.1 : 0.01) * (press.key == .leftArrow ? -1 : 1)
             let index = picked
             edit { $0.stops[index].location = ($0.stops[index].location + step).clamped(between: 0, and: 1) }
-            return .handled
-        case .delete, .deleteForward:
-            removeStop(picked)
             return .handled
         default:
             return .ignored
@@ -331,8 +346,21 @@ struct GradientEditor: View {
         }
     }
 
-    private var settingsRow: some View {
-        HStack(spacing: 6) {
+    /// Each at the width its words need, on a line of its own where there
+    /// is no room beside the last.
+    private func settings(_ gradient: PaintGradient) -> some View {
+        let size = host?.size(of: control, at: time) ?? CGSize(width: 1, height: 1)
+        return FlowLayout(spacing: 6, rowSpacing: 6) {
+            PanelField(glyph: .symbol("angle"), name: "\(name) angle") {
+                NumericField(
+                    value: gradient.angle(in: size), unit: "°", fractionDigits: 1, dragStep: 1,
+                    accessibilityName: isReadOnly ? "\(name) angle, animated" : "\(name) angle"
+                ) { value in edit { $0 = $0.turned(to: value, in: size) } }
+            }
+            .frame(width: 84)
+            .help("Which way the gradient runs, in degrees clockwise from left to right")
+            .disabled(isReadOnly)
+            .opacity(isReadOnly ? 0.7 : 1)
             PanelMenuField(
                 glyph: nil, name: "\(name) repeat", options: GradientRepeat.allCases.map { ($0, $0.name) }, selection: style.repeats
             ) { value in onEdit { $0.paint?.repeats = value } }

@@ -26,6 +26,7 @@ struct InspectorControls: View {
                 onEdit: { change in onEdit { $0.changeControl(control.kind, change) } },
                 onSeek: onSeek
             )
+            .highlightsGradient(control)
             .parameterRowMenu(effect: effect.id, control: control.id)
         }
     }
@@ -67,6 +68,9 @@ struct InspectorControlRow: View {
     let onEdit: ((inout EffectControl) -> Void) -> Void
     /// Moves the playhead to a time in the clip's source time.
     let onSeek: (CMTime) -> Void
+
+    @Environment(\.gradientHost) private var gradientHost
+    @Environment(EffectsPanelState.self) private var effectsState: EffectsPanelState?
 
     /// The width of a row's name.
     static let nameWidth: CGFloat = 92
@@ -192,7 +196,11 @@ struct InspectorControlRow: View {
                 segments: PaintType.options.map { PanelSegment(value: $0.id, glyph: .text($0.name), name: $0.name) },
                 selection: control.paintType,
                 fills: true
-            ) { picked in onEdit { $0.setPaintType(picked) } }
+            ) { picked in
+                onEdit { $0.setPaintType(picked) }
+                // Its handles show in the viewer at once.
+                if picked != PaintType.color, let gradientHost { effectsState?.highlight(control.id, in: gradientHost.clip) }
+            }
             .disabled(!control.enabled || isReadOnly)
             .help("Paint the \(lowercaseName) with one color, or a gradient in its place")
         }

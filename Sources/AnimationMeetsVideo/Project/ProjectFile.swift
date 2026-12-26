@@ -693,6 +693,9 @@ struct ProjectFile: Codable {
                     : { PaintGradient(values: $0.values) != nil }
                 if fits(control.number.value), control.number.keyframes.allSatisfy({ fits($0.value) }) {
                     control.paint = paint?.style
+                    // One saved before gradients had a turn has a number
+                    // fewer; its keyframes are to have as many as new ones.
+                    control.editGradientEverywhere { $0 }
                 } else {
                     control.number = AnimatedValue(ComponentValue(values: kind.defaultValues))
                 }

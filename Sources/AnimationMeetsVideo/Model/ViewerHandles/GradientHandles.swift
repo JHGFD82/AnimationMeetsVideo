@@ -2,12 +2,11 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 
-/// The gradient of the effect selected in the effects panel, over the
-/// picture (see docs/gradients.md, "Where it lies"): its line from start
-/// to end (or center to edge), a round handle at each end, a diamond at a
-/// radial gradient's focal point, and each stop on the line, to drag as
-/// Illustrator's gradient annotator has them. For a shape, text or Stroke
-/// effect whose Fill or Stroke holds a gradient: the Fill's when both do.
+/// The gradient of the Fill or Stroke highlighted, in the effects panel or
+/// the inspector, over the picture (see docs/gradients.md, "Where it
+/// lies"): its line from start to end (or center to edge), a round handle
+/// at each end, a diamond at a radial gradient's focal point, and each stop
+/// on the line, to drag as Illustrator's gradient annotator has them.
 ///
 /// The points are shares of the item's bounds or the frame, as the
 /// gradient lies, so a drag of a handle by some pixels moves it by that
@@ -16,20 +15,27 @@ import Foundation
 /// their place on it, so the ends they would sit on can still be taken.
 struct GradientHandles: ViewerHandleSet {
     let effectID: UUID
+    /// Its Fill or Stroke.
+    let controlID: UUID
 
-    /// Whether `effect` paints a gradient whose handles the viewer can show.
-    static func applies(to effect: Effect) -> Bool {
-        paintedControl(of: effect) != nil
+    /// Whether the control `controlID` of `effect` paints a gradient, whose
+    /// handles the viewer can show.
+    static func applies(to effect: Effect, control controlID: UUID?) -> Bool {
+        controlID.flatMap { paintedControl($0, of: effect) } != nil
     }
 
-    /// The control whose gradient the handles show: the Fill's, else the
-    /// Stroke's, when on and painting one.
-    private static func paintedControl(of effect: Effect) -> EffectControl? {
-        [ControlKind.fill, .stroke].lazy.compactMap { effect.control($0) }.first { $0.enabled && $0.paint != nil }
+    private static func paintedControl(_ id: UUID, of effect: Effect) -> EffectControl? {
+        guard effect.offersGradients, let control = effect.controls.first(id: id), control.kind.takesGradient, control.enabled, control.paint != nil
+        else { return nil }
+        return control
     }
 
-    /// What the handles are worked out from: the effect, its gradient now,
-    /// how it paints, what its points are shares of, and the matrix from
+    /// What the gradient's points are shares of, in the frame's pixels: the
+    /// item's bounds, or the frame's. Nil while it draws nothing.
+    func size(_ context: HandleContext) -> CGSize? { locate(context)?.bounds.size }
+
+    /// What the handles are worked out from: the effect, its gradient now
+    /// as it is painted, with its angle (`turned`), how it paints, what its points are shares of, and the matrix from
     /// the effect's coordinates to the frame's after the rest of the stack.
     private struct Placed {
         var effect: Effect
@@ -75,7 +81,7 @@ struct GradientHandles: ViewerHandleSet {
 
     private func locate(_ context: HandleContext) -> Placed? {
         guard let found = PointControlHandles.locate(effectID, context),
-              let control = Self.paintedControl(of: found.effect), let style = control.paint,
+              let control = Self.paintedControl(controlID, of: found.effect), let style = control.paint,
               let gradient = control.gradient(at: context.sourceTime)
         else { return nil }
         let center = CGPoint(x: context.frameSize.width / 2, y: context.frameSize.height / 2)
@@ -86,9 +92,10 @@ struct GradientHandles: ViewerHandleSet {
             ? Self.strokedOutline(of: effectID, context)
             : Self.drawnOutline(of: found.effect, center: center, context)
         let item = outline.map(\.boundingBoxOfPath).flatMap { $0.isNull || $0.isEmpty ? nil : $0 } ?? frame
+        let bounds = style.space == .frame ? frame : item
         return Placed(
-            effect: found.effect, control: control, gradient: gradient, style: style,
-            bounds: style.space == .frame ? frame : item, matrix: found.matrix
+            effect: found.effect, control: control, gradient: gradient.turned(style.kind, in: bounds.size), style: style,
+            bounds: bounds, matrix: found.matrix
         )
     }
 
@@ -368,7 +375,8 @@ struct GradientHandles: ViewerHandleSet {
         guard let index = result.effects.index(of: placed.effect.id) else { return nil }
         let at = context.sourceTime
         result.effects[index].changeControl(placed.control.kind) { control in
-            control.editGradient(at: at) { $0 = gradient }
+            let keepsLine = control.isAnimated
+            control.editGradient(at: at) { $0 = $0.kept(for: gradient, placed.style.kind, in: placed.bounds.size, keepsLine: keepsLine) }
         }
         let name = name(of: part, placed)
         var shown = placed

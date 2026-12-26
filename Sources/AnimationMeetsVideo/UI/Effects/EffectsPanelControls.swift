@@ -162,16 +162,17 @@ extension EffectsPanel {
             )
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(EffectStackLayout.space)) }, action: placed)
             if control.kind.takesGradient, effect.offersGradients {
-                paintTypeRow(control, of: effect, c, effectDimmed: effectDimmed, select: select)
+                paintTypeRow(control, of: effect, c, effectDimmed: effectDimmed, isSelected: isSelected, select: select)
+                if control.paint != nil { gradientRow(control, of: effect, c, effectDimmed: effectDimmed, select: select) }
             }
         }
     }
 
     /// Fill Type or Stroke Type, under its color: Color, or a Linear,
-    /// Radial or Angular gradient in the color's place. Its stops are set
-    /// in the inspector (docs/gradients.md).
+    /// Radial or Angular gradient in the color's place. Picking one picks
+    /// the control, whose handles the viewer then shows (docs/gradients.md).
     private func paintTypeRow(
-        _ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, select: @escaping () -> Void
+        _ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, isSelected: Bool, select: @escaping () -> Void
     ) -> some View {
         labelled(
             ChoiceRow(
@@ -179,21 +180,44 @@ extension EffectsPanel {
                 indent: EffectsPanelMetrics.controlIndent - 12,
                 options: PaintType.options.map { ($0.id, $0.name) },
                 selected: control.paintType,
-                isSelected: false,
+                isSelected: isSelected && control.paint != nil,
                 showsMenu: false,
                 isDimmed: effectDimmed || !control.enabled,
                 onReset: control.paint == nil ? nil : { editControl(control.id, of: effect, in: c.clip) { $0.setPaintType(PaintType.color) } },
                 onSelect: select,
-                onChoose: { type in editControl(control.id, of: effect, in: c.clip) { $0.setPaintType(type) } },
+                onChoose: { type in
+                    if !isSelected { select() }
+                    editControl(control.id, of: effect, in: c.clip) { $0.setPaintType(type) }
+                },
                 menu: { EmptyView() }
             ),
             lane: emptyLane(c)
         )
     }
 
+    /// Under its Type, the gradient's stops, angle and settings, as the
+    /// inspector has them, across the panel. A keyframed one changes at the
+    /// playhead.
+    private func gradientRow(
+        _ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, select: @escaping () -> Void
+    ) -> some View {
+        PlayheadReader(playhead: playhead) { _ in
+            GradientEditor(
+                control: heldControl(control, of: effect, in: c.clip) ?? control, time: c.sourceNow(animated: control.isAnimated), isReadOnly: false,
+                onEdit: { change in editControl(control.id, of: effect, in: c.clip, change) }
+            )
+            .padding(.horizontal, Design.Space.step)
+            .padding(.vertical, Design.Space.close)
+        }
+        .environment(\.gradientHost, GradientHost(clip: c.clip, frameSize: c.timeline.frameSize))
+        .environment(state)
+        .opacity(effectDimmed ? 0.55 : 1)
+        .onMouseDown { _ in if !state.isPicked(control.id) { select() } }
+        .modifier(AcrossLanes(id: control.id))
+    }
+
     /// What a Fill or Stroke painting a gradient says of it in its row:
-    /// its kind and how many stops it has. Its stops are set in the
-    /// inspector (docs/gradients.md).
+    /// its kind and how many stops it has.
     private func gradientSummary(_ control: EffectControl, at time: CMTime) -> String {
         let count = control.gradient(at: time)?.stops.count ?? 0
         return "\(control.paint?.kind.name ?? "Linear") gradient, \(count) stops"

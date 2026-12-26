@@ -116,6 +116,27 @@ final class EffectsPanelState {
         select(effect: nil)
     }
 
+    /// The press that last highlighted a control outside the panel's rows.
+    @ObservationIgnored private var highlightingPress: Int?
+
+    /// Picks a Fill or Stroke of `clip` from its row in the inspector, or
+    /// from its gradient's bar: the viewer then has its gradient's handles
+    /// (`ViewerHandleSets`), as when its row in the effects panel is picked.
+    func highlight(_ controlID: UUID, in clip: TimelineClip) {
+        highlightingPress = ClickKeys.pressNumber
+        guard selectedControlID != controlID, let effect = clip.effects.first(where: { $0.controls.first(id: controlID) != nil }) else { return }
+        select(effect: effect.id, control: controlID)
+    }
+
+    /// A press in the inspector lets go of the Fill or Stroke highlighted
+    /// there, unless it was on it.
+    func pressedInInspector(of clip: TimelineClip?) {
+        guard highlightingPress != ClickKeys.pressNumber, let selectedControlID, let selectedEffectID,
+              clip?.effect(id: selectedEffectID)?.controls.first(id: selectedControlID)?.kind.takesGradient ?? true
+        else { return }
+        clear()
+    }
+
     /// The clip a designer selected as it opened on one of its effects.
     @ObservationIgnored private var openedOn: TimelineSelection?
 

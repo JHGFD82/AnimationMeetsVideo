@@ -608,6 +608,8 @@ enum WaveformDrawing {
         var gradient = fill.gradient
         gradient.start = share(base)
         gradient.end = share(tip)
+        // It goes along the bar, whatever its angle.
+        gradient.turn = 0
         let style = PaintStyle(kind: .linear, repeats: setup.side == .both ? .reflect : .hold, blend: fill.style.blend, space: .frame)
         return GradientFill(gradient: gradient, style: style).placed(item: frame, frame: frame)
     }

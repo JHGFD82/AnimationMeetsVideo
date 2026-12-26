@@ -1885,14 +1885,18 @@ struct UISnapshots {
             clip.effects[0].changeControl(.strokeWidth) { $0.setComponent(0, to: 6, at: .zero) }
         }
         let clip = try #require(project.clipAndLayer(shape.clipID, in: t)?.clip)
-        try SnapshotSupport.render(
-            InspectorPanel(
-                project: .constant(project), timelineID: t,
-                selection: TimelineSelection(timelineID: t, layerID: shape.layerID, timelineClipID: shape.clipID),
-                info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
-            ),
-            "shape-inspector-gradients", size: CGSize(width: 340, height: 900)
-        )
+        // At a usual width, and as narrow as the panel goes, where the
+        // settings wrap.
+        for (name, width) in [("shape-inspector-gradients", 340.0), ("shape-inspector-gradients-narrow", 220)] {
+            try SnapshotSupport.render(
+                InspectorPanel(
+                    project: .constant(project), timelineID: t,
+                    selection: TimelineSelection(timelineID: t, layerID: shape.layerID, timelineClipID: shape.clipID),
+                    info: project.resolvedInfo(for: clip), timelineClip: clip, playheadTime: .zero, onSeek: { _ in }, onDeleteSelection: {}
+                ),
+                name, size: CGSize(width: width, height: 1000)
+            )
+        }
     }
 
     /// A layer's parameter rows: Transform open with Position (keyframed,
@@ -2809,12 +2813,13 @@ struct UISnapshots {
         star.enabled = false
         let first = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.designedShapes.first).id
         project.editClip(placed.clipID, in: id) { $0.effects += [ellipse, star, path] }
+        project.editEffect(first, ofClip: placed.clipID, in: id) { $0.changeControl(.fill) { $0.setPaint(.linear) } }
         let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
         let key = KeyframeDesignerKey(timelineID: id, clipID: placed.clipID)
 
-        func render(picked: [UUID], points: Set<Int> = [], _ name: String, size: CGSize) throws {
+        func render(picked: [UUID], control: UUID? = nil, points: Set<Int> = [], _ name: String, size: CGSize) throws {
             let state = EffectsPanelState(), canvas = ViewerCanvasState()
-            state.select(effect: picked.last)
+            state.select(effect: picked.last, control: control)
             canvas.shapePicks.selectAll(in: picked)
             canvas.pickPoints(points, of: path.id, count: 5)
             let hud = KeyframeGraphHUDs()
@@ -2835,6 +2840,9 @@ struct UISnapshots {
         try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 380))
         try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 380))
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 260))
+        // Its gradient's stops, angle and settings, in what room there is.
+        let fill = project.clipAndLayer(placed.clipID, in: id)?.clip.effect(id: first)?.control(.fill)?.id
+        try render(picked: [first], control: fill, "shape-designer-gradient", size: CGSize(width: 1000, height: 460))
     }
 
     /// The Waveform Designer over the editor, hearing a tone at full scale:
@@ -3829,7 +3837,7 @@ struct UISnapshots {
         let frameSize = try #require(project.timeline(id: timelineID)).frameSize
         let selection = TimelineSelection(timelineID: timelineID, layerID: shape.layerID, timelineClipID: shape.clipID)
         let effects = EffectsPanelState()
-        effects.select(effect: shapeID)
+        effects.select(effect: shapeID, control: project.clipAndLayer(shape.clipID, in: timelineID)?.clip.effect(id: shapeID)?.control(.fill)?.id)
         let view = ZStack {
             Design.Surface.well.color
             ViewerCanvas(

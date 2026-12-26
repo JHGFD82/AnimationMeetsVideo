@@ -18,6 +18,54 @@ private let red = [1.0, 0, 0, 1], green = [0.0, 1, 0, 1], black = [0.0, 0, 0, 1]
         #expect(PaintGradient(values: Array(made.values.prefix(PaintGradient.geometryCount + PaintGradient.numbersPerStop))) == nil)
     }
 
+    /// One saved before gradients had a turn has a number fewer.
+    @Test func numbersWithoutATurnAreRead() {
+        let made = PaintGradient.made(.linear, from: red, to: green)
+        var values = made.values
+        values.remove(at: PaintGradient.geometryCount - 1)
+        #expect(PaintGradient(values: values) == made)
+    }
+
+    @Test func aTurnKeepsALinearGradientFromEdgeToEdge() {
+        let size = CGSize(width: 200, height: 100)
+        let made = PaintGradient.made(.linear, from: red, to: green)
+        #expect(made.angle(in: size) == 0)
+        // Unturned it is itself, to the last digit: older projects draw as
+        // they did.
+        #expect(made.turned(.linear, in: size) == made)
+        let down = made.turned(to: 90, in: size)
+        #expect(abs(down.angle(in: size) - 90) < 1e-9)
+        #expect(down.start == made.start && down.end == made.end)
+        let drawn = down.turned(.linear, in: size)
+        #expect(drawn.turn == 0)
+        #expect(hypot(drawn.start.x - 0.5, drawn.start.y) < 1e-9 && hypot(drawn.end.x - 0.5, drawn.end.y - 1) < 1e-9)
+        // A radial one turns about its center, as long as it was.
+        let radial = PaintGradient.made(.radial, from: red, to: green).turned(to: 90, in: size).turned(.radial, in: size)
+        #expect(radial.start == CGPoint(x: 0.5, y: 0.5))
+        #expect(hypot(radial.end.x - 0.5, radial.end.y - 1.5) < 1e-9)
+    }
+
+    /// Keyframes a whole turn apart go round, rather than nowhere, and an
+    /// end moved between them leaves the turns counted.
+    @Test func keyframesTurnAllTheWayRound() throws {
+        let size = CGSize(width: 100, height: 100)
+        let from = PaintGradient.made(.linear, from: red, to: green), to = from.turned(to: 360, in: size)
+        let half = try #require(PaintGradient(
+            values: ComponentValue.interpolate(ComponentValue(values: from.values), ComponentValue(values: to.values), fraction: 0.5).values
+        ))
+        #expect(abs(half.angle(in: size) - 180) < 1e-9)
+        #expect(half.turned(.linear, in: size).start.x > 0.99)
+
+        var painted = to.turned(.linear, in: size)
+        painted.end = CGPoint(x: 1, y: 1)
+        let kept = to.kept(for: painted, .linear, in: size, keepsLine: true)
+        let again = kept.turned(.linear, in: size)
+        #expect(hypot(again.end.x - 1, again.end.y - 1) < 1e-9 && hypot(again.start.x, again.start.y - 0.5) < 1e-9)
+        #expect(kept.angle(in: size) > 360 && kept.angle(in: size) < 400)
+        // Its points keep their direction, so blending with the first turns.
+        #expect(abs(kept.end.y - kept.start.y) < 1e-9)
+    }
+
     @Test func colorsBlendBetweenStopsAndLeanToTheMidpoint() {
         var gradient = PaintGradient.made(.linear, from: black, to: white)
         #expect(gradient.color(at: 0) == black)

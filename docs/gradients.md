@@ -19,14 +19,17 @@ a **paint**: a solid color, as now, or a gradient.
   (`PaintInspectorGroup`), each followed by a line of its own, **Fill
   Type** or **Stroke Type** (`PaintType`): Color, Linear, Radial or
   Angular, as words in a row of buttons. A gradient takes the color's
-  place, and its stops go under that line (`GradientEditor`). The
-  effects panel has the same Type row, a pop-up, under each Fill and
-  Stroke of a shape, text, Waveform or Stroke effect
-  (`Effect.offersGradients`), and the color's row then says what it is
-  ("Linear gradient, 3 stops"), with no graph, since its numbers are
-  points and stops; the stops are set in the inspector. (The choice was
-  first an icon menu beside the checkbox, which read as a swatch and
-  went unfound.)
+  place, and its stops, angle and settings go under that line
+  (`GradientEditor`). The effects panel, and so the designers that show
+  its rows, has the same Type row, a pop-up, under each Fill and Stroke
+  of a shape, text, Waveform or Stroke effect (`Effect.offersGradients`),
+  the color's row then saying what it is ("Linear gradient, 3 stops"),
+  with no graph, since its numbers are points and stops, and the same
+  editor under it, across the lanes. The angle, repeat, blend and
+  placement fields go on as many lines as the width makes of them, so
+  all of it is there however narrow the panel. (The choice was first an
+  icon menu beside the checkbox, which read as a swatch and went
+  unfound.)
 - **Text** (the block built, runs not yet): the block's Fill and Stroke,
   in the same group. The letters painted in the block's own colors take
   its gradient; a styled run's own color stays one color, and so do
@@ -56,6 +59,18 @@ a **paint**: a solid color, as now, or a gradient.
 - **Repeat**: past its ends a gradient holds its end colors (the
   default), repeats, or reflects back and forth.
 
+### Angle
+
+The **Angle** field (`PaintGradient.angle`) is the way the gradient runs,
+in degrees clockwise from left to right, as it lies over the item. A
+linear gradient turns about its middle and keeps covering as much of the
+item as it did: one from edge to edge runs from corner to corner at 45°
+and from top to bottom at 90°. A radial or angular one turns about its
+center. It is a number of its own (`turn`), beside the points, so between
+keyframes the line turns, all the way round from 0° to 360° or many times
+over, where blending its ends alone would cut straight across. Dragging an
+end in the viewer changes the angle too.
+
 ### Stops
 
 - **A bar of stops** under the gradient's preview (over a checkerboard,
@@ -83,9 +98,15 @@ a **paint**: a solid color, as now, or a gradient.
   gradient copied to another shape fits it. **Relative to the frame**
   keeps it still while the item moves through it.
 - **Handles in the viewer** (built,
-  [viewer-handles.md](viewer-handles.md), `GradientHandles`): the
-  effect selected in the effects panel, when its Fill (else its Stroke)
-  paints a gradient, shows its line over the picture (for a Stroke
+  [viewer-handles.md](viewer-handles.md), `GradientHandles`): one rule
+  says when they show. **While a Fill or Stroke painting a gradient is
+  highlighted, its handles show, alone, whether Show Handles is on or
+  not**; otherwise they don't. It is highlighted, with an outline, by a
+  press anywhere on its rows in the effects panel, a designer or the
+  inspector, by picking its Type, by its stop bar taking the keyboard, or
+  by VoiceOver's Show Handles in Viewer; it is let go by picking another
+  row, or by a press elsewhere in the inspector. The gradient
+  shows its line over the picture (for a Stroke
   effect, over the bounds of the outline it strokes, worked out from
   the stack as the compositor does, `GradientHandles.strokedOutline`), a round handle at
   its start and end (or center and edge), a diamond at a radial one's
@@ -183,7 +204,9 @@ the kind, repeat, blending space and where it lies, none of them
 keyframed) says it holds a gradient, and its numbers are then the
 gradient's (`PaintGradient`): the start (or center) and end (or edge)
 points as shares of the item's bounds or the frame, the focal point's
-offset from the center in radii, the aspect, then for each stop its
+offset from the center in radii, the aspect, the turn in degrees (absent
+in projects saved before it was added, which load with none), then for
+each stop its
 red, green, blue and alpha, location and midpoint. Picking a gradient
 (`setPaint`) turns the color, at every keyframe, into a gradient from
 it to black, across the item from left to right or out from its
@@ -211,7 +234,7 @@ with a paint, or a gradient's without) load as a new control's.
 - `TextGradientTests`: a block's gradient over the whole block, and a
   run's own color left as it is.
 - `GradientHandlesTests`: a linear gradient's ends and stops on its
-  line, an end dragged by its share of the bounds, a stop dragged along
+  line, only for the control highlighted, turned with the angle; an end dragged by its share of the bounds, a stop dragged along
   the line, and a radial one's focal point kept inside its edge.
 - `UISnapshots.shapeInspectorGradients`: the inspector's Fill and Stroke Type rows and
   gradient editors.
@@ -225,7 +248,7 @@ with a paint, or a gradient's without) load as a new control's.
    whole block. Runs' own gradients and Each Letter are not built yet.
 3. **The Stroke effect in the inspector** (done). Dither is the
    timeline's ([timeline.md](timeline.md#dithering)).
-4. **Viewer handles** (done) for a selected item's gradient.
+4. **Viewer handles** (done) for the gradient highlighted.
 5. **Packages' `gradient` control** (not yet), with Gradient Map moved
    to it. The Waveform effect's colors are done, through its Fill and
    Stroke.

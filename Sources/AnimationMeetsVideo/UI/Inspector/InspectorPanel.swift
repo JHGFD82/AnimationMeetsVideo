@@ -20,6 +20,9 @@ struct InspectorPanel: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Read for the sound rows during a drag held to one side of the project.
     @Environment(ProjectState.self) private var projectState: ProjectState?
+    /// What is picked in the effects panel: here, a gradient whose handles
+    /// the viewer shows.
+    @Environment(EffectsPanelState.self) private var effectsState: EffectsPanelState?
     @Environment(\.musicView) private var musicView
 
     init(
@@ -79,7 +82,10 @@ struct InspectorPanel: View {
                 )
                 .frame(maxHeight: .infinity)
             } else {
-                ScrollView { groups.padding(Design.Space.group).keepingLeadingEdge() }
+                ScrollView {
+                    groups.padding(Design.Space.group).keepingLeadingEdge()
+                        .onMouseDown { _ in effectsState?.pressedInInspector(of: timelineClip) }
+                }
                     .lockedForMotionDesigner(isLocked)
             }
         }
@@ -385,6 +391,7 @@ extension InspectorPanel {
                 }
             }
             .environment(\.parameterRowMenuTarget, ParameterRowMenuTarget(timelineID: timelineID, clip: timelineClip))
+            .environment(\.gradientHost, GradientHost(clip: timelineClip, frameSize: timeline.frameSize))
         }
     }
 }

@@ -40,8 +40,8 @@ enum GradientRendering {
     /// Draws `paint` over `area` (in the frame's pixels, which the context
     /// draws in), past its ends as its style says.
     static func draw(_ paint: GradientPaint, in context: CGContext, covering area: CGRect, space: CGColorSpace) {
-        let gradient = paint.fill.gradient, style = paint.fill.style
-        let bounds = paint.bounds
+        let style = paint.fill.style, bounds = paint.bounds
+        let gradient = paint.fill.gradient.turned(style.kind, in: bounds.size)
         func point(_ unit: CGPoint) -> CGPoint {
             CGPoint(x: bounds.minX + unit.x * bounds.width, y: bounds.minY + unit.y * bounds.height)
         }

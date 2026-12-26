@@ -227,14 +227,16 @@ struct ViewerCanvasInteractionTests {
     /// the End, not the stop drawn below it, takes the press, and dragging
     /// it 50 points moves it 50 points' worth of pixels, as that many
     /// presses of the arrow would.
-    @Test func aGradientEndFollowsThePointer() async throws {
-        try await withHandles(true) {
+    @Test(arguments: [true, false]) func aGradientEndFollowsThePointer(showsHandles: Bool) async throws {
+        // Highlighted, it shows its handles whatever Show Handles says.
+        try await withHandles(showsHandles) {
             let rig = try Rig()
             let shapeID = try #require(rig.clip?.effects.first?.id)
             var project = rig.state.value
             project.editEffect(shapeID, ofClip: rig.clipID, in: rig.timelineID) { $0.changeControl(.fill) { $0.setPaint(.linear) } }
             rig.state.value = project
-            rig.effects.select(effect: shapeID)
+            let fillID = try #require(rig.clip?.effects.first?.control(.fill)?.id)
+            rig.effects.select(effect: shapeID, control: fillID)
             let harness = EventHarness(rig.view, size: Self.well)
             try await harness.settle(200)
             let clip = try #require(rig.clip)
@@ -242,7 +244,7 @@ struct ViewerCanvasInteractionTests {
                 clip: clip, sourceTime: .zero, frameSize: rig.frameSize, pictureRect: CGRect(origin: .zero, size: rig.frameSize),
                 selectedEffectID: shapeID
             )
-            let handles = GradientHandles(effectID: shapeID).handles(context)
+            let handles = GradientHandles(effectID: shapeID, controlID: fillID).handles(context)
             let end = try #require(handles.first { $0.name == "Gradient End" }?.place)
             let before = try #require(clip.effects.first?.control(.fill)?.gradient(at: .zero)?.end)
             let mapping = ViewerMapping(frameSize: rig.frameSize, wellSize: Self.well)

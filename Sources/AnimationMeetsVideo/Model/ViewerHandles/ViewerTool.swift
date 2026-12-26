@@ -74,17 +74,22 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
 
 /// Which handle sets the viewer shows for a clip, decided in one place.
 enum ViewerHandleSets {
-    /// The effect selected in the effects panel's own handles when it has
-    /// any (a path's points, a shape's or a text block's, its point
+    /// A gradient's, while the Fill or Stroke that paints it is the control
+    /// highlighted (`selectedControlID`), and nothing else's then. Else the
+    /// effect selected in the effects panel's own handles when it has any (a path's points, a shape's or a text block's, its point
     /// controls, and those its package declares), on any clip, an
     /// adjustment clip's included; otherwise Transform handles, for a clip
     /// with pictures that isn't an adjustment clip. The pen draws its own
     /// path's handles (`PenOverlay`).
     static func active(
-        for clip: TimelineClip, on layer: TimelineLayer, in project: EditingProject, selectedEffectID: UUID?, at time: CMTime? = nil,
+        for clip: TimelineClip, on layer: TimelineLayer, in project: EditingProject, selectedEffectID: UUID?, selectedControlID: UUID? = nil,
+        at time: CMTime? = nil,
         followedCell: PatternCell? = nil
     ) -> [any ViewerHandleSet] {
         if let selectedEffectID, let effect = clip.effects.first(id: selectedEffectID) {
+            if let selectedControlID, GradientHandles.applies(to: effect, control: selectedControlID) {
+                return [GradientHandles(effectID: effect.id, controlID: selectedControlID)]
+            }
             // A pattern clip's Pattern group: its Contents.
             if effect.kind == .patternClip, let timeline = project.timelines.first(where: { $0.layers.contains { $0.id == layer.id } }),
                let contents = project.contentsHandles(
@@ -116,8 +121,6 @@ enum ViewerHandleSets {
             if AnchoredShapeHandles.applies(to: effect) { own.append(AnchoredShapeHandles(effectID: effect.id)) }
             // Drawn over the points, so asked first for a press.
             if DeclaredHandles.applies(to: effect) { own.append(DeclaredHandles(effectID: effect.id)) }
-            // A gradient's line over the shape's own handles.
-            if GradientHandles.applies(to: effect) { own.append(GradientHandles(effectID: effect.id)) }
             if !own.isEmpty { return own }
         }
         guard project.hasEffectStack(clip), clip.source != .adjustment, !layer.isAdjustment else { return [] }

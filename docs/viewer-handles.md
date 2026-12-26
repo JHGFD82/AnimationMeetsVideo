@@ -49,7 +49,9 @@ clip selected in the timeline (H)".
 ### When handles show
 
 With Show Handles on, handles show for the clip selected in the timeline
-(`TimelineSelection`) when all of these hold:
+(`TimelineSelection`) when all of these hold. A gradient's show with it
+off too, while the Fill or Stroke painting it is highlighted
+([gradients.md](gradients.md#where-it-lies)):
 
 - The clip has an effect stack (`EditingProject.hasEffectStack`) and
   isn't an adjustment clip: footage, a still, a nested timeline, shapes

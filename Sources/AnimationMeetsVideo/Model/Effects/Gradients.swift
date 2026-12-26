@@ -106,10 +106,15 @@ struct PaintStyle: Equatable, Sendable {
 
 /// A gradient's points and stops, as a color control holding one keeps
 /// them in its numbers: the start (or center), the end (or edge), the
-/// focal point's offset from the center as a share of the radius, and the
-/// aspect, then six numbers a stop. Points are shares of the item's
-/// bounds or the frame (`GradientSpace`), 0 the left or top edge, 1 the
-/// right or bottom.
+/// focal point's offset from the center as a share of the radius, the
+/// aspect and the turn, then six numbers a stop. Points are shares of the
+/// item's bounds or the frame (`GradientSpace`), 0 the left or top edge, 1
+/// the right or bottom.
+///
+/// The points are before the turn: what is drawn, and what the viewer's
+/// handles are on, is `turned(_:in:)`. Kept apart from them, a turn blends
+/// between keyframes as a turn, all the way round if need be, where the
+/// points alone would cut straight across.
 struct PaintGradient: Equatable, Sendable {
     struct Stop: Equatable, Sendable {
         /// Red, green, blue and alpha, 0...1.
@@ -128,29 +133,38 @@ struct PaintGradient: Equatable, Sendable {
     var focal = CGPoint.zero
     /// Radial only: how far across it reaches, as a share of how far along.
     var aspect = 1.0
+    /// How far its line is turned from where its points put it, in degrees
+    /// clockwise.
+    var turn = 0.0
     var stops: [Stop]
 
-    static let geometryCount = 7
+    /// The numbers before the stops: 7 until the turn was added, which are
+    /// read still.
+    static let geometryCount = 8
     static let numbersPerStop = 6
 
-    init(start: CGPoint, end: CGPoint, focal: CGPoint = .zero, aspect: Double = 1, stops: [Stop]) {
+    init(start: CGPoint, end: CGPoint, focal: CGPoint = .zero, aspect: Double = 1, turn: Double = 0, stops: [Stop]) {
         self.start = start
         self.end = end
         self.focal = focal
         self.aspect = aspect
+        self.turn = turn
         self.stops = stops
     }
 
     /// The gradient a color control's numbers hold; nil when they don't
     /// hold one (a color's four, or a gradient of fewer than two stops).
     init?(values: [Double]) {
-        let stopNumbers = values.count - Self.geometryCount
+        let hasTurn = (values.count - Self.geometryCount) % Self.numbersPerStop == 0
+        let geometry = hasTurn ? Self.geometryCount : Self.geometryCount - 1
+        let stopNumbers = values.count - geometry
         guard stopNumbers >= 2 * Self.numbersPerStop, stopNumbers % Self.numbersPerStop == 0 else { return nil }
         start = CGPoint(x: values[0], y: values[1])
         end = CGPoint(x: values[2], y: values[3])
         focal = CGPoint(x: values[4], y: values[5])
         aspect = values[6]
-        stops = stride(from: Self.geometryCount, to: values.count, by: Self.numbersPerStop).map { i in
+        turn = hasTurn ? values[7] : 0
+        stops = stride(from: geometry, to: values.count, by: Self.numbersPerStop).map { i in
             Stop(
                 color: Array(values[i..<(i + 4)]).map { $0.clamped(between: 0, and: 1) },
                 location: values[i + 4].clamped(between: 0, and: 1),
@@ -161,7 +175,7 @@ struct PaintGradient: Equatable, Sendable {
 
     /// Its numbers, as a color control holding it keeps them.
     var values: [Double] {
-        var values = [Double(start.x), Double(start.y), Double(end.x), Double(end.y), Double(focal.x), Double(focal.y), aspect]
+        var values = [Double(start.x), Double(start.y), Double(end.x), Double(end.y), Double(focal.x), Double(focal.y), aspect, turn]
         for stop in stops { values += stop.color + [stop.location, stop.midpoint] }
         return values
     }
@@ -174,6 +188,88 @@ struct PaintGradient: Equatable, Sendable {
         case .linear: return PaintGradient(start: CGPoint(x: 0, y: 0.5), end: CGPoint(x: 1, y: 0.5), stops: stops)
         case .radial, .angular: return PaintGradient(start: CGPoint(x: 0.5, y: 0.5), end: CGPoint(x: 1, y: 0.5), stops: stops)
         }
+    }
+
+    // MARK: Turning
+
+    /// Its direction in degrees, clockwise from pointing right: which way
+    /// it runs from its start to its end, over an item (or frame) of
+    /// `size`. What its Angle field shows.
+    func angle(in size: CGSize) -> Double { lineAngle(in: size) + turn }
+
+    /// The direction its points alone give it, 0 when they are at one place.
+    private func lineAngle(in size: CGSize) -> Double {
+        let dx = Double(end.x - start.x) * size.width, dy = Double(end.y - start.y) * size.height
+        return hypot(dx, dy) > 1e-9 ? atan2(dy, dx) * 180 / .pi : 0
+    }
+
+    /// Turned to `angle`, its points left as they are.
+    func turned(to angle: Double, in size: CGSize) -> PaintGradient {
+        var gradient = self
+        gradient.turn = angle - lineAngle(in: size)
+        return gradient
+    }
+
+    /// How far across a box of `size` is in the direction of `angle`: what
+    /// a linear gradient at that angle needs to go from corner to corner.
+    private static func reach(of size: CGSize, at angle: Double) -> Double {
+        let radians = angle * .pi / 180
+        return abs(cos(radians)) * Double(size.width) + abs(sin(radians)) * Double(size.height)
+    }
+
+    /// As it is painted over an item of `size`: its line turned, and no
+    /// turn left. A linear gradient turns about its middle and keeps
+    /// covering as much of the item as it did, so one from edge to edge is
+    /// from corner to corner at 45 degrees; the others turn about their
+    /// center, at the length they are.
+    func turned(_ kind: GradientKind, in size: CGSize) -> PaintGradient {
+        guard turn != 0, size.width > 0, size.height > 0 else {
+            var gradient = self
+            gradient.turn = 0
+            return gradient
+        }
+        let from = lineAngle(in: size)
+        return rebuilt(kind, in: size, from: from, to: from + turn, turn: 0)
+    }
+
+    /// The gradient to keep for one painted as `painted` (its line where a
+    /// drag put it, its stops as they are to be), when this is what was
+    /// kept. With `keepsLine`, for a keyframed gradient, and with any turn,
+    /// the points keep their direction and the turn takes the change, to
+    /// the angle nearest the one it had, so keyframes go on blending as
+    /// turns; else the points are simply put there.
+    func kept(for painted: PaintGradient, _ kind: GradientKind, in size: CGSize, keepsLine: Bool) -> PaintGradient {
+        var result = painted
+        let was = turned(kind, in: size)
+        if painted.start == was.start, painted.end == was.end {
+            (result.start, result.end, result.turn) = (start, end, turn)
+            return result
+        }
+        guard keepsLine || turn != 0, size.width > 0, size.height > 0 else { return result }
+        let from = lineAngle(in: size), now = painted.lineAngle(in: size)
+        let change = (now - from - turn).remainder(dividingBy: 360)
+        return painted.rebuilt(kind, in: size, from: now, to: from, turn: turn + change)
+    }
+
+    /// Its line, now at angle `from`, put at `to`.
+    private func rebuilt(_ kind: GradientKind, in size: CGSize, from: Double, to: Double, turn: Double) -> PaintGradient {
+        var gradient = self
+        gradient.turn = turn
+        let w = Double(size.width), h = Double(size.height)
+        let s = (x: Double(start.x) * w, y: Double(start.y) * h), e = (x: Double(end.x) * w, y: Double(end.y) * h)
+        let length = hypot(e.x - s.x, e.y - s.y)
+        guard length > 1e-9 else { return gradient }
+        let radians = to * .pi / 180
+        switch kind {
+        case .linear:
+            let half = length * Self.reach(of: size, at: to) / Self.reach(of: size, at: from) / 2
+            let middle = (x: (s.x + e.x) / 2, y: (s.y + e.y) / 2)
+            gradient.start = CGPoint(x: (middle.x - cos(radians) * half) / w, y: (middle.y - sin(radians) * half) / h)
+            gradient.end = CGPoint(x: (middle.x + cos(radians) * half) / w, y: (middle.y + sin(radians) * half) / h)
+        case .radial, .angular:
+            gradient.end = CGPoint(x: (s.x + cos(radians) * length) / w, y: (s.y + sin(radians) * length) / h)
+        }
+        return gradient
     }
 
     // MARK: Colors

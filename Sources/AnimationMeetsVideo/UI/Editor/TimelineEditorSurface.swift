@@ -652,6 +652,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .disabled(graphs.designerCard != nil && !designsOnPicture)
         .overlay { DraftCardStage(card: graphs.designerCard) }
         .environment(graphs)
+        .environment(effectsState)
         .environment(activePanel)
         .environment(nestedPreviews)
         .environment(\.stillReimport, stillReimport)
