@@ -69,7 +69,6 @@ extension EventSuites {
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
 struct InactiveMouseEventTests {
     @Observable final class Seen {
-        var isHovered = false
         var presses = 0
         var monitored = 0
         var isActive = false
@@ -81,7 +80,6 @@ struct InactiveMouseEventTests {
         var body: some View {
             Color.gray
                 .frame(width: 200, height: 200)
-                .onHover { seen.isHovered = $0 }
                 .onTapGesture { seen.presses += 1 }
         }
     }
@@ -115,33 +113,37 @@ struct InactiveMouseEventTests {
         #expect(seen.monitored == 4 && seen.broughtForward == 1, "\(seen.monitored) \(seen.broughtForward)")
     }
 
-    /// The pointer's coming is told as its leaving is, since the system
-    /// tells only windows the real pointer is over.
-    @Test func leavingTheAppEndsWhatHovers() async throws {
-        let seen = Seen()
-        let harness = EventHarness(Probe(seen: seen), size: CGSize(width: 200, height: 200))
-        try await harness.settle(200)
-        let window = harness.window, middle = CGPoint(x: 100, y: 100)
-        let areas = Self.hoverAreas(in: window.contentView)
-        let entered = try #require(NSEvent.enterExitEvent(
-            with: .mouseEntered, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
-        ))
-        let moved = try #require(NSEvent.mouseEvent(
-            with: .mouseMoved, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
-        ))
-        for owner in areas { owner.mouseEntered(with: entered) }
-        for owner in areas { owner.mouseMoved(with: moved) }
-        try await waitUntil("the view to be hovered, by \(areas.count) areas") { seen.isHovered }
+    /// Follows the pointer as SwiftUI's own view does, by a tracking area.
+    private final class Follower: NSView {
+        private(set) var exits: [CGPoint] = []
 
-        InactiveMouse.endHover(in: window)
-        try await waitUntil("the hover to end") { !seen.isHovered }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        override func mouseExited(with event: NSEvent) { exits.append(event.locationInWindow) }
     }
 
-    private static func hoverAreas(in view: NSView?) -> [NSResponder] {
-        guard let view else { return [] }
-        return view.trackingAreas.compactMap { $0.owner as? NSResponder } + view.subviews.flatMap(hoverAreas)
+    private struct Following: NSViewRepresentable {
+        let follower: Follower
+        func makeNSView(context: Context) -> Follower { follower }
+        func updateNSView(_ view: Follower, context: Context) {}
     }
+
+    /// That what follows the pointer is told it left. What SwiftUI's hover
+    /// does then isn't tried: it hears only the real pointer.
+    @Test func leavingTheAppTellsWhatHoversThatThePointerLeft() async throws {
+        let follower = Follower()
+        let harness = EventHarness(Following(follower: follower), size: CGSize(width: 200, height: 200))
+        try await waitUntil("the view to follow the pointer") { !follower.trackingAreas.isEmpty }
+        let before = follower.exits.count
+        InactiveMouse.endHover(in: harness.window)
+        #expect(follower.exits.count == before + 1)
+        let frame = CGRect(origin: .zero, size: harness.window.frame.size)
+        #expect(follower.exits.last.map { !frame.contains($0) } == true, "\(follower.exits)")
+    }
+}
 }
 }
