@@ -6,8 +6,8 @@ import SwiftUI
 ///
 /// Not with `ViewThatFits`: that measured every control in AppKit on every
 /// layout pass, which each edit in the editor caused, and made dragging a
-/// value lag. Each step is measured once here, again only when `key`
-/// changes, and only the one shown is laid out.
+/// value lag. Each step is measured once here for each `key`, and only the
+/// one shown is laid out.
 struct SteppedWidth<Step: Hashable, Key: Hashable, Content: View>: View {
     /// From the widest.
     let steps: [Step]
@@ -18,21 +18,22 @@ struct SteppedWidth<Step: Hashable, Key: Hashable, Content: View>: View {
     /// does something as it appears is left out then, for its size.
     @ViewBuilder let content: (Step, _ isMeasured: Bool) -> Content
 
-    @State private var measured = Measured()
+    /// How wide each step is, by key: were there one set of widths, those of
+    /// a key left while it was being measured could come in after the next
+    /// key's and take their place, and nothing would measure those again.
+    @State private var measured: [Key: [Step: CGFloat]] = [:]
     /// How much room there is.
     @State private var room: CGFloat?
     /// The step shown last, kept while the steps are measured again.
     @State private var last: Step?
 
-    private struct Measured: Equatable {
-        var key: Key?
-        var widths: [Step: CGFloat] = [:]
+    /// The steps' widths, once each has been measured.
+    private var widths: [Step: CGFloat]? {
+        measured[key].flatMap { $0.count == steps.count ? $0 : nil }
     }
 
-    private var isReady: Bool { measured.key == key && measured.widths.count == steps.count }
-
     private var step: Step {
-        isReady ? WidthSteps.widest(of: steps, in: room, widths: measured.widths) ?? steps[0] : last ?? steps[0]
+        widths.flatMap { WidthSteps.widest(of: steps, in: room, widths: $0) } ?? last ?? steps[0]
     }
 
     var body: some View {
@@ -40,7 +41,7 @@ struct SteppedWidth<Step: Hashable, Key: Hashable, Content: View>: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: alignment)
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { room = $0 }
             .background(alignment: .leading) {
-                if !isReady { measuring }
+                if widths == nil { measuring }
             }
             .onChange(of: step, initial: true) { _, step in last = step }
     }
@@ -52,8 +53,7 @@ struct SteppedWidth<Step: Hashable, Key: Hashable, Content: View>: View {
                 content(step, true)
                     .fixedSize(horizontal: true, vertical: false)
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { [key] width in
-                        if measured.key != key { measured = Measured(key: key) }
-                        measured.widths[step] = width
+                        measured[key, default: [:]][step] = width
                     }
             }
         }
