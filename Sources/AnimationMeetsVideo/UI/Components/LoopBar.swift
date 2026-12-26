@@ -362,7 +362,7 @@ struct LoopBar: View {
 }
 
 extension PlaybackLoop {
-    /// [ and ] (and the Timeline menu's Set Loop Start and End to
+    /// [ and ] (and the Playback menu's Set Loop Start and End to
     /// Playhead): one end of the region to `time`, by the resize rules
     /// within `limits`, or with no region, one from `time` to the end of
     /// the limits, or from their start to `time`, turned on. A loop on

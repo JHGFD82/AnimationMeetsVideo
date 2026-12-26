@@ -19,7 +19,7 @@ struct ViewOptionsPopover: View {
     let onPreviewClick: () -> Void
     /// Whether the timeline can make any sound, which a pattern mostly can't.
     var hasSound = true
-    /// The person's, as in the Timeline menu and the Settings window.
+    /// The person's, as in the Playback menu and the Settings window.
     @AppStorage(Preferences.timelineSkimming) private var skimming = true
     @AppStorage(Preferences.scrubAudio) private var scrubAudio = true
     @AppStorage(Preferences.hidesParameterRows) private var hidesParameterRows = false

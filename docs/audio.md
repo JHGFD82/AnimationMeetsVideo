@@ -618,7 +618,7 @@ ends in sped-up sound, it can be sound from before the end (F204).
 ## Tape scrubbing
 
 The **Tape Scrubber** is one of the viewer's tools, beside Arrow and Pen
-in its rail (`ViewerTool.tape`; **Window > Tape Scrubber** picks it too).
+in its rail (`ViewerTool.tape`; **View > Viewer Tool** has it too).
 Picked, it shows a slit in the rail, as tall as the rail's other
 controls, with the ridged edge of a dial standing out of it
 (`TapeScrubberView`). It is part of the editor window rather than a

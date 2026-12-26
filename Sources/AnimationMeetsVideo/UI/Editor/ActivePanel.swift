@@ -12,6 +12,26 @@ enum EditorPanel: Hashable {
     var hasTimelineKeys: Bool { self == .timeline || self == .viewer }
 }
 
+extension EditorPanel? {
+    /// Does what a menu item's shortcut is for in the timeline, unless it was
+    /// pressed while the keys are another panel's (`TimelineView.takes`),
+    /// which says so. Chosen from the menu it always does, also with Return.
+    @MainActor
+    func fromTimeline(_ action: () -> Void) {
+        if let event = NSApp.currentEvent, Self.isShortcut(event), !TimelineView.takes(event, in: self) {
+            return RefusalNotice.shared.tell("That shortcut is the timeline\u{2019}s. Click the timeline first to use it.")
+        }
+        action()
+    }
+
+    /// Whether `event` is a key that sets off a menu item by itself: one with
+    /// Command or Option, or F9.
+    @MainActor
+    static func isShortcut(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && (event.keyCode == 101 || !event.modifierFlags.isDisjoint(with: [.command, .option]))
+    }
+}
+
 /// Which panel the person is working in: the one they last clicked in,
 /// whatever the click did. It wears a light border (`editorPanel`), its
 /// selection is drawn in the accent while the others' turn grey

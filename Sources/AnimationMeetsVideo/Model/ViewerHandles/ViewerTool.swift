@@ -45,6 +45,19 @@ enum ViewerTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The key that picks it, with Shift or without, and puts it down again;
+    /// nil for one with none.
+    var key: (letter: Character, shift: Bool)? {
+        switch self {
+        case .pen: ("p", false)
+        case .shape: ("s", true)
+        case .trace: ("p", true)
+        case .marquee: ("m", true)
+        case .lasso: ("o", true)
+        case .arrow, .brush, .tape: nil
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .arrow: "cursorarrow"

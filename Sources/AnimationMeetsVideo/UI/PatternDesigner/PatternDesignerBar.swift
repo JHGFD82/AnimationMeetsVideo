@@ -19,6 +19,7 @@ struct PatternDesignerBar: View {
     let duration: PatternDurationField?
     let onSeek: (CMTime) -> Void
     @AppStorage(Preferences.snapping) private var snapping = true
+    @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
 
     var body: some View {
         // Narrow, with shorter names.
@@ -35,6 +36,12 @@ struct PatternDesignerBar: View {
         .background(WindowReader { [weak card = design.card] window in card?.attach(to: window) })
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pattern Designer")
+        // The Pattern menu, which is there while this is. It stays under a
+        // designer's card opened over it, dimmed, rather than going.
+        .focusedSceneValue(\.patternActions, PatternActions(
+            design: design, isResting: graphs?.designerCard != nil, hasRipple: hasRipple, isOnePicture: isOnePicture,
+            now: { [playhead] in playhead.actionTime }, seek: onSeek
+        ))
     }
 
     private func row(isCompact: Bool) -> some View {

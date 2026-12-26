@@ -221,6 +221,11 @@ Follow Google's change-description conventions for every commit.
   `NSEvent.addPointerMonitor`, which leaves them out too: the system may
   call it before `InactiveMouse`'s own. A view that reads the pointer some other
   way (`NSEvent.mouseLocation`, a timer) checks `NSApp.isActive` itself.
+- Menus follow `docs/menu-bar.md`: a key without Command is shown with
+  `menuKey`, never set as a shortcut or written in a title. After a change
+  to them run `MENU_BAR=1 swift test --filter MenuBarProbe`, alone: it
+  launches the built app, takes the focus, needs Accessibility allowed,
+  and writes each menu to `build/test-logs`.
 - New UI follows the rules in `docs/accessibility.md`: drawn or gesture-
   driven views need an accessibility element with actions, icon-only
   buttons need labels, and anything a drag does needs a keyboard path.

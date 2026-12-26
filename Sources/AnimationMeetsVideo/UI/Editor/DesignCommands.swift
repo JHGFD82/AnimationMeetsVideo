@@ -171,20 +171,21 @@ struct DesignMenuPublisher: View {
     }
 }
 
-/// The Design menu: each designer, opened on what is selected, so that they
-/// can be found from the menu bar and not only in the menus of the clips and
-/// effects they work on. One with nothing to open on is dimmed, and its help
-/// says what to select.
-struct DesignCommands: Commands {
-    @FocusedValue(\.designActions) private var actions
-    @FocusedValue(\.newPattern) private var newPattern
-    @FocusedValue(\.projectSession) private var session
+/// The Design menu's items: each designer, opened on what is selected, so
+/// that they can be found from the menu bar and not only in the menus of the
+/// clips and effects they work on. One with nothing to open on is dimmed, and
+/// its help says what to select.
+struct DesignMenuItems: View {
+    let actions: DesignActions?
+    /// New Pattern; nil with no project in front.
+    let newPattern: FileMenuAction?
+    /// New Pattern from Clips, for the clips selected (`ClipActions`).
+    let clip: ClipActions?
 
     private var targets: DesignTargets? { actions?.targets }
-    private var hasProject: Bool { session.map { !$0.isEmpty } ?? false }
 
-    var body: some Commands {
-        CommandMenu("Design") {
+    var body: some View {
+        Section("Motion and Music") {
             let motion = targets?.motion ?? []
             Button(motion.count > 1 ? "Motion Designer for Selection…" : "Motion Designer…") { actions?.openMotion(motion) }
                 .disabled(motion.isEmpty)
@@ -192,6 +193,14 @@ struct DesignCommands: Commands {
             Button("Keyframe Designer…") { if let keyframes = targets?.keyframes { actions?.openKeyframes(keyframes) } }
                 .disabled(targets?.keyframes == nil)
                 .help("Make keyframes from a sound, the beats, a wiggle and more. Select a clip with an effect, or the control itself in the effects panel.")
+            Button("\(Design.ToolTone.transitionDesigner.name)…") { if let transition = targets?.transition { actions?.openTransition(transition) } }
+                .disabled(targets?.transition == nil)
+                .help("Pick a transition from pictures of each, shape its curve and set where it opens. Select a transition, or a clip with one.")
+            Button("Beat Match…") { if let song = targets?.song { actions?.openBeatMatch(song) } }
+                .disabled(targets?.song == nil)
+                .help("Find a song's beats and set its tempo. Select a clip on the Music layer.")
+        }
+        Section("Picture") {
             Button("Mask Designer…") { if let mask = targets?.mask { actions?.openMask(mask) } }
                 .disabled(targets?.mask == nil)
                 .help("Draw a mask and combine its parts. Select a clip with a picture.")
@@ -200,21 +209,23 @@ struct DesignCommands: Commands {
                     .disabled(targets?.effects[kind] == nil)
                     .help(kind.help)
             }
-            Button("\(Design.ToolTone.transitionDesigner.name)…") { if let transition = targets?.transition { actions?.openTransition(transition) } }
-                .disabled(targets?.transition == nil)
-                .help("Pick a transition from pictures of each, shape its curve and set where it opens. Select a transition, or a clip with one.")
-            Button("Beat Match…") { if let song = targets?.song { actions?.openBeatMatch(song) } }
-                .disabled(targets?.song == nil)
-                .help("Find a song's beats and set its tempo. Select a clip on the Music layer.")
-
-            Divider()
-
+        }
+        Section("Patterns") {
             Button("Edit in Pattern Designer") { if let pattern = targets?.pattern { actions?.openPattern(pattern) } }
                 .disabled(targets?.pattern == nil)
                 .help("Select a pattern's clip.")
-            Button("New Pattern") { if hasProject { newPattern?() } }
-                .disabled(newPattern == nil || !hasProject)
+            Button("New Pattern") { newPattern?() }
+                .disabled(newPattern == nil)
                 .help("Make an empty pattern and open it in the Pattern Designer.")
+            Menu((clip?.state.clips.count ?? 0) > 1 ? "New Pattern from Clips" : "New Pattern from Clip") {
+                Button("Keep Originals") { makePattern(hidingOriginals: false) }
+                Button("Hide Originals") { makePattern(hidingOriginals: true) }
+            }
+            .disabled(clip?.makePattern == nil || clip?.state.canMakePattern != true)
         }
+    }
+
+    private func makePattern(hidingOriginals: Bool) {
+        if let clip { clip.makePattern?(clip.state.clips, hidingOriginals) }
     }
 }

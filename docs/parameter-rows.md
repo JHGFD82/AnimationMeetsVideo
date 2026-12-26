@@ -145,8 +145,8 @@ quickly only those **changed from their defaults**, keyframed or not,
 picked into the timeline or not. Each is a filter over the rows, not a
 change to what is picked: pressing U again, or Escape in the label
 column, goes back to the picked rows. A note in the layer header says
-which filter is on. The same is in the View menu, as Show Animated
-Parameters and Show Changed Parameters.
+which filter is on. The same is in View > Timeline Rows, as Only Animated
+Parameters and Only Changed Parameters.
 
 Built as a note in the timeline's title bar, rather than in each layer
 header, which also turns the filter off when clicked; while one is on,
@@ -291,8 +291,7 @@ volume row's. The rest below is not built yet:
    effects panel's menus or by keyframing, their values, stopwatch,
    keyframe buttons and lanes, the settings in Settings ▸ Timeline, and
    the view state.
-2. **U and UU** (done), but for the View menu's items and the effects
-   panel's U.
+2. **U and UU** (done), but for the effects panel's U.
 3. **Copying keyframes** (done in the effects panel, the graphs and, from
    their menus, the timeline's lanes); picks across the timeline's lanes
    not yet.

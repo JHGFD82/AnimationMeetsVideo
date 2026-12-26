@@ -84,10 +84,8 @@ struct AnimationMeetsVideoApp: App {
             ProjectCommands()
             FileCommands()
             EditCommands()
-            TimelineCommands()
-            DesignCommands()
-            ViewerCommands()
-            ScriptCommands()
+            ViewCommands()
+            EditorMenus()
             WindowCommands()
         }
 
@@ -96,6 +94,8 @@ struct AnimationMeetsVideoApp: App {
             KeyboardShortcutsView()
         }
         .windowResizability(.contentMinSize)
+        // Its own item in the Window menu, a second one to the Help menu's.
+        .commandsRemoved()
 
         // App > About Animation Meets Video, with the built-in Python's
         // license notices (`AboutView`).
@@ -103,6 +103,7 @@ struct AnimationMeetsVideoApp: App {
             AboutView()
         }
         .windowResizability(.contentMinSize)
+        .commandsRemoved()
 
         // App > Settings… (⌘,): how the editor behaves for every project.
         Settings {

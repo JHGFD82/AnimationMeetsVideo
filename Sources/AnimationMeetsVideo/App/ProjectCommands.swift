@@ -52,6 +52,12 @@ struct ProjectCommands: Commands {
 
             Divider()
 
+            Button("New Effect Package…") {
+                NewEffectPackagePrompt.shared.ask()
+            }
+
+            Divider()
+
             Button("Save Project") {
                 Task { await session?.save() }
             }
@@ -70,18 +76,6 @@ struct ProjectCommands: Commands {
                 session?.showsProjectSettings = true
             }
             .keyboardShortcut("j", modifiers: [.command])
-            .disabled(session?.isEmpty ?? true)
-
-            Divider()
-
-            Button("New Effect Package…") {
-                NewEffectPackagePrompt.shared.ask()
-            }
-
-            Button("Add Beat Matched Songs…") {
-                if let session { AddSongsPanel.run(in: session) }
-            }
-            .help("Add the songs you beat matched in other projects to this one, with their beats")
             .disabled(session?.isEmpty ?? true)
         }
     }

@@ -195,12 +195,35 @@ struct KeyframeEaseMenuItems: View {
     let onEase: (EaseChoice) -> Void
 
     var body: some View {
-        ForEach(KeyframeEase.Preset.allCases) { preset in
-            Button(preset.shortcutHint.map { "\(preset.name)  \($0)" } ?? preset.name) { onEase(.preset(preset)) }
-                .help(preset.detail)
-        }
+        KeyframeEasePresetItems { onEase(.preset($0)) }
         EaseTemplateMenu { onEase(.template($0, $1)) }
             .disabled(!hasStretch)
+    }
+}
+
+/// The presets alone, as the Clip menu has them for the keyframes at the
+/// playhead.
+struct KeyframeEasePresetItems: View {
+    let onEase: (KeyframeEase.Preset) -> Void
+
+    var body: some View {
+        ForEach(KeyframeEase.Preset.allCases) { preset in
+            item(preset)
+                .help(preset.detail)
+        }
+    }
+
+    /// With its After Effects keys, which `TimelineView.handleKey` hears.
+    @ViewBuilder
+    private func item(_ preset: KeyframeEase.Preset) -> some View {
+        let button = Button(preset.name) { onEase(preset) }
+        switch preset {
+        case .linear: button
+        case .easyEase: button.keyboardShortcut(.f9, modifiers: [])
+        case .easeIn: button.keyboardShortcut(.f9, modifiers: .shift)
+        case .easeOut: button.keyboardShortcut(.f9, modifiers: [.command, .shift])
+        case .hold: button.menuKey("h", modifiers: [.control, .option])
+        }
     }
 }
 

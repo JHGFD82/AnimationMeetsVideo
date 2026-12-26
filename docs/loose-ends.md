@@ -57,7 +57,7 @@ documents they belong to; delete this file when it is empty.
   while "A.mov" is in use; chosen when the check was added, since the
   Mac's volumes ignore case by default.
 
-- **Speed: the Timeline menu follows playback.** To keep every item's
+- **Speed: the menus follow playback.** To keep every item's
   on or off state exact, `TimelineMenuStatePublisher` checks the playing
   time once a frame while a timeline plays (the menu bar is rebuilt
   only when an item turns on or off). A check takes 0.23 ms with 321

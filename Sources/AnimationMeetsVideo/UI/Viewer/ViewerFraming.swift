@@ -107,9 +107,11 @@ struct ViewerActions: Equatable {
     let framing: ViewerFraming
     /// The guides of the timeline it shows; nil in one that edits nothing.
     var guides: GuideActions?
+    /// Its tools; nil in one that edits nothing.
+    var canvas: ViewerCanvasState?
 
     nonisolated static func == (lhs: ViewerActions, rhs: ViewerActions) -> Bool {
-        lhs.framing === rhs.framing && lhs.guides == rhs.guides
+        lhs.framing === rhs.framing && lhs.guides == rhs.guides && lhs.canvas === rhs.canvas
     }
 }
 

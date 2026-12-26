@@ -57,17 +57,6 @@ struct KeyframeEase: Equatable, Sendable {
             case .hold: "Keeps its value until the next keyframe, then jumps"
             }
         }
-
-        /// The After Effects shortcut, for menus.
-        var shortcutHint: String? {
-            switch self {
-            case .linear: nil
-            case .easeIn: "⇧F9"
-            case .easeOut: "⌘⇧F9"
-            case .easyEase: "F9"
-            case .hold: "⌃⌥H"
-            }
-        }
     }
 
     /// The outgoing handle of a segment's first keyframe, in the segment's

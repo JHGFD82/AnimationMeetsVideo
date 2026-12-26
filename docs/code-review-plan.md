@@ -863,8 +863,7 @@ fast one, plugged in and on battery.
       `TimelineKeyboard` and the menus do; timeline keys don't fire while
       a text or numeric field (`NumericField`) has focus; no shortcut
       clashes with the system's.
-- [ ] Menus (`ProjectCommands`, `TimelineCommands`, `EditCommands`,
-      `ScriptCommands`) enable only what can be done, and undo items are
+- [ ] Menus (`UI/Editor/*Commands.swift`, [menu-bar.md](menu-bar.md)) enable only what can be done, and undo items are
       named by `ProjectChange`.
 - [ ] Nothing is told by color alone: bar colors, beat section tones,
       missing media, locked clips, refused edits.

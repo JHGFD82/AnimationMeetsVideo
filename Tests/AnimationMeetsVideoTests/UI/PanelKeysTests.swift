@@ -53,6 +53,27 @@ struct PanelKeysTests {
         #expect(try !takes(43, ",", in: .sidePanel))
     }
 
+    /// The menus' own shortcuts for the timeline (`fromTimeline`): Return on
+    /// an item chosen in the menu isn't one, whatever panel is active.
+    @Test func aMenuKeyIsAShortcutWithCommandOrOptionOrF9() throws {
+        func isShortcut(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) throws -> Bool {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            ))
+            return EditorPanel?.isShortcut(event)
+        }
+        #expect(try isShortcut(11, "b", .command))
+        #expect(try isShortcut(3, "f", .option))
+        #expect(try isShortcut(101, "\u{F70C}", .function))
+        #expect(try !isShortcut(36, "\r"))
+        // Split, Add Freeze Frame, Previous Marker and F9 behind the browser.
+        for (code, character, flags) in [(11, "b", .command), (3, "f", .option), (46, "m", [.command, .shift]), (101, "\u{F70C}", .function)]
+            as [(UInt16, String, NSEvent.ModifierFlags)] {
+            #expect(try !takes(code, character, flags, in: .browser), "\(character)")
+        }
+    }
+
     @Test func theEditMenuAsksTheActivePanelAlone() {
         #expect(EditCommands.parts(for: .browser) == [.browser])
         #expect(EditCommands.parts(for: .sidePanel) == [.effects])
