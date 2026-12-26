@@ -1,3 +1,4 @@
+import AppKit
 import CoreMedia
 import SwiftUI
 import Testing
@@ -99,7 +100,10 @@ extension EventSuites {
             try await harness.settle(500)
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
-            try await harness.click(at: CGPoint(x: 185, y: 183))
+            // Scroll bars that always show, as on CI, take some of the width,
+            // and the two fields go on a line under their name.
+            let isNarrowed = NSScroller.preferredScrollerStyle == .legacy
+            try await harness.click(at: isNarrowed ? CGPoint(x: 95, y: 212) : CGPoint(x: 185, y: 183))
             do {
                 try await waitUntil("the field to take the keys; \(harness.delivered)") { harness.window.firstResponder is NSText }
             } catch {
@@ -109,7 +113,7 @@ extension EventSuites {
             for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
             harness.key(code: 36, characters: "\r")
             try await waitUntil("the width to be set") { width() == 300 }
-            try await harness.click(at: CGPoint(x: 29, y: 183))
+            try await harness.click(at: isNarrowed ? CGPoint(x: 31, y: 188) : CGPoint(x: 29, y: 183))
             #expect(model.project.timeline(id: id)?.pattern?.cell.control(.cellSize)?.isAnimated == true)
             #expect(model.project.timeline(id: id).map(model.project.isStill) == false)
         }
