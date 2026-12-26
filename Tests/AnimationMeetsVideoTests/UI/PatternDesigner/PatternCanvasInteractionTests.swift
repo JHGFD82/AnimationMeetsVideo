@@ -279,7 +279,10 @@ struct PatternCanvasInteractionTests {
     @Test func aCellThatFollowsIsMeasured() async throws {
         try await withRig(follows: true) { rig, harness in
             // In the background, which the first time readies what draws.
-            func isMeasured() -> Bool { rig.state.value.timeline(id: rig.pattern).map(rig.design.gauge.isCurrent(for:)) ?? false }
+            @MainActor func isMeasured() -> Bool {
+                guard let timeline = rig.state.value.timeline(id: rig.pattern) else { return false }
+                return rig.design.gauge.isCurrent(for: timeline)
+            }
             try await waitUntil("the pattern to be measured") { isMeasured() }
             try await harness.settle(200)
             #expect(rig.design.gauge.followedCell(of: rig.pattern)?.width == 200)
