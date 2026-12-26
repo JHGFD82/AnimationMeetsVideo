@@ -14,6 +14,9 @@ struct KeyframeMark: Hashable {
     var half: KeyframeHalf?
     /// Whose it is, for a half: "end of Beach".
     var place: String?
+    /// The only keyframe of its value, with no stretch to put an ease
+    /// template on.
+    var isAlone = false
 
     /// Names it among a lane's: two can be at one time, as halves.
     struct ID: Hashable {
@@ -36,7 +39,8 @@ extension AnimatedValue {
     var marks: [KeyframeMark] {
         keyframes.map {
             KeyframeMark(
-                time: $0.time, easedIn: $0.easeIn != nil, easedOut: $0.easeOut != nil, isGenerated: $0.generatedBy != nil, holds: $0.hold
+                time: $0.time, easedIn: $0.easeIn != nil, easedOut: $0.easeOut != nil, isGenerated: $0.generatedBy != nil, holds: $0.hold,
+                isAlone: keyframes.count == 1
             )
         }
     }
@@ -90,7 +94,7 @@ struct KeyframeLane: View {
     /// The keyframe, where to, and whether Option copies it instead.
     let onMove: (KeyframeMark, CMTime, Bool) -> Void
     let onDelete: (KeyframeMark) -> Void
-    let onEase: (KeyframeMark, KeyframeEase.Preset) -> Void
+    let onEase: (KeyframeMark, EaseChoice) -> Void
     /// The timeline's time at a time on the lane, for the timecode shown
     /// while a keyframe is dragged; the same time when the lane spans the
     /// timeline.
@@ -183,15 +187,20 @@ private struct KeyframePressShape: Shape {
     func path(in rect: CGRect) -> Path { Path(half?.side(of: rect) ?? rect) }
 }
 
-/// Sets a keyframe's ease from a menu.
+/// Sets a keyframe's ease from a menu: the presets, and the templates in a
+/// submenu.
 struct KeyframeEaseMenuItems: View {
-    let onEase: (KeyframeEase.Preset) -> Void
+    /// Whether there is a stretch to put a template on.
+    var hasStretch = true
+    let onEase: (EaseChoice) -> Void
 
     var body: some View {
         ForEach(KeyframeEase.Preset.allCases) { preset in
-            Button(preset.shortcutHint.map { "\(preset.name)  \($0)" } ?? preset.name) { onEase(preset) }
+            Button(preset.shortcutHint.map { "\(preset.name)  \($0)" } ?? preset.name) { onEase(.preset(preset)) }
                 .help(preset.detail)
         }
+        EaseTemplateMenu { onEase(.template($0, $1)) }
+            .disabled(!hasStretch)
     }
 }
 
@@ -205,7 +214,7 @@ private struct KeyframeDiamond: View {
     /// The keyframe, where to, and whether Option copies it instead.
     let onMove: (KeyframeMark, CMTime, Bool) -> Void
     let onDelete: (KeyframeMark) -> Void
-    let onEase: (KeyframeMark, KeyframeEase.Preset) -> Void
+    let onEase: (KeyframeMark, EaseChoice) -> Void
     let timelineTime: (CMTime) -> CMTime
     let picking: KeyframePicking?
     let clipboard: KeyframeLaneClipboard?
@@ -226,6 +235,8 @@ private struct KeyframeDiamond: View {
     @State private var movesGroup: Bool?
     /// Escape during the drag, which drops it.
     @State private var escape = EscapableDrag()
+    /// VoiceOver's way to the templates, which are in the menu's submenu.
+    @State private var showsTemplates = false
 
     private let size: CGFloat = 12
 
@@ -255,6 +266,9 @@ private struct KeyframeDiamond: View {
             }
             .contentShape(KeyframePressShape(half: mark.half))
             .contentShape(.accessibility, KeyframePressShape(half: mark.half))
+            .popover(isPresented: $showsTemplates) {
+                EaseTemplatePopover { onEase(mark, .template($0, $1)) }
+            }
             .offset(x: x - (size + 6) / 2)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -312,7 +326,7 @@ private struct KeyframeDiamond: View {
                     }
             )
             .contextMenu {
-                KeyframeEaseMenuItems { onEase(mark, $0) }
+                KeyframeEaseMenuItems(hasStretch: !mark.isAlone) { onEase(mark, $0) }
                 Divider()
                 if let clipboard {
                     KeyframeClipboardMenuItems(
@@ -341,8 +355,9 @@ private struct KeyframeDiamond: View {
                     Button("Move a frame later") { picking.nudge(time, 1) }
                 }
                 ForEach(KeyframeEase.Preset.allCases) { preset in
-                    Button(preset.name) { onEase(mark, preset) }
+                    Button(preset.name) { onEase(mark, .preset(preset)) }
                 }
+                if !mark.isAlone { Button("Choose an ease template") { showsTemplates = true } }
                 if let clipboard {
                     Button("Copy keyframe") { clipboard.copy(mark) }
                     Button("Paste keyframes at playhead") { clipboard.paste(mark) }

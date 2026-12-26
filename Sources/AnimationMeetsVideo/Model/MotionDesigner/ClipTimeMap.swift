@@ -368,6 +368,20 @@ struct ClipTimeMap: Equatable {
         points[index].smooth = points[index].easeIn != nil && points[index].easeOut != nil
     }
 
+    /// Puts a template on the stretches between the points picked, or
+    /// beside one alone, as on keyframes (`EaseSide.stretches`). It is kept
+    /// as it is, so a point whose two sides then differ in speed steps
+    /// there, its handles parted.
+    mutating func apply(_ template: EaseTemplate, to ids: Set<UUID>, _ side: EaseSide) {
+        let picked = points.indices.filter { ids.contains(points[$0].id) }
+        for start in side.stretches(picked: picked, count: points.count) {
+            setSide(.after, of: start, to: template.leaving)
+            setSide(.before, of: start + 1, to: template.arriving)
+            // Both stopping, the handles lie flat, in line.
+            for index in [start, start + 1] { points[index].smooth = points[index].easeIn?.speed == 0 && points[index].easeOut?.speed == 0 }
+        }
+    }
+
     /// Sets the handle on a side of a point, as dragging it does: nil puts
     /// that side back on the straight line. Unless `alone`, the handle on
     /// the other side swings to stay in line with it, so the speed carries

@@ -18,7 +18,7 @@ struct VolumeLane: View {
     let onSeek: (CMTime) -> Void
     let onMove: (CMTime, CMTime, Bool) -> Void
     let onDelete: (CMTime) -> Void
-    let onEase: (CMTime, KeyframeEase.Preset) -> Void
+    let onEase: (CMTime, EaseChoice) -> Void
     var clipboard: KeyframeLaneClipboard?
 
     /// Where a level sits in the lane, 0 at the top.

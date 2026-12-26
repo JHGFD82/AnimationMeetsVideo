@@ -289,7 +289,7 @@ final class KeyframeGraphHUDs {
         let design = MaskDesign(clipID: key.clipID, maskID: mask)
         maskDesign = design
         present(
-            session, tone: .maskDesigner, defaultHeight: 360, minimumHeight: 240, heightKey: Preferences.maskDesignerCardHeight,
+            session, tone: .maskDesigner, defaultHeight: 420, minimumHeight: 300, heightKey: Preferences.maskDesignerCardHeight,
             content: content(design, session)
         )
         return true

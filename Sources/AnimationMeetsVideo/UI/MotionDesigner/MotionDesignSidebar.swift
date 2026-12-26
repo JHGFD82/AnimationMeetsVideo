@@ -96,13 +96,16 @@ struct MotionDesignSidebar: View {
                     .help("Lock the picked markers (L)")
                 Button("Unlock") { session.setLockedOfPicked(false) }
             }
-            Menu("Ease") {
-                ForEach(TimePoint.presets) { preset in
-                    Button(preset.name) { session.setEaseOfPicked(preset) }
-                        .help(Self.easeDetail(preset))
+            HStack(spacing: Design.Space.close) {
+                Menu("Ease") {
+                    ForEach(TimePoint.presets) { preset in
+                        Button(preset.name) { session.setEaseOfPicked(preset) }
+                            .help(Self.easeDetail(preset))
+                    }
                 }
+                .fixedSize()
+                templatesButton(asksSide: false)
             }
-            .fixedSize()
             HStack(spacing: Design.Space.close) {
                 Button { session.nudgeSelected(byFrames: -1) } label: { Image(systemName: "chevron.left") }
                     .help("A frame earlier (←)")
@@ -172,6 +175,8 @@ struct MotionDesignSidebar: View {
             .disabled(!canEase && !point.eased)
             .accessibilityLabel("Ease")
             .help("\(Self.easeDetail(point.easePreset)) (E for Easy Ease)")
+            templatesButton(asksSide: true)
+                .disabled(!canEase)
         }
         if !canEase {
             Text(MotionDesignSession.nothingToEase)
@@ -193,6 +198,12 @@ struct MotionDesignSidebar: View {
                 }
             }
         }
+    }
+
+    /// The ease templates, but for those that go past their ends, since
+    /// footage can't run backwards.
+    private func templatesButton(asksSide: Bool) -> some View {
+        EaseTemplateButton(templates: EaseTemplate.between, asksSide: asksSide, isCompact: true) { session.apply($0, $1) }
     }
 
     /// What an ease does at a point, as the keyframe eases' details say

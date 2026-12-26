@@ -297,7 +297,10 @@ control with the keyboard keeps Space to press it.
 - **The Mask Designer** opens from "Open in mask designer" on a clip, or
   the button in the Combined Mask's rows. Its stepping buttons say what
   they go to, and Redraw, Only Here and a step with no drawing left are
-  announced. Command-Return and Command-Period close it.
+  announced. The strip under them is a group named "Drawings", each a
+  button whose value says how long it is held and whether the picked part
+  has a shape of its own there; the stepping buttons are the keys' way
+  along it. Command-Return and Command-Period close it.
 - **The Text Designer** opens from "Open in text designer" on a clip. In
   its chart Start, End and Pattern are adjustable elements, a letter at a
   time, whose values say the letter they are at; focused, it takes the
@@ -386,6 +389,11 @@ control with the keyboard keeps Space to press it.
   keyframe opens native sliders for reach and text fields for speed,
   with a checkbox to add or remove each side independently. Held
   stretches and sides with no neighbor explain why no handle is available.
+  **Templates…** opens the ease templates as buttons, which Tab and the
+  arrow keys go between ([ease-templates.md](ease-templates.md)); on a
+  lane's keyframe the action "Choose an ease template" opens them. In a
+  menu they are a list by name with VoiceOver on, since a view in a menu
+  gets no keys.
 - **The loop bar** under the time row reads as the timeline's does
   (see Timeline above): its region is pressed to select it, and its
   actions turn it on or off, move either end or the whole region a

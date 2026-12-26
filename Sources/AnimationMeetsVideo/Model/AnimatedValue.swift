@@ -227,6 +227,24 @@ struct AnimatedValue<Value: Interpolatable>: Equatable, Sendable {
         keyframes[index].hold = preset == .hold || (preset == .easeIn && keyframe.hold)
     }
 
+    /// Applies what an ease menu picked to the keyframes at `times`: a
+    /// preset to each, or a template to the stretches it goes on
+    /// (`EaseSide.stretches`). A template ends a hold at a stretch's start,
+    /// and leaves the sides outside its stretches as they are.
+    mutating func applyEase(_ choice: EaseChoice, at times: [CMTime]) {
+        switch choice {
+        case .preset(let preset):
+            for time in times { applyEase(preset, at: time) }
+        case .template(let template, let side):
+            let picked = keyframes.indices.filter { times.contains(keyframes[$0].time) }
+            for start in side.stretches(picked: picked, count: keyframes.count) {
+                keyframes[start].hold = false
+                keyframes[start].easeOut = template.leaving
+                keyframes[start + 1].easeIn = template.arriving
+            }
+        }
+    }
+
     /// Switches the keyframe at `time` between linear and bezier: one with
     /// either side eased goes linear, a linear one gets Easy Ease.
     mutating func toggleBezier(at time: CMTime) {

@@ -11,6 +11,8 @@ final class MaskDesign {
     var view = SubjectMaskView.result
     /// Only the part picked shows, with what is in it.
     var isSolo = false
+    /// The shot's drawings, for the strip of them.
+    let drawings = MaskDrawings()
 
     init(clipID: UUID, maskID: UUID) {
         self.clipID = clipID

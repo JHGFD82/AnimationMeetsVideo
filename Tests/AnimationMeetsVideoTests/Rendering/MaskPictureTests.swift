@@ -41,7 +41,14 @@ import Testing
         _ = try #require(first)
         let cut = MaskPicture.cut(project, before: try #require(second), ofClip: fixture.clipID, in: fixture.timelineID)
         let clip = cut?.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip
-        #expect(clip?.effects.map(\.id) == fixture.project.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip.effects.map(\.id))
+        let reaching = fixture.project.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip.effects.map(\.id)
+        #expect(clip?.effects.map(\.id) == reaching)
+        // So does the mask itself, whose parts aren't what it is given.
+        let whole = MaskPicture.cut(project, before: mask, ofClip: fixture.clipID, in: fixture.timelineID)
+        #expect(whole?.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip.effects.map(\.id) == reaching)
+        let including = MaskPicture.cut(project, before: mask, includingIt: true, ofClip: fixture.clipID, in: fixture.timelineID)
+        let kept = including?.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip.effects.map(\.id)
+        #expect(kept == project.clipAndLayer(fixture.clipID, in: fixture.timelineID)?.clip.effects.map(\.id))
     }
 
     @Test func theNextDrawingIsFoundPastTheFramesThatRepeat() async throws {
