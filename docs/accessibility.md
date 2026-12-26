@@ -448,8 +448,9 @@ control with the keyboard keeps Space to press it.
   and Tick All and Untick All are buttons. An episode's heading says
   which are listed apart.
 - **Generators** (the browser's text and shape tiles) read their name;
-  their default action makes a layer at the playhead, and actions add
-  one there or to the selected text or shape clip, as dragging would.
+  their default action makes one at the playhead and opens its designer
+  (Shape offers which, and has an action for each), and an action adds
+  one to the selected text or shape clip, as dragging would.
 - **Group titles** in the inspector and in sheets are headings.
 - **Icon-only buttons** have labels, and toggles say whether they are on.
   The keyframe buttons shared by property rows (`KeyframeControls.swift`)

@@ -11,7 +11,7 @@ struct NewShapePopover: View {
 
     var body: some View {
         PopoverFrame(width: Design.PopoverWidth.compact, spacing: 2) {
-            Text("New Shape Layer")
+            Text("New at Playhead")
                 .font(Design.Typeface.groupTitle)
                 .foregroundStyle(Design.textSecondary)
                 .accessibilityAddTraits(.isHeader)
@@ -27,9 +27,8 @@ struct NewShapePopover: View {
                 }
                 // Its own style, not the header's icon buttons'.
                 .buttonStyle(.borderless)
-                .help(kind == .text
-                      ? "Add a text at the playhead; type its words in the inspector"
-                      : "Add a \(kind.name.lowercased()) at the playhead")
+                .help(EffectDesignerKind.designing(kind).map { "Add a \(kind.name.lowercased()) at the playhead and open it in the \($0.name)" }
+                    ?? "Add a \(kind.name.lowercased()) at the playhead")
             }
             Button {
                 onChooseSVG()
@@ -51,7 +50,7 @@ struct NewShapePopover: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Make a pattern: art repeated without seams, drawn on a timeline of its own, which opens")
+            .help("Make a pattern: art repeated without seams, drawn on a timeline of its own, which opens in the Pattern Designer")
         }
     }
 }

@@ -142,10 +142,13 @@ wide in each.
     and settings, with no pictures.
 - A **pattern** ([pattern-designer.md](pattern-designer.md)) is among the
   timelines, with a grid as its icon, its cell's picture repeated as its
-  filmstrip, and **New Pattern** (the Design menu, or the button along the
-  bottom of Generators) to make one.
-- **Generators**: **Text**, **Solid**, **Rectangle**, **Ellipse**, **Polygon** and
-  **Star**, which aren't effects but clips of their own (a graphic clip,
+  filmstrip, and **New Pattern** (the Design menu, or the Pattern tile
+  of Generators) to make one.
+- **Generators**: **Text**, **Shape** (a click offers Rectangle, Ellipse,
+  Polygon, Star and Path), **Waveform**, **Pattern** and **Solid**, one tile
+  for each designer that makes something from nothing, and a Solid, which
+  has none (`NewObjectTile`). A click makes one at the playhead and opens
+  it in its designer. They aren't effects but clips of their own (a graphic clip,
   see [graphic-layers.md](graphic-layers.md)), so the Effects Library
   doesn't list them (`GeneratorsList`, `EffectKind.generators`).
   - **Dragged** onto the timeline's video area, one makes a five-second
@@ -159,18 +162,15 @@ wide in each.
     takes one in its stack. Dropped on a **text or shape clip**, it joins
     that clip, below what it draws, so text can follow the path of a
     shape above it.
-  - **Double-clicked**, or with **Add at the Playhead** from its menu, it
-    makes a clip at the playhead and selects it: on the selected clip's
-    layer where there is room, else on a new layer at the top
-    ([graphic-layers.md](graphic-layers.md), "Where a new one goes").
-    **Add to the Selected Clip** puts it in the selected text or shape
-    clip instead. Both are VoiceOver actions too, the first the tile's
-    default.
-  - **New Text**, **New Shape** (a menu of the shapes), **New Waveform**
-    and **New Pattern** under the tiles make one and open it in its
-    designer; **Add and Open in …** in a tile's menu does the same. The
-    new clip is an undo step of its own, so the designer's Cancel leaves
-    it as it was made. A Solid has no designer.
+  - **Clicked**, it makes a clip at the playhead: on the current layer
+    where there is room, else on the next layer up with some, else on a
+    new one at the top ([graphic-layers.md](graphic-layers.md), "Where a
+    new one goes"). **Add to the Selected Clip** in its menu puts it in
+    the selected text or shape clip instead. Both are VoiceOver actions
+    too, the first the tile's default.
+  - Clicked or dragged, it opens in its **designer**, which is where these
+    are made. The new clip is an undo step of its own, so the designer's
+    Cancel leaves it as it was made. A Solid has no designer.
   - The drag travels as an `amv-generator:` URL (`GeneratorDragPayload`),
     which no effect drop target reads as an effect.
 

@@ -278,7 +278,8 @@ struct BrowserPanel: View {
     private func addGeneratorLayer(_ kind: EffectKind, selects: Bool = true) -> UUID? {
         let start = playhead?.actionTime ?? .zero
         guard let created = project.addNewObject(
-            kind, to: activeTimelineID, from: start, beside: clipForNewObjects, leastSeconds: newObjects?.leastSeconds ?? 0
+            kind, to: activeTimelineID, from: start, beside: clipForNewObjects, onLayer: newObjects?.currentLayerID,
+            leastSeconds: newObjects?.leastSeconds ?? 0
         ) else {
             RefusalNotice.shared.tellUnlessJustTold("\(kind.name) couldn't be added to this timeline.")
             return nil
@@ -316,9 +317,9 @@ struct BrowserPanel: View {
             let (arts, message) = await MediaImportFlow.readVectors(urls)
             if let message { importError = message }
             let shows = timelineID == activeTimelineID
-            let beside = shows ? clipForNewObjects : nil, least = newObjects?.leastSeconds ?? 0
+            let beside = shows ? clipForNewObjects : nil, layer = shows ? newObjects?.currentLayerID : nil, least = newObjects?.leastSeconds ?? 0
             var last: EditingProject.NewObject?
-            for art in arts { last = project.addNewObject(drawing: art, to: timelineID, from: start, beside: beside, leastSeconds: least) ?? last }
+            for art in arts { last = project.addNewObject(drawing: art, to: timelineID, from: start, beside: beside, onLayer: layer, leastSeconds: least) ?? last }
             if let last, shows {
                 selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID)
                 newObjects?.show(last)

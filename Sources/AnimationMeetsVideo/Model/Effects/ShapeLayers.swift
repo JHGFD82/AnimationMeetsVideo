@@ -232,42 +232,62 @@ extension EditingProject {
         var isOnNewLayer: Bool
     }
 
-    /// Makes a clip of the generator `kind` at `start`: on the layer of
-    /// `clipID`, the clip selected, unless `start` is on a clip there, cut
-    /// short by the next one if need be; else, or when it would last less
-    /// than `leastSeconds`, on a new layer at the top. Lasts five seconds
-    /// where there is room.
+    /// Makes a clip of the generator `kind` at `start`: on the current
+    /// layer, that of `clipID`, the clip selected, or `layerID`, a layer
+    /// selected by its name, unless `start` is on a clip there; cut short
+    /// by the next clip if need be, though to no less than `leastSeconds`.
+    /// Without that much room there it goes on the next layer up that has
+    /// it, and on a new layer at the top if none does, or nothing is
+    /// selected. Lasts five seconds where there is room.
     @discardableResult
     mutating func addNewObject(
-        _ kind: EffectKind, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, leastSeconds: Double = 0
+        _ kind: EffectKind, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil, leastSeconds: Double = 0
     ) -> NewObject? {
         guard kind.offeredAsGenerator, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
         let clip = generatorClip(kind, in: timelines[tIndex], from: start, duration: MediaClip.stillLength)
-        return addNewObject(clip, in: tIndex, beside: clipID, leastSeconds: leastSeconds)
+        return addNewObject(clip, in: tIndex, beside: clipID, onLayer: layerID, leastSeconds: leastSeconds)
     }
 
     /// The same for a clip drawing `art` from an SVG file.
     @discardableResult
     mutating func addNewObject(
-        drawing art: VectorArt, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, leastSeconds: Double = 0
+        drawing art: VectorArt, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil, leastSeconds: Double = 0
     ) -> NewObject? {
         guard !art.isEmpty, let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
         let timeline = timelines[tIndex]
         let clip = graphicClip(holding: .svg(art, fittedTo: timeline.frameSize), in: timeline, from: start, duration: MediaClip.stillLength)
-        return addNewObject(clip, in: tIndex, beside: clipID, leastSeconds: leastSeconds)
+        return addNewObject(clip, in: tIndex, beside: clipID, onLayer: layerID, leastSeconds: leastSeconds)
     }
 
-    private mutating func addNewObject(_ clip: TimelineClip, in tIndex: Int, beside clipID: UUID?, leastSeconds: Double) -> NewObject {
-        if let clipID, let lIndex = timelines[tIndex].layers.firstIndex(where: { $0.clips.contains { $0.id == clipID } }),
-           let length = room(for: clip, on: timelines[tIndex].layers[lIndex], in: timelines[tIndex]), length.seconds >= leastSeconds - 1e-6 {
+    private mutating func addNewObject(
+        _ clip: TimelineClip, in tIndex: Int, beside clipID: UUID?, onLayer layerID: UUID?, leastSeconds: Double
+    ) -> NewObject {
+        if let place = place(forNew: clip, in: timelines[tIndex], beside: clipID, onLayer: layerID, leastSeconds: leastSeconds) {
             var clip = clip
-            clip.trimEnd = length
-            timelines[tIndex].layers[lIndex].clips.append(clip)
-            timelines[tIndex].layers[lIndex].clips.sort { $0.startOffset < $1.startOffset }
-            return NewObject(layerID: timelines[tIndex].layers[lIndex].id, clipID: clip.id, isOnNewLayer: false)
+            clip.trimEnd = place.length
+            timelines[tIndex].layers[place.layer].clips.append(clip)
+            timelines[tIndex].layers[place.layer].clips.sort { $0.startOffset < $1.startOffset }
+            return NewObject(layerID: timelines[tIndex].layers[place.layer].id, clipID: clip.id, isOnNewLayer: false)
         }
         let added = insertGraphicLayer(clip, at: 0, in: tIndex)
         return NewObject(layerID: added.layerID, clipID: added.clipID, isOnNewLayer: true)
+    }
+
+    /// The layer with room for a new object, looking from the current one
+    /// upward, and how long the object lasts there. Of the layers above,
+    /// none that would leave it out of sight or cut: hidden ones, those
+    /// that only mask others, and those masked themselves.
+    private func place(
+        forNew clip: TimelineClip, in timeline: Timeline, beside clipID: UUID?, onLayer layerID: UUID?, leastSeconds: Double
+    ) -> (layer: Int, length: CMTime)? {
+        let selected = clipID.flatMap { id in timeline.layers.firstIndex { $0.clips.contains { $0.id == id } } }
+        guard let current = selected ?? layerID.flatMap({ timeline.layers.firstIndex(id: $0) }) else { return nil }
+        for index in (0...current).reversed() {
+            let layer = timeline.layers[index]
+            if index != current, layer.isHidden || layer.mask != nil || timeline.isOnlyMask(layer) { continue }
+            if let length = room(for: clip, on: layer, in: timeline), length.seconds >= leastSeconds - 1e-6 { return (index, length) }
+        }
+        return nil
     }
 
     /// How long `clip` can last on `layer` where it starts, up to its own

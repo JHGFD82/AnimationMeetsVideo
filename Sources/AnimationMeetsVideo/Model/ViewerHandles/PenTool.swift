@@ -72,6 +72,8 @@ enum PenTool {
         /// The shortest a new clip may be on the selected clip's layer
         /// (`NewObjects.leastSeconds`).
         var leastSeconds = 0.0
+        /// The layer selected by its name (`NewObjects.currentLayerID`).
+        var currentLayerID: UUID?
     }
 
     /// The mask the Mask Designer is open on.
@@ -465,7 +467,8 @@ enum PenTool {
             let from = timeline.frameAligned(setting.time, .down)
             let beside = setting.selection.flatMap { $0.timelineID == setting.timelineID ? $0.timelineClipID : nil }
             guard let added = project.addNewObject(
-                      .path, to: setting.timelineID, from: from, beside: beside, leastSeconds: setting.leastSeconds
+                      .path, to: setting.timelineID, from: from, beside: beside, onLayer: setting.currentLayerID,
+                      leastSeconds: setting.leastSeconds
                   ),
                   let effectID = project.clipAndLayer(added.clipID, in: setting.timelineID)?.clip.effects.first?.id
             else { return .failure(.nothingToMask) }

@@ -165,12 +165,12 @@ extension TimelineView {
                     .allowsHitTesting(false)
             }
         }
-        .background(
-            TimelineInputMonitor(
         .overlay(alignment: .topLeading) {
             NamesColumnHandle(parent: self, total: geometry.size.width)
                 .offset(x: labelColumnWidth - PanelResizeHandle.thickness)
         }
+        .background(
+            TimelineInputMonitor(
                 onMagnify: { factor, axis, x, pointer in
                     switch axis {
                     case .horizontal:
