@@ -110,12 +110,20 @@ final class ClipsTabPlace {
         let room = viewHeight - held.height
         scroll(line, UnitPoint(x: 0, y: abs(room) < 1 ? 0 : held.y / room))
         settling = Task { [weak self] in
-            for _ in 0..<4 {
+            // Lines above that come into view are drawn at their real
+            // height, which moves this one: until it has stayed put.
+            var steady = 0
+            for _ in 0..<12 where steady < 3 {
                 try? await Task.sleep(for: .milliseconds(16))
                 guard !Task.isCancelled, let self else { return }
                 guard let frame = self.frames[line], let offset = self.scroller.offset else { continue }
                 let wanted = frame.minY - held.y
-                if abs(wanted - offset) > 0.5 { self.scroller.scroll(toOffset: wanted) }
+                if abs(wanted - offset) > 0.5 {
+                    self.scroller.scroll(toOffset: wanted)
+                    steady = 0
+                } else {
+                    steady += 1
+                }
             }
             self?.held = nil
         }

@@ -77,13 +77,15 @@ struct ClipsTabPlaceEventTests {
     private struct Host: View {
         let shelf: Shelf
         let access: ProjectAccess
+        let place: ClipsTabPlace
 
         var body: some View {
             let project = shelf.project
             access.value = project
             return ClipsTab(
                 access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: AssetAnalysis(),
-                replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {}
+                replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {},
+                listPlace: place
             )
         }
     }
@@ -100,8 +102,9 @@ struct ClipsTabPlaceEventTests {
         defaults.set(BrowserSort.name.rawValue, forKey: Preferences.browserSort)
         let shelf = Shelf()
         for index in 10..<50 { shelf.project.addMedia(clip("Clip \(index)")) }
+        let place = ClipsTabPlace()
         let harness = EventHarness(
-            Host(shelf: shelf, access: ProjectAccess()).defaultAppStorage(defaults), size: CGSize(width: 320, height: 420)
+            Host(shelf: shelf, access: ProjectAccess(), place: place).defaultAppStorage(defaults), size: CGSize(width: 320, height: 420)
         )
         try await harness.settle(300)
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
@@ -110,16 +113,23 @@ struct ClipsTabPlaceEventTests {
         scroll.contentView.scroll(to: CGPoint(x: 0, y: 1500))
         scroll.reflectScrolledClipView(scroll.contentView)
         try await harness.settle(300)
-        let offset = scroll.contentView.bounds.minY
-        let height = try #require(scroll.documentView).frame.height
+        /// Where each line drawn is down the view. The list's own height
+        /// says nothing: it is a guess for the lines not drawn yet.
+        func inView(margin: CGFloat = 0) throws -> [ClipsTabModel.LineID: CGFloat] {
+            let offset = try #require(place.scroller.offset)
+            return place.frames.filter { place.shown.contains($0.key) && $0.value.minY >= offset - margin && $0.value.maxY <= offset + 380 + margin }
+                .mapValues { $0.minY - offset }
+        }
+        let before = try inView()
+        #expect(before.count > 1)
 
         for index in 1...3 { shelf.project.addMedia(clip("Clip 0\(index)")) }
         try await harness.settle(400)
-        let grown = try #require(scroll.documentView).frame.height - height
-        #expect(grown > 100)
-        // Every clip is as tall, so what was in view went down by what the
-        // list grew.
-        #expect(abs(scroll.contentView.bounds.minY - offset - grown) < 2)
+        let after = try inView(margin: 400)
+        for (line, y) in before {
+            let now = after[line] ?? -.infinity
+            #expect(abs(now - y) < 2, "\(line) was at \(y) and is at \(now)")
+        }
     }
 }
 }

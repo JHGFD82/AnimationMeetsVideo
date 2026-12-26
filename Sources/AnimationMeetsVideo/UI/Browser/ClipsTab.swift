@@ -95,6 +95,9 @@ struct ClipsTab: View {
     /// What the filter bar lets through, kept by the browser so it outlasts
     /// switching tabs; without one the tab keeps its own.
     var keywordFilter: Binding<KeywordFilter>? = nil
+    /// Where the list is, from an event test that looks at it; without one
+    /// the tab keeps its own.
+    var listPlace: ClipsTabPlace? = nil
 
     @AppStorage(Preferences.thumbnailInterval) private var interval = ThumbnailInterval.all
     @AppStorage(Preferences.thumbnailSize) private var thumbnailSize = ThumbnailSize.medium
@@ -140,7 +143,8 @@ struct ClipsTab: View {
     /// has drawn it; nil once there.
     @State private var pendingKeyScroll: LineID?
     /// Where the list is, kept as the clips in it change.
-    @State private var place = ClipsTabPlace()
+    @State private var ownPlace = ClipsTabPlace()
+    private var place: ClipsTabPlace { listPlace ?? ownPlace }
     @FocusState private var focused: Bool
     /// Shows the clip under the pointer in the viewer; absent where there
     /// is no viewer to show it (previews, tests).
