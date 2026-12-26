@@ -23,7 +23,8 @@ extension EventSuites {
             try await harness.settle()
             func field() -> NSTextView? { harness.window.firstResponder as? NSTextView }
             func enter(_ text: String) async throws {
-                try await harness.click(at: CGPoint(x: 150, y: 40))
+                // It is at the top left of the window.
+                try await harness.click(at: CGPoint(x: 40, y: 8))
                 try await waitUntil("the field to take the keys; \(harness.delivered)") { field() != nil }
                 field()?.selectAll(nil)
                 field()?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
