@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// What the Timeline menu can do in the timeline on screen, which publishes
@@ -97,6 +98,7 @@ struct TimelineCommands: Commands {
     @FocusedValue(\.timelineActions) private var actions
     /// Which items would do something now; each is offered only then.
     @FocusedValue(\.timelineMenuState) private var state
+    @FocusedValue(\.activePanel) private var activePanel
     /// The person's, not a timeline's, so they work with no timeline in
     /// front.
     @AppStorage(Preferences.timelineSkimming) private var skimming = true
@@ -107,6 +109,16 @@ struct TimelineCommands: Commands {
     private func offers(_ item: KeyPath<TimelineMenuState, Bool>) -> Bool {
         guard actions != nil, let state else { return false }
         return state[keyPath: item]
+    }
+
+    /// Does what a shortcut is for, unless it was pressed while the keys are
+    /// another panel's, which says so. Chosen from the menu it always does.
+    private func fromTimeline(_ action: () -> Void) {
+        if let activePanel, !activePanel.hasTimelineKeys, let event = NSApp.currentEvent, event.type == .keyDown,
+           !event.modifierFlags.isDisjoint(with: [.command, .option]) {
+            return RefusalNotice.shared.tell("That shortcut is the timeline\u{2019}s. Click the timeline first to use it.")
+        }
+        action()
     }
 
     var body: some Commands {
@@ -159,7 +171,7 @@ struct TimelineCommands: Commands {
                 .disabled(!offers(\.canMark))
             Button("Rename Marker at Playhead…") { actions?.renameMarker() }
                 .disabled(!offers(\.hasMarkerHere))
-            Button("Previous Marker") { actions?.jumpToMarker(false) }
+            Button("Previous Marker") { fromTimeline { actions?.jumpToMarker(false) } }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(!offers(\.hasPreviousMarker))
             Button("Next Marker  ⇧M") { actions?.jumpToMarker(true) }
@@ -171,13 +183,13 @@ struct TimelineCommands: Commands {
 
             Divider()
 
-            Button("Split Clip at Playhead") { actions?.splitAtPlayhead() }
+            Button("Split Clip at Playhead") { fromTimeline { actions?.splitAtPlayhead() } }
                 .keyboardShortcut("b", modifiers: .command)
                 .disabled(!offers(\.canSplit))
-            Button("Split All Clips at Playhead") { actions?.splitAllAtPlayhead() }
+            Button("Split All Clips at Playhead") { fromTimeline { actions?.splitAllAtPlayhead() } }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(!offers(\.canSplitAll))
-            Button("Add Freeze Frame") { actions?.addFreezeFrame() }
+            Button("Add Freeze Frame") { fromTimeline { actions?.addFreezeFrame() } }
                 .keyboardShortcut("f", modifiers: .option)
                 .disabled(!offers(\.canFreezeFrame))
             Button("Nudge Clip Earlier  ,") { actions?.nudge(-1) }

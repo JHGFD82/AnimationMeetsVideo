@@ -314,7 +314,10 @@ struct EffectsPanel: View {
                         .onDrop(of: [.url], delegate: EffectStackDropDelegate(
                             clip: clip, layout: stackLayout, scroller: stackScroller,
                             onMark: { line in if line != dropLine { dropLine = line } },
-                            onDrop: { target, payload, copy in dropOnStack(target, payload, copy: copy) }
+                            onDrop: { target, payload, copy in
+                                activePanel?.current = .sidePanel
+                                dropOnStack(target, payload, copy: copy)
+                            }
                         ))
                 }
                 .sunken(.sunken)

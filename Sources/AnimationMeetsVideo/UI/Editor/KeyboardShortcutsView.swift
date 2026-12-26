@@ -26,7 +26,7 @@ struct KeyboardShortcutsView: View {
         Group(title: "Playback and the playhead", shortcuts: [
             Shortcut(keys: "Space", does: "Play or pause, wherever the keys are but a text field"),
             Shortcut(keys: "J K L", does: "Play backward, stop, play forward; J or L again plays faster, up to 8×"),
-            Shortcut(keys: "← →", does: "Step a frame; ten with ⇧"),
+            Shortcut(keys: "← →", does: "Step a frame; ten with ⇧. With the browser the active panel, its list has the arrows"),
             Shortcut(keys: "↑ ↓", does: "Previous or next edit"),
             Shortcut(keys: "Home End", does: "Go to the start or the end"),
             Shortcut(keys: "C", does: "Loop playback over the loop region; makes one over the selection if there is none"),

@@ -887,7 +887,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// or dropped elsewhere, onto new layers at `newLayer`, or at the top
     /// and of each asset's default kind.
     fileprivate func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace? = nil) -> Bool {
-        place(payloads.flatMap(\.pieces), onLayer: layerID, at: time, newLayer: newLayer)
+        activePanel.current = .timeline
+        return place(payloads.flatMap(\.pieces), onLayer: layerID, at: time, newLayer: newLayer)
     }
 
     /// Files dragged in from the Finder are imported into the library, then
@@ -895,6 +896,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// suit gives way to each file's own.
     fileprivate func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) {
         let timelineID = timelineID
+        activePanel.current = .timeline
         // SVG files are drawn where they land, as shape layers, and don't
         // go into the library (docs/graphic-layers.md, "SVG").
         let vectors = MediaImportFlow.vectorFiles(urls)

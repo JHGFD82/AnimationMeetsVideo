@@ -684,7 +684,10 @@ extension TimelineView {
                             clipEdit(clipID) { host.dispatch(TimelineAction.setIteration(layer: layer.id, clip: clipID, lasting: length)) }
                         },
                         sceneTracks: sceneTracks,
-                        onSetTransition: { clipID, kind, edge in host.dispatch(TimelineAction.setTransition(layer: layer.id, clip: clipID, kind, edge)) },
+                        onSetTransition: { clipID, kind, edge in
+                            activePanel?.current = .timeline
+                            host.dispatch(TimelineAction.setTransition(layer: layer.id, clip: clipID, kind, edge))
+                        },
                         onRemoveTransition: { clipID, edge in host.dispatch(TimelineAction.removeTransition(layer: layer.id, clip: clipID, edge)) },
                         onSelectTransition: { clip, edge in host.dispatch(TimelineAction.selectTransition(layer: layer.id, clip: clip, edge)) },
                         onSetTransitionCurve: { clipID, edge, curve in host.dispatch(TimelineAction.setTransitionCurve(layer: layer.id, clip: clipID, edge, curve)) },
@@ -704,11 +707,13 @@ extension TimelineView {
                         // Dropped on a clip picked with others, an effect or
                         // preset goes on them all.
                         onAddEffect: { clipID, kind in
+                            activePanel?.current = .timeline
                             let ids = clipsActedOn(clipID)
                             host.dispatch(TimelineAction.editProject { $0.addEffect(kind, toClips: ids, in: timelineID) })
                         },
                         onApplyPreset: { clipID, presetID in
                             guard let preset = try? PresetStore.read(PresetStore.fileURL(presetID)) else { return }
+                            activePanel?.current = .timeline
                             let ids = clipsActedOn(clipID)
                             host.dispatch(TimelineAction.editProject { project in
                                 for id in ids { project.paste(preset.bundle, ontoClip: id, in: timelineID) }

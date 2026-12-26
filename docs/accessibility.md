@@ -18,11 +18,28 @@ clicked in, whatever the click did (`ActivePanel`, watched by
 `ActivePanelMonitor` without taking the click). It wears a light border,
 and what is selected in it is outlined in the accent while selections in
 the other panels turn grey, as the Mac draws a list that doesn't have the
-keyboard (`selectedRow`, reading `isInActivePanel`). Delete and the Edit
-menu go to the active panel first: the effects panel takes them only
-while it is active, and the timeline otherwise, except while the browser
-is active: then Delete, Escape and ⌘A are the browser's, so they never
-reach the timeline's selection greyed out behind it. A selected effect is
+keyboard (`selectedRow`, reading `isInActivePanel`). Tab going to a
+control or list in another panel makes that one active, and so does
+dropping something on the timeline or the effects panel.
+
+**The keys and the Edit menu are the active panel's**, so they never act
+on a selection greyed out in another:
+
+- **The timeline or the viewer**: every key in the table below.
+- **The effects panel**: its own, and those that move the playhead and
+  ease keyframes, since its values are those at the playhead (← and → move
+  the keyframes picked in its lanes instead, when there are any).
+- **The browser**: its lists' own, the arrows among them. A click on its
+  tabs or bars gives the keyboard to the list (`listFocus`). The list
+  keeps SwiftUI's focus while another panel is worked in, so its handlers
+  ask `ActivePanel.hasKeys` first.
+- **The Effects Library**: none of its own yet.
+- **Everywhere**: Space, J, K and L, which play, ⇧E, which shows and
+  hides the effects panel, and the menus' ⌘ shortcuts, except the
+  Timeline menu's that edit or move the playhead (⌘B, ⇧⌘B, ⌥F, ⇧⌘M),
+  which say to click the timeline first.
+
+`TimelineView.takes` and `EditCommands.parts` say which. A selected effect is
 outlined whole, its controls with it, as that is what Delete and Copy
 take; a selected control is outlined alone.
 
@@ -32,7 +49,7 @@ written after the item's name rather than set as menu shortcuts, since a
 menu shortcut would take the key from a text field; ⌘B, ⇧⌘B and ⇧⌘M are real
 shortcuts. The keys are left alone while text is being typed, and the
 arrow, Home and End keys also while a list or other control that uses
-them has the keyboard (the browser's Clips list, a slider, a menu, which
+them has the keyboard in the active panel (a slider, a menu, which
 opens on ↑ and ↓): a button or checkbox left with the keyboard passes
 them on to the playhead (`TimelineView.keepsArrowKeys`). So the editor's
 outer rails hold no menus that would keep them: the export's format and

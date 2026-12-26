@@ -41,6 +41,7 @@ struct TimelineFilmstrips: View {
     @AppStorage(Preferences.thumbnailInterval) private var interval = ThumbnailInterval.all
     @AppStorage(Preferences.thumbnailSize) private var thumbnailSize = ThumbnailSize.medium
     @FocusState private var focused: Bool
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     @State private var width: CGFloat = 300
     @State private var height: CGFloat = 0
     /// A press on a timeline, which the list's own click leaves alone.
@@ -155,6 +156,7 @@ struct TimelineFilmstrips: View {
         }
         .focusable()
         .focused($focused)
+        .listFocus(of: .browser, $focused)
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, "i", "o"]) { press in
             handleKey(press, previews: previews) ? .handled : .ignored
@@ -470,7 +472,7 @@ struct TimelineFilmstrips: View {
     /// at a time (ten with Shift), I and O set its range's ends where it is
     /// skimmed, and Escape stops skimming. Return renames, as in the list.
     private func handleKey(_ press: KeyPress, previews: [UUID: TimelinePreview]) -> Bool {
-        guard renamingID == nil else { return false }
+        guard ActivePanel.hasKeys(.browser, activePanel), renamingID == nil else { return false }
         let keyboardID = cursor.flatMap { picked.contains($0) ? $0 : nil } ?? picked.ordered(in: order).first
         let skimmedID = (skim?.target?.item.base as? TimelineStripID)?.timelineID
         switch press.key {

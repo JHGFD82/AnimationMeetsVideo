@@ -69,12 +69,11 @@ extension FocusedValues {
 ///
 /// Text being typed in has them first, as everywhere on the Mac. Then
 /// Beat Match while it is open, then the active panel (`ActivePanel`, the
-/// one with the light border), then the effects panel and the timeline,
-/// each command going to the first that offers it: with the effects panel
-/// active and an effect selected Copy copies the effect, and with the
-/// timeline active the selected clip. With the browser active, Delete is
-/// the browser's or nothing: never the timeline's clip, greyed out behind
-/// it.
+/// one with the light border). With the browser or the effects panel
+/// active a command is that panel's or nothing: never the timeline's clip,
+/// greyed out behind it. The timeline and the viewer share theirs with the
+/// effects panel, which shows what is selected in them; each command goes
+/// to the first that offers it (`parts`).
 ///
 /// The panels' own key handling (`KeyPressMonitor`) still sees the keys
 /// first and claims those it has always handled; what it leaves arrives
@@ -105,7 +104,7 @@ struct EditCommands: Commands {
                 .disabled(editorAction(\.duplicate) == nil)
             Button("Delete") {
                 guard !sendToText(#selector(NSText.delete(_:))) else { return }
-                perform(activePanel == .browser ? beatMatch?.delete ?? browser?.delete : editorAction(\.delete), refusal: "Nothing is selected to delete.")
+                perform(editorAction(\.delete), refusal: "Nothing is selected to delete.")
             }
             Divider()
             Button("Select All") {
@@ -126,15 +125,31 @@ struct EditCommands: Commands {
 
     /// The first part of the editor's command, in order.
     private func editorAction(_ pick: KeyPath<EditMenuActions, (() -> Void)?>) -> (() -> Void)? {
-        let panels = switch activePanel {
-        case .timeline: [timeline, effects]
-        case .browser: [browser, effects, timeline]
-        default: [effects, timeline]
+        let panels = Self.parts(for: activePanel).map { part in
+            switch part {
+            case .timeline: timeline
+            case .effects: effects
+            case .browser: browser
+            }
         }
         for actions in [beatMatch] + panels {
             if let action = actions?[keyPath: pick] { return action }
         }
         return nil
+    }
+
+    /// A part of the editor with commands of its own.
+    enum Part { case timeline, effects, browser }
+
+    /// The parts asked for a command, in order, while `panel` is active.
+    nonisolated static func parts(for panel: EditorPanel?) -> [Part] {
+        switch panel {
+        case .timeline: [.timeline, .effects]
+        case .browser: [.browser]
+        case .sidePanel: [.effects]
+        case .effectsLibrary: []
+        case .viewer, nil: [.effects, .timeline]
+        }
     }
 
     /// Whether text is being typed in.

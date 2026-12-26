@@ -146,6 +146,7 @@ struct ClipsTab: View {
     @State private var ownPlace = ClipsTabPlace()
     private var place: ClipsTabPlace { listPlace ?? ownPlace }
     @FocusState private var focused: Bool
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// Shows the clip under the pointer in the viewer; absent where there
     /// is no viewer to show it (previews, tests).
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
@@ -388,6 +389,7 @@ struct ClipsTab: View {
         }
         .focusable()
         .focused($focused)
+        .listFocus(of: .browser, $focused)
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, .delete, .deleteForward, "i", "o", "x", "e", "k"]) { press in
             handleKey(press, snapshot: snapshot) ? .handled : .ignored
@@ -1213,7 +1215,9 @@ struct ClipsTab: View {
         // So do the popovers over the list, and any field typed in:
         // SwiftUI hands this handler the presses of a popover's fields
         // too, and E in the info editor's put the clip in the timeline.
-        guard renamingAsset == nil, infoAsset == nil, keywordTargets == nil,
+        // The list keeps the focus while another panel is worked in, whose
+        // the keys are then.
+        guard ActivePanel.hasKeys(.browser, activePanel), renamingAsset == nil, infoAsset == nil, keywordTargets == nil,
               !(NSApp.keyWindow?.firstResponder is NSText)
         else { return false }
         if press.key == "k" {

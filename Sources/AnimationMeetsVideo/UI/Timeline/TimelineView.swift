@@ -789,6 +789,7 @@ struct TimelineView: View {
     /// new layer at the top for nil.
     func addGenerator(_ kind: EffectKind, onLayer layerID: UUID?, end: LayerEnd = .top, at start: CMTime) {
         var created: (layerID: UUID, clipID: UUID)?
+        activePanel?.current = .timeline
         host.dispatch(.editProject { project in
             created = if let layerID {
                 project.addGenerator(kind, to: timelineID, onLayer: layerID, at: start)
@@ -807,6 +808,7 @@ struct TimelineView: View {
     func addGenerator(_ kind: EffectKind, above layerID: UUID, at start: CMTime) {
         let index = timeline.layers.firstIndex(id: layerID) ?? 0
         var created: (layerID: UUID, clipID: UUID)?
+        activePanel?.current = .timeline
         host.dispatch(.editProject { created = $0.addShapeLayer(kind, to: timelineID, at: index, from: start) })
         select(created, at: start)
     }

@@ -63,6 +63,10 @@ struct TimelinesList: View {
     /// A press on a row, which the tree's own click leaves alone.
     @State private var rowPress = PressClaim()
     @FocusState private var focused: Bool
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
+    /// The list keeps the focus while another panel is worked in, whose the
+    /// keys are then.
+    private var hasKeys: Bool { ActivePanel.hasKeys(.browser, activePanel) }
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
@@ -182,7 +186,7 @@ struct TimelinesList: View {
         // In either layout, from the keys or the Edit menu while the
         // browser is the active panel (see `EditCommands`).
         .onKeyPress(keys: [.delete, .deleteForward]) { press in
-            guard renamingID == nil, press.modifiers.isDisjoint(with: [.control, .option, .shift]), !picked.items.isEmpty else {
+            guard hasKeys, renamingID == nil, press.modifiers.isDisjoint(with: [.control, .option, .shift]), !picked.items.isEmpty else {
                 return .ignored
             }
             if !deleteSelection(order: all) { refuseDeletingMain() }
@@ -276,10 +280,11 @@ struct TimelinesList: View {
         }
         .focusable()
         .focused($focused)
+        .listFocus(of: .browser, $focused)
         .focusEffectDisabled()
         // Return renames the selected timeline, as in the Finder.
         .onKeyPress(.return) {
-            guard renamingID == nil, picked.items.count == 1, let id = picked.items.first else { return .ignored }
+            guard hasKeys, renamingID == nil, picked.items.count == 1, let id = picked.items.first else { return .ignored }
             renamingID = id
             return .handled
         }
@@ -288,11 +293,11 @@ struct TimelinesList: View {
         // timeline embeds, and go in to the first of them and out to the
         // one it is under, as in the Finder's list view.
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-            guard renamingID == nil else { return .ignored }
+            guard hasKeys, renamingID == nil else { return .ignored }
             return step(press.key == .upArrow ? -1 : 1, extending: press.modifiers.contains(.shift), in: order)
         }
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
+            guard hasKeys, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
             return goAcross(press.key == .rightArrow ? .in : .out, rows)
         }
         .onChange(of: order) { _, order in picked.keep(only: order) }

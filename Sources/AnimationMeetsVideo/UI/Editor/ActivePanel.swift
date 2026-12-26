@@ -5,13 +5,19 @@ import SwiftUI
 /// The parts of the editor window that can be the active one.
 enum EditorPanel: Hashable {
     case browser, viewer, sidePanel, timeline, effectsLibrary
+
+    /// Whether every key of the timeline's works with this the active panel:
+    /// the viewer shows the timeline's picture and what is selected in it.
+    /// The others have only some (`TimelineView.takes`).
+    var hasTimelineKeys: Bool { self == .timeline || self == .viewer }
 }
 
 /// Which panel the person is working in: the one they last clicked in,
 /// whatever the click did. It wears a light border (`editorPanel`), its
 /// selection is drawn in the accent while the others' turn grey
-/// (`selectedRow`), and the Edit menu and Delete go to it first, so the
-/// border says where the keys will act.
+/// (`selectedRow`), and the keys and the Edit menu are its, so the border
+/// says where they will act (docs/accessibility.md, "Where the keys go").
+/// Tab and a drop take it along too.
 @MainActor @Observable
 final class ActivePanel {
     var current: EditorPanel = .timeline
@@ -20,9 +26,26 @@ final class ActivePanel {
 
     /// A click at `point` in the window makes the panel under it active.
     func click(at point: CGPoint) {
-        let hit = frames.filter { $0.value.contains(point) }
+        if let hit = panel(at: point), hit != current { current = hit }
+    }
+
+    private func panel(at point: CGPoint) -> EditorPanel? {
+        frames.filter { $0.value.contains(point) }
             .min { $0.value.width * $0.value.height < $1.value.width * $1.value.height }?.key
-        if let hit, hit != current { current = hit }
+    }
+
+    /// The panel `view` is in; nil for one in none, such as the window's
+    /// own content, which has the keyboard while a SwiftUI view does.
+    func panel(holding view: NSView) -> EditorPanel? {
+        guard let content = view.window?.contentView, view !== content else { return nil }
+        let inWindow = view.convert(view.visibleRect, to: nil)
+        return panel(at: CGPoint(x: inWindow.midX, y: content.bounds.height - inWindow.midY))
+    }
+
+    /// Whether the keys are `panel`'s: it is the active one, or there are
+    /// no panels to be (a view by itself).
+    static func hasKeys(_ panel: EditorPanel, _ active: ActivePanel?) -> Bool {
+        (active?.current ?? panel) == panel
     }
 }
 
@@ -38,6 +61,38 @@ extension View {
     /// (`isInActivePanel`).
     func editorPanel(_ panel: EditorPanel, _ active: ActivePanel) -> some View {
         modifier(EditorPanelFrame(panel: panel, active: active))
+    }
+
+    /// Gives the keyboard to `panel`'s list, focused by `isFocused`, when the
+    /// panel becomes the active one by a click beside the list (on a tab, a
+    /// bar), and makes the panel active when Tab goes to the list.
+    func listFocus(of panel: EditorPanel, _ isFocused: FocusState<Bool>.Binding) -> some View {
+        modifier(PanelListFocus(panel: panel, isFocused: isFocused))
+    }
+}
+
+private struct PanelListFocus: ViewModifier {
+    let panel: EditorPanel
+    let isFocused: FocusState<Bool>.Binding
+    @Environment(\.isInActivePanel) private var isActive
+    @Environment(ActivePanel.self) private var active: ActivePanel?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isActive, initial: true) { _, isActive in
+                guard isActive, active != nil, !isFocused.wrappedValue else { return }
+                // After the click, which may have been on a field.
+                Task {
+                    if !(NSApp.keyWindow?.firstResponder is NSText) { isFocused.wrappedValue = true }
+                }
+            }
+            .onChange(of: isFocused.wrappedValue) { _, focused in
+                // Not when a window puts the keyboard here by itself.
+                guard focused, let active, active.current != panel, let event = NSApp.currentEvent,
+                      event.type == .keyDown, event.keyCode == 48
+                else { return }
+                active.current = panel
+            }
     }
 }
 
@@ -61,7 +116,8 @@ private struct EditorPanelFrame: ViewModifier {
 
 /// Watches clicks in the window it is in, without taking them, and tells
 /// `ActivePanel` where they landed. A gesture on each panel would miss
-/// clicks a button or a clip's own drag takes first.
+/// clicks a button or a clip's own drag takes first. Tab going to a control
+/// in another panel counts too.
 struct ActivePanelMonitor: NSViewRepresentable {
     let active: ActivePanel
 
@@ -82,6 +138,7 @@ struct ActivePanelMonitor: NSViewRepresentable {
     final class MonitorView: NSView {
         var active: ActivePanel?
         private var monitor: Any?
+        private var tabMonitor: Any?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -93,6 +150,23 @@ struct ActivePanelMonitor: NSViewRepresentable {
                 nonisolated(unsafe) let event = event
                 MainActor.assumeIsolated { self?.handle(event) }
                 return event
+            }
+            tabMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                nonisolated(unsafe) let event = event
+                MainActor.assumeIsolated { self?.tabbed(event) }
+                return event
+            }
+        }
+
+        private func tabbed(_ event: NSEvent) {
+            guard event.keyCode == 48, let window, event.window === window, !WindowInputBlock.isBlocked(self) else { return }
+            let before = window.firstResponder
+            // Once the window has moved the keyboard.
+            Task { [weak self] in
+                guard let self, let responder = self.window?.firstResponder, responder !== before, let view = responder as? NSView,
+                      let active = self.active, let panel = active.panel(holding: view), panel != active.current
+                else { return }
+                active.current = panel
             }
         }
 
@@ -109,8 +183,9 @@ struct ActivePanelMonitor: NSViewRepresentable {
         }
 
         func stopMonitoring() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
+            for monitor in [monitor, tabMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            tabMonitor = nil
         }
     }
 }

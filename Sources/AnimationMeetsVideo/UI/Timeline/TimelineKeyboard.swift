@@ -47,14 +47,12 @@ extension TimelineView {
     /// nothing is selected.
     func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if let handled = handleNavigationKey(event, flags: flags) { return handled }
-        // With the browser active, Escape, Command-A and Delete are its
-        // own: they stop its skimming and remove its media, and must not
-        // reach the timeline's selection, greyed out behind it.
-        if activePanel?.current == .browser,
-           [53, 51, 117].contains(event.keyCode) || (event.keyCode == 0 && flags == .command) {
-            return false
+        // The rest are the active panel's, but for a drag, which holds them
+        // back (below).
+        guard Self.takes(event, in: activePanel?.current) else {
+            return DragEscape.isActive && !(activePanel?.current == .browser && [53, 51, 117].contains(event.keyCode))
         }
+        if let handled = handleNavigationKey(event, flags: flags) { return handled }
         // Escape lets go of whatever is selected, unless it is cancelling
         // a drag.
         if event.keyCode == 53, flags.isEmpty, !ValueDragSession.isActive, !DragEscape.isActive, hasAnythingSelected {
@@ -87,7 +85,7 @@ extension TimelineView {
         // Option-Up and Option-Down move the selected clips a layer up or
         // down, as in Premiere: the keyboard path for dragging them there.
         if [125, 126].contains(event.keyCode), flags.contains(.option), flags.isDisjoint(with: [.command, .control, .shift]),
-           activePanel?.current != .browser, !Self.keepsArrowKeys(event.window?.firstResponder) {
+           !controlKeepsArrowKeys(event) {
             return moveSelectionAcrossLayers(by: event.keyCode == 126 ? -1 : 1)
         }
         // With the Retime and Loop tools the nudge keys do what those do to
@@ -179,6 +177,28 @@ extension TimelineView {
         // Shift-F, as Final Cut's Reveal in Browser.
         if key == "f", flags == .shift { return showSelectedClipInBrowser() }
         return false
+    }
+
+    /// Whether a key is the timeline's while `panel` is the active one: all
+    /// are with the timeline or the viewer. The effects panel's values are
+    /// those at the playhead, so there the keys that move it and ease its
+    /// keyframes work too. Everywhere, those that play and Shift-E, which
+    /// shows and hides that panel. The others are the panel's own, or do
+    /// nothing: they never act on what is selected in the timeline, greyed
+    /// out behind it.
+    static func takes(_ event: NSEvent, in panel: EditorPanel?) -> Bool {
+        guard let panel, !panel.hasTimelineKeys else { return true }
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags.isEmpty, let key, ["j", "k", "l"].contains(key) { return true }
+        if flags == .shift, key == "e" { return true }
+        guard panel == .sidePanel else { return false }
+        switch event.keyCode {
+        case 123, 124, 125, 126, 115, 119: return flags.isDisjoint(with: [.command, .control, .option])
+        case 101: return flags.isDisjoint(with: [.control, .option])
+        case 4: return flags == [.control, .option]
+        default: return false
+        }
     }
 
     /// Picks the selected clip's footage in the browser's Clips tab. False
@@ -274,7 +294,11 @@ extension TimelineView {
         else {
             return nil
         }
-        guard !Self.keepsArrowKeys(event.window?.firstResponder) else { return false }
+        guard !controlKeepsArrowKeys(event) else { return false }
+        // Keyframes picked in the effects panel's lanes are moved instead.
+        if [left, right].contains(event.keyCode), activePanel?.current == .sidePanel, showsEffects, !effectsState.keyframes.isEmpty {
+            return false
+        }
         let frames = flags.contains(.shift) ? 10 : 1
         switch event.keyCode {
         case left: stepPlayhead(byFrames: -frames)
@@ -285,6 +309,16 @@ extension TimelineView {
         default: parkPlayhead(at: timeline.duration)
         }
         return true
+    }
+
+    /// Whether a control with the keyboard keeps the arrow keys: not one left
+    /// with it in another panel than the active one, as a list is by a
+    /// click on the timeline, which never takes the keyboard.
+    private func controlKeepsArrowKeys(_ event: NSEvent) -> Bool {
+        let responder = event.window?.firstResponder
+        guard Self.keepsArrowKeys(responder) else { return false }
+        guard let activePanel, let view = responder as? NSView, let panel = activePanel.panel(holding: view) else { return true }
+        return panel == activePanel.current
     }
 
     /// Whether `responder`, having the keyboard, uses the arrow, Home and
