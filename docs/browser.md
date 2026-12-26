@@ -308,6 +308,10 @@ loses the keyboard, another panel than the browser or viewer is clicked
 (the timeline never takes the keyboard), the timeline starts playing, or
 the browser shows another tab (`BrowserSkimEnding`).
 
+Nothing skims while another app is the active one, nor does anything else
+in the app's windows follow the pointer, scroll or take the click that
+brings the app forward (`InactiveMouse`).
+
 - Skimming plays from the clip's file with its own player (`BrowserSkim`)
   shown over the viewer's picture, so frames follow the pointer without
   rebuilding the timeline's composition. Seeks go one at a time and only

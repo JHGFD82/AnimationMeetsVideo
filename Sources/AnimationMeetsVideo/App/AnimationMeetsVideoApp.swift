@@ -47,6 +47,8 @@ struct AnimationMeetsVideoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // Behind another app, nothing hovers, scrolls or takes a click.
+        InactiveMouse.install()
         BeatLibrary.current = BeatLibrary()
         // In the background; a project waits for it before it is read, so
         // its package effects are known. Without the person's packages for
