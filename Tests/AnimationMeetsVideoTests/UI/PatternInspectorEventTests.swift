@@ -100,7 +100,12 @@ extension EventSuites {
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
             try await harness.click(at: CGPoint(x: 185, y: 183))
-            try await waitUntil("the field to take the keys; \(harness.delivered)") { harness.window.firstResponder is NSText }
+            do {
+                try await waitUntil("the field to take the keys; \(harness.delivered)") { harness.window.firstResponder is NSText }
+            } catch {
+                harness.keepPicture("pattern-width")
+                throw error
+            }
             for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
             harness.key(code: 36, characters: "\r")
             try await waitUntil("the width to be set") { width() == 300 }

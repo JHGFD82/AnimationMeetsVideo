@@ -78,6 +78,16 @@ final class EventHarness {
         return "\(window.presses) presses and \(window.releases) releases sent to the window; at the last press \(window.atPress); the last release \(window.atRelease)"
     }
 
+    /// Writes the window's picture as `name`.png beside the run's logs
+    /// (`LOG_DIR`, which `scripts/run-tests.sh` is given), if there are any:
+    /// for a click that misses on CI, which nobody can look at.
+    func keepPicture(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["LOG_DIR"], let host = window.contentView,
+              let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: picture)
+        try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
     /// Lets the main actor run: SwiftUI handles events and updates in turns.
     func settle(_ milliseconds: Int = 60) async throws {
         try await Task.sleep(for: .milliseconds(milliseconds)) // real time: SwiftUI handles events and updates in turns, with nothing to wait on
