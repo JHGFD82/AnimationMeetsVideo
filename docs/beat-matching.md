@@ -25,7 +25,10 @@ and the beats they confirm are what the timeline uses.
   edge staying on the window's; the height is kept between launches.
   While it is open the rest of the window is dimmed and takes no clicks,
   hovering or skimming (`WindowInputBlock`); a click on it gives the card
-  the keyboard. Scrolling and pinching still reach the timeline, to look
+  the keyboard. The viewer's picture isn't dimmed (it takes no clicks
+  either), since that is where what a designer makes is seen, unless the
+  external display shows it. Scrolling and pinching still reach the
+  timeline, to look
   along it, since they change nothing. The panel plays the song on its own: only its audio, so a
   video's picture is never decoded.
 - The person marks one tempo for the whole song, or switches to

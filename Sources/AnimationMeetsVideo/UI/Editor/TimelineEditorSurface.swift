@@ -649,11 +649,11 @@ struct TimelineEditorSurface<Library: View>: View {
             }
         }
         // While the Keyframe Designer is open, its card stands along the
-        // bottom and the rest of the editor is dimmed and takes no input,
-        // as for the motion designer (see `EditorView`). The Mask Designer
+        // bottom and the rest of the editor takes no input and, but for the
+        // picture, is dimmed, as for the motion designer (see `EditorView`). The Mask Designer
         // leaves the viewer, so the other panels are disabled one by one.
         .disabled(graphs.designerCard != nil && !designsOnPicture)
-        .overlay { DraftCardStage(card: graphs.designerCard) }
+        .overlay { DraftCardStage(card: graphs.designerCard, viewer: canvas) }
         .environment(graphs)
         .environment(effectsState)
         .environment(activePanel)

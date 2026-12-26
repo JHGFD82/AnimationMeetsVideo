@@ -100,6 +100,15 @@ final class ViewerCanvasState {
     /// is shown.
     private(set) var playhead: PlayheadState?
     private(set) var effects: EffectsPanelState?
+    /// Where the main viewer's picture is, in its window.
+    var pictureFrame = CGRect.null
+    /// The external display shows the picture too.
+    var isOnExternalDisplay = false
+    /// Where to look for what a designer makes, left lit while the rest of
+    /// the editor is dimmed; none with the picture on the external display,
+    /// where it is seen better.
+    var previewFrame: CGRect { isOnExternalDisplay ? .null : pictureFrame }
+
     /// What the surface's designers have its viewer do, which another
     /// canvas of its timeline does as well.
     var designing = ViewerDesigning()

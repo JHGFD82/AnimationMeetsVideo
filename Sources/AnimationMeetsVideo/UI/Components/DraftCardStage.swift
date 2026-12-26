@@ -9,6 +9,9 @@ import SwiftUI
 /// without a card.
 struct DraftCardStage: View {
     let card: DraftCard?
+    /// The editor's viewer, whose picture stays lit under the card: what is
+    /// made in it shows there.
+    var viewer: ViewerCanvasState?
 
     /// What the card always leaves above it: the editor's header and some
     /// of the viewer.
@@ -48,11 +51,14 @@ struct DraftCardStage: View {
     /// clicks never reach it (`WindowInputBlock` takes them, and gives the
     /// card the keyboard); this is for VoiceOver, and keeps SwiftUI's
     /// hovering off the editor.
-    /// What the card works on (`liveFrame`) shows through it, undimmed.
+    /// What the card works on (`liveFrame`) shows through it, undimmed, and
+    /// so does the picture, which takes no input unless it is that.
     private func dim(_ card: DraftCard, in stage: CGRect) -> some View {
-        let hole = card.liveFrame.isNull ? CGRect.null : card.liveFrame.offsetBy(dx: -stage.minX, dy: -stage.minY)
-        return DimAround(hole: hole).fill(.black.opacity(0.32), style: FillStyle(eoFill: true))
-            .contentShape(DimAround(hole: hole), eoFill: true)
+        func inStage(_ frame: CGRect) -> CGRect { frame.isNull ? .null : frame.offsetBy(dx: -stage.minX, dy: -stage.minY) }
+        let live = inStage(card.liveFrame)
+        let lit = Self.lit(live: card.liveFrame, picture: viewer?.previewFrame ?? .null)
+        return DimAround(hole: inStage(lit)).fill(.black.opacity(0.32), style: FillStyle(eoFill: true))
+            .contentShape(DimAround(hole: live), eoFill: true)
             .onTapGesture { card.focus() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(card.name) is open")
@@ -60,6 +66,11 @@ struct DraftCardStage: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { card.focus() }
     }
+}
+
+extension DraftCardStage {
+    /// What is left undimmed: the panel the card works on, else the picture.
+    static func lit(live: CGRect, picture: CGRect) -> CGRect { live.isNull ? picture : live }
 }
 
 /// All of a rectangle but `hole`, filled even-odd.

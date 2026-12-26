@@ -180,13 +180,14 @@ struct EditorView: View {
         }
         // While a song is beat matched, or clips are in the motion
         // designer, its card stands along the bottom of the window and the
-        // rest of the editor is dimmed and takes no clicks; a click on it
+        // rest of the editor takes no clicks and is dimmed, but for the
+        // picture, unless that is on the external display too; a click on it
         // gives the card the keyboard. It stays readable, and the timeline
         // can still be scrolled and zoomed to look along it
         // (`WindowInputBlock.lookingEvents`). Drawn in this window, not one
         // of its own, so a screen share of the window shows it.
         .disabled(beatMatch.isActive || motionDesign.isActive)
-        .overlay { DraftCardStage(card: beatMatch.card ?? motionDesign.card) }
+        .overlay { DraftCardStage(card: beatMatch.card ?? motionDesign.card, viewer: canvasState) }
         // The scene splitter and the Python Console, drawn in this window
         // beside what they point at.
         .overlayPreferenceValue(WindowPopoverAnchors.self) { anchors in

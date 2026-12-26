@@ -117,6 +117,7 @@ struct ViewerPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A zoomed picture stays in the well.
             .clipped()
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { handles?.state.pictureFrame = $0 }
 
             ViewerControls(
                 playback: playback, hasContent: hasContent, frameRate: frameRate, handles: handles,

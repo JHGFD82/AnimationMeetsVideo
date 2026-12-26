@@ -17,6 +17,7 @@ import SwiftUI
 @Observable
 final class ExternalDisplayController {
     private var windowController: NSWindowController?
+    @ObservationIgnored private weak var shownCanvas: ViewerCanvasState?
 
     var isActive: Bool { windowController != nil }
 
@@ -71,11 +72,15 @@ final class ExternalDisplayController {
         window.makeKeyAndOrderFront(nil)
 
         windowController = NSWindowController(window: window)
+        shownCanvas = canvasState
+        canvasState.isOnExternalDisplay = true
     }
 
     func stop() {
         windowController?.window?.orderOut(nil)
         windowController = nil
+        shownCanvas?.isOnExternalDisplay = false
+        shownCanvas = nil
     }
 }
 

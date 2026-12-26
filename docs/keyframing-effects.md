@@ -382,7 +382,8 @@ the motion designer does ([motion-designer.md](motion-designer.md),
 viewer in sight, and resized by the grip along its top (↑ and ↓ with the
 grip focused), its height kept between launches. It is drawn in the
 window itself, so sharing the window's screen shows it. While it is
-open the rest of the editor is dimmed and takes no clicks or hovering,
+open the rest of the editor is dimmed, but for the viewer's picture (see
+[beat-matching.md](beat-matching.md)), and takes no clicks or hovering,
 only the timeline's scrolling and pinching, and the menus that act on
 the project rest. One clip's designer is open at a time; opening
 another's turns the card to it, keeping the first one's changes, and it

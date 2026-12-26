@@ -85,8 +85,8 @@ else around it, by dragging frames along a time graph.
 - **The panel** is a card along the bottom of the editor window, like
   Beat Match's (`DraftCard`; see [beat-matching.md](beat-matching.md)
   for its grip, height and why it is drawn in the window): the rest of
-  the editor is dimmed and takes no clicks, hovering or skimming while it
-  is open (`WindowInputBlock`),
+  the editor is dimmed, but for the viewer's picture, and takes no
+  clicks, hovering or skimming while it is open (`WindowInputBlock`),
   though the timeline can still be scrolled and zoomed to look along it; the Timeline menu and the
   Edit menu's commands for the timeline and effects rest
   (`focusedSceneValueUnlessDrafting`), and the panel
