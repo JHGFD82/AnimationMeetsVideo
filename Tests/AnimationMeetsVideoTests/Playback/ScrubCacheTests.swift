@@ -110,6 +110,28 @@ import Testing
         #expect(ScrubStandIn.plainFile(at: time, of: try #require(scaled.videoComposition)) == nil)
     }
 
+    // F239: it was lighter than the frames around it, so the footage
+    // flickered under a fast drag.
+    @Test(arguments: [false, true])
+    func itIsAsLightAsTheFootage(compressed: Bool) async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.addClip(luma: 116, frames: 48, compressed: compressed) // compressed: filmstrips are read from the file
+        let composed = try await fixture.build(forPreview: true)
+        let drawing = try #require(composed.videoComposition)
+        let time = CMTime(value: 1, timescale: 1)
+        let place = try #require(ScrubStandIn.plainFile(at: time, of: drawing))
+        let kept = try #require(await FrameThumbnails.image(url: place.url, time: time, height: 45))
+        let space = kept.cgImage(forProposedRect: nil, context: nil, hints: nil)?.colorSpace?.name as String? ?? "unnamed"
+        let buffer = try #require(ScrubStandIn.picture(at: time, of: drawing)).buffer
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let bytes = try #require(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+        let middle = CVPixelBufferGetHeight(buffer) / 2 * CVPixelBufferGetBytesPerRow(buffer) + CVPixelBufferGetWidth(buffer) / 2 * 4
+        let green = Int(bytes[middle + 1])
+        #expect(abs(green - 116) <= 3, "the picture came in \(space)")
+    }
+
     // F97: at a typed 23.976 the frame at time k was kept under k - 1, so a
     // look-up partway into a frame found the one after it.
     @Test func framesAreCountedInTheTimelinesExactFrames() {

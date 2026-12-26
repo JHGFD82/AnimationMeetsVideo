@@ -370,8 +370,9 @@ largest of those equally near), if it is nearer than the picture on
 screen (`ScrubOrder`): a zoomed-out filmstrip has one only every few
 seconds. The player's frame replaces it once one arrives that is nearer
 still, so it only ever shows while catching up; anything drawn otherwise, or a file
-with no picture kept, shows the last frame as before. Tested in
-`ScrubStandInTests`.
+with no picture kept, shows the last frame as before. It is drawn in the
+Rec. 709 the viewer reads its tags as, which isn't CoreGraphics' own, so
+it is as light as the frames around it. Tested in `ScrubStandInTests`.
 
 ### Decoding at the viewer's size (not possible here)
 

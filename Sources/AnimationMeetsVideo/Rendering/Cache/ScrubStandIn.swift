@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreImage
 import CoreMedia
 
 /// A picture to show while a fast scrub's seek is behind (docs/rendering.md,
@@ -69,7 +70,11 @@ enum ScrubStandIn {
         return (media.url, CMTimeAdd(media.fold?.nearest(source) ?? source, media.alignmentOffset), instruction.colorSpace)
     }
 
-    /// `image` in a buffer the viewer shows, tagged as the timeline's.
+    /// `image` in a buffer the viewer shows, tagged as the timeline's. It
+    /// is drawn in the space those tags are read as, CoreMedia's Rec. 709,
+    /// which is the one the pictures come in too. CoreGraphics' own has
+    /// another curve, and drew them lighter than the frames they stand in
+    /// for (F239 in docs/code-review-notes.md).
     private static func buffer(of image: CGImage, colorSpace: ProjectColorSpace) -> CVPixelBuffer? {
         var made: CVPixelBuffer?
         let attributes: [String: Any] = [
@@ -80,15 +85,16 @@ enum ScrubStandIn {
         guard CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &made) == kCVReturnSuccess,
               let buffer = made
         else { return nil }
+        colorSpace.attach(to: buffer)
+        guard let space = CIImage(cvPixelBuffer: buffer).colorSpace ?? colorSpace.cgColorSpace else { return nil }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let context = CGContext(
             data: CVPixelBufferGetBaseAddress(buffer), width: image.width, height: image.height, bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.itur_709) ?? CGColorSpaceCreateDeviceRGB(),
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        colorSpace.attach(to: buffer)
         return buffer
     }
 }

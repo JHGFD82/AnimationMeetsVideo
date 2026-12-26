@@ -197,6 +197,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F235 | Footage in other colors than its timeline's was converted twice from the second frame of each read on: slightly off for SD, badly for HDR in SDR and SDR in HDR, in the viewer, renders and exports | 7 | color | 2 | reproduced on CI | fixed | this entry's commit · fails without (the seek tests of `RenderingChecksTests`), `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe` | nonblocking |
 | F236 | Copying footage to ProRes read it on Swift's cooperative pool: several projects' copies at once stalled every read for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · fails without (`RenderSchedulerTests` on CI) | nonblocking |
 | F238 | The scrub cache read frames on Swift's cooperative pool: several editors' caches filling at once stalled every read and background task for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · the event suites run together on CI (`PatternCanvasInteractionTests.aCellThatFollowsIsMeasured` stalled) | nonblocking |
+| F239 | The filmstrip pictures shown while a fast scrub catches up were lighter than the frames they stood in for, so the footage flickered under the drag | 9 | color | 3 | reproduced on CI | fixed | this entry's commit · `itIsAsLightAsTheFootage`, `aSteadyDragNeverStepsBack` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5373,6 +5374,17 @@ and F159 counted that as the app's margin; each window has a player of its
 own, so several windows used up more of it. *Fixed:* each frame is read
 through `SampleReading.run`, as a copy's are (F236). Of the app's reads
 F159 lists as blocking the pool, none is left.
+
+**F239 — *(fixed)* A fast scrub's stand-ins were too light.**
+*Observed (CI, `aSteadyDragNeverStepsBack`):* a filmstrip picture shown
+while the player caught up read 72 where the frame it was of read 54, on a
+linear scale to 255, and the others as far off by the same curve. *Cause:*
+AVFoundation tags the pictures as CoreMedia's Rec. 709, whose curve isn't
+that of `CGColorSpace.itur_709`, which `ScrubStandIn` drew them in; the
+conversion lightened them, and the buffer was then tagged as CoreMedia's.
+Freeze frames had the same (`FreezeFrameCapture.encoded`). *Fixed:* they
+are drawn in the space the buffer's tags are read as, so a picture already
+in it isn't converted, and any other still is.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run
