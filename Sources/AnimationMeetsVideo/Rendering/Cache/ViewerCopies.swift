@@ -712,8 +712,10 @@ final class ViewerCopies {
         guard reader.startReading(), writer.startWriting() else { throw reader.error ?? writer.error ?? CancellationError() }
         var written: [CMTime] = []
         let length = max(range.duration.seconds, 1e-6)
+        // Used by one thread at a time: this waits while a frame is read.
+        let frames = HandedOver(value: output)
         do {
-            while let sample = output.copyNextSampleBuffer() {
+            while let sample = try await nextSample(of: frames) {
                 try Task.checkCancellation()
                 while !input.isReadyForMoreMediaData {
                     try await Task.sleep(for: .milliseconds(2))
@@ -770,12 +772,24 @@ final class ViewerCopies {
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? CancellationError() }
-        var times: [CMTime] = []
-        while let sample = output.copyNextSampleBuffer() {
-            guard CMSampleBufferGetNumSamples(sample) > 0 else { continue }
-            times.append(CMSampleBufferGetPresentationTimeStamp(sample))
+        let reading = HandedOver(value: (reader, output))
+        return try await SampleReading.run { isCancelled in
+            var times: [CMTime] = []
+            while let sample = reading.value.1.copyNextSampleBuffer() {
+                if isCancelled() { throw CancellationError() }
+                guard CMSampleBufferGetNumSamples(sample) > 0 else { continue }
+                times.append(CMSampleBufferGetPresentationTimeStamp(sample))
+            }
+            return times.sorted()
         }
-        return times.sorted()
+    }
+
+    /// The next frame of `output`, read away from Swift's cooperative pool:
+    /// copies reading on it, enough at once to hold every thread, stalled
+    /// every read in the process for good (F236 in
+    /// docs/code-review-notes.md).
+    nonisolated private static func nextSample(of output: HandedOver<AVAssetReaderTrackOutput>) async throws -> CMSampleBuffer? {
+        try await SampleReading.run { _ in HandedOver(value: output.value.copyNextSampleBuffer()) }.value
     }
 
     /// Whether the footage is deeper than 8 bits or HDR, for 422 HQ.

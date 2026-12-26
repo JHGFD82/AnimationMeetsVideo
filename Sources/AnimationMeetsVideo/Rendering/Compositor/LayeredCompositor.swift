@@ -941,8 +941,7 @@ struct Drawing {
     /// A decoded frame as the compositor reads it, its values unmanaged, in
     /// the colors of the timeline it is drawn in (`space`): converted from
     /// its source's (`MediaTrackInfo.colors`), not from the frame's own
-    /// tags, which the video composition has made its timeline's (F153,
-    /// F157).
+    /// tags, which are its timeline's (F153, F157, `declareFootage`).
     static func picture(of buffer: CVPixelBuffer, from colors: SourceColors?, in space: ProjectColorSpace) -> CIImage {
         ColorConform.conform(CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()]), from: colors, to: space)
     }

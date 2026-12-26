@@ -23,7 +23,9 @@ struct RenderSegment: Equatable, @unchecked Sendable {
     /// past the trim (F105). 6: a backwards clip shows its own frames,
     /// from its last included one, not the next shot's (F106). 7: footage
     /// is converted from its own colors to its timeline's (F153, F157).
-    static let formatVersion = 7
+    /// 8: once, not twice from its second frame on (F235), and read where
+    /// Core Image placed it (F234).
+    static let formatVersion = 8
 }
 
 /// Rendered segments in a package's `Cache/Renders/` folder, one ProRes

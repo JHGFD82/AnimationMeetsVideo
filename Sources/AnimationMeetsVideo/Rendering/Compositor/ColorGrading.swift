@@ -83,6 +83,8 @@ enum ColorKernels {
     #include <metal_stdlib>
     using namespace metal;
 
+    \(KernelPlace.source)
+
     struct Parameters {
         uint space;
         uint count;
@@ -164,9 +166,10 @@ enum ColorKernels {
                             texture2d<float, access::write> outTexture [[texture(1)]],
                             constant Parameters &params [[buffer(0)]],
                             constant Op *ops [[buffer(1)]],
+                            constant Place &place [[buffer(2)]],
                             uint2 gid [[thread_position_in_grid]]) {
         if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) return;
-        float4 pixel = inTexture.read(gid);
+        float4 pixel = readPlaced(inTexture, gid, place);
         float alpha = pixel.a;
         float3 c = alpha > 0.0 ? pixel.rgb / alpha : float3(0.0);
         // 0: as encoded, 1: linear light, 2: on the log curve.
@@ -277,6 +280,8 @@ final class ColorProcessor: CIImageProcessorKernel {
         encoder.setTexture(target, index: 1)
         encoder.setBytes(&parameters, length: MemoryLayout<ColorKernels.Parameters>.size, index: 0)
         ops.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: ops.count, index: 1) }
+        var place = KernelPlace(of: input.region, in: output.region)
+        encoder.setBytes(&place, length: MemoryLayout<KernelPlace>.size, index: 2)
         let width = pipeline.threadExecutionWidth
         let height = max(1, pipeline.maxTotalThreadsPerThreadgroup / width)
         encoder.dispatchThreads(

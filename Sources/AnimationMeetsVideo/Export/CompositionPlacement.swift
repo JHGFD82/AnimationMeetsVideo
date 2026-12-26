@@ -36,6 +36,11 @@ struct MediaTrackInfo: @unchecked Sendable {
     /// with, or for an untagged track those the decoder takes them to be;
     /// nil without video, or with colors the compositor doesn't know.
     var colors: SourceColors?
+    /// The formats its picture track names, and the matrix the decoder
+    /// takes one that names none to have: what a composition's track says
+    /// its footage is (`declareFootage`).
+    var pictureFormats: [CMFormatDescription] = []
+    var decodedMatrix: String?
     /// How much later than asked its pictures are read: one tick of the
     /// video track's timescale, at most a quarter of a frame. A frame is
     /// shown from its time stamp on, and files whose stamps are rounded to
@@ -114,6 +119,8 @@ actor MediaTrackCache {
         var size = CGSize.zero
         var opaqueSize: CGSize?
         var colors: SourceColors?
+        var formats: [CMFormatDescription] = []
+        var decodedMatrix: String?
         var nudge = CMTime.zero
         var reorderedFrame: CMTime?
         if let video {
@@ -124,7 +131,8 @@ actor MediaTrackCache {
             videoRange = try await video.load(.timeRange)
             let natural = try await video.load(.naturalSize)
             let preferred = try await video.load(.preferredTransform)
-            let format = try await video.load(.formatDescriptions).first
+            formats = try await video.load(.formatDescriptions)
+            let format = formats.first
             // A frame is decoded at its stored size; with pixels that
             // aren't square that isn't the size it is shown at, which
             // `naturalSize` already is. Drawn as if they were the same, a
@@ -139,10 +147,12 @@ actor MediaTrackCache {
             if let format, Self.isOpaque(format) {
                 opaqueSize = stored
             }
-            colors = if let format, let tagged = SourceColors(format: format) {
-                tagged
-            } else {
-                await Self.decodedColors(at: url)
+            colors = format.flatMap { SourceColors(format: $0) }
+            let namesMatrix = format.map { CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) != nil }
+            if colors == nil || namesMatrix != true {
+                let decoded = await Self.decodedTags(at: url)
+                colors = colors ?? decoded?.colors
+                decodedMatrix = decoded?.matrix
             }
             nudge = Self.readNudge(
                 timescale: try await video.load(.naturalTimeScale), frameRate: Double(try await video.load(.nominalFrameRate))
@@ -172,6 +182,8 @@ actor MediaTrackCache {
             orientedSize: size,
             opaqueSize: opaqueSize,
             colors: colors,
+            pictureFormats: formats,
+            decodedMatrix: decodedMatrix,
             videoReadNudge: nudge,
             reorderedFrame: reorderedFrame
         )
@@ -179,13 +191,12 @@ actor MediaTrackCache {
         return info
     }
 
-    /// The colors the decoder tags the first frame of `url`'s picture with, for a track
-    /// that names none: frames reach the compositor tagged so, but the
-    /// video composition, which names its timeline's colors so an export
-    /// is tagged as them, retags them as those before the compositor sees
-    /// them, without converting the values (F153). Read on a queue of its
-    /// own, since a read blocks its thread (F159).
-    static func decodedColors(at url: URL) async -> SourceColors? {
+    /// The colors and matrix the decoder tags the first frame of `url`'s
+    /// picture with, for a track that names none. The compositor can't read
+    /// them from the frames it is handed, which are tagged as the
+    /// timeline's (F153, F235). Read on a queue of its own, since a read
+    /// blocks its thread (F159).
+    static func decodedTags(at url: URL) async -> (colors: SourceColors?, matrix: String?)? {
         let asset = MediaFile.asset(at: url)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
         // The caller waits, and nothing else touches the two meanwhile.
@@ -201,14 +212,16 @@ actor MediaTrackCache {
                 guard reader.startReading() else { return continuation.resume(returning: nil) }
                 defer { reader.cancelReading() }
                 let buffer = output.copyNextSampleBuffer().flatMap(CMSampleBufferGetImageBuffer)
-                continuation.resume(returning: buffer.flatMap { SourceColors(buffer: $0) })
+                continuation.resume(returning: buffer.map {
+                    (SourceColors(buffer: $0), CVBufferCopyAttachment($0, kCVImageBufferYCbCrMatrixKey, nil) as? String)
+                })
             }
         }
     }
 
     /// Concurrent: `prepare` has a few files read at once, builds one.
     private static let decodeQueue = DispatchQueue(
-        label: "MediaTrackCache.decodedColors", qos: .userInitiated, attributes: .concurrent
+        label: "MediaTrackCache.decodedTags", qos: .userInitiated, attributes: .concurrent
     )
 
     private struct Held<Value>: @unchecked Sendable {

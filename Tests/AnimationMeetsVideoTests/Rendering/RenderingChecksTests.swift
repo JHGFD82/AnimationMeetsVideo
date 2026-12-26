@@ -32,9 +32,13 @@ import Testing
 
     // MARK: Precision
 
-    /// A ramp about ten 8-bit levels high keeps its 12-bit levels through the
-    /// export's compositor and a ProRes 4444 export: measured 161 and 160.
-    @Test @MainActor func aShallowGradientKeepsItsLevelsThroughAnExport() async throws {
+    /// A ramp about ten 8-bit levels high comes through the export's
+    /// compositor as its movie decodes, and through a ProRes 4444 export as
+    /// ProRes 4444 alone leaves the compositor's frame. Held to what the
+    /// codec does on the Mac it runs on: the ramp decodes to 163 levels at
+    /// 12 bits on the development Mac and 142 on CI's virtual one, before
+    /// the app has touched it.
+    @Test @MainActor func aShallowGradientLosesOnlyWhatProResDoes() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let ramp = root.appending(path: "ramp.mov")
@@ -47,15 +51,24 @@ import Testing
         let placed = project.importClip(media, intoTimeline: t)
         let clip = try #require(placed)
         project.setOpacity(99, ofClip: clip.clipID, in: t)
-        let exported = root.appending(path: "4444.mov")
+
+        // The compositor, against the movie at 99%: a half float is a level
+        // of 4,095 here, and each value is rounded to one.
+        let source = try await PrecisionProbe.decodedRow(ramp)
+        let frame = try await PrecisionProbe.drawnFrame(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
+        let drawn = try PrecisionProbe.row(frame)
+        let off = zip(drawn, source).map { abs(Double($0) - Double($1) * 0.99) }.max() ?? .infinity
+        #expect(off <= 1.5, "the compositor is \(off) of 4095 from its source")
+        #expect(Set(source).count > 100, "the source: \(PrecisionProbe.describe(source))")
+
+        // The export, against the same frame through the codec alone.
+        let exported = root.appending(path: "4444.mov"), alone = root.appending(path: "alone.mov")
         _ = try await CompositionExporter.export(project: project, timelineID: t, preset: .proRes4444, to: exported)
-        let drawn = try await PrecisionProbe.drawnRow(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t))
-        let written = try await PrecisionProbe.decodedRow(exported)
-        for (name, row) in [("the compositor", drawn), ("the export", written)] {
-            let steps = zip(row, row.dropFirst()).map { abs($1 - $0) }
-            #expect(Set(row).count >= 150, "\(name): \(Set(row).count) levels")
-            #expect((steps.max() ?? 0) <= 3, "\(name): a step of \(steps.max() ?? 0) of 4095")
-        }
+        try await PrecisionProbe.write(frame, to: alone)
+        let written = try await PrecisionProbe.decodedRow(exported), codec = try await PrecisionProbe.decodedRow(alone)
+        func error(_ row: [Int]) -> Double { zip(row, drawn).map { Double(abs($0 - $1)) }.reduce(0, +) / Double(max(row.count, 1)) }
+        #expect(error(written) <= error(codec) + 0.25, "the export is \(error(written)) of 4095 from its frame on average, ProRes alone \(error(codec))")
+        #expect(Set(written).count >= Set(codec).count - 8, "the export: \(Set(written).count) levels, ProRes alone \(Set(codec).count)")
     }
 
     // MARK: Preview quality
@@ -257,14 +270,50 @@ import Testing
             let project = try ColorConversionProbe.project(url, clipSpace: tags.clipColorSpace, timelineSpace: timeline, opacity: opacity)
             // Drawn at 99%, over black, its encoded values are 99% as large.
             let scale: Float = opacity == nil ? 1 : 0.99
-            let out = try await ColorConversionProbe.composited(project)
-            #expect(near(out.white, white, scale: scale) && near(out.color, color, scale: scale),
-                    "opacity \(opacity ?? 100): white \(out.white), color \(out.color)")
-            let exported = try await ColorConversionProbe.exported(project, in: root)
-            let wanted = "file " + [timeline.tags.primaries, timeline.tags.transfer].map { $0 as String }.joined(separator: ", ")
-            #expect(exported.tags == wanted, "opacity \(opacity ?? 100): the file is tagged \(exported.tags)")
-            #expect(near(exported.white, white, scale: scale) && near(exported.color, color, scale: scale),
-                    "opacity \(opacity ?? 100): exported white \(exported.white), color \(exported.color)")
+            // The first frame of a read, and one after it: AVFoundation
+            // converted those itself, and they were converted twice (F235).
+            for frame in [0, 3] {
+                let out = try await ColorConversionProbe.composited(project, frame: frame)
+                #expect(near(out.white, white, scale: scale) && near(out.color, color, scale: scale),
+                        "opacity \(opacity ?? 100), frame \(frame): white \(out.white), color \(out.color)")
+                let exported = try await ColorConversionProbe.exported(project, in: root, frame: frame)
+                let wanted = "file " + [timeline.tags.primaries, timeline.tags.transfer].map { $0 as String }.joined(separator: ", ")
+                #expect(exported.tags == wanted, "opacity \(opacity ?? 100): the file is tagged \(exported.tags)")
+                #expect(near(exported.white, white, scale: scale) && near(exported.color, color, scale: scale),
+                        "opacity \(opacity ?? 100), frame \(frame): exported white \(exported.white), color \(exported.color)")
+            }
+        }
+    }
+
+    /// F235: SD footage that names no colors is taken to be in SMPTE C with
+    /// the 601 matrix, and drawn, in every frame, as the same footage that
+    /// says so; from a copy of the composition too, as renders read it.
+    @Test @MainActor func f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let frames = Array(try await TransitionsProbe.decoded(try await MomentsProbe.movie(in: root)).prefix(12))
+        let untagged = root.appending(path: "untagged.mov"), tagged = root.appending(path: "tagged.mov")
+        _ = try await TransitionsProbe.throughProRes(frames, at: untagged)
+        _ = try await TransitionsProbe.throughProRes(frames, at: tagged, colors: ColorConversionProbe.Tags.rec601.properties)
+        func built(_ movie: URL) async throws -> ComposedTimeline {
+            let media = MediaClip(name: "outlines", kind: .video, url: movie, duration: CMTime(value: 12, timescale: 24),
+                                  frameRate: 24, colorSpace: .rec709, codecName: "ProRes 4444")
+            var project = EditingProject.empty
+            let t = project.rootTimelineID
+            project.timelines[0].frameSize = CGSize(width: ReviewFixtures.width, height: ReviewFixtures.height)
+            #expect(project.importClip(media, intoTimeline: t) != nil)
+            return try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        }
+        let named = try await MomentsProbe.drawn(try await built(tagged), from: 0, count: 6)
+        var composed = try await built(untagged)
+        let drawn = try await MomentsProbe.drawn(composed, from: 0, count: 6)
+        composed.composition = try #require(composed.composition.mutableCopy() as? AVMutableComposition)
+        let copied = try await MomentsProbe.drawn(composed, from: 0, count: 6)
+        try #require(named.count == 6 && drawn.count == 6 && copied.count == 6)
+        for frame in 0..<6 {
+            let found = MomentsProbe.difference(drawn[frame], named[frame])
+            #expect(found.mean < 0.5, "frame \(frame): mean \(found.mean) levels")
+            #expect(copied[frame] == drawn[frame], "frame \(frame) of a copy of the composition")
         }
     }
 
