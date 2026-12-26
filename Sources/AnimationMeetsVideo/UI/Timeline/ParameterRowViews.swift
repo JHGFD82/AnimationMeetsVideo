@@ -201,9 +201,9 @@ struct ParameterRowLanes: View {
                                 guard let at = marks.places[mark.id] else { return }
                                 onEdit(row, at.clip.id) { $0.removeKeyframe(at: at.source) }
                             },
-                            onEase: { mark, preset in
+                            onEase: { mark, choice in
                                 guard let at = marks.places[mark.id] else { return }
-                                onEdit(row, at.clip.id) { $0.applyEase(preset, at: at.source) }
+                                onEdit(row, at.clip.id) { $0.applyEase(choice, at: [at.source]) }
                             },
                             clipboard: clipboard.map { clipboard in
                                 KeyframeLaneClipboard(

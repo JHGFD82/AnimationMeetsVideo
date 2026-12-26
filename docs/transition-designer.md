@@ -74,7 +74,8 @@ curve has it.
   a hundredth, a tenth with Shift, Return adds a point after it, and Delete
   takes it off. Escape puts a drag back.
 
-Below it are the four ready-made curves, and Add Point, Make Corner or Make
+Below it are the four ready-made curves, **Templates…** with thirty more
+([ease-templates.md](ease-templates.md)), and Add Point, Make Corner or Make
 Smooth, and Remove Point for the point picked.
 
 ## The settings

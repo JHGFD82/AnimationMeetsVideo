@@ -367,6 +367,9 @@ extension ClipBlockView {
             }
             .help(preset.detail)
         }
+        if !transition.kind.isAudio {
+            EaseTemplateMenu(subject: .transition) { template, _ in handlers.onSetTransitionCurve(edge, TransitionCurve(template)) }
+        }
         Divider()
         if !transition.kind.isAudio {
             Button("Transition Designer…") { handlers.onDesignTransition(edge) }

@@ -868,7 +868,7 @@ extension TimelineView {
                                 onSeek: scrub,
                                 onMove: { from, to, copy in host.dispatch(TimelineAction.editVolume(layer: layer.id) { $0.moveKeyframe(at: from, to: to, copying: copy) }) },
                                 onDelete: { time in host.dispatch(TimelineAction.editVolume(layer: layer.id) { $0.removeKeyframe(at: time) }) },
-                                onEase: { time, preset in host.dispatch(TimelineAction.editVolume(layer: layer.id) { $0.applyEase(preset, at: time) }) },
+                                onEase: { time, choice in host.dispatch(TimelineAction.editVolume(layer: layer.id) { $0.applyEase(choice, at: [time]) }) },
                                 clipboard: volumeClipboard(of: layer.id, at: timeline.snappedToFrame(parked))
                             )
                         }

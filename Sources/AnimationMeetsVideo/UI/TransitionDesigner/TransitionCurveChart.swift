@@ -338,6 +338,11 @@ struct TransitionCurveChart: View {
             Text(curve.preset?.name ?? "Custom")
                 .foregroundStyle(Design.textSecondary)
                 .lineLimit(1)
+            EaseTemplateButton(subject: .transition, asksSide: false) { template, _ in
+                picked = nil
+                edit(curve) { $0 = TransitionCurve(template) }
+            }
+            .controlSize(.small)
             Spacer(minLength: 0)
             PanelTrack {
                 PanelSegmentButton(glyph: .symbol("plus"), name: "Add Point", isOn: false, help: "Add a point after the one picked (Return)") { addPoint(to: curve) }

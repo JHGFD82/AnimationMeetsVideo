@@ -370,10 +370,11 @@ struct KeyframeGraphView: View {
         .contextMenu {
             GraphMenu(
                 pointer: pointer, targets: { menuTargets(under: $0, c) },
-                onEase: { preset, times in
+                onEase: { choice, times in
                     if times.count == 1, let time = times.first, !picked.contains(time) { picked.set([time], anchor: time) }
-                    edit { value in for time in times { value.applyEase(preset, at: time) } }
+                    edit { $0.applyEase(choice, at: times) }
                 },
+                hasStretch: c.value.keyframes.count > 1,
                 onDelete: deleteKeyframes(at:),
                 onAdd: { addKeyframeAtPlayhead(c) },
                 onCopy: { copyKeyframes(at: $0) },
@@ -1474,7 +1475,9 @@ extension KeyframeGraphView {
         let pointer: GraphPointer
         /// What the menu acts on, given the keyframe under the pointer.
         let targets: (CMTime?) -> [CMTime]
-        let onEase: (KeyframeEase.Preset, [CMTime]) -> Void
+        let onEase: (EaseChoice, [CMTime]) -> Void
+        /// Whether there is a stretch to put an ease template on.
+        let hasStretch: Bool
         let onDelete: ([CMTime]) -> Void
         let onAdd: () -> Void
         let onCopy: ([CMTime]) -> Void
@@ -1483,7 +1486,7 @@ extension KeyframeGraphView {
         var body: some View {
             let times = targets(pointer.keyframe)
             if !times.isEmpty {
-                KeyframeEaseMenuItems { onEase($0, times) }
+                KeyframeEaseMenuItems(hasStretch: hasStretch) { onEase($0, times) }
                 Divider()
                 KeyframeClipboardMenuItems(
                     count: times.count, onCut: { onCopy(times); onDelete(times) }, onCopy: { onCopy(times) }, onPaste: onPaste
@@ -1563,6 +1566,11 @@ struct KeyframeEasePresets: View {
         }
         .fixedSize()
         .disabled(targets.isEmpty)
+        EaseTemplateButton(asksSide: targets.count == 1) { template, side in
+            let key = key, targets = targets
+            hud.onEdit { $0.editComponents(of: key) { $0.applyEase(.template(template, side), at: targets) } }
+        }
+        .disabled(targets.isEmpty || (hud.project.components(of: key)?.keyframes.count ?? 0) < 2)
         Button("Handles…") { showsHandles = true }
             .fixedSize()
             .disabled(targets.count != 1)

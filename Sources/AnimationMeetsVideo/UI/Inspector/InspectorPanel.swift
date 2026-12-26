@@ -336,6 +336,11 @@ struct InspectorPanel: View {
                                 )
                             }
                         }
+                        EaseTemplateMenu(subject: .transition) { template, _ in
+                            project.setTransitionCurve(
+                                TransitionCurve(template), at: edge, of: clip.id, in: timelineID, layer: selection.layerID
+                            )
+                        }
                     }
                     .help("The Transition Designer has its points, as does the transition itself, selected on the timeline and zoomed in on")
                 }

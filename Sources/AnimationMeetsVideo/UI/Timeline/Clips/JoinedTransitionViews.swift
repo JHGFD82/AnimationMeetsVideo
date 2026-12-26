@@ -83,6 +83,9 @@ struct JoinedTransitionBridge: View {
                     }
                 }
             }
+            if !transition.kind.isAudio {
+                EaseTemplateMenu(subject: .transition) { template, _ in onSetCurve(TransitionCurve(template)) }
+            }
             Divider()
             Button("Expand Transition", action: onEdit)
             if !transition.kind.isAudio { Button("Transition Designer…", action: onDesign) }

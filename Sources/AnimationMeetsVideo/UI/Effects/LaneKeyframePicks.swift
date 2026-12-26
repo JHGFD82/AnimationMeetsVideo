@@ -12,13 +12,13 @@ struct LaneKeyframeEdits {
     /// Several at once, from where each was to where it goes.
     var moveMany: ([CMTime: CMTime]) -> Void
     var delete: ([CMTime]) -> Void
-    var ease: ([CMTime], KeyframeEase.Preset) -> Void
+    var ease: ([CMTime], EaseChoice) -> Void
 
     init<Value>(edit: @escaping (@escaping (inout AnimatedValue<Value>) -> Void) -> Void) {
         move = { from, to, copy in edit { $0.moveKeyframe(at: from, to: to, copying: copy) } }
         moveMany = { moves in edit { $0.moveKeyframes(moves) } }
         delete = { times in edit { value in for time in times { value.removeKeyframe(at: time) } } }
-        ease = { times, preset in edit { value in for time in times { value.applyEase(preset, at: time) } } }
+        ease = { times, choice in edit { $0.applyEase(choice, at: times) } }
     }
 }
 
@@ -224,7 +224,7 @@ final class LaneKeyframePicks {
         return true
     }
 
-    func easePicked(_ preset: KeyframeEase.Preset) {
-        for (laneKey, times) in pickedByLane { lanes[laneKey]?.edits.ease(times, preset) }
+    func easePicked(_ choice: EaseChoice) {
+        for (laneKey, times) in pickedByLane { lanes[laneKey]?.edits.ease(times, choice) }
     }
 }

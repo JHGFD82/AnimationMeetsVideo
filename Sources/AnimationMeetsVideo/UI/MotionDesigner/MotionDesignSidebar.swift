@@ -103,6 +103,7 @@ struct MotionDesignSidebar: View {
                 }
             }
             .fixedSize()
+            templatesButton(asksSide: false)
             HStack(spacing: Design.Space.close) {
                 Button { session.nudgeSelected(byFrames: -1) } label: { Image(systemName: "chevron.left") }
                     .help("A frame earlier (←)")
@@ -179,6 +180,7 @@ struct MotionDesignSidebar: View {
                 .foregroundStyle(Design.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         } else if let place = session.selectedPlace {
+            templatesButton(asksSide: true)
             if point.easeIn != nil, point.easeOut != nil {
                 // The keyboard's way to part them, as Option-dragging does.
                 Toggle("Handles in line", isOn: Binding(get: { point.smooth }, set: { smooth in
@@ -193,6 +195,12 @@ struct MotionDesignSidebar: View {
                 }
             }
         }
+    }
+
+    /// The ease templates, but for those that go past their ends, since
+    /// footage can't run backwards.
+    private func templatesButton(asksSide: Bool) -> some View {
+        EaseTemplateButton(templates: EaseTemplate.between, asksSide: asksSide) { session.apply($0, $1) }
     }
 
     /// What an ease does at a point, as the keyframe eases' details say

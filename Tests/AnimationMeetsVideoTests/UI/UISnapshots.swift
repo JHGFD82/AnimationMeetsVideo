@@ -1958,6 +1958,19 @@ struct UISnapshots {
         try SnapshotSupport.render(view, "parameter-rows", size: CGSize(width: 800, height: 120))
     }
 
+    /// The ease templates as a keyframe's popover has them, with the side
+    /// to pick, and as they are for footage, without those that go past
+    /// their ends. At rest: every mark arrived, over its ticks.
+    @Test func easeTemplates() throws {
+        let view = HStack(alignment: .top, spacing: 12) {
+            EaseTemplatePopover { _, _ in }
+            EaseTemplatePopover(templates: EaseTemplate.between, asksSide: false) { _, _ in }
+        }
+        .padding(12)
+        .background(Design.Surface.sunken.color)
+        try SnapshotSupport.render(view, "ease-templates", size: CGSize(width: 1230, height: 360))
+    }
+
     /// A keyframe on a clip's end and one on the next clip's first frame,
     /// each half of a diamond on the cut, between whole ones; under it, the
     /// halves eased and held.

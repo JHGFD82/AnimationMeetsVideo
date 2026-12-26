@@ -139,7 +139,7 @@ struct ParameterLane: View {
             marks: inside.map {
                 KeyframeMark(
                     time: geometry.lane(fromSource: $0.time), easedIn: $0.easedIn, easedOut: $0.easedOut,
-                    isGenerated: $0.isGenerated, holds: $0.holds
+                    isGenerated: $0.isGenerated, holds: $0.holds, isAlone: $0.isAlone
                 )
             },
             currentTime: geometry.lane(fromTimeline: playhead),
@@ -156,9 +156,9 @@ struct ParameterLane: View {
                 let lane = mark.time
                 if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.deletePicked() } else { edits.delete([source(lane)]) }
             },
-            onEase: { mark, preset in
+            onEase: { mark, choice in
                 let lane = mark.time
-                if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.easePicked(preset) } else { edits.ease([source(lane)], preset) }
+                if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.easePicked(choice) } else { edits.ease([source(lane)], choice) }
             },
             timelineTime: { geometry.timeline(fromLane: $0) },
             picking: picks.map { picks in picking(picks, source: source) },

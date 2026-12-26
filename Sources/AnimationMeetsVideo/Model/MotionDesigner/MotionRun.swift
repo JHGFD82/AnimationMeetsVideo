@@ -201,6 +201,14 @@ struct MotionRun: Equatable {
         edit(p) { $0.setEase(preset, of: id) }
     }
 
+    /// Puts a template on the stretches between the points picked, clip by
+    /// clip (`ClipTimeMap.apply`).
+    mutating func apply(_ template: EaseTemplate, toPoints ids: Set<UUID>, _ side: EaseSide) {
+        for p in pieces.indices where pieces[p].map.points.contains(where: { ids.contains($0.id) }) {
+            edit(p) { $0.apply(template, to: ids, side) }
+        }
+    }
+
     /// Whether either side of a point can ease (`ClipTimeMap.canEase`).
     func canEase(point id: UUID) -> Bool {
         guard let (p, _) = piece(holdingPoint: id) else { return false }

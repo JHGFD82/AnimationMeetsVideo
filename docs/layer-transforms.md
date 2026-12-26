@@ -92,6 +92,10 @@ Presets, named as on transitions:
 | Easy Ease | F9 | Both sides: speed 0, 33% influence |
 | Hold | Ctrl-Option-H | Keeps the value until the next keyframe, then jumps (see [hold keyframes](motion-designer.md#hold-keyframes)) |
 
+Under them in the same menus, **Ease Templates** has steeper curves and
+ones that overshoot, each shown moving
+([ease-templates.md](ease-templates.md)).
+
 They're in each keyframe's right-click menu in the effects panel's lanes
 and the timeline's volume rows, and in the graph editor. The F9 keys ease
 the keyframes at the playhead: with the effects panel open, those of the
@@ -227,6 +231,8 @@ the right, or on the left for a clip played backwards.
   Keyframe**) acts on the keyframe under the pointer, with the others
   picked when it is one of them, or else the same; with no keyframe to act
   on it offers **Add Keyframe at Playhead**.
+- **Templates…** opens the ease templates
+  ([ease-templates.md](ease-templates.md)) for the same keyframes.
 - **Handles…**, for a single keyframe, opens each side's reach slider and
   speed field. These are the keyboard's and VoiceOver's way to shape a
   custom ease. A side can be added or removed with its checkbox; each

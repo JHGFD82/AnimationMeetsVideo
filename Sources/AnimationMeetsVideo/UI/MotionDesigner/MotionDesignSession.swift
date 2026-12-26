@@ -488,6 +488,14 @@ final class MotionDesignSession: SecondsViewport {
         perform(preset.name) { $0.setEase(preset, ofPoint: id) }
     }
 
+    /// Puts a template on the stretches between the picked points, or
+    /// beside the one picked.
+    func apply(_ template: EaseTemplate, _ side: EaseSide) {
+        let ids = Set(pickedPointIDs)
+        guard !ids.isEmpty else { return }
+        perform(template.name) { $0.apply(template, toPoints: ids, side) }
+    }
+
     static let nothingToEase = "This marker has no stretch on that side to ease."
 
     /// The selected point's piece's map, and where the point is in it.

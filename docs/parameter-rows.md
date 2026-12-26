@@ -95,7 +95,8 @@ other than Keyframing ones, and of its sound effects.
 - **The lane** to its right, under the clips, shows the keyframes of
   every clip on the row (`ParameterLaneMarks`), each where it plays, as
   diamonds with the volume row's interactions: click to go to it, drag
-  to retime (Option to copy), right-click for eases and Delete, each
+  to retime (Option to copy), right-click for eases, ease templates
+  ([ease-templates.md](ease-templates.md)) and Delete, each
   routed to its clip in its source time. Picks across the timeline's
   lanes and the panel's as one (`LaneKeyframePicks`), so a lasso can
   take keyframes on several rows and clips at once, are not built yet.

@@ -675,6 +675,7 @@ struct MotionDesignLanes: View {
                 Button(preset.name) { session.setEaseOfPicked(preset) }
                     .help(MotionDesignSidebar.easeDetail(preset))
             }
+            EaseTemplateMenu(templates: EaseTemplate.between) { session.apply($0, $1) }
             Divider()
             Button("Remove Markers", role: .destructive) { session.deleteSelected() }
                 .disabled(!session.canRemovePicked)
@@ -690,6 +691,8 @@ struct MotionDesignLanes: View {
                 .disabled(preset != .linear && !canEase)
                 .help(MotionDesignSidebar.easeDetail(preset))
             }
+            EaseTemplateMenu(templates: EaseTemplate.between) { session.apply($0, $1) }
+                .disabled(!canEase)
             Divider()
             Button("Remove Marker", role: .destructive) { session.deleteSelected() }
                 .disabled(point.locked || session.selectedPlace?.map.isEdge(point.id) == true)
