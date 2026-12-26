@@ -60,9 +60,10 @@ enum Preferences {
     static let clickOnBeats = "clickOnBeats"
     /// A `BeatMarkerChoices`: whose beats each timeline shows.
     static let beatMarkerLayers = "beatMarkerLayers"
-    /// Whether the motion designer shows the song's beats and snaps to
-    /// them. On unless turned off.
-    static let motionDesignerShowsBeats = "motionDesignerShowsBeats"
+    /// Whether the designers show the music's beats, which the Motion
+    /// Designer snaps to as well. On unless turned off. Named for the
+    /// Motion Designer, which had it first.
+    static let designersShowBeats = "motionDesignerShowsBeats"
     /// Whether the motion designer's monitor shows the frame under the
     /// pointer as it moves over the lanes. On unless turned off, as on the
     /// timeline.

@@ -20,7 +20,6 @@ struct GraphTimeRow: View {
         Canvas { context, size in
             draw(in: &context, size: size)
         }
-        .overlay { GraphTimeRowHead(playback: hud.playback, parked: hud.playhead, axis: axis, layout: layout) }
         .frame(height: Self.height)
         .background(Color.black.opacity(isFocused ? 0.35 : 0.25))
         .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
@@ -130,31 +129,5 @@ struct GraphTimeRow: View {
         let perPoint = seconds / Double(width)
         let steps = [5, 10].map { Double($0) * frame } + [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
         return steps.first { $0 / perPoint >= 80 } ?? steps[steps.count - 1]
-    }
-}
-
-/// The playhead's head on the time row: parked, or while the player plays
-/// where it is, so following it redraws only the head.
-private struct GraphTimeRowHead: View {
-    let playback: PlaybackModel?
-    let parked: CMTime
-    let axis: ParameterTimeAxis
-    let layout: KeyframeGraphLayout
-
-    var body: some View {
-        let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
-        let x = layout.x(axis.playheadKeyTime(atTimeline: time).seconds)
-        Canvas { context, size in
-            guard (layout.plot.minX...layout.plot.maxX).contains(x) else { return }
-            var head = Path()
-            head.move(to: CGPoint(x: x - 5, y: size.height - 9))
-            head.addLine(to: CGPoint(x: x + 5, y: size.height - 9))
-            head.addLine(to: CGPoint(x: x, y: size.height))
-            head.closeSubpath()
-            context.fill(head, with: .color(Design.playhead))
-            context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(Design.playhead))
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

@@ -14,8 +14,9 @@ Done, and Cancel puts it all back.
 
 ## Along the top
 
-Play, the time and a loop of the clip, as every designer of an effect has
-them, then:
+Play, the time and a loop of the clip, over its stretch of the timeline
+([timeline.md](timeline.md#in-the-designers)), as every designer of an
+effect has them, then:
 
 - **Listen To**: what it draws, as the inspector has it.
 - **Loop Loudest** and **Loop Quietest**: a loop of the two seconds under

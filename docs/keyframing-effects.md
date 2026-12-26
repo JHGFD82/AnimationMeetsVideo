@@ -405,9 +405,11 @@ with the question every designer asks (`DraftCard.discardQuestion`);
 quitting with changes asks the shared quitting question
 (`DraftCard.quitQuestion`).
 
-- **Along the top**: Play/Pause, the playhead's timecode, skimming and
-  the loop button, as in the other designers; the graph has the loop
-  bar under its time row, and C turns the loop on or off, as in the
+- **Along the top**: Play/Pause, the playhead's timecode, skimming, and
+  the loop and beats buttons, as in the other designers; the graph has
+  the timeline's playhead, markers and beats over it
+  ([timeline.md](timeline.md#in-the-designers)) and the loop bar under
+  its time row, and C turns the loop on or off, as in the
   graph editors ([loop-region.md](loop-region.md)). Space plays unless a focused field or
   control uses it. Below, Control is a picker of every control of the clip a
   method can drive (each effect's numeric controls, its sound effects'

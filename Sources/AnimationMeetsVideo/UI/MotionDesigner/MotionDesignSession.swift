@@ -64,8 +64,8 @@ final class MotionDesignSession: SecondsViewport {
     var isLoopSelected = false
     /// Shows the beats, and lets points and clips snap to them. Kept
     /// between sessions, as the timeline keeps its beat markers.
-    var showsBeats = UserDefaults.standard.object(forKey: Preferences.motionDesignerShowsBeats) as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsBeats, forKey: Preferences.motionDesignerShowsBeats) }
+    var showsBeats = UserDefaults.standard.object(forKey: Preferences.designersShowBeats) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsBeats, forKey: Preferences.designersShowBeats) }
     }
     var snaps = true
     /// Shows the frame under the pointer in the monitor as it moves over

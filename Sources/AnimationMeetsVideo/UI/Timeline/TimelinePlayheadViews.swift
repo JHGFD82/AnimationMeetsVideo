@@ -5,13 +5,14 @@ import SwiftUI
 /// player's own clock (`PlayheadRail.Following`), so following it redraws
 /// nothing, not even this view; parked, it shows `parked`.
 struct LivePlayheadRail: View {
-    let playback: PlaybackModel
+    /// Nil in a picture of a designer, which has no player.
+    let playback: PlaybackModel?
     let parked: CMTime
     let viewport: TimelineViewport
     /// Called with the playhead's time when it leaves the view while
     /// playing (including when playing starts with it out of view), so the
     /// timeline can page after it. Nil not to follow.
-    let onLeaveView: ((CMTime) -> Void)?
+    var onLeaveView: ((CMTime) -> Void)?
     let snapX: CGFloat?
     let height: CGFloat
 
@@ -22,8 +23,9 @@ struct LivePlayheadRail: View {
             isPlayheadVisible: (-1...(viewport.width + 1)).contains(x),
             snapX: snapX,
             height: height,
-            following: playback.isPlaying
-                ? PlayheadRail.Following(
+            following: playback.flatMap { playback in
+                guard playback.isPlaying else { return nil }
+                return PlayheadRail.Following(
                     player: playback.player,
                     pixelsPerSecond: viewport.pixelsPerSecond,
                     originX: viewport.x(atSeconds: 0),
@@ -31,7 +33,7 @@ struct LivePlayheadRail: View {
                     generation: playback.followGeneration,
                     onLeaveView: onLeaveView
                 )
-                : nil
+            }
         )
         .frame(width: viewport.width, height: height)
     }

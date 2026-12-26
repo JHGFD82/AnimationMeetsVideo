@@ -13,11 +13,13 @@ Designer…"), VoiceOver's actions, or the effect's ⋯ menu, on the shape
 picked there and otherwise the one in front. Everything done in it is one
 undo step once Done, and Cancel puts it all back.
 
-From left to right:
-
 - **Along the top**, Play and a loop of the clip, and the tools: the
   arrow, the pen, and each shape the Shape tool draws. They are the
-  viewer's own tools, in one strip.
+  viewer's own tools, in one strip. Under them is the clip's stretch of
+  the timeline ([timeline.md](timeline.md#in-the-designers)).
+
+Then, from left to right:
+
 - **The clip's shapes** (`ShapeList`), in the order the effects panel has
   them: the last is in front. Each has its Combine choice and an eye. A
   click picks one, Command-click adds one, Shift-click picks up to one.

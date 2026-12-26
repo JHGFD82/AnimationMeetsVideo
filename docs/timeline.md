@@ -606,12 +606,42 @@ keyframe snaps to them; so do the effects panel's lanes, which the Mask
 Designer shows, and the Motion Designer
 ([motion-designer.md](motion-designer.md#beat-markers-and-snapping)).
 There they are only shown: they are put, moved and named on the timeline.
+The other designers show them too ([In the designers](#in-the-designers)).
 Beat Match works on a song, not on the timeline, and shows none.
 
 Markers play and draw nothing, so changing one doesn't rebuild playback
 (`CompositionKey` leaves them out). They're saved as `markers` (`id`,
 `time`, and `name` when there is one) under the timeline, section or clip
 they are on, left out while there are none.
+
+## In the designers
+
+A designer shows its stretch of the timeline as the timeline does, with
+the timeline's own parts (`UI/EffectDesigners`): the ruler with its
+timecodes, the loop bar, the markers, the beats and the playhead, which
+is the same yellow line and tab and runs on the player's clock too.
+
+- **Text, Shape, Waveform, Color and Mask**: a strip under the bar with
+  the clip along it, and a little of the timeline either side
+  (`DesignerTimeStrip`).
+- **Transition**: the same over the curve, which is drawn along it, with
+  at least half a second either side (`TransitionCurveChart`).
+- **Keyframe, and the graph editors**: over the graph's own time row,
+  which may be bent by a retimed clip, so there the playhead is placed on
+  each display frame rather than by one animation (`GraphPlayhead`,
+  `GraphBeats`).
+- **Motion** has lanes of its own
+  ([motion-designer.md](motion-designer.md#the-panel)).
+
+A click or a drag along the ruler moves the playhead. With it clicked, the
+left and right arrows move it a frame, ten with Shift, and VoiceOver
+adjusts it as the playhead.
+
+The beats are those of the music the timeline is cut to: at each moment,
+of the song playing then (`EditingProject.musicBeats`), whatever layer's
+beats the timeline shows. The Beats button turns them on or off in every
+designer at once (`Preferences.designersShowBeats`). Markers and beats are
+only shown there, and moved on the timeline.
 
 ## Loop region
 
@@ -620,7 +650,7 @@ groove, holds the timeline's **loop region**, a stretch that playback repeats, a
 range (`LoopBar`, `PlaybackLoop`; the whole design is in
 [loop-region.md](loop-region.md)). There is at most one per timeline,
 the same in every window that shows the timeline (a timeline window,
-the external display's own editor), the Motion Designer and the graph
+the external display's own editor), the designers and the graph
 editors: changed in one, it changes in all. It
 is drawn in cyan with the loop glyph and its length, and greyed while
 off.

@@ -219,6 +219,12 @@ struct KeyframeGraphView: View {
                             .clipped()
                             .frame(height: size.height)
                     }
+                    .overlay(alignment: .topLeading) {
+                        GraphBeats(hud: hud, axis: c.axis, timeline: c.timeline, layout: layout, rulerHeight: showsTimeRow ? GraphTimeRow.height : 0, top: row)
+                    }
+                    .overlay(alignment: .topLeading) {
+                        GraphPlayhead(hud: hud, axis: c.axis, layout: layout, hasHead: showsTimeRow, top: row)
+                    }
                     .onChange(of: input.scroll) { _, scroll in
                         guard let scroll else { return }
                         // Linked graphs share the panel's input: the one
@@ -320,7 +326,6 @@ struct KeyframeGraphView: View {
         .overlay { HoverRing(pointer: pointer) { drag == nil ? hit(at: $0, c, layout: layout).point : nil } }
         .overlay(alignment: .topLeading) { lassoOverlay }
         .overlay { GraphMarkerLines(markers: c.axis.markers(in: c.timeline), axis: c.axis, layout: layout) }
-        .overlay { GraphPlayheadLine(playback: hud.playback, parked: hud.playhead, axis: c.axis, layout: layout) }
         .contentShape(Rectangle())
         .gesture(dragGesture(c, layout: layout))
         .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
@@ -667,6 +672,7 @@ struct KeyframeGraphView: View {
             if shared == nil && !isInDesigner {
                 GraphSkimToggle(hud: hud)
                 GraphLoopToggle()
+                DesignerBeatsToggle()
             }
             if c.axis.offersTimeBasis {
                 timeBasisPicker
@@ -1580,24 +1586,5 @@ struct KeyframeEasePresets: View {
                     KeyframeEaseControls(hud: hud, key: key, time: time)
                 }
             }
-    }
-}
-
-/// The playhead's line on a graph: parked, or while the player plays,
-/// where it is, so following it redraws only the line.
-private struct GraphPlayheadLine: View {
-    let playback: PlaybackModel?
-    let parked: CMTime
-    let axis: ParameterTimeAxis
-    let layout: KeyframeGraphLayout
-
-    var body: some View {
-        let time = playback.map { $0.isPlaying ? $0.currentTime : parked } ?? parked
-        let x = layout.x(axis.playheadKeyTime(atTimeline: time).seconds)
-        Canvas { context, _ in
-            guard (layout.plot.minX...layout.plot.maxX).contains(x) else { return }
-            context.fill(Path(CGRect(x: x - 0.5, y: layout.plot.minY, width: 1, height: layout.plot.height)), with: .color(Design.playhead))
-        }
-        .allowsHitTesting(false)
     }
 }

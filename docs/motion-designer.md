@@ -104,7 +104,8 @@ else around it, by dragging frames along a time graph.
 ## The panel
 
 **Built** (`UI/MotionDesigner/`). The transport has playback, timecode,
-Skimming, Snapping, Loop, Beats and zoom. The sidebar holds the editor's
+Skimming, Snapping, Loop, Beats and zoom (Beats is one setting for every
+designer). The sidebar holds the editor's
 own viewer player, selection controls, Undo, Redo, Cancel and Done. The
 lanes share one timeline: ruler, loop bar, footage strip, time graph and
 music.
@@ -125,10 +126,10 @@ music.
   stretches spread them apart; faster ones crowd them together. Drag a
   clip to move it by whole frames; drag its strip edge to trim footage.
   A scene bracket marks an edge with no further footage to reveal.
-- The graph shows timeline time across and source time up. Its slope is
   The layer's other clips are there too, faded, and the graph is shaded
   under them: a clip that won't go further has come up against one. They
   only show, and take no clicks or drags.
+- The graph shows timeline time across and source time up. Its slope is
   speed, read out over each stretch. Each clip has its own colour; gaps
   are dashed. A locked marker is larger and brighter, with a pin from
   its frame through the graph to the music. Unlocked markers have no pin.

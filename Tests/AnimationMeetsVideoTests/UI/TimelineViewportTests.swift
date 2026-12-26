@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -21,6 +22,23 @@ import Testing
         let zoomed = viewport(pixelsPerSecond: 100, scrollX: 99_999)
         #expect(abs(zoomed.scrollX - (6300 - 600)) < 0.001)
         #expect(viewport(pixelsPerSecond: 100, scrollX: -50).scrollX == 0)
+    }
+
+    /// A designer's stretch goes right across, from before 0:00 or past the
+    /// end too, and one too short for the closest zoom is in the middle.
+    @Test func showsAStretchRightAcross() {
+        var timeline = EditingProject.empty.timelines[0]
+        let clip = TimelineClip(source: .adjustment, startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 10, timescale: 1))
+        timeline.layers = [TimelineLayer(customName: nil, kind: .video, clips: [clip])]
+        for window in [1.5...4.5, -0.5...1.5, 9.5...10.5] {
+            let shown = TimelineViewport(showing: window, of: timeline, width: 600)
+            #expect(abs(shown.x(atSeconds: window.lowerBound)) < 0.001, "\(window)")
+            #expect(abs(shown.x(atSeconds: window.upperBound) - 600) < 0.001, "\(window)")
+        }
+        let frame = 1 / timeline.frameRate
+        let tight = TimelineViewport(showing: 1...(1 + frame), of: timeline, width: 600)
+        #expect(tight.pixelsPerSecond == CGFloat(timeline.frameRate) * TimelineViewport.maximumFrameWidth)
+        #expect(abs(tight.x(atSeconds: 1 + frame / 2) - 300) < 0.001)
     }
 
     @Test func zoomKeepsTheAnchorInPlace() {

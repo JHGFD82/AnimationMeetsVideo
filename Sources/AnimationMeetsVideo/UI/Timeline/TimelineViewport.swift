@@ -51,6 +51,21 @@ struct TimelineViewport: Equatable {
         scrollX = requestedScrollX.clamped(between: -self.leadIn, and: maxScroll)
     }
 
+    /// The seconds of `window` across all of `width`, as a designer shows
+    /// the stretch it works on. A window too short for the closest zoom is
+    /// in the middle at that zoom, and one from before 0:00 has empty room
+    /// there.
+    init(showing window: ClosedRange<Double>, of timeline: Timeline, width: CGFloat) {
+        let width = max(1, width)
+        let closest = CGFloat(max(timeline.frameRate, 1)) * Self.maximumFrameWidth
+        let scale = min(width / CGFloat(max(window.upperBound - window.lowerBound, 1e-6)), closest)
+        let scroll = CGFloat((window.lowerBound + window.upperBound) / 2) * scale - width / 2
+        self.init(
+            durationSeconds: timeline.duration.seconds, frameRate: timeline.frameRate, width: width,
+            requestedPixelsPerSecond: scale, requestedScrollX: scroll, leadIn: max(0, -scroll)
+        )
+    }
+
     var contentWidth: CGFloat { CGFloat(contentSeconds) * pixelsPerSecond }
 
     var maxScrollX: CGFloat { max(0, contentWidth - width) }

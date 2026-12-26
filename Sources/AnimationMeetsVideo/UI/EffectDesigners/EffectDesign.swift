@@ -37,15 +37,15 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
 
     var defaultHeight: CGFloat {
         switch self {
-        case .text, .shape: 380
-        case .waveform, .color: 420
+        case .text, .shape: 450
+        case .waveform, .color: 490
         }
     }
 
     var minimumHeight: CGFloat {
         switch self {
-        case .text, .shape: 260
-        case .waveform, .color: 300
+        case .text, .shape: 330
+        case .waveform, .color: 370
         }
     }
 

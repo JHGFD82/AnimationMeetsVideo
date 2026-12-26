@@ -2,8 +2,10 @@ import AppKit
 import CoreMedia
 import SwiftUI
 
-/// A transition's curve, large: across is its length and up is how much of
-/// the clip shows, so that of a way out falls, as it does on the timeline
+/// A transition's curve, large, along its own stretch of the timeline
+/// (`DesignerTimeRail`): across is time, with some of the timeline shown on
+/// either side of the transition, and up is how much of the clip shows, so
+/// that of a way out falls, as it does on the timeline
 /// (`TransitionCurveEditor`). Its points and handles are dragged, a press
 /// on the line adds a point, and a press beside it moves the playhead
 /// there. Below it, the ready-made curves and what is done to the point
@@ -30,34 +32,43 @@ struct TransitionCurveChart: View {
     private static let keys: Set<KeyEquivalent> = [
         .leftArrow, .rightArrow, .upArrow, .downArrow, .tab, .backTab, .return, .delete, .deleteForward,
     ]
-    /// Around the curve, and the height of the row under it.
-    static let inset = EdgeInsets(top: 22, leading: 46, bottom: 26, trailing: 18)
+    /// Over and under the curve, under the ruler and the loop bar.
+    private nonisolated static let insets = (top: CGFloat(22), bottom: CGFloat(26))
+    /// The height of the row under the chart.
     static let toolsHeight: CGFloat = 34
+    /// The least shown on either side of the transition, in seconds: what
+    /// Loop Transition plays there.
+    static let beside = 0.5
+
+    /// What the chart shows of the timeline, in seconds. A second either
+    /// side at most, which is as far past its end as the timeline shows
+    /// (`TimelineViewport.contentSeconds`).
+    static func window(of span: TransitionSpan) -> ClosedRange<Double> {
+        let start = span.start.seconds, end = max(span.end.seconds, start), room = ((end - start) * 0.2).clamped(between: beside, and: 1)
+        return (start - room)...(end + room)
+    }
+
+    /// Where a loop region may be drawn: over what shows of the timeline.
+    private static func loopLimits(of span: TransitionSpan, in timeline: Timeline) -> CMTimeRange {
+        let window = window(of: span)
+        return CMTimeRangeGetIntersection(
+            CMTimeRange(start: .zero, end: timeline.duration),
+            otherRange: CMTimeRange(
+                start: CMTime(seconds: window.lowerBound, preferredTimescale: 600), end: CMTime(seconds: window.upperBound, preferredTimescale: 600)
+            )
+        )
+    }
 
     var body: some View {
         let project = drag.project ?? hud.project
         VStack(spacing: 0) {
             if let transition = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge),
                let span = project.transitionSpan(at: edge, of: key.clipID, in: key.timelineID), let timeline = project.timeline(id: key.timelineID) {
-                GeometryReader { geometry in
-                    let plot = Plot(size: geometry.size, edge: edge, inset: Self.inset)
-                    ZStack(alignment: .topLeading) {
-                        Canvas { context, _ in draw(transition.curve, span, timeline, in: plot, &context) }
-                            .accessibilityHidden(true)
-                        PlayLine(hud: hud, span: span, curve: transition.curve, plot: plot)
-                        ForEach(transition.curve.grips, id: \.self) { grip in element(grip, of: transition.curve, plot) }
-                    }
-                    .contentShape(Rectangle())
-                    .gesture(dragging(transition.curve, span, plot))
+                DesignerTimeRail(
+                    hud: hud, timeline: timeline, window: Self.window(of: span), limits: Self.loopLimits(of: span, in: timeline), markedClips: [key.clipID]
+                ) { viewport in
+                    chart(transition.curve, span, timeline, viewport)
                 }
-                .sunken(.sunken)
-                .focusable()
-                .focusEffectDisabled()
-                .focused($isFocused)
-                .claimsKeys(Self.keys, while: $isFocused)
-                .onKeyPress(keys: Self.keys.subtracting([.delete, .deleteForward])) { handle($0, transition.curve) }
-                .onDeleteKey(while: isFocused) { remove(from: transition.curve) }
-                .help("How much of the clip shows, from the transition\u{2019}s start to its end. Drag the points and handles, click the line to add a point, and Option-click a point for a corner.")
                 Groove(axis: .horizontal)
                 tools(transition.curve)
             }
@@ -66,15 +77,38 @@ struct TransitionCurveChart: View {
         .onChange(of: edge) { _, _ in picked = nil }
     }
 
-    /// The curve's place in the chart.
+    private func chart(_ curve: TransitionCurve, _ span: TransitionSpan, _ timeline: Timeline, _ viewport: TimelineViewport) -> some View {
+        GeometryReader { geometry in
+            let plot = Plot(of: span, in: viewport, height: geometry.size.height, edge: edge)
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in draw(curve, span, timeline, in: plot, width: size.width, &context) }
+                    .accessibilityHidden(true)
+                PlayDot(hud: hud, span: span, curve: curve, plot: plot)
+                ForEach(curve.grips, id: \.self) { grip in element(grip, of: curve, plot) }
+            }
+            .contentShape(Rectangle())
+            .gesture(dragging(curve, timeline, viewport, plot))
+        }
+        .sunken(.sunken)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .claimsKeys(Self.keys, while: $isFocused)
+        .onKeyPress(keys: Self.keys.subtracting([.delete, .deleteForward])) { handle($0, curve) }
+        .onDeleteKey(while: isFocused) { remove(from: curve) }
+        .help("How much of the clip shows, from the transition\u{2019}s start to its end. Drag the points and handles, click the line to add a point, and Option-click a point for a corner.")
+    }
+
+    /// The curve's place in the chart: over the transition's own time.
     struct Plot: Equatable {
         var rect: CGRect
         var edge: TransitionEdge
 
-        init(size: CGSize, edge: TransitionEdge, inset: EdgeInsets) {
+        init(of span: TransitionSpan, in viewport: TimelineViewport, height: CGFloat, edge: TransitionEdge) {
+            let from = viewport.x(atSeconds: span.start.seconds), to = viewport.x(atSeconds: span.end.seconds)
+            let insets = TransitionCurveChart.insets
             rect = CGRect(
-                x: inset.leading, y: inset.top, width: max(size.width - inset.leading - inset.trailing, 10),
-                height: max(size.height - inset.top - inset.bottom, 10)
+                x: from, y: insets.top, width: max(to - from, 10), height: max(height - insets.top - insets.bottom, 10)
             )
             self.edge = edge
         }
@@ -93,7 +127,7 @@ struct TransitionCurveChart: View {
 
     // MARK: Drawing
 
-    private func draw(_ curve: TransitionCurve, _ span: TransitionSpan, _ timeline: Timeline, in plot: Plot, _ context: inout GraphicsContext) {
+    private func draw(_ curve: TransitionCurve, _ span: TransitionSpan, _ timeline: Timeline, in plot: Plot, width: CGFloat, _ context: inout GraphicsContext) {
         let rect = plot.rect, tint = Design.ToolTone.transitionDesigner.color
         for step in 0...4 {
             let x = rect.minX + rect.width * CGFloat(step) / 4, y = rect.minY + rect.height * CGFloat(step) / 4
@@ -103,11 +137,21 @@ struct TransitionCurveChart: View {
         func label(_ text: String, at point: CGPoint, _ anchor: UnitPoint, _ color: Color = Design.textTertiary) {
             context.draw(Text(text).font(Design.Typeface.micro).foregroundStyle(color), at: point, anchor: anchor)
         }
-        label("Shown", at: CGPoint(x: rect.minX - 6, y: rect.minY), .trailing)
-        label("Hidden", at: CGPoint(x: rect.minX - 6, y: rect.maxY), .trailing)
+        label("Shown", at: CGPoint(x: rect.minX - 6, y: rect.minY - 3), .bottomTrailing)
+        label("Hidden", at: CGPoint(x: rect.minX - 6, y: rect.maxY - 3), .bottomTrailing)
         let frames = Int((span.duration.seconds / timeline.frameDuration.seconds).rounded())
-        label("0", at: CGPoint(x: rect.minX, y: rect.maxY + 6), .top)
-        label("\(frames) \(frames == 1 ? "frame" : "frames")", at: CGPoint(x: rect.maxX, y: rect.maxY + 6), .topTrailing)
+        label("\(frames) \(frames == 1 ? "frame" : "frames")", at: CGPoint(x: rect.midX, y: rect.maxY + 6), .top)
+        // On either side the clip is hidden or shown throughout.
+        let before = plot.screen(CGPoint(x: 0, y: 0)).y, after = plot.screen(CGPoint(x: 1, y: 1)).y
+        context.stroke(
+            Path {
+                $0.move(to: CGPoint(x: 0, y: before))
+                $0.addLine(to: CGPoint(x: rect.minX, y: before))
+                $0.move(to: CGPoint(x: rect.maxX, y: after))
+                $0.addLine(to: CGPoint(x: width, y: after))
+            },
+            with: .color(tint.opacity(0.45)), lineWidth: 1.5
+        )
         if let cut = span.cut, let at = span.fraction(at: cut) {
             let x = rect.minX + rect.width * at
             context.stroke(
@@ -149,24 +193,25 @@ struct TransitionCurveChart: View {
         }
     }
 
-    /// The playhead over the curve. A view of its own, since it alone
-    /// follows playing.
-    private struct PlayLine: View {
+    /// Where the playhead has the curve; the rail draws the playhead
+    /// itself. A view of its own, since it alone follows playing.
+    private struct PlayDot: View {
         let hud: KeyframeGraphHUDs
         let span: TransitionSpan
         let curve: TransitionCurve
         let plot: Plot
 
         var body: some View {
-            let time = hud.playback?.isPlaying == true ? hud.playback?.currentTime ?? hud.playhead : hud.playhead
-            Canvas { context, _ in
-                guard let at = span.fraction(at: time) else { return }
-                let dot = plot.screen(CGPoint(x: at, y: curve.value(at: at)))
-                context.stroke(
-                    Path { $0.move(to: CGPoint(x: dot.x, y: plot.rect.minY)); $0.addLine(to: CGPoint(x: dot.x, y: plot.rect.maxY)) },
-                    with: .color(Design.textPrimary.opacity(0.7)), lineWidth: 1
-                )
-                context.fill(Path(ellipseIn: CGRect(x: dot.x - 3, y: dot.y - 3, width: 6, height: 6)), with: .color(Design.textPrimary))
+            let playing = hud.playback.flatMap { $0.isPlaying ? $0 : nil }, parked = hud.playhead
+            SwiftUI.TimelineView(.animation(paused: playing == nil)) { _ in
+                let time = playing.map { $0.player.currentTime() }.flatMap { $0.isNumeric ? $0 : nil } ?? parked
+                if let at = span.fraction(at: time) {
+                    let place = plot.screen(CGPoint(x: at, y: curve.value(at: at)))
+                    Circle()
+                        .fill(Design.textPrimary)
+                        .frame(width: 6, height: 6)
+                        .offset(x: place.x - 3, y: place.y - 3)
+                }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -175,7 +220,7 @@ struct TransitionCurveChart: View {
 
     // MARK: Editing
 
-    private func dragging(_ curve: TransitionCurve, _ span: TransitionSpan, _ plot: Plot) -> some Gesture {
+    private func dragging(_ curve: TransitionCurve, _ timeline: Timeline, _ viewport: TimelineViewport, _ plot: Plot) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
                 if press == nil { press = begin(at: value.startLocation, curve, plot) }
@@ -195,8 +240,7 @@ struct TransitionCurveChart: View {
                     picked = edited.place(of: pulled) == nil ? .point(pulled.index) : pulled
                     drag.step(hud, key, change(edited))
                 case .scrubbing:
-                    let at = (value.location.x - plot.rect.minX) / plot.rect.width
-                    hud.onSeek(hud.project.timeline(id: key.timelineID)?.snappedToFrame(span.time(at: at)) ?? span.time(at: at))
+                    hud.onSeek(DesignerRuler.time(atX: value.location.x, in: viewport, of: timeline))
                 case .corner, .straighten, nil:
                     break
                 }
