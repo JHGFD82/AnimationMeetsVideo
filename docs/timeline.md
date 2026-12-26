@@ -767,7 +767,8 @@ closer to the edge (`TimelineAutoScroll`), so a clip can be taken past
 what is in view. Near the top or bottom of an area, a clip moved across
 layers, or media dragged in from the browser, scrolls that area up or
 down the same way (`EdgeAutoScroll`, one per area, reached through
-`TimelineAutoScroll`).
+`TimelineAutoScroll`). Two fingers scroll the timeline during a drag too,
+either way, and the clip, edge or playhead held stays under the pointer.
 
 **Motion.** A moved clip is drawn where it will land the whole way: on
 the frame its start snaps to and on the row of the layer it will go onto,

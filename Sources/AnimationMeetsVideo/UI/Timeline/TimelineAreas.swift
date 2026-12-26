@@ -802,6 +802,7 @@ extension TimelineView {
                     // `TimelineGeometryStore`.
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                         geometryStore.layerRows[layer.id] = frame
+                        autoScroll.layersMoved()
                     }
                     if let joint = block.joint {
                         TransitionFootageLane(

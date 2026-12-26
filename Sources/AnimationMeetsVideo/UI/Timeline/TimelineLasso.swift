@@ -190,6 +190,7 @@ extension TimelineView {
         return LassoMonitor(
             onDown: { point, flags in
                 let placesPlayhead = tool != .blade && flags.isDisjoint(with: [.command, .control, .shift])
+                autoScroll.pressed()
                 emptyClick = nil
                 let empty = geometryStore.emptySpace(at: point, of: timeline, viewport: viewport)
                 // Only the Arrow lassos; a click lets go of what is

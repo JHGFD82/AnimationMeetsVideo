@@ -1,3 +1,4 @@
+import AppKit
 import Observation
 import SwiftUI
 
@@ -10,6 +11,10 @@ import SwiftUI
 /// moved under it since it began) to find the time under the pointer. As
 /// the pointer may hold still while the view scrolls, the drag also hands
 /// over a closure to run again after each step.
+///
+/// Two fingers scrolling during a drag count the same way: what is dragged
+/// stays under the pointer as the tracks move sideways, and is placed again
+/// as the layers move up or down under it.
 ///
 /// Observable only to travel in the environment; nothing it holds redraws a
 /// view.
@@ -36,20 +41,36 @@ final class TimelineAutoScroll {
     @ObservationIgnored var areaScrollers: [LayerKind: EdgeAutoScroll] = [:]
     @ObservationIgnored var areaAt: (CGPoint) -> LayerKind? = { _ in nil }
 
+    /// Whether the mouse button is down; tests, whose events don't press the
+    /// real one, say so themselves.
+    @ObservationIgnored var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
+    /// Points scrolled by hand with the button down and nothing dragged
+    /// yet, which a drag begun from that press starts with.
+    @ObservationIgnored private var scrolledSincePress: CGFloat = 0
+
+    /// How far down each area was scrolled when the drag was last placed.
+    @ObservationIgnored private var areaOffsets: [LayerKind: CGFloat] = [:]
+    @ObservationIgnored private var isPlacingAgain = false
+
     @ObservationIgnored private var pointerX: CGFloat?
     @ObservationIgnored private var onScroll: (() -> Void)?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// Starts a drag: nothing scrolled yet.
+    /// The button went down in the timeline.
+    func pressed() { scrolledSincePress = 0 }
+
+    /// Starts a drag: nothing scrolled yet, but by hand since the press.
     func begin() {
         end()
-        scrolled = 0
+        scrolled = scrolledSincePress
+        scrolledSincePress = 0
     }
 
     /// The pointer is at `x` in window coordinates. Near an edge this keeps
     /// scrolling, calling `onScroll` after each step, until the pointer
     /// moves away or the drag ends.
     func track(pointerX x: CGFloat, onScroll: @escaping () -> Void) {
+        if pointerX == nil { areaOffsets = currentAreaOffsets }
         pointerX = x
         self.onScroll = onScroll
         guard task == nil, step(at: x) != 0 else { return }
@@ -82,6 +103,41 @@ final class TimelineAutoScroll {
         scroller.onScroll = onScroll
         scroller.dragMoved()
     }
+
+    /// The person scrolled the tracks sideways by `distance`. During a drag
+    /// they scroll with what it holds, which this does and says so;
+    /// otherwise it leaves the scroll to the timeline, edges and all.
+    func scrollByHand(_ distance: CGFloat) -> Bool {
+        guard pointerX != nil else {
+            guard isButtonDown() else { return false }
+            scrolledSincePress += scrollBy(distance)
+            return true
+        }
+        let moved = scrollBy(distance)
+        if moved != 0 {
+            scrolled += moved
+            onScroll?()
+        }
+        return true
+    }
+
+    /// The layers' rows are somewhere else on screen. When that is an area
+    /// scrolled under a drag, what is dragged is placed again, once every
+    /// row has said where it is. Not when the drag itself moved them, as
+    /// one held past the last layer parts them: that would go round.
+    func layersMoved() {
+        guard pointerX != nil, !isPlacingAgain else { return }
+        let offsets = currentAreaOffsets
+        guard offsets != areaOffsets else { return }
+        areaOffsets = offsets
+        isPlacingAgain = true
+        Task { [weak self] in
+            self?.isPlacingAgain = false
+            self?.onScroll?()
+        }
+    }
+
+    private var currentAreaOffsets: [LayerKind: CGFloat] { areaScrollers.compactMapValues { $0.offset } }
 
     /// Ends the drag and stops scrolling.
     func end() {

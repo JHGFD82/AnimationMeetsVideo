@@ -77,7 +77,10 @@ extension TimelineView {
     /// Scrolls the tracks sideways by `deltaX` points, as a trackpad or a
     /// wheel does. Past either end of the timeline they slide on and spring
     /// back (`scrollBand`).
+    /// While a drag holds a clip, an edge or the playhead, that goes along
+    /// (`TimelineAutoScroll.scrollByHand`), and there is no sliding on.
     func scrollTracks(by deltaX: CGFloat, phase: ScrollInputPhase, width: CGFloat) {
+        if autoScroll.scrollByHand(deltaX) { return }
         var band = viewportModel.scrollBand
         band.scroll(by: deltaX, phase: phase) { delta in
             let before = viewport(width: width).scrollX
