@@ -99,6 +99,11 @@ enum Preferences {
     static let browserWidth = "browserWidth"
     static let inspectorPanelWidth = "inspectorPanelWidth"
     static let effectsPanelWidth = "effectsPanelWidth"
+    static let effectsLibraryWidth = "effectsLibraryWidth"
+    /// How wide the timeline's column of layer names is, alone and while
+    /// volume or parameter rows show (`NamesColumnWidths`).
+    static let timelineNamesWidth = "timelineNamesWidth"
+    static let timelineRowNamesWidth = "timelineRowNamesWidth"
     static let showsSidePanel = "showsSidePanel"
     static let sidePanelTab = "sidePanelTab"
     static let showsEffectsLibrary = "showsEffectsLibrary"
@@ -231,6 +236,7 @@ enum Preferences {
         showsSidePanel, sidePanelTab, showsEffectsLibrary, effectsLibraryTab,
         showsAudioMeter, browserTab, timelineAreaLayout, effectsPanelShowsKeyframeLanes,
         beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight, patternDesignerSettingsWidth,
+        effectsLibraryWidth, timelineNamesWidth, timelineRowNamesWidth,
     ]
 
     /// Puts the panels back as a first launch has them. Views read these

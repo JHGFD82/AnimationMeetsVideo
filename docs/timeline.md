@@ -228,8 +228,11 @@ song does not.
   fitted view would rescale with it (enormously, for a crawling clip). A
   time edit instead pins the zoom the view had; **Fit to Window** fits it
   again.
-- **The names column widening or narrowing** (from 150 to 300 points
-  while a layer's volume or parameter rows show, and back) leaves every
+- **The names column** is resized by dragging its right edge
+  (`NamesColumnHandle`): one width for the names alone (150 points to
+  begin with) and one for while a layer's volume or parameter rows show
+  (300), both kept between launches (`NamesColumnWidths`). Its widening
+  or narrowing, by a drag or by rows showing, leaves every
   moment where it was in the window: the tracks scroll by as much as the
   column moves, and a fitted timeline keeps its scale as a zoom while the
   column is wide, so narrowing brings back the fit
@@ -247,6 +250,10 @@ song does not.
   changes, and a width noted with it put the playhead 150 points off the
   pointer until something else resized the areas.
 - Zoom and scroll are view state: they reset when switching timelines and
+  A timeline fitted beside a wide column that narrows is left smaller
+  than the fit in the same way. A drag of the edge sets the column's width and
+  the tracks' scroll in one step (`TimelineViewportModel.namesColumnMoved`),
+  so no frame shows one moved without the other.
   are not saved.
 
 ### Zoom controls

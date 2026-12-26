@@ -118,6 +118,11 @@ struct TimelineView: View {
         areaLayout = liveAreaLayout
         self.liveAreaLayout = nil
     }
+    /// How wide the column of layer names is (`NamesColumnWidths`), and the
+    /// widths while its edge is dragged, saved once when that ends.
+    @AppStorage(Preferences.timelineNamesWidth) var savedNamesWidth = Double(NamesColumnWidths.defaultNames)
+    @AppStorage(Preferences.timelineRowNamesWidth) var savedRowNamesWidth = Double(NamesColumnWidths.defaultRows)
+    @State var liveNamesColumn: NamesColumnWidths?
     /// Area heights when a drag of the boundary between two areas began.
     @State var boundaryDragStart: [LayerKind: CGFloat]?
     @State var geometryStore = TimelineGeometryStore()

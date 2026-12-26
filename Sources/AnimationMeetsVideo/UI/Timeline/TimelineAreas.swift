@@ -143,13 +143,6 @@ extension TimelineView {
         return max(height, channelBandHeight) * 2
     }
 
-    /// Wider while a volume or parameter row is showing, to fit its
-    /// values. Only a revealed layer is asked whether it has one, which
-    /// walks its clips.
-    var labelColumnWidth: CGFloat {
-        (volumeRevealed.isEmpty && parameterFilter == nil) || !timeline.layers.contains { showsVolume(of: $0) || showsParameterRows(of: $0) } ? 150 : 300
-    }
-
     /// Whether `layer` shows parameter rows now.
     func showsParameterRows(of layer: TimelineLayer) -> Bool {
         guard volumeRevealed.contains(layer.id) || parameterFilter != nil, !hidesParameterRows else { return false }

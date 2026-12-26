@@ -45,6 +45,31 @@ final class TimelineViewportModel {
         )
     }
 
+    /// How wide the names column was when the zoom and scroll were last
+    /// set to keep their place beside it; nil until it is first laid out.
+    @ObservationIgnored private(set) var placedNamesWidth: CGFloat?
+
+    /// Scrolls the tracks by as much as the names column's edge moves, so
+    /// every moment stays where it is in the window (see
+    /// `TimelineViewport.keepingPlace(asLeftEdgeMovesBy:)`). It goes by the
+    /// width last placed for, so telling it of one twice, as a drag does and
+    /// then the layout that follows, moves nothing more. `total` is the
+    /// timeline's width, names and tracks.
+    func namesColumnMoved(to width: CGFloat, in total: CGFloat, durationSeconds: Double, frameRate: Double) {
+        defer { placedNamesWidth = width }
+        guard let placed = placedNamesWidth, placed != width else { return }
+        let kept = viewport(durationSeconds: durationSeconds, frameRate: frameRate, width: total - placed)
+            .keepingPlace(asLeftEdgeMovesBy: width - placed)
+        zoomedPixelsPerSecond = kept.pixelsPerSecond
+        scrollX = kept.pixelsPerSecond == nil ? 0 : kept.scrollX
+        leadIn = kept.leadIn
+        trackAreaWidth = total - width
+    }
+
+    /// The column is `width` wide for another timeline, which was left
+    /// scrolled as it is.
+    func namesColumnShown(at width: CGFloat) { placedNamesWidth = width }
+
     /// Scrolls the tracks to `x`, the lead-in shrinking to what is still
     /// shown of it: none once `x` is past the start.
     func scroll(to x: CGFloat) {

@@ -11,12 +11,15 @@ struct PanelResizeHandle: View {
     let maxWidth: CGFloat
     let edge: HorizontalEdge
     let help: String
+    /// The drag, or a step by VoiceOver, is over.
+    var onEnded: () -> Void = {}
     @State private var startWidth: Double?
+    static let thickness: CGFloat = 6
     @State private var showsCursor = false
 
     var body: some View {
         Color.clear
-            .frame(width: 6)
+            .frame(width: Self.thickness)
             .contentShape(Rectangle())
             .onHover { inside in
                 // Pushed once and popped once, also when a drag ends outside.
@@ -36,7 +39,10 @@ struct PanelResizeHandle: View {
                         let change = Double(value.translation.width) * (edge == .leading ? -1 : 1)
                         width = Self.clamped(start + change, min: minWidth, max: maxWidth)
                     }
-                    .onEnded { _ in startWidth = nil }
+                    .onEnded { _ in
+                        startWidth = nil
+                        onEnded()
+                    }
             )
             .help(help)
             .accessibilityElement()
@@ -45,6 +51,7 @@ struct PanelResizeHandle: View {
             .accessibilityAdjustableAction { direction in
                 let step = direction == .increment ? 20.0 : -20.0
                 width = Self.clamped(width + step, min: minWidth, max: maxWidth)
+                onEnded()
             }
     }
 

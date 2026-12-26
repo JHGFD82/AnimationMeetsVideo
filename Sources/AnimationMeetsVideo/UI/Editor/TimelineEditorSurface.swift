@@ -112,6 +112,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Each side panel tab keeps its own width, and so does the browser.
     @AppStorage(Preferences.effectsPanelWidth) private var effectsPanelWidth = 640.0
     @AppStorage(Preferences.inspectorPanelWidth) private var inspectorPanelWidth = 280.0
+    @AppStorage(Preferences.effectsLibraryWidth) private var effectsLibraryWidth = 280.0
     @AppStorage(Preferences.browserWidth) private var browserWidth = 260.0
     @State private var effectsState = EffectsPanelState()
     /// The viewer's handles: their tool, what the arrows change, and the
@@ -184,6 +185,19 @@ struct TimelineEditorSurface<Library: View>: View {
 
     private func browserMaxWidth(in available: CGFloat) -> CGFloat {
         available * 0.4
+    }
+
+    private static var libraryMinWidth: CGFloat { 220 }
+
+    /// The widest the effects library gets, so the timeline keeps room.
+    private func libraryMaxWidth(in available: CGFloat) -> CGFloat {
+        max(Self.libraryMinWidth, available * 0.4)
+    }
+
+    /// The effects library's width: as dragged, held to a window that may
+    /// have been narrowed since.
+    private func libraryWidth(in available: CGFloat) -> CGFloat {
+        CGFloat(PanelResizeHandle.clamped(effectsLibraryWidth, min: Self.libraryMinWidth, max: libraryMaxWidth(in: available)))
     }
 
     private var sideWidth: Binding<Double> {
@@ -622,7 +636,7 @@ struct TimelineEditorSurface<Library: View>: View {
                     HStack(spacing: 0) {
                         timelineView
                             .editorPanel(.timeline, activePanel)
-                        if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? 280 : 0)) {
+                        if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? libraryWidth(in: geometry.size.width) : 0)) {
                             PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
                         }
                         if showsMeter, hasSound {
@@ -636,8 +650,17 @@ struct TimelineEditorSurface<Library: View>: View {
                                 project: shown, timelineID: timelineID, selection: selection,
                                 state: effectsState, tab: $effectsLibraryTab, onClose: { showsEffectsLibrary = false }
                             )
-                            .frame(width: 280)
+                            .frame(width: libraryWidth(in: geometry.size.width))
                             .editorPanel(.effectsLibrary, activePanel)
+                            .overlay(alignment: .leading) {
+                                PanelResizeHandle(
+                                    width: Binding(
+                                        get: { Double(libraryWidth(in: geometry.size.width)) }, set: { effectsLibraryWidth = $0 }
+                                    ),
+                                    minWidth: Self.libraryMinWidth, maxWidth: libraryMaxWidth(in: geometry.size.width),
+                                    edge: .leading, help: "Drag to resize the effects library"
+                                )
+                            }
                             .grooved(.leading)
                             .transition(.move(edge: .trailing))
                         }

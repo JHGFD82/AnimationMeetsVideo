@@ -138,7 +138,6 @@ extension TimelineView {
             // only when the frame changes, which it doesn't as the column
             // widens, so a width noted here would be left behind.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { geometryStore.areasFrame = $0 }
-            .onChange(of: labelColumnWidth, initial: true) { _, width in geometryStore.namesColumnWidth = width }
             .overlay {
                 if shownAreas.isEmpty {
                     Text("Every area is hidden. Show one in View Options.")
@@ -166,6 +165,10 @@ extension TimelineView {
         }
         .background(
             TimelineInputMonitor(
+        .overlay(alignment: .topLeading) {
+            NamesColumnHandle(parent: self, total: geometry.size.width)
+                .offset(x: labelColumnWidth - PanelResizeHandle.thickness)
+        }
                 onMagnify: { factor, axis, x, pointer in
                     switch axis {
                     case .horizontal:
@@ -202,14 +205,11 @@ extension TimelineView {
         // all of it being pushed right with the column's edge. Narrowing
         // near the start leaves empty room before 0:00 until scrolled.
         // Showing another timeline can change the width too, but that one
-        // comes back as it was left, and isn't moved from there.
-        .onChange(of: ShownColumn(timelineID: timelineID, width: labelColumnWidth)) { before, after in
-            guard before.timelineID == after.timelineID else { return }
-            let old = self.viewport(width: geometry.size.width - before.width)
-            let kept = old.keepingPlace(asLeftEdgeMovesBy: after.width - before.width)
-            viewportModel.zoomedPixelsPerSecond = kept.pixelsPerSecond
-            viewportModel.scrollX = kept.pixelsPerSecond == nil ? 0 : kept.scrollX
-            viewportModel.leadIn = kept.leadIn
+        // comes back as it was left, and isn't moved from there. A drag of
+        // the column's edge has done this already, in the same step.
+        .onChange(of: ShownColumn(timelineID: timelineID, width: labelColumnWidth), initial: true) { before, after in
+            if before.timelineID != after.timelineID { viewportModel.namesColumnShown(at: after.width) }
+            namesColumnMoved(to: after.width, in: geometry.size.width)
         }
         // Here rather than in `TimelineView`'s body, which would follow
         // the zoom to read it.
