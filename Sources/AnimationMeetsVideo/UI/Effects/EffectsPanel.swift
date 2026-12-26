@@ -18,6 +18,9 @@ struct EffectsPanel: View {
     let state: EffectsPanelState
     let onSeek: (CMTime) -> Void
     let onSelectTransition: (TransitionEdge) -> Void
+    /// Selects a transition and shows its settings, which are in the
+    /// inspector; nil where there is none beside the panel.
+    var onEditTransition: ((TransitionEdge) -> Void)?
     /// The player, which the playhead line follows while it plays; the
     /// rest of the panel stays at the parked playhead, so playing redraws
     /// only the line. Nil leaves the line parked.
@@ -31,7 +34,8 @@ struct EffectsPanel: View {
     init(
         project: Binding<EditingProject>, timelineID: UUID, selection: TimelineSelection?, playhead: PlayheadState,
         state: EffectsPanelState, onSeek: @escaping (CMTime) -> Void, onSelectTransition: @escaping (TransitionEdge) -> Void,
-        playback: PlaybackModel? = nil, onlyEffect: UUID? = nil, sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] }
+        playback: PlaybackModel? = nil, onlyEffect: UUID? = nil, sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] },
+        onEditTransition: ((TransitionEdge) -> Void)? = nil
     ) {
         _project = project
         self.timelineID = timelineID
@@ -43,6 +47,7 @@ struct EffectsPanel: View {
         self.playback = playback
         self.onlyEffect = onlyEffect
         self.sceneTracks = sceneTracks
+        self.onEditTransition = onEditTransition
     }
 
     /// A panel with the playhead parked at `playheadTime`.
@@ -460,7 +465,14 @@ struct EffectsPanel: View {
                                 systemImage: transition.kind.systemImage,
                                 isSelected: selection?.transitionEdge == edge,
                                 onSelect: { onSelectTransition(edge) }
-                            ) { EmptyView() }
+                            ) {
+                                if let onEditTransition {
+                                    Button { onEditTransition(edge) } label: { Image(systemName: "slider.horizontal.3") }
+                                        .buttonStyle(.icon)
+                                        .help("Show this transition\u{2019}s settings in the inspector")
+                                        .accessibilityLabel("Settings of the \(edge == .leading ? "start" : "end") transition, \(transition.kind.name)")
+                                }
+                            }
                             .opacity(note?.dims == true ? 0.5 : 1),
                             lane: emptyLane(c)
                         )

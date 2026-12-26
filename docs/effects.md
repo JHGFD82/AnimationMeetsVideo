@@ -612,7 +612,8 @@ dragged onto a clip or the stack were refused.
 The Effects tab is the selected clip's **stack**, framed by pinned rows that can't be
 moved: Time and the anchor point above it, the clip's transitions (if any)
 and Shutter below it, in the order they are drawn. Clicking a transition
-row selects it, as clicking it on the timeline does.
+row selects it, as clicking it on the timeline does; the button on the
+row also turns the side panel to the inspector, where its settings are.
 
 - Each **effect** row has a drag handle, a disclosure arrow, an
   enable checkbox, its name and a **⋯** menu: Duplicate (Cmd-D), Reset,

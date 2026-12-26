@@ -576,16 +576,13 @@ struct TimelineEditorSurface<Library: View>: View {
                                     playhead: playhead,
                                     state: effectsState,
                                     onSeek: { time in scrub(to: time) },
-                                    onSelectTransition: { edge in
-                                        if let selection {
-                                            self.selection = TimelineSelection(
-                                                timelineID: selection.timelineID, layerID: selection.layerID,
-                                                timelineClipID: selection.timelineClipID, transitionEdge: edge
-                                            )
-                                        }
-                                    },
+                                    onSelectTransition: { edge in selectTransition(at: edge) },
                                     playback: playback,
-                                    sceneTracks: { [analysis] in analysis.tracks }
+                                    sceneTracks: { [analysis] in analysis.tracks },
+                                    onEditTransition: { edge in
+                                        selectTransition(at: edge)
+                                        sideTab = .inspector
+                                    }
                                 )
                             }
                         }
@@ -1148,6 +1145,14 @@ struct TimelineEditorSurface<Library: View>: View {
             break
         }
         trimPreview.clear()
+    }
+
+    /// Selects the transition at an end of the clip selected.
+    private func selectTransition(at edge: TransitionEdge) {
+        guard let selection else { return }
+        self.selection = TimelineSelection(
+            timelineID: selection.timelineID, layerID: selection.layerID, timelineClipID: selection.timelineClipID, transitionEdge: edge
+        )
     }
 
     /// Scrubbing moves the shared playhead and seeks the player directly —
