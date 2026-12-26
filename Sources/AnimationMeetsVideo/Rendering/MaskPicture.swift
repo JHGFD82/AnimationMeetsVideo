@@ -64,15 +64,15 @@ actor MaskPicture {
     /// the effect in its stack (above its Combined Mask, for a part) and, for an adjustment, what it reaches.
     /// `includingIt` keeps the effect too, with its parts.
     static func cut(_ project: EditingProject, before effectID: UUID, includingIt: Bool = false, ofClip clipID: UUID, in timelineID: UUID) -> EditingProject? {
-        guard let found = project.clipAndLayer(clipID, in: timelineID), let effect = found.clip.effect(id: effectID),
-              let at = found.clip.effects.index(of: effect.part?.mask ?? effectID)
-        else { return nil }
+        guard let found = project.clipAndLayer(clipID, in: timelineID), let effect = found.clip.effect(id: effectID) else { return nil }
+        let whole = effect.part?.mask ?? effectID
+        guard let at = found.clip.effects.index(of: whole) else { return nil }
         var clip = found.clip
-        // A part of a Combined Mask sees what reaches the whole.
-        clip.effects = clip.effects.enumerated().filter { index, other in
-            if includingIt, other.id == effectID || other.part?.mask == effectID { return true }
-            return index < at && (effect.part == nil || other.part?.mask != effect.part?.mask)
-        }.map(\.element)
+        // A Combined Mask's parts are listed just above it, and are the
+        // mask, not what reaches it: a part sees what reaches the whole.
+        clip.effects = clip.effects[...at].filter { other in
+            other.id == whole || other.part?.mask == whole ? includingIt : true
+        }
         clip.audioEffects = []
         // They take the next clip's picture, or bring this one in.
         clip.transitionIn = nil
