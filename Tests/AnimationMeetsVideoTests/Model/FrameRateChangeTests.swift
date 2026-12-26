@@ -57,6 +57,52 @@ import Testing
         #expect(updated.sections.allSatisfy { onFrame($0.start) && onFrame($0.end) && $0.duration >= frame })
     }
 
+    // Seven frames of 24 fps are 6.993 of 23.976. Rounded back up to seven,
+    // a backwards clip reached a hair before its in-point, so it was cut to
+    // six instead and left a blank frame before the clip it had met.
+    @Test func aBackwardsClipStillMeetsTheNextAtTheNewRate() throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        func frames(_ count: Int64) -> CMTime { CMTime(value: count, timescale: 24) }
+        project.updateTimelineSettings(
+            t, name: "Main", frameSize: CGSize(width: 1920, height: 1080), frameRate: 24, colorSpace: .rec709
+        )
+        let media = video(rate: 24_000.0 / 1001)
+        let imported = project.importClip(media, intoTimeline: t)
+        let layerID = try #require(imported).layerID
+        // There and back, twice: 14 frames in 6, then back over them in 7.
+        var clips: [TimelineClip] = []
+        for start: Int64 in [0, 13] {
+            var there = TimelineClip(source: .media(media.id), startOffset: frames(start), trimStart: frames(48), trimEnd: frames(62))
+            there.time.speed = AnimatedValue(700.0 / 3)
+            var back = there
+            back.id = UUID()
+            back.startOffset = frames(start + 6)
+            back.time.speed = AnimatedValue(-200)
+            clips += [there, back]
+        }
+        let tIndex = try #require(project.timelines.firstIndex { $0.id == t })
+        let lIndex = try #require(project.timelines[tIndex].layers.firstIndex { $0.id == layerID })
+        project.timelines[tIndex].layers[lIndex].clips = clips
+
+        project.matchFrameRate(t, to: media)
+
+        let updated = try #require(project.timeline(id: t))
+        let frame = updated.frameDuration
+        let after = try #require(updated.layer(id: layerID)).clips
+        #expect(after.map(\.startOffset) == [0, 6, 13, 19].map { CMTimeMultiply(frame, multiplier: $0) })
+        #expect(after.map(\.endOffset) == [6, 13, 19, 26].map { CMTimeMultiply(frame, multiplier: $0) })
+        // And no frame it shows is from outside what it was cut to.
+        for (old, new) in zip(clips, after) where new.isReversed {
+            #expect(new.trimStart == old.trimStart)
+            for index: Int32 in 0..<7 {
+                let time = CMTimeAdd(new.startOffset, CMTimeMultiply(frame, multiplier: index))
+                let shown = new.shownSourceTime(atTimelineTime: time, frame: frame)
+                #expect(shown >= old.trimStart && shown < old.trimEnd)
+            }
+        }
+    }
+
     @Test func conformingTakesTheClipsSizeRateAndColourSpace() throws {
         var project = EditingProject.empty
         let t = project.rootTimelineID

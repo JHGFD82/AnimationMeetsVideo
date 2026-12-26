@@ -809,7 +809,9 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   frames (`alignToFrames`): clip edges with pictures, a retimed clip's
   included (its length then fitted to its footage), transition lengths,
   keyframes and sections each go to the nearest frame, so edges that met
-  still meet. Keyframes that land on one frame merge, keeping the later.
+  still meet. A backwards clip that needs a little more footage for that
+  takes it at its start, later in the source, so it still ends on its in
+  point. Keyframes that land on one frame merge, keeping the later.
   Rates other than whole numbers and the NTSC family (such as 12.5) are
   kept exact rather than rounded to a whole number.
 - **Conform Timeline to Clip**, in the right-click menu of a clip with

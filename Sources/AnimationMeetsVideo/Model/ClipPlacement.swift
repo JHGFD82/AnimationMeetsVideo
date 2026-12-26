@@ -107,14 +107,20 @@ extension EditingProject {
     private func fillingOneFrame(_ clip: TimelineClip, in timeline: Timeline) -> TimelineClip {
         guard clip.isRetimed, clip.placedDuration > .zero else { return clip }
         let frame = timeline.frameDuration
-        var filled = clip
-        if clip.isReversed {
-            filled.setLeadingEdge(at: CMTimeSubtract(clip.endOffset, frame))
-            filled.startOffset = clip.startOffset
-        } else {
-            filled = exactlyLasting(clip, frame)
-        }
+        let filled = clip.isReversed ? startingLater(clip, lasting: frame) : exactlyLasting(clip, frame)
         return fitsFootage(filled) && CMTimeCompare(filled.placedDuration, frame) == 0 ? filled : clip
+    }
+
+    /// A backwards `clip` lasting `length` from the same place on the
+    /// timeline, what it gains taken from later in the source, so it still
+    /// ends on its in point. A frame shows the lower end of its span, so
+    /// lengthened by less than a frame it shows nothing past its out point
+    /// either.
+    private func startingLater(_ clip: TimelineClip, lasting length: CMTime) -> TimelineClip {
+        var later = clip.withoutNanosecondTrims
+        later.setLeadingEdge(at: CMTimeSubtract(later.endOffset, length))
+        later.startOffset = clip.startOffset
+        return later
     }
 
     /// Whether `lasting`, `clip` made longer or shorter, still starts its
@@ -239,7 +245,15 @@ extension EditingProject {
                     let start = nearest(clip.startOffset)
                     let end = CMTimeMaximum(nearest(clip.endOffset), CMTimeAdd(start, frame))
                     clip.startOffset = start
-                    let lasting = project.exactlyLasting(clip, CMTimeSubtract(end, start))
+                    let length = CMTimeSubtract(end, start)
+                    var lasting = project.exactlyLasting(clip, length)
+                    // A backwards clip a hair short of its frames takes the
+                    // rest from later in the source: cut to a frame less,
+                    // it left a blank one before the clip it met.
+                    if !project.keepsInPoint(lasting, of: clip) {
+                        let later = project.startingLater(clip, lasting: length)
+                        if CMTimeCompare(later.placedDuration, length) == 0 { lasting = later }
+                    }
                     clip = project.fitsFootage(lasting) && project.keepsInPoint(lasting, of: clip)
                         ? lasting : project.coveringWholeFrames(clip, in: timeline)
                 } else if project.isFrameLocked(clip) {
