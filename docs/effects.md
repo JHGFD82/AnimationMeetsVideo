@@ -663,7 +663,9 @@ row also turns the side panel to the inspector, where its settings are.
   is, since every drag here travels as a URL and a target per row would
   take drags meant for its neighbours; the panel notes what is being
   dragged as it starts (`EffectsDragSession`).
-- The Delete key deletes the selected effect or control.
+- The Delete key deletes the selected effect or control. The **arrow
+  keys** go through the rows and open and close effects while the panel is
+  the active one ([accessibility.md](accessibility.md)).
 - **Several rows** are picked as clips are on the timeline (see
   [timeline.md](timeline.md#selecting-several-clips)): **Command-click**
   an effect's or a control's row to add it or take it out, **Shift-click**

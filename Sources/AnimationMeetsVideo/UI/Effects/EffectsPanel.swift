@@ -100,6 +100,8 @@ struct EffectsPanel: View {
     /// The editor's active panel, which has the keys. Read as a key comes
     /// in, not while drawing, so becoming active doesn't redraw the stack.
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
+    /// The row an arrow key went to, to scroll to.
+    @State private var pendingScroll: UUID?
     @State private var presetName = ""
     @State private var presetError: String?
     /// The clip after each of its effects, at the playhead.
@@ -305,8 +307,15 @@ struct EffectsPanel: View {
                 .frame(height: PanelRuler.height)
                 .background(Design.Surface.raised.color)
 
-                ScrollView {
+                ScrollViewReader { scroller in ScrollView {
                     rows(context)
+                        // No further than it takes, and at once, since a key
+                        // may be held down.
+                        .onChange(of: pendingScroll) { _, row in
+                            guard let row else { return }
+                            scroller.scrollTo(row)
+                            pendingScroll = nil
+                        }
                         .background(alignment: .topLeading) { if showsKeyframeLanes { nextFrameShade(context) } }
                         .overlay(alignment: .topLeading) { if showsKeyframeLanes { playheadLine(context) } }
                         .overlay(alignment: .topLeading) {
@@ -324,7 +333,7 @@ struct EffectsPanel: View {
                                 dropOnStack(target, payload, copy: copy)
                             }
                         ))
-                }
+                } }
                 .sunken(.sunken)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stackFrame = $0 }
                 .background { if showsKeyframeLanes { keyframeLassoMonitor } }
@@ -762,7 +771,7 @@ struct EffectsPanel: View {
             let channel = state.shownChannel(of: effect.id)
             return [effect.id] + effect.panelSections().flatMap(\.controls).filter { !effect.isOfAnotherChannel($0, than: channel) }.map(\.id)
         }
-        return (clip.effects + clip.audioEffects).filter { !$0.kind.isKeyframing && $0.part == nil }.flatMap { effect in
+        return clip.panelEffects.flatMap { effect in
             rows(effect) + clip.effects.everyMaskPart(of: effect.id).flatMap(rows)
         }
     }
@@ -878,6 +887,16 @@ struct EffectsPanel: View {
            !(event.window?.firstResponder is NSText) {
             let frames = (event.keyCode == 123 ? -1 : 1) * (flags.contains(.shift) ? 10 : 1)
             return state.keyframes.nudge(frames: frames)
+        }
+        // The arrows go through the rows, unless a control with the
+        // keyboard uses them.
+        if [123, 124, 125, 126].contains(event.keyCode), flags.isDisjoint(with: [.command, .control, .option]),
+           !TimelineView.keepsArrowKeys(event.window?.firstResponder), let clip = selectedClip {
+            let stop = event.keyCode >= 125
+                ? state.step(by: event.keyCode == 125 ? 1 : -1, in: clip, extending: flags.contains(.shift))
+                : state.stepAcross(opening: event.keyCode == 124, in: clip)
+            pendingScroll = stop?.id
+            return stop != nil
         }
         if flags == .command, key == "a", showsKeyframeLanes, !(event.window?.firstResponder is NSText), state.keyframes.selectAll() {
             return true

@@ -20,15 +20,19 @@ and what is selected in it is outlined in the accent while selections in
 the other panels turn grey, as the Mac draws a list that doesn't have the
 keyboard (`selectedRow`, reading `isInActivePanel`). Tab going to a
 control or list in another panel makes that one active, and so does
-dropping something on the timeline or the effects panel.
+dropping something on the timeline or the effects panel. Hiding the active
+panel makes the timeline active.
 
 **The keys and the Edit menu are the active panel's**, so they never act
 on a selection greyed out in another:
 
 - **The timeline or the viewer**: every key in the table below.
-- **The effects panel**: its own, and those that move the playhead and
-  ease keyframes, since its values are those at the playhead (← and → move
-  the keyframes picked in its lanes instead, when there are any).
+- **The inspector and the effects panel**: their own, and those that ease
+  the keyframes at the playhead. In the effects panel ↑ and ↓ go through
+  the rows on screen (⇧ picks those between too), → opens the effect
+  picked or goes into it, and ← goes out to it or closes it
+  (`EffectsPanelState.step`); with keyframes picked in its lanes ← and →
+  move those. The playhead stays where it is.
 - **The browser**: its lists' own, the arrows among them. A click on its
   tabs or bars gives the keyboard to the list (`listFocus`). The list
   keeps SwiftUI's focus while another panel is worked in, so its handlers

@@ -180,9 +180,10 @@ extension TimelineView {
     }
 
     /// Whether a key is the timeline's while `panel` is the active one: all
-    /// are with the timeline or the viewer. The effects panel's values are
-    /// those at the playhead, so there the keys that move it and ease its
-    /// keyframes work too. Everywhere, those that play and Shift-E, which
+    /// are with the timeline or the viewer. The arrows, Home and End are
+    /// never another panel's: they move through what is in it, or do
+    /// nothing. The effects panel has the keys that ease the keyframes at
+    /// the playhead too. Everywhere, those that play and Shift-E, which
     /// shows and hides that panel. The others are the panel's own, or do
     /// nothing: they never act on what is selected in the timeline, greyed
     /// out behind it.
@@ -194,7 +195,6 @@ extension TimelineView {
         if flags == .shift, key == "e" { return true }
         guard panel == .sidePanel else { return false }
         switch event.keyCode {
-        case 123, 124, 125, 126, 115, 119: return flags.isDisjoint(with: [.command, .control, .option])
         case 101: return flags.isDisjoint(with: [.control, .option])
         case 4: return flags == [.control, .option]
         default: return false
@@ -308,10 +308,6 @@ extension TimelineView {
             return nil
         }
         guard !controlKeepsArrowKeys(event) else { return false }
-        // Keyframes picked in the effects panel's lanes are moved instead.
-        if [left, right].contains(event.keyCode), activePanel?.current == .sidePanel, showsEffects, !effectsState.keyframes.isEmpty {
-            return false
-        }
         let frames = flags.contains(.shift) ? 10 : 1
         switch event.keyCode {
         case left: stepPlayhead(byFrames: -frames)
