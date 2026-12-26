@@ -95,11 +95,12 @@ extension EventSuites {
             model.project.setLength(ofPattern: id, to: CMTime(value: 1, timescale: 1))
             _ = model.project.addShapeLayer(.ellipse, to: id)
             let harness = EventHarness(Settings(model: model, id: id), size: CGSize(width: 340, height: 640), hearsScrolledTaps: true)
-            try await harness.settle()
+            // The rows above settle as their pictures are drawn.
+            try await harness.settle(500)
             let width = { model.project.timeline(id: id)?.pattern?.resolved(at: .zero).cell.width }
             #expect(width() == 480)
             try await harness.click(at: CGPoint(x: 185, y: 183))
-            try await waitUntil("the field to take the keys") { harness.window.firstResponder is NSText }
+            try await waitUntil("the field to take the keys; \(harness.delivered)") { harness.window.firstResponder is NSText }
             for (code, digit) in [(20, "3"), (29, "0"), (29, "0")] { harness.key(code: UInt16(code), characters: digit) }
             harness.key(code: 36, characters: "\r")
             try await waitUntil("the width to be set") { width() == 300 }
