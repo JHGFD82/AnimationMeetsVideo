@@ -15,7 +15,11 @@ on working (`UI/TransitionDesigner`). It opens on a transition of pictures:
 from the Design menu with a clip or a transition selected, from the clip's
 menu, the transition's own or a joined transition's ("Transition
 Designer…"), VoiceOver's actions, or the button beside the transition in
-the inspector. A clip's way in is taken first when neither is selected.
+the inspector. From a clip's menu it is the transition the menu was opened
+over, or the nearest to it, one joining the next clip included
+(`designedTransition(at:onClip:in:)`), so a clip with one at each end opens
+on the one meant. Elsewhere a clip's way in is taken first when neither is
+selected.
 The transition is selected, and the playhead goes to its middle unless it
 is in it already. Everything done in the designer is one undo step once
 Done, and Cancel puts it all back. While it is open the designer's own undo

@@ -428,6 +428,20 @@ struct LayerClipRow: View {
         if hoveredClipID != clipID { hoveredClipID = clipID }
     }
 
+    /// Opens the Transition Designer from a clip's menu: on the transition
+    /// the menu was opened over or nearest to, not the clip's first, which
+    /// was the one to its left when it was opened over the right one.
+    private func designTransitionAtPointer(on clip: TimelineClip) {
+        let time = sliverActions.pointerViewX.map {
+            CMTime(seconds: Double((visibleX.lowerBound + $0) / pixelsPerSecond), preferredTimescale: EditingProject.audioPlacementTimescale)
+        }
+        if let time, let there = project.designedTransition(at: time, onClip: clip.id, in: timelineID) {
+            onDesignTransition(there.clipID, there.edge)
+        } else {
+            onDesignTransition(clip.id, nil)
+        }
+    }
+
     /// A click on a clip that has no block yet: what its block would do.
     private func clickedSliver(atX x: CGFloat) {
         guard let id = Self.clipID(atX: x, among: layer.clips, pixelsPerSecond: pixelsPerSecond), let clip = layer.clips.first(id: id) else { return }
@@ -647,6 +661,7 @@ struct LayerClipRow: View {
             effectDesigners: project.hasEffectStack(clip) ? EffectDesignerKind.offered(for: clip) : [],
             onDesignEffect: { onDesignEffect($0, clip.id) },
             onDesignTransition: { onDesignTransition(clip.id, $0) },
+            onDesignTransitionAtPointer: { designTransitionAtPointer(on: clip) },
             onConformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)),
             onPickColor: { onPickColor(clip.id) },
             onSetAfterItsEnd: { onSetAfterItsEnd(clip.id, $0) },

@@ -63,6 +63,26 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         #expect(f.project.transitionSpan(at: .leading, of: f.a, in: f.t) == nil)
     }
 
+    /// A clip's menu opens on the transition it was opened over or nearest
+    /// to, of the two at its ends or the one joining the next clip to it.
+    @Test func aPressPicksTheTransitionNearestToIt() throws {
+        var f = try Fixture()
+        f.project.setTransition(.iris, at: .leading, of: f.a, in: f.t, layer: f.layer)
+        f.project.setTransition(.crossDissolve, at: .leading, of: f.b, in: f.t, layer: f.layer)
+        f.project.setTransition(.wipe, at: .trailing, of: f.b, in: f.t, layer: f.layer)
+        func picked(_ at: Double, on clip: UUID) -> (clipID: UUID, edge: TransitionEdge)? { f.project.designedTransition(at: seconds(at), onClip: clip, in: f.t) }
+        #expect(picked(0.2, on: f.a).map { $0 == (f.a, .leading) } == true)
+        // The one joining B to A is B's, and A's menu opens it too.
+        #expect(picked(3.2, on: f.a).map { $0 == (f.b, .leading) } == true)
+        #expect(picked(4.7, on: f.b).map { $0 == (f.b, .leading) } == true)
+        #expect(picked(6.5, on: f.b).map { $0 == (f.b, .trailing) } == true)
+        #expect(picked(5.9, on: f.b).map { $0 == (f.b, .trailing) } == true)
+        f.project.removeTransition(at: .trailing, of: f.b, in: f.t, layer: f.layer)
+        #expect(picked(6.5, on: f.b).map { $0 == (f.b, .leading) } == true)
+        f.project.removeTransition(at: .leading, of: f.b, in: f.t, layer: f.layer)
+        #expect(picked(6.5, on: f.b) == nil)
+    }
+
     @Test func anotherKindKeepsTheRest() throws {
         var f = try Fixture()
         f.project.setTransition(.wipe, at: .leading, of: f.b, in: f.t, layer: f.layer)

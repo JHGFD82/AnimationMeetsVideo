@@ -208,6 +208,9 @@ struct ClipBlockHandlers {
     /// Opens the Transition Designer on the transition at an end of the
     /// clip, or for nil the one there is.
     var onDesignTransition: (TransitionEdge?) -> Void = { _ in }
+    /// Opens it on the transition where the pointer was as the clip's menu
+    /// opened, or the nearest to that.
+    var onDesignTransitionAtPointer: () -> Void = {}
     /// Gives the timeline the clip's frame size, frame rate and colour
     /// space; nil for clips without pictures of their own.
     var onConformTimeline: (() -> Void)?

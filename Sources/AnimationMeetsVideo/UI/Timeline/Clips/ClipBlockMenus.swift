@@ -216,7 +216,7 @@ extension ClipBlockView {
                 .disabled(group)
         }
         if model.clip.designedTransition() != nil {
-            Button("Transition Designer…") { handlers.onDesignTransition(nil) }
+            Button("Transition Designer…", action: handlers.onDesignTransitionAtPointer)
                 .disabled(group)
         }
         if model.acceptsEffects || model.acceptsSoundEffects {

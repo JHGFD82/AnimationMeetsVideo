@@ -77,6 +77,24 @@ extension EditingProject {
         }
     }
 
+    /// The transition a designer opens on for a press at `time` on a clip:
+    /// of those on its ends, with the one joining the next clip to it, the
+    /// one that plays then, or else the nearest. Nil with no transition of
+    /// pictures there.
+    func designedTransition(at time: CMTime, onClip clipID: UUID, in timelineID: UUID) -> (clipID: UUID, edge: TransitionEdge)? {
+        guard let (clip, layer) = clipAndLayer(clipID, in: timelineID).map({ ($0.clip, $0.layer) }) else { return nil }
+        var found = clip.transitions.filter { !$0.transition.kind.isAudio }.map { (clipID: clip.id, edge: $0.edge) }
+        if let next = layer.clips.first(where: { $0.startOffset == clip.endOffset }), next.transitionIn?.kind.isAudio == false,
+           joinedLead(of: next, among: layer.clips) != nil {
+            found.append((next.id, .leading))
+        }
+        func distance(_ item: (clipID: UUID, edge: TransitionEdge)) -> Double {
+            guard let span = transitionSpan(at: item.edge, of: item.clipID, in: timelineID) else { return .infinity }
+            return max(0, span.start.seconds - time.seconds, time.seconds - span.end.seconds)
+        }
+        return found.min { distance($0) < distance($1) }
+    }
+
     /// Changes what kind a transition is where it is, keeping its length,
     /// its curve, its place on the cut and the settings both kinds have
     /// (`TransitionKind.options(replacing:)`). Dropping one from the panel
