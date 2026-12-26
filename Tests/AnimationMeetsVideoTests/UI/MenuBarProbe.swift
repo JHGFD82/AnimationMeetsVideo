@@ -20,22 +20,60 @@ struct MenuBarProbe {
     private static let logs = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appending(path: "build/test-logs", directoryHint: .isDirectory)
     private static let editing = ["Playback", "Clip", "Timeline", "Design", "Scripts"]
 
+    /// How the app is told which projects were open at the last quit.
+    enum Telling: CaseIterable {
+        /// The stored list as an argument: as it is, or as a property list's
+        /// quoted string, since arguments are read as property lists.
+        case argument, quotedArgument
+        /// In its preferences, put back when it has gone.
+        case preferences
+    }
+
     /// The app launched on `projects` alone, whatever was open before.
     private final class Running {
         let process = Process()
         let app: AXUIElement
+        /// The preferences of an app run outside a bundle go by its name.
+        private static let domain = "AnimationMeetsVideo" as CFString
+        private var restores: (() -> Void)?
 
-        init(projects: [URL]) throws {
-            // Beside the test bundle, where the build puts both.
-            let bundle = try #require(Bundle.allBundles.first { $0.bundlePath.hasSuffix(".xctest") })
-            process.executableURL = bundle.bundleURL.deletingLastPathComponent().appending(path: "AnimationMeetsVideo")
-            let paths = String(decoding: try JSONEncoder().encode(projects.map(\.path)), as: UTF8.self)
-            process.arguments = ["-\(Preferences.openProjects)", paths]
+        init(projects: [URL], telling: Telling = .argument) throws {
+            // The build puts it beside the test bundle.
+            var folder = Bundle(for: Running.self).bundleURL
+            while folder.path != "/", !FileManager.default.isExecutableFile(atPath: folder.appending(path: "AnimationMeetsVideo").path) {
+                folder.deleteLastPathComponent()
+            }
+            process.executableURL = folder.appending(path: "AnimationMeetsVideo")
+            let list = RecentProjects(paths: projects.map(\.path)).stored
+            let flag = "-\(Preferences.openProjects)"
+            switch telling {
+            case .argument: process.arguments = [flag, list]
+            case .quotedArgument:
+                let escaped = list.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
+                process.arguments = [flag, "\"\(escaped)\""]
+            case .preferences:
+                let key = Preferences.openProjects as CFString
+                let before = CFPreferencesCopyAppValue(key, Self.domain)
+                CFPreferencesSetAppValue(key, list as CFString, Self.domain)
+                CFPreferencesAppSynchronize(Self.domain)
+                restores = {
+                    CFPreferencesSetAppValue(key, before, Self.domain)
+                    CFPreferencesAppSynchronize(Self.domain)
+                }
+            }
             try process.run()
             app = AXUIElementCreateApplication(process.processIdentifier)
         }
 
-        deinit { process.terminate() }
+        /// Ends it at once, and for good before the next is launched.
+        func stop() {
+            guard process.isRunning else { return }
+            kill(process.processIdentifier, SIGKILL)
+            process.waitUntilExit()
+            restores?()
+        }
+
+        deinit { stop() }
 
         private static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
             var value: CFTypeRef?
@@ -100,6 +138,16 @@ struct MenuBarProbe {
         try lines.joined(separator: "\n").write(to: Self.logs.appending(path: "menu-bar-\(when).txt"), atomically: true, encoding: .utf8)
     }
 
+    /// Whether `condition` came to hold within `seconds`.
+    private func poll(seconds: Int, _ condition: () -> Bool) async throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { return false }
+            try await Task.sleep(for: .milliseconds(200)) // real time: another process's window
+        }
+        return true
+    }
+
     /// Waits, writing the menu bar as it was if it runs out.
     private func wait(_ running: Running, for what: String, _ condition: () -> Bool) async throws {
         do {
@@ -149,7 +197,17 @@ struct MenuBarProbe {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let running = try Running(projects: [try await project(in: folder)])
+        let package = try await project(in: folder)
+        #expect((try? ProjectStore.validatePackage(at: package)) != nil)
+        var opened: Running?
+        for telling in Telling.allCases where opened == nil {
+            let running = try Running(projects: [package], telling: telling)
+            // Its windows say which project they show, whatever the menus do.
+            let shows = (try? await poll(seconds: 20) { running.windows.contains { $0.contains("Menus.amv") } }) ?? false
+            print("MenuBarProbe: \(telling) \(shows ? "opened" : "didn't open") the project: \(running.windows)")
+            if shows { opened = running } else { running.stop() }
+        }
+        let running = try #require(opened)
         try await wait(running, for: "the editing menus") { running.titles.contains("Clip") }
         #expect(running.titles == ["File", "Edit", "View"] + Self.editing + ["Window", "Help"])
         let all = try #require(running.item("Edit", "Select All"))
