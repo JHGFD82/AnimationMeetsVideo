@@ -42,6 +42,8 @@ struct TransitionDragPayload: Transferable {
 /// The transitions that can be dragged onto either end of a clip, grouped
 /// by what they do to the pictures: a tab of the Effects Library.
 struct TransitionsPanel: View {
+    var pictures = TransitionLibraryPictures.shared
+
     private let columns = [GridItem(.adaptive(minimum: 84), spacing: 8)]
 
     var body: some View {
@@ -56,11 +58,11 @@ struct TransitionsPanel: View {
                                 .accessibilityAddTraits(.isHeader)
                             LazyVGrid(columns: columns, spacing: Design.Space.step) {
                                 ForEach(TransitionKind.allCases.filter { $0.category == category }) { kind in
-                                    TransitionTile(kind: kind)
+                                    TransitionTile(kind: kind, pictures: pictures)
                                         .onDrag {
                                             TransitionDragPayload(kind: kind).beginDrag()
                                         } preview: {
-                                            TransitionTile(kind: kind)
+                                            TransitionTile(kind: kind, pictures: pictures).frame(width: 100)
                                         }
                                 }
                             }
@@ -81,32 +83,50 @@ struct TransitionsPanel: View {
                 .overlay(alignment: .top) { Groove() }
         }
         .panelSurface(.base)
+        .onAppear { pictures.draw() }
     }
 }
 
+/// One kind, partway through between two sample pictures, moving under the
+/// pointer; an Audio one, which has no picture, as its symbol.
 private struct TransitionTile: View {
     let kind: TransitionKind
+    let pictures: TransitionLibraryPictures
 
     @State private var isHovering = false
 
     var body: some View {
         VStack(spacing: Design.Space.close) {
-            Image(systemName: kind.systemImage)
-                .font(Design.Typeface.glyphLarge)
-                .foregroundStyle(isHovering ? Design.textPrimary : Design.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .beveledChip(
-                    fill: isHovering ? Design.Surface.floating.color : Design.Surface.overlay.color,
-                    radius: Design.Radius.control
+            if kind.isAudio {
+                Image(systemName: kind.systemImage)
+                    .font(Design.Typeface.glyphLarge)
+                    .foregroundStyle(isHovering ? Design.textPrimary : Design.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .beveledChip(
+                        fill: isHovering ? Design.Surface.floating.color : Design.Surface.overlay.color,
+                        radius: Design.Radius.control
+                    )
+            } else {
+                TransitionKindPicture(
+                    kind: kind, still: pictures.still(kind), strip: isHovering ? pictures.strip(kind) : nil, shape: 16.0 / 9
                 )
+                .overlay {
+                    RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
+                        .strokeBorder(isHovering ? Design.textSecondary : Design.hairline, lineWidth: 1)
+                }
+            }
             Text(kind.name)
                 .font(Design.Typeface.micro)
-                .foregroundStyle(Design.textSecondary)
+                .foregroundStyle(isHovering ? Design.textPrimary : Design.textSecondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .padding(Design.Space.tight)
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .onHover {
+            isHovering = $0
+            if !kind.isAudio { pictures.feed.play($0 ? kind : nil) }
+        }
         .editorAnimation(Design.Motion.select, value: isHovering)
         .help(kind.isAudio ? "\(kind.name): drag onto the start or end of a sound clip" : "\(kind.name): drag onto the start or end of a clip")
         .accessibilityElement(children: .combine)

@@ -69,34 +69,16 @@ struct TransitionKindTile: View {
     let onHover: (Bool) -> Void
     let action: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var isHovered = false
 
-    /// How long it takes to go round, in seconds, resting at each end.
-    private static let length = 2.0
-    private static let rest = 0.3
-
     var body: some View {
-        let moves = isHovered && strip != nil && !reducesMotion
         Button(action: action) {
             VStack(spacing: 2) {
-                SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moves)) { context in
-                    let shown = moves ? strip?.picture(at: progress(at: context.date)) : still
-                    ZStack {
-                        Design.Surface.well.color
-                        if let image = shown?.image {
-                            Image(decorative: image, scale: 1).resizable().interpolation(.high)
-                        } else {
-                            Image(systemName: kind.systemImage).foregroundStyle(Design.textTertiary)
-                        }
+                TransitionKindPicture(kind: kind, still: still, strip: isHovered ? strip : nil, shape: shape, curve: curve)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
+                            .strokeBorder(isOn ? Design.accent : Design.hairline, lineWidth: isOn ? 2 : 1)
                     }
-                }
-                .aspectRatio(shape, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
-                        .strokeBorder(isOn ? Design.accent : Design.hairline, lineWidth: isOn ? 2 : 1)
-                }
                 Text(kind.name)
                     .font(Design.Typeface.micro)
                     .foregroundStyle(isOn || isHovered ? Design.textPrimary : Design.textSecondary)
@@ -119,6 +101,40 @@ struct TransitionKindTile: View {
         .help(isOn ? "\(kind.name), the transition here now" : "Change it to \(kind.name), keeping its length and curve")
         .accessibilityLabel(kind.name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A kind partway through, or going round while it has a `strip` and motion
+/// isn't reduced; its symbol until its picture is drawn.
+struct TransitionKindPicture: View {
+    let kind: TransitionKind
+    let still: TransitionPreview.Picture?
+    var strip: TransitionPreview.Strip?
+    /// The frame's width over its height.
+    let shape: CGFloat
+    var curve = TransitionCurve.linear
+
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    /// How long it takes to go round, in seconds, resting at each end.
+    private static let length = 2.0
+    private static let rest = 0.3
+
+    var body: some View {
+        let moves = strip != nil && !reducesMotion
+        SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moves)) { context in
+            let shown = moves ? strip?.picture(at: progress(at: context.date)) : still
+            ZStack {
+                Design.Surface.well.color
+                if let image = shown?.image {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.high)
+                } else {
+                    Image(systemName: kind.systemImage).foregroundStyle(Design.textTertiary)
+                }
+            }
+        }
+        .aspectRatio(shape, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous))
     }
 
     private func progress(at date: Date) -> Double {

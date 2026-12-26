@@ -412,10 +412,11 @@ struct UISnapshots {
     }
 
     /// The Effects Library's transitions, the Audio ones last.
-    @Test func transitionsPanel() throws {
-        try SnapshotSupport.render(
+    @Test func transitionsPanel() async throws {
+        // The kinds are drawn off the main actor.
+        try await SnapshotSupport.render(
             TransitionsPanel().preferredColorScheme(.dark),
-            "transitions-panel", size: CGSize(width: 320, height: 1100)
+            "transitions-panel", size: CGSize(width: 280, height: 1300), settle: .seconds(5)
         )
     }
 

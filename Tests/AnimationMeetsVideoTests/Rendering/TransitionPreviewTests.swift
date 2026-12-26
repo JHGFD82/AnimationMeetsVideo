@@ -104,6 +104,23 @@ import Testing
         #expect(abs(middle - 120.0 / 255) < 0.02, "\(middle)")
     }
 
+    /// The Effects Library's: each kind on its sample pictures looks like
+    /// neither of them, or it would say nothing of what the kind does.
+    @Test func theLibrarysPicturesShowEachKindUnderWay() {
+        let pair = TransitionSamples.pair()
+        let stills = TransitionPreview.stills(TransitionPreview.Request(
+            pair: pair, edge: .leading, transition: ClipTransition(kind: .crossDissolve, duration: ClipTransition.defaultDuration)
+        ))
+        /// The mean difference of a color, of 255.
+        func difference(_ picture: TransitionPreview.Picture, _ other: [Float]) -> Double {
+            zip(picture.pixels, other).reduce(0) { $0 + abs(Double($1.0) - Double($1.1) * 255) } / Double(picture.pixels.count)
+        }
+        for (kind, still) in stills {
+            let before = difference(still, pair.before), after = difference(still, pair.after)
+            #expect(before > 4 && after > 4, "\(kind): \(before) from the one before, \(after) from the one after")
+        }
+    }
+
     private static func plain(_ gray: UInt8) -> SubjectPicture {
         SubjectPicture(width: 64, height: 36, pixels: (0..<(64 * 36)).flatMap { _ in [gray, gray, gray, 255] })
     }

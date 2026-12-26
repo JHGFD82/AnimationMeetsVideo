@@ -16,7 +16,11 @@ kind. So there is one Wipe with a direction, not four wipes.
 
 ## Categories and kinds
 
-The transitions panel groups kinds by what they do to the pictures.
+The transitions panel groups kinds by what they do to the pictures. Each
+is shown partway between two drawn sample pictures
+(`TransitionSamples`), drawn by what draws the
+[Transition Designer](transition-designer.md)'s kinds, and plays under the
+pointer.
 "Before" is the picture the transition starts on, "after" the one it ends
 on (see [Two pictures](#two-pictures)).
 
@@ -206,6 +210,3 @@ leave it as it is.
 - A matte wipe that plays its video along with the transition, or reads
   another layer, rather than one still frame.
 - Softness for Wipe, Iris and Clock Wipe edges.
-- Previews of each kind in the panel. The
-  [Transition Designer](transition-designer.md) has them, from the clips of
-  the cut.
