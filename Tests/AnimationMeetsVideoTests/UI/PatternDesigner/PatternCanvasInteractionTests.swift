@@ -278,6 +278,10 @@ struct PatternCanvasInteractionTests {
     /// The tile and the followed cell are measured as the canvas shows them.
     @Test func aCellThatFollowsIsMeasured() async throws {
         try await withRig(follows: true) { rig, harness in
+            // In the background, which the first time readies what draws.
+            func isMeasured() -> Bool { rig.state.value.timeline(id: rig.pattern).map(rig.design.gauge.isCurrent(for:)) ?? false }
+            try await waitUntil("the pattern to be measured") { isMeasured() }
+            try await harness.settle(200)
             #expect(rig.design.gauge.followedCell(of: rig.pattern)?.width == 200)
             #expect(rig.design.gauge.tile.count == 1)
             // Its size is the art's: the side stays, and only the Center moves.
