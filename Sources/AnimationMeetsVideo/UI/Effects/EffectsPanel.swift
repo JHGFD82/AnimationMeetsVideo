@@ -259,6 +259,7 @@ struct EffectsPanel: View {
                 clip: clip, timeline: timeline, layer: layer ?? TimelineLayer(clips: []),
                 geometry: geometry, playhead: playhead
             )
+            let _ = registerKeyframeClipboard()
 
             VStack(spacing: 0) {
                 if let picked = state.pickedClips, selection == nil {

@@ -175,6 +175,43 @@ struct KeyframeDesignerInteractionTests {
         #expect(f.state.value.components(of: f.graph)?.keyframes.count == 2)
     }
 
+    // A method's keyframes, baked, copy and paste with the Edit menu's keys
+    // without the graph having been clicked first.
+    @Test func bakedKeyframesCopyAndPasteAtThePlayhead() async throws {
+        let f = try Fixture(method: .wiggler)
+        defer { f.hud.closeAll() }
+        let driver = try #require(f.state.value.clipAndLayer(f.key.clipID, in: f.key.timelineID)?.clip.effects.first { $0.kind == .wiggler })
+        f.state.value.bakeKeyframing(driver.id, ofClip: f.key.clipID, in: f.key.timelineID)
+        // Two keyframes, half a second apart, are enough to tell.
+        let axis = try #require(f.state.value.timeAxis(of: f.graph))
+        let start = axis.keyTime(atTimeline: .zero), half = axis.keyTime(atTimeline: CMTime(value: 1, timescale: 2))
+        f.state.value.editComponents(of: f.graph) { value in
+            let width = value.value.values.count
+            value = AnimatedValue(value.value, keyframes: [
+                Keyframe(time: start, value: ComponentValue(values: Array(repeating: 1, count: width))),
+                Keyframe(time: half, value: ComponentValue(values: Array(repeating: 2, count: width)), easeIn: .easy),
+            ])
+        }
+        f.hud.update(project: f.state.value)
+        let harness = try f.open()
+        try await harness.settle()
+        harness.key(code: 0, characters: "a", flags: .command)
+        harness.key(code: 8, characters: "c", flags: .command)
+        #expect(EditorClipboard.shared.keyframes?.count == 2)
+        f.hud.playhead = CMTime(value: 1, timescale: 1)
+        try await harness.settle()
+        harness.key(code: 9, characters: "v", flags: .command)
+        try await harness.settle()
+        let keyframes = try #require(f.state.value.components(of: f.graph)).keyframes
+        #expect(keyframes.map { axis.timelineTime(atKey: $0.time).seconds } == [0, 0.5, 1, 1.5])
+        #expect(keyframes.compactMap(\.value.values.first) == [1, 2, 1, 2])
+        #expect(keyframes.last?.easeIn == .easy)
+        // What was pasted is what is selected: cut, only it goes.
+        harness.key(code: 7, characters: "x", flags: .command)
+        try await harness.settle()
+        #expect(f.state.value.components(of: f.graph)?.keyframes.map(\.time) == [start, half])
+    }
+
     @Test func removingAudioKeysDuringADragReleasesTheProject() async throws {
         let f = try Fixture(method: .audioKeys)
         defer { f.hud.closeAll() }

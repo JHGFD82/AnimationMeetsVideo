@@ -375,12 +375,15 @@ struct KeyframeGraphView: View {
                     edit { value in for time in times { value.applyEase(preset, at: time) } }
                 },
                 onDelete: deleteKeyframes(at:),
-                onAdd: { addKeyframeAtPlayhead(c) }
+                onAdd: { addKeyframeAtPlayhead(c) },
+                onCopy: { copyKeyframes(at: $0) },
+                onPaste: pasteKeyframes
             )
         }
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()
+        .background(KeyPressMonitor(handler: { editKey($0, c) }, takesClaimedKeys: true))
         .onDeleteCommand { deleteKeyframes(at: presetTargets(c)) }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
             let times = picked.items.filter { c.value.keyframe(at: $0) != nil }
@@ -392,12 +395,6 @@ struct KeyframeGraphView: View {
             case .upArrow: nudge(times, frames: 0, points: CGFloat(steps), c, layout: layout)
             default: nudge(times, frames: 0, points: -CGFloat(steps), c, layout: layout)
             }
-            return .handled
-        }
-        // Command-A picks every keyframe.
-        .onKeyPress(characters: ["a"]) { press in
-            guard press.modifiers == .command, drag == nil, !c.value.keyframes.isEmpty else { return .ignored }
-            picked.selectAll(c.value.keyframes.map(\.time))
             return .handled
         }
         .onKeyPress(.escape) {
@@ -425,6 +422,8 @@ struct KeyframeGraphView: View {
             }
         }
         .accessibilityAction(named: "Add keyframe at playhead") { addKeyframeAtPlayhead(c) }
+        .accessibilityAction(named: "Copy keyframes") { copyKeyframes(at: copyTargets(c)) }
+        .accessibilityAction(named: "Paste keyframes at playhead", pasteKeyframes)
     }
 
     /// A keyframe for VoiceOver: its time and values; pressing it selects
@@ -461,6 +460,7 @@ struct KeyframeGraphView: View {
                 Button("Move a frame later") { nudge([keyframe.time], frames: 1, points: 0, c, layout: layout) }
                 Button("Raise value") { nudge([keyframe.time], frames: 0, points: 1, c, layout: layout) }
                 Button("Lower value") { nudge([keyframe.time], frames: 0, points: -1, c, layout: layout) }
+                Button("Copy") { copyKeyframes(at: [keyframe.time]) }
                 Button("Delete") { deleteKeyframes(at: [keyframe.time]) }
             }
     }
@@ -679,6 +679,13 @@ struct KeyframeGraphView: View {
                     .accessibilityLabel("Separate scales")
             }
             Spacer(minLength: Design.Space.step)
+            Button { copyKeyframes(at: copyTargets(c)) } label: { Image(systemName: Design.Symbol.copyKeyframes) }
+                .disabled(c.value.keyframes.isEmpty)
+                .help("Copy the selected keyframes, or all of them with none selected (⌘C)")
+                .accessibilityLabel("Copy keyframes")
+            Button(action: pasteKeyframes) { Image(systemName: Design.Symbol.pasteKeyframes) }
+                .help("Paste the copied keyframes at the playhead (⌘V)")
+                .accessibilityLabel("Paste keyframes at playhead")
             Button { addKeyframeAtPlayhead(c) } label: {
                 Image(systemName: "plus.diamond")
             }
@@ -1190,6 +1197,53 @@ struct KeyframeGraphView: View {
         picked.clear()
     }
 
+    /// What Copy takes with no keyframe pointed at: the selected ones, or
+    /// with none selected all of them, as after a bake.
+    private func copyTargets(_ c: Context) -> [CMTime] {
+        let times = c.value.keyframes.map(\.time)
+        let selected = times.filter(picked.contains)
+        return selected.isEmpty ? times : selected
+    }
+
+    @discardableResult
+    private func copyKeyframes(at times: [CMTime]) -> Bool {
+        KeyframeClipboard.copy([key: times], in: hud.project)
+    }
+
+    /// Pastes the keyframes copied last at the playhead, whichever
+    /// parameter they came from, and selects them where they land.
+    private func pasteKeyframes() {
+        let project = hud.project
+        guard let timeline = project.timeline(id: key.timelineID) else { return }
+        let time = timeline.snappedToFrame(hud.playhead)
+        guard let times = KeyframeClipboard.paste(onto: [key], in: project, at: time, edit: hud.onEdit)[key] else { return }
+        picked.set(Set(times), anchor: times.first)
+    }
+
+    /// Command-C, X, V and A, for this graph's keyframes: heard from the
+    /// window, since the Edit menu would otherwise take them for what is
+    /// selected in the editor behind. In a linked panel they are the graph
+    /// last clicked's, as the presets are.
+    private func editKey(_ event: NSEvent, _ c: Context) -> Bool {
+        guard drag == nil, let command = KeyframeEditKey(event), shared.map({ $0.activeKey == key }) ?? true else { return false }
+        switch command {
+        case .copy:
+            copyKeyframes(at: copyTargets(c))
+        case .cut:
+            let selected = c.value.keyframes.map(\.time).filter(picked.contains)
+            if selected.isEmpty {
+                RefusalNotice.shared.tell("Select the keyframes to cut first.")
+            } else if copyKeyframes(at: selected) {
+                deleteKeyframes(at: selected)
+            }
+        case .paste:
+            pasteKeyframes()
+        case .selectAll:
+            picked.selectAll(c.value.keyframes.map(\.time))
+        }
+        return true
+    }
+
     private func edit(_ change: @escaping (inout AnimatedValue<ComponentValue>) -> Void) {
         let key = key
         hud.onEdit { $0.editComponents(of: key, change) }
@@ -1423,15 +1477,22 @@ extension KeyframeGraphView {
         let onEase: (KeyframeEase.Preset, [CMTime]) -> Void
         let onDelete: ([CMTime]) -> Void
         let onAdd: () -> Void
+        let onCopy: ([CMTime]) -> Void
+        let onPaste: () -> Void
 
         var body: some View {
             let times = targets(pointer.keyframe)
             if !times.isEmpty {
                 KeyframeEaseMenuItems { onEase($0, times) }
                 Divider()
+                KeyframeClipboardMenuItems(
+                    count: times.count, onCut: { onCopy(times); onDelete(times) }, onCopy: { onCopy(times) }, onPaste: onPaste
+                )
+                Divider()
                 Button(times.count == 1 ? "Delete Keyframe" : "Delete \(times.count) Keyframes", role: .destructive) { onDelete(times) }
             } else {
                 Button("Add Keyframe at Playhead", action: onAdd)
+                KeyframeClipboardMenuItems(count: 0, onCopy: {}, onPaste: onPaste)
             }
         }
     }

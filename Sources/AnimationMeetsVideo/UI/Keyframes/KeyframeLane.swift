@@ -64,6 +64,15 @@ struct KeyframePicking {
     var nudge: (CMTime, Int) -> Void
 }
 
+/// Copying and pasting from the menu of one of a lane's keyframes.
+struct KeyframeLaneClipboard {
+    /// How many are copied from that one: the others picked with it too.
+    var count: (KeyframeMark) -> Int = { _ in 1 }
+    var copy: (KeyframeMark) -> Void
+    /// Pastes on the lane, for a row of several clips on that keyframe's.
+    var paste: (KeyframeMark) -> Void
+}
+
 /// A property's keyframes as diamonds under the layer's clips, each side
 /// pinched like an hourglass where it is eased. Clicking a diamond moves
 /// the playhead to it; dragging retimes it, snapping to frames, and
@@ -87,6 +96,10 @@ struct KeyframeLane: View {
     /// timeline.
     var timelineTime: (CMTime) -> CMTime = { $0 }
     var picking: KeyframePicking?
+    /// Copies the keyframe, with the others picked if it is one of them,
+    /// and pastes the keyframes copied last on the lane at the playhead;
+    /// nil where a lane doesn't offer it.
+    var clipboard: KeyframeLaneClipboard?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -104,7 +117,8 @@ struct KeyframeLane: View {
                     onDelete: onDelete,
                     onEase: onEase,
                     timelineTime: timelineTime,
-                    picking: picking
+                    picking: picking,
+                    clipboard: clipboard
                 )
             }
         }
@@ -194,6 +208,7 @@ private struct KeyframeDiamond: View {
     let onEase: (KeyframeMark, KeyframeEase.Preset) -> Void
     let timelineTime: (CMTime) -> CMTime
     let picking: KeyframePicking?
+    let clipboard: KeyframeLaneClipboard?
 
     private var time: CMTime { mark.time }
 
@@ -299,6 +314,12 @@ private struct KeyframeDiamond: View {
             .contextMenu {
                 KeyframeEaseMenuItems { onEase(mark, $0) }
                 Divider()
+                if let clipboard {
+                    KeyframeClipboardMenuItems(
+                        count: clipboard.count(mark), onCopy: { clipboard.copy(mark) }, onPaste: { clipboard.paste(mark) }
+                    )
+                    Divider()
+                }
                 Button("Delete Keyframe", role: .destructive) { onDelete(mark) }
             }
             .help([time.formatted, mark.place].compactMap { $0 }.joined(separator: ", "))
@@ -321,6 +342,10 @@ private struct KeyframeDiamond: View {
                 }
                 ForEach(KeyframeEase.Preset.allCases) { preset in
                     Button(preset.name) { onEase(mark, preset) }
+                }
+                if let clipboard {
+                    Button("Copy keyframe") { clipboard.copy(mark) }
+                    Button("Paste keyframes at playhead") { clipboard.paste(mark) }
                 }
                 Button("Delete keyframe") { onDelete(mark) }
             }

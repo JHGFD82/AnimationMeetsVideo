@@ -297,6 +297,59 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
         #expect(project.pasteKeyframes(copied, onClip: clips[1], in: timelineID, at: seconds(6), onto: (target.id, position.id)) == 0)
     }
 
+    // A graph shows one parameter: whatever was copied goes on it, where
+    // the graph's own times say.
+    @Test func keyframesPasteOntoOneParameterAndSayWhere() throws {
+        var (project, timelineID, clips) = fixture()
+        func key(_ kind: ControlKind, _ clipID: UUID) -> ParameterKey {
+            let effect = project.clipAndLayer(clipID, in: timelineID)!.clip.effects.first { $0.kind == .transform }!
+            return ParameterKey(timelineID: timelineID, parameter: .control(
+                kind, clipID: clipID, effectID: effect.id, controlID: effect.control(kind)!.id
+            ))
+        }
+        let from = key(.rotation, clips[0]), onto = key(.opacity, clips[1]), position = key(.position, clips[1])
+        let copied = try #require(project.copiedKeyframes([from: [seconds(1), seconds(2)]]))
+        #expect(project.pasteKeyframes(copied, onto: onto, at: seconds(7)) == [seconds(1), seconds(2)])
+        #expect(project.components(of: onto)?.keyframes.map(\.value.values) == [[0], [90]])
+        #expect(project.components(of: onto)?.keyframes.last?.easeIn == .easy)
+        #expect(project.pasteKeyframes(copied, onto: position, at: seconds(7)).isEmpty)
+        #expect(project.components(of: position)?.keyframes.isEmpty == true)
+    }
+
+    // A value past what the parameter takes is held to it.
+    @Test func pastedValuesStayInTheParametersRange() throws {
+        var (project, timelineID, clips) = fixture()
+        let effect = project.clipAndLayer(clips[0], in: timelineID)!.clip.effects.first { $0.kind == .transform }!
+        let onto = ParameterKey(timelineID: timelineID, parameter: .control(
+            .opacity, clipID: clips[0], effectID: effect.id, controlID: effect.control(.opacity)!.id
+        ))
+        let copied = CopiedKeyframes(lanes: [CopiedKeyframes.Lane(keyframes: [CopiedKeyframes.Keyframe(offset: 0, values: [400])])])
+        #expect(project.pasteKeyframes(copied, onto: onto, at: seconds(1)) == [seconds(1)])
+        #expect(project.components(of: onto)?.keyframes.map(\.value.values) == [[ControlKind.opacity.clamped(400, index: 0)]])
+    }
+
+    // Volume is no effect's control: a layer's finds a clip's by its name.
+    @Test func aLayersVolumeKeyframesPasteOntoAClips() throws {
+        var (project, timelineID, clips) = fixture()
+        let layer = project.clipAndLayer(clips[0], in: timelineID)!.layer
+        let from = ParameterKey(timelineID: timelineID, parameter: .layerVolume(layerID: layer.id))
+        project.editComponents(of: from) {
+            $0 = AnimatedValue(ComponentValue(values: [0]), keyframes: [
+                Keyframe(time: seconds(1), value: ComponentValue(values: [-6])),
+                Keyframe(time: seconds(3), value: ComponentValue(values: [-12]), hold: true),
+            ])
+        }
+        let copied = try #require(project.copiedKeyframes([from: [seconds(1), seconds(3)]]))
+        #expect(copied.lanes.map(\.name) == ["volume"])
+        #expect(copied.lanes[0].key == nil)
+        let onto = ParameterKey(timelineID: timelineID, parameter: .clipVolume(clipID: clips[1]))
+        // The second clip starts at 6 s.
+        #expect(project.pasteKeyframes(copied, onto: onto, at: seconds(6)) == [seconds(0), seconds(2)])
+        let pasted = try #require(project.components(of: onto)).keyframes
+        #expect(pasted.map(\.value.values) == [[-6], [-12]])
+        #expect(pasted.map(\.hold) == [false, true])
+    }
+
     @Test func copiedKeyframesGoThroughTheirText() throws {
         let (project, timelineID, clips) = fixture()
         let transform = project.clipAndLayer(clips[0], in: timelineID)!.clip.effects.first { $0.kind == .transform }!

@@ -39,6 +39,10 @@ struct ParameterRowHeaders: View {
     let onSeek: (CMTime) -> Void
     /// The playhead, snapped to a frame.
     let time: CMTime
+    /// Copies the row's keyframes on the first clip it acts on that has
+    /// some, and pastes the keyframes copied last on every clip it acts on.
+    var onCopyKeyframes: (TimelineParameterRow) -> Void = { _ in }
+    var onPasteKeyframes: (TimelineParameterRow) -> Void = { _ in }
 
     var body: some View {
         // Tab goes from value to value within this panel.
@@ -109,23 +113,33 @@ struct ParameterRowHeaders: View {
                 KeyframeNavigator(name: lowercase, keyframeTimes: shown.keyframeTimes, time: time, onSeek: onSeek) { onToggleKeyframe(row) }
             }
             Menu {
-                Button("Remove from Timeline") { onRemove(row) }
+                rowMenu(row, shown)
             } label: {
                 Image(systemName: "ellipsis")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Remove from Timeline")
+            .help("Copy or paste keyframes, or take the row off the timeline")
             .accessibilityLabel("\(row.name) options")
         }
         .padding(.leading, 34)
         .padding(.trailing, 8)
         .frame(height: ParameterRowMetrics.rowHeight)
-        .contextMenu { Button("Remove from Timeline") { onRemove(row) } }
+        .contextMenu { rowMenu(row, shown) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.name)
         .accessibilityAction(named: "Remove from Timeline") { onRemove(row) }
+    }
+
+    @ViewBuilder
+    private func rowMenu(_ row: TimelineParameterRow, _ shown: ParameterRowState) -> some View {
+        Button("Copy Keyframes") { onCopyKeyframes(row) }
+            .disabled(!shown.isAnimated)
+        KeyframeClipboardMenuItems(count: 0, onCopy: {}, onPaste: { onPasteKeyframes(row) })
+            .disabled(shown.actingClipCount == 0)
+        Divider()
+        Button("Remove from Timeline") { onRemove(row) }
     }
 }
 
@@ -159,6 +173,9 @@ struct ParameterRowLanes: View {
     let onSeek: (CMTime) -> Void
     /// Changes one clip's keyframes of a row, in its source time.
     let onEdit: (TimelineParameterRow, UUID, (inout AnimatedValue<ComponentValue>) -> Void) -> Void
+    /// Copies one keyframe of a clip's, at its source time, and pastes the
+    /// keyframes copied last on a clip; nil offers neither.
+    var clipboard: (copy: (TimelineParameterRow, UUID, CMTime) -> Void, paste: (TimelineParameterRow, UUID) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -187,6 +204,12 @@ struct ParameterRowLanes: View {
                             onEase: { mark, preset in
                                 guard let at = marks.places[mark.id] else { return }
                                 onEdit(row, at.clip.id) { $0.applyEase(preset, at: at.source) }
+                            },
+                            clipboard: clipboard.map { clipboard in
+                                KeyframeLaneClipboard(
+                                    copy: { mark in if let at = marks.places[mark.id] { clipboard.copy(row, at.clip.id, at.source) } },
+                                    paste: { mark in if let at = marks.places[mark.id] { clipboard.paste(row, at.clip.id) } }
+                                )
                             }
                         )
                     }

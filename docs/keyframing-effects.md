@@ -125,7 +125,9 @@ viewer's handles, the easing keys, the volume line on the timeline).
   everything else about the clip are edited as ever.
 
 After Bake the keyframes are plain and the base is forgotten, so they
-are edited freely, and deleting them leaves nothing behind.
+are edited freely, and deleting them leaves nothing behind. They are
+copied and pasted too, in the designer's graph and wherever keyframes show
+([Copying keyframes](parameter-rows.md#copying-keyframes)).
 
 ### How many keyframes
 

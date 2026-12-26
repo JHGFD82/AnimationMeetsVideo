@@ -202,17 +202,37 @@ timeline both offer it, as for clips and effects in
   the effects panel's lanes and into a text editor alike.
 - A paste onto a driven control is refused, as any hand edit is.
 
-Built in the effects panel (`CopiedKeyframes`, `EditorClipboard.keyframes`):
-⌘C and ⌘X (and the Edit menu) copy or cut the keyframes picked in its
-lanes, with their times apart in the timeline's time, their values,
-eases and holds, and ⌘V pastes them at the playhead onto the selected
-clip: onto the same controls, matched as the rows match them, or with
-one control's keyframes copied and a control selected, onto that one
-when it has as many numbers. Pasted keyframes replace any at the same
-times; a paste that finds no control says so. They go on the pasteboard
-as JSON too. Not built yet: copying and pasting in the timeline's own
-lanes (which have no picks yet), pasting onto several clips, Option-drag
-of several picked keyframes, and pasting JSON from elsewhere back in.
+Built (`CopiedKeyframes`, `KeyframeClipboard`, `EditorClipboard.keyframes`),
+the same everywhere keyframes show. They are copied with their times apart
+in the timeline's time, their values, eases and holds, and go on the
+pasteboard as JSON too. Pasted, they replace any at the same times, are
+held to the parameter's range, and are refused on a control a method
+drives (copying from one is fine).
+
+- **Effects panel:** ⌘C and ⌘X (and the Edit menu) copy or cut the
+  keyframes picked in its lanes, whatever lane they are in, and ⌘V pastes
+  them at the playhead onto the selected clip: onto the same controls,
+  matched as the rows match them, and onto its volume, pan and speed by
+  name; or with one parameter's keyframes copied and a control selected,
+  onto that one when it has as many numbers. A paste that finds no place
+  says so. A diamond's menu has Copy (every picked one, on one of several)
+  and Paste Keyframes at Playhead, onto its own lane.
+- **Graph editors and the Keyframe Designer:** ⌘A selects every keyframe
+  of the graph, ⌘C copies the selected ones, or all of them with none
+  selected, ⌘X cuts the selected ones, and ⌘V pastes at the playhead onto
+  the graph's parameter, whichever parameter they came from, and selects
+  what it pasted. No click on the graph is needed first; in a linked panel
+  the keys are the graph last clicked's. The toolbar has a button for
+  each, and so do the graph's menu and VoiceOver's actions. So a method's
+  keyframes, once baked, are copied and pasted as any others.
+- **The timeline's lanes:** the menu of a diamond, on a parameter's row or
+  the volume row, copies that keyframe and pastes on its clip or layer. A
+  row's ⋯ menu copies all its keyframes on the first clip it acts on that
+  has some, and pastes on every clip it acts on, as one edit.
+
+Not built yet: picks in the timeline's own lanes, and so ⌘C and ⌘X there,
+Option-drag of several picked keyframes, and pasting JSON from elsewhere
+back in.
 
 ### Other kinds of lanes (not yet)
 
@@ -272,8 +292,9 @@ volume row's. The rest below is not built yet:
    the view state.
 2. **U and UU** (done), but for the View menu's items and the effects
    panel's U.
-3. **Copying keyframes** (done in the effects panel); in the timeline's
-   lanes, with picks across them, not yet.
+3. **Copying keyframes** (done in the effects panel, the graphs and, from
+   their menus, the timeline's lanes); picks across the timeline's lanes
+   not yet.
 4. **Graph mode** (not yet).
 5. **Other kinds of lanes** (not yet): text runs, axes, speed, and the
    volume rows as ordinary rows; the row menu's other items, the

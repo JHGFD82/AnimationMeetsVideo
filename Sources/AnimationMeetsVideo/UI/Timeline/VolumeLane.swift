@@ -19,6 +19,7 @@ struct VolumeLane: View {
     let onMove: (CMTime, CMTime, Bool) -> Void
     let onDelete: (CMTime) -> Void
     let onEase: (CMTime, KeyframeEase.Preset) -> Void
+    var clipboard: KeyframeLaneClipboard?
 
     /// Where a level sits in the lane, 0 at the top.
     static func y(ofLevel decibels: Double, height: CGFloat) -> CGFloat {
@@ -39,7 +40,8 @@ struct VolumeLane: View {
             onSeek: onSeek,
             onMove: { onMove($0.time, $1, $2) },
             onDelete: { onDelete($0.time) },
-            onEase: { onEase($0.time, $1) }
+            onEase: { onEase($0.time, $1) },
+            clipboard: clipboard
         )
         .overlay(alignment: .topLeading) {
             // Drawn only across what is on screen: the lane spans the whole

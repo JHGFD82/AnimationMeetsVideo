@@ -161,7 +161,16 @@ struct ParameterLane: View {
                 if let picks, picks.picked.count > 1, picks.contains(id, source(lane)) { picks.easePicked(preset) } else { edits.ease([source(lane)], preset) }
             },
             timelineTime: { geometry.timeline(fromLane: $0) },
-            picking: picks.map { picks in picking(picks, source: source) }
+            picking: picks.map { picks in picking(picks, source: source) },
+            clipboard: picks.map { picks in
+                // On one of several picked, Copy takes them all.
+                let several = { (mark: KeyframeMark) in picks.picked.count > 1 && picks.contains(id, source(mark.time)) }
+                return KeyframeLaneClipboard(
+                    count: { several($0) ? picks.picked.count : 1 },
+                    copy: { picks.copy?(several($0) ? picks.pickedByLane : [id: [source($0.time)]]) },
+                    paste: { _ in picks.paste?(id) }
+                )
+            }
         )
         .overlay(alignment: .leading) { hiddenCount(before, systemImage: "chevron.left") }
         .overlay(alignment: .trailing) { hiddenCount(after, systemImage: "chevron.right") }

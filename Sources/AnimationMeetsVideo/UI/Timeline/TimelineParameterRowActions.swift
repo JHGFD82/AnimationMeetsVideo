@@ -28,7 +28,12 @@ extension TimelineView {
                 },
                 onRemove: { row in viewMemory?.parameterRows.change(timelineID) { $0.remove([row.key], from: row.clips) } },
                 onSeek: scrubAction,
-                time: time
+                time: time,
+                onCopyKeyframes: { copyKeyframes(of: $0, on: layer, at: time) },
+                onPasteKeyframes: { row in
+                    let acting = project.parameterActingClips(row, on: layer, selected: selectedClipIDs, at: time)
+                    pasteKeyframes(onto: acting.compactMap { parameterKey(row, ofClip: $0.id) }, at: time)
+                }
             )
         }
     }
@@ -63,9 +68,70 @@ extension TimelineView {
                             }
                         })
                     }
-                }
+                },
+                clipboard: (
+                    copy: { row, clipID, source in
+                        guard let key = parameterKey(row, ofClip: clipID) else { return }
+                        KeyframeClipboard.copy([key: [source]], in: project)
+                    },
+                    paste: { row, clipID in
+                        pasteKeyframes(onto: parameterKey(row, ofClip: clipID).map { [$0] } ?? [], at: timeline.snappedToFrame(parked))
+                    }
+                )
             )
         }
+    }
+
+    /// The control `row` is on one clip, as a graph names it.
+    private func parameterKey(_ row: TimelineParameterRow, ofClip clipID: UUID) -> ParameterKey? {
+        guard let parameter = project.clipAndLayer(clipID, in: timelineID)?.clip.parameter(row.key) else { return nil }
+        return ParameterKey(timelineID: timelineID, parameter: .control(
+            parameter.control.kind, clipID: clipID, effectID: parameter.effect.id, controlID: parameter.control.id
+        ))
+    }
+
+    /// Copies `row`'s keyframes on the first clip it acts on that has some.
+    private func copyKeyframes(of row: TimelineParameterRow, on layer: TimelineLayer, at time: CMTime) {
+        let keys = project.parameterActingClips(row, on: layer, selected: selectedClipIDs, at: time)
+            .compactMap { parameterKey(row, ofClip: $0.id) }
+        for key in keys {
+            let times = project.components(of: key)?.keyframes.map(\.time) ?? []
+            if !times.isEmpty {
+                KeyframeClipboard.copy([key: times], in: project)
+                return
+            }
+        }
+        KeyframeClipboard.copy([:], in: project)
+    }
+
+    /// Pastes the keyframes copied last onto `keys` at timeline `time`, as
+    /// one edit.
+    private func pasteKeyframes(onto keys: [ParameterKey], at time: CMTime) {
+        guard !keys.isEmpty else { return }
+        KeyframeClipboard.paste(onto: keys, in: project, at: time) { change in
+            // As for `onEdit`, the action needn't keep the change.
+            withoutActuallyEscaping(change) { host.dispatch(TimelineAction.editProject($0)) }
+        }
+    }
+
+    /// Copying and pasting from the keyframes on a layer's volume row.
+    func volumeClipboard(of layerID: UUID, at time: CMTime) -> KeyframeLaneClipboard {
+        let key = ParameterKey(timelineID: timelineID, parameter: .layerVolume(layerID: layerID))
+        return KeyframeLaneClipboard(
+            copy: { KeyframeClipboard.copy([key: [$0.time]], in: project) },
+            paste: { _ in pasteKeyframes(onto: [key], at: time) }
+        )
+    }
+
+    /// The volume row's menu in the names column.
+    @ViewBuilder
+    func volumeRowMenu(of layer: TimelineLayer) -> some View {
+        let key = ParameterKey(timelineID: timelineID, parameter: .layerVolume(layerID: layer.id))
+        Button("Copy Keyframes") { KeyframeClipboard.copy([key: layer.volume.keyframes.map(\.time)], in: project) }
+            .disabled(!layer.volume.isAnimated)
+        KeyframeClipboardMenuItems(count: 0, onCopy: {}, onPaste: {
+            pasteKeyframes(onto: [key], at: playheadTime)
+        })
     }
 
     /// What `row` shows at timeline `time`: the value of the clips it acts

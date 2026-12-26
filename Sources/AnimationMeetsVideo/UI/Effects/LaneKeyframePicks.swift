@@ -54,6 +54,10 @@ final class LaneKeyframePicks {
     }
 
     @ObservationIgnored private(set) var lanes: [ParameterKey: Lane] = [:]
+    /// Copies keyframes, by lane, and pastes the ones copied last on a
+    /// lane: the panel's, which has the project, set as it draws.
+    @ObservationIgnored var copy: (([ParameterKey: [CMTime]]) -> Void)?
+    @ObservationIgnored var paste: ((ParameterKey) -> Void)?
 
     var isEmpty: Bool { picked.isEmpty }
 
@@ -144,7 +148,7 @@ final class LaneKeyframePicks {
     // MARK: Editing what is picked
 
     /// The picked keyframes, by lane.
-    private var pickedByLane: [ParameterKey: [CMTime]] {
+    var pickedByLane: [ParameterKey: [CMTime]] {
         Dictionary(grouping: picked.items, by: \.lane).mapValues { $0.map(\.time) }
     }
 

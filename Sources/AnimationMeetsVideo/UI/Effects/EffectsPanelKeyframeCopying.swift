@@ -4,18 +4,21 @@ import SwiftUI
 // Copying keyframes picked in the lanes, and pasting them at the playhead
 // (see docs/parameter-rows.md, "Copying keyframes").
 extension EffectsPanel {
-    /// Copies the keyframes picked on `clip`'s controls. False with none.
+    /// Lets the lanes' own menus copy and paste, with the project as the
+    /// panel has it now.
+    func registerKeyframeClipboard() {
+        state.keyframes.copy = { KeyframeClipboard.copy($0, in: project) }
+        state.keyframes.paste = { key in
+            KeyframeClipboard.paste(onto: [key], in: project, at: playheadTime) { $0(&project) }
+        }
+    }
+
+    /// Copies the keyframes picked on `clip`'s lanes: its controls', its
+    /// text's, and its volume, pan and speed. False with none.
     @discardableResult
     func copyPickedKeyframes(of clip: TimelineClip) -> Bool {
-        var picked: [UUID: [UUID: [CMTime]]] = [:]
-        for key in state.keyframes.picked.items {
-            guard case .control(_, let clipID, let effectID, let controlID) = key.lane.parameter, clipID == clip.id else { continue }
-            picked[effectID, default: [:]][controlID, default: []].append(key.time)
-        }
-        guard let copied = project.copiedKeyframes(picked, ofClip: clip.id, in: timelineID) else { return false }
-        EditorClipboard.shared.copy(keyframes: copied)
-        AccessibilityNotification.Announcement("Copied \(copied.count) keyframe\(copied.count == 1 ? "" : "s")").post()
-        return true
+        let picked = state.keyframes.pickedByLane.filter { $0.key.parameter.clipID == clip.id }
+        return !picked.isEmpty && KeyframeClipboard.copy(picked, in: project)
     }
 
     /// Pastes the keyframes copied last at the playhead: onto the selected
@@ -28,7 +31,7 @@ extension EffectsPanel {
         let time = playheadTime
         let pasted = project.pasteKeyframes(copied, onClip: clip.id, in: timelineID, at: time, onto: onto)
         if pasted == 0 {
-            RefusalNotice.shared.tell("None of the copied keyframes' controls is on this clip, or has as many numbers.")
+            RefusalNotice.shared.tell("None of the copied keyframes' settings is on this clip, or has as many numbers. Select the control to paste them on.")
         }
         return true
     }

@@ -71,5 +71,8 @@ extension Design {
         /// Drawing each of a graph's components on a value scale of its
         /// own. Not the text leading's glyph, which looks alike.
         static let separateScales = "ruler"
+        /// Copying a graph's keyframes, and pasting them.
+        static let copyKeyframes = "doc.on.doc"
+        static let pasteKeyframes = "doc.on.clipboard"
     }
 }
