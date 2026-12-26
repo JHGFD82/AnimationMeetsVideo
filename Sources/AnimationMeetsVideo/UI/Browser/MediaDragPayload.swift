@@ -4,7 +4,8 @@ import Foundation
 
 /// Media being dragged from the browser: pieces of one or more assets (whole
 /// clips, scenes or a picked range), or of timelines, in the order they go
-/// down. It travels
+/// down. Clips dragged out of the clip bin say so (`binClipIDs`), for the
+/// drop to take them out of it. It travels
 /// as plain text so it works without a registered content type (this app
 /// runs unbundled).
 struct MediaDragPayload: Transferable, Equatable {
@@ -20,6 +21,8 @@ struct MediaDragPayload: Transferable, Equatable {
         }
 
         var pieces: [Piece]
+        /// Present for clips of the clip bin.
+        var bin: [UUID]?
     }
 
     private static let prefix = "amv-media:"
@@ -36,17 +39,27 @@ struct MediaDragPayload: Transferable, Equatable {
     @MainActor static var draggedAssetID: UUID?
 
     /// The payload for a drag starting now, noting its first asset and
-    /// what it carries (`MediaDragSession`).
-    @MainActor static func beginDrag(_ pieces: [MediaPiece]) -> MediaDragPayload {
+    /// what it carries (`MediaDragSession`), and with `binClipIDs` that it
+    /// is of clips from the clip bin.
+    @MainActor static func beginDrag(_ pieces: [MediaPiece], binClipIDs: [UUID] = []) -> MediaDragPayload {
         draggedAssetID = pieces.first?.assetID
-        MediaDragSession.shared.begin(pieces)
-        return MediaDragPayload(pieces: pieces)
+        MediaDragSession.shared.begin(pieces, isFromBin: !binClipIDs.isEmpty)
+        return MediaDragPayload(pieces: pieces, binClipIDs: binClipIDs)
     }
 
     var pieces: [MediaPiece]
+    /// The clips of the clip bin the pieces are, which leave it once they
+    /// are on a timeline; empty for a drag from anywhere else.
+    var binClipIDs: [UUID] = []
 
-    init(pieces: [MediaPiece]) {
+    init(pieces: [MediaPiece], binClipIDs: [UUID] = []) {
         self.pieces = pieces
+        self.binClipIDs = binClipIDs
+    }
+
+    /// Several dropped together, as one.
+    init(_ payloads: [MediaDragPayload]) {
+        self.init(pieces: payloads.flatMap(\.pieces), binClipIDs: payloads.flatMap(\.binClipIDs))
     }
 
     init?(text: String) {
@@ -63,6 +76,7 @@ struct MediaDragPayload: Transferable, Equatable {
                 isTimeline: $0.timeline == true
             )
         }
+        binClipIDs = wire.bin ?? []
     }
 
     var text: String {
@@ -72,7 +86,7 @@ struct MediaDragPayload: Transferable, Equatable {
                 endValue: $0.end.value, endScale: $0.end.timescale,
                 timeline: $0.isTimeline ? true : nil
             )
-        })
+        }, bin: binClipIDs.isEmpty ? nil : binClipIDs)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let data = (try? encoder.encode(wire)) ?? Data()
