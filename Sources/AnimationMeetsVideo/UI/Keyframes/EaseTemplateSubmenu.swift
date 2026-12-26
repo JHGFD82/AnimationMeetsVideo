@@ -16,7 +16,8 @@ final class EaseTemplateSubmenu: NSObject, NSMenuDelegate {
     static func install() {
         let center = NotificationCenter.default
         _ = center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
-            let menu = note.object as? NSMenu
+            // Posted on the main thread, where menus track.
+            nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
                 guard let menu, !NSWorkspace.shared.isVoiceOverEnabled else { return }
                 open?.submenu.restore()
@@ -24,7 +25,8 @@ final class EaseTemplateSubmenu: NSObject, NSMenuDelegate {
             }
         }
         _ = center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
-            let menu = note.object as? NSMenu
+            // Posted on the main thread, where menus track.
+            nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
                 guard let menu, open?.root === menu else { return }
                 open?.submenu.restore()
