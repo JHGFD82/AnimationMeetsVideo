@@ -34,7 +34,7 @@ struct MenuBarProbe {
         let process = Process()
         let app: AXUIElement
         /// The preferences of an app run outside a bundle go by its name.
-        private static let domain = "AnimationMeetsVideo" as CFString
+        private static var domain: CFString { "AnimationMeetsVideo" as CFString }
         private var restores: (() -> Void)?
 
         init(projects: [URL], telling: Telling = .argument) throws {
@@ -67,10 +67,12 @@ struct MenuBarProbe {
 
         /// Ends it at once, and for good before the next is launched.
         func stop() {
-            guard process.isRunning else { return }
-            kill(process.processIdentifier, SIGKILL)
-            process.waitUntilExit()
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+                process.waitUntilExit()
+            }
             restores?()
+            restores = nil
         }
 
         deinit { stop() }
