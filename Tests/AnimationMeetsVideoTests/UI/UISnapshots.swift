@@ -5202,7 +5202,7 @@ struct UISnapshots {
     /// The viewer's controls from a wide viewer to a narrow one, with the
     /// arrow and with the brush: collected into menus a step at a time, the
     /// time on its one line throughout.
-    @Test func viewerControlsWidths() throws {
+    @Test func viewerControlsWidths() async throws {
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
         project.name = "Controls"
@@ -5216,7 +5216,7 @@ struct UISnapshots {
                             project: .constant(project), timelineID: timelineID, selection: nil, effectsState: EffectsPanelState(),
                             playhead: PlayheadState(), state: state
                         ),
-                        tape: (playback, true), onPlay: {}
+                        tape: (playback, true), onPlay: {}, onGo: { _ in true }
                     )
                     .onAppear { state.pick(tool) }
                     .padding(.horizontal, Design.Space.rail)
@@ -5224,8 +5224,10 @@ struct UISnapshots {
                     .rail(.raised)
                 }
             }
-            try SnapshotSupport.render(
-                rows.preferredColorScheme(.dark), "viewer-controls-\(width)", size: CGSize(width: CGFloat(width), height: 170)
+            // The steps are measured again for the tool picked as it appears.
+            try await SnapshotSupport.render(
+                rows.preferredColorScheme(.dark), "viewer-controls-\(width)", size: CGSize(width: CGFloat(width), height: 170),
+                settle: .seconds(2)
             )
         }
     }
