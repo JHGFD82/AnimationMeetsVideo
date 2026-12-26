@@ -183,6 +183,9 @@ struct MenuBarProbe {
             running.item("Playback", "Play/Pause").map(Running.isEnabled) == true
         }
         try write(running, "project")
+        // Doubled separators are drawn in View, partly the system's own menu.
+        let view = running.item("View").map { running.outline($0) } ?? []
+        #expect(!zip(view, view.dropFirst()).contains { $0 == $1 && $0.hasSuffix("----") })
         // A submenu is never dimmed itself; what is in it is.
         #expect(running.item("Clip", "Move", "One Frame Later").map(Running.isEnabled) == false)
 

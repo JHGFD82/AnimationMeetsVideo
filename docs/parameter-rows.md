@@ -144,8 +144,8 @@ quickly only those **changed from their defaults**, keyframed or not,
 picked into the timeline or not. Each is a filter over the rows, not a
 change to what is picked: pressing U again, or Escape in the label
 column, goes back to the picked rows. A note in the layer header says
-which filter is on. The same is in View > Timeline Rows, as Animated
-Parameters and Changed Parameters.
+which filter is on. The same is in View > Timeline Rows, as Only Animated
+Parameters and Only Changed Parameters.
 
 Built as a note in the timeline's title bar, rather than in each layer
 header, which also turns the filter off when clicked; while one is on,

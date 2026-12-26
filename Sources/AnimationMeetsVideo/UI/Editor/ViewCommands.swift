@@ -7,6 +7,10 @@ import SwiftUI
 /// (`ViewerCanvas`), so they also work on the external display and ⌘= zooms
 /// in as ⌘+ does; the timeline has the plain =, − and \, which it hears
 /// itself, as H and the tools' keys are heard (`MenuKey`).
+///
+/// Its groups have no headings, unlike the other menus': each `Section`
+/// brings a separator before and after it, and in this menu, partly the
+/// system's own, the doubled ones were drawn.
 struct ViewCommands: Commands {
     @ObservedObject private var openProjects = OpenProjects.shared
     @FocusedValue(\.viewerActions) private var viewer
@@ -16,9 +20,10 @@ struct ViewCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .toolbar) {
             if openProjects.hasAny {
-                Divider()
                 ViewerMenuItems(actions: viewer)
+                Divider()
                 TimelineViewMenuItems(actions: timeline, state: state)
+                Divider()
                 PanelMenuItems()
                 Divider()
             }
@@ -32,50 +37,49 @@ struct ViewerMenuItems: View {
     @AppStorage(Preferences.viewerGuides) private var showsGuides = true
 
     var body: some View {
-        Section("Viewer") {
-            Toggle("Show Handles", isOn: $showsHandles)
-                .menuKey("h")
-                .help("Show handles on the clip selected in the timeline")
-            Toggle("Show Guides", isOn: $showsGuides)
-                .help("Show the guides in the viewer. Drag one out from the viewer's edge; drag it off to remove it.")
-            Menu("Guides") {
-                ForEach(TimelineGuide.Axis.allCases, id: \.self) { axis in
-                    Button("New \(axis.name) Guide") {
-                        showsGuides = true
-                        actions?.guides?.add(axis)
-                    }
-                }
-                Divider()
-                Button("Clear Guides") { actions?.guides?.clear() }
-                    .disabled(actions?.guides?.hasGuides != true)
-            }
-            .disabled(actions?.guides == nil)
-            Menu("Viewer Tool") {
-                ForEach(ViewerTool.allCases) { tool in
-                    // A tool picked again goes back to the arrow, as its key
-                    // does.
-                    Toggle(tool.name, isOn: Binding(
-                        get: { actions?.canvas?.tool == tool },
-                        set: { actions?.canvas?.pick($0 ? tool : .arrow) }
-                    ))
-                    .menuKey(tool.key.map { KeyEquivalent($0.letter) }, modifiers: tool.key?.shift == true ? .shift : [])
-                    .help(tool.help)
+        Toggle("Show Handles", isOn: $showsHandles)
+            .menuKey("h")
+            .help("Show handles on the clip selected in the timeline")
+        Toggle("Show Guides", isOn: $showsGuides)
+            .help("Show the guides in the viewer. Drag one out from the viewer's edge; drag it off to remove it.")
+        Menu("Guides") {
+            ForEach(TimelineGuide.Axis.allCases, id: \.self) { axis in
+                Button("New \(axis.name) Guide") {
+                    showsGuides = true
+                    actions?.guides?.add(axis)
                 }
             }
-            .disabled(actions?.canvas == nil)
-            Button("Zoom In") { actions?.framing.zoomIn() }
-                .keyboardShortcut("+", modifiers: .command)
-                .disabled(actions == nil)
-            Button("Zoom Out") { actions?.framing.zoomOut() }
-                .keyboardShortcut("-", modifiers: .command)
-                .disabled(actions == nil)
-            Button("Zoom to Fit") { actions?.framing.fit() }
-                .keyboardShortcut("0", modifiers: .command)
-                .disabled(actions?.framing.isFit ?? true)
-            Button("Center") { actions?.framing.centerFrame() }
-                .keyboardShortcut("0", modifiers: [.command, .shift])
-                .disabled(actions?.framing.isCentered ?? true)
+            Divider()
+            Button("Clear Guides") { actions?.guides?.clear() }
+                .disabled(actions?.guides?.hasGuides != true)
         }
+        .disabled(actions?.guides == nil)
+        Menu("Viewer Tool") {
+            ForEach(ViewerTool.allCases) { tool in
+                // A tool picked again goes back to the arrow, as its key
+                // does.
+                Toggle(tool.name, isOn: Binding(
+                    get: { actions?.canvas?.tool == tool },
+                    set: { actions?.canvas?.pick($0 ? tool : .arrow) }
+                ))
+                .menuKey(tool.key.map { KeyEquivalent($0.letter) }, modifiers: tool.key?.shift == true ? .shift : [])
+                .help(tool.help)
+            }
+        }
+        .disabled(actions?.canvas == nil)
+        Divider()
+        Button("Zoom In") { actions?.framing.zoomIn() }
+            .keyboardShortcut("+", modifiers: .command)
+            .disabled(actions == nil)
+        Button("Zoom Out") { actions?.framing.zoomOut() }
+            .keyboardShortcut("-", modifiers: .command)
+            .disabled(actions == nil)
+        Button("Zoom to Fit") { actions?.framing.fit() }
+            .keyboardShortcut("0", modifiers: .command)
+            .disabled(actions?.framing.isFit ?? true)
+        Button("Center") { actions?.framing.centerFrame() }
+            .keyboardShortcut("0", modifiers: [.command, .shift])
+            .disabled(actions?.framing.isCentered ?? true)
     }
 }
 
@@ -88,7 +92,7 @@ struct TimelineViewMenuItems: View {
     private func offers(_ item: KeyPath<TimelineMenuState, Bool>) -> Bool { state.offers(item, with: actions) }
 
     var body: some View {
-        Section("Timeline") {
+        Menu("Timeline Zoom") {
             Button("Zoom In") { actions?.zoomIn() }
                 .menuKey("=")
                 .disabled(!offers(\.canZoomIn))
@@ -98,8 +102,8 @@ struct TimelineViewMenuItems: View {
             Button("Zoom to Fit") { actions?.zoomToFit() }
                 .menuKey("\\")
                 .disabled(!offers(\.canZoomOut))
-            Menu("Timeline Rows") { rows }
         }
+        Menu("Timeline Rows") { rows }
     }
 
     /// The rows the timeline in front can have: a pattern has no sound, and
@@ -122,14 +126,11 @@ struct TimelineViewMenuItems: View {
             .disabled(actions == nil)
             .help("The volume of the selected clip\u{2019}s layer, or of every layer with sound when nothing is selected")
         Toggle("Parameter Rows", isOn: Binding(get: { !hidesParameterRows }, set: { hidesParameterRows = !$0 }))
-        Section("Only") {
-            filter("Animated Parameters", .animated)
-                .menuKey("u")
-            // Pressing U twice, which no shortcut can say.
-            filter("Changed Parameters", .changed)
-                .help("Press U twice")
-        }
-        .disabled(actions == nil)
+        filter("Only Animated Parameters", .animated)
+            .menuKey("u")
+        // Pressing U twice, which no shortcut can say.
+        filter("Only Changed Parameters", .changed)
+            .help("Press U twice")
     }
 
     private func filter(_ name: String, _ filter: ParameterRowFilter) -> some View {
@@ -137,6 +138,7 @@ struct TimelineViewMenuItems: View {
             get: { actions?.parameterFilter == filter },
             set: { actions?.setParameterFilter($0 ? filter : nil) }
         ))
+        .disabled(actions == nil)
     }
 }
 
@@ -150,32 +152,30 @@ struct PanelMenuItems: View {
     @AppStorage(Preferences.showsAudioMeter) private var showsMeter = false
 
     var body: some View {
-        Section("Panels") {
-            Menu("Browser") {
-                ForEach(BrowserTab.allCases) { tab in
-                    Toggle(tab.title, isOn: Binding(get: { browserTab == tab }, set: { _ in browserTab = tab }))
-                }
+        Menu("Browser") {
+            ForEach(BrowserTab.allCases) { tab in
+                Toggle(tab.title, isOn: Binding(get: { browserTab == tab }, set: { _ in browserTab = tab }))
             }
-            Toggle("Inspector", isOn: Binding(
-                get: { showsSidePanel && sideTab == .inspector },
-                set: { on in
-                    showsSidePanel = on
-                    if on { sideTab = .inspector }
-                }
-            ))
-            // Off, it goes back to the inspector, as Shift-E does.
-            Toggle("Effects", isOn: Binding(
-                get: { showsSidePanel && sideTab == .effects },
-                set: { on in
-                    if on { showsSidePanel = true }
-                    sideTab = on ? .effects : .inspector
-                }
-            ))
-            .menuKey("e", modifiers: .shift)
-            Toggle("Effects Library", isOn: $showsEffectsLibrary)
-            Toggle("Audio Meter", isOn: $showsMeter)
-            Button("Reset Panel Layout") { Preferences.resetLayout() }
-                .help("Put every panel back to its first-launch size and place")
         }
+        Toggle("Inspector", isOn: Binding(
+            get: { showsSidePanel && sideTab == .inspector },
+            set: { on in
+                showsSidePanel = on
+                if on { sideTab = .inspector }
+            }
+        ))
+        // Off, it goes back to the inspector, as Shift-E does.
+        Toggle("Effects", isOn: Binding(
+            get: { showsSidePanel && sideTab == .effects },
+            set: { on in
+                if on { showsSidePanel = true }
+                sideTab = on ? .effects : .inspector
+            }
+        ))
+        .menuKey("e", modifiers: .shift)
+        Toggle("Effects Library", isOn: $showsEffectsLibrary)
+        Toggle("Audio Meter", isOn: $showsMeter)
+        Button("Reset Panel Layout") { Preferences.resetLayout() }
+            .help("Put every panel back to its first-launch size and place")
     }
 }

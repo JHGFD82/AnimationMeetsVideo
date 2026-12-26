@@ -10,7 +10,7 @@ put together in `AnimationMeetsVideoApp.commands`.
 | --- | --- |
 | **File** (`ProjectCommands`, `FileCommands`) | New, Open, Open Recent, Open Backup; New Effect Package; Save; Project Settings; Close; Import Media and Add Beat Matched Songs; Export |
 | **Edit** (`EditCommands`) | Undo; Cut, Copy, Paste, Paste Effects, Paste as New Pattern; Duplicate, Delete, Select All |
-| **View** (`ViewCommands`) | *Viewer*: handles, guides, the tools, zoom. *Timeline*: zoom, and which rows show. *Panels*: the browser's tabs, inspector, effects, Effects Library, Audio Meter, Reset Panel Layout |
+| **View** (`ViewCommands`) | Handles, guides and the viewer's tools; the viewer's zoom; Timeline Zoom and Timeline Rows; the browser's tabs, inspector, effects, Effects Library, Audio Meter, Reset Panel Layout |
 | **Playback** (`PlaybackCommands`) | Play, backward, stop, forward; *Loop Region*; *Playhead* (Step, Go To); *While Moving* (Skimming, Scrub Audio, Follow Playhead) |
 | **Clip** (`ClipCommands`) | *At Playhead*: the splits, Add Freeze Frame, Ease Keyframes. *Selection*: off or on, mute, color, move. *Time*: speed, frame blending, shutter, the loop. *Sound*. Put in New Timeline, Show in Clips Browser |
 | **Timeline** (`TimelineCommands`) | *Add at Playhead*: New Layer, Record Audio. *Markers*. *Editing*: the tools, Snapping. Render Now |
@@ -19,7 +19,10 @@ put together in `AnimationMeetsVideoApp.commands`.
 | **Scripts** (`ScriptCommands`) | *Project Scripts*; *Script Files*, with Run Recent; expressions and the console |
 
 A related set of items has a heading (`Section` with a name). One choice
-among several, and what is rarely used together, is a submenu.
+among several, and what is rarely used together, is a submenu. View has
+dividers alone: a `Section` brings a separator before and after it, macOS
+drew the doubled ones in that menu only, and the timeline's items are told
+from the viewer's by their submenus' names.
 
 ## What comes and goes
 
