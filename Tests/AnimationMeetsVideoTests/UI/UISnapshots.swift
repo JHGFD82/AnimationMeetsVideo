@@ -2765,9 +2765,10 @@ struct UISnapshots {
         try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
     }
 
-    /// The Text Designer over the editor: its bar, the letters' chart and
-    /// the motion's settings; as narrow as the window gets; and what it
-    /// starts with on a text that has no motions yet.
+    /// The Text Designer over the editor: its Text page, which a text with
+    /// no motions yet opens on; the ready-made motions; its Motion page, the
+    /// words over the letters' chart and the motion's settings; and as
+    /// narrow as the window gets.
     @Test func textDesigner() throws {
         var project = EditingProject.empty
         let id = project.rootTimelineID
@@ -2797,6 +2798,10 @@ struct UISnapshots {
             try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size)
         }
         try render(project, picked: text, "text-designer-empty", size: CGSize(width: 1300, height: 380))
+        try SnapshotSupport.render(
+            TextMotionGallery { _ in }.background(Design.Surface.base.color).preferredColorScheme(.dark),
+            "text-designer-gallery", size: CGSize(width: 1300, height: 340)
+        )
         let wave = project.addTextMotion(.wave, toText: text, ofClip: placed.clipID, in: id)
         try render(project, picked: try #require(wave), "text-designer-behavior", size: CGSize(width: 1300, height: 380))
         try render(project, picked: try #require(wave), "text-designer-narrow", size: CGSize(width: 1000, height: 260))
@@ -2805,6 +2810,8 @@ struct UISnapshots {
         let motion = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first(id: riseID))
         project.slideTextMotion(riseID, by: 0.4, from: motion, at: .zero, ofClip: placed.clipID, in: id)
         try render(project, picked: try #require(rise), "text-designer-animator", size: CGSize(width: 1300, height: 380))
+        // Its Text page, with motions there already.
+        try render(project, picked: text, "text-designer-text", size: CGSize(width: 1300, height: 420))
     }
 
     /// The Shape Designer over the editor: three shapes, two of them

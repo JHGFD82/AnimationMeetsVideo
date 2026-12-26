@@ -106,6 +106,14 @@ struct MaskDesignerMenuTests {
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
     }
 
+    /// The words of a text, in a designer's card or the inspector.
+    private static func wordsEditor(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let words = view as? TextWordsEditor.WordsTextView { return words }
+        for child in view.subviews { if let found = wordsEditor(in: child) { return found } }
+        return nil
+    }
+
     /// The Text Designer, on the clip clicked: its card, and nothing
     /// changed until something is done in it.
     @Test func theTextDesignerOpensOnTheClipClicked() async throws {
@@ -129,6 +137,13 @@ struct MaskDesignerMenuTests {
         #expect(design.kind == .text && design.clipID == clipID)
         #expect(DraftCard.shown(over: harness.window)?.title.hasPrefix("Text Designer") == true)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
+        // It opens on the words, which are typed in it.
+        let editor = try #require(Self.wordsEditor(in: harness.window.contentView))
+        #expect(editor.string == state.value.clipAndLayer(clipID, in: main)?.clip.effect(id: design.effectID)?.text?.string)
+        editor.setSelectedRange(NSRange(location: 0, length: (editor.string as NSString).length))
+        editor.insertText("Typed here", replacementRange: editor.selectedRange())
+        try await harness.settle(300)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effect(id: design.effectID)?.text?.string == "Typed here")
         // A motion added is what its settings are of, and Cancel takes it
         // away.
         var motion: UUID?

@@ -28,7 +28,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
     /// What it is for and what to select, for the Design menu.
     var help: String {
         switch self {
-        case .text: "Animate the letters of a text: which move, how, and in what pattern. Select a clip with text."
+        case .text: "Write a text and set its font, color and paragraph, and animate its letters: which move, how, and in what pattern. Select a clip with text."
         case .shape: "Draw shapes, combine them and edit their points. Select a clip with a shape or a path."
         case .waveform: "Set up a waveform by its sound: the frequencies and levels it draws, how it follows them, and its graph. Select a clip with a Waveform."
         case .color: "Correct a clip\u{2019}s color against scopes, balance its whites from the picture and match it to another shot. Select a clip with a picture."
@@ -106,6 +106,8 @@ extension EffectDesignerKind {
     func firstPick(in clip: TimelineClip, designing effectID: UUID, picked: UUID?) -> UUID {
         switch self {
         case .text:
+            // Opened from the text itself, on the text.
+            if picked == effectID { return effectID }
             let motions = clip.textAnimators(of: effectID)
             return motions.first { $0.id == picked }?.id ?? motions.last?.id ?? effectID
         case .shape, .waveform: return effectID

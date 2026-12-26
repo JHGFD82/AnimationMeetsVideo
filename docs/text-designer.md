@@ -1,9 +1,9 @@
 # Text Designer
 
 Status: **built**, but for what [Left out](#left-out) lists; not yet tried
-by hand. A designer for how a text's letters move: which of them, how, and
-in what pattern, worked on beside the picture rather than in a column of
-numbers. What it makes are the Text Behaviors and Text Animators of
+by hand. A designer for a text: its words and all their settings, and how
+its letters move, which of them, how, and in what pattern, worked on
+beside the picture rather than in a column of numbers. What it makes are the Text Behaviors and Text Animators of
 [graphic-layers.md](graphic-layers.md), ordinary effects that go on
 working without it.
 
@@ -17,10 +17,20 @@ on working and the rest of the editor waits. With several texts on the
 clip it opens on the one picked in the effects panel, or the one the
 effect picked there animates, and otherwise on the first.
 
-Along the top are Play, the time, a loop of the clip, the text's motions,
-**Add Motion** and **Remove**, and Undo, Redo, Cancel (⌘.) and Done
+Along the top are Play, the time, a loop of the clip, its two pages, and
+on Motion the text's motions, **Add Motion** and **Remove**, and Undo, Redo, Cancel (⌘.) and Done
 (⌘Return), which work as in the other designers: a run is one step in the
 editor's history, and Cancel puts the clip back.
+
+**Text** has the words, typed in place, and what the inspector has for
+them (Character, Paragraph, Path, OpenType, and Fill & Stroke; letters
+selected are styled apart) at the left, and at the right every setting of
+the text with its keyframes, as the effects panel lists them. The text's
+own handles are on the picture. It is the page a text without motions, or
+one opened from its own row in the effects panel, opens on.
+
+**Motion** has how the letters move, under the words, which can be typed
+there too.
 
 A **motion** here is a Text Behavior or a Text Animator under the text.
 They apply in order, top to bottom, and the designer shows one at a time:
@@ -68,8 +78,8 @@ with Show Handles off.
 
 ### Motions
 
-A text without motions is met by a page of ready-made ones, each drawn on
-a few letters and moving while the pointer is over it (not with Reduce
+On Motion, a text without motions is met by a page of ready-made ones,
+each drawn on a few letters and moving while the pointer is over it (not with Reduce
 Motion). Add Motion has the same ones later, with a plain Behavior and a
 plain Animator. Each is set up for the text's size and is ordinary
 settings from then on (`TextMotion`).
@@ -119,8 +129,6 @@ are `text-designer-*`.
 ## Left out
 
 - Handles on text that follows a path.
-- Editing the words, their font and their colors, which the inspector does
-  beside it.
 - A motion that takes letters out at the clip's end: an arriving one's
   Offset keyframed from 100 back to 0 there is one, but isn't ready-made.
 - Saving a motion of one's own among the tiles; an effect preset keeps

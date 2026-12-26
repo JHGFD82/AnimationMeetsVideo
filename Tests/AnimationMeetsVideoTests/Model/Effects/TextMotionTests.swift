@@ -70,6 +70,8 @@ struct TextMotionTests {
         #expect(fixture.clip.designedText(picked: motion.id)?.id == fixture.textID)
         #expect(EffectDesignerKind.offered(for: fixture.clip).contains(.text))
         #expect(EffectDesignerKind.text.firstPick(in: fixture.clip, designing: fixture.textID, picked: nil) == motion.id)
+        // Opened from the text's own row, on the text.
+        #expect(EffectDesignerKind.text.firstPick(in: fixture.clip, designing: fixture.textID, picked: fixture.textID) == fixture.textID)
 
         var plain = EditingProject.empty
         let box = plain.addShapeLayer(.rectangle, to: plain.rootTimelineID)

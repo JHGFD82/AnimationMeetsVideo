@@ -2,14 +2,16 @@ import CoreMedia
 import SwiftUI
 
 /// The Text Designer (docs/text-designer.md): a card along the bottom of
-/// the editor, under the viewer it leaves working, for the letters of one
-/// Text effect. Along the top, Play and a loop of the clip, which of the
-/// text's motions is shown and a menu of ready-made ones to add; below, on
-/// the left its letters with the pattern over them (`TextMotionChart`) and
-/// on the right its settings with their keyframes, as the effects panel
-/// lists them (`settings`). With none yet, the ready-made ones to start
-/// from (`TextMotionGallery`). The range and pivots are dragged on the
-/// picture (`TextRangeHandles`).
+/// the editor, under the viewer it leaves working, for one Text effect.
+/// Along the top, Play and a loop of the clip, and its two pages. **Text**
+/// has the words and all their settings (`TextDesignerText`). **Motion**
+/// has how the letters move: which of the text's motions is shown and a
+/// menu of ready-made ones to add; below, on the left the words and the
+/// letters with the pattern over them (`TextMotionChart`), and on the right
+/// the motion's settings with their keyframes, as the effects panel lists
+/// them (`settings`); or, with none yet, the ready-made ones to start from
+/// (`TextMotionGallery`). The range and pivots are dragged on the picture
+/// (`TextRangeHandles`).
 struct TextDesigner<Settings: View>: View {
     let hud: KeyframeGraphHUDs
     let key: KeyframeDesignerKey
@@ -21,6 +23,11 @@ struct TextDesigner<Settings: View>: View {
     /// The settings of one effect of the clip.
     @ViewBuilder let settings: (UUID) -> Settings
 
+    enum Page: Hashable { case text, motion }
+
+    /// Which page shows: what is picked says, but for the ready-made motions
+    /// of a text with none, which leave the text picked.
+    @State private var page = Page.text
     /// The motion shown last, kept when a click elsewhere picks nothing.
     @State private var lastShown: UUID?
 
@@ -36,18 +43,26 @@ struct TextDesigner<Settings: View>: View {
         let motions = motions, shown = shown
         VStack(spacing: 0) {
             EffectDesignerBar(hud: hud, tone: .textDesigner, key: key, session: session) { controls(motions, shown) }
-            if let text {
-                if let shown {
+            if let text, let clip {
+                if page == .text {
+                    TextDesignerText(hud: hud, key: key, text: text, clip: clip, effects: effects, playhead: playhead, settings: settings)
+                } else if let shown {
                     HStack(spacing: 0) {
-                        TextMotionChart(hud: hud, key: key, textID: text.id, motionID: shown.id, playhead: playhead)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 0) {
+                            words(text)
+                            TextMotionChart(hud: hud, key: key, textID: text.id, motionID: shown.id, playhead: playhead)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         Groove(axis: .vertical)
                         settings(shown.id)
                             .id(shown.id)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 } else {
-                    TextMotionGallery { add($0) }
+                    VStack(spacing: 0) {
+                        words(text)
+                        TextMotionGallery { add($0) }
+                    }
                 }
             } else {
                 Text("This text is no longer on the clip.")
@@ -62,12 +77,38 @@ struct TextDesigner<Settings: View>: View {
         // stays one of these.
         .onChange(of: shown?.id, initial: true) { _, id in lastShown = id }
         .onChange(of: effects.selectedEffectID, initial: true) { _, picked in
-            if picked == nil, let shown { effects.select(effect: shown.id) }
+            if let picked, motions.contains(where: { $0.id == picked }) {
+                page = .motion
+            } else if picked == textID, !motions.isEmpty {
+                page = .text
+            } else if picked == nil {
+                effects.select(effect: page == .motion ? shown?.id ?? textID : textID)
+            }
         }
     }
 
+    private func words(_ text: Effect) -> some View {
+        TextDesignerWords(text: text) { edited in
+            hud.onEdit { $0.editEffect(textID, ofClip: key.clipID, in: key.timelineID) { $0.text = edited } }
+        }
+    }
+
+    private func show(_ next: Page) {
+        page = next
+        effects.select(effect: next == .motion ? shown?.id ?? textID : textID)
+    }
+
     @ViewBuilder private func controls(_ motions: [Effect], _ shown: Effect?) -> some View {
-        if let shown {
+        PanelSegmentedPicker(
+            name: "Page",
+            segments: [
+                PanelSegment(value: Page.text, glyph: .text("Text"), name: "Text: the words, their font, paragraph, fill and stroke"),
+                PanelSegment(value: Page.motion, glyph: .text("Motion"), name: "Motion: how the letters move"),
+            ],
+            selection: page
+        ) { show($0) }
+            .fixedSize()
+        if page == .motion, let shown {
             Picker("Motion", selection: Binding(get: { shown.id }, set: { effects.select(effect: $0) })) {
                 ForEach(motions) { Text($0.displayName).tag($0.id) }
             }
@@ -111,7 +152,7 @@ struct TextDesigner<Settings: View>: View {
         hud.history?.nameNextStep("Remove \(motion.displayName)")
         hud.onEdit { $0.removeEffect(motion.id, fromClip: key.clipID, in: key.timelineID) }
         lastShown = next
-        effects.select(effect: next)
+        effects.select(effect: next ?? textID)
     }
 }
 
