@@ -314,7 +314,8 @@ every step. So, as Final Cut and Premiere scrub:
   and forth under a steady drag. Each picture now has its moment of the
   timeline, and replaces the one on screen only when it is nearer the
   latest move and doesn't go against the drag (`ScrubOrder`, tested in
-  `ScrubOrderTests`).
+  `ScrubOrderTests`). So does the frame of a drag's first move, which
+  seeks exactly, when faster moves came before it.
 - **It lands exactly once they rest.** 100 ms after the last rough move,
   the player is seeked exactly where it stopped; only then does the
   frame settle (drawn again at full size under Auto, and prerolled 250 ms

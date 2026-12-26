@@ -484,9 +484,11 @@ final class PlaybackModel {
         // A kept frame is on screen; the player shows the playhead's once
         // it lands there.
         if showsKept { return }
-        // From a rough seek, it may be older than the picture on screen. An
-        // exact one's, as the moves rest, always shows.
-        if roughSeek != nil, playerIsRough, !scrubOrder.takes(time.seconds) {
+        // From a rough seek, it may be older than the picture on screen, as
+        // from the exact one of a drag's first move, still under way when
+        // the faster moves after it wait for theirs. The exact one's as the
+        // moves rest always shows.
+        if roughSeek != nil || pendingSeek != nil, playerIsRough, !scrubOrder.takes(time.seconds) {
             withheld = ViewerFrame(buffer: buffer, time: time)
             return
         }
