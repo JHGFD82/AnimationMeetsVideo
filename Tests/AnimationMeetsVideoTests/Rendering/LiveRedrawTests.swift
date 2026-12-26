@@ -22,16 +22,18 @@ import Testing
         return Int(base[py * CVPixelBufferGetBytesPerRow(buffer) + px * 4 + 1])
     }
 
-    /// The same for an image the compositor drew.
+    /// The same for an image the compositor drew. Drawn at 8 bits first, in
+    /// its own colors: over ProRes it comes with more bits than that.
     private func level(_ image: CGImage, x: Double, y: Double) throws -> Int {
-        let data = try #require(image.dataProvider?.data as Data?)
+        let space = try #require(image.colorSpace)
+        let context = try #require(CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
         let px = min(image.width - 1, Int(Double(image.width) * x)), py = min(image.height - 1, Int(Double(image.height) * y))
-        #expect(image.bitsPerPixel == 32)
-        let alphaFirst = [CGImageAlphaInfo.first, .premultipliedFirst, .noneSkipFirst].contains(image.alphaInfo)
-        let little = image.bitmapInfo.contains(.byteOrder32Little)
-        // Green is second from the alpha end in ARGB and RGBA alike.
-        let green = alphaFirst == little ? 1 : 2
-        return Int(data[py * image.bytesPerRow + px * 4 + green])
+        return Int(bytes[py * context.bytesPerRow + px * 4 + 1])
     }
 
     /// The frame at `time` as the compositor draws it, which keeps it in
