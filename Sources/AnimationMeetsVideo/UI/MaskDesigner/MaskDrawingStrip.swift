@@ -19,7 +19,9 @@ struct MaskDrawingStrip: View {
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
 
     private var subject: MaskDrawings.Subject {
-        MaskDrawings.Subject(
+        // The index says nothing as it changes; its version does.
+        _ = renderer?.viewerCopies.version
+        return MaskDrawings.Subject(
             project: hud.project, timelineID: timelineID, clipID: design.clipID, maskID: design.maskID, solo: design.isSolo ? part?.id : nil,
             copies: renderer?.viewerCopies.index, mattes: renderer?.subjectMasks.version ?? 0
         )
