@@ -49,8 +49,9 @@ final class ActivePanel {
         if let hit = panel(at: point), hit != current { current = hit }
     }
 
-    /// `panel` was hidden: the keys go to the timeline if it had them.
-    func hid(_ panel: EditorPanel) {
+    /// `panel` is no longer in the window: a click where it was is another
+    /// panel's, and the keys go back to the timeline if they were its.
+    func closed(_ panel: EditorPanel) {
         frames[panel] = nil
         if current == panel { current = .timeline }
     }
@@ -139,7 +140,7 @@ private struct EditorPanelFrame: ViewModifier {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { active.frames[panel] = $0 }
             // A hidden panel is nowhere: its old place mustn't take clicks,
             // nor its name the keys.
-            .onDisappear { active.hid(panel) }
+            .onDisappear { active.closed(panel) }
     }
 }
 

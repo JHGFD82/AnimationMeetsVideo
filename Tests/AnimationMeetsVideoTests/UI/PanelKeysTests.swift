@@ -65,7 +65,7 @@ struct PanelKeysTests {
         ]
         panels.click(at: CGPoint(x: 100, y: 100))
         #expect(panels.current == .browser)
-        panels.hid(.browser)
+        panels.closed(.browser)
         #expect(panels.current == .timeline)
         panels.click(at: CGPoint(x: 100, y: 100))
         #expect(panels.current == .viewer)
