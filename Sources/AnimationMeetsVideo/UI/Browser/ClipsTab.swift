@@ -250,7 +250,7 @@ struct ClipsTab: View {
             ClipsTabModel.lines(
                 snapshot: snapshot, used: used, collapsed: key.collapsed,
                 // One thumbnail a clip: the clips sit side by side.
-                gridWidth: key.interval == .all ? contentWidth(snapshot) : nil,
+                gridWidth: key.interval == .all ? contentWidth : nil,
                 layoutProvider: layout(of:)
             )
         }
@@ -265,14 +265,12 @@ struct ClipsTab: View {
     }
 
     private func layout(of entry: BrowserEntry) -> FilmstripLayout {
-        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry), width: contentWidth(drawnSnapshot))
+        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry), width: contentWidth)
     }
 
-    /// The room across for clips: the list's, less the indent under a
-    /// series' heading when the files are grouped by series.
-    private func contentWidth(_ snapshot: Snapshot) -> CGFloat {
-        width - Self.padding * 2 - (snapshot.groupsBySeries ? ClipsTabModel.seriesIndent : 0)
-    }
+    /// The room across for clips: the list's, since only headings are set
+    /// in (`ClipsTabModel.depth`).
+    private var contentWidth: CGFloat { width - Self.padding * 2 }
 
     // MARK: - Body
 
@@ -493,8 +491,7 @@ struct ClipsTab: View {
         // a file under its season's and series'.
         collapsed.ids.remove(piece.assetID)
         if let clip = project.mediaClip(id: piece.assetID) {
-            let keys = ClipsTabModel.groupKeys(of: clip)
-            collapsed.groups.subtract([keys.series, keys.season].compactMap { $0 })
+            collapsed.groups.subtract(ClipsTabModel.allGroupKeys(of: clip))
         }
         // So are clips the filter hides: the filter goes.
         if filter.wrappedValue.isActive, makeSnapshot().listed[piece.assetID] == nil {
@@ -680,15 +677,13 @@ struct ClipsTab: View {
         )
     }
 
-    /// One line of the list, with the room around it: set in under its
-    /// series' heading when the files are grouped by series, but for
-    /// credits of several of its seasons (`isAtSeriesLevel`).
+    /// One line of the list, with the room around it, a heading set in
+    /// under those over it.
     private func lineView(
         _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
     ) -> some View {
-        let isAtSeriesLevel = ClipsTabModel.isAtSeriesLevel(line, snapshot: snapshot)
-        return lineContent(line, rule: rule, picked: picked, snapshot: snapshot)
-            .padding(.leading, snapshot.groupsBySeries && !isAtSeriesLevel ? ClipsTabModel.seriesIndent : 0)
+        lineContent(line, rule: rule, picked: picked, snapshot: snapshot)
+            .padding(.leading, CGFloat(ClipsTabModel.depth(of: line, snapshot: snapshot)) * ClipsTabModel.levelIndent)
     }
 
     @ViewBuilder
@@ -789,11 +784,12 @@ struct ClipsTab: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // On the press, with the keys held, as a clip's line takes it: a
         // tap gesture lost Command and Shift, and quick clicks.
-        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { clicks in
             clipPress.claim()
             focused = true
             guard !rowActions.isOverRowButton else { return }
             pickWhole(clip.id, flags: ClickKeys.current)
+            if clicks == 2, ClickKeys.current.isEmpty { toggleScenes(of: clip.id) }
         }
         .contextMenu {
             DeferredMenu {
@@ -866,11 +862,12 @@ struct ClipsTab: View {
                 .help("Its footage is taken from \(block.source.name), the first file that has it")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { clicks in
             clipPress.claim()
             focused = true
             guard !rowActions.isOverRowButton else { return }
             pick(ClickKeys.current)
+            if clicks == 2, ClickKeys.current.isEmpty { toggleScenes(of: sequence.id) }
         }
         .contextMenu {
             Button("Add Whole \(kind) to Timeline", action: addWhole)
@@ -998,17 +995,22 @@ struct ClipsTab: View {
         creditsFinder = CreditsFinderTarget(search: search)
     }
 
-    /// A series' name, or a season of it, over its files, with a triangle
-    /// that hides them. A click picks every file under it, ready for the
+    /// A series' name, or a season of it, over its files, or Openings or
+    /// Endings over the series' own, with a triangle that hides them, as a
+    /// double-click does. A click picks every file under it, ready for the
     /// info editor, keywords or a timeline; its name is in the selection's
     /// color while they all are.
     private func groupHeading(
         _ group: ClipsTabModel.GroupHeading, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
     ) -> some View {
-        let count = group.assetIDs.count
-        let countText = count == 1 ? "1 file" : "\(count) files"
+        let credits: CreditsKind? = if case .credits(let kind) = group.level { kind } else { nil }
+        let count = credits == nil ? group.assetIDs.count : group.credits.count
+        let unit = credits?.name.lowercased() ?? "file"
+        let countText = count == 1 ? "1 \(unit)" : "\(count) \(unit)s"
+        let held = credits == nil ? "Files" : "Scenes"
         let isSeries = group.level == .series
-        let named = isSeries ? group.title : "\(group.title) of \(snapshot.clips.first { $0.id == group.assetIDs.first }?.info.series ?? "")"
+        let series = group.credits.first?.source.info.series ?? snapshot.clips.first { $0.id == group.assetIDs.first }?.info.series
+        let named = isSeries ? group.title : "\(group.title) of \(series ?? "")"
         let line = LineID.group(group.key)
         let isOpen = !collapsed.contains(line)
         let isSelected = ClipsTabModel.isWhollyPicked(under: line, snapshot: snapshot, picked: picked)
@@ -1019,20 +1021,27 @@ struct ClipsTab: View {
         }
         return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
             DisclosureChevron(
-                isExpanded: isOpen, label: "Files of \(named)",
-                help: (isOpen ? "Hide the files of \(named)" : "Show the files of \(named)")
-                    + (isSeries ? "; with Option, of every series" : "; with Option, of every season"),
+                isExpanded: isOpen, label: credits == nil ? "Files of \(named)" : named,
+                help: (isOpen ? "Hide " : "Show ") + (credits == nil ? "the files of \(named)" : named)
+                    + (isSeries ? "; with Option, of every series" : "; with Option, all seasons, openings and endings"),
                 toggleAll: { toggleAll(like: line) }, action: toggle
             )
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             .onHover { rowActions.isOverRowButton = $0 }
-            // Series, season, then file, each a size down.
-            Text(group.title)
-                .font(isSeries ? Design.Typeface.seriesTitle : Design.Typeface.seasonTitle)
-                .foregroundStyle(Design.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .fileNameBox(isSelected: isSelected)
+            // Series, season, then file, each a size down. Openings and
+            // endings are the seasons' size, but marked and dimmer, so they
+            // don't read as one more season.
+            HStack(alignment: .firstTextBaseline, spacing: Design.Space.tight) {
+                if credits != nil {
+                    Image(systemName: "music.note").font(Design.Typeface.glyphSmall).decorative()
+                }
+                Text(group.title)
+                    .font(isSeries ? Design.Typeface.seriesTitle : Design.Typeface.seasonTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .foregroundStyle(credits == nil ? Design.textPrimary : Design.textSecondary)
+            .fileNameBox(isSelected: isSelected)
             Text(countText)
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textTertiary)
@@ -1041,28 +1050,34 @@ struct ClipsTab: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // On the press, with the keys held, as a video's name takes it.
-        .onMouseDown(outset: ClipTitleRow.clickOutset) { _ in
+        .onMouseDown(outset: ClipTitleRow.clickOutset) { clicks in
             clipPress.claim()
             focused = true
             guard !rowActions.isOverRowButton else { return }
             pick(ClickKeys.current)
+            if clicks == 2, ClickKeys.current.isEmpty { toggle() }
         }
         .help("Select the \(countText) in \(named)")
         .contextMenu {
             Button("Select \(countText.capitalized)") { pick([]) }
-            Button(isOpen ? "Hide Files" : "Show Files", action: toggle)
-            Divider()
-            Button(count > 1 ? "Edit Info of \(countText.capitalized)…" : "Edit Info…", action: editFiles)
-            Button("Read Episodes from Names") { readEpisodes(fromNamesOf: group.assetIDs) }
+            Button(isOpen ? "Hide \(held)" : "Show \(held)", action: toggle)
+            Button((isOpen ? "Hide" : "Show") + (isSeries ? " Files of All Series" : " All Seasons, Openings and Endings")) {
+                toggleAll(like: line)
+            }
+            if credits == nil {
+                Divider()
+                Button(count > 1 ? "Edit Info of \(countText.capitalized)…" : "Edit Info…", action: editFiles)
+                Button("Read Episodes from Names") { readEpisodes(fromNamesOf: group.assetIDs) }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(named), \(countText)")
         .accessibilityValue(isOpen ? "shown" : "hidden")
         .accessibilityAddTraits(isSelected ? [.isHeader, .isButton, .isSelected] : [.isHeader, .isButton])
-        .accessibilityHint("Selects its files")
+        .accessibilityHint("Selects its \(held.lowercased())")
         .accessibilityAction { pick([]) }
-        .accessibilityAction(named: isOpen ? "Hide Files" : "Show Files", toggle)
-        .accessibilityAction(named: "Edit Info", editFiles)
+        .accessibilityAction(named: isOpen ? "Hide \(held)" : "Show \(held)", toggle)
+        .accessibilityActions { if credits == nil { Button("Edit Info", action: editFiles) } }
     }
 
     /// A click on a video's name: picks every scene of it listed, as

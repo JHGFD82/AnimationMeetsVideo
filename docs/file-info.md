@@ -129,17 +129,23 @@ in season, episode and order, ties in the order chosen. It puts a
 heading over each series (its name, then how many files) and, under it,
 over each of its seasons ("S01"); files in no series come last under
 **Not in a Series**, in the order chosen, without season headings
-(`ClipsTabModel.seriesGroups`). Everything under a series' heading, its
-seasons' headings and files, is set in from it, so the series reads as
-the top of the hierarchy, and the sizes step down with it: the series'
+(`ClipsTabModel.seriesGroups`). A series' openings and endings have
+headings of their own beside its seasons ([credits.md](credits.md)).
+Each heading is set in from the one it is under (`ClipsTabModel.depth`):
+the seasons, Openings and Endings from the series, and the files and the
+credits from those. The pictures themselves aren't, so they keep the
+list's whole width. The sizes step down too: the series'
 name largest (`Design.Typeface.seriesTitle`), its seasons a size under
 in the same primary ink (`seasonTitle`), the files' names under those,
 each season close under its series' name and over its first file.
 Sorting by Series differs only in putting
 the files in no series by name. With no file in a series there are no
 headings and nothing is set in. A rule runs over each series'
-heading, not between it and its first season. A triangle beside each
-heading hides and shows what is under it. A click on a heading
+heading, not between it and its first season, and parts the openings and
+endings from the seasons. A triangle beside each
+heading hides and shows what is under it, as a double-click on the
+heading does; its menu closes or opens all of its level too. A click on
+a heading
 selects every file under it, shown or hidden, ready for the info sheet,
 keywords or a timeline; its menu has Select, Edit Info of N Files… and
 Read Episodes from Names.

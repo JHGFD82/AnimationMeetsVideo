@@ -41,53 +41,48 @@ extension ClipsTabModel {
         }
     }
 
-    /// Lists each opening and ending once, over or under the files that
-    /// have it, and takes it out of every file's own scenes but those in
-    /// `showing`. Then `order` and `entries` are what is listed, as drawn.
+    /// Lists each opening and ending once: those of a series under its
+    /// Openings, over its seasons, and its Endings, under them; those of
+    /// files in no series over or under the files that have it. Takes it
+    /// out of every file's own scenes but those in `showing`. Then `order`
+    /// and `entries` are what is listed, as drawn.
     static func placeCredits(in snapshot: inout Snapshot, project: [MediaClip], showing: Set<UUID>) {
         let sequences = CreditsSequence.all(in: project)
         guard !sequences.isEmpty else { return }
         let position = Dictionary(uniqueKeysWithValues: snapshot.clips.enumerated().map { ($0.element.id, $0.offset) })
         func series(_ clip: MediaClip) -> String? { clip.info.series.map(MediaInfo.seriesKey) }
 
+        /// Each with the place of the first (or last) file that has it.
+        var openings: [UUID: [(at: Int, block: CreditsBlock)]] = [:], endings = openings
+
         for sequence in sequences {
             guard let block = block(of: sequence, snapshot: snapshot) else { continue }
             let places = sequence.members.compactMap { position[$0] }
             guard let first = places.min(), let last = places.max() else { continue }
-            /// For credits of several seasons, outside the whole of the
-            /// season `clip` is in. For others, out to the season's edge
-            /// when no episode of it out there has one of its kind, such
-            /// as a last episode that plays no ending: it stays inside
-            /// the season's credits rather than after its ending.
-            func edge(_ index: Int, last: Bool) -> UUID {
-                let clip = snapshot.clips[index]
-                guard snapshot.groupsBySeries, clip.info.series != nil else { return clip.id }
-                let season = snapshot.clips.filter { series($0) == series(clip) && $0.info.season == clip.info.season }
-                if sequence.spansSeasons { return (last ? season.last : season.first)?.id ?? clip.id }
-                guard let at = season.firstIndex(where: { $0.id == clip.id }) else { return clip.id }
-                let beyond = last ? Array(season[(at + 1)...]) : season[..<at].reversed()
-                // Only to the season's very edge: a gap between two is
-                // left where the episodes are.
-                guard beyond.allSatisfy({ !$0.credits.contains { $0.kind == sequence.kind } }) else { return clip.id }
-                return beyond.last?.id ?? clip.id
+            var before = snapshot.clips[first], after = snapshot.clips[last]
+            if snapshot.groupsBySeries, let key = series(before) {
+                // Apart from the seasons, over and under them all.
+                let files = snapshot.clips.filter { series($0) == key }
+                before = files.first ?? before
+                after = files.last ?? after
+                snapshot.seriesCredits[sequence.id] = sequence.kind
             }
-            if sequence.spansSeasons, snapshot.groupsBySeries { snapshot.seriesCredits.insert(sequence.id) }
             switch sequence.kind {
-            case .opening: snapshot.creditsBefore[edge(first, last: false), default: []].append(block)
-            case .ending: snapshot.creditsAfter[edge(last, last: true), default: []].append(block)
+            case .opening: openings[before.id, default: []].append((first, block))
+            case .ending: endings[after.id, default: []].append((last, block))
             }
             for entry in block.entries {
                 snapshot.creditsOf[entry.id] = sequence.id
                 snapshot.byID[entry.id] = entry
             }
         }
-        // Those of several seasons outermost.
-        for (id, blocks) in snapshot.creditsBefore {
-            snapshot.creditsBefore[id] = blocks.filter(\.sequence.spansSeasons) + blocks.filter { !$0.sequence.spansSeasons }
+        // Those of several seasons first, then as the episodes go.
+        func ordered(_ placed: [(at: Int, block: CreditsBlock)]) -> [CreditsBlock] {
+            let blocks = placed.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element.block)
+            return blocks.filter(\.sequence.spansSeasons) + blocks.filter { !$0.sequence.spansSeasons }
         }
-        for (id, blocks) in snapshot.creditsAfter {
-            snapshot.creditsAfter[id] = blocks.filter { !$0.sequence.spansSeasons } + blocks.filter(\.sequence.spansSeasons)
-        }
+        snapshot.creditsBefore = openings.mapValues(ordered)
+        snapshot.creditsAfter = endings.mapValues(ordered)
         for clip in snapshot.clips where !clip.credits.isEmpty && snapshot.coverage[clip.id] != nil {
             snapshot.listed[clip.id] = snapshot.entriesByAsset[clip.id]?.filter { entry in
                 entry.credits == nil || (showing.contains(clip.id) && snapshot.creditsOf[entry.id] == nil)

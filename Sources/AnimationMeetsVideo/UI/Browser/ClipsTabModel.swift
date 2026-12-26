@@ -35,9 +35,10 @@ enum ClipsTabModel {
         var creditsAfter: [UUID: [CreditsBlock]] = [:]
         /// The sequence each scene listed under one is in.
         var creditsOf: [BrowserItemID: UUID] = [:]
-        /// Sequences of several seasons, listed at their series' level,
-        /// beside its seasons rather than in with their episodes.
-        var seriesCredits: Set<UUID> = []
+        /// Sequences listed under their series' Openings or Endings,
+        /// beside its seasons rather than in with their episodes, and
+        /// which: all of a series', once the files are grouped by series.
+        var seriesCredits: [UUID: CreditsKind] = [:]
 
         /// The headings each clip is listed under, the nearest first, and
         /// all that is listed under each (`ClipsTabModel.index`).
@@ -129,17 +130,21 @@ enum ClipsTabModel {
         var keywordTarget: BrowserItemID?
     }
 
-    /// A heading over the files of one series, or of one season of it,
-    /// when the tab is sorted by series.
+    /// A heading over the files of one series, or of one season of it, or
+    /// over the series' openings or its endings, once the files are grouped
+    /// by series.
     struct GroupHeading: Equatable {
-        enum Level: Equatable { case series, season }
+        enum Level: Equatable { case series, season, credits(CreditsKind) }
         /// Its line's ID: the series' key, and the season's number.
         var key: String
-        /// The series' name, "Not in a Series", or "S01".
+        /// The series' name, "Not in a Series", "S01" or "Openings".
         var title: String
         var level: Level
-        /// The files under it, in browser order.
+        /// The files under it, in browser order; none for credits, which
+        /// belong to no one file.
         var assetIDs: [UUID]
+        /// The openings or endings under it.
+        var credits: [CreditsBlock] = []
     }
 
     /// The least room across a clip side by side takes (`GridCell.columnWidth`).
@@ -185,6 +190,13 @@ enum ClipsTabModel {
 
         var isGroup: Bool {
             if case .group = self { return true }
+            return false
+        }
+
+        /// Openings or Endings: when it is closed, a file after it isn't
+        /// under it.
+        var isCreditsGroup: Bool {
+            if case .group(let group) = self, case .credits = group.level { return true }
             return false
         }
 
@@ -292,12 +304,18 @@ enum ClipsTabModel {
             let next = index + 1 < lines.count ? lines[index + 1] : nil
             switch line {
             case .group(let group):
-                // A season starts under its series' heading, with no rule.
-                if let previous, !(group.level == .season && previous.isGroup) { rules[line.id] = .above }
-            case .heading, .credits:
+                // What starts under its series' heading has no rule, nor
+                // one closed season after another; its openings and its
+                // endings are always parted from its seasons.
+                guard let previous else { break }
+                if case .group(let over) = previous, group.level != .series, over.level == .series || over.level == group.level { break }
+                rules[line.id] = .above
+            case .credits:
                 if let previous, !previous.isGroup { rules[line.id] = .above }
+            case .heading:
+                if let previous, !previous.isGroup || previous.isCreditsGroup { rules[line.id] = .above }
             case .title, .strip:
-                if line.startsEntry, let previous, !previous.isHeading { rules[line.id] = .above }
+                if line.startsEntry, let previous, !previous.isHeading || previous.isCreditsGroup { rules[line.id] = .above }
             case .grid:
                 if next?.isHeading != true { rules[line.id] = .below }
             case .note:
@@ -400,6 +418,16 @@ enum ClipsTabModel {
             }
         }
         func add(_ blocks: [CreditsBlock]) {
+            guard let first = blocks.first else { return }
+            if let kind = snapshot.seriesCredits[first.sequence.id] {
+                endRun()
+                let heading = GroupHeading(
+                    key: creditsKey(kind, series: groupKeys(of: first.source).series), title: "\(kind.name)s", level: .credits(kind),
+                    assetIDs: [], credits: blocks
+                )
+                lines.append(.group(heading))
+                if collapsed.groups.contains(heading.key) { return }
+            }
             for block in blocks {
                 endRun()
                 lines.append(.credits(block))
@@ -409,30 +437,19 @@ enum ClipsTabModel {
             }
         }
         for clip in snapshot.clips {
-            var before = snapshot.creditsBefore[clip.id] ?? []
-            var after = snapshot.creditsAfter[clip.id] ?? []
             let keys = snapshot.groupsBySeries ? groupKeys(of: clip) : nil
-            let isSeriesClosed = keys.map { collapsed.groups.contains($0.series) } ?? false
-            let isSeasonClosed = keys?.season.map(collapsed.groups.contains) ?? false
-            if let headings = groups[clip.id] {
+            let headings = groups[clip.id] ?? []
+            if !headings.isEmpty {
                 endRun()
-                // An opening of several seasons goes over the season's.
                 lines += headings.filter { $0.level == .series }.map(Line.group)
-                if !isSeriesClosed {
-                    add(before.filter(\.sequence.spansSeasons))
-                    before.removeAll(where: \.sequence.spansSeasons)
-                    lines += headings.filter { $0.level == .season }.map(Line.group)
-                }
             }
-            if isSeriesClosed { continue }
-            if isSeasonClosed {
-                // Listed at the series' level, it isn't under the season.
-                before = before.filter { snapshot.seriesCredits.contains($0.sequence.id) }
-                after = after.filter { snapshot.seriesCredits.contains($0.sequence.id) }
-            }
-            add(before)
-            defer { add(after) }
-            if isSeasonClosed { continue }
+            if let keys, collapsed.groups.contains(keys.series) { continue }
+            // Openings go over the series' seasons and endings under them.
+            add(snapshot.creditsBefore[clip.id] ?? [])
+            defer { add(snapshot.creditsAfter[clip.id] ?? []) }
+            // A season with none of its files let through has no heading.
+            lines += headings.filter { $0.level == .season && $0.assetIDs.contains { snapshot.listed[$0] != nil } }.map(Line.group)
+            if let season = keys?.season, collapsed.groups.contains(season) { continue }
             // Here only for the credits by it, the filter hiding the rest.
             guard let entries = snapshot.listed[clip.id] else { continue }
             if let coverage = snapshot.coverage[clip.id] {
@@ -450,23 +467,22 @@ enum ClipsTabModel {
         return lines
     }
 
-    /// How far the files under a series heading, and its seasons, sit in
-    /// from it, so the series reads as the top of the list's hierarchy.
-    static let seriesIndent: CGFloat = 12
+    /// How far each level of the headings sits in from the one over it.
+    static let levelIndent: CGFloat = 14
 
-    /// Whether `line` is set at its series' level rather than in under
-    /// it: the series' heading, and an opening or ending of several of
-    /// its seasons with its scenes, which belongs to no one season.
-    static func isAtSeriesLevel(_ line: Line, snapshot: Snapshot) -> Bool {
-        func isSeriesWide(_ entry: BrowserEntry) -> Bool {
-            snapshot.creditsOf[entry.id].map(snapshot.seriesCredits.contains) ?? false
-        }
+    /// How many headings deep `line` is shown: a series at the list's edge,
+    /// its seasons, openings and endings in from it, and the files and
+    /// credits under those in again. Pictures aren't set in: they keep the
+    /// list's whole width, under the heading that says where they belong.
+    static func depth(of line: Line, snapshot: Snapshot) -> Int {
+        guard snapshot.groupsBySeries else { return 0 }
+        func depth(of clip: MediaClip) -> Int { isUnderSeason(clip, snapshot: snapshot) ? 2 : 1 }
         return switch line {
-        case .group(let group): group.level == .series
-        case .credits(let block): snapshot.seriesCredits.contains(block.sequence.id)
-        case .title(let entry, _), .strip(let entry, _, _, _): isSeriesWide(entry)
-        case .grid(let cells): cells.first.map { isSeriesWide($0.entry) } ?? false
-        case .heading, .note: false
+        case .group(let group): group.level == .series ? 0 : 1
+        case .heading(let clip, _): depth(of: clip)
+        case .title(let entry, _): depth(of: entry.clip)
+        case .credits(let block): snapshot.seriesCredits[block.sequence.id] == nil ? 1 : 2
+        case .strip, .grid, .note: 0
         }
     }
 

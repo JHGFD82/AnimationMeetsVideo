@@ -49,8 +49,8 @@ import Testing
         let first = episode(1, [(.opening, op, 0, 5), (.ending, ed, 15, 20)])
         let shown = snapshot([second, first])
         #expect(listing(shown) == [
-            "Show", "S01", "OP · E01–E02", "S1E1 0", "[S1E1]", "S1E1 5", "S1E1 10", "[S1E2]", "S1E2 0", "S1E2 10",
-            "ED · E01–E02", "S1E1 15",
+            "Show", "Openings", "OP · E01–E02", "S1E1 0", "S01", "[S1E1]", "S1E1 5", "S1E1 10", "[S1E2]", "S1E2 0", "S1E2 10",
+            "Endings", "ED · E01–E02", "S1E1 15",
         ])
         // What is listed is what the arrows and Shift-click go through.
         #expect(shown.order.count == 6)
@@ -59,50 +59,70 @@ import Testing
         #expect(shown.creditsBefore[first.id]?.first?.pieces == [MediaPiece(assetID: first.id, start: F.s(0), end: F.s(5))])
     }
 
-    @Test func aSecondOpeningGoesAroundItsOwnEpisodes() {
-        let clips = (1...4).map { episode($0, [(.opening, $0 < 3 ? op : op2, 0, 5)]) }
-        #expect(listing(snapshot(clips)).filter { $0.hasPrefix("OP") || $0.hasPrefix("[") } == [
-            "OP 1 · E01–E02", "[S1E1]", "[S1E2]", "OP 2 · E03–E04", "[S1E3]", "[S1E4]",
+    /// A series' openings are together over its seasons, in the order of
+    /// the episodes they are first in, and its endings under them.
+    @Test func openingsAndEndingsStandApartFromTheSeasons() {
+        let clips = (1...4).map { episode($0, [(.opening, $0 < 3 ? op : op2, 0, 5), (.ending, ed, 15, 20)]) }
+        #expect(listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") } == [
+            "Show", "Openings", "OP 1 · E01–E02", "OP 2 · E03–E04", "S01", "[S1E1]", "[S1E2]", "[S1E3]", "[S1E4]",
+            "Endings", "ED · E01–E04",
         ])
     }
 
-    /// A season's last episode without the ending, as a finale playing
-    /// none, stays inside the season's credits; one with another ending
-    /// still parts them.
-    @Test func anEpisodeWithoutTheCreditsStaysInsideThem() {
-        let clips = (1...4).map { number in
-            episode(number, number < 4 ? [(.opening, op, 0, 5), (.ending, ed, 15, 20)] : [])
-        }
-        let headings = listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") }
-        #expect(headings == ["Show", "S01", "OP · E01–E03", "[S1E1]", "[S1E2]", "[S1E3]", "[S1E4]", "ED · E01–E03"])
-        // Without the opening either side of another opening.
-        let parted = [
-            episode(1), episode(2, [(.opening, op, 0, 5)]), episode(3), episode(4, [(.opening, op2, 0, 5)]), episode(5),
-        ]
-        #expect(listing(snapshot(parted)).filter { $0.hasPrefix("OP") || $0.hasPrefix("[") } == [
-            "OP 1 · E02", "[S1E1]", "[S1E2]", "[S1E3]", "OP 2 · E04", "[S1E4]", "[S1E5]",
-        ])
-    }
-
-    @Test func creditsOfSeveralSeasonsGoOutsideTheirLabels() {
+    /// Those of several seasons come first, then each season's own; none
+    /// is in with a season's episodes.
+    @Test func creditsOfEverySeasonAreListedTogether() {
         let clips = [1, 2].flatMap { season in
-            (1...2).map { episode($0, season: season, [(.opening, op, 0, 5), (.ending, ed, 15, 20)]) }
+            (1...2).map { episode($0, season: season, [(.opening, season == 1 ? op : op2, 0, 5), (.ending, ed, 15, 20)]) }
         }
         let headings = listing(snapshot(clips)).filter { !$0.hasPrefix("S1E") && !$0.hasPrefix("S2E") }
-        #expect(headings == ["Show", "OP · S01–S02", "S01", "[S1E1]", "[S1E2]", "S02", "[S2E1]", "[S2E2]", "ED · S01–S02"])
-        // Beside the seasons, not in with their episodes; scenes too.
-        let shown = snapshot(clips)
-        let lines = ClipsTabModel.lines(snapshot: shown, used: [:], collapsed: []) {
+        #expect(headings == [
+            "Show", "Openings", "OP · S01", "OP · S02", "S01", "[S1E1]", "[S1E2]", "S02", "[S2E1]", "[S2E2]", "Endings", "ED · S01–S02",
+        ])
+    }
+
+    /// Each heading is set in under the one it belongs to; pictures keep
+    /// the list's width.
+    @Test func headingsAreSetInByWhatTheyAreUnder() {
+        var single = F.clip("Single")
+        single.info = MediaInfo(series: "Show")
+        let shown = snapshot([episode(1, [(.opening, op, 0, 5)]), single, F.clip("Loose")])
+        let lines = ClipsTabModel.lines(snapshot: shown, used: [:]) {
             FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 400)
         }
-        let outdented = lines.filter { ClipsTabModel.isAtSeriesLevel($0, snapshot: shown) }.map { line -> String in
-            switch line {
-            case .group(let group): group.title
-            case .credits(let block): block.sequence.title
-            default: "scene"
+        let depths = lines.compactMap { line -> String? in
+            let depth = ClipsTabModel.depth(of: line, snapshot: shown)
+            return switch line {
+            case .group(let group): "\(depth) \(group.title)"
+            case .heading(let clip, _): "\(depth) \(clip.name)"
+            case .credits(let block): "\(depth) \(block.sequence.title)"
+            default: depth == 0 ? nil : "a picture set in"
             }
         }
-        #expect(outdented == ["Show", "OP", "scene", "ED", "scene"])
+        #expect(depths == [
+            "0 Show", "1 Openings", "2 OP", "1 S01", "2 S1E1", "1 Single", "0 Not in a Series", "1 Loose",
+        ])
+    }
+
+    /// Openings and Endings close as a season does, and a rule parts them
+    /// from the seasons even then.
+    @Test func openingsClose() {
+        let clip = episode(1, [(.opening, op, 0, 5), (.ending, ed, 15, 20)])
+        let shown = snapshot([clip])
+        let series = ClipsTabModel.groupKeys(of: clip).series
+        let openings = ClipsTabModel.creditsKey(.opening, series: series), endings = ClipsTabModel.creditsKey(.ending, series: series)
+        let collapsed = CollapsedHeadings(groups: [openings, endings])
+        #expect(listing(shown, collapsed: collapsed) == ["Show", "Openings", "S01", "[S1E1]", "S1E1 5", "S1E1 10", "Endings"])
+        #expect(ClipsTabModel.isHidden(shown.entries[0].id, snapshot: shown, collapsed: collapsed))
+        #expect(ClipsTabModel.allGroupKeys(of: clip).contains(openings))
+        // One level with the seasons, for closing them all.
+        #expect(ClipsTabModel.headings(like: .group(openings), snapshot: shown).count == 3)
+        let all = CollapsedHeadings(groups: Set([openings, endings] + [ClipsTabModel.groupKeys(of: clip).season].compactMap { $0 }))
+        let lines = ClipsTabModel.lines(snapshot: shown, used: [:], collapsed: all) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 400)
+        }
+        let rules = ClipsTabModel.rules(of: lines)
+        #expect(lines.map { rules[$0.id] == .above } == [false, false, true, true])
     }
 
     /// Found in another episode, an opening can end a frame past the cut
@@ -111,7 +131,7 @@ import Testing
         let frame = 1.0 / 24
         for (from, to) in [(5.0, 10 + frame), (5 + frame, 10 - frame), (5 - 3 * frame, 10 + 3 * frame)] {
             let shown = snapshot([episode(1, [(.opening, op, from, to)])])
-            #expect(listing(shown) == ["Show", "S01", "OP · E01", "S1E1 5", "[S1E1]", "S1E1 0", "S1E1 10", "S1E1 15"])
+            #expect(listing(shown) == ["Show", "Openings", "OP · E01", "S1E1 5", "S01", "[S1E1]", "S1E1 0", "S1E1 10", "S1E1 15"])
             #expect(shown.creditsBefore.values.first?.first?.pieces == [MediaPiece(assetID: shown.clips[0].id, start: F.s(5), end: F.s(10))])
         }
     }
@@ -120,7 +140,7 @@ import Testing
     @Test func aMarkOffTheCutsPartsItsScenes() {
         let clips = [episode(1, [(.opening, op, 2, 7)])]
         let shown = snapshot(clips)
-        #expect(listing(shown) == ["Show", "S01", "OP · E01", "S1E1 2", "S1E1 5", "[S1E1]", "S1E1 0", "S1E1 7", "S1E1 10", "S1E1 15"])
+        #expect(listing(shown) == ["Show", "Openings", "OP · E01", "S1E1 2", "S1E1 5", "S01", "[S1E1]", "S1E1 0", "S1E1 7", "S1E1 10", "S1E1 15"])
         #expect(Set(shown.entries.map(\.id)).count == shown.entries.count)
         let parts = shown.entries.reduce(0) { $0 + $1.seconds }
         #expect(abs(parts - 20) < 1e-6)
@@ -157,8 +177,8 @@ import Testing
     @Test func collapsingHidesOnlyThatHeadingsScenes() {
         let clips = [episode(1, [(.opening, op, 0, 5)])]
         let shown = snapshot(clips)
-        #expect(listing(shown, collapsed: [op]) == ["Show", "S01", "OP · E01", "[S1E1]", "S1E1 5", "S1E1 10", "S1E1 15"])
-        #expect(listing(shown, collapsed: [clips[0].id]) == ["Show", "S01", "OP · E01", "S1E1 0", "[S1E1]"])
+        #expect(listing(shown, collapsed: [op]) == ["Show", "Openings", "OP · E01", "S01", "[S1E1]", "S1E1 5", "S1E1 10", "S1E1 15"])
+        #expect(listing(shown, collapsed: [clips[0].id]) == ["Show", "Openings", "OP · E01", "S1E1 0", "S01", "[S1E1]"])
         let opening = shown.entries[0].id
         #expect(ClipsTabModel.isHidden(opening, snapshot: shown, collapsed: [op]))
         #expect(!ClipsTabModel.isHidden(opening, snapshot: shown, collapsed: [clips[0].id]))
@@ -196,7 +216,7 @@ import Testing
         var filter = KeywordFilter()
         filter.toggle("sky")
         let filtered = ClipsTabModel.filtered(shown, by: filter)
-        #expect(listing(filtered) == ["Show", "S01", "OP · E01–E02", "S1E1 0"])
+        #expect(listing(filtered) == ["Show", "Openings", "OP · E01–E02", "S1E1 0"])
         #expect(filtered.order.count == 1)
     }
 }

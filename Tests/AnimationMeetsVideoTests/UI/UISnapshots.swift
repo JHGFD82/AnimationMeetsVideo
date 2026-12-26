@@ -743,19 +743,28 @@ struct UISnapshots {
         )
     }
 
-    /// Files under their series and seasons, the first season closed.
+    /// Files under their series and seasons, the first season closed, with
+    /// the series' opening and ending apart from them, the endings closed.
     @Test func clipsTabSeries() async throws {
         var project = EditingProject.empty
+        let opening = UUID(), ending = UUID()
         for (season, episode) in [(1, 1), (1, 2), (2, 1)] {
             var song = try SnapshotSupport.clickSong(named: "clips-tab-series-\(season)\(episode)", seconds: 4)
             song.info = MediaInfo(series: "Harbor Lights", season: season, episode: episode)
+            song.markCredits(.opening, sequence: opening, range: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)))
+            song.markCredits(.ending, sequence: ending, range: CMTimeRange(start: CMTime(value: 3, timescale: 1), duration: CMTime(value: 1, timescale: 1)))
             project.addMedia(song)
         }
         project.addMedia(try SnapshotSupport.clickSong(named: "clips-tab-series-loose", seconds: 4))
         let access = ProjectAccess()
         access.value = project
         let memory = TimelineViewMemory()
-        memory.updateBrowser { $0.collapsedGroups = [ClipsTabModel.seasonKey(series: MediaInfo.seriesKey("Harbor Lights"), number: 1)] }
+        memory.updateBrowser {
+            let key = MediaInfo.seriesKey("Harbor Lights")
+            $0.collapsedGroups = [
+                ClipsTabModel.seasonKey(series: key, number: 1), ClipsTabModel.creditsKey(.ending, series: ClipsTabModel.seriesGroupKey(key)),
+            ]
+        }
         let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-series"))
         defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
         defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)

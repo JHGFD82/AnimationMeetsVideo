@@ -48,15 +48,15 @@ Only videos can be marked. A sequence belongs to one series (see
   it**, whichever was marked first, and the far end of the heading says
   which. Taking that episode out of the project, or its mark off, gives
   the sequence to the next one.
-- An opening goes before the first file that has it, an ending after the
-  last, so they stand around the part of the season that uses them. When
-  no episode of the season before it has an opening (or after it, an
-  ending), it goes to the season's edge instead: a finale that plays no
-  ending stays inside the season, not after its ED. One
-  that files of **several seasons** have belongs to the series, not to
-  one season: it goes outside their season headings and is set out at
-  the series' level, beside the seasons rather than in with their
-  episodes, its scenes too.
+- A series' openings are together under an **Openings** heading over its
+  seasons, and its endings under **Endings** after them, at the seasons'
+  own level (`GroupHeading.Level.credits`), so they are never in with a
+  season's episodes. Those of several seasons come first, then the rest
+  by the episode they start with. Both headings close as a season's does,
+  and are marked with a note and in secondary ink, so neither reads as
+  one more season. In files of no series, which have no such headings, an
+  opening goes before the first file that has it and an ending after the
+  last.
 - The heading says which episodes have it ("OP · E01–E12"). Where the
   series has several seasons each run of episodes says its season, and a
   whole season is said by its number: "S01", "S01, S03 E11",

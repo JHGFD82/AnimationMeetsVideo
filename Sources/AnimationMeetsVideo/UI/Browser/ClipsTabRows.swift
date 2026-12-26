@@ -110,6 +110,17 @@ extension ClipsTabModel {
 
     static func seasonKey(series key: String, number: Int) -> String { "season:\(key)\u{1F}\(number)" }
 
+    /// The key of the heading over a series' openings, or its endings, given
+    /// the series' own (`seriesGroupKey`).
+    static func creditsKey(_ kind: CreditsKind, series key: String) -> String { "\(kind.rawValue)s:\(key)" }
+
+    /// Every heading's key that `clip` can be listed under, by itself or by
+    /// its openings and endings.
+    static func allGroupKeys(of clip: MediaClip) -> [String] {
+        let keys = groupKeys(of: clip)
+        return [keys.series] + [keys.season].compactMap { $0 } + Set(clip.credits.map(\.kind)).map { creditsKey($0, series: keys.series) }
+    }
+
     /// Notes what is listed under which heading (`Snapshot.headingsOver`,
     /// `itemsUnder`), once, since each heading asks at every redraw.
     static func index(_ snapshot: inout Snapshot) {
@@ -127,7 +138,11 @@ extension ClipsTabModel {
             if snapshot.groupsBySeries, let clip = snapshot.byID[item]?.clip {
                 let keys = groups[clip.id] ?? groupKeys(of: clip)
                 groups[clip.id] = keys
-                if let season = keys.season, sequence.map(snapshot.seriesCredits.contains) != true { headings.append(.group(season)) }
+                if let kind = sequence.flatMap({ snapshot.seriesCredits[$0] }) {
+                    headings.append(.group(creditsKey(kind, series: keys.series)))
+                } else if let season = keys.season {
+                    headings.append(.group(season))
+                }
                 headings.append(.group(keys.series))
             }
             over[item] = headings
@@ -138,13 +153,14 @@ extension ClipsTabModel {
     }
 
     /// Every heading listed, for opening or closing them all: those of
-    /// `heading`'s own level, so closing every season leaves the series.
+    /// `heading`'s own level, so closing every season (and the openings and
+    /// endings beside them) leaves the series.
     static func headings(like heading: LineID, snapshot: Snapshot) -> [LineID] {
-        func isSeason(_ key: String) -> Bool { key.hasPrefix("season:") }
+        func isSeries(_ key: String) -> Bool { key.hasPrefix("series:") }
         var seen = Set<LineID>()
         return snapshot.order.flatMap { snapshot.headingsOver[$0] ?? [] }.filter { other in
             let isAlike = switch (heading, other) {
-            case (.group(let a), .group(let b)): isSeason(a) == isSeason(b)
+            case (.group(let a), .group(let b)): isSeries(a) == isSeries(b)
             // Videos and their openings and endings are one level.
             case (.heading, .heading), (.heading, .credits), (.credits, .heading), (.credits, .credits): true
             default: false

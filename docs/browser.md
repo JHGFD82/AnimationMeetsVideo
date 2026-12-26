@@ -69,9 +69,12 @@ wide in each.
   scenes, Select All takes them in, and Show in Clips Browser opens the
   video again. A series' and a season's heading (see
   [file-info.md](file-info.md)) has a triangle too, and closes and is
-  picked the same way. A click on a triangle with Option opens or closes
-  every heading of its level: all the videos, all the seasons or all the
-  series. What is closed is remembered with the window's
+  picked the same way, and so have Openings and Endings, beside the
+  seasons. A double-click on any of these headings opens or closes it
+  too. A click on a triangle with Option opens or closes
+  every heading of its level: all the videos, all the seasons (openings
+  and endings with them) or all the series, which is in the menus of the
+  last two as well. What is closed is remembered with the window's
   view state, as the Timelines tab's triangles are. Finding
   scenes again shows the whole clip until they are found. Audio files are
   clips with a waveform in place of thumbnails.
@@ -206,7 +209,7 @@ first keyword; see [keywords.md](keywords.md)) or **Series** (by series, then
 season, episode and order, those with none last by name; see
 [file-info.md](file-info.md)). Whatever the order, once any file is in
 a series the files of each series are gathered at the top under its
-name, set in, the rest after them in the order chosen.
+name, their headings set in by what they are under, the rest after them in the order chosen.
 A video's scenes stay in
 source order under it. Over the list, a filter bar searches names and
 keywords and shows only clips with the keywords picked
