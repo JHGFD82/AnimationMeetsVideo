@@ -9,7 +9,7 @@
   "controls": [
     {"id": "maskCenter", "name": "Center", "type": "point", "handle": false},
     {"id": "maskAnchor", "name": "Anchor", "type": "vector", "components": ["X", "Y"], "default": [0, 0], "range": [-10000, 10000], "unit": "%"},
-    {"id": "maskSize", "name": "Size", "type": "vector", "components": ["Width", "Height"], "default": [960, 540], "range": [0, 100000], "unit": "px"},
+    {"id": "maskSize", "name": "Size", "type": "vector", "components": ["Width", "Height"], "default": [960, 540], "range": [0, 100000], "unit": "px", "linkable": true},
     {"id": "maskRoundness", "name": "Roundness", "type": "number", "default": 0, "range": [0, 50000], "unit": "px"},
     {"id": "maskFeather", "name": "Feather", "type": "number", "default": 20, "range": [0, 10000], "unit": "px"},
     {"id": "maskAngle", "name": "Angle", "type": "number", "default": 0, "unit": "°"},

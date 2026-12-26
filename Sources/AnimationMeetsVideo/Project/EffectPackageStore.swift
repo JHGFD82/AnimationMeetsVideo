@@ -551,6 +551,7 @@ enum EffectPackageStore {
             "vector": object(common + [
                 .required("components", .array(.string)), .required("default", .numbers(count: nil)),
                 .optional("range", .numbers(count: 2)), .optional("unit", unit), .optional("step", .number),
+                .optional("linkable", .bool),
             ]),
             "point": object(common + [.optional("default", .numbers(count: 2)), .optional("handle", .bool)]),
             "color": object(common + [.required("default", .numbers(count: nil))]),
@@ -1189,10 +1190,16 @@ enum EffectPackageStore {
                     throw JSONShapeError(message: "Expected a list of \(components.count) numbers, one per component", path: path + ".default")
                 }
                 try checkDefaults(values)
-                return ControlDefinition(
+                let linkable = entry["linkable"] as? Bool ?? false
+                guard !linkable || components.count == 2 else {
+                    throw JSONShapeError(message: "Only a vector with 2 components can be linkable", path: path + ".linkable")
+                }
+                var definition = ControlDefinition(
                     kind, name, owner, defaults: values, unit: unit, dragStep: StrictJSON.number(entry["step"]) ?? Self.dragStep(unit),
                     range: range, componentNames: components
                 )
+                definition.isLinkable = linkable
+                return definition
             case "point":
                 var definition = ControlDefinition(
                     kind, name, owner, defaults: StrictJSON.numbers(entry["default"]) ?? [0, 0], unit: " px", componentNames: ["Δx", "Δy"]

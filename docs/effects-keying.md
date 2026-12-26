@@ -108,7 +108,9 @@ so the edge is smooth. Sizes and positions are in the timeline's pixels,
 scaled to the output, so a mask looks the same at any viewer size.
 Center and the corners are point controls: an offset from the middle of
 the frame, down positive. Angle turns the shape clockwise. Keep Outside
-inverts the mask.
+inverts the mask. The link button between a Box or Ellipse Mask's width and
+height keeps their proportion as either changes, as Transform's Scale has;
+it is off to begin with, as a shape's Size is.
 
 Box Mask and Ellipse Mask have an **Anchor**, the point of the shape
 that Size and Angle work about, keyframes' in between included. It is in

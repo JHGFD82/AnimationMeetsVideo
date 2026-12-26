@@ -343,6 +343,10 @@ struct ControlDefinition: Sendable {
     /// For a point: whether the viewer shows a handle for it (its
     /// package's `"handle": false` leaves it out).
     var showsViewerHandle = true
+    /// For a package's `vector` of two: whether they can be linked, so
+    /// changing one changes the other in proportion (its package's
+    /// `"linkable": true`; see `ControlKind.isLinkable`).
+    var isLinkable = false
 
     // Worked out from the rest when the registry is made (see
     // `ControlKind`).

@@ -100,6 +100,22 @@ import Testing
         #expect(try problem(manifest) != nil)
     }
 
+    @Test func aVectorOfTwoCanBeLinkable() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var manifest = glow
+        var controls = manifest["controls"] as! [[String: Any]]
+        controls[4]["linkable"] = true
+        manifest["controls"] = controls
+        let package = try EffectPackageStore.read(try write(manifest))
+        #expect(package.controls.first { $0.kind.savedName == "gains" }?.isLinkable == true)
+        #expect(package.controls.first { $0.kind.savedName == "radius" }?.isLinkable == false)
+        // Three numbers have no proportion to keep.
+        controls[4]["components"] = ["Low", "Middle", "High"]
+        controls[4]["default"] = [0, 0, 0]
+        manifest["controls"] = controls
+        #expect(try problem(manifest)?.contains("linkable") == true)
+    }
+
     @Test func packagesAreInstalledAfterTheBuiltInEffects() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let package = try EffectPackageStore.read(try write(glow))

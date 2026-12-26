@@ -246,6 +246,23 @@ private func seconds(_ value: Double) -> CMTime {
         #expect(control.number.value.values == [200, 50])
     }
 
+    /// A Box or Ellipse Mask's size, apart until its link is turned on.
+    @Test(arguments: ["rectangleMask", "ellipseMask"])
+    func aLinkedMaskSizeKeepsItsProportion(id: String) throws {
+        let kind = ControlKind(package: id, control: "maskSize")
+        #expect(kind.isLinkable && !kind.linksByDefault)
+        #expect(!ControlKind(package: id, control: "maskAnchor").isLinkable)
+        var effect = Effect(kind: EffectKind(package: id))
+        effect.changeControl(kind) { $0.number = AnimatedValue(ComponentValue(values: [400, 200])) }
+        effect.changeControl(kind) { $0.setComponent(0, to: 500, at: .zero) }
+        #expect(effect.control(kind)?.number.value.values == [500, 200])
+        effect.changeControl(kind) { control in
+            control.linked = true
+            control.setComponent(0, to: 1000, at: .zero)
+        }
+        #expect(effect.control(kind)?.number.value.values == [1000, 400])
+    }
+
     @Test func opacityAndAmountControlsAreClamped() {
         var control = EffectControl(kind: .opacity)
         control.setComponent(0, to: 150, at: .zero)

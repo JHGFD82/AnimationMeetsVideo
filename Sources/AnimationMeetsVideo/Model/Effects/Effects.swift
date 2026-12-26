@@ -279,10 +279,10 @@ struct ControlKind: RawRepresentable, Hashable, Identifiable, Sendable {
 
     /// Whether its two axes can be linked, so editing one changes the other
     /// in proportion.
-    var isLinkable: Bool { linksByDefault || self == .shapeSize || self == .patternSize || self == .cellSize }
+    var isLinkable: Bool { linksByDefault || self == .shapeSize || self == .patternSize || self == .cellSize || definition.isLinkable }
 
-    /// Whether a new control's axes are linked: a scale's are, a shape's
-    /// size, whose width is usually set on its own, isn't.
+    /// Whether a new control's axes are linked: a scale's are, a shape's or
+    /// a mask's size, whose width is usually set on its own, isn't.
     var linksByDefault: Bool { self == .scale || self == .contentsScale || self == .offsetScale }
 
     /// Whether the control is a color: red, green, blue and alpha, 0...1,

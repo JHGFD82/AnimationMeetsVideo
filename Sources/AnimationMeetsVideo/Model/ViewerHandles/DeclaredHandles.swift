@@ -184,7 +184,12 @@ struct DeclaredHandles: ViewerHandleSet {
         for (set, value) in settings {
             result.effects[effectIndex].changeControl(set.control) { control in
                 control.enabled = true
+                // A handle that sets both numbers says what each is; one
+                // that sets a linked size's width takes its height along.
+                let linked = control.linked
+                if settings.count(where: { $0.0.control == set.control }) > 1 { control.linked = false }
                 control.setComponent(set.component ?? 0, to: value, at: context.sourceTime)
+                control.linked = linked
             }
         }
         guard result != context.clip else { return nil }
