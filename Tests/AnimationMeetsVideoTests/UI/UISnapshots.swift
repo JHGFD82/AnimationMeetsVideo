@@ -4982,8 +4982,7 @@ struct UISnapshots {
     }
 
     /// The browser's tab bar at widths that fit its tabs in each style: they
-    /// step down to small, their names closer together, then symbols, clear
-    /// of the panel's buttons.
+    /// step down to small, then to a menu, clear of the panel's buttons.
     @Test func panelTabBarWidths() throws {
         for width in [400, 310, 280, 260, 200] {
             let bar = PanelTabBar(tabs: BrowserTab.allCases, selection: .constant(.clips), title: \.title, symbol: \.symbol, onClose: {}, closeHelp: "Close") {

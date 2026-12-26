@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// A panel's tabs as a segmented control, stepping down in width when the
-/// panel is too narrow for it (`TabSegmentsStyle`). Redrawn only when the
+/// A panel's tabs as a segmented control, or as one menu when the panel is
+/// too narrow for it (`TabSegmentsStyle`), the same in every panel. Redrawn only when the
 /// tabs or the chosen one change (its parent marks it `.equatable()`): a
 /// segmented control is costly to lay out, and the panels around it redraw
 /// on every edit.
 struct TabSegments<Tab: Hashable & Identifiable>: View, Equatable {
     let tabs: [Tab]
     let titles: [String]
-    /// A symbol for each tab, for a panel that can be too narrow for their
-    /// names.
+    /// A symbol for each tab, shown with its name in the menu.
     var symbols: [String]?
     /// The chosen tab when the parent drew, which the comparison uses: the
     /// binding always reads the current one.
@@ -26,9 +25,7 @@ struct TabSegments<Tab: Hashable & Identifiable>: View, Equatable {
         var widths: [TabSegmentsStyle: CGFloat] = [:]
     }
 
-    private var styles: [TabSegmentsStyle] {
-        TabSegmentsStyle.allCases.filter { $0 != .symbols || symbols != nil }
-    }
+    private let styles = TabSegmentsStyle.allCases
 
     var body: some View {
         // A segmented control doesn't shrink, so in a narrow panel it ran
@@ -78,12 +75,11 @@ struct TabSegments<Tab: Hashable & Identifiable>: View, Equatable {
 /// How a panel's tabs are drawn, from the widest.
 enum TabSegmentsStyle: CaseIterable {
     case regular, small
-    /// A strip of the inspector's own buttons (`PanelSegmentedPicker`), each
-    /// as wide as its name: a segmented control gives every tab the room of
-    /// the longest.
-    case names
-    /// The same strip with a symbol for each tab, and its name as the help.
-    case symbols
+    /// A menu showing the chosen tab, up to `menuWidth` wide and as narrow
+    /// as it has to be.
+    case menu
+
+    static let menuWidth: CGFloat = 150
 
     /// The widest of `styles` that fits `room`, else the narrowest; the
     /// widest until the room and `widths` are known.
@@ -105,8 +101,12 @@ struct TabSegmentsControl<Tab: Hashable & Identifiable>: View {
         switch style {
         case .regular: picker.controlSize(.regular)
         case .small: picker.controlSize(.small)
-        case .names: strip { .text(titles[$0]) }
-        case .symbols: strip { index in symbols.map { PanelGlyph.symbol($0[index]) } ?? PanelGlyph.text(titles[index]) }
+        case .menu:
+            PanelMenuField(
+                glyph: symbols.flatMap { symbols in tabs.firstIndex(of: selection).map { .symbol(symbols[$0]) } }, name: "Tabs",
+                options: Array(zip(tabs, titles)).map { (value: $0.0, name: $0.1) }, selection: selection
+            ) { selection = $0 }
+                .frame(maxWidth: TabSegmentsStyle.menuWidth, alignment: .leading)
         }
     }
 
@@ -119,13 +119,5 @@ struct TabSegmentsControl<Tab: Hashable & Identifiable>: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-    }
-
-    private func strip(_ glyph: (Int) -> PanelGlyph) -> some View {
-        PanelSegmentedPicker(
-            name: "Tabs",
-            segments: tabs.indices.map { PanelSegment(value: tabs[$0], glyph: glyph($0), name: titles[$0]) },
-            selection: selection, isTight: true
-        ) { selection = $0 }
     }
 }

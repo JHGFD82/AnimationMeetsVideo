@@ -6,7 +6,8 @@ struct PanelTabBar<Tab: Hashable & Identifiable, Accessory: View>: View {
     let tabs: [Tab]
     @Binding var selection: Tab
     let title: KeyPath<Tab, String>
-    /// What a tab shows where the panel is too narrow for the names.
+    /// What a tab shows beside its name where the panel is too narrow for
+    /// tabs, which are then a menu.
     let symbol: KeyPath<Tab, String>?
     let onClose: (() -> Void)?
     let closeHelp: String
@@ -44,6 +45,8 @@ struct PanelTabBar<Tab: Hashable & Identifiable, Accessory: View>: View {
                 .accessibilityLabel(closeHelp)
             }
         }
+        // As tall with a menu as with tabs.
+        .frame(minHeight: 24)
         .padding(.horizontal, Design.Space.rail)
         .padding(.vertical, Design.Space.close)
         .rail(.raised)

@@ -14,6 +14,15 @@ enum EffectsLibraryTab: String, CaseIterable, Identifiable {
         case .presets: "Presets"
         }
     }
+
+    /// Shown for it where there is no room for tabs, but a menu.
+    var symbol: String {
+        switch self {
+        case .effects: "wand.and.stars"
+        case .transitions: "square.lefthalf.filled"
+        case .presets: "slider.horizontal.3"
+        }
+    }
 }
 
 /// The things that can be dragged onto clips, in tabs: effects,
@@ -41,7 +50,7 @@ struct EffectsLibrary: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelTabBar(tabs: EffectsLibraryTab.allCases, selection: $tab, title: \.title, onClose: onClose, closeHelp: "Hide the Effects Library")
+            PanelTabBar(tabs: EffectsLibraryTab.allCases, selection: $tab, title: \.title, symbol: \.symbol, onClose: onClose, closeHelp: "Hide the Effects Library") { EmptyView() }
             switch tab {
             case .effects:
                 EffectsListPanel(project: $project, timelineID: timelineID, selection: selection, state: state)

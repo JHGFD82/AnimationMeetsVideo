@@ -27,24 +27,23 @@ struct TabSegmentsTests {
         #expect(Set(widths).count == widths.count)
     }
 
-    @Test func theBrowsersNamesFitAtItsFirstWidth() {
-        #expect(width(.names) <= room(inBrowser: 260))
-    }
-
-    @Test func theBrowsersSymbolsFitAtItsNarrowest() {
-        #expect(width(.symbols) <= room(inBrowser: 200))
+    /// The menu keeps to the room there is, and to its own width in more.
+    @Test func theMenuFitsWhateverRoomThereIs() {
+        let menu = NSHostingController(rootView: TabSegmentsControl(
+            tabs: BrowserTab.allCases, titles: BrowserTab.allCases.map(\.title), symbols: BrowserTab.allCases.map(\.symbol),
+            style: .menu, selection: .constant(.generators)
+        ))
+        #expect(menu.sizeThatFits(in: CGSize(width: room(inBrowser: 200), height: 40)).width <= room(inBrowser: 200) + 0.5)
+        #expect(menu.sizeThatFits(in: CGSize(width: 600, height: 40)).width <= TabSegmentsStyle.menuWidth + 0.5)
     }
 
     @Test func theWidestStyleThatFitsIsShown() {
-        let widths: [TabSegmentsStyle: CGFloat] = [.regular: 270, .small: 250, .names: 155, .symbols: 90]
+        let widths: [TabSegmentsStyle: CGFloat] = [.regular: 270, .small: 250, .menu: 115]
         func shown(in room: CGFloat?) -> TabSegmentsStyle { .widest(of: TabSegmentsStyle.allCases, in: room, widths: widths) }
         #expect(shown(in: nil) == .regular)
         #expect(shown(in: 270) == .regular)
         #expect(shown(in: 269) == .small)
-        #expect(shown(in: 164) == .names)
-        #expect(shown(in: 104) == .symbols)
-        #expect(shown(in: 40) == .symbols)
-        // Without symbols the names are the last.
-        #expect(TabSegmentsStyle.widest(of: [.regular, .small, .names], in: 40, widths: widths) == .names)
+        #expect(shown(in: 249) == .menu)
+        #expect(shown(in: 40) == .menu)
     }
 }

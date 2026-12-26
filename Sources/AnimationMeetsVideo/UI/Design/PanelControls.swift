@@ -27,8 +27,6 @@ enum PanelGlyph {
 struct PanelGlyphView: View {
     let glyph: PanelGlyph
     var ink: Color = Design.textSecondary
-    /// Leaves out the room at the ends of a word.
-    var isTight = false
 
     var body: some View {
         switch glyph {
@@ -42,7 +40,7 @@ struct PanelGlyphView: View {
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, letters.count > 3 && !isTight ? 4 : 0)
+                .padding(.horizontal, letters.count > 3 ? 4 : 0)
         case .drawn(let draw):
             Canvas { context, size in draw(&context, size, ink) }
                 .frame(width: 16, height: 14)
@@ -92,8 +90,6 @@ struct PanelSegmentButton: View {
     var help: String?
     /// Stretches to share the track's width with the others.
     var fills = false
-    /// Sets words closer together, for a panel's tabs.
-    var isTight = false
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
@@ -105,11 +101,11 @@ struct PanelSegmentButton: View {
             // minimum, which would let a word be given less than it needs.
             ZStack {
                 Color.clear.frame(width: Design.PanelControl.buttonWidth, height: 1)
-                PanelGlyphView(glyph: glyph, ink: ink, isTight: isTight)
+                PanelGlyphView(glyph: glyph, ink: ink)
             }
             .frame(maxWidth: fills ? .infinity : nil)
             .frame(height: Design.PanelControl.height - 2)
-            .padding(.horizontal, isTight ? 3 : 2)
+            .padding(.horizontal, 2)
             .background {
                 if isOn {
                     RoundedRectangle(cornerRadius: Design.Radius.control - 1, style: .continuous)
@@ -155,15 +151,13 @@ struct PanelSegmentedPicker<Value: Hashable>: View {
     let selection: Value
     /// Stretches the buttons to the width offered.
     var fills = false
-    /// Sets words closer together, for a panel's tabs.
-    var isTight = false
     let onPick: (Value) -> Void
 
     var body: some View {
         PanelTrack {
             ForEach(segments.indices, id: \.self) { index in
                 let segment = segments[index]
-                PanelSegmentButton(glyph: segment.glyph, name: segment.name, isOn: segment.value == selection, fills: fills, isTight: isTight) {
+                PanelSegmentButton(glyph: segment.glyph, name: segment.name, isOn: segment.value == selection, fills: fills) {
                     onPick(segment.value)
                 }
             }

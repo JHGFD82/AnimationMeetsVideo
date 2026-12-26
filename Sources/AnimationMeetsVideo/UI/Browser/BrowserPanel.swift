@@ -17,7 +17,7 @@ enum BrowserTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Shown for it in a browser too narrow for the names.
+    /// Shown for it in a browser too narrow for tabs, which has a menu.
     var symbol: String {
         switch self {
         case .clips: "film.stack"
