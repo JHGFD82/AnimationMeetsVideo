@@ -17,6 +17,28 @@ import Testing
         return Double(Int(pixel[0]) + Int(pixel[1]) + Int(pixel[2])) / (3 * 255)
     }
 
+    /// The layer's clips that weren't opened are its neighbours, however the
+    /// run moves; another layer's aren't.
+    @Test func neighboursAreTheLayersOtherClips() throws {
+        var project = EditingProject.empty
+        func clip(at seconds: Int64) -> TimelineClip {
+            TimelineClip(source: .adjustment, startOffset: CMTime(value: seconds, timescale: 1), trimStart: .zero, trimEnd: CMTime(value: 2, timescale: 1))
+        }
+        let before = clip(at: 0), opened = clip(at: 3), after = clip(at: 6)
+        project.timelines[0].layers = [
+            TimelineLayer(customName: nil, kind: .video, clips: [clip(at: 0)]),
+            TimelineLayer(customName: nil, kind: .video, clips: [before, opened, after]),
+        ]
+        let run = try MotionRun.opening([opened.id], in: project.rootTimelineID, of: project).get()
+        let session = MotionDesignSession(run: run, project: project, playback: PlaybackModel())
+        defer { session.end() }
+        #expect(session.neighbours.map(\.id) == [before.id, after.id])
+        session.beginDrag()
+        session.dragPiece(opened.id, by: CMTime(value: 1, timescale: 2))
+        session.endDrag("Move Clip")
+        #expect(session.neighbours.map(\.id) == [before.id, after.id])
+    }
+
     @Test func editsReachTheProjectAsTheyAreMade() throws {
         var project = EditingProject.empty
         let clip = TimelineClip(source: .adjustment, startOffset: CMTime(value: 2, timescale: 1), trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))

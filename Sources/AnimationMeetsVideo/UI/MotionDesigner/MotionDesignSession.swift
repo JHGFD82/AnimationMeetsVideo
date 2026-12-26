@@ -82,6 +82,14 @@ final class MotionDesignSession: SecondsViewport {
     /// A notice over the lanes, which any click puts away: why a clip held
     /// by a locked marker didn't move.
     var notice: String?
+
+    /// The layer's other clips, which the run's can't be moved or grown
+    /// over (`MotionRun.others`): shown faded beside them.
+    var neighbours: [TimelineClip] {
+        let ids = Set(run.pieces.map(\.id))
+        return (timeline.layers.first { $0.id == run.layerID }?.clips ?? []).filter { !ids.contains($0.id) }
+    }
+
     // MARK: View
 
     /// The run as it opened, and the room the window keeps either side of

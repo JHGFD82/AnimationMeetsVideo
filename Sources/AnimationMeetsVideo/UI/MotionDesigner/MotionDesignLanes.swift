@@ -248,6 +248,12 @@ struct MotionDesignLanes: View {
     }
 
     private func drawGraph(in context: inout GraphicsContext, size: CGSize, stack: Stack) {
+        // Shaded where the layer's other clips are, as far as these can go.
+        for clip in session.neighbours {
+            let x0 = max(0, session.x(of: clip.startOffset.seconds)), x1 = min(size.width, session.x(of: clip.endOffset.seconds))
+            guard x1 > x0 else { continue }
+            context.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: size.height)), with: .color(.black.opacity(0.22)))
+        }
         // A faint band for each clip's footage, up the graph.
         for (index, piece) in session.run.pieces.enumerated() where index % 2 == 1 {
             let top = stack.y(piece: index, source: piece.map.trimEnd)
@@ -967,12 +973,6 @@ private struct MotionLoopLane: View {
     }
 }
 
-/// Where the pointer skims the lanes, drawn as the timeline's skimmer
-/// (`TimelineSkimLine`): a red hairline without a head. It reads the skim
-/// itself, so following the pointer redraws only this line.
-private struct MotionSkimLine: View {
-    let session: MotionDesignSession
-    let height: CGFloat
 /// The timeline's own playhead, its head at the top of the ruler, and its
 /// snap line; while playing it runs on the player's clock. A view of its
 /// own: `MotionDesignSession.playhead` changes 30 times a second while
@@ -1026,6 +1026,12 @@ private struct MotionPlayheadElement: View {
     }
 }
 
+/// Where the pointer skims the lanes, drawn as the timeline's skimmer
+/// (`TimelineSkimLine`): a red hairline without a head. It reads the skim
+/// itself, so following the pointer redraws only this line.
+private struct MotionSkimLine: View {
+    let session: MotionDesignSession
+    let height: CGFloat
 
     var body: some View {
         if let time = session.playback.skimTime {

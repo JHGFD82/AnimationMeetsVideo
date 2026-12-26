@@ -126,6 +126,9 @@ music.
   clip to move it by whole frames; drag its strip edge to trim footage.
   A scene bracket marks an edge with no further footage to reveal.
 - The graph shows timeline time across and source time up. Its slope is
+  The layer's other clips are there too, faded, and the graph is shaded
+  under them: a clip that won't go further has come up against one. They
+  only show, and take no clicks or drags.
   speed, read out over each stretch. Each clip has its own colour; gaps
   are dashed. A locked marker is larger and brighter, with a pin from
   its frame through the graph to the music. Unlocked markers have no pin.

@@ -40,7 +40,10 @@ struct UISnapshots {
         var music = TimelineClip(source: .media(song.id), startOffset: .zero, trimStart: .zero, trimEnd: seconds(16))
         music.streams = .audio
         project.timelines[0].layers = [
-            TimelineLayer(customName: nil, kind: .video, clips: [first, second]),
+            // The third isn't opened: it shows faded after them.
+            TimelineLayer(customName: nil, kind: .video, clips: [
+                first, second, TimelineClip(source: .media(footage.id), startOffset: seconds(9), trimStart: .zero, trimEnd: seconds(4)),
+            ]),
             TimelineLayer(customName: nil, kind: .music, clips: [music]),
         ]
 
