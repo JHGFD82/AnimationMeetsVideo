@@ -196,6 +196,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F234 | A clip narrower than its timeline, in colors converted to the timeline's, filled its left black bar with its own color and ended a pixel short, in the viewer and exports | 7 | rendering | 2 | reproduced on CI | fixed | this entry's commit · fails without (`aNarrowerMovieIsPillarboxedInTheMiddle`), `KernelPlaceTests` | nonblocking |
 | F235 | Footage in other colors than its timeline's was converted twice from the second frame of each read on: slightly off for SD, badly for HDR in SDR and SDR in HDR, in the viewer, renders and exports | 7 | color | 2 | reproduced on CI | fixed | this entry's commit · fails without (the seek tests of `RenderingChecksTests`), `f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe` | nonblocking |
 | F236 | Copying footage to ProRes read it on Swift's cooperative pool: several projects' copies at once stalled every read for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · fails without (`RenderSchedulerTests` on CI) | nonblocking |
+| F238 | The scrub cache read frames on Swift's cooperative pool: several editors' caches filling at once stalled every read and background task for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · the event suites run together on CI (`PatternCanvasInteractionTests.aCellThatFollowsIsMeasured` stalled) | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5361,6 +5362,17 @@ copies one file at a time, so the app was within its margin; each of these
 tests has a project of its own, and renders wait for its copies. *Fixed:*
 a copy's frames and its reading back go through `SampleReading.run`, as
 the analyses do, which hold no thread of the pool.
+
+**F238 — *(fixed)* The scrub cache was read on the cooperative pool.**
+*Observed (CI, a virtual M1 with three threads in the pool):* the event
+suites run together stopped at a pattern waiting to be measured, two runs
+of two. The sample shows three `ScrubCache` reads, of editors earlier tests
+had opened, holding every thread of the pool in `copyNextSampleBuffer`, and
+nothing else in the background running (F159). One window fills one cache,
+and F159 counted that as the app's margin; each window has a player of its
+own, so several windows used up more of it. *Fixed:* each frame is read
+through `SampleReading.run`, as a copy's are (F236). Of the app's reads
+F159 lists as blocking the pool, none is left.
 
 **F85 — *(fixed)* A refused script result was reported as kept.** Each
 change is checked at its line against the clips locked when the run

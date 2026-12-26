@@ -139,7 +139,12 @@ final class ScrubCache {
         reader.timeRange = range
         guard reader.startReading() else { return }
         defer { if reader.status == .reading { reader.cancelReading() } }
-        while !Task.isCancelled, let sample = output.copyNextSampleBuffer() {
+        // Each frame is read away from Swift's cooperative pool: a few
+        // editors' caches filling at once held every thread of it (F238 in
+        // docs/code-review-notes.md).
+        let handedOutput = HandedOver(value: output)
+        while !Task.isCancelled,
+              let sample = try? await SampleReading.run({ _ in HandedOver(value: handedOutput.value.copyNextSampleBuffer()) }).value {
             guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
             let time = CMSampleBufferGetPresentationTimeStamp(sample)
             let handedFrame = HandedOver(value: buffer)
