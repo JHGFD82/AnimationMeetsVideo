@@ -679,8 +679,12 @@ is being edited.
 - **Retime (R)**: dragging a clip's edge changes how fast it plays
   instead of how much footage it plays, as Premiere's Rate Stretch does
   (`retimeClip` / `resolvedRetime`); see [Retiming with the Retime
-  tool](#retiming-with-the-retime-tool). Dragging its middle moves it, as
-  the Arrow does; its transitions' sides aren't handles with it.
+  tool](#retiming-with-the-retime-tool). Dragging its middle does nothing:
+  a move pushes the clips after it along, and a retime moves no other clip.
+  Transitions aren't handles with it, so the edges under one that joins
+  two clips are in reach (`reachesUnderTransitions`; with Loop too). While
+  they weren't, a drag begun beside the transition moved the clip, and
+  everything to its right.
 - **Loop (O)**: dragging a clip's edge repeats the part of its footage it
   plays, more or fewer times, as one clip (`loopClip` /
   `resolvedLoopEdge`, `Model/ClipLooping.swift`); see

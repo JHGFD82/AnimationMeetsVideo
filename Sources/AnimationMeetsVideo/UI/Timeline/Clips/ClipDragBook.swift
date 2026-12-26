@@ -13,13 +13,15 @@ final class ClipDragBook {
         case move, slip, trim, retime, loop, loopPoint
 
         /// What dragging the block's middle does with `tool`; nil for the
-        /// blade, which only clicks. The retime and loop tools change
-        /// only what the edges do.
+        /// blade, which only clicks, and for the retime tool, which changes
+        /// one clip and moves none: a drag begun beside an edge rather than
+        /// on it moved the clip, and every one after it along with it. The
+        /// loop tool changes only what the edges do.
         init?(tool: TimelineTool) {
             switch tool {
-            case .arrow, .retime, .loop: self = .move
+            case .arrow, .loop: self = .move
             case .slip: self = .slip
-            case .blade: return nil
+            case .blade, .retime: return nil
             }
         }
 

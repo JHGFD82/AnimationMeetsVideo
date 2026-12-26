@@ -251,6 +251,24 @@ private struct Retiming {
         #expect(others.first?.startOffset == seconds(15))
     }
 
+    /// Nor do they with transitions at the clip's ends, joined or not, or
+    /// in the edits that follow from one (the music, the transitions).
+    @Test(arguments: [ClipEdge.leading, .trailing], [8.0, 11, 13, 19])
+    func noOtherClipMovesWhenOneWithTransitionsIsRetimed(edge: ClipEdge, to time: Double) throws {
+        var r = Retiming()
+        let ids = [r.addNeighbor(at: 6, length: 4), r.addNeighbor(at: 14, length: 2), r.addNeighbor(at: 17, length: 2)]
+        r.project.setTransition(.crossDissolve, at: .leading, of: r.clipID, in: r.timelineID, layer: r.layerID)
+        r.project.setTransition(.crossDissolve, at: .leading, of: ids[1], in: r.timelineID, layer: r.layerID)
+        r.project.setTransition(.crossDissolve, at: .trailing, of: ids[1], in: r.timelineID, layer: r.layerID)
+        #expect(r.clip.transitionIn != nil)
+        let before = r.project
+        r.retime(edge, to: seconds(time))
+        r.project.followMusic(from: before)
+        _ = r.project.keepTransitionsWithinScenes(after: before, sceneTracks: [:])
+        let starts = ids.map { id in r.timeline.layer(id: r.layerID)?.clips.first { $0.id == id }?.startOffset }
+        #expect(starts == [seconds(6), seconds(14), seconds(17)])
+    }
+
     // MARK: Direction and design
 
     @Test func aBackwardsClipStaysBackwards() throws {

@@ -759,6 +759,9 @@ struct LayerClipRow: View {
                         },
                         onWiden: { widen in onApplyJointEdit(clip.id, .widen(widen)) }
                     )
+                    // The edges it covers are what the retime and loop
+                    // tools drag.
+                    .allowsHitTesting(!tool.reachesUnderTransitions)
                     .offset(x: shiftX(of: clip), y: shiftY(of: clip))
                 }
             }
