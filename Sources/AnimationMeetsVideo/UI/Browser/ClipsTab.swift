@@ -617,7 +617,8 @@ struct ClipsTab: View {
         let part = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot)
         let isSelected = picked.contains(entry.id) || part != nil
         let actions = rowActions
-        return ClipTitleRow(
+        // In two parts: as one, the compiler gives up on its type.
+        let row = ClipTitleRow(
             entry: entry, isSelected: isSelected, nameIsSelected: isSelected && picked.range == nil,
             isRenaming: entry.sceneNumber == nil && renamingAsset == entry.clip.id,
             isEditingInfo: entry.sceneNumber == nil && infoAsset == entry.clip.id,
@@ -631,23 +632,24 @@ struct ClipsTab: View {
         .accessibilityValue(isSelected ? "selected" : "")
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction { actions.perform(.select, entry) }
-        .accessibilityAction(named: "Add to Timeline") { actions.perform(.addToTimeline, entry) }
-        .accessibilityAction(named: "Add to Clip Bin") { actions.perform(.addToClipBin, entry) }
-        .accessibilityAction(named: "Skim Forward") { actions.perform(.skimForward, entry) }
-        .accessibilityAction(named: "Skim Back") { actions.perform(.skimBack, entry) }
-        .accessibilityAction(named: "Set Range Start") { actions.perform(.setRangeStart, entry) }
-        .accessibilityAction(named: "Set Range End") { actions.perform(.setRangeEnd, entry) }
-        .accessibilityAction(named: "Rename") { actions.perform(.rename, entry) }
-        .accessibilityAction(named: "Edit Info") { actions.perform(.editInfo, entry) }
-        .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
-        .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
-        .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
-        .modifier(FrameRateAction(clip: entry.clip) { actions.perform(.matchFrameRate, entry) })
-        .modifier(CreditsActions(
-            isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil, adds: creditsAdding(entry),
-            onMark: { actions.perform(.markCredits($0), entry) }, onAdd: { actions.perform(.addToCredits($0.kind, $0.id), entry) },
-            onExclude: { actions.perform(.excludeCredits, entry) }
-        ))
+        return row
+            .accessibilityAction(named: "Add to Timeline") { actions.perform(.addToTimeline, entry) }
+            .accessibilityAction(named: "Add to Clip Bin") { actions.perform(.addToClipBin, entry) }
+            .accessibilityAction(named: "Skim Forward") { actions.perform(.skimForward, entry) }
+            .accessibilityAction(named: "Skim Back") { actions.perform(.skimBack, entry) }
+            .accessibilityAction(named: "Set Range Start") { actions.perform(.setRangeStart, entry) }
+            .accessibilityAction(named: "Set Range End") { actions.perform(.setRangeEnd, entry) }
+            .accessibilityAction(named: "Rename") { actions.perform(.rename, entry) }
+            .accessibilityAction(named: "Edit Info") { actions.perform(.editInfo, entry) }
+            .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
+            .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
+            .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
+            .modifier(FrameRateAction(clip: entry.clip) { actions.perform(.matchFrameRate, entry) })
+            .modifier(CreditsActions(
+                isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil, adds: creditsAdding(entry),
+                onMark: { actions.perform(.markCredits($0), entry) }, onAdd: { actions.perform(.addToCredits($0.kind, $0.id), entry) },
+                onExclude: { actions.perform(.excludeCredits, entry) }
+            ))
     }
 
     private func accessibilityName(_ entry: BrowserEntry, isUsed: Bool, range: ClipsTabModel.RangePart?) -> String {
