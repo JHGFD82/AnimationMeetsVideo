@@ -64,10 +64,24 @@ struct GradientEditorInteractionTests {
         pick(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
         try await waitUntil("the second stop to be red") { kept.gradient?.stops[1].color == [1, 0, 0, 1] }
         #expect(kept.gradient?.stops[0] == before.stops[0])
-        // Opening the panel took the keyboard from the window. The app gives
-        // it back before the click is heard; a test's window has to be told.
-        harness.window.makeKey()
+        func say(_ step: String) {
+            print("GRADSTEP \(step): \(well.accessibilityLabel() ?? "-"); well \(well.color); active \(well.isActive); stops \(kept.gradient?.stops.map(\.color) ?? []); key \(harness.window.isKeyWindow), \(NSApp.keyWindow.map { "\(type(of: $0))" } ?? "none"); app active \(NSApp.isActive); \(harness.delivered)")
+        }
+        say("red picked")
         try await harness.click(at: stop(0))
+        say("clicked under the panel")
+        harness.window.makeKeyAndOrderFront(nil)
+        say("made key")
+        try await harness.click(at: stop(0))
+        say("clicked when key")
+        NSColorPanel.shared.orderOut(nil)
+        harness.window.makeKeyAndOrderFront(nil)
+        try await harness.click(at: stop(0))
+        say("clicked with no panel")
+        try await harness.press(at: stop(0), dragTo: CGPoint(x: stop(0).x + 30, y: stop(0).y))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: stop(0).x + 30, y: stop(0).y))
+        try await harness.settle(200)
+        say("dragged")
         let first = try #require(kept.gradient?.stops[0].color)
         try await waitUntil("the panel to be on the first stop; \(harness.delivered); key \(harness.window.isKeyWindow)", limit: .seconds(20)) {
             guard let shown = well.color.usingColorSpace(.sRGB) else { return false }

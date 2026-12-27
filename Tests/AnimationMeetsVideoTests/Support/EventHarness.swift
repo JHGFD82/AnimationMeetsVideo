@@ -19,7 +19,6 @@ final class EventHarness {
         self.window = window
         _ = NSApplication.shared
         ClickKeys.install()
-        PostedEvents.keepOut()
         NSApp.setActivationPolicy(.accessory)
         window.makeKeyAndOrderFront(nil)
         window.contentView?.layoutSubtreeIfNeeded()
@@ -36,7 +35,6 @@ final class EventHarness {
         _ = NSApplication.shared
         // Clicks pick by the keys at their press, as in the app.
         ClickKeys.install()
-        PostedEvents.keepOut()
         NSApp.setActivationPolicy(.accessory)
         window.setFrameOrigin(CGPoint(x: 200, y: 200))
         window.makeKeyAndOrderFront(nil)

@@ -119,7 +119,6 @@ struct MaskDesignerMenuTests {
             size: size
         )
         try await harness.settle(400)
-        print("SHAPESTEP 1"); fflush(nil)
         var project = EditingProject.empty
         let main = project.rootTimelineID
         let added = project.addShapeLayer(.rectangle, to: main)
@@ -128,31 +127,27 @@ struct MaskDesignerMenuTests {
         project.addShapeLayer(.star, to: try #require(made))
         state.value = project
         try await harness.settle(800)
-        print("SHAPESTEP 2"); fflush(nil)
 
         let found = try await openFromMenu("Shape Designer…", harness, size)
-        print("SHAPESTEP 3"); fflush(nil)
         #expect(found, "no clip menu with the item opened")
         let card = try #require(DraftCard.shown(over: harness.window))
         try await waitUntil("the browser to be left working") { !card.assetsFrame.isNull && card.assetsFrame.width > 100 }
-        print("SHAPESTEP 4"); fflush(nil)
         try await harness.settle(400)
-        print("SHAPESTEP 5"); fflush(nil)
         // The first tile, under the title.
         harness.hearScrolledTaps()
-        print("SHAPESTEP 6"); fflush(nil)
         try await harness.doubleClick(at: CGPoint(x: card.assetsFrame.minX + 50, y: card.assetsFrame.minY + 76))
-        print("SHAPESTEP 7"); fflush(nil)
         try await harness.settle(300)
-        print("SHAPESTEP 8"); fflush(nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.map(\.kind) == [.rectangle, .star])
         #expect(state.value.timelines.count == project.timelines.count)
         #expect(DraftCard.shown(over: harness.window) === card)
-        harness.key(code: 47, characters: ".", flags: .command)
-        print("SHAPESTEP 9"); fflush(nil)
+        // The copy is one step of the design's own.
+        harness.key(code: 6, characters: "z", flags: .command)
         try await harness.settle(300)
-        print("SHAPESTEP 10"); fflush(nil)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.map(\.kind) == [.rectangle])
+        // With nothing changed, Cancel closes it without asking.
+        harness.key(code: 47, characters: ".", flags: .command)
+        try await harness.settle(300)
+        #expect(DraftCard.shown(over: harness.window) == nil)
     }
 
     /// The words of a text, in a designer's card or the inspector.

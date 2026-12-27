@@ -72,6 +72,9 @@ struct ShapeDesignerInteractionTests {
                         project: Binding(get: { rig.state.value }, set: { rig.state.value = $0 }), timelineID: rig.key.timelineID, selection: rig.selection,
                         playhead: rig.playhead, state: rig.effects, onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown, controlWidth: 400
                     )
+                } else {
+                    // Their room, so the list is at the left as it is beside them.
+                    Color.clear
                 }
             }
                 .environment(rig.state)
@@ -223,7 +226,7 @@ struct ShapeDesignerInteractionTests {
     }
 
     /// The Combine buttons, after the tools: Subtract is the second.
-    private static let subtract = CGPoint(x: 498, y: 19)
+    private static let subtract = CGPoint(x: 541, y: 19)
 
     /// The buttons act on the shapes picked, and what they make is picked.
     @Test func theButtonsCombineAndMerge() async throws {
