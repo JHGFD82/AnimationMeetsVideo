@@ -114,13 +114,15 @@ struct GradientEditor: View {
                         .gesture(midpointDrag(mid.index, between: mid.span, width: width))
                 }
                 ForEach(gradient.stops.indices, id: \.self) { index in
+                    // Heard on the mark before it is placed: placed, it fills
+                    // the bar, and the last stop's would take every click.
                     stopMark(gradient.stops[index], isPicked: index == picked)
-                        .position(x: inset + CGFloat(gradient.stops[index].location) * width, y: barHeight + stopSize / 2 + 1)
                         .gesture(stopDrag(index, of: gradient, width: width))
-                        .onMouseDown { clicks in
+                        .onMouseDown(outset: CGSize(width: 3, height: 3)) { clicks in
                             picked = index
                             if clicks == 2 { openColor(of: index) }
                         }
+                        .position(x: inset + CGFloat(gradient.stops[index].location) * width, y: barHeight + stopSize / 2 + 1)
                 }
             }
         }
@@ -203,7 +205,8 @@ struct GradientEditor: View {
     // MARK: Dragging
 
     private func stopDrag(_ index: Int, of gradient: PaintGradient, width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 2)
+        // Not in the mark's own space, which goes along with the drag.
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
             .onChanged { drag in
                 guard !isReadOnly else { return }
                 picked = index

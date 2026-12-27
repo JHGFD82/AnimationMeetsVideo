@@ -64,24 +64,7 @@ struct GradientEditorInteractionTests {
         pick(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
         try await waitUntil("the second stop to be red") { kept.gradient?.stops[1].color == [1, 0, 0, 1] }
         #expect(kept.gradient?.stops[0] == before.stops[0])
-        func say(_ step: String) {
-            print("GRADSTEP \(step): \(well.accessibilityLabel() ?? "-"); well \(well.color); active \(well.isActive); stops \(kept.gradient?.stops.map(\.color) ?? []); key \(harness.window.isKeyWindow), \(NSApp.keyWindow.map { "\(type(of: $0))" } ?? "none"); app active \(NSApp.isActive); \(harness.delivered)")
-        }
-        say("red picked")
         try await harness.click(at: stop(0))
-        say("clicked under the panel")
-        harness.window.makeKeyAndOrderFront(nil)
-        say("made key")
-        try await harness.click(at: stop(0))
-        say("clicked when key")
-        NSColorPanel.shared.orderOut(nil)
-        harness.window.makeKeyAndOrderFront(nil)
-        try await harness.click(at: stop(0))
-        say("clicked with no panel")
-        try await harness.press(at: stop(0), dragTo: CGPoint(x: stop(0).x + 30, y: stop(0).y))
-        harness.mouse(.leftMouseUp, at: CGPoint(x: stop(0).x + 30, y: stop(0).y))
-        try await harness.settle(200)
-        say("dragged")
         let first = try #require(kept.gradient?.stops[0].color)
         try await waitUntil("the panel to be on the first stop; \(harness.delivered); key \(harness.window.isKeyWindow)", limit: .seconds(20)) {
             guard let shown = well.color.usingColorSpace(.sRGB) else { return false }
@@ -90,6 +73,21 @@ struct GradientEditorInteractionTests {
         pick(NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
         try await waitUntil("the first stop to be blue") { kept.gradient?.stops[0].color == [0, 0, 1, 1] }
         #expect(kept.gradient?.stops[1].color == [1, 0, 0, 1])
+    }
+
+    /// Each stop is dragged by itself, and a click on the bar between them
+    /// adds one.
+    @Test func stopsAreDraggedAndAdded() async throws {
+        let kept = try Kept()
+        let harness = EventHarness(Row(kept: kept), size: CGSize(width: 400, height: 260))
+        try await harness.settle(300)
+        try await harness.press(at: CGPoint(x: 28, y: 55), dragTo: CGPoint(x: 28 + 86, y: 55))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 28 + 86, y: 55))
+        try await waitUntil("the first stop to be a quarter along") { abs((kept.gradient?.stops[0].location ?? 0) - 0.25) < 0.02 }
+        #expect(kept.gradient?.stops[1].location == 1)
+        try await harness.click(at: CGPoint(x: 28 + 172, y: 33))
+        try await waitUntil("a stop to be added") { kept.gradient?.stops.count == 3 }
+        #expect(kept.gradient?.stops.contains { abs($0.location - 0.5) < 0.02 } == true)
     }
 }
 }
