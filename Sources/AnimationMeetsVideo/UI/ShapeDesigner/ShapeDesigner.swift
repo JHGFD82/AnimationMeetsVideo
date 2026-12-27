@@ -3,22 +3,29 @@ import SwiftUI
 
 /// The Shape Designer (docs/shape-designer.md): a card along the bottom of
 /// the editor, under the viewer it leaves working, for the shapes of one
-/// clip. Along the top, Play and a loop of the clip, and the tools that
-/// draw on the picture; below, the clip's shapes (`ShapeList`), what
-/// combines those picked and edits a path's points (`ShapeOperations`), and
-/// the settings of the one picked with their keyframes, as the effects
-/// panel lists them (`settings`).
+/// clip. Along the top, Play and a loop of the clip, the tools that draw on
+/// the picture, what combines the shapes picked (`ShapeCombineBar`) and what
+/// edits a path's points (`ShapePointsButton`); below, the clip's shapes
+/// (`ShapeList`) and the settings of the one picked with their keyframes
+/// under the designer's timeline, as the effects panel lists them
+/// (`settings`). The keys act on the shapes whichever part was clicked last
+/// (`handleKey`).
 struct ShapeDesigner<Settings: View>: View {
     let hud: KeyframeGraphHUDs
     let key: KeyframeDesignerKey
     let effects: EffectsPanelState
     let canvas: ViewerCanvasState
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
+    let playhead: PlayheadState
     /// The settings of one effect of the clip.
     @ViewBuilder let settings: (UUID) -> Settings
 
-    private var clip: TimelineClip? { hud.project.clipAndLayer(key.clipID, in: key.timelineID)?.clip }
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
+
+    /// The least width of the settings' controls: room for a gradient's
+    /// stops and colors.
+    static var controlWidth: CGFloat { 400 }
+
+    private var actions: ShapeDesignActions { ShapeDesignActions(hud: hud, key: key, canvas: canvas, effects: effects) }
 
     /// The one whose settings show.
     private func shown(_ shapes: [Effect]) -> UUID? {
@@ -27,17 +34,30 @@ struct ShapeDesigner<Settings: View>: View {
     }
 
     var body: some View {
-        let shapes = clip?.designedShapes ?? [], shown = shown(shapes)
+        let actions = actions, shapes = actions.shapes, shown = shown(shapes)
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key, session: session) { ShapeToolPicker(canvas: canvas) }
+            EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key, showsTime: shown == nil) {
+                ShapeToolPicker(canvas: canvas)
+                PanelTrack {
+                    PanelSegmentButton(
+                        glyph: .symbol(EffectKind.text.systemImage), name: "Add Text", isOn: false,
+                        help: "Add text in front of the shapes: its letters are an outline to combine with them, and stay text to edit"
+                    ) { actions.addText() }
+                }
+                .fixedSize()
+                Groove(axis: .vertical).frame(height: 18)
+                ShapeCombineBar(actions: actions)
+                ShapePointsButton(actions: actions)
+            }
             HStack(spacing: 0) {
-                ShapeList(hud: hud, key: key, shapes: shapes, canvas: canvas, onPick: { effects.select(effect: $0) })
-                    .frame(width: 236)
+                ShapeList(actions: actions)
+                    .frame(width: 210)
                 Groove(axis: .vertical)
-                ShapeOperations(hud: hud, key: key, canvas: canvas, picked: canvas.shapePicks.items, onPick: pick)
-                    .frame(width: 248)
-                Groove(axis: .vertical)
-                if let shown {
+                if let clip = actions.clip, let shown, let text = shapes.first(where: { $0.id == shown && $0.kind == .text }) {
+                    // The words and their font, as the Text Designer has them.
+                    TextDesignerText(hud: hud, key: key, text: text, clip: clip, effects: effects, playhead: playhead, settings: settings)
+                        .id(shown)
+                } else if let shown {
                     settings(shown)
                         .id(shown)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,6 +71,8 @@ struct ShapeDesigner<Settings: View>: View {
         }
         .background(Design.Surface.base.color)
         .toolEdge(.shapeDesigner)
+        .background(KeyPressMonitor(handler: handleKey))
+        .background { ShapeMenuPublisher(actions: actions) }
         // Picked on the picture, in the settings or by drawing it.
         .onChange(of: effects.selectedEffectID, initial: true) { _, id in
             if let id, shapes.contains(where: { $0.id == id }), !canvas.shapePicks.contains(id) { canvas.shapePicks.click(id) }
@@ -67,11 +89,63 @@ struct ShapeDesigner<Settings: View>: View {
         }
     }
 
-    /// Picks what an operation made or left, from back to front.
-    private func pick(_ ids: [UUID]) {
-        canvas.shapePicks.clear()
-        canvas.shapePicks.selectAll(in: ids)
-        effects.select(effect: ids.last)
+    // MARK: Keys
+
+    /// The designer's keys, heard whichever part of it or of the viewer was
+    /// clicked last, but for what the settings or a path's points have
+    /// picked: ⌘X, ⌘C, ⌘V, ⌘D, Delete and ⌘A for the shapes, ⌘] and ⌘[ to
+    /// arrange them, and the tools' own (P, ⇧S, and Escape for the arrow),
+    /// which the viewer hears itself while it is the active part.
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard !DragEscape.isActive, !ValueDragSession.isActive else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let isInSettings = activePanel?.current == .sidePanel
+        let settingsHaveSome = isInSettings && (!effects.keyframes.isEmpty || effects.selectedControlID != nil)
+        let actions = actions, picked = actions.picked
+        if [51, 117].contains(event.keyCode), flags.isEmpty {
+            guard !picked.isEmpty, !settingsHaveSome else { return false }
+            actions.remove(picked)
+            return true
+        }
+        // By what is typed: Shift makes { and } of the brackets.
+        if flags.contains(.command), flags.isDisjoint(with: [.option, .control]), ["[", "]", "{", "}"].contains(typed) {
+            let forward = typed == "]" || typed == "}", all = flags.contains(.shift)
+            actions.arrange(picked, forward ? (all ? .toFront : .forward) : (all ? .toBack : .backward))
+            return true
+        }
+        switch (typed, flags) {
+        case ("x", .command) where !settingsHaveSome && !picked.isEmpty: actions.cut(picked)
+        case ("c", .command) where !settingsHaveSome && !picked.isEmpty: actions.copy(picked)
+        case ("v", .command) where ShapeDesignActions.copiedShapes != nil: actions.paste()
+        case ("d", .command) where !picked.isEmpty: actions.duplicate(picked)
+        case ("a", .command):
+            // The points of a path in the viewer, or the keyframes in the
+            // settings' lanes once one is picked.
+            if !isInSettings, effects.selectedEffectID.flatMap({ id in actions.shapes.first { $0.id == id } })?.kind == .path { return false }
+            if isInSettings, !effects.keyframes.isEmpty { return false }
+            actions.selectAll()
+        case ("p", []) where isInSettings: canvas.pick(canvas.tool == .pen ? .arrow : .pen, mode: .shape)
+        case ("s", .shift) where isInSettings: canvas.pick(canvas.tool == .shape ? .arrow : .shape)
+        case _ where event.keyCode == 53 && flags.isEmpty && isInSettings && canvas.tool != .arrow && effects.keyframes.isEmpty:
+            canvas.pick(.arrow)
+        default: return false
+        }
+        return true
+    }
+}
+
+/// Publishes the Shape menu, and what the Edit menu does in the designer. A
+/// view of its own, since it reads all that decides what the menus offer.
+private struct ShapeMenuPublisher: View {
+    let actions: ShapeDesignActions
+
+    var body: some View {
+        let menu = ShapeMenu(actions: actions, state: ShapeMenuState(actions.picked, in: actions))
+        Color.clear
+            .focusedSceneValue(\.shapeMenu, menu)
+            .focusedSceneValue(\.designerEditActions, menu.editActions)
+            .accessibilityHidden(true)
     }
 }
 

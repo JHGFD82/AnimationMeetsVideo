@@ -61,7 +61,9 @@ struct KeyframeDesignerInteractionTests {
             hud.showDesigner(key, target: target)
             let card = try #require(hud.designerCard)
             let size = CGSize(width: 900, height: 620)
-            let harness = EventHarness(card.content.environment(\.isInDraftCard, true), size: size)
+            // Done and Cancel are in the card's title strip, which isn't
+            // here: behind the designer, for their keys.
+            let harness = EventHarness(card.content.background { card.exits }.environment(\.isInDraftCard, true), size: size)
             card.frame = CGRect(origin: .zero, size: size)
             card.attach(to: harness.window)
             return harness

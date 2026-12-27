@@ -131,7 +131,7 @@ struct CreditsFinderSheet: View {
         }
     }
 
-    /// Rows select as in the Clips tab (clicks with Shift and Command, the
+    /// Rows select as in the Assets tab (clicks with Shift and Command, the
     /// arrow keys), and a checkbox clicked on one selected, or Space, ticks
     /// all that are selected.
     private var matches: some View {

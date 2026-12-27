@@ -2,7 +2,7 @@
 
 Status: **built and tested** (seen in snapshots, not yet on screen).
 
-A file in the browser's Clips tab can say where it falls in a series:
+A file in the browser's Assets tab can say where it falls in a series:
 the **series** it belongs to, a **season** and an **episode** for a
 show, or a number in an **order** for films in a series or anything else
 without episodes, and a **description** of the episode. The browser can
@@ -10,7 +10,7 @@ then list the files in that order, grouped by series and season.
 
 ## Editing one file
 
-- Beside each file's name in the Clips tab is an **info button** (ⓘ,
+- Beside each file's name in the Assets tab is an **info button** (ⓘ,
   `FileInfoButton`): on the title of a file shown as one clip, and on the
   heading of a video split into scenes. A scene has none; its info is its
   video's.

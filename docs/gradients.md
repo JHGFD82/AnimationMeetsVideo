@@ -81,6 +81,9 @@ end in the viewer changes the angle too.
   Option-drag to copy it. Two stops at the same place make a hard edge.
   A drag shows as it goes and is set when it ends, as one change. A
   gradient keeps at least two stops.
+- **A double-click on a stop** opens the Mac's color panel on it, as does
+  Return on the picked one; the panel then goes along to any other stop
+  picked. In a designer the bar and its stops are larger.
 - **A midpoint** between each pair of stops, a diamond dragged to where
   the two colors are half and half, for a gradient that leans one way.
 - **The picked stop** has its color (the Mac's color picker, with its

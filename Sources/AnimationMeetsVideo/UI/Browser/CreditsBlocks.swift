@@ -1,7 +1,7 @@
 import CoreMedia
 import Foundation
 
-/// A series' opening or ending as the Clips tab lists it: once, from the
+/// A series' opening or ending as the Assets tab lists it: once, from the
 /// first file that has it, over that file's scenes of it. See
 /// docs/credits.md.
 struct CreditsBlock: Equatable {

@@ -19,7 +19,7 @@ extension [Effect] {
             guard let group = groups.first(where: { $0.contains(index) }), Set(group).isSubset(of: picked) else {
                 return "Merge the combined shape in front first, or pick all of its shapes"
             }
-            if let between = self[end..<index].dropFirst().first(where: { $0.enabled && !$0.kind.drawsShape && !$0.kind.isKeyframing }) {
+            if let between = self[end..<index].dropFirst().first(where: { $0.enabled && !$0.kind.drawsShape && !$0.kind.isKeyframing && !$0.kind.animatesText }) {
                 return "\u{201C}\(between.displayName)\u{201D} is between the shapes. Move it below them first"
             }
         }
@@ -35,9 +35,9 @@ extension [Effect] {
         var moved: [Effect] = []
         for index in picked.dropFirst() {
             self[index].combining = combining
-            if !base.contains(index) { moved.append(self[index]) }
+            if !base.contains(index) { moved += self[shapeBlock(at: index)] }
         }
-        let after = self[end].id
+        let after = self[shapeBlock(at: end).upperBound].id
         removeAll { effect in moved.contains { $0.id == effect.id } }
         guard let at = index(of: after) else { return }
         insert(contentsOf: moved, at: at + 1)
@@ -61,9 +61,11 @@ extension [Effect] {
                 var effect = self[index]
                 effect.combining = .separate
                 gone.append(effect)
+                gone += self[shapeBlock(at: index)].dropFirst()
             }
-            insert(contentsOf: gone, at: end + 1)
-            for index in leaving.reversed() { remove(at: index) }
+            let blocks = leaving.map { shapeBlock(at: $0) }
+            insert(contentsOf: gone, at: shapeBlock(at: end).upperBound + 1)
+            for block in blocks.reversed() { removeSubrange(block) }
         }
     }
 
@@ -78,7 +80,7 @@ extension [Effect] {
         var made: [UUID] = []
         for group in shapeGroups.reversed() where group.count > 1 && group.contains(where: { ids.contains(self[$0].id) }) {
             let drawn = group.filter { self[$0].enabled }
-            guard let first = drawn.first, let step = ShapeStep.combined(drawn.map { self[$0] }, at: time, center: .zero) else { continue }
+            guard let first = drawn.first, let step = ShapeStep.combined(drawn.map { self[$0] }, animators: drawn.map { textAnimators(ofTextAt: $0) }, at: time, center: .zero) else { continue }
             let paths = self[first].paths(of: step.path, at: time, among: self)
             guard let head = paths.first else { continue }
             replaceShapes(at: group, with: paths)
@@ -102,7 +104,7 @@ extension [Effect] {
         let picked = pickedShapes(ids)
         var parts: [(area: CGPath, look: Int)] = []
         for index in picked {
-            guard let shape = ShapeStep(self[index], at: time, center: .zero)?.path else { continue }
+            guard let shape = ShapeStep(self[index], at: time, center: .zero, animators: textAnimators(ofTextAt: index))?.path else { continue }
             var rest = shape
             var cut: [(area: CGPath, look: Int)] = []
             for part in parts {
@@ -152,9 +154,10 @@ extension [Effect] {
     }
 
     private mutating func replaceShapes(at positions: [Int], with paths: [Effect]) {
-        guard let last = positions.last else { return }
-        insert(contentsOf: paths, at: last + 1)
-        for index in positions.sorted(by: >) { remove(at: index) }
+        let blocks = positions.sorted().map { shapeBlock(at: $0) }
+        guard let last = blocks.last else { return }
+        insert(contentsOf: paths, at: last.upperBound + 1)
+        for block in blocks.reversed() { removeSubrange(block) }
     }
 }
 

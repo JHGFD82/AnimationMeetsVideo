@@ -367,7 +367,7 @@ import Testing
         #expect(ClipsTabModel.rangePiece(picked: interaction.picked, snapshot: shown) == whole)
     }
 
-    // MARK: - Show in Clips Browser
+    // MARK: - Show in Assets
 
     @Test func footageAcrossScenesPicksFromTheFirstToTheLast() {
         var interaction = ClipsTabInteraction()

@@ -153,14 +153,14 @@ struct ClipBinDrawer: View {
         .accessibilityAction(named: "Play") { play(item) }
         .accessibilityAction(named: "Add to Timeline") { onAddToTimeline(picked.dragged(from: item.id, in: order)) }
         .accessibilityAction(named: "Remove from Clip Bin") { remove(picked.dragged(from: item.id, in: order)) }
-        .accessibilityAction(named: "Show in Clips Browser") { showInBrowser(item) }
+        .accessibilityAction(named: "Show in Assets") { showInBrowser(item) }
     }
 
     @ViewBuilder
     private func menu(for item: ClipBinItem, order: [UUID]) -> some View {
         let ids = picked.dragged(from: item.id, in: order)
         Button(ids.count > 1 ? "Add \(ids.count) Clips to Timeline" : "Add to Timeline") { onAddToTimeline(ids) }
-        Button("Show in Clips Browser") { showInBrowser(item) }
+        Button("Show in Assets") { showInBrowser(item) }
         Divider()
         Button(ids.count > 1 ? "Remove \(ids.count) Clips from Clip Bin" : "Remove from Clip Bin") { remove(ids) }
     }

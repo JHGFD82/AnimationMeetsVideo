@@ -66,7 +66,7 @@ struct UISnapshots {
         defer { session.end() }
         session.select(point: marker)
         session.seek(to: 2.25)
-        let view = MotionDesignView(session: session, onDone: {}, onCancel: {})
+        let view = MotionDesignView(session: session)
         let size = CGSize(width: 1240, height: 600)
         // The same, with the first shot's slow marker eased into a quick
         // stretch after it and selected: its two handles on its tangent,
@@ -105,8 +105,8 @@ struct UISnapshots {
         // The monitor is the editor's player, which has nothing to show
         // here: no editor builds it.
         try SnapshotSupport.render(view, "motion-designer", size: size)
-        try SnapshotSupport.render(MotionDesignView(session: easedSession, onDone: {}, onCancel: {}), "motion-designer-ease", size: size)
-        try SnapshotSupport.render(MotionDesignView(session: twoSession, onDone: {}, onCancel: {}), "motion-designer-two-songs", size: size)
+        try SnapshotSupport.render(MotionDesignView(session: easedSession), "motion-designer-ease", size: size)
+        try SnapshotSupport.render(MotionDesignView(session: twoSession), "motion-designer-two-songs", size: size)
         // The first shot's first frame selected, its one handle pulled out
         // into the clip, and the sidebar's edge controls.
         let edgeSession = MotionDesignSession(run: run, project: project, playback: PlaybackModel())
@@ -114,7 +114,7 @@ struct UISnapshots {
         edgeSession.select(point: edgeSession.run.pieces[0].map.points[0].id)
         edgeSession.perform("Shape Ease Out") { $0.setHandle(.after, ofPoint: edgeSession.selectedPointID!, to: KeyframeEase(influence: 0.5, speed: 0.2)) }
         edgeSession.seek(to: 2.25)
-        try SnapshotSupport.render(MotionDesignView(session: edgeSession, onDone: {}, onCancel: {}), "motion-designer-edge", size: size)
+        try SnapshotSupport.render(MotionDesignView(session: edgeSession), "motion-designer-edge", size: size)
         // Locked and unlocked interior markers and a locked edge marker.
         var lockRun = try MotionRun.opening([first.id, second.id], in: timelineID, of: project) { clip in
             clip.id == first.id ? CMTimeRange(start: .zero, end: seconds(3)) : nil
@@ -126,12 +126,12 @@ struct UISnapshots {
         let lockSession = MotionDesignSession(run: lockRun, project: project, playback: PlaybackModel())
         defer { lockSession.end() }
         lockSession.select(point: lockRun.pieces[0].map.points[0].id)
-        try SnapshotSupport.render(MotionDesignView(session: lockSession, onDone: {}, onCancel: {}), "motion-designer-locks", size: size)
+        try SnapshotSupport.render(MotionDesignView(session: lockSession), "motion-designer-locks", size: size)
         // The first shot, held by a locked marker: the notice saying why.
         session.select(point: nil)
         session.selectedPieceID = first.id
         session.explainHeldPiece()
-        try SnapshotSupport.render(MotionDesignView(session: session, onDone: {}, onCancel: {}), "motion-designer-held", size: size)
+        try SnapshotSupport.render(MotionDesignView(session: session), "motion-designer-held", size: size)
     }
 
     /// The beat match panel at each step: choosing, drawing sections,
@@ -144,7 +144,7 @@ struct UISnapshots {
         try await waitUntil("the song's sound to load", every: .milliseconds(50)) { session.audio != nil }
         let size = CGSize(width: 1300, height: 520)
         func render(_ name: String) throws {
-            try SnapshotSupport.render(BeatMatchView(session: session, onConfirm: {}, onCancel: {}), name, size: size)
+            try SnapshotSupport.render(BeatMatchView(session: session), name, size: size)
         }
 
         try render("beat-match-1-choose")
@@ -166,7 +166,7 @@ struct UISnapshots {
         try render("beat-match-4-filled")
         // The anchor the fill snapped: how far, and Undo Snap.
         session.selectedBeat = session.map.sections[0].beats.first { $0.heardTime != nil }?.time
-        try SnapshotSupport.render(BeatMatchView(session: session, onConfirm: {}, onCancel: {}), "beat-match-4-snapped", size: CGSize(width: 1300, height: 900))
+        try SnapshotSupport.render(BeatMatchView(session: session), "beat-match-4-snapped", size: CGSize(width: 1300, height: 900))
 
         // Started over on a song that had beats: Remove Beats.
         var matched = song
@@ -180,11 +180,11 @@ struct UISnapshots {
         let known = BeatMatchSession(asset: song, url: audio, library: library)
         defer { known.end() }
         try await waitUntil("the saved song and its sound", every: .milliseconds(50)) { known.savedSong != nil && known.audio != nil }
-        try SnapshotSupport.render(BeatMatchView(session: known, onConfirm: {}, onCancel: {}), "beat-match-1-saved", size: size)
+        try SnapshotSupport.render(BeatMatchView(session: known), "beat-match-1-saved", size: size)
         known.chooseNoBeat()
-        try SnapshotSupport.render(BeatMatchView(session: known, onConfirm: {}, onCancel: {}), "beat-match-6-no-beat", size: size)
+        try SnapshotSupport.render(BeatMatchView(session: known), "beat-match-6-no-beat", size: size)
         again.startOver()
-        try SnapshotSupport.render(BeatMatchView(session: again, onConfirm: {}, onCancel: {}), "beat-match-5-remove", size: size)
+        try SnapshotSupport.render(BeatMatchView(session: again), "beat-match-5-remove", size: size)
     }
 
     /// Beat Match in its card along the bottom of the editor, which is
@@ -201,8 +201,8 @@ struct UISnapshots {
             title: "Beat Match: \(song.name)", name: "Beat Match", defaultHeight: 420, minimumHeight: 340,
             heightKey: "beatMatchCardSnapshotHeight",
             undo: DraftUndo(manager: session.undoManager, canUndo: { false }, canRedo: { false }, undo: {}, redo: {}),
-            content: BeatMatchView(session: session, onConfirm: {}, onCancel: {}),
-            onClose: {}
+            content: BeatMatchView(session: session),
+            exits: AnyView(BeatMatchFooter(session: session, onConfirm: {}, onCancel: {})), onClose: {}
         )
         defer { card.end() }
         let editor = EditorView(
@@ -340,7 +340,7 @@ struct UISnapshots {
         )
     }
 
-    /// The editor of a new project with no media: the Clips tab offers
+    /// The editor of a new project with no media: the Assets tab offers
     /// Import Media… and the viewer says how to begin.
     @Test func emptyEditor() throws {
         let project = EditingProject.empty
@@ -687,7 +687,7 @@ struct UISnapshots {
         try SnapshotSupport.render(ExportView(export: long), "export-window-long-queue", size: CGSize(width: 460, height: 560))
     }
 
-    /// The Clips tab: a video under its name as five scenes (the fourth
+    /// The Assets tab: a video under its name as five scenes (the fourth
     /// set by hand), the second and third underlined where Main uses them,
     /// then a song as one clip, a thumbnail each, side by side as many to
     /// a row as fit.
@@ -818,7 +818,7 @@ struct UISnapshots {
         }
     }
 
-    /// The Clips tab with keywords: a video's scenes, the second with
+    /// The Assets tab with keywords: a video's scenes, the second with
     /// "jump" on part of it, "park" on the whole video, and a song with
     /// "music", as filmstrips a second a thumbnail, under the filter bar.
     @Test func clipsTabKeywords() async throws {
@@ -1007,7 +1007,7 @@ struct UISnapshots {
         )
     }
 
-    /// The Clips tab sorted by date added, which still gathers the
+    /// The Assets tab sorted by date added, which still gathers the
     /// series at the top, its files set in: under "Night Shift" and its "S01",
     /// a song as S01 E01 with a short description and a video split in
     /// scenes as S01 E02 (its info by the heading's name) with one too long
@@ -2802,8 +2802,8 @@ struct UISnapshots {
         let hud = KeyframeGraphHUDs()
         hud.update(project: project)
         let playhead = PlayheadState(time: .zero)
-        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, session in
-            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead, session: session) {
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, _ in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
                     onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
@@ -2846,8 +2846,8 @@ struct UISnapshots {
         let hud = KeyframeGraphHUDs()
         hud.update(project: project)
         let playhead = PlayheadState(time: .zero)
-        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: fixture.clipID), mask: mask) { design, session in
-            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead, session: session) {
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: fixture.clipID), mask: mask) { design, _ in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: fixture.selection, playhead: playhead, state: state,
                     onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
@@ -2883,8 +2883,8 @@ struct UISnapshots {
             let hud = KeyframeGraphHUDs()
             hud.update(project: project)
             let playhead = PlayheadState(time: .zero)
-            hud.showEffectDesigner(.text, key, effect: text) { _, session in
-                TextDesigner(hud: hud, key: key, textID: text, effects: state, playhead: playhead, session: session) { shown in
+            hud.showEffectDesigner(.text, key, effect: text) { _, _ in
+                TextDesigner(hud: hud, key: key, textID: text, effects: state, playhead: playhead) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
                         onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
@@ -2943,11 +2943,11 @@ struct UISnapshots {
             let hud = KeyframeGraphHUDs()
             hud.update(project: project)
             let playhead = PlayheadState(time: .zero)
-            hud.showEffectDesigner(.shape, key, effect: first) { _, session in
-                ShapeDesigner(hud: hud, key: key, effects: state, canvas: canvas, session: session) { shown in
+            hud.showEffectDesigner(.shape, key, effect: first) { _, _ in
+                ShapeDesigner(hud: hud, key: key, effects: state, canvas: canvas, playhead: playhead) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
-                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown, controlWidth: 400
                     )
                 }
             }
@@ -2958,6 +2958,9 @@ struct UISnapshots {
         try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 450))
         try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 450))
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 360))
+        // Text among them, with its words and font.
+        let text = project.addEffect(.text, toClip: placed.clipID, in: id)
+        try render(picked: [try #require(text)], "shape-designer-text", size: CGSize(width: 1300, height: 530))
         // Its gradient's stops, angle and settings, in what room there is.
         let fill = project.clipAndLayer(placed.clipID, in: id)?.clip.effect(id: first)?.control(.fill)?.id
         try render(picked: [first], control: fill, "shape-designer-gradient", size: CGSize(width: 1000, height: 530))
@@ -2982,8 +2985,8 @@ struct UISnapshots {
             let time = CMTime(seconds: 5.5, preferredTimescale: 600)
             hud.playhead = time
             let playhead = PlayheadState(time: time)
-            hud.showEffectDesigner(.waveform, key, effect: waveID) { _, session in
-                WaveformDesigner(hud: hud, key: key, waveID: waveID, effects: state, session: session) { shown in
+            hud.showEffectDesigner(.waveform, key, effect: waveID) { _, _ in
+                WaveformDesigner(hud: hud, key: key, waveID: waveID, effects: state) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: key.timelineID, selection: selection, playhead: playhead, state: state,
                         onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
@@ -3057,8 +3060,8 @@ struct UISnapshots {
             let hud = KeyframeGraphHUDs()
             hud.update(project: project)
             let playhead = PlayheadState(time: .zero)
-            hud.showEffectDesigner(.color, key, effect: colorID) { _, session in
-                ColorDesigner(hud: hud, key: key, colorID: colorID, effects: state, canvas: ViewerCanvasState(), session: session, picture: picture) { shown in
+            hud.showEffectDesigner(.color, key, effect: colorID) { _, _ in
+                ColorDesigner(hud: hud, key: key, colorID: colorID, effects: state, canvas: ViewerCanvasState(), picture: picture) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: main, selection: selection, playhead: playhead, state: state,
                         onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
@@ -3108,8 +3111,8 @@ struct UISnapshots {
             let hud = KeyframeGraphHUDs(), key = KeyframeDesignerKey(timelineID: project.rootTimelineID, clipID: clipID)
             hud.update(project: project)
             hud.playhead = project.transitionSpan(at: .leading, of: clipID, in: project.rootTimelineID)?.time(at: 0.35) ?? .zero
-            hud.showTransitionDesigner(key, edge: .leading) { session in
-                TransitionDesigner(hud: hud, key: key, canvas: ViewerCanvasState(), session: session, pictures: pictures)
+            hud.showTransitionDesigner(key, edge: .leading) { _ in
+                TransitionDesigner(hud: hud, key: key, canvas: ViewerCanvasState(), pictures: pictures)
             }
             defer { hud.closeAll() }
             hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
@@ -5146,6 +5149,27 @@ struct UISnapshots {
         try SnapshotSupport.render(list.preferredColorScheme(.dark), "generators-list", size: CGSize(width: 280, height: 420))
     }
 
+    /// The project's shapes in the Assets tab.
+    @Test func assetShapes() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        for kind in [EffectKind.star, .ellipse, .text] {
+            let added = project.addShapeLayer(kind, to: main)
+            let placed = try #require(added)
+            guard kind == .ellipse else { continue }
+            var cut = Effect(kind: .rectangle)
+            cut.changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [300, 0])) }
+            cut.combining = .subtract
+            project.editClip(placed.clipID, in: main) { $0.effects.append(cut) }
+        }
+        let shapes = ShapeAssets(timelineID: main, width: 256, onPick: {}, onAdd: { _ in })
+            .padding(Design.Space.group)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .panelSurface(.base)
+            .environment(ProjectState(project))
+        try SnapshotSupport.render(shapes.preferredColorScheme(.dark), "assets-shapes", size: CGSize(width: 280, height: 200))
+    }
+
     /// The timeline's view options, with skimming beside zoom and the
     /// areas.
     @Test func timelineViewOptions() throws {
@@ -5160,7 +5184,7 @@ struct UISnapshots {
         )
     }
 
-    /// Files on their way into the Clips tab: a Matroska file partway
+    /// Files on their way into the Assets tab: a Matroska file partway
     /// through, and one that can't tell its progress yet.
     @Test func importingClips() throws {
         let imports = MediaImports()

@@ -11,7 +11,7 @@ enum BrowserTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .clips: "Clips"
+        case .clips: "Assets"
         case .timelines: "Timelines"
         case .generators: "Generators"
         }
@@ -20,7 +20,7 @@ enum BrowserTab: String, CaseIterable, Identifiable {
     /// Shown for it in a browser too narrow for tabs, which has a menu.
     var symbol: String {
         switch self {
-        case .clips: "film.stack"
+        case .clips: "tray.full"
         case .timelines: "rectangle.stack"
         case .generators: "square.on.circle"
         }
@@ -65,9 +65,9 @@ struct BrowserPanel: View {
     /// The editor's playhead, where a double-clicked generator starts.
     @Environment(PlayheadState.self) private var playhead: PlayheadState?
     @State private var showingSettings = false
-    /// Footage from Show in Clips Browser, for the Clips tab to pick.
+    /// Footage from Show in Assets, for the Assets tab to pick.
     @State private var revealing: MediaPiece?
-    /// What the Clips tab's filter bar lets through, kept while the window
+    /// What the Assets tab's filter bar lets through, kept while the window
     /// is open, across switching tabs.
     @State private var keywordFilter = KeywordFilter()
     /// A tab no longer offered (Presets moved to the Effects Library)
@@ -89,7 +89,45 @@ struct BrowserPanel: View {
     /// The clip a new object goes beside: the one selected in the timeline.
     private var clipForNewObjects: UUID? { selection.flatMap { $0.timelineID == activeTimelineID ? $0.timelineClipID : nil } }
 
+    /// Whether the Shape Designer is open, which has the browser for its
+    /// shapes meanwhile.
+    private var designsShapes: Bool { graphs?.effectDesign?.kind == .shape }
+
+    /// Whether a timeline has shapes or text, which the Assets tab lists.
+    private var hasShapes: Bool {
+        project.timelines.contains { $0.layers.contains { $0.clips.contains { $0.source == .graphic } } }
+    }
+
     var body: some View {
+        ZStack {
+            // Kept for its place in the list and what is picked, but out of
+            // sight to the side and not just hidden: its monitors would
+            // hear the clicks and keys the card leaves this part of the
+            // window (`WindowInputBlock.isLive`).
+            tabs
+                .offset(x: designsShapes ? -10_000 : 0)
+                .disabled(designsShapes)
+                .accessibilityHidden(designsShapes)
+            if designsShapes, let graphs {
+                DesignerAssets(hud: graphs) { newObjects?.addToDesign?($0) }
+            }
+        }
+        .clipped()
+        .panelSurface(.base)
+        .onReceive(NotificationCenter.default.publisher(for: .revealInBrowser)) { note in
+            guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
+            tab = .clips
+            revealing = piece
+        }
+        // Files from the Finder. The app's own drags are URLs too, but
+        // never file URLs.
+        .dropDestination(for: URL.self) { (urls, _) -> Bool in !designsShapes && importDropped(urls) }
+        .messageAlert("Import Failed", message: $importError)
+        .focusedSceneValue(\.importMedia, FileMenuAction(subject: menuSubject, run: importMedia))
+        .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
+    }
+
+    private var tabs: some View {
         VStack(spacing: 0) {
             PanelTabBar(tabs: BrowserTab.allCases, selection: $tab, title: \.title, symbol: \.symbol) {
                 Button {
@@ -110,7 +148,7 @@ struct BrowserPanel: View {
             }
             switch tab {
             case .clips:
-                if project.clips.isEmpty && imports?.items.isEmpty != false {
+                if project.clips.isEmpty && imports?.items.isEmpty != false && !hasShapes {
                     noMedia
                 } else {
                     MediaProblemsBar(
@@ -120,32 +158,20 @@ struct BrowserPanel: View {
                     ClipsTab(
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
-                        revealing: $revealing, onImport: importMedia, keywordFilter: $keywordFilter
+                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy, keywordFilter: $keywordFilter
                     )
                 }
             case .timelines: timelinesList
             case .generators: generatorsList
             }
         }
-        .panelSurface(.base)
-        .onReceive(NotificationCenter.default.publisher(for: .revealInBrowser)) { note in
-            guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
-            tab = .clips
-            revealing = piece
-        }
-        // Files from the Finder. The app's own drags are URLs too, but
-        // never file URLs.
-        .dropDestination(for: URL.self) { (urls, _) -> Bool in importDropped(urls) }
-        .messageAlert("Import Failed", message: $importError)
-        .focusedSceneValue(\.importMedia, FileMenuAction(subject: menuSubject, run: importMedia))
-        .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
     }
 
     /// What the menus' Import and New Pattern work on: the timeline shown,
     /// and where the project is kept, which files are copied into.
     private var menuSubject: AnyHashable { [activeTimelineID, packageURL] as [AnyHashable?] }
 
-    /// The Clips tab of a project with no media yet: where everything
+    /// The Assets tab of a project with no media yet: where everything
     /// starts, so it says how to begin rather than showing nothing. Files
     /// dropped on it land as on the list.
     private var noMedia: some View {
@@ -261,6 +287,19 @@ struct BrowserPanel: View {
                 }
             }
         )
+    }
+
+    /// Puts a copy of a shape the project has at the playhead of the active
+    /// timeline, where a new one would go, and selects it.
+    private func addCopy(of shape: PlacedShape) {
+        guard let created = project.addCopy(
+            ofShapes: shape.clipID, in: shape.timelineID, to: activeTimelineID, from: playhead?.actionTime ?? .zero, beside: clipForNewObjects, onLayer: newObjects?.currentLayerID,
+            leastSeconds: newObjects?.leastSeconds ?? 0
+        ) else {
+            return RefusalNotice.shared.tellUnlessJustTold("\(shape.name) couldn\u{2019}t be added to this timeline.")
+        }
+        selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
+        newObjects?.show(created)
     }
 
     /// Makes an empty pattern with the active timeline's settings and opens
@@ -408,7 +447,7 @@ struct BrowserPanel: View {
 
     /// Files dragged in from the Finder go into the library, as Import…
     /// would bring them, copied when the project copies imports. The
-    /// Clips tab shows them coming in.
+    /// Assets tab shows them coming in.
     private func importDropped(_ urls: [URL]) -> Bool {
         guard !MediaImportFlow.importable(urls).isEmpty else { return false }
         let vectors = MediaImportFlow.vectorFiles(urls)

@@ -2,7 +2,7 @@ import AppKit
 import CoreMedia
 import SwiftUI
 
-/// What the Clips tab's clicks, drags and keys do to what is picked, apart
+/// What the Assets tab's clicks, drags and keys do to what is picked, apart
 /// from the view: the selection, the clip the arrow keys move from, and the
 /// range being dragged out. What else they do (skimming, adding to the
 /// timeline, removing media) comes back as effects for the view to carry
@@ -435,7 +435,7 @@ struct ClipsTabInteraction {
         }
     }
 
-    // MARK: - Show in Clips Browser
+    // MARK: - Show in Assets
 
     /// Picks the footage a timeline clip plays: the part of the scene (or
     /// clip) it plays as a range, the whole of it when it plays all of it,

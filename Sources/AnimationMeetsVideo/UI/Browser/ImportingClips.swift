@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The files being imported, at the end of the Clips tab where each will
+/// The files being imported, at the end of the Assets tab where each will
 /// arrive: its name over its progress, or a bar that runs until the
 /// import can tell. It reads `MediaImports` itself, so each step of
 /// progress redraws only these lines, not the clips above them.

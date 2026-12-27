@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What is going on with an asset, under its name in the Clips tab: the
+/// What is going on with an asset, under its name in the Assets tab: the
 /// analysis's progress and stage, a missing or changed file, a failure, or
 /// a song's tempo. It reads the analysis itself, so each step of progress
 /// redraws only this line, not the whole list of clips around it.

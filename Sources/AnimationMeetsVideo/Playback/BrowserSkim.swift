@@ -95,7 +95,7 @@ final class BrowserSkim {
 
     /// The clip the browser's keys play while it is the active panel and
     /// nothing is skimmed, and where from: the one last clicked or stepped
-    /// to (`ClipsTabInteraction.keyboardEntry`). Set by the Clips tab as
+    /// to (`ClipsTabInteraction.keyboardEntry`). Set by the Assets tab as
     /// it draws, nil without it.
     @ObservationIgnored var keyboardClip: (@MainActor () -> (target: Target, seconds: Double)?)?
 

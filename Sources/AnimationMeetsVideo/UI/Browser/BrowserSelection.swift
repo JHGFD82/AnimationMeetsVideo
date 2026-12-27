@@ -6,7 +6,7 @@ import Foundation
 /// Shift-click and drags follow what is on screen. See docs/browser.md,
 /// "Selecting" and "Dragging".
 struct BrowserSelection<ID: Hashable>: Equatable {
-    /// Part of one item, in seconds into it. In the Clips tab its end may
+    /// Part of one item, in seconds into it. In the Assets tab its end may
     /// lie past the item's, when the range runs on into the scenes after it
     /// (`ClipsTabModel.rangePart`): the item is the one it starts in.
     struct Range: Equatable {
@@ -225,7 +225,7 @@ struct RangeRunsOn: OptionSet, Equatable {
     static let after = RangeRunsOn(rawValue: 2)
 }
 
-// What the Clips tab and the Timelines tab's filmstrips do alike with a
+// What the Assets tab and the Timelines tab's filmstrips do alike with a
 // selection: range handles, I and O, and the arrow keys.
 extension BrowserSelection {
     enum RangeEnd { case start, end }

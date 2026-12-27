@@ -16,8 +16,6 @@ struct ColorDesigner<Settings: View>: View {
     let colorID: UUID
     let effects: EffectsPanelState
     let canvas: ViewerCanvasState
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
     /// What the scope is of, given in place of the viewer's picture.
     var picture: ColorSample?
     /// The settings of one effect of the clip.
@@ -48,15 +46,15 @@ struct ColorDesigner<Settings: View>: View {
     var body: some View {
         let clip = clip, color = clip.flatMap { wheeledColor($0) }, shown = clip.flatMap { shownCorrection($0) }
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, tone: .colorDesigner, key: key, session: session) {
+            EffectDesignerBar(hud: hud, tone: .colorDesigner, key: key, showsTime: shown == nil) {
                 if let clip { controls(clip, color, shown) }
             }
             HStack(spacing: 0) {
                 ColorScopeView(feed: feed, space: space, scope: $scope)
-                    .frame(minWidth: 250, idealWidth: 360, maxWidth: 400, maxHeight: .infinity)
+                    .frame(minWidth: 250, idealWidth: 290, maxWidth: 320, maxHeight: .infinity)
                 Groove(axis: .vertical)
                 wheels(color)
-                    .frame(minWidth: 330, idealWidth: 440, maxWidth: 500, maxHeight: .infinity)
+                    .frame(minWidth: 330, idealWidth: 370, maxWidth: 400, maxHeight: .infinity)
                 Groove(axis: .vertical)
                 VStack(spacing: 0) {
                     corrections(clip?.corrections ?? [], shown)

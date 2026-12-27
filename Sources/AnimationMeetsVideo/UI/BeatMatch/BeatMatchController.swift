@@ -52,7 +52,7 @@ final class BeatMatchController {
     /// Opens the panel for an asset, or brings it to the front if it is
     /// open for that asset already. Nothing happens for an offline asset.
     func open(assetID: UUID, in project: EditingProject) {
-        guard history?.refusesDesigner != true else { return }
+        guard history?.refusesDesigner() != true else { return }
         if let session, session.assetID == assetID {
             bringToFront()
             return
@@ -74,11 +74,10 @@ final class BeatMatchController {
                 undo: { [weak session] in session?.undo() },
                 redo: { [weak session] in session?.redo() }
             ),
-            content: BeatMatchView(
-                session: session,
-                onConfirm: { [weak self] in self?.confirm() },
-                onCancel: { [weak self] in self?.requestClose() }
-            ),
+            content: BeatMatchView(session: session),
+            exits: AnyView(BeatMatchFooter(
+                session: session, onConfirm: { [weak self] in self?.confirm() }, onCancel: { [weak self] in self?.requestClose() }
+            )),
             onClose: { [weak self] in self?.requestClose() }
         )
         card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }

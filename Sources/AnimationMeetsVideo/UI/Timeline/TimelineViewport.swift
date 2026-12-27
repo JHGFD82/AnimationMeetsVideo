@@ -66,6 +66,22 @@ struct TimelineViewport: Equatable {
         )
     }
 
+    /// `width` points of the timeline from `start` seconds on, at exactly
+    /// `pixelsPerSecond`, whatever lies there: before 0:00 and past the end
+    /// too. For a designer's timeline over lanes that have a zoom and a
+    /// scroll of their own, which it has to match to the point.
+    init(pixelsPerSecond: CGFloat, from start: Double, of timeline: Timeline, width: CGFloat) {
+        let scale = max(pixelsPerSecond, 1e-6), width = max(1, width)
+        let duration = max(0, timeline.duration.seconds)
+        contentSeconds = max(duration + max(1, duration * 0.05), start + Double(width / scale))
+        self.width = width
+        self.pixelsPerSecond = scale
+        fitPixelsPerSecond = min(scale, width / CGFloat(contentSeconds))
+        maxPixelsPerSecond = max(scale, CGFloat(max(timeline.frameRate, 1)) * Self.maximumFrameWidth)
+        scrollX = CGFloat(start) * scale
+        leadIn = max(0, -scrollX)
+    }
+
     var contentWidth: CGFloat { CGFloat(contentSeconds) * pixelsPerSecond }
 
     var maxScrollX: CGFloat { max(0, contentWidth - width) }

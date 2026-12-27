@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The ways out, pinned below the sidebar so they never scroll away:
-/// Start Over, Undo and Redo, Cancel, and the step's way on, on ⌘Return.
+/// The ways out, at the right of the card's title strip as in every
+/// designer (`DraftCardGrip`): Start Over, Undo and Redo, Cancel, and the
+/// step's way on, on ⌘Return.
 struct BeatMatchFooter: View {
     let session: BeatMatchSession
     let onConfirm: () -> Void
@@ -34,7 +35,6 @@ struct BeatMatchFooter: View {
                     .help("Redo (⇧⌘Z)")
                     .accessibilityLabel("Redo")
             }
-            Spacer(minLength: 0)
             // ⌘. rather than Escape, which lets go of a drag or the
             // selection first (`BeatMatchKeys`), so a stray one doesn't close.
             Button("Cancel", action: onCancel)
@@ -74,10 +74,6 @@ struct BeatMatchFooter: View {
                           : "Fill a section with beats first, or Start Over to remove the song's beats")
             }
         }
-        .padding(.horizontal, Design.Space.rail)
-        .padding(.vertical, Design.Space.step + 2)
-        .background(Design.Surface.raised.color)
-        .overlay(alignment: .top) { Groove() }
         .confirmationDialog("Start over?", isPresented: $confirmingStartOver) {
             Button("Start Over", role: .destructive, action: session.startOver)
         } message: {
@@ -85,5 +81,6 @@ struct BeatMatchFooter: View {
                  ? "Every section and beat of this song is removed. You can undo this."
                  : "Every section and beat of this song is removed here. Remove Beats then takes them off the timeline. You can undo this.")
         }
+        .designerExits(DesignerExits(cancel: onCancel))
     }
 }

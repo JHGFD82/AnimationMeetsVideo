@@ -73,10 +73,21 @@ final class DraftCard {
     /// the viewer, for the Mask Designer. In the same space; null for a
     /// card that dims it all.
     var liveFrame: CGRect = .null
+    /// The browser, while the card takes assets from it (the Shape
+    /// Designer), which keeps its input as well; null for one that doesn't.
+    var assetsFrame: CGRect = .null
+    /// Where the card's top is, in the same space, for the browser to scroll
+    /// clear of it.
+    var top: CGFloat = .infinity
 
     @ObservationIgnored let content: AnyView
     @ObservationIgnored let undo: DraftUndo
     @ObservationIgnored let onClose: () -> Void
+    /// Undo, Redo, Cancel and Done, which stand at the right of every
+    /// designer's title strip, whatever the designer (`DraftCardFooter`,
+    /// Beat Match's `BeatMatchFooter`). Nil for a card with only a close
+    /// button.
+    @ObservationIgnored let exits: AnyView?
     /// Asked before the app quits: closes the card, after asking whether
     /// to throw away its changes, and says whether quitting may go on.
     @ObservationIgnored var onQuit: () -> Bool = { true }
@@ -94,15 +105,17 @@ final class DraftCard {
     @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private var focusObservation: NSKeyValueObservation?
 
-    /// The grip along the card's top, which resizes it.
-    static let gripHeight: CGFloat = 28
+    /// The strip along the card's top: its title, its grip, which resizes
+    /// it, and its ways out.
+    static let gripHeight: CGFloat = 36
 
     /// `defaultHeight` and `minimumHeight` are the content's, without the
     /// grip; `heightKey` keeps the height the person gives it.
     init<Content: View>(
         title: String, name: String, defaultHeight: CGFloat, minimumHeight: CGFloat, heightKey: String,
-        undo: DraftUndo, content: Content, isInPlace: Bool = false, onClose: @escaping () -> Void
+        undo: DraftUndo, content: Content, isInPlace: Bool = false, exits: AnyView? = nil, onClose: @escaping () -> Void
     ) {
+        self.exits = exits
         self.isInPlace = isInPlace
         self.title = title
         self.name = name
@@ -148,7 +161,7 @@ final class DraftCard {
     /// and keeps Undo and Close coming to the card. Typing in the card's
     /// own fields goes on.
     func focus() {
-        guard let window, let content = window.contentView else { return }
+        guard isTopmost, let window, let content = window.contentView else { return }
         insertResponder()
         if isInPlace, window.firstResponder !== window { return }
         if let text = window.firstResponder as? NSText, let frame = frameInWindow,
@@ -168,7 +181,9 @@ final class DraftCard {
         if !isInPlace {
             inputBlock = WindowInputBlock(
                 window: window, except: { [weak self] in self?.frameInWindow },
-                live: { [weak self] in self.flatMap { $0.inWindow($0.liveFrame) } }, onClick: { [weak self] in self?.focus() }
+                live: { [weak self] in
+                    self.map { card in [card.liveFrame, card.assetsFrame].filter { !$0.isNull }.compactMap { card.inWindow($0) } } ?? []
+                }, onClick: { [weak self] in self?.focus() }
             )
         }
         observers = [
@@ -183,7 +198,7 @@ final class DraftCard {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             nonisolated(unsafe) let event = event
             let taken = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil else { return false }
+                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil, self.isTopmost else { return false }
                 let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
                 switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
                 case ("w", .command): self.onClose()
@@ -316,8 +331,12 @@ final class DraftCard {
     /// The cards open now, in the order they opened.
     private static var open: [DraftCard] = []
 
-    /// The card over `window`, for a test.
-    static func shown(over window: NSWindow) -> DraftCard? { open.first { $0.window === window } }
+    /// The card over `window`, the last opened of two: a designer may be
+    /// open on the art in the Pattern Designer.
+    static func shown(over window: NSWindow) -> DraftCard? { open.last { $0.window === window } }
+
+    /// Whether no other card is open over this one, which then has the keys.
+    private var isTopmost: Bool { window.map { Self.shown(over: $0) === self } ?? true }
 
     /// Whether a card works over `window`.
     static func isOpen(over window: NSWindow) -> Bool {
@@ -327,8 +346,9 @@ final class DraftCard {
     /// For a card that leaves the viewer working, which panel's keys a
     /// click at `point` (top left at zero) is for.
     static func panel(at point: CGPoint, of window: NSWindow) -> EditorPanel? {
-        guard let card = open.first(where: { $0.window === window && !$0.liveFrame.isNull }) else { return nil }
+        guard let card = open.last(where: { $0.window === window && !$0.liveFrame.isNull }) else { return nil }
         if card.frame.contains(point) { return .sidePanel }
+        if card.assetsFrame.contains(point) { return .browser }
         return card.liveFrame.contains(point) ? .viewer : nil
     }
 
@@ -336,7 +356,8 @@ final class DraftCard {
     /// or a retiming not yet kept saved, without a word. False when one
     /// is to stay open, which keeps the app open.
     static func confirmQuitting() -> Bool {
-        for card in open where !card.onQuit() { return false }
+        // One over another first: it ends into the one under it.
+        for card in open.reversed() where !card.onQuit() { return false }
         return true
     }
 

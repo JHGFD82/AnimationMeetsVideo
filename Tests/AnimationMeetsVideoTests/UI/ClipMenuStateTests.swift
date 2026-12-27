@@ -40,7 +40,7 @@ import Testing
         #expect(sound.hasSpeed && sound.playsSound && !sound.hasFrames && !sound.canMakePattern)
         let words = try #require(state(project, text))
         #expect(!words.hasSpeed && !words.hasFrames && !words.playsSound && words.canMakePattern && words.footage == nil)
-        // Show in Clips Browser picks one.
+        // Show in Assets picks one.
         #expect(try #require(state(project, video, song)).footage == nil)
     }
 

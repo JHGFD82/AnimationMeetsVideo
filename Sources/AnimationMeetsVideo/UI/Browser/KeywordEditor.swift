@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The popover that edits the keywords of what is picked in the Clips tab:
+/// The popover that edits the keywords of what is picked in the Assets tab:
 /// a field to type new ones into (several at once, between commas), the
 /// keywords already on them to take off, and the project's others to put
 /// on with a click. See docs/keywords.md.

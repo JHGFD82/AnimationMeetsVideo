@@ -43,11 +43,6 @@ struct KeyframeDesigner: View {
     let key: KeyframeDesignerKey
     let focus: KeyframeDesignerFocus
     let input: GraphInput
-    /// The run's own undo, which the footer's Undo and Redo use; nil in a
-    /// picture of the designer.
-    var session: KeyframeDesignSession?
-    var onDone: () -> Void = {}
-    var onCancel: () -> Void = {}
 
     static let sidebarWidth: CGFloat = 290
 
@@ -66,15 +61,11 @@ struct KeyframeDesigner: View {
                     KeyframeDesignerTransport(hud: hud, frameRate: timeline.frameRate)
                     toolbar(target, targets: targets, driver: driver, clip: clip)
                     HStack(spacing: 0) {
-                        VStack(spacing: 0) {
-                            ScrollView {
-                                KeyframeDesignerSidebar(
-                                    hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
-                                )
-                                .padding(Design.Space.group)
-                            }
-                            Groove()
-                            KeyframeDesignerFooter(session: session, onDone: onDone, onCancel: onCancel)
+                        ScrollView {
+                            KeyframeDesignerSidebar(
+                                hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
+                            )
+                            .padding(Design.Space.group)
                         }
                         .frame(width: Self.sidebarWidth)
                         .background(Design.Surface.base.color)
@@ -108,6 +99,7 @@ struct KeyframeDesigner: View {
                 }
                 .frame(minWidth: 700, minHeight: 400)
                 .background(Design.Surface.base.color)
+                .designerKeys(hud, key)
             } else {
                 message("This clip has no controls to keyframe. Add an effect to it first.")
             }
@@ -172,22 +164,6 @@ struct KeyframeDesigner: View {
                 effect.changeControl(kind, change)
             }
         }
-    }
-}
-
-/// Undo and Redo, and the ways out, as in the motion designer's sidebar
-/// and Beat Match's footer. Undo and Redo are the run's own
-/// (`KeyframeDesignSession`), as the motion designer's are.
-struct KeyframeDesignerFooter: View {
-    let session: KeyframeDesignSession?
-    let onDone: () -> Void
-    let onCancel: () -> Void
-
-    var body: some View {
-        DraftCardFooter(
-            undo: session?.draftUndo, cancelHelp: "Put the clip's keyframes and effects back as they were and close", doneHelp: "Keep the changes and close",
-            onCancel: onCancel, onDone: onDone
-        )
     }
 }
 

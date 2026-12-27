@@ -105,7 +105,7 @@ final class PresetsModel {
 /// renamed, deleted or shown in the Finder. A file that can't be read is
 /// listed with why, and is never used.
 ///
-/// The rows sit in a scroll view rather than a `List`, as the Clips tab's
+/// The rows sit in a scroll view rather than a `List`, as the Assets tab's
 /// and the Effects tab's do: a list's table takes the mouse-down for
 /// its own row tracking, and a row's drag never started.
 struct PresetsList: View {

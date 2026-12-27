@@ -88,6 +88,10 @@ final class ProjectHistory {
     /// Whether the gesture under way told the viewer it began.
     private var gestureNotified = false
 
+    /// Whether the gesture under way is a quiet one: the motion designer's
+    /// run, which holds the steps back for as long as it is open.
+    var isGestureQuiet: Bool { isInGesture && !gestureNotified }
+
     /// Starts a gesture, such as dragging a value, whose changes are one
     /// step however long it takes: they aren't recorded until `endGesture`,
     /// so the project can be put back as it was in the meantime (Escape)
@@ -101,13 +105,28 @@ final class ProjectHistory {
         if !quietly { NotificationCenter.default.post(name: .valueGestureDidBegin, object: self) }
     }
 
+    private struct Session {
+        /// The project as the session last told `onStep` of it.
+        var last: EditingProject
+        /// Told of each change that would have been a step, with the step
+        /// it would have been.
+        let onStep: (EditingProject, ProjectChange.Step?) -> Void
+        /// The timeline whose clips a designer may open on over it (see
+        /// `beginSession`).
+        let hostedTimelineID: UUID?
+    }
+
+    /// The sessions open, the last of them the one told of changes.
+    private var sessions: [Session] = []
     /// Whether a session holds the steps back (see `beginSession`).
-    private(set) var isInSession = false
-    /// The project as the session last told `sessionStep` of it.
-    private var sessionLast: EditingProject?
-    /// Told, while a session is open, of each change that would have been
-    /// a step, with the step it would have been.
-    private var sessionStep: ((EditingProject, ProjectChange.Step?) -> Void)?
+    var isInSession: Bool { !sessions.isEmpty }
+
+    /// Whether what holds the steps back lets a designer open over it on a
+    /// clip of `timelineID`: the Pattern Designer's session on it, with
+    /// nothing over that.
+    func hostsDesigners(on timelineID: UUID?) -> Bool {
+        timelineID != nil && !isInGesture && sessions.last?.hostedTimelineID == timelineID
+    }
 
     /// Starts a session of edits that are one step when it ends, however
     /// many it holds, as a designer's are (the Keyframe Designer's): none
@@ -116,10 +135,13 @@ final class ProjectHistory {
     /// would have been a step, at the end of one or alone, goes to
     /// `onStep` instead, with its name and identity, for the session's
     /// own undo.
-    func beginSession(onStep: @escaping (EditingProject, ProjectChange.Step?) -> Void) {
-        isInSession = true
-        sessionLast = current?() ?? baseline
-        sessionStep = onStep
+    ///
+    /// With `hosting` a timeline, as the Pattern Designer's is its pattern,
+    /// another designer may open over it on a clip there: its session holds
+    /// changes from this one, which is told of them when it ends as the
+    /// history would be, as the designer's one step.
+    func beginSession(hosting timelineID: UUID? = nil, onStep: @escaping (EditingProject, ProjectChange.Step?) -> Void) {
+        sessions.append(Session(last: current?() ?? baseline, onStep: onStep, hostedTimelineID: timelineID))
     }
 
     /// Ends the session, recording its changes, if any, as one step.
@@ -141,11 +163,24 @@ final class ProjectHistory {
     }
 
     private func releaseSession() {
-        isInSession = false
-        sessionLast = nil
-        sessionStep = nil
+        sessions.removeLast()
+        // A name given to one of its edits, which was no step here.
+        nextStepName = nil
         forgetLastStep()
     }
+
+    /// Ends a gesture nothing will end any more, keeping what it changed:
+    /// a drag or a color being picked in a designer that is closing, whose
+    /// views go with it. Left held, it kept every later step from being
+    /// recorded, and the next designer from opening.
+    func settleGesture() {
+        willSettle?()
+        endGesture()
+    }
+
+    /// Writes a drag held to one side to the project (`ProjectState.letGo`)
+    /// before its gesture is ended for it.
+    var willSettle: (() -> Void)?
 
     /// Whether the viewer is to be told the gesture ended.
     private func releaseGesture() -> Bool {
@@ -200,7 +235,10 @@ final class ProjectHistory {
         var notifies = false
         switch hold {
         case .gesture where isInGesture: notifies = releaseGesture()
-        case .session where isInSession: releaseSession()
+        case .session where isInSession:
+            releaseSession()
+            // One within the session is over with it (`settleGesture`).
+            if isInGesture { notifies = releaseGesture() }
         default: break
         }
         defer {
@@ -208,7 +246,11 @@ final class ProjectHistory {
             if notifies { NotificationCenter.default.post(name: .valueGestureDidEnd, object: self) }
         }
         // Still held by something else: as `projectDidChange` would.
-        guard !isInGesture, !isInSession else { return projectDidChange(designed, now: date) }
+        guard !isInGesture else { return }
+        if isInSession {
+            tellSession(elsewhere)
+            return tellSession(designed, as: name)
+        }
         let recordedElsewhere = record(elsewhere, now: date, merging: false)
         guard designed != elsewhere else { return }
         if recordedElsewhere { beginEventStep() }
@@ -276,13 +318,18 @@ final class ProjectHistory {
     /// Call whenever the project value changes.
     func projectDidChange(_ project: EditingProject, now: Date = Date()) {
         guard !isInGesture else { return }
-        if isInSession {
-            guard let last = sessionLast, project != last else { return }
-            sessionLast = project
-            sessionStep?(project, ProjectChange.step(from: last, to: project, scenes: scenes))
-            return
-        }
+        if isInSession { return tellSession(project) }
         record(project, now: now, merging: true)
+    }
+
+    /// Tells the session open of a change, called `name` if one is given:
+    /// a designer's that was open over it, which merges with no other.
+    private func tellSession(_ project: EditingProject, as name: String? = nil) {
+        guard let session = sessions.last, project != session.last else { return }
+        sessions[sessions.count - 1].last = project
+        let step = name.map { ProjectChange.Step(name: $0, identity: UUID().hashValue) }
+            ?? ProjectChange.step(from: session.last, to: project, scenes: scenes)
+        session.onStep(project, step)
     }
 
     /// Records `project` as a step, or, if `merging`, merges it into the

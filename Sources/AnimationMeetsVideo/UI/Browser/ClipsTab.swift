@@ -4,13 +4,13 @@ import SwiftUI
 
 extension Notification.Name {
     /// Asks the browser to show a stretch of an asset (a `MediaPiece`, the
-    /// notification's object) in its Clips tab, from a timeline clip's
-    /// Show in Clips Browser. Only the browser whose project has the asset
+    /// notification's object) in its Assets tab, from a timeline clip's
+    /// Show in Assets. Only the browser whose project has the asset
     /// answers.
     static let revealInBrowser = Notification.Name("AnimationMeetsVideo.revealInBrowser")
 }
 
-/// Something listed in the Clips tab: a whole asset, or one of its scenes.
+/// Something listed in the Assets tab: a whole asset, or one of its scenes.
 enum BrowserItemID: Hashable {
     case asset(UUID)
     case scene(asset: UUID, scene: String)
@@ -22,7 +22,7 @@ enum BrowserItemID: Hashable {
     }
 }
 
-/// One clip of the Clips tab as it is drawn: the asset or scene, and the
+/// One clip of the Assets tab as it is drawn: the asset or scene, and the
 /// stretch of the asset's original time it stands for. Equatable, so rows
 /// showing it can skip redrawing; the asset compares cheaply while it is
 /// unchanged, its arrays sharing storage.
@@ -71,7 +71,7 @@ struct BrowserEntry: Identifiable, Equatable {
     }
 }
 
-/// The browser's Clips tab: every asset as a filmstrip. A video is one
+/// The browser's Assets tab: every asset as a filmstrip. A video is one
 /// clip until its scenes are found, with their progress across its top,
 /// and is then replaced by its scenes under its name. See docs/browser.md.
 struct ClipsTab: View {
@@ -84,11 +84,14 @@ struct ClipsTab: View {
     let analysis: AssetAnalysis
     let replacement: MediaReplacementController
     let packageURL: URL?
-    /// Footage to pick and scroll to, from Show in Clips Browser; set back
+    /// Footage to pick and scroll to, from Show in Assets; set back
     /// to nil once it is shown.
     @Binding var revealing: MediaPiece?
     /// Opens the import dialog, from a double-click off the clips.
     let onImport: () -> Void
+    /// Puts a copy of one of the project's shapes at the playhead; nil to
+    /// list no shapes.
+    var onAddShape: ((PlacedShape) -> Void)? = nil
     /// Told what is picked each time the person picks something, for the
     /// event tests, which can't see the tab's own state.
     var onPicked: ((BrowserSelection<BrowserItemID>) -> Void)? = nil
@@ -135,7 +138,7 @@ struct ClipsTab: View {
     /// Files showing their openings and endings among their scenes, for as
     /// long as the tab is up.
     @State private var showingCredits: Set<UUID> = []
-    /// The clip Show in Clips Browser scrolls to once the list has drawn
+    /// The clip Show in Assets scrolls to once the list has drawn
     /// what it picked; nil once there. The line is found then, since its
     /// title is a line of its own or in a row of clips side by side.
     @State private var pendingScroll: BrowserItemID?
@@ -311,10 +314,15 @@ struct ClipsTab: View {
                     if let imports {
                         ImportingClips(imports: imports)
                     }
+                    // Keywords are footage's, so a filter hides these.
+                    if let onAddShape, !filter.wrappedValue.isActive {
+                        ShapeAssets(timelineID: activeTimelineID, width: contentWidth, onPick: { interaction.picked.clear() }, onAdd: onAddShape)
+                            .padding(.top, Design.Space.step)
+                    }
                 }
                 .coordinateSpace(.named(ClipsTabPlace.space))
                 .edgeAutoScroll(place.scroller)
-                // Show in Clips Browser scrolls once the list has drawn
+                // Show in Assets scrolls once the list has drawn
                 // what it picked, which on switching to the tab is only now.
                 .task(id: pendingScroll) {
                     guard let item = pendingScroll,
@@ -400,6 +408,7 @@ struct ClipsTab: View {
             selectAll: { interaction.picked.selectAll(in: snapshot.order) },
             state: [AnyHashable(picked.revision), AnyHashable(memos.filtered.revision), AnyHashable(collapsed)]
         ))
+        .focusedSceneValueUnlessDrafting(\.assetMenu, menuBarMenu(snapshot))
         // Leaving the browser gives the viewer back to the timeline; so does
         // leaving it from the keyboard. Without skimming, a frame clicked
         // stays shown until the browser loses the keyboard, so the pointer
@@ -486,7 +495,7 @@ struct ClipsTab: View {
         .sunken(.sunken)
     }
 
-    // MARK: - Show in Clips Browser
+    // MARK: - Show in Assets
 
     /// Picks the footage a timeline clip plays (see
     /// `ClipsTabInteraction.revealSelection`) and scrolls to it.
@@ -1324,6 +1333,19 @@ struct ClipsTab: View {
                 }
             }
         }
+    }
+
+    /// The menu bar's, of the first clip picked and those picked with it.
+    private func menuBarMenu(_ snapshot: Snapshot) -> AssetMenu {
+        let first = interaction.picked.ordered(in: snapshot.order).first.flatMap { snapshot.byID[$0] }
+        return AssetMenu(
+            // The clips used count, for whether Find All has anything to find.
+            state: [
+                AnyHashable(first?.id), AnyHashable(interaction.picked.revision), AnyHashable(memos.filtered.revision),
+                AnyHashable(memos.used.revision), AnyHashable(activeTimelineID),
+            ],
+            items: first.map { entry in { AnyView(menu(for: entry, snapshot: snapshot)) } }
+        )
     }
 
     @ViewBuilder

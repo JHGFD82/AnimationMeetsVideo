@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// Fixtures for the Clips tab's model and interaction tests: assets, the
+/// Fixtures for the Assets tab's model and interaction tests: assets, the
 /// scenes found in them, and the snapshot made of them.
 enum ClipsTabFixtures {
     static func s(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
@@ -92,7 +92,7 @@ enum ClipsTabFixtures {
         let songClip = ["title"] + Array(repeating: "strip", count: 7)
         #expect(kinds == ["heading"] + scene + scene + songClip)
         #expect(Set(lines.map(\.id)).count == lines.count)
-        // Show in Clips Browser goes to a scene's first strip row.
+        // Show in Assets goes to a scene's first strip row.
         let firstScene = try #require(snapshot.order.first)
         #expect(ClipsTabModel.lineID(of: firstScene, in: lines) == lines[1].id)
         #expect(lines[1].startsEntry)
@@ -351,7 +351,7 @@ enum ClipsTabFixtures {
     /// With one thumbnail a clip, clips sit side by side, as many to a row
     /// as fit with a gap between them: a video's scenes under its heading,
     /// then the clips listed whole after it in rows of their own. Show in
-    /// Clips Browser scrolls to the row a clip is in.
+    /// Assets tab scrolls to the row a clip is in.
     @Test func clipsOfOneThumbnailSitSideBySide() throws {
         let video = F.clip("Video", seconds: 20)
         let whole = F.clip("Whole", seconds: 20)

@@ -64,12 +64,39 @@ import Testing
     @Test func shapesMovePastEachOther() {
         let a = square(10, at: 0), blur = Effect(kind: .transform), b = square(10, at: 0), c = square(10, at: 0)
         var stack = [a, blur, b, c]
-        stack.moveShape(a.id, forward: true)
+        stack.arrangeShapes([a.id], .forward)
         #expect(stack.map(\.id) == [blur.id, b.id, a.id, c.id])
-        stack.moveShape(c.id, forward: true)
+        #expect(!stack.canArrangeShapes([c.id], .forward) && stack.canArrangeShapes([c.id], .toBack))
+        stack.arrangeShapes([c.id], .forward)
         #expect(stack.map(\.id) == [blur.id, b.id, a.id, c.id])
-        stack.moveShape(a.id, forward: false)
+        stack.arrangeShapes([a.id], .backward)
         #expect(stack.map(\.id) == [blur.id, a.id, b.id, c.id])
+        stack.arrangeShapes([a.id], .toFront)
+        #expect(stack.map(\.id) == [blur.id, b.id, c.id, a.id])
+        stack.arrangeShapes([a.id], .toBack)
+        #expect(stack.map(\.id) == [blur.id, a.id, b.id, c.id])
+    }
+
+    /// Several picked go together, whether dragged between two others or
+    /// brought forward, and keep the order they have.
+    @Test func shapesMoveTogether() {
+        let shapes = (0..<5).map { _ in square(10, at: 0) }, ids = shapes.map(\.id)
+        func moved(_ change: (inout [Effect]) -> Void) -> [Int] {
+            var stack = shapes
+            change(&stack)
+            return stack.compactMap { ids.firstIndex(of: $0.id) }
+        }
+        #expect(moved { $0.moveShapes([ids[0], ids[2]], toGap: 4) } == [1, 3, 0, 2, 4])
+        #expect(moved { $0.moveShapes([ids[4], ids[2]], toGap: 1) } == [0, 2, 4, 1, 3])
+        #expect(moved { $0.moveShapes([ids[2]], toGap: 5) } == [0, 1, 3, 4, 2])
+        // Let go where they are, or with nothing to go between.
+        #expect(moved { $0.moveShapes([ids[2]], toGap: 2) } == [0, 1, 2, 3, 4])
+        #expect(moved { $0.moveShapes([ids[2]], toGap: 3) } == [0, 1, 2, 3, 4])
+        #expect(moved { $0.moveShapes(Set(ids), toGap: 0) } == [0, 1, 2, 3, 4])
+        #expect(moved { $0.arrangeShapes([ids[0], ids[1]], .forward) } == [2, 0, 1, 3, 4])
+        #expect(moved { $0.arrangeShapes([ids[1], ids[4]], .forward) } == [0, 2, 3, 1, 4])
+        #expect(moved { $0.arrangeShapes([ids[3], ids[4]], .backward) } == [0, 1, 3, 4, 2])
+        #expect(moved { $0.arrangeShapes([ids[0], ids[4]], .toBack) } == [0, 4, 1, 2, 3])
     }
 
     @Test func aShapeBecomesAPathInItsPlace() throws {

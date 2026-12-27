@@ -239,8 +239,10 @@ struct PatternDesignSessionTests {
         #expect(editor.design.allowsShowing(editor.original.rootTimelineID))
         editor.design.open(pattern)
         #expect(!editor.design.allowsShowing(editor.original.rootTimelineID) && editor.design.allowsShowing(pattern))
-        // Nor does another designer open meanwhile.
-        #expect(editor.history.refusesDesigner)
+        // Nor does another designer open meanwhile, but on the art.
+        #expect(editor.history.refusesDesigner())
+        #expect(editor.history.refusesDesigner(on: editor.original.rootTimelineID))
+        #expect(!editor.history.refusesDesigner(on: pattern))
         // Gone from the project, as with one read again from the disk.
         editor.state.writeRestored {}
         editor.state.unlock(UUID())

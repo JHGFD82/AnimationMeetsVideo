@@ -26,6 +26,8 @@ final class KeyframeGraphHUDs {
     /// Their fields and sliders need the same held edits and undo groups.
     @ObservationIgnored var projectState: ProjectState?
     @ObservationIgnored var history: ProjectHistory?
+    /// The window the graphs are over, which may have a pattern open.
+    @ObservationIgnored var windowID: UUID?
 
     @ObservationIgnored var onEdit: ((inout EditingProject) -> Void) -> Void = { _ in }
     @ObservationIgnored var onSeek: (CMTime) -> Void = { _ in }
@@ -212,7 +214,7 @@ final class KeyframeGraphHUDs {
             designerCard.focus()
             return
         }
-        guard closeDesigner(), history?.refusesDesigner != true else { return }
+        guard closeDesigner(), mayOpenDesigner(on: key.timelineID) else { return }
         guard let opened = project.clipAndLayer(key.clipID, in: key.timelineID).map({ KeyframeDesignSession.Parts(of: $0.clip) }) else { return }
         let session = beginSession(key, opened: opened)
         let focus = KeyframeDesignerFocus(target: target)
@@ -220,12 +222,21 @@ final class KeyframeGraphHUDs {
         present(
             session, tone: .keyframeDesigner, defaultHeight: 480, minimumHeight: 400, heightKey: Preferences.keyframeDesignerCardHeight,
             content: KeyframeDesigner(
-                hud: self, key: key, focus: focus, input: GraphInput(), session: session,
-                onDone: { [weak self] in self?.closeDesigner() },
-                onCancel: { [weak self] in self?.cancelDesigner() }
+                hud: self, key: key, focus: focus, input: GraphInput()
             )
         )
         watchSpace()
+    }
+
+    /// Whether nothing else holds the project's steps, or what does is this
+    /// window's Pattern Designer, on the timeline the clip is in.
+    private func mayOpenDesigner(on timelineID: UUID) -> Bool {
+        let lock = projectState?.timelineLocks.first { $0.timelineID == timelineID }
+        if let lock, lock.window != windowID {
+            projectState?.onRefused(.lockedTimeline(timelineID))
+            return false
+        }
+        return history?.refusesDesigner(on: timelineID) != true
     }
 
     /// Starts a designer's run on `key`'s clip, the editor's history
@@ -254,8 +265,13 @@ final class KeyframeGraphHUDs {
             defaultHeight: defaultHeight, minimumHeight: minimumHeight, heightKey: heightKey,
             undo: session.draftUndo,
             content: content
+                .environment(self)
                 .environment(projectState)
                 .environment(\.projectHistory, history),
+            exits: AnyView(DraftCardFooter(
+                undo: session.draftUndo, cancelHelp: "Put the clip back as it was and close", doneHelp: "Keep the changes and close",
+                onCancel: { [weak self] in self?.cancelDesigner() }, onDone: { [weak self] in self?.closeDesigner() }
+            )),
             onClose: { [weak self] in self?.cancelDesigner() }
         )
         card.onQuit = { [weak self] in self?.closeDesignerForQuitting() ?? true }
@@ -275,7 +291,7 @@ final class KeyframeGraphHUDs {
             designerCard?.focus()
             return true
         }
-        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
+        guard closeDesigner(), mayOpenDesigner(on: key.timelineID), let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
         var edited = project
         let found = maskID ?? clip.effects.last { $0.kind == .combinedMask }?.id
         guard let mask = found ?? edited.addEffect(.combinedMask, toClip: key.clipID, in: key.timelineID),
@@ -307,7 +323,7 @@ final class KeyframeGraphHUDs {
             designerCard?.focus()
             return true
         }
-        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
+        guard closeDesigner(), mayOpenDesigner(on: key.timelineID), let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip else { return false }
         var edited = project
         guard let worked = effectID ?? kind.adds.flatMap({ edited.addEffect($0, toClip: key.clipID, in: key.timelineID) }),
               let started = edited.clipAndLayer(key.clipID, in: key.timelineID)?.clip, started.effect(id: worked) != nil
@@ -339,7 +355,7 @@ final class KeyframeGraphHUDs {
             designerCard?.focus()
             return true
         }
-        guard closeDesigner(), history?.refusesDesigner != true, let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
+        guard closeDesigner(), mayOpenDesigner(on: key.timelineID), let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip,
               clip.transition(at: edge) != nil
         else { return false }
         let session = beginSession(key, opened: .init(of: clip, withTransitions: true))
@@ -364,6 +380,7 @@ final class KeyframeGraphHUDs {
     @discardableResult
     func closeDesigner() -> Bool {
         guard let designerCard else { return true }
+        history?.settleGesture()
         // A mask or a Color made to work on and left as it was isn't kept.
         if let designerSession, designerSession.started != designerSession.opened, !isDesignerChanged { designerSession.revert() }
         if let designerSession, !endSession(of: designerSession) { return false }
@@ -403,6 +420,7 @@ final class KeyframeGraphHUDs {
     /// has changed (`DraftCard.askToDiscard`), and putting it back.
     func cancelDesigner() {
         guard let designerCard else { return }
+        history?.settleGesture()
         guard isDesignerChanged else {
             // What it made to work on goes too.
             if let designerSession, designerSession.started != designerSession.opened { discardDesignerChanges() } else { closeDesigner() }

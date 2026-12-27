@@ -203,7 +203,7 @@ extension TimelineView {
         }
     }
 
-    /// Picks the selected clip's footage in the browser's Clips tab. False
+    /// Picks the selected clip's footage in the browser's Assets tab. False
     /// without a clip of media selected.
     func showSelectedClipInBrowser() -> Bool {
         guard let selection, selection.timelineID == timelineID,

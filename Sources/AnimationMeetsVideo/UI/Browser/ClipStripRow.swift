@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One row of a clip's filmstrip in the Clips tab, with the skim line over
+/// One row of a clip's filmstrip in the Assets tab, with the skim line over
 /// it and the mouse handling that picks, ranges and drags it (see
 /// `FilmstripMouseView`); the tab puts its menu around it, and hides it
 /// from VoiceOver. Equatable, so it is drawn again only when the

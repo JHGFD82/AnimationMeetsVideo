@@ -89,6 +89,7 @@ struct TransitionCurveChart: View {
             .contentShape(Rectangle())
             .gesture(dragging(curve, timeline, viewport, plot))
         }
+        .background { DesignerBackdrop(art: .transitionDesigner) }
         .sunken(.sunken)
         .focusable()
         .focusEffectDisabled()

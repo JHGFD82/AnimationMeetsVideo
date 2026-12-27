@@ -134,6 +134,7 @@ struct TimelineEditorSurface<Library: View>: View {
     @State private var newObjects = NewObjects()
     /// Where the viewer is, in the window.
     @State private var viewerFrame = CGRect.null
+    @State private var browserFrame = CGRect.null
     /// Carries out what the timeline asks for (`TimelineHost`).
     @State private var timelineHost = SurfaceTimelineHost<Library>()
 
@@ -343,6 +344,9 @@ struct TimelineEditorSurface<Library: View>: View {
     }
 
     private var designsOnPicture: Bool { graphs.designsOnPicture }
+    /// Whether the Shape Designer is open, which takes shapes from the
+    /// browser.
+    private var designsShapes: Bool { graphs.effectDesign?.kind == .shape }
     /// What the designers open have the viewer do, here and on the external
     /// display.
     private var designing: ViewerDesigning {
@@ -366,8 +370,8 @@ struct TimelineEditorSurface<Library: View>: View {
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
         if selection != selected { selection = selected }
         let stored = liveShown
-        let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, session in
-            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead, session: session) {
+        let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, _ in
+            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead) {
                 EffectsPanel(
                     // Read through the graphs' project, which says when it
                     // changed: the card's content isn't this view's.
@@ -425,20 +429,21 @@ struct TimelineEditorSurface<Library: View>: View {
                 project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
                 timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
                 onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyEffect: shown,
+                controlWidth: kind == .shape ? ShapeDesigner<EffectsPanel>.controlWidth : EffectsPanelMetrics.labelWidth,
                 sceneTracks: { [analysis] in analysis.tracks }
             )
         }
-        let shows = graphs.showEffectDesigner(kind, key, effect: worked) { effectID, session in
+        let shows = graphs.showEffectDesigner(kind, key, effect: worked) { effectID, _ in
             Group {
                 switch kind {
                 case .text:
-                    TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, session: session, settings: settings)
+                    TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, settings: settings)
                 case .shape:
-                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, session: session, settings: settings)
+                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, playhead: playhead, settings: settings)
                 case .waveform:
-                    WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, session: session, settings: settings)
+                    WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, settings: settings)
                 case .color:
-                    ColorDesigner(hud: graphs, key: key, colorID: effectID, effects: effectsState, canvas: canvas, session: session, settings: settings)
+                    ColorDesigner(hud: graphs, key: key, colorID: effectID, effects: effectsState, canvas: canvas, settings: settings)
                 }
             }
             .environment(graphs)
@@ -446,6 +451,7 @@ struct TimelineEditorSurface<Library: View>: View {
         }
         guard shows, let effectID = graphs.effectDesign?.effectID else { return }
         graphs.designerCard?.liveFrame = viewerFrame
+        graphs.designerCard?.assetsFrame = kind == .shape ? browserFrame : .null
         activePanel.current = .viewer
         let first = kind.firstPick(in: found.clip, designing: effectID, picked: picked)
         if selects { effectsState.open(effect: first, on: selected) } else { effectsState.select(effect: first) }
@@ -471,8 +477,8 @@ struct TimelineEditorSurface<Library: View>: View {
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID, transitionEdge: edge)
         if selection != selected { selection = selected }
         let key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
-        let shows = graphs.showTransitionDesigner(key, edge: edge) { session in
-            TransitionDesigner(hud: graphs, key: key, canvas: canvas, session: session, sceneTracks: { [analysis] in analysis.tracks })
+        let shows = graphs.showTransitionDesigner(key, edge: edge) { _ in
+            TransitionDesigner(hud: graphs, key: key, canvas: canvas, sceneTracks: { [analysis] in analysis.tracks })
                 .environment(graphs)
                 .environment(activePanel)
         }
@@ -555,7 +561,9 @@ struct TimelineEditorSurface<Library: View>: View {
                                 help: "Drag to resize the browser"
                             )
                         }
-                        .disabled(designsOnPicture)
+                        .disabled(designsOnPicture && !designsShapes)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browserFrame = $0 }
+                        .onChange(of: designsShapes ? browserFrame : .null, initial: true) { _, frame in graphs.designerCard?.assetsFrame = frame }
                     ViewerPanel(
                         playback: playback,
                         hasContent: timeline?.layers.contains { !$0.clips.isEmpty } ?? false,
@@ -659,21 +667,26 @@ struct TimelineEditorSurface<Library: View>: View {
                 VStack(spacing: 0) {
                     // With a pattern being designed, the card with its timeline
                     // and settings.
-                    if let patternDesign, let patternSession {
+                    if let patternDesign, patternSession != nil {
+                        // A designer open on the art takes the keys, Done's
+                        // and Cancel's among them.
+                        let isResting = graphs.designerCard != nil
                         if let card = patternDesign.card {
                             DraftCardGrip(card: card, height: Binding(
                                 get: { resolvedTimelineHeight },
                                 set: { timelineHeight = Double($0.clamped(between: minTimelineHeight, and: maxTimelineHeight)) }
                             ))
+                            .disabled(isResting)
                             Design.hairline.frame(height: 1)
                         }
                         PatternDesignerBar(
-                            design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
+                            design: patternDesign, playback: playback, playhead: playhead,
                             frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true,
                             isOnePicture: timeline?.isOnePicture == true,
                             hasRipple: timeline?.pattern?.ripples.contains(where: \.enabled) == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },
                             onSeek: { scrub(to: $0) }
                         )
+                        .disabled(isResting)
                     }
                     HStack(spacing: 0) {
                         timelineView
@@ -791,6 +804,15 @@ struct TimelineEditorSurface<Library: View>: View {
             let selection = $selection
             canvas.copies = { [copies = renderer?.viewerCopies] in copies?.index }
             canvas.newObjects = newObjects
+            newObjects.addToDesign = { [graphs, canvas, effectsState, activePanel] shape in
+                guard let design = graphs.effectDesign, design.kind == .shape, let timeline = graphs.project.timeline(holdingClip: design.clipID) else { return }
+                ShapeDesignActions(
+                    hud: graphs, key: KeyframeDesignerKey(timelineID: timeline.id, clipID: design.clipID), canvas: canvas, effects: effectsState
+                ).add(shape)
+                // On to working on what was added.
+                activePanel.current = .sidePanel
+                graphs.designerCard?.focus()
+            }
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)
@@ -804,6 +826,7 @@ struct TimelineEditorSurface<Library: View>: View {
             graphs.undoManager = undoManager
             graphs.projectState = projectState
             graphs.history = history
+            graphs.windowID = windowID
         }
         .onChange(of: musicView, initial: true) { _, _ in
             let project = shown

@@ -6,7 +6,7 @@ extension MediaClip {
     var hasTimelineFrameRate: Bool { kind == .video && (1...240).contains(frameRate) }
 }
 
-/// Change Timeline to 23.98 fps in a video's menu in the Clips tab: gives
+/// Change Timeline to 23.98 fps in a video's menu in the Assets tab: gives
 /// the project's timeline the video's frame rate, or with several
 /// timelines is a submenu of them, the open one first. See docs/browser.md.
 struct FrameRateMenu: View {

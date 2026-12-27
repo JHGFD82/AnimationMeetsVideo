@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The small button beside a file's name in the Clips tab that opens its
+/// The small button beside a file's name in the Assets tab that opens its
 /// info editor, a popover under it: on the file alone, or on every file
 /// selected when it is one of them. See docs/file-info.md.
 struct FileInfoButton: View {

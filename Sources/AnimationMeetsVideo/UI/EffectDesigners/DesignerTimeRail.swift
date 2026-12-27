@@ -1,29 +1,54 @@
 import CoreMedia
 import SwiftUI
 
-/// The stretch of the timeline a designer works on, drawn as the timeline
-/// itself is and from the same parts: its ruler, the loop bar under it, the
-/// markers and the music's beats, and the timeline's own playhead down
-/// through `lanes`, what the designer shows along that time. See
-/// docs/timeline.md, "In the designers".
+/// The one timeline a designer has: the stretch it works on, drawn as the
+/// timeline itself is and from the same parts. Its ruler, the loop bar under
+/// it, the clip worked on with its neighbors faded either side, the markers
+/// and the music's beats, and the timeline's own playhead down through
+/// `lanes`, what the designer shows along that time. See docs/timeline.md,
+/// "In the designers".
 struct DesignerTimeRail<Lanes: View>: View {
     let hud: KeyframeGraphHUDs
     let timeline: Timeline
-    /// What is shown across the width, in the timeline's seconds.
-    let window: ClosedRange<Double>
+    /// What is shown across a width.
+    let viewport: (CGFloat) -> TimelineViewport
     /// Where a loop region may be drawn here.
     let limits: CMTimeRange
-    /// The clips whose own markers show, beside the timeline's and its
-    /// sections'.
+    /// The clips worked on, whose own markers show, beside the timeline's
+    /// and its sections', and which the others on their layer are faded
+    /// next to.
     let markedClips: Set<UUID>
     @ViewBuilder let lanes: (TimelineViewport) -> Lanes
+
+    init(
+        hud: KeyframeGraphHUDs, timeline: Timeline, viewport: @escaping (CGFloat) -> TimelineViewport, limits: CMTimeRange, markedClips: Set<UUID>,
+        @ViewBuilder lanes: @escaping (TimelineViewport) -> Lanes
+    ) {
+        self.hud = hud
+        self.timeline = timeline
+        self.viewport = viewport
+        self.limits = limits
+        self.markedClips = markedClips
+        self.lanes = lanes
+    }
+
+    /// All of `window`, in the timeline's seconds, across the width.
+    init(
+        hud: KeyframeGraphHUDs, timeline: Timeline, window: ClosedRange<Double>, limits: CMTimeRange, markedClips: Set<UUID>,
+        @ViewBuilder lanes: @escaping (TimelineViewport) -> Lanes
+    ) {
+        self.init(
+            hud: hud, timeline: timeline, viewport: { TimelineViewport(showing: window, of: timeline, width: $0) },
+            limits: limits, markedClips: markedClips, lanes: lanes
+        )
+    }
 
     /// Where a drag of the loop region snapped.
     @State private var snapTime: CMTime?
 
     var body: some View {
         GeometryReader { geometry in
-            let viewport = TimelineViewport(showing: window, of: timeline, width: geometry.size.width)
+            let viewport = self.viewport(geometry.size.width)
             DesignerBeats(project: hud.project, timeline: timeline) { beats in
                 VStack(spacing: 0) {
                     DesignerRuler(hud: hud, timeline: timeline, viewport: viewport)
@@ -33,6 +58,7 @@ struct DesignerTimeRail<Lanes: View>: View {
                         // The bar empty, in a picture of a designer.
                         Color.black.opacity(0.22).frame(height: LoopBar.height).background(Design.Surface.raised.color)
                     }
+                    DesignerClipLane(project: hud.project, timeline: timeline, clips: markedClips, viewport: viewport)
                     lanes(viewport)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

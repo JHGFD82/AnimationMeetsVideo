@@ -216,6 +216,7 @@ struct MotionDesignLanes: View {
             drawGraph(in: &context, size: size, stack: stack)
         }
         .frame(width: width, height: height)
+        .background { DesignerBackdrop(art: .motionDesigner) }
         .background(Design.Surface.sunken.color)
         .contentShape(Rectangle())
         .gesture(graphGesture(stack: stack))

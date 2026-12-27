@@ -19,6 +19,16 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         }
     }
 
+    /// The picture behind its keyframe lanes.
+    var backdrop: DesignerBackdrop.Art {
+        switch self {
+        case .text: .textDesigner
+        case .shape: .shapeDesigner
+        case .waveform: .waveformDesigner
+        case .color: .colorDesigner
+        }
+    }
+
     /// "Text Designer".
     var name: String { tone.name }
 
@@ -29,7 +39,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
     var help: String {
         switch self {
         case .text: "Write a text and set its font, color and paragraph, and animate its letters: which move, how, and in what pattern. Select a clip with text."
-        case .shape: "Draw shapes, combine them and edit their points. Select a clip with a shape or a path."
+        case .shape: "Draw shapes, combine them and text, and edit their points. Select a clip with a shape, a path or text."
         case .waveform: "Set up a waveform by its sound: the frequencies and levels it draws, how it follows them, and its graph. Select a clip with a Waveform."
         case .color: "Correct a clip\u{2019}s color against scopes, balance its whites from the picture and match it to another shot. Select a clip with a picture."
         }
@@ -37,7 +47,9 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
 
     var defaultHeight: CGFloat {
         switch self {
-        case .text, .shape: 450
+        case .text: 450
+        // Down to the colors of its fill, a gradient's stops among them.
+        case .shape: 530
         case .waveform, .color: 490
         }
     }
@@ -81,7 +93,7 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         switch kind {
         case .text: .text
         case .waveform: .waveform
-        case _ where EffectKind.combinableShapes.contains(kind): .shape
+        case _ where EffectKind.drawnShapes.contains(kind): .shape
         default: nil
         }
     }

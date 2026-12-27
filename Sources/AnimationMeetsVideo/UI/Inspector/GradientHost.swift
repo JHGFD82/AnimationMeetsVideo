@@ -21,6 +21,9 @@ struct GradientHost: Equatable {
 extension EnvironmentValues {
     /// Nil outside a selected clip's panels.
     @Entry var gradientHost: GradientHost?
+    /// Whether a gradient's bar and stops are drawn large: in a designer's
+    /// settings, whose control column has the room.
+    @Entry var hasRoomForGradients = false
 }
 
 extension View {

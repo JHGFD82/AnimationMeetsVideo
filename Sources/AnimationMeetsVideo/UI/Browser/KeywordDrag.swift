@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A keyword dragged from the Clips tab's keyword list onto a clip's
+/// A keyword dragged from the Assets tab's keyword list onto a clip's
 /// filmstrip. It travels as a pasteboard type of the app's own, which only
 /// the strips take: as a URL or text it would be offered to the browser's
 /// file drop, which imports, and to text fields. See docs/keywords.md.

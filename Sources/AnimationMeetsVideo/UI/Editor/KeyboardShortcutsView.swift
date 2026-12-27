@@ -97,6 +97,19 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "Return", does: "Add one in the middle of the frame, to move with the arrows"),
             Shortcut(keys: "Esc", does: "Drop the drag; with none, back to the arrow"),
         ]),
+        Group(title: "Shape Designer", shortcuts: [
+            Shortcut(keys: "⌘] ⌘[", does: "Bring the shapes picked forward, or send them backward; ⇧ to the front or the back"),
+            Shortcut(keys: "⌥↑ ⌥↓", does: "In the list: the same; without ⌥, pick the shape in front or behind"),
+            Shortcut(keys: "⌘X ⌘C ⌘V ⌘D", does: "Cut, copy, paste or duplicate the shapes picked"),
+            Shortcut(keys: "⌘A", does: "Pick every shape, or in the viewer every point of a path"),
+            Shortcut(keys: "⌫", does: "Delete the shapes picked"),
+        ]),
+        Group(title: "Designers", shortcuts: [
+            Shortcut(keys: "Space J K L", does: "Play or pause; play backward, stop, play forward"),
+            Shortcut(keys: "Home End", does: "Go to the start or the end of the clip"),
+            Shortcut(keys: "← →", does: "With the viewer active: step a frame; ten with ⇧"),
+            Shortcut(keys: "C [ ]", does: "Loop on or off; its start or end to the playhead"),
+        ]),
         Group(title: "Pen", shortcuts: [
             Shortcut(keys: "P", does: "Pick the pen in the viewer; again for the arrow"),
             Shortcut(keys: "Return", does: "End the path being drawn (a mask is closed)"),

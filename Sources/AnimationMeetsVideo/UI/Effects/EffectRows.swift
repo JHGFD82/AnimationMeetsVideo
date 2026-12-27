@@ -11,6 +11,11 @@ enum EffectsPanelMetrics {
     /// Space either side of a lane's keyframes, so one at the clip's start
     /// or end isn't cut off by its neighbors.
     static let laneInset: CGFloat = 8
+    /// The same in a designer, whose timeline shows there what is next to
+    /// the clip.
+    static let designerLaneInset: CGFloat = 40
+    /// How wide a designer's settings are to have all of that.
+    static let roomyWidth: CGFloat = 720
 }
 
 /// A reset button that decides whether to show as it draws, so a drag held
@@ -644,59 +649,6 @@ struct KeyframingEditsRow: View {
         .padding(.leading, EffectsPanelMetrics.controlIndent)
         .padding(.trailing, 8)
         .padding(.vertical, 3)
-    }
-}
-
-/// A color well whose changes, as the color panel's sliders and wheel are
-/// dragged, are held to one side of the project (`ProjectState.hold`) and
-/// written to it when they have paused for a moment: one undo step, and
-/// the well shows the color picked meanwhile.
-struct HeldColorWell: View {
-    let name: String
-    let selection: Binding<CGColor>
-    var supportsOpacity = true
-
-    @Environment(\.projectHistory) private var history
-    @Environment(ProjectState.self) private var projectState: ProjectState?
-    @State private var picked: CGColor?
-    @State private var isHolding = false
-    @State private var settle: Task<Void, Never>?
-
-    /// How long the color must hold still for the project to take it.
-    private static let pause = Duration.milliseconds(400)
-
-    var body: some View {
-        ColorPicker(
-            name,
-            selection: Binding(get: { picked ?? selection.wrappedValue }, set: { change(to: $0) }),
-            supportsOpacity: supportsOpacity
-        )
-    }
-
-    private func change(to color: CGColor) {
-        guard let projectState else {
-            selection.wrappedValue = color
-            return
-        }
-        if !isHolding {
-            isHolding = true
-            history?.beginGesture()
-            projectState.beginHold()
-        }
-        picked = color
-        projectState.hold { selection.wrappedValue = color }
-        settle?.cancel()
-        settle = Task { @MainActor in
-            try? await Task.sleep(for: Self.pause)
-            guard !Task.isCancelled, let last = picked else { return }
-            projectState.endHold()
-            selection.wrappedValue = last
-            isHolding = false
-            history?.endGesture()
-            // Until the project's color has reached the well.
-            try? await Task.sleep(for: .milliseconds(100))
-            if !isHolding { picked = nil }
-        }
     }
 }
 

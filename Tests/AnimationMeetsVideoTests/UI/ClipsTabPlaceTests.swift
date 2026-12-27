@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
-/// The clip the Clips tab holds on to as its lines change, and the line
+/// The clip the Assets tab holds on to as its lines change, and the line
 /// that takes its place (`ClipsTabPlace`).
 @MainActor
 @Suite struct ClipsTabPlaceTests {

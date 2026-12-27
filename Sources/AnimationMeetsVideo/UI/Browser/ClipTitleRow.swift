@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// What the Clips tab's rows do when pressed, dragged, hovered or acted on
+/// What the Assets tab's rows do when pressed, dragged, hovered or acted on
 /// by VoiceOver. The tab keeps one and points it at its state as it is at
 /// each redraw. The rows are Equatable and keep this object, so a row that
 /// isn't drawn again never acts on an old copy of the tab: the rows of a
@@ -65,7 +65,7 @@ final class ClipRowActions {
     var keyword: (KeywordDropEvent, BrowserEntry) -> Void = { _, _ in }
 }
 
-/// A clip's title in the Clips tab: a scene's number in a badge laid over
+/// A clip's title in the Assets tab: a scene's number in a badge laid over
 /// its thumbnail (`SceneBadge`), or an asset's name (renamed in place),
 /// with what it is doing under it. Only the drawing and
 /// the press: the tab puts its menu and what VoiceOver reads of the clip

@@ -165,6 +165,7 @@ struct LayerClipRow: View {
     let onDropFiles: ([URL], CMTime) -> Void
     /// A generator dropped on a clip that can't take it, and where.
     let onDropGenerator: (EffectKind, CMTime) -> Void
+    var onDropShape: (ShapeDragPayload, CMTime) -> Void = { _, _ in }
     /// Sets whether a nested clip passes through.
     let onSetPassThrough: (UUID, Bool) -> Void
     /// Draws each clip's volume as a line across it.
@@ -645,7 +646,7 @@ struct LayerClipRow: View {
             onClipboard: { onClipboard(clip.id, $0) },
             onCopy: { start, target, place in onCopyClip(clip.id, start, target, place) },
             onDropFiles: onDropFiles,
-            onDropGenerator: onDropGenerator,
+            onDropGenerator: onDropGenerator, onDropShape: onDropShape,
             onSetPassThrough: { onSetPassThrough(clip.id, $0) },
             onEditTime: { change in onEditTime(clip.id, change) },
             onEditClip: { change in onEditClip(clip.id, change) },

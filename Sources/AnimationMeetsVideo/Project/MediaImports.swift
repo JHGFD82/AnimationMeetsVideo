@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Files being imported into the library, which the Clips tab shows until
+/// Files being imported into the library, which the Assets tab shows until
 /// each arrives. Most take a moment, but a long Matroska file takes
 /// seconds to index and make its reference movie for (see
 /// docs/matroska.md), and without them listed the clip would appear

@@ -2,7 +2,7 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 
-/// What the Clips tab lists and works out from the project, apart from the
+/// What the Assets tab lists and works out from the project, apart from the
 /// view: the entries, the lines they are drawn as, and what a pick of them
 /// means for adding, dragging, merging and removing. Each is a function of
 /// what it is given, so the tab can keep it until that changes (`Memo`) and
@@ -814,7 +814,7 @@ enum ClipsTabModel {
 extension BrowserEntry {
     /// One frame of the clip, in seconds. Sound and anything else without a
     /// frame rate counts 30 frames a second, so a drag too short to span
-    /// one still picks the whole clip and Show in Clips Browser still
+    /// one still picks the whole clip and Show in Assets still
     /// rounds to it.
     var frameSeconds: Double {
         clip.frameRate > 0 ? 1 / clip.frameRate : 1.0 / 30

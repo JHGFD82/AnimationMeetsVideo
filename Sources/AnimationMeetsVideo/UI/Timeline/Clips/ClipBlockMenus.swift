@@ -95,7 +95,7 @@ extension ClipBlockView {
         Button("Copy") { handlers.onClipboard(.copy) }
             .keyboardShortcut("c", modifiers: .command)
         if let piece = model.clip.footagePiece {
-            Button("Show in Clips Browser") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
+            Button("Show in Assets") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
         }
     }
 
@@ -226,7 +226,7 @@ extension ClipBlockView {
         }
         if let piece = model.clip.footagePiece {
             Divider()
-            Button("Show in Clips Browser") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
+            Button("Show in Assets") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
                 .keyboardShortcut("f", modifiers: .shift)
                 .disabled(group)
             if let onConformTimeline = handlers.onConformTimeline {

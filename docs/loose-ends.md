@@ -7,7 +7,7 @@ documents they belong to; delete this file when it is empty.
 
 ## Known gaps
 
-- **Keywords not yet tried in the running app.** The Clips tab's
+- **Keywords not yet tried in the running app.** The Assets tab's
   keywords ([keywords.md](keywords.md), merged December 2026 as
   bfc4ea65) were checked in snapshots (`UISnapshots/clipsTabKeywords`,
   `keywordFilterAndEditor`) and Command-K with real events

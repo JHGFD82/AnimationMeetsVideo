@@ -620,10 +620,15 @@ they are on, left out while there are none.
 A designer shows its stretch of the timeline as the timeline does, with
 the timeline's own parts (`UI/EffectDesigners`): the ruler with its
 timecodes, the loop bar, the markers, the beats and the playhead, which
-is the same yellow line and tab and runs on the player's clock too.
+is the same yellow line and tab and runs on the player's clock too. It has
+one such timeline and no second beside it. Under the loop bar is the clip,
+with the clips either side of it on its layer faded (`DesignerClipLane`).
 
-- **Text, Shape, Waveform, Color and Mask**: a strip under the bar with
-  the clip along it, and a little of the timeline either side
+- **Designers with keyframe lanes**, as Text and Shape: over the lanes, at
+  their zoom, so that a keyframe is under its time
+  (`DesignerLaneTimeline`).
+- **The other designers of an effect**: a strip under the bar with the
+  clip along it, and a little of the timeline either side
   (`DesignerTimeStrip`).
 - **Transition**: the same over the curve, which is drawn along it, with
   at least half a second either side (`TransitionCurveChart`).
@@ -1588,7 +1593,7 @@ The lasso's rectangle fades out when the button comes up.
   applies to; a toggle sets them all to the opposite of the clip clicked).
   Items about one clip are greyed out: the reach of an adjustment, removing
   a transition, **Beat Match**, **Remove Beats**, **Singing**, **Open Timeline**,
-  **Attach to Music at Playhead**, **Show in Clips Browser** and
+  **Attach to Music at Playhead**, **Show in Assets** and
   **Conform Timeline to Clip**. **Motion Designer for Selection** opens on
   them when they are all on one layer, and is greyed out when they aren't.
 - **Copy** keeps where they sit relative to each other, in time and across

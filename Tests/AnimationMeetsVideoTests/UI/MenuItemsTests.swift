@@ -63,6 +63,40 @@ import Testing
         )
     }
 
+    private static var designerTime: DesignerTime {
+        DesignerTime(hud: KeyframeGraphHUDs(), key: KeyframeDesignerKey(timelineID: UUID(), clipID: UUID()), loops: true, goToEnd: { _ in })
+    }
+
+    /// A designer's own menu: its clip's time where it has one, and its ways
+    /// out, of which Beat Match has only Cancel here.
+    @Test func aDesignersMenuHasItsTimeAndItsWaysOut() throws {
+        // Without an application, choosing an item does nothing.
+        _ = NSApplication.shared
+        #expect(OpenDesigner(name: "Mask Designer").menuTitle == "Mask")
+        #expect(OpenDesigner(name: "Beat Match").menuTitle == "Beat Match")
+        var done = 0, wentToEnd: [Bool] = []
+        var time = Self.designerTime
+        time.goToEnd = { wentToEnd.append($0) }
+        let all = menu(DesignerMenuItems(time: time, exits: DesignerExits(cancel: {}, done: { done += 1 })))
+        let titles = all.items.filter { !$0.isSeparatorItem }.map(\.title)
+        #expect(titles == ["Loop Clip", "Go to Clip Start", "Go to Clip End", "Show Beats", "Done", "Cancel"])
+        #expect(all.items.first?.state == .on)
+        all.performActionForItem(at: all.indexOfItem(withTitle: "Done"))
+        all.performActionForItem(at: all.indexOfItem(withTitle: "Go to Clip End"))
+        #expect(done == 1 && wentToEnd == [true])
+        let bare = menu(DesignerMenuItems(time: nil, exits: DesignerExits(cancel: {})))
+        #expect(bare.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Show Beats", "Cancel"])
+    }
+
+    /// The Asset menu is what is picked's own, and there to be found, dimmed,
+    /// with nothing picked.
+    @Test func theAssetMenuIsOfWhatIsPicked() {
+        let none = menu(AssetMenuItems(menu: AssetMenu(state: [], items: nil)))
+        #expect(none.items.map(\.title).contains("Add to Timeline") && none.items.allSatisfy { !$0.isEnabled })
+        let one = menu(AssetMenuItems(menu: AssetMenu(state: [1], items: { AnyView(Button("Add to Timeline") {}) })))
+        #expect(one.items.map(\.title) == ["Add to Timeline"] && one.items[0].isEnabled)
+    }
+
     private func menu(_ items: some View) -> NSMenu {
         let menu = NSHostingMenu(rootView: items)
         menu.update()
@@ -86,6 +120,7 @@ import Testing
             ("View", menu(TimelineViewMenuItems(actions: actions, state: state))),
             ("Viewer", menu(ViewerMenuItems(actions: nil))),
             ("Panels", menu(PanelMenuItems())),
+            ("Mask", menu(DesignerMenuItems(time: Self.designerTime, exits: DesignerExits(cancel: {}, done: {})))),
         ]
     }
 

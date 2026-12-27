@@ -25,7 +25,7 @@ struct ClipMenuState: Equatable {
     var hasLoop = false
     /// Whether any has a picture for a pattern to repeat.
     var canMakePattern = false
-    /// The footage Show in Clips Browser picks; nil but for one clip of media.
+    /// The footage Show in Assets picks; nil but for one clip of media.
     var footage: MediaPiece?
 
     /// For `ids` in a timeline; nil with none there, or with one open in the
@@ -204,7 +204,7 @@ struct ClipMenuItems: View {
         Button("Put in New Timeline") { clip?.nest(ids) }
             .disabled(clip == nil)
             .help("Move the selected clips into a timeline of their own, which stands in their place")
-        Button("Show in Clips Browser") {
+        Button("Show in Assets") {
             MenuKey.unlessTyped {
                 if let piece = shown?.footage { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
             }

@@ -18,10 +18,19 @@ import SwiftUI
 /// for every half of one.
 @MainActor @Observable
 final class LaneViewport: SecondsViewport {
-    /// The control column's width: at least `EffectsPanelMetrics.labelWidth`,
-    /// and the widest it has needed since the clip was selected, so it
-    /// doesn't resize back as a value shortens.
-    var labelWidth = EffectsPanelMetrics.labelWidth
+    /// The control column's width: at least `leastLabelWidth`, and the
+    /// widest it has needed since the clip was selected, so it doesn't
+    /// resize back as a value shortens.
+    var labelWidth: CGFloat
+    private let leastLabelWidth: CGFloat
+    private let isInDesigner: Bool
+    /// The room either side of the lanes' window: in a designer enough for
+    /// the clips and beats next to the clip to show in its timeline, less
+    /// in one whose settings have only part of the card.
+    var inset: CGFloat {
+        guard isInDesigner else { return EffectsPanelMetrics.laneInset }
+        return panelWidth > EffectsPanelMetrics.roomyWidth ? EffectsPanelMetrics.designerLaneInset : EffectsPanelMetrics.designerLaneInset / 2
+    }
     /// The panel's own width, which the rows are wider than when it has no
     /// room for the least their lanes are given; 0 until it is known.
     var panelWidth: CGFloat = 0
@@ -47,6 +56,12 @@ final class LaneViewport: SecondsViewport {
     private(set) var wideRows: [UUID: ClosedRange<CGFloat>] = [:]
     /// The same in the window, for a press on one not to begin a lasso.
     @ObservationIgnored private var wideFrames: [UUID: CGRect] = [:]
+
+    init(leastLabelWidth: CGFloat = EffectsPanelMetrics.labelWidth, isInDesigner: Bool = false) {
+        self.leastLabelWidth = leastLabelWidth
+        self.isInDesigner = isInDesigner
+        labelWidth = leastLabelWidth
+    }
 
     func place(wideRow id: UUID, down stack: ClosedRange<CGFloat>, in window: CGRect) {
         if wideRows[id] != stack { wideRows[id] = stack }
@@ -80,7 +95,7 @@ final class LaneViewport: SecondsViewport {
     /// edge, to leave out the frame after the clip; none while the clip's
     /// end is scrolled out of view.
     var pastClipWidth: CGFloat {
-        max(0, viewWidth + EffectsPanelMetrics.laneInset - (clipWidth * zoom - scrollX))
+        max(0, viewWidth + inset - (clipWidth * zoom - scrollX))
     }
 
     /// Takes the window's width and the closest zoom, as the panel is
@@ -99,13 +114,17 @@ final class LaneViewport: SecondsViewport {
         clampView()
     }
 
-    /// Shows the whole clip again.
+    /// Shows the whole clip again, for another clip or effect.
     func reset() {
-        labelWidth = EffectsPanelMetrics.labelWidth
-        secondsPerPoint = 1
-        visibleStart = 0
+        labelWidth = leastLabelWidth
+        showWholeClip()
         zoomBand = RubberBandZoom()
         scrollBand = RubberBandScroll()
+    }
+
+    func showWholeClip() {
+        secondsPerPoint = 1
+        visibleStart = 0
     }
 
     /// A step of zoom or scroll for VoiceOver and the keyboard, which

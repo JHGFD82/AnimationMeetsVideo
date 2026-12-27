@@ -117,9 +117,16 @@ final class PatternDesignController {
         open(id)
     }
 
-    /// Whether a designer may open: none is open in the project.
+    /// Whether a designer may open: none is open in the project. Asked for a
+    /// new one while a pattern is open, it says to finish that one; the
+    /// second click of a double-click on New Pattern says nothing.
     private func mayOpen() -> Bool {
-        editor?.history.refusesDesigner != true
+        if let session {
+            if session.opened != nil || isChanged { RefusalNotice.shared.tell("Finish or cancel the pattern first to make another.") }
+            card?.focus()
+            return false
+        }
+        return editor?.history.refusesDesigner() != true
     }
 
     private struct PatternOpening {
@@ -140,7 +147,7 @@ final class PatternDesignController {
                 self.editor?.projectState?.keep(items, for: lockKey)
             }
         )
-        editor.history.beginSession { [weak session] project, step in session?.record(project, step: step) }
+        editor.history.beginSession(hosting: id) { [weak session] project, step in session?.record(project, step: step) }
         if opening.isNew { project.edit { $0.timelines.append(opening.pattern) } }
         lockKey = editor.projectState?.lock(timeline: id, for: editor.windowID, keeping: opening.pattern.itemsUsed)
         showsLastFrame = false
@@ -150,6 +157,10 @@ final class PatternDesignController {
         let card = DraftCard(
             title: "Pattern Designer: \(opening.pattern.name)", name: Design.ToolTone.patternDesigner.name, defaultHeight: 0, minimumHeight: 0,
             heightKey: Preferences.timelineHeight, undo: session.draftUndo, content: EmptyView(), isInPlace: true,
+            exits: AnyView(DraftCardFooter(
+                undo: session.draftUndo, cancelHelp: opening.isNew ? "Close without keeping the new pattern" : "Put the pattern back as it was and close",
+                doneHelp: "Keep the pattern and close", onCancel: { [weak self] in self?.cancel() }, onDone: { [weak self] in self?.done() }
+            )),
             onClose: { [weak self] in self?.cancel() }
         )
         card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }
@@ -333,9 +344,13 @@ final class PatternDesignController {
 
 extension ProjectHistory {
     /// Whether another designer has the project's steps held, so that one
-    /// can't open now, saying so.
-    var refusesDesigner: Bool {
-        guard isHoldingChanges else { return false }
+    /// can't open now, saying so. The Pattern Designer lets one open over
+    /// it on a clip of its pattern, `timelineID`. A drag is no designer: one
+    /// left held after the button came up is ended (`settleGesture`), rather
+    /// than taken for one.
+    func refusesDesigner(on timelineID: UUID? = nil) -> Bool {
+        if isInGesture, !isGestureQuiet, NSEvent.pressedMouseButtons == 0 { settleGesture() }
+        guard isHoldingChanges, !hostsDesigners(on: timelineID) else { return false }
         RefusalNotice.shared.tell("Another designer is open. Finish or cancel it first.")
         return true
     }

@@ -106,7 +106,8 @@ else around it, by dragging frames along a time graph.
 **Built** (`UI/MotionDesigner/`). The transport has playback, timecode,
 Skimming, Snapping, Loop, Beats and zoom (Beats is one setting for every
 designer). The sidebar holds the editor's
-own viewer player, selection controls, Undo, Redo, Cancel and Done. The
+own viewer player and selection controls; Undo, Redo, Cancel and Done are
+in the card's title strip, as in every designer. The
 lanes share one timeline: ruler, loop bar, footage strip, time graph and
 music.
 

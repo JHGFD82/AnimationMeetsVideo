@@ -4,18 +4,16 @@ import SwiftUI
 /// The Mask Designer (docs/mask-designer.md): a card along the bottom of
 /// the editor, under the viewer it leaves working, for one Combined Mask.
 /// Along the top, playing and looping, stepping by frame and by drawing, how
-/// the viewer shows the mask, and Cancel and Done; then a picture of each
-/// of the shot's drawings (`MaskDrawingStrip`); below, the mask's settings
-/// and parts with their keyframes, as the effects panel lists them (`list`).
-/// Shapes are drawn with the viewer's own tools and handles.
+/// the viewer shows the mask; then a picture of each of the shot's drawings
+/// (`MaskDrawingStrip`); below, the mask's settings and parts with their
+/// keyframes, as the effects panel lists them (`list`). Shapes are drawn
+/// with the viewer's own tools and handles.
 struct MaskDesigner<List: View>: View {
     let hud: KeyframeGraphHUDs
     let design: MaskDesign
     let timelineID: UUID
     let effects: EffectsPanelState
     let playhead: PlayheadState
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
     @ViewBuilder let list: () -> List
 
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
@@ -57,7 +55,8 @@ struct MaskDesigner<List: View>: View {
     /// a mask is checked against what it follows.
     private var toolbar: some View {
         EffectDesignerBar(
-            hud: hud, tone: .maskDesigner, key: KeyframeDesignerKey(timelineID: timelineID, clipID: design.clipID), session: session
+            hud: hud, tone: .maskDesigner, key: KeyframeDesignerKey(timelineID: timelineID, clipID: design.clipID),
+            showsTime: clip?.effect(id: design.maskID) == nil
         ) {
             steps
             Groove(axis: .vertical).frame(height: 18)

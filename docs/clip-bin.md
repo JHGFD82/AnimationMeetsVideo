@@ -101,7 +101,7 @@ the keys go"). While it is the active one:
 **Add to Clip Bin**, in a clip's menu in the browser and among its
 VoiceOver actions, is the way in without a drag; the drawer needn't be open.
 Each clip reads as its name, season, episode and length, with Play, Add to
-Timeline, Remove from Clip Bin and Show in Clips Browser as actions. The bar
+Timeline, Remove from Clip Bin and Show in Assets as actions. The bar
 reads the timeline's height and whether the bin is open; pressing it opens
 or closes the bin and adjusting it resizes the timeline.
 

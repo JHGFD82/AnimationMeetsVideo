@@ -3,13 +3,12 @@ import SwiftUI
 
 /// The top of a designer that works on one thing of a clip on the picture,
 /// an effect or a transition: Play, the time and a loop of the clip, then
-/// the designer's own controls, and Undo, Redo, Cancel and Done.
+/// the designer's own controls. Undo, Redo, Cancel and Done are in the
+/// card's title strip, over it (`DraftCardGrip`).
 struct EffectDesignerBar<Controls: View>: View {
     let hud: KeyframeGraphHUDs
     let tone: Design.ToolTone
     let key: KeyframeDesignerKey
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
     /// Whether the clip's stretch of the timeline is under the bar
     /// (`DesignerTimeStrip`): not for a designer that shows time itself.
     var showsTime = true
@@ -39,14 +38,13 @@ struct EffectDesignerBar<Controls: View>: View {
             Groove(axis: .vertical).frame(height: 18)
             controls()
             Spacer(minLength: 0)
-            KeyframeDesignerFooter(session: session, onDone: { hud.closeDesigner() }, onCancel: { hud.cancelDesigner() })
-                .fixedSize()
         }
         .font(Design.Typeface.label)
         .controlSize(.small)
-        .padding(.leading, Design.Space.rail)
+        .padding(.horizontal, Design.Space.rail)
         .frame(minHeight: 36)
         .rail(.raised)
+        .designerKeys(hud, key)
     }
 
     /// A view of its own, since it alone follows playing.

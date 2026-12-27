@@ -68,7 +68,7 @@ struct KeywordChip: View {
     static let notch: CGFloat = 3
 }
 
-/// A clip's keywords on its name's line in the Clips tab, after the
+/// A clip's keywords on its name's line in the Assets tab, after the
 /// name: a dot in each one's color, matching its thread on the
 /// filmstrip, centered on the name's text. The name is in each dot's
 /// tooltip and in what VoiceOver reads, since colors repeat.

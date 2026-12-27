@@ -2,11 +2,11 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 
-/// What a shape does to the shapes listed right above it (its Combine
-/// setting; see docs/shape-designer.md, "Combining"): nothing, or it joins
-/// them in one outline, which the first of them fills and strokes. Worked
-/// out as each frame is drawn, so every shape in it stays one that can be
-/// moved, changed and keyframed.
+/// What a shape does to the shapes right behind it, which the stack lists
+/// right above it (its Combine setting; see docs/shape-designer.md,
+/// "Combining"): nothing, or it joins them in one outline, which the first
+/// of them fills and strokes. Worked out as each frame is drawn, so every
+/// shape in it stays one that can be moved, changed and keyframed.
 enum ShapeCombining: String, CaseIterable, Identifiable, Sendable {
     case separate, unite, subtract, intersect, exclude
 
@@ -48,8 +48,12 @@ enum ShapeCombining: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension EffectKind {
-    /// The shapes that have a Combine setting: those with one outline.
-    static let combinableShapes: Set<EffectKind> = [.rectangle, .ellipse, .polygon, .star, .path]
+    /// The shapes with one outline, which the Shape tool and the pen draw.
+    static let drawnShapes: Set<EffectKind> = [.rectangle, .ellipse, .polygon, .star, .path]
+
+    /// What has a Combine setting: those shapes, and text, whose outline is
+    /// its letters'.
+    static let combinableShapes = drawnShapes.union([.text])
 }
 
 extension Effect {
@@ -79,7 +83,8 @@ extension [Effect] {
     /// The combinable shapes, top of the stack first, each with those
     /// joined to it. What draws or changes the picture between two shapes
     /// keeps them apart, since it has worked on the first alone; what is
-    /// turned off, and Keyframing effects, which draw nothing, don't.
+    /// turned off, and Keyframing effects, which draw nothing, don't, nor
+    /// do the Text Animators and Behaviors of text among them.
     /// A shape turned off keeps its place: those joined to it don't jump
     /// to the shape above.
     var shapeGroups: [[Int]] {
@@ -93,11 +98,23 @@ extension [Effect] {
                     groups.append([index])
                     isOpen = true
                 }
-            } else if effect.enabled, !effect.kind.isKeyframing {
+            } else if effect.enabled, !effect.kind.isKeyframing, !effect.kind.animatesText {
                 isOpen = false
             }
         }
         return groups
+    }
+
+    /// The shape at `index` with what belongs to it in the stack: for text,
+    /// the Text Animators and Behaviors below it, which go where it goes.
+    func shapeBlock(at index: Int) -> ClosedRange<Int> {
+        guard self[index].kind == .text, let last = textAnimators(ofTextAt: index).last, let end = self.index(of: last.id) else { return index...index }
+        return index...end
+    }
+
+    /// The shapes `ids` and what belongs to them (`shapeBlock`).
+    func withShapeBlocks(_ ids: Set<UUID>) -> Set<UUID> {
+        ids.union(indices.filter { ids.contains(self[$0].id) }.flatMap { self[shapeBlock(at: $0)].map(\.id) })
     }
 
     /// The shapes drawn as one with the one at `index`, by the first of
@@ -122,7 +139,7 @@ extension [Effect] {
     func combiningNote(for effect: Effect) -> String? {
         guard effect.combining != .separate, let index = index(of: effect.id) else { return nil }
         guard let group = drawnGroup(ofShapeAt: index), group.base != index else {
-            return effect.enabled ? "There is no shape right above it to combine with, so it draws on its own." : nil
+            return effect.enabled ? "There is no shape right behind it to combine with, so it draws on its own." : nil
         }
         return "Joined to \u{201C}\(self[group.base].displayName)\u{201D}, whose fill and stroke they share."
     }

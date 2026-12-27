@@ -1,19 +1,29 @@
 # Designer backdrops
 
-Status: **built** for the Keyframe Designer, with placeholder art. The
-other designers' are planned, but for Beat Match, whose waveforms
-already fill it.
+Status: **built**, with placeholder art, for every designer but Beat
+Match, whose waveforms already fill it.
 
 The designers' cards look much alike. A picture of the tools of its
 trade behind a designer's work area says which one is open at a glance,
-beside its glyph and the line in its tone (`Design.ToolTone`). The
-Keyframe Designer's is a drafting table: a French curve, and a spline
-held by its lead weights.
+beside its glyph and the line in its tone (`Design.ToolTone`). Each is a
+workbench seen from above:
+
+| Designer | On the bench | Behind |
+| --- | --- | --- |
+| Keyframe | A French curve, and a spline held by its lead weights | The graph and its time row |
+| Text | Wooden type, a composing stick and an ink roller | The keyframe lanes |
+| Shape | Shapes cut from colored paper, and the scissors | The keyframe lanes |
+| Waveform | A tape reel, a mixer, a microphone and headphones | The keyframe lanes |
+| Color | Paint tubes, a color wheel and a fan of swatches | The keyframe lanes |
+| Mask | Stencils, masking tape and a craft knife | The keyframe lanes |
+| Motion | A stopwatch, a flip book and a ball's bounces | The graph |
+| Transition | Two strips of film taped together, and the splicer | The curve |
+| Pattern | Wooden stamps, an ink pad and printed cloth | The room below the layers |
 
 ## How it is shown
 
-`DesignerBackdrop` draws the art behind the plot of the graph and its
-time row. The toolbars, the methods and their settings stay solid: they
+`DesignerBackdrop` draws the art behind the designer's timeline area. The
+toolbars, the methods and their settings stay solid: they
 are read more than looked at.
 
 - **At its own size**, a unit of the art to a point, from the bottom
@@ -40,7 +50,7 @@ are read more than looked at.
 - Large, simple shapes: fine lines look like curves and keyframes.
 - Text as outlines, and no blurs or filters.
 
-To replace the Keyframe Designer's, put the new file in place of
-`Resources/Backdrops/keyframe-designer.pdf`. Another designer's is a
-file there, a case of `DesignerBackdrop.Art`, and the backdrop behind
-its work area.
+To replace one, put the new file in place of the old in
+`Resources/Backdrops` (`shape-designer.pdf`). A new designer's is a file
+there, a case of `DesignerBackdrop.Art`, and the backdrop behind its work
+area.

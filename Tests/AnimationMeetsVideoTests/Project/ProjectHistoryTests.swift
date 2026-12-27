@@ -496,3 +496,65 @@ private final class Harness {
         #expect(undos == 8)
     }
 }
+
+/// A designer open over the Pattern Designer, on the pattern's art: a
+/// session over a session.
+@MainActor
+@Suite struct NestedSessionTests {
+    private func fixture() throws -> (h: Harness, main: UUID, clip: UUID) {
+        let h = Harness()
+        let main = h.project.rootTimelineID
+        var clip: UUID?
+        h.edit { clip = $0.addShapeLayer(.rectangle, to: main)?.clipID }
+        h.undoManager.removeAllActions()
+        return (h, main, try #require(clip))
+    }
+
+    /// The designer's changes are its own steps, then one of the pattern's,
+    /// under its name, then part of the one the pattern is.
+    @Test func theInnerOneEndsAsOneStepOfTheOuter() throws {
+        let (h, main, clip) = try fixture()
+        let opened = h.project
+        var outer: [String] = [], inner = 0
+        h.history.beginSession(hosting: main) { _, step in outer.append(step?.name ?? "") }
+        #expect(h.history.hostsDesigners(on: main))
+        #expect(!h.history.hostsDesigners(on: UUID()) && !h.history.hostsDesigners(on: nil))
+        h.history.beginSession { _, _ in inner += 1 }
+        // Nothing opens over the second.
+        #expect(!h.history.hostsDesigners(on: main))
+        h.edit { $0.editClip(clip, in: main) { $0.volume = AnimatedValue(-6.0) } }
+        h.edit { $0.editClip(clip, in: main) { $0.volume = AnimatedValue(-12.0) } }
+        #expect(inner == 2 && outer.isEmpty)
+        try h.endDesigner(.session, elsewhere: opened, name: "Shape Designer")
+        #expect(outer == ["Shape Designer"])
+        #expect(h.history.isInSession && h.history.hostsDesigners(on: main) && !h.undoManager.canUndo)
+        let edited = h.project
+        try h.endDesigner(.session, elsewhere: opened, name: "Pattern Designer")
+        #expect(!h.history.isInSession && h.undoManager.undoActionName == "Pattern Designer")
+        h.undo()
+        #expect(h.project == opened && !h.undoManager.canUndo)
+        h.redo()
+        #expect(h.project == edited)
+    }
+
+    /// A drag or a color whose end is never heard, as its designer closes,
+    /// is over with the designer, and later edits are steps again.
+    @Test func aGestureLeftHeldEndsWithItsDesigner() throws {
+        let (h, main, clip) = try fixture()
+        let opened = h.project
+        h.history.beginSession { _, _ in }
+        h.history.beginGesture()
+        h.edit { $0.editClip(clip, in: main) { $0.volume = AnimatedValue(-6.0) } }
+        var settled = false
+        h.history.willSettle = { settled = true }
+        h.history.settleGesture()
+        #expect(settled && !h.history.isInGesture)
+        h.history.beginGesture()
+        try h.endDesigner(.session, elsewhere: opened)
+        #expect(!h.history.isInGesture && !h.history.isInSession && !h.history.isHoldingChanges)
+        h.edit { $0.editClip(clip, in: main) { $0.volume = AnimatedValue(-3.0) } }
+        h.undo()
+        h.undo()
+        #expect(h.project == opened)
+    }
+}

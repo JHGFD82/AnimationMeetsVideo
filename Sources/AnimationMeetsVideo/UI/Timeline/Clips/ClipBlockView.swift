@@ -157,6 +157,10 @@ struct ClipBlockView: View {
             handlers.onDropFiles(files, time)
             return
         }
+        if let shape = payload.shape {
+            handlers.onDropShape(shape, time)
+            return
+        }
         if let generator = payload.generator, model.clip.source != .graphic {
             handlers.onDropGenerator(generator.kind, time)
             return

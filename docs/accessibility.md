@@ -130,11 +130,13 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ⇧L | Show or hide volume rows (position, scale, rotation and opacity are in the effects panel) |
 | V | Turn the selected clips off, or on again |
 | ⇧E | Show the selected clip's effects |
-| ⇧F | Show the selected clip's footage in the browser's Clips tab |
+| ⇧F | Show the selected clip's footage in the browser's Assets tab |
 | F9 | Easy ease the keyframes at the playhead; Shift for ease in, ⌘⇧ for ease out |
 | ⌃⌥H | Hold the keyframes at the playhead |
 | H | Show or hide handles in the viewer on the selected clip (also View > Show Handles) |
 | ← → ↑ ↓, Delete | On a guide clicked in the viewer, or made in View > Guides: move it (10 pixels with ⇧, a tenth with ⌥), remove it |
+| ⌘] / ⌘[ | In the Shape Designer, bring the shapes picked forward or send them backward; with ⇧ to the front or the back (Shape menu) |
+| J K L, Home / End, ← / → | In a designer: play, go to the clip's ends, and with the viewer active step the playhead, within the clip (`DesignerKeys`) |
 | ⌘+ / ⌘− / ⌘0 / ⇧⌘0 | Zoom the viewer in, out, to fit, or center its frame (View menu; ⌘= zooms in too) |
 | P | Pick the pen in the viewer; P again picks the arrow (see [pen-tool.md](pen-tool.md)) |
 
@@ -315,10 +317,11 @@ control with the keyboard keeps Space to press it.
   arrow keys, and a motion's tile says what it does as its hint.
 - **The Shape Designer** opens from "Open in shape designer" on a clip.
   Each shape in its list is an element whose value says how it is joined
-  and whether it is hidden, with actions Add to Selection, Bring Forward,
-  Send Backward and Remove; focused, the list takes the arrows, with
-  Option to reorder, and Delete. Its Combine choice and eye are controls of
-  their own. The buttons for points act on those picked in the viewer, and
+  and whether it is hidden, with actions Add to Selection, the four that
+  arrange it, Duplicate, Rename and Delete; focused, the list takes the
+  arrows, with Option to reorder (the path for dragging a row). Its Combine
+  choice and eye are controls of their own. The buttons for points, in the
+  Points pop-over, act on those picked in the viewer, and
   Round All Corners on every one with none picked.
 - **The Waveform Designer** opens from "Open in waveform designer" on a
   clip. On its charts Lowest Frequency, Highest Frequency, Floor, Attack,
@@ -426,7 +429,7 @@ control with the keyboard keeps Space to press it.
   [browser.md](browser.md), "Keyboard and VoiceOver").
 - **The clip bin** (see [clip-bin.md](clip-bin.md)): each clip reads its
   name, season, episode and length, and has Play (for the pointer resting
-  on it), Add to Timeline, Remove from Clip Bin and Show in Clips Browser.
+  on it), Add to Timeline, Remove from Clip Bin and Show in Assets.
   A browser clip's Add to Clip Bin is the path for dragging one in. The
   bar above the timeline is a button that opens and closes the bin, and
   adjusts the timeline's height; the bin's own grip adjusts its height, or
@@ -460,6 +463,10 @@ control with the keyboard keeps Space to press it.
   differs, its frames being decoration; Space ticks the rows selected,
   and Tick All and Untick All are buttons. An episode's heading says
   which are listed apart.
+- **Shapes in the Assets tab** are buttons, named and saying where each is
+  used. Return adds the focused one to the timeline, or to the design while
+  the Shape Designer is open, as a double-click does; adding is a VoiceOver
+  action too.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes one at the playhead and opens its designer
   (Shape offers which, and has an action for each), and an action adds
