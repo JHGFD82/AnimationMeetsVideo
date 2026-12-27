@@ -80,7 +80,7 @@ import Testing
         #expect(stack.map(\.id) == [text.id, motion.id, back.id, front.id])
         // Merged, it is its letters' outlines.
         stack.combineShapes([text.id, back.id], by: .unite)
-        #expect(!stack.mergeShapes([text.id], at: .zero).isEmpty)
+        #expect(stack.mergeShapes([text.id], at: .zero).count > 0)
         #expect(stack.allSatisfy { $0.kind == .path || $0.kind == .rectangle })
     }
 

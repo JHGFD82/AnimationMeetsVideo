@@ -43,8 +43,9 @@ import Testing
         let added = project.addShapeLayer(.rectangle, to: main, duration: seconds(2))
         let first = try #require(added)
         let source = try #require(project.clipBundle(first.clipID, in: main))
-        let second = try #require(project.paste(source, in: main, onto: first.layerID, at: seconds(2)))
-        let third = try #require(project.paste(source, in: main, onto: first.layerID, at: seconds(20)))
+        let next = project.paste(source, in: main, onto: first.layerID, at: seconds(2))
+        let later = project.paste(source, in: main, onto: first.layerID, at: seconds(20))
+        let second = try #require(next), third = try #require(later)
         project.addShapeLayer(.star, to: main, duration: seconds(30))
         let timeline = try #require(project.timeline(id: main))
 
